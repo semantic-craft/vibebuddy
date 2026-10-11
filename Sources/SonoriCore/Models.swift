@@ -41,6 +41,8 @@ public struct Report: Codable, Identifiable, Sendable {
     public let occurredAt: Date
     public let receivedAt: Date
     public let sourceStatus: String
+    /// Nil preserves pre-policy snapshots; false prevents automatic speech, not manual replay.
+    public var automaticEligible: Bool?
     public var summary: String?
     public var isRead = false
     public var playback: PlaybackState = .unplayed

@@ -9,7 +9,7 @@
 - [代码移植记录](docs/PORTING.md)
 - [验证状态](docs/qa/audio-port.md)
 
-当前已提供本机可运行的 macOS App：系统专属声音档案、持久收件箱、按选定 Codex、Antigravity CLI 会话和 Bot 客户端缓存接收回报、串行朗读与暂停/跳过/重播。完整状态见 [本机闭环验收](docs/qa/native-app-loop.md)。最新进展见 [新回报与来源验收](docs/qa/source-app-continuation.md)。云端供应商设置、Yobiru 和正式分发仍在 tickets 中。
+当前已提供本机可运行的 macOS App：系统专属声音档案、持久收件箱、按选定 Codex、Antigravity CLI 会话和 Bot 客户端缓存接收回报、串行朗读与暂停/跳过/重播。完整状态见 [本机闭环验收](docs/qa/native-app-loop.md)。最新进展见 [新回报与来源验收](docs/qa/source-app-continuation.md)。Yobiru 已提供可选的本机只读收件接入；云端供应商设置和正式分发仍在 tickets 中。
 
 ```sh
 bash scripts/build-app.sh
@@ -30,3 +30,5 @@ swift test
 构建和默认测试不加载凭据、不调用真实供应商、不启动 VibeBuddy。语音 API 的可用性需另行真实验收。
 
 Antigravity CLI 入口选择 `~/.gemini/antigravity-cli/conversations/` 内的会话 `.db`，同时只读配套全文和空闲状态；仅接收最新可验证终态。Bot 入口选择 Grok Bot 客户端 `sand-client-persistence` 内的直接会话 `.blob`，按同账号名册确认 bot 身份，不读取登录凭据、不跟随账号切换，历史范围以缓存实际保留为限。两种来源首次接入均静默补收。应用睡眠后也静默恢复，避免积压回报连续朗读。
+
+Yobiru 入口选择已有 receiver 的 `inbox/*.json`，确认已认证主机与 `from_agent` 后，只读监听同一身份的后续回报。保留原生消息 ID，不发送、ack、执行消息或更改 receiver 配置。只有有效策略 `now` 且未 ack 的新鲜回报允许自动入队；`batch` / `none`、首次及离线补收保持静默。需已有 Yobiru 安装；本功能不代办登录或远端配对。详见 [多来源模拟与 Yobiru 验收](docs/qa/yobiru-source-acceptance.md)。

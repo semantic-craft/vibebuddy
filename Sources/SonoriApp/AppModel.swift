@@ -32,9 +32,13 @@ import Combine
         panel.title = "连接 \(sourceLabel(source))"
         panel.message = source == "grok-bot-cache" ? "选择 Grok Bot 客户端的直接会话缓存 .blob；同时只读同账号名册以确认作者。不读取登录凭据，不跟随账号切换。首次补收静默。" : "只读所选会话。Antigravity 同时读取配套全文日志和空闲状态数据库，不启动或控制来源应用。首次与重启补收静默入箱。"
         panel.allowedContentTypes = [.init(filenameExtension: source == "codex" ? "jsonl" : source == "antigravity" ? "db" : "blob") ?? .data]
+        if source == "yobiru" {
+            panel.message = "选择现有 Yobiru inbox 中的一条已认证回报，下一步确认主机和 from_agent。只读接入，不更改接收器或回执；batch / none 保持静默。"
+            panel.allowedContentTypes = [.json]
+        }
         panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let base = home.appendingPathComponent(source == "codex" ? ".codex/sessions" : source == "antigravity" ? ".gemini/antigravity-cli/conversations" : "Library/Application Support/Grok Bot/sand-client-persistence")
+        let base = home.appendingPathComponent(source == "yobiru" ? ".tailmsg/inbox" : source == "codex" ? ".codex/sessions" : source == "antigravity" ? ".gemini/antigravity-cli/conversations" : "Library/Application Support/Grok Bot/sand-client-persistence")
         panel.directoryURL = FileManager.default.fileExists(atPath: base.path) ? base : home
         panel.begin { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
@@ -46,10 +50,18 @@ import Combine
         let scope = "local:\(NSUserName()):\(source == "codex" ? "codex-rollout" : "antigravity-cli")"
         do {
             let batch = try await Task.detached {
+                if source == "yobiru" { return try YobiruSource.read(url: url) }
                 if source == "grok-bot-cache" { return try BotCacheSource.read(url: url) }
                 if source == "antigravity" { return try AntigravitySource.read(database: url, scope: scope) }
                 return try CodexSource.read(url: url, scope: scope)
             }.value
+            if source == "yobiru" {
+                let alert = NSAlert()
+                alert.messageText = "确认 Yobiru 声音身份"
+                alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)\n仅接收此已认证主机的此 from_agent。发送者自选的 agent 名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
+                alert.addButton(withTitle: "绑定并接入"); alert.addButton(withTitle: "取消")
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+            }
             if !store.snapshot.agents.contains(where: { $0.id == batch.identity }) {
                 guard let voice = PlaybackController.defaultVoice else { notice = "未检测到系统声音，请先在 macOS 下载声音。"; return }
                 try store.save(AgentProfile(id: batch.identity, name: batch.displayName ?? "\(sourceLabel(source)) · \(batch.identity.stableAgentID.suffix(6))", voice: voice))
@@ -70,7 +82,7 @@ import Combine
         sourceStatus.removeValue(forKey: connection.path)
     }
     func sourceLabel(_ source: String) -> String {
-        switch source { case "antigravity": "Antigravity CLI"; case "grok-bot-cache": "Bot（Grok 缓存）"; default: "Codex" }
+        switch source { case "yobiru": "Yobiru（可选）"; case "antigravity": "Antigravity CLI"; case "grok-bot-cache": "Bot（Grok 缓存）"; default: "Codex" }
     }
     func poll(now: Date = .now) async {
         for connection in store.snapshot.connections {
@@ -85,7 +97,7 @@ import Combine
                 guard store.snapshot.connections.contains(where: { $0.path == connection.path }) else { continue }
                 let historical = resumed || !readyPaths.contains(connection.path)
                 var added = 0
-                for report in batch.reports { if try store.receive(report, historical: historical || (connection.kind == "grok-bot-cache" && now.timeIntervalSince(report.occurredAt) > 30)) { added += 1 } }
+                for report in batch.reports { if try store.receive(report, historical: historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)) { added += 1 } }
                 readyPaths.insert(connection.path); stamps[connection.path] = stamp
                 sourceStatus[connection.path] = "已连接 · \(batch.reports.count) 条来源回报" + (connection.kind == "antigravity" ? "（仅最新可验证终态）" : connection.kind == "grok-bot-cache" ? "（所选缓存范围）" : "")
                 if added > 0 {

@@ -7,6 +7,7 @@ public enum SourceReader {
     }
     public static func fingerprint(_ connection: SourceConnection) -> String {
         let url = URL(fileURLWithPath: connection.path)
+        if connection.kind == "yobiru" { return YobiruSource.fingerprint(url) }
         if connection.kind == "grok-bot-cache" { return BotCacheSource.fingerprint(url) }
         let paths: [URL]
         if connection.kind == "antigravity" {
@@ -19,6 +20,7 @@ public enum SourceReader {
     }
     public static func read(_ connection: SourceConnection) throws -> CodexBatch {
         switch connection.kind {
+        case "yobiru": return try YobiruSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: "yobiru", accountScope: connection.scope, stableAgentID: connection.sessionID))
         case "codex": return try CodexSource.read(url: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)
         case "grok-bot-cache": return try BotCacheSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID))
         case "antigravity": return try AntigravitySource.read(database: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)

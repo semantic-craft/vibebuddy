@@ -27,3 +27,9 @@ Codex 已实现按用户选择的 JSONL 会话只读观察；仅 task_started + 
 Codex 上一条真实新回报已自动入箱/入队，仅一次；恢复后播放完成，Reed 专属重播及原生重启恢复通过。新增 Antigravity CLI 原生终态+空闲校验及 Bot 直接会话缓存适配；真实数据分别 1 条、122 条静默入箱。源文件只读，未读取认证凭据。测试覆盖旧连接迁移和应用睡眠静默补收。
 
 整票仍为 in-progress：Antigravity/Bot 的新实时事件与播报、Antigravity 桌面来源尚待验证/实施。记录：[续接验收](../../../../qa/source-app-continuation.md)。
+
+## 多来源模拟验收
+
+用户明确允许虚拟生成回报。新增独立的 Antigravity SQLite/全文、Bot 缓存和 Yobiru receipt 测试来源，通过 AppModel 实际轮询验证新回报入箱、原生 ID 重试去重、按身份保留音色、重启恢复与离线静默。原始来源不写入测试数据。真实 Antigravity/Bot 新事件仍单列待验收。见 [模拟与 Yobiru 记录](../../../../qa/yobiru-source-acceptance.md)。
+
+随后自然收到两条真实 Bot 新回报并自动用 Tingting 播完，正文比对、单份入箱及未读保留已记录。真实缓存重读/重启去重通过；真实 Antigravity 新事件仍待验收。

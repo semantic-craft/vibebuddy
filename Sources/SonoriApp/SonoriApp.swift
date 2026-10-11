@@ -182,6 +182,7 @@ struct ConnectionsView: View {
             Text("Codex：检测本地会话目录，选择一个 JSONL 会话确认读取。声音绑定原生会话 ID；不同会话分别设置。首次和离线补收仅进入收件箱。")
             Button("选择 Codex 会话…") { model.connect() }
             Button("选择 Antigravity CLI 会话…") { model.connect(source: "antigravity") }
+            Button("选择 Yobiru 已认证回报…") { model.connect(source: "yobiru") }
             Button("选择 Bot 直接会话缓存…") { model.connect(source: "grok-bot-cache") }
             List(store.snapshot.connections) { connection in
                 VStack(alignment: .leading) {
@@ -196,7 +197,7 @@ struct ConnectionsView: View {
                 Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.update { $0.quietStart = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
                 Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.update { $0.quietEnd = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
             }
-            Text("Antigravity 当前支持本地 CLI 会话；Bot 支持用户选定的 Grok 客户端直接会话缓存，Yobiru 尚未接入。数据仅保存在本机 Sonori 专属目录。摘要服务未配置，当前朗读原文（最多 11800 字符）。").font(.caption).foregroundStyle(.secondary)
+            Text("Antigravity 当前支持本地 CLI 会话；Bot 支持用户选定的 Grok 客户端直接会话缓存。Yobiru 可选只读接入现有收件记录，确认主机与发送 agent；不更改远端配对或 receiver 设置。数据仅保存在本机 Sonori 专属目录。摘要服务未配置，当前朗读原文（最多 11800 字符）。").font(.caption).foregroundStyle(.secondary)
             Button("完成") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
         }.padding(24).frame(width: 640)
     }
