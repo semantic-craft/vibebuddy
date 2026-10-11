@@ -3,6 +3,10 @@ import Combine
 import SonoriCore
 
 @MainActor final class PlaybackController: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    @Published private(set) var isSpeaking = false
+    var onReportPlayback: ((SpeechJob) -> Void)?
+    private var announcedJobID: UUID?
+    var doNotDisturb = false { didSet { if !doNotDisturb { pump() } } }
     @Published private(set) var current: SpeechJob?
     @Published private(set) var status = "等待播报"
     private let store: InboxStore
@@ -33,7 +37,7 @@ import SonoriCore
         return VoiceProfile(voiceID: voice.identifier, language: voice.language)
     }
     func pump() {
-        guard current == nil, !previewing, !store.snapshot.paused, let job = store.snapshot.queue.first else { return }
+        guard current == nil, !previewing, !doNotDisturb, !store.snapshot.isQuiet(at: .now), !store.snapshot.paused, let job = store.snapshot.queue.first else { return }
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID), voice.language == job.voice.language else {
             finish(job, .failed, "指定系统声音缺失或语言不匹配；请重新选择音色。"); return
         }
@@ -96,7 +100,12 @@ import SonoriCore
         utterance.voice = voice; utterance.rate = profile.rate; utterance.volume = profile.volume
         activeUtterance = ObjectIdentifier(utterance)
         status = "播放中 · \(voice.name)"
+        isSpeaking = true
         synthesizer.speak(utterance)
+        if let job = current, announcedJobID != job.id {
+            announcedJobID = job.id
+            onReportPlayback?(job)
+        }
     }
     private var previewProfile: VoiceProfile?
     func preview(_ profile: AgentProfile) {
@@ -114,9 +123,9 @@ import SonoriCore
         do {
             let pause = !store.snapshot.paused
             try store.update { $0.paused = pause }
-            if pause { _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
+            if pause { isSpeaking = false; _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
             else {
-                _ = synthesizer.continueSpeaking(); status = "继续播放"
+                if synthesizer.continueSpeaking() { isSpeaking = true }; status = "继续播放"
                 if let job = current, preparation == nil, activeUtterance == nil, let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) {
                     speakNext(voice: voice, profile: job.voice)
                 } else { pump() }
@@ -126,6 +135,7 @@ import SonoriCore
     func skip() {
         let job = current
         preparation?.cancel(); preparation = nil
+        isSpeaking = false
         activeUtterance = nil; remaining = []; previewing = false; previewProfile = nil
         _ = synthesizer.stopSpeaking(at: .immediate)
         if let job { finish(job, .skipped) }
@@ -144,7 +154,8 @@ import SonoriCore
         do {
             try store.finish(job, state: state, failure: failure)
             preparation?.cancel(); preparation = nil
-            current = nil; activeUtterance = nil
+            isSpeaking = false
+            current = nil; announcedJobID = nil; activeUtterance = nil
             status = failure ?? (state == .played ? "播放结束" : "已跳过")
             pump()
         } catch { status = "播放结果无法保存；请检查磁盘，重启后可手动恢复" }
@@ -158,11 +169,12 @@ import SonoriCore
         Task { @MainActor [weak self] in
             guard let self, self.activeUtterance == identifier else { return }
             if let job = self.current { self.finish(job, .failed, "系统语音意外取消，可重试") }
-            else { self.previewing = false; self.activeUtterance = nil; self.status = "试听已取消" }
+            else { self.isSpeaking = false; self.previewing = false; self.activeUtterance = nil; self.status = "试听已取消" }
         }
     }
     private func completed(_ identifier: ObjectIdentifier) {
         guard activeUtterance == identifier else { return }
+        isSpeaking = false
         activeUtterance = nil
         guard let profile = current?.voice ?? previewProfile, let voice = AVSpeechSynthesisVoice(identifier: profile.voiceID) else { return }
         speakNext(voice: voice, profile: profile)

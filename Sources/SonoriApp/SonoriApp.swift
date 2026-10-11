@@ -9,28 +9,46 @@ import SonoriCore
     private let lease: StoreLease?
     init() {
         do {
-            let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
+            let isolated = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test")
+            let directory = isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
-            lease = acquiredLease; model = AppModel(store: store); startupError = nil
+            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !isolated); startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
         }
     }
     var body: some Scene {
-        WindowGroup("Sonori Agent Voice") {
-            if let model { MainView(model: model, store: model.store, player: model.player) }
-            else { Text(startupError ?? "启动失败").padding().frame(minWidth: 500, minHeight: 200) }
+        MenuBarExtra {
+            if let model { MenuBarPanel(model: model, store: model.store, player: model.player) }
+            else { Text(startupError ?? "启动失败").padding() }
+        } label: {
+            if let model { MenuBarIcon(model: model, store: model.store, player: model.player) }
+            else { Image(systemName: "exclamationmark.triangle") }
+        }
+        .menuBarExtraStyle(.window)
+        Window("阵容", id: "lineup") {
+            if let model { LineupView(model: model).background(WindowLifecycle()) }
+            else { Text(startupError ?? "启动失败").padding().background(WindowLifecycle()) }
         }
         .defaultSize(width: 1180, height: 740)
+        .commands {
+            CommandGroup(replacing: .appSettings) { OpenShellWindowButton(title: "设置…", id: "preferences", key: ",") }
+            CommandGroup(after: .windowArrangement) { OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l") }
+        }
+        Window("设置", id: "preferences") {
+            if let model { ShellSettingsView(model: model).background(WindowLifecycle()) }
+            else { Text(startupError ?? "启动失败").padding().background(WindowLifecycle()) }
+        }
+        .defaultSize(width: 560, height: 360)
     }
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
+        NSApp.setActivationPolicy(.accessory)
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
 struct MainView: View {
