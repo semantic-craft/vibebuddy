@@ -1,0 +1,201 @@
+import SwiftUI
+import AppKit
+import SonoriCore
+
+@main struct SonoriApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private let model: AppModel?
+    private let startupError: String?
+    private let lease: StoreLease?
+    init() {
+        do {
+            let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
+            let acquiredLease = try StoreLease(directory: directory)
+            let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
+            lease = acquiredLease; model = AppModel(store: store); startupError = nil
+        } catch {
+            lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
+        }
+    }
+    var body: some Scene {
+        WindowGroup("Sonori Agent Voice") {
+            if let model { MainView(model: model, store: model.store, player: model.player) }
+            else { Text(startupError ?? "启动失败").padding().frame(minWidth: 500, minHeight: 200) }
+        }
+        .defaultSize(width: 1180, height: 740)
+    }
+}
+
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+struct MainView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @ObservedObject var player: PlaybackController
+    @State private var selectedAgent: AgentIdentity?
+    @State private var selectedReport: String?
+    @State private var search = ""
+    @State private var filter = "全部"
+    @State private var editing: AgentProfile?
+    @State private var showConnections = false
+    var reports: [Report] {
+        store.snapshot.reports.filter { report in
+            (selectedAgent == nil || report.agent == selectedAgent) &&
+            (filter != "未读" || !report.isRead) &&
+            (filter != "未播放" || report.playback == .unplayed || report.playback == .skipped) &&
+            (filter != "失败" || report.playback == .failed) &&
+            (search.isEmpty || report.text.localizedCaseInsensitiveContains(search) || name(report.agent).localizedCaseInsensitiveContains(search))
+        }.sorted { $0.receivedAt > $1.receivedAt }
+    }
+    func name(_ identity: AgentIdentity) -> String { store.snapshot.agents.first { $0.id == identity }?.name ?? identity.stableAgentID }
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationSplitView {
+                List(selection: $selectedAgent) {
+                    Button("全部智能体") { selectedAgent = nil }
+                    ForEach(store.snapshot.agents) { profile in
+                        HStack {
+                            Image(systemName: "waveform.circle")
+                            Text(profile.name)
+                            Spacer()
+                            Text("\(store.snapshot.reports.filter { $0.agent == profile.id && !$0.isRead }.count)").foregroundStyle(.secondary)
+                        }.tag(profile.id).contextMenu { Button("声音设置") { editing = profile } }
+                    }
+                }
+                .navigationTitle("Sonori")
+                .safeAreaInset(edge: .bottom) {
+                    VStack(alignment: .leading) {
+                        Text("Voices for Your Agents").font(.caption).foregroundStyle(.secondary)
+                        Button("接入与设置", systemImage: "plus.circle") { showConnections = true }
+                    }.padding()
+                }
+                .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+            } content: {
+                VStack {
+                    Picker("筛选", selection: $filter) { ForEach(["全部", "未读", "未播放", "失败"], id: \.self) { Text($0) } }.pickerStyle(.segmented).padding(.horizontal)
+                    List(reports, selection: $selectedReport) { report in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(name(report.agent)).font(.caption).foregroundStyle(.secondary)
+                            Text(report.title).lineLimit(2).fontWeight(report.isRead ? .regular : .semibold)
+                            HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); Text(report.receivedAt, style: .time) }.font(.caption2).foregroundStyle(.secondary)
+                        }.padding(.vertical, 5).tag(report.id)
+                    }
+                    if store.snapshot.reports.isEmpty {
+                        ContentUnavailableView {
+                            Label("连接一个智能体", systemImage: "tray")
+                        } description: { Text("从你选择的 Codex 会话接收真实回报。") } actions: { Button("连接 Codex") { model.connect() } }
+                    }
+                }
+                .searchable(text: $search, prompt: "搜索智能体与回报")
+                .navigationTitle("回报收件箱")
+                .navigationSplitViewColumnWidth(min: 250, ideal: 330)
+            } detail: {
+                if let report = store.snapshot.reports.first(where: { $0.id == selectedReport }) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            HStack { Text(name(report.agent)).font(.title2); Spacer(); Button("声音设置") { editing = store.snapshot.agents.first { $0.id == report.agent } } }
+                            Text(report.sourceStatus).font(.caption).foregroundStyle(.secondary)
+                            Text("来源时间 \(report.occurredAt.formatted()) · 接收时间 \(report.receivedAt.formatted())").font(.caption)
+                            HStack {
+                                Button(report.isRead ? "标为未读" : "标为已读") { model.perform { try store.markRead(report.id, !report.isRead) } }
+                                Button(report.playback == .played ? "重新排队朗读" : "加入播放队列") { model.perform { try store.enqueue(report.id) } }
+                            }
+                            if let failure = report.failure { Text(failure).foregroundStyle(.red) }
+                            if let voice = report.actualVoice { Text("最近实际声音：\(PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? "未安装的指定音色") · \(voice.language)").font(.caption).textSelection(.enabled) }
+                            if let summary = report.summary { Text("摘要").font(.headline); Text(summary) }
+                            Text("原文").font(.headline)
+                            Text(report.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(24)
+                    }
+                } else { ContentUnavailableView("选择一条回报", systemImage: "text.bubble", description: Text("已读与已播放分别记录。")) }
+            }
+            Divider()
+            HStack(spacing: 14) {
+                Button(store.snapshot.paused ? "继续" : "暂停", systemImage: store.snapshot.paused ? "play.fill" : "pause.fill") { player.togglePause() }.keyboardShortcut(" ", modifiers: [.command])
+                Button("跳过", systemImage: "forward.end.fill") { player.skip() }.disabled(player.current == nil)
+                VStack(alignment: .leading) {
+                    Text(player.current?.name ?? "Sonori").font(.headline)
+                    Text(player.status).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Menu("待播 \(store.snapshot.queue.count)") {
+                    ForEach(store.snapshot.queue) { job in Text("\(job.name) · \(String(job.text.prefix(35)))") }
+                    Divider()
+                    Button("清空待播") { model.perform { try store.removePending(except: player.current?.id) } }
+                    Button("停止全部") { player.stopAll() }
+                }
+            }.padding()
+            Text(model.notice).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .bottom])
+        }
+        .frame(minWidth: 760, minHeight: 520)
+        .sheet(item: $editing) { profile in VoiceEditor(profile: profile, model: model) }
+        .sheet(isPresented: $showConnections) { ConnectionsView(model: model, store: store) }
+    }
+    private func label(_ state: PlaybackState) -> String {
+        switch state { case .unplayed: "未播"; case .queued: "排队"; case .playing: "播放中"; case .played: "已播"; case .skipped: "已跳过"; case .failed: "失败" }
+    }
+}
+
+struct VoiceEditor: View {
+    @State var profile: AgentProfile
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Form {
+            Text("专属声音").font(.title2)
+            TextField("昵称", text: $profile.name)
+            Text("\(profile.id.source) · \(profile.id.stableAgentID)").font(.caption).textSelection(.enabled)
+            Picker("系统音色", selection: $profile.voice.voiceID) {
+                ForEach(PlaybackController.voices, id: \.identifier) { voice in Text("\(voice.name) · \(voice.language)").tag(voice.identifier) }
+            }.onChange(of: profile.voice.voiceID) { _, value in
+                if let voice = PlaybackController.voices.first(where: { $0.identifier == value }) { profile.voice.language = voice.language }
+            }
+            Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
+            Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }
+            Toggle("自动播报新回报", isOn: $profile.automatic)
+            Text("系统语音无需 API Key。风格与云端供应商设置尚未开放；不会替换指定音色。语言由所选音色确定，请选择适合回报语言的声音。").font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("试听示例") { model.player.preview(profile) }
+                Button("停止试听") { if model.player.current == nil { model.player.skip() } }
+                Spacer()
+                Button("取消") { dismiss() }
+                Button("保存") {
+                    do { try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
+                }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(24).frame(width: 580)
+    }
+}
+
+struct ConnectionsView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("接入与设置").font(.title2)
+            Text("Codex：检测本地会话目录，选择一个 JSONL 会话确认读取。声音绑定原生会话 ID；不同会话分别设置。首次和离线补收仅进入收件箱。")
+            Button("选择 Codex 会话…") { model.connect() }
+            List(store.snapshot.connections) { connection in
+                VStack(alignment: .leading) {
+                    Text(connection.sessionID).font(.caption)
+                    Text(model.sourceStatus[connection.path] ?? "等待读取").font(.caption)
+                    HStack { Text(URL(fileURLWithPath: connection.path).lastPathComponent).lineLimit(1); Spacer(); Button("断开") { model.disconnect(connection) } }
+                }
+            }.frame(height: 150)
+            Toggle("自动播报总开关", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.update { $0.automatic = value } } }))
+            Toggle("勿扰时段", isOn: Binding(get: { store.snapshot.quietHoursEnabled }, set: { value in model.perform { try store.update { $0.quietHoursEnabled = value } } }))
+            HStack {
+                Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.update { $0.quietStart = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
+                Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.update { $0.quietEnd = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
+            }
+            Text("Antigravity、Bot 和 Yobiru 尚未接入。数据仅保存在本机 Sonori 专属目录。摘要服务未配置，当前朗读原文（最多 11800 字符）。").font(.caption).foregroundStyle(.secondary)
+            Button("完成") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
+        }.padding(24).frame(width: 640)
+    }
+}

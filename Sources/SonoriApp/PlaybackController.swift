@@ -1,0 +1,119 @@
+import AVFoundation
+import Combine
+import SonoriCore
+
+@MainActor final class PlaybackController: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    @Published private(set) var current: SpeechJob?
+    @Published private(set) var status = "等待播报"
+    private let store: InboxStore
+    private let synthesizer = AVSpeechSynthesizer()
+    private var activeUtterance: ObjectIdentifier?
+    private var remaining: [String] = []
+    private var subscription: AnyCancellable?
+    private var previewing = false
+
+    init(store: InboxStore) {
+        self.store = store
+        super.init()
+        synthesizer.delegate = self
+        subscription = store.$snapshot.sink { [weak self] _ in
+            Task { @MainActor [weak self] in self?.pump() }
+        }
+    }
+    var isPlatformPaused: Bool { synthesizer.isPaused }
+    static var voices: [AVSpeechSynthesisVoice] { AVSpeechSynthesisVoice.speechVoices().sorted { ($0.language, $0.name) < ($1.language, $1.name) } }
+    static var defaultVoice: VoiceProfile? {
+        guard let voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? voices.first else { return nil }
+        return VoiceProfile(voiceID: voice.identifier, language: voice.language)
+    }
+    func pump() {
+        guard current == nil, !previewing, !store.snapshot.paused, let job = store.snapshot.queue.first else { return }
+        guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID), voice.language == job.voice.language else {
+            finish(job, .failed, "指定系统声音缺失或语言不匹配；请重新选择音色。"); return
+        }
+        guard job.text.count <= 11800 else { finish(job, .failed, "全文超过 11800 字符；原文已保留，未截断播报。"); return }
+        do { try store.started(job) } catch { status = "无法保存播放状态，已停止"; return }
+        current = job
+        remaining = Self.chunks(job.name + "。" + job.text)
+        speakNext(voice: voice, profile: job.voice)
+    }
+    static func chunks(_ text: String) -> [String] {
+        var result: [String] = []; var rest = text[...]
+        while !rest.isEmpty {
+            let end = rest.index(rest.startIndex, offsetBy: min(700, rest.count))
+            result.append(String(rest[..<end])); rest = rest[end...]
+        }
+        return result
+    }
+    private func speakNext(voice: AVSpeechSynthesisVoice, profile: VoiceProfile) {
+        guard !remaining.isEmpty else {
+            if let job = current { finish(job, .played) }
+            else { previewing = false; status = "试听播放结束"; pump() }
+            return
+        }
+        if current != nil && store.snapshot.paused { status = "已暂停"; return }
+        let utterance = AVSpeechUtterance(string: remaining.removeFirst())
+        utterance.voice = voice; utterance.rate = profile.rate; utterance.volume = profile.volume
+        activeUtterance = ObjectIdentifier(utterance)
+        status = "播放中 · \(voice.name)"
+        synthesizer.speak(utterance)
+    }
+    private var previewProfile: VoiceProfile?
+    func preview(_ profile: AgentProfile) {
+        guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return }
+        guard let voice = AVSpeechSynthesisVoice(identifier: profile.voice.voiceID), voice.language == profile.voice.language else { status = "指定系统声音不可用"; return }
+        previewing = true; previewProfile = profile.voice
+        remaining = ["这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。"]
+        speakNext(voice: voice, profile: profile.voice)
+    }
+    func togglePause() {
+        do {
+            let pause = !store.snapshot.paused
+            try store.update { $0.paused = pause }
+            if pause { _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
+            else {
+                _ = synthesizer.continueSpeaking(); status = "继续播放"
+                if let job = current, activeUtterance == nil, let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) {
+                    speakNext(voice: voice, profile: job.voice)
+                } else { pump() }
+            }
+        } catch { status = "暂停状态保存失败" }
+    }
+    func skip() {
+        let job = current
+        activeUtterance = nil; remaining = []; previewing = false; previewProfile = nil
+        _ = synthesizer.stopSpeaking(at: .immediate)
+        if let job { finish(job, .skipped) }
+        else { status = "已停止试听"; pump() }
+    }
+    func stopAll() {
+        do { try store.update { $0.paused = true }; try store.removePending(except: current?.id); skip() }
+        catch { status = "停止状态保存失败" }
+    }
+    private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil) {
+        do {
+            try store.finish(job, state: state, failure: failure)
+            current = nil; activeUtterance = nil
+            status = failure ?? (state == .played ? "播放结束" : "已跳过")
+            pump()
+        } catch { status = "播放结果无法保存；请检查磁盘，重启后可手动恢复" }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let identifier = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.completed(identifier) }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        let identifier = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self, self.activeUtterance == identifier else { return }
+            if let job = self.current { self.finish(job, .failed, "系统语音意外取消，可重试") }
+            else { self.previewing = false; self.activeUtterance = nil; self.status = "试听已取消" }
+        }
+    }
+    private func completed(_ identifier: ObjectIdentifier) {
+        guard activeUtterance == identifier else { return }
+        activeUtterance = nil
+        guard let profile = current?.voice ?? previewProfile, let voice = AVSpeechSynthesisVoice(identifier: profile.voiceID) else { return }
+        speakNext(voice: voice, profile: profile)
+    }
+}

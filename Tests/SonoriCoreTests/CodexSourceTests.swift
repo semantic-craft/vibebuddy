@@ -1,0 +1,39 @@
+import XCTest
+@testable import SonoriCore
+
+final class CodexSourceTests: XCTestCase {
+    func line(_ type: String, _ payload: [String: Any]) throws -> Data {
+        var data = try JSONSerialization.data(withJSONObject: ["type": type, "timestamp": "2026-10-12T00:00:00Z", "payload": payload])
+        data.append(10); return data
+    }
+    func fixture() throws -> Data {
+        try line("session_meta", ["id": "session-a"]) +
+        line("event_msg", ["type": "task_started", "turn_id": "turn-a"]) +
+        line("response_item", ["role": "user", "content": "private-input"]) +
+        line("event_msg", ["type": "agent_message", "message": "progress-only"]) +
+        line("event_msg", ["type": "task_complete", "turn_id": "turn-a", "last_agent_message": "final-report"])
+    }
+    func testOnlyExplicitCompletedReportsAndStableNativeIDs() throws {
+        let a = try CodexSource.parse(fixture(), scope: "account-a")
+        let b = try CodexSource.parse(fixture(), scope: "account-a")
+        XCTAssertEqual(a.reports.map(\.text), ["final-report"])
+        XCTAssertEqual(a.reports[0].nativeID, "turn-a")
+        XCTAssertEqual(a.reports[0].id, b.reports[0].id)
+        XCTAssertEqual(a.identity.stableAgentID, "session-a")
+    }
+    func testPartialAppendIgnoredUntilNewline() throws {
+        var data = try fixture(); data.removeLast()
+        XCTAssertTrue(try CodexSource.parse(data, scope: "local").reports.isEmpty)
+        data.append(10)
+        XCTAssertEqual(try CodexSource.parse(data, scope: "local").reports.count, 1)
+    }
+    func testReplacedFileAndAnonymousAbortRejected() throws {
+        XCTAssertThrowsError(try CodexSource.parse(fixture(), scope: "local", expectedSession: "other"))
+        let data = try fixture() + line("event_msg", ["type": "turn_aborted"])
+        XCTAssertTrue(try CodexSource.parse(data, scope: "local").reports.isEmpty)
+    }
+    func testUnknownCompletionFailsClosed() throws {
+        let data = try line("session_meta", ["id": "session-a"]) + line("event_msg", ["type": "task_complete", "turn_id": "unknown", "last_agent_message": "untrusted"])
+        XCTAssertThrowsError(try CodexSource.parse(data, scope: "local"))
+    }
+}

@@ -1,0 +1,43 @@
+import XCTest
+import SonoriCore
+@testable import SonoriApp
+
+@MainActor final class SourceMonitorTests: XCTestCase {
+    func record(_ type: String, _ payload: [String: Any]) throws -> Data {
+        var data = try JSONSerialization.data(withJSONObject: ["type": type, "timestamp": "2026-10-12T00:00:00Z", "payload": payload]); data.append(10); return data
+    }
+    func turn(_ id: String) throws -> Data {
+        try record("event_msg", ["type": "task_started", "turn_id": id]) + record("event_msg", ["type": "task_complete", "turn_id": id, "last_agent_message": "Synthetic monitor fixture \(id)"])
+    }
+    func testLiveAppendRetryAndOfflineRecovery() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMonitor-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("fixture.jsonl")
+        let storeURL = root.appendingPathComponent("inbox.json")
+        var contents = try record("session_meta", ["id": "fixture-session"]) + turn("baseline")
+        try contents.write(to: source)
+        let store = try InboxStore(url: storeURL)
+        let model = AppModel(store: store, startMonitoring: false)
+        await model.attach(source); await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 1); XCTAssertTrue(store.snapshot.queue.isEmpty)
+        contents.append(try turn("live")); try contents.write(to: source)
+        await model.poll(); await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertEqual(store.snapshot.queue.count, 1)
+        XCTAssertEqual(store.snapshot.queue[0].text, "Synthetic monitor fixture live")
+        // While the app is offline another event arrives. A restarted model must baseline it.
+        contents.append(try turn("offline")); try contents.write(to: source)
+        let restored = try InboxStore(url: storeURL)
+        let restarted = AppModel(store: restored, startMonitoring: false)
+        await restarted.poll()
+        XCTAssertEqual(restored.snapshot.reports.count, 3); XCTAssertEqual(restored.snapshot.queue.count, 1)
+        XCTAssertTrue(restored.snapshot.paused)
+        XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
+        // A disappeared connection also recovers as a quiet baseline.
+        try FileManager.default.removeItem(at: source); await restarted.poll()
+        contents.append(try turn("recovered")); try contents.write(to: source)
+        await restarted.poll()
+        XCTAssertEqual(restored.snapshot.reports.count, 4); XCTAssertEqual(restored.snapshot.queue.count, 1)
+        XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
+    }
+}

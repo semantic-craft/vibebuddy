@@ -1,0 +1,150 @@
+Building for debugging...
+[Pre-planning 1 / 356]
+[Planning deferred tasks]
+[1 / 1]
+[12 / 33] SonoriApp
+[18 / 39] Sonori-product
+[23 / 40] SonoriApp
+[27 / 41] Sonori-product
+[31 / 42] SonoriAppTests-product
+[38 / 44] SonoriAppTests-product
+[40 / 44] SonoriAppTests-product
+Build complete! (2.82 sec)
+Test Suite 'All tests' started at 2026-10-12 05:34:24.963.
+Test Suite 'All tests' passed at 2026-10-12 05:34:24.964.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'All tests' started at 2026-10-12 05:34:25.043.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-12 05:34:25.044.
+Test Suite 'CodexSourceTests' started at 2026-10-12 05:34:25.044.
+Test Case '-[SonoriCoreTests.CodexSourceTests testOnlyExplicitCompletedReportsAndStableNativeIDs]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testOnlyExplicitCompletedReportsAndStableNativeIDs]' passed (0.003 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testPartialAppendIgnoredUntilNewline]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testPartialAppendIgnoredUntilNewline]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testReplacedFileAndAnonymousAbortRejected]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testReplacedFileAndAnonymousAbortRejected]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testUnknownCompletionFailsClosed]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testUnknownCompletionFailsClosed]' passed (0.001 seconds).
+Test Suite 'CodexSourceTests' passed at 2026-10-12 05:34:25.050.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.006 (0.006) seconds
+Test Suite 'InboxTests' started at 2026-10-12 05:34:25.050.
+Test Case '-[SonoriCoreTests.InboxTests testClearPendingPreservesCurrentAndReports]' started.
+Test Case '-[SonoriCoreTests.InboxTests testClearPendingPreservesCurrentAndReports]' passed (0.012 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testCorruptionNeverOverwritten]' started.
+Test Case '-[SonoriCoreTests.InboxTests testCorruptionNeverOverwritten]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testCrashRecoveryPreservesPendingWithoutStarting]' started.
+Test Case '-[SonoriCoreTests.InboxTests testCrashRecoveryPreservesPendingWithoutStarting]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testDuplicateConflictAndAccountIsolation]' started.
+Test Case '-[SonoriCoreTests.InboxTests testDuplicateConflictAndAccountIsolation]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testHistoricalAndOverflowStayInInbox]' started.
+Test Case '-[SonoriCoreTests.InboxTests testHistoricalAndOverflowStayInInbox]' passed (0.023 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testIdentityRenameRestartAndImmutableQueue]' started.
+Test Case '-[SonoriCoreTests.InboxTests testIdentityRenameRestartAndImmutableQueue]' passed (0.010 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testQuietHoursAndGlobalAutomaticOnlyAffectNewEnqueues]' started.
+Test Case '-[SonoriCoreTests.InboxTests testQuietHoursAndGlobalAutomaticOnlyAffectNewEnqueues]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testReadAndPlayedIndependentReplayUsesCurrentVoice]' started.
+Test Case '-[SonoriCoreTests.InboxTests testReadAndPlayedIndependentReplayUsesCurrentVoice]' passed (0.012 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testSecondWriterCannotAcquireSameStore]' started.
+Test Case '-[SonoriCoreTests.InboxTests testSecondWriterCannotAcquireSameStore]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testWriteFailureDoesNotAcknowledgeOrPublish]' started.
+Test Case '-[SonoriCoreTests.InboxTests testWriteFailureDoesNotAcknowledgeOrPublish]' passed (0.000 seconds).
+Test Suite 'InboxTests' passed at 2026-10-12 05:34:25.132.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.081 (0.081) seconds
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-12 05:34:25.132.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.087 (0.088) seconds
+Test Suite 'All tests' passed at 2026-10-12 05:34:25.132.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.087 (0.088) seconds
+Test Suite 'All tests' started at 2026-10-12 05:34:25.206.
+Test Suite 'All tests' passed at 2026-10-12 05:34:25.207.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'All tests' started at 2026-10-12 05:34:25.315.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-12 05:34:25.316.
+Test Suite 'NativeAcceptanceTests' started at 2026-10-12 05:34:25.316.
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testFullTextChunksPreserveAllCharacters]' started.
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testFullTextChunksPreserveAllCharacters]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay]' started.
+/Users/xianweizhang/Projects/sonori/Tests/SonoriAppTests/NativeAcceptanceTests.swift:33: -[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay]' skipped (0.000 seconds).
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance]' started.
+/Users/xianweizhang/Projects/sonori/Tests/SonoriAppTests/NativeAcceptanceTests.swift:15: -[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance]' skipped (0.000 seconds).
+Test Suite 'NativeAcceptanceTests' passed at 2026-10-12 05:34:25.317.
+	 Executed 3 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'SourceMonitorTests' started at 2026-10-12 05:34:25.317.
+Test Case '-[SonoriAppTests.SourceMonitorTests testLiveAppendRetryAndOfflineRecovery]' started.
+Test Case '-[SonoriAppTests.SourceMonitorTests testLiveAppendRetryAndOfflineRecovery]' passed (0.040 seconds).
+Test Suite 'SourceMonitorTests' passed at 2026-10-12 05:34:25.357.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.040 (0.040) seconds
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-12 05:34:25.358.
+	 Executed 4 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.041 (0.042) seconds
+Test Suite 'All tests' passed at 2026-10-12 05:34:25.358.
+	 Executed 4 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.041 (0.043) seconds
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite PlaybackIntegrationTests started.
+◇ Test queuedAgentsKeepDistinctVoicesThroughNativePlayback() started.
+✔ Test queuedAgentsKeepDistinctVoicesThroughNativePlayback() passed after 1.363 seconds.
+✔ Suite PlaybackIntegrationTests passed after 1.363 seconds.
+✔ Test run with 1 test in 1 suite passed after 1.363 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite MiniMaxSpeechTests started.
+◇ Suite CompletionSpeechQueueTests started.
+◇ Suite "Chunked read-aloud" started.
+◇ Suite ChunkedWAVSpeechTests started.
+◇ Suite GeminiSpeechTests started.
+◇ Suite "Speech synthesis response decoding" started.
+◇ Suite ExplicitVoiceTests started.
+◇ Test longGeminiReadingDecodesAllWAVPiecesInOrder() started.
+◇ Test boundedQueueKeepsNewestAndPlacesBlockerNext() started.
+◇ Test envelopeErrorsAndMalformedHexNeverBecomeAudio() started.
+◇ Test longTextSplitsAtSentencesAndJoinsInOrder() started.
+◇ Test doubaoGradesItsOwnCodesWithoutRepeatingThem() started.
+◇ Test doubaoTreatsTheTerminalStatusFrameAsTheEndOfTheStream() started.
+◇ Test aSentenceLongerThanAPieceIsCutAtClausesThenHard() started.
+◇ Test blankAndRunawayInputAreRefused() started.
+◇ Test exactTextAndStyleProducePlayableWAV() started.
+◇ Test "Completions serialize, duplicates do not play, and a newly read queued result is skipped" started.
+◇ Test shortTextIsOneUntouchedRequest() started.
+◇ Test aSummaryIsTwoSentences_notADocumentAndNotEmpty() started.
+◇ Test "explicit pending order replaces queued automatic items without interrupting current speech" started.
+◇ Test englishSplitsAtPeriodsNotMidWord() started.
+◇ Test "Stopping clears pending speech and a late operation cannot consume the new queue" started.
+◇ Test assignedVoiceSurvivesStyleAndLanguageSelection() started.
+◇ Test "queue identity stays visible through pause, skip and explicit repeat" started.
+◇ Test doubaoJoinsTheStreamedChunks() started.
+✔ Test doubaoTreatsTheTerminalStatusFrameAsTheEndOfTheStream() passed after 0.001 seconds.
+✔ Test assignedVoiceSurvivesStyleAndLanguageSelection() passed after 0.001 seconds.
+✔ Test doubaoJoinsTheStreamedChunks() passed after 0.001 seconds.
+✔ Suite ExplicitVoiceTests passed after 0.001 seconds.
+✔ Test blankAndRunawayInputAreRefused() passed after 0.001 seconds.
+✔ Test aSummaryIsTwoSentences_notADocumentAndNotEmpty() passed after 0.001 seconds.
+✔ Test shortTextIsOneUntouchedRequest() passed after 0.001 seconds.
+✔ Test englishSplitsAtPeriodsNotMidWord() passed after 0.001 seconds.
+✔ Test envelopeErrorsAndMalformedHexNeverBecomeAudio() passed after 0.001 seconds.
+✔ Test "Stopping clears pending speech and a late operation cannot consume the new queue" passed after 0.001 seconds.
+✔ Suite MiniMaxSpeechTests passed after 0.001 seconds.
+✔ Test doubaoGradesItsOwnCodesWithoutRepeatingThem() passed after 0.001 seconds.
+✔ Test "queue identity stays visible through pause, skip and explicit repeat" passed after 0.001 seconds.
+✔ Test aSentenceLongerThanAPieceIsCutAtClausesThenHard() passed after 0.001 seconds.
+✔ Test "Completions serialize, duplicates do not play, and a newly read queued result is skipped" passed after 0.001 seconds.
+✔ Test "explicit pending order replaces queued automatic items without interrupting current speech" passed after 0.001 seconds.
+✔ Suite "Speech synthesis response decoding" passed after 0.001 seconds.
+✔ Test boundedQueueKeepsNewestAndPlacesBlockerNext() passed after 0.001 seconds.
+✔ Suite CompletionSpeechQueueTests passed after 0.001 seconds.
+✔ Test longTextSplitsAtSentencesAndJoinsInOrder() passed after 0.001 seconds.
+✔ Suite "Chunked read-aloud" passed after 0.001 seconds.
+✔ Test exactTextAndStyleProducePlayableWAV() passed after 0.003 seconds.
+✔ Suite GeminiSpeechTests passed after 0.003 seconds.
+✔ Test longGeminiReadingDecodesAllWAVPiecesInOrder() passed after 0.004 seconds.
+✔ Suite ChunkedWAVSpeechTests passed after 0.004 seconds.
+✔ Test run with 18 tests in 7 suites passed after 0.004 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

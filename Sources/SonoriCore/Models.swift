@@ -1,0 +1,96 @@
+import Foundation
+
+public struct AgentIdentity: Codable, Hashable, Sendable {
+    public var source: String
+    public var accountScope: String
+    public var stableAgentID: String
+    public init(source: String, accountScope: String, stableAgentID: String) {
+        self.source = source; self.accountScope = accountScope; self.stableAgentID = stableAgentID
+    }
+}
+
+public struct VoiceProfile: Codable, Equatable, Sendable {
+    public var voiceID: String
+    public var language: String
+    public var rate: Float
+    public var volume: Float
+    public init(voiceID: String, language: String, rate: Float = 0.5, volume: Float = 1) {
+        self.voiceID = voiceID; self.language = language; self.rate = rate; self.volume = volume
+    }
+}
+
+public struct AgentProfile: Codable, Identifiable, Sendable {
+    public var id: AgentIdentity
+    public var name: String
+    public var voice: VoiceProfile
+    public var automatic = true
+    public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
+        self.id = id; self.name = name; self.voice = voice
+    }
+}
+
+public enum PlaybackState: String, Codable, Sendable {
+    case unplayed, queued, playing, played, skipped, failed
+}
+
+public struct Report: Codable, Identifiable, Sendable {
+    public let id: String
+    public let nativeID: String
+    public let agent: AgentIdentity
+    public let text: String
+    public let occurredAt: Date
+    public let receivedAt: Date
+    public let sourceStatus: String
+    public var summary: String?
+    public var isRead = false
+    public var playback: PlaybackState = .unplayed
+    public var failure: String?
+    public var actualVoice: VoiceProfile?
+    public var title: String { String(text.split(separator: "\n").first.map(String.init)?.prefix(90) ?? "回报") }
+    public init(nativeID: String, agent: AgentIdentity, text: String, occurredAt: Date, sourceStatus: String = "回报", receivedAt: Date = .now) {
+        // Length-delimited encoding prevents delimiter collisions in identities.
+        self.id = [agent.source, agent.accountScope, agent.stableAgentID, nativeID].map { "\($0.utf8.count):\($0)" }.joined()
+        self.nativeID = nativeID; self.agent = agent; self.text = text
+        self.occurredAt = occurredAt; self.receivedAt = receivedAt; self.sourceStatus = sourceStatus
+    }
+}
+
+public struct SpeechJob: Codable, Identifiable, Sendable {
+    public let id: UUID
+    public let reportID: String
+    public let name: String
+    public let text: String
+    public let voice: VoiceProfile
+    public init(report: Report, profile: AgentProfile) {
+        id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice
+    }
+}
+
+public struct SourceConnection: Codable, Identifiable, Sendable {
+    public var id: String { path }
+    public let path: String
+    public let scope: String
+    public let sessionID: String
+    public init(path: String, scope: String, sessionID: String) {
+        self.path = path; self.scope = scope; self.sessionID = sessionID
+    }
+}
+
+public struct InboxSnapshot: Codable, Sendable {
+    public var version = 1
+    public var agents: [AgentProfile] = []
+    public var reports: [Report] = []
+    public var queue: [SpeechJob] = []
+    public var connections: [SourceConnection] = []
+    public var paused = true
+    public var automatic = true
+    public var quietHoursEnabled = false
+    public var quietStart = 22
+    public var quietEnd = 8
+    public init() {}
+    public func isQuiet(at date: Date) -> Bool {
+        guard quietHoursEnabled else { return false }
+        let hour = Calendar.current.component(.hour, from: date)
+        return quietStart <= quietEnd ? (quietStart..<quietEnd).contains(hour) : hour >= quietStart || hour < quietEnd
+    }
+}

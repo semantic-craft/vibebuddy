@@ -1,0 +1,97 @@
+import Foundation
+import Combine
+
+public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, conflict, missingAgent, missingReport, queueFull }
+
+/// One writer per application. Every mutation writes a complete atomic snapshot before publishing it.
+@MainActor public final class InboxStore: ObservableObject {
+    @Published public private(set) var snapshot: InboxSnapshot
+    private let url: URL
+    public init(url: URL) throws {
+        self.url = url
+        if FileManager.default.fileExists(atPath: url.path) {
+            snapshot = try JSONDecoder().decode(InboxSnapshot.self, from: Data(contentsOf: url))
+            guard snapshot.version == 1 else { throw InboxFailure.unsupportedVersion }
+        } else { snapshot = InboxSnapshot() }
+        // Interrupted speech is resumable only after explicit user action.
+        if !snapshot.queue.isEmpty {
+            snapshot.paused = true
+            for i in snapshot.reports.indices where snapshot.reports[i].playback == .playing {
+                snapshot.reports[i].playback = .queued
+            }
+            try persist(snapshot)
+        }
+    }
+    private func persist(_ value: InboxSnapshot) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let data = try JSONEncoder().encode(value)
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+    public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
+        var next = snapshot
+        try change(&next)
+        try persist(next)
+        snapshot = next
+    }
+    public func save(_ profile: AgentProfile) throws {
+        guard !profile.id.source.isEmpty, !profile.id.accountScope.isEmpty, !profile.id.stableAgentID.isEmpty,
+              !profile.voice.voiceID.isEmpty, (0...1).contains(profile.voice.rate), (0...1).contains(profile.voice.volume) else { throw InboxFailure.invalidProfile }
+        try update { state in
+            if let i = state.agents.firstIndex(where: { $0.id == profile.id }) { state.agents[i] = profile }
+            else { state.agents.append(profile) }
+        }
+    }
+    /// Returns false for an exact retry. Conflicting native IDs never overwrite original evidence.
+    @discardableResult public func receive(_ report: Report, historical: Bool) throws -> Bool {
+        if let existing = snapshot.reports.first(where: { $0.id == report.id }) {
+            guard existing.text == report.text, existing.occurredAt == report.occurredAt, existing.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
+            return false
+        }
+        guard let profile = snapshot.agents.first(where: { $0.id == report.agent }) else { throw InboxFailure.missingAgent }
+        try update { state in
+            var value = report
+            if !historical && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
+                state.queue.append(SpeechJob(report: report, profile: profile)); value.playback = .queued
+            }
+            state.reports.append(value)
+        }
+        return true
+    }
+    public func enqueue(_ id: String) throws {
+        guard let report = snapshot.reports.first(where: { $0.id == id }), let profile = snapshot.agents.first(where: { $0.id == report.agent }) else { throw InboxFailure.missingReport }
+        if snapshot.queue.contains(where: { $0.reportID == id }) { return }
+        guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
+        try update { state in
+            state.queue.append(SpeechJob(report: report, profile: profile))
+            let i = state.reports.firstIndex { $0.id == id }!
+            state.reports[i].playback = .queued; state.reports[i].failure = nil
+        }
+    }
+    public func markRead(_ id: String, _ value: Bool) throws {
+        try update { state in
+            guard let i = state.reports.firstIndex(where: { $0.id == id }) else { throw InboxFailure.missingReport }
+            state.reports[i].isRead = value
+        }
+    }
+    public func started(_ job: SpeechJob) throws {
+        try update { state in
+            guard let i = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
+            state.reports[i].playback = .playing; state.reports[i].actualVoice = job.voice
+        }
+    }
+    public func finish(_ job: SpeechJob, state result: PlaybackState, failure: String? = nil) throws {
+        try update { state in
+            state.queue.removeAll { $0.id == job.id }
+            guard let i = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
+            state.reports[i].playback = result; state.reports[i].failure = failure
+        }
+    }
+    public func removePending(except activeID: UUID?) throws {
+        try update { state in
+            let removed = state.queue.filter { $0.id != activeID }.map(\.reportID)
+            state.queue.removeAll { $0.id != activeID }
+            for i in state.reports.indices where removed.contains(state.reports[i].id) { state.reports[i].playback = .unplayed }
+        }
+    }
+}
