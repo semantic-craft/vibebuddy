@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import AVFoundation
 import SonoriCore
 @testable import SonoriApp
 
@@ -39,10 +40,11 @@ import SonoriCore
     func testClosingShellWindowsRestoresAccessory() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.regular)
-        let first = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        let second = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let first = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let second = NSWindow(contentRect: NSRect(x: 220, y: 0, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         first.isReleasedWhenClosed = false; second.isReleasedWhenClosed = false
         first.contentView = ShellWindowObserver(); second.contentView = ShellWindowObserver()
+        first.orderFrontRegardless(); second.orderFrontRegardless()
         first.close()
         XCTAssertEqual(NSApp.activationPolicy(), .regular)
         second.close()
@@ -59,24 +61,121 @@ import SonoriCore
         XCTAssertEqual(NSApp.activationPolicy(), .accessory)
     }
 
-    func testPreviewWaveformResetsOnPauseAndStop() throws {
+    func testReopenedNonMainWindowKeepsDockWhileOtherWindowCloses() {
+        _ = NSApplication.shared
+        let first = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let second = NSWindow(contentRect: NSRect(x: 220, y: 0, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        first.isReleasedWhenClosed = false; second.isReleasedWhenClosed = false
+        first.contentView = ShellWindowObserver(); second.contentView = ShellWindowObserver()
+        first.close(); second.close()
+        NSApp.setActivationPolicy(.regular)
+        first.orderFrontRegardless(); second.orderFrontRegardless()
+        // Opening an inactive app's window need not emit didBecomeMain.
+        first.close()
+        XCTAssertTrue(second.isVisible)
+        XCTAssertEqual(NSApp.activationPolicy(), .regular)
+        second.close()
+        XCTAssertEqual(NSApp.activationPolicy(), .accessory)
+    }
+
+    func testPreviewWaveformResetsOnPauseAndStop() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriIconTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
-        let player = PlaybackController(store: store, processText: { _, _, _ in
+        let speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, _, _ in
             XCTFail("状态测试不能调用文本服务"); throw TextProcessingFailure.configuration
         })
         let voice = try XCTUnwrap(PlaybackController.defaultVoice)
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "a"), name: "Stub", voice: voice)
         XCTAssertFalse(player.isSpeaking)
         player.preview(profile)
+        XCTAssertFalse(player.isSpeaking, "提交语音不能当作已经开始")
+        let utterance = try XCTUnwrap(speech.submitted.first)
+        speech.emitStart(utterance)
+        await Task.yield()
         XCTAssertTrue(player.isSpeaking)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: player.isSpeaking).symbol, "waveform")
         player.togglePause() // Store starts paused; resume, then pause.
         player.togglePause()
         XCTAssertFalse(player.isSpeaking)
+        player.togglePause()
+        speech.emitContinue(utterance)
+        await Task.yield()
+        XCTAssertTrue(player.isSpeaking)
         player.skip()
+        speech.emitStart(utterance) // Late callbacks must not resurrect a stopped preview.
+        await Task.yield()
         XCTAssertFalse(player.isSpeaking)
+    }
+
+    func testDoNotDisturbDuringPreparationDefersSpeechUntilReleased() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriDNDTests-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        var profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "a"), name: "Stub", voice: try XCTUnwrap(PlaybackController.defaultVoice))
+        var reading = ReadingSettings(); reading.summary = true; profile.reading = reading
+        try store.save(profile)
+        try store.update { $0.textService = TextServiceSettings() }
+        let report = Report(nativeID: "stub-summary", agent: profile.id, text: "Stub report", occurredAt: .now)
+        try store.receive(report, historical: false)
+        let speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, reading, _ in
+            try await Task.sleep(for: .milliseconds(100))
+            return ProcessedText(text: "Stub prepared", settings: reading, model: "stub")
+        })
+        defer { player.stopAll() }
+        var announcements = 0
+        player.onReportPlayback = { _ in announcements += 1 }
+        player.togglePause()
+        XCTAssertNotNil(player.current)
+        player.doNotDisturb = true
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertNotNil(store.snapshot.queue.first?.preparedText)
+        XCTAssertFalse(player.isSpeaking, "准备期间开启勿扰，完成后也不能开始播报")
+        XCTAssertEqual(announcements, 0)
+        XCTAssertEqual(store.snapshot.reports.first?.playback, .queued)
+        XCTAssertTrue(speech.submitted.isEmpty)
+        player.doNotDisturb = false
+        XCTAssertEqual(speech.submitted.count, 1, "解除勿扰后提交已准备好的任务")
+        XCTAssertFalse(player.isSpeaking)
+        speech.emitStart(try XCTUnwrap(speech.submitted.first))
+        await Task.yield()
+        XCTAssertTrue(player.isSpeaking)
+        XCTAssertEqual(announcements, 1)
+        player.togglePause()
+        speech.emitContinue(try XCTUnwrap(speech.submitted.first))
+        await Task.yield()
+        XCTAssertFalse(player.isSpeaking, "晚到的恢复回调不能覆盖用户刚设置的暂停")
+        player.togglePause()
+        speech.emitContinue(try XCTUnwrap(speech.submitted.first))
+        await Task.yield()
+        XCTAssertTrue(player.isSpeaking)
+        XCTAssertEqual(announcements, 1, "恢复同一任务不能重复弹出胶囊")
+    }
+
+    func testScheduledQuietHoursPreserveExplicitHistoryReplay() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHistoryTests-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "a"), name: "Stub", voice: try XCTUnwrap(PlaybackController.defaultVoice))
+        try store.save(profile)
+        let report = Report(nativeID: "history", agent: profile.id, text: "Preserved original", occurredAt: .now)
+        try store.receive(report, historical: true)
+        try store.markRead(report.id, true)
+        let hour = Calendar.current.component(.hour, from: Date())
+        try store.update { $0.quietHoursEnabled = true; $0.quietStart = hour; $0.quietEnd = (hour + 1) % 24 }
+        XCTAssertTrue(store.snapshot.isQuiet(at: .now))
+        try store.enqueue(report.id)
+        let speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, _, _ in
+            XCTFail("原文重播不能调用文本服务"); throw TextProcessingFailure.configuration
+        })
+        defer { player.stopAll() }
+        player.togglePause()
+        XCTAssertEqual(speech.submitted.count, 1)
+        XCTAssertEqual(store.snapshot.reports.first?.text, "Preserved original")
+        XCTAssertEqual(store.snapshot.reports.first?.isRead, true)
     }
 
     func testManualDoNotDisturbHidesCapsuleAndBlocksPump() throws {

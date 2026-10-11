@@ -14,12 +14,16 @@ import SwiftUI
         checks["launchAccessory"] = NSApp.activationPolicy() == .accessory
         checks["launchNoShellWindows"] = !shellWindows().contains { $0.isVisible }
         checks["menuBarRegistered"] = !statusWindows().isEmpty
-        NSApp.setActivationPolicy(.regular)
-        openWindow(id: "lineup")
-        openWindow(id: "preferences")
+        ShellWindowOpener.open(id: "lineup", using: openWindow)
+        ShellWindowOpener.open(id: "preferences", using: openWindow)
         try? await Task.sleep(for: .seconds(1))
         checks["bothWindowsOpen"] = shellWindows().filter { $0.isVisible }.count == 2
         checks["windowsRegular"] = NSApp.activationPolicy() == .regular
+        let shellKey = NSApp.keyWindow
+        checks["capsuleObservedActiveShellKey"] = shellKey != nil && shellWindows().contains { $0 === shellKey }
+        model.capsule.show(name: "Stub", text: "检查已聚焦窗口")
+        checks["capsulePreservesActiveShellKey"] = NSApp.keyWindow === shellKey
+        model.capsule.hide()
         func command(_ menu: NSMenu?, title: String, key: String) -> Bool {
             guard let menu else { return false }
             return menu.items.contains { item in
@@ -32,6 +36,16 @@ import SwiftUI
         try? await Task.sleep(for: .milliseconds(500))
         checks["closeAllAccessory"] = NSApp.activationPolicy() == .accessory
         checks["closeAllMenuBarRetained"] = !statusWindows().isEmpty
+        // Reopen real SwiftUI windows through the same action as menu/shortcuts.
+        ShellWindowOpener.open(id: "lineup", using: openWindow)
+        ShellWindowOpener.open(id: "preferences", using: openWindow)
+        try? await Task.sleep(for: .milliseconds(500))
+        shellWindows().first { $0.title == "阵容" }?.performClose(nil)
+        checks["reopenOneClosedKeepsDock"] = NSApp.activationPolicy() == .regular && shellWindows().contains { $0.title == "设置" && $0.isVisible }
+        shellWindows().first { $0.title == "设置" }?.performClose(nil)
+        try? await Task.sleep(for: .milliseconds(500))
+        checks["reopenAllClosedHidesDock"] = NSApp.activationPolicy() == .accessory
+        checks["reopenMenuBarRetained"] = !statusWindows().isEmpty
         let previousKey = NSApp.keyWindow
         let previousFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
         model.capsule.show(name: "Stub", text: "隔离回报")
@@ -42,6 +56,6 @@ import SwiftUI
         checks["doNotDisturbHidesCapsule"] = !model.capsule.panel.isVisible
         model.manualDoNotDisturb = false
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m1-smoke.json")
-        if let data = try? JSONSerialization.data(withJSONObject: checks, options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
+        if let data = try? JSONSerialization.data(withJSONObject: ["processID": ProcessInfo.processInfo.processIdentifier, "checks": checks], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
     }
 }

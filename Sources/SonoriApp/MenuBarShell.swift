@@ -26,6 +26,14 @@ struct MenuBarIcon: View {
     }
 }
 
+@MainActor enum ShellWindowOpener {
+    static func open(id: String, using openWindow: OpenWindowAction) {
+        NSApp.setActivationPolicy(.regular)
+        openWindow(id: id)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
 struct OpenShellWindowButton: View {
     let title: String
     let id: String
@@ -33,9 +41,7 @@ struct OpenShellWindowButton: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         Button(title) {
-            NSApp.setActivationPolicy(.regular)
-            openWindow(id: id)
-            NSApp.activate(ignoringOtherApps: true)
+            ShellWindowOpener.open(id: id, using: openWindow)
         }.keyboardShortcut(key, modifiers: .command)
     }
 }
@@ -134,8 +140,12 @@ struct WindowLifecycle: NSViewRepresentable {
         NSApp.setActivationPolicy(.regular)
     }
     @objc private func windowClosed(_ notification: Notification) {
-        if let closed = notification.object as? NSWindow { Self.windows.remove(closed) }
-        if Self.windows.allObjects.isEmpty { NSApp.setActivationPolicy(.accessory) }
+        // willClose fires before isVisible becomes false. Keep weak membership so a
+        // reused window is counted even when reopening does not make it main.
+        let closing = notification.object as? NSWindow
+        if !Self.windows.allObjects.contains(where: { $0 !== closing && ($0.isVisible || $0.isMiniaturized) }) {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 }
 
