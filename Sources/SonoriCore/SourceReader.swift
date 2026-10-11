@@ -1,0 +1,30 @@
+import Foundation
+
+public enum SourceReader {
+    public static func revision(_ url: URL) -> String? {
+        guard let value = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .fileResourceIdentifierKey]) else { return nil }
+        return "\(value.fileSize ?? -1):\(value.contentModificationDate?.timeIntervalSince1970 ?? 0):\(String(describing: value.fileResourceIdentifier))"
+    }
+    public static func fingerprint(_ connection: SourceConnection) -> String {
+        let url = URL(fileURLWithPath: connection.path)
+        if connection.kind == "yobiru" { return YobiruSource.fingerprint(url) }
+        if connection.kind == "grok-bot-cache" { return BotCacheSource.fingerprint(url) }
+        let paths: [URL]
+        if connection.kind == "antigravity" {
+            let root = url.deletingLastPathComponent().deletingLastPathComponent()
+            let summary = root.appendingPathComponent("conversation_summaries.db")
+            paths = [url, URL(fileURLWithPath: url.path + "-wal"), summary, URL(fileURLWithPath: summary.path + "-wal"),
+                     root.appendingPathComponent("brain/\(connection.sessionID)/.system_generated/logs/transcript_full.jsonl")]
+        } else { paths = [url] }
+        return paths.map { revision($0) ?? "missing" }.joined(separator: "|")
+    }
+    public static func read(_ connection: SourceConnection) throws -> CodexBatch {
+        switch connection.kind {
+        case "yobiru": return try YobiruSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: "yobiru", accountScope: connection.scope, stableAgentID: connection.sessionID))
+        case "codex": return try CodexSource.read(url: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)
+        case "grok-bot-cache": return try BotCacheSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID))
+        case "antigravity": return try AntigravitySource.read(database: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)
+        default: throw AntigravitySource.Failure.unsupported
+        }
+    }
+}

@@ -1,0 +1,81 @@
+import XCTest
+@testable import SonoriCore
+
+@MainActor final class ReportTextTests: XCTestCase {
+    func testMockHTTPProcessingWithoutNetwork() async throws {
+        let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [SummaryMockProtocol.self]
+        let session = URLSession(configuration:config); defer { session.invalidateAndCancel() }
+        var service = TextServiceSettings(); service.endpoint = "https://example.invalid/summary"; service.model = "mock"
+        var reading = ReadingSettings(); reading.summary = true; reading.language = .en
+        let result = try await ReportTextService(session:session).generate(text:"Synthetic input",reading:reading,service:service,key:"fixture-key")
+        XCTAssertEqual(result.text,"The simulated report is ready, but real service quality is unverified.")
+    }
+    func testLegacyDecodeAndQueueSnapshotsSurviveRestart() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriReading-\(UUID())")
+        defer { try? FileManager.default.removeItem(at:root) }
+        let store = try InboxStore(url:root.appendingPathComponent("inbox.json"))
+        let identity = AgentIdentity(source:"fixture",accountScope:"local",stableAgentID:"a")
+        var profile = AgentProfile(id:identity,name:"Same",voice:VoiceProfile(voiceID:"original",language:"en-US"))
+        var reading = ReadingSettings(); reading.summary = true; reading.language = .en; profile.reading = reading
+        var service = TextServiceSettings(); service.endpoint = "https://example.invalid/v1/chat/completions"; service.model = "fixture"
+        try store.save(profile); try store.update { $0.textService = service }
+        let report = Report(nativeID:"one",agent:identity,text:"Original evidence is preserved.",occurredAt:.now)
+        try store.receive(report,historical:false)
+        let job = try XCTUnwrap(store.snapshot.queue.first)
+        profile.voice.voiceID = "changed"; profile.reading?.language = .ja; try store.save(profile)
+        let result = ProcessedText(text:"Generated fixture summary.",settings:reading,model:"fixture")
+        try store.prepared(job,result:result,text:result.text)
+        let restored = try InboxStore(url:root.appendingPathComponent("inbox.json"))
+        XCTAssertEqual(restored.snapshot.queue.first?.reading,reading)
+        XCTAssertEqual(restored.snapshot.queue.first?.voice.voiceID,"original")
+        XCTAssertEqual(restored.snapshot.queue.first?.preparedText,result.text)
+        XCTAssertEqual(restored.snapshot.reports.first?.text,report.text)
+        XCTAssertEqual(restored.snapshot.reports.first?.summary,result.text)
+        XCTAssertFalse(try XCTUnwrap(restored.snapshot.reports.first).isRead)
+        // Old v1 JSON has no reading/text-service/processed properties.
+        var object = try JSONSerialization.jsonObject(with:JSONEncoder().encode(restored.snapshot)) as! [String:Any]
+        object.removeValue(forKey:"textService")
+        object["agents"] = try JSONSerialization.jsonObject(with:JSONEncoder().encode([AgentProfile(id:identity,name:"Legacy",voice:profile.voice)]))
+        let legacy = try JSONDecoder().decode(InboxSnapshot.self,from:JSONSerialization.data(withJSONObject:object))
+        XCTAssertNil(legacy.textService); XCTAssertNil(legacy.agents[0].reading)
+    }
+    func testRequestOnlySendsReportAndConfiguredModel() throws {
+        var service = TextServiceSettings(); service.endpoint = "https://example.invalid/v1/chat/completions"; service.model = "chosen"
+        var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
+        let request = try ReportTextService.request(text:"Synthetic report",reading:reading,service:service,key:"fixture-key")
+        let body = try JSONSerialization.jsonObject(with:XCTUnwrap(request.httpBody)) as! [String:Any]
+        XCTAssertEqual(Set(body.keys),Set(["model","stream","messages"]))
+        let messages = try XCTUnwrap(body["messages"] as? [[String:String]])
+        XCTAssertEqual(messages.count,2); XCTAssertEqual(messages[1]["content"],"Synthetic report")
+        XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"),"Bearer fixture-key")
+        service.endpoint = "http://example.invalid/"
+        XCTAssertThrowsError(try service.validatedURL())
+        service.endpoint = "https://user:secret@example.invalid/"
+        XCTAssertThrowsError(try service.validatedURL())
+    }
+    func testRejectsTruncationToolsEmptyAndWrongLanguage() throws {
+        var reading = ReadingSettings(); reading.summary = true; reading.language = .en
+        func response(_ text: String, reason: String = "stop", tool: Bool = false) throws -> Data {
+            var message: [String:Any] = ["role":"assistant","content":text]
+            if tool { message["tool_calls"] = [["name":"execute"]] }
+            return try JSONSerialization.data(withJSONObject:["choices":[["finish_reason":reason,"message":message]]])
+        }
+        let valid = "The report is available, but its audio quality has not been verified by the user."
+        XCTAssertEqual(try ReportTextService.decode(response(valid),reading:reading,model:"fixture").text,valid)
+        for data in try [response(valid,reason:"length"),response(""),response(valid,tool:true),response("这是中文摘要，不能冒充英文译文，也不能改变任务尚未完成的事实。")] {
+            XCTAssertThrowsError(try ReportTextService.decode(data,reading:reading,model:"fixture"))
+        }
+    }
+}
+
+private final class SummaryMockProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "example.invalid" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let response = HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:"HTTP/1.1",headerFields:["Content-Type":"application/json"])!
+        let data = Data(#"{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"The simulated report is ready, but real service quality is unverified."}}]}"#.utf8)
+        client?.urlProtocol(self,didReceive:response,cacheStoragePolicy:.notAllowed)
+        client?.urlProtocol(self,didLoad:data); client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}

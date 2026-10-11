@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build -c release
+bin_dir="$(swift build -c release --show-bin-path)"
+app_dir="$PWD/dist/Sonori.app"
+mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
+cp "$bin_dir/Sonori" "$app_dir/Contents/MacOS/Sonori"
+cat > "$app_dir/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.sonori.agentvoice</string>
+<key>CFBundleName</key><string>Sonori</string>
+<key>CFBundleDisplayName</key><string>Sonori Agent Voice</string>
+<key>CFBundleExecutable</key><string>Sonori</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Contents/Resources/AppIcon.icns"; fi
+cp LICENSE "$app_dir/Contents/Resources/LICENSE"
+if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
+codesign --force --sign - "$app_dir"
+codesign --verify --strict "$app_dir"
+echo "$app_dir"

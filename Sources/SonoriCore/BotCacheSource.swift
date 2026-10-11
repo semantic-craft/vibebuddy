@@ -1,0 +1,73 @@
+import Foundation
+import CryptoKit
+
+/// Explicitly selected direct Bot transcript. Never opens the client's secrets or keychain.
+/// Account scope comes from the selected cache key, not an assertion about the active login.
+public enum BotCacheSource {
+    public enum Failure: Error { case unsupported, unreadable, changedIdentity, incompleteRoster, concurrentWrite }
+    static func decodeKey(_ text: String) -> String? {
+        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".utf8)
+        var accumulator = 0, bits = 0, output: [UInt8] = []
+        for byte in text.uppercased().utf8 where byte != 61 {
+            guard let digit = alphabet.firstIndex(of: byte) else { return nil }
+            accumulator = (accumulator << 5) | digit; bits += 5
+            if bits >= 8 { bits -= 8; output.append(UInt8((accumulator >> bits) & 255)); accumulator &= (1 << bits) - 1 }
+        }
+        return String(bytes: output, encoding: .utf8)
+    }
+    static func context(_ url: URL) throws -> (scope: String, bot: String, roster: URL) {
+        guard let key = decodeKey(url.deletingPathExtension().lastPathComponent), key.hasPrefix("sand.client.slice.account."),
+              let marker = key.range(of: ".transcript.replicas.") else { throw Failure.unsupported }
+        let accountKey = String(key[..<marker.lowerBound])
+        let bot = String(key[marker.upperBound...])
+        guard !bot.isEmpty else { throw Failure.unsupported }
+        let files = try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+        guard let roster = files.first(where: { $0.pathExtension == "blob" && decodeKey($0.deletingPathExtension().lastPathComponent) == accountKey + ".roster.last-roster" }) else { throw Failure.incompleteRoster }
+        let scope = SHA256.hash(data: Data(accountKey.utf8)).map { String(format: "%02x", $0) }.joined()
+        return ("selected-cache:\(scope)", bot, roster)
+    }
+    public static func fingerprint(_ url: URL) -> String {
+        guard let context = try? context(url) else { return "unsupported:" + (SourceReader.revision(url) ?? "missing") }
+        return [url, context.roster].map { SourceReader.revision($0) ?? "missing" }.joined(separator: "|")
+    }
+    static func value(_ url: URL) throws -> [String: Any] {
+        let info = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else { throw Failure.unreadable }
+        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
+        let data = try handle.read(upToCount: 8 * 1024 * 1024 + 1) ?? Data()
+        guard data.count <= 8 * 1024 * 1024, let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let value = root["value"] as? [String: Any] else { throw Failure.unsupported }
+        return value
+    }
+    public static func read(url: URL, expectedIdentity: AgentIdentity? = nil) throws -> CodexBatch {
+        let context = try context(url)
+        let identity = AgentIdentity(source: "grok-bot-cache", accountScope: context.scope, stableAgentID: context.bot)
+        if let expectedIdentity, expectedIdentity != identity { throw Failure.changedIdentity }
+        let before = fingerprint(url)
+        let roster = try value(context.roster)
+        guard let rows = roster["rows"] as? [[String: Any]], let botRow = rows.first(where: { $0["id"] as? String == context.bot && $0["isGroup"] as? Bool == false }) else { throw Failure.incompleteRoster }
+        let transcript = try value(url)
+        guard let entries = transcript["entries"] as? [[String: Any]] else { throw Failure.unsupported }
+        var reports: [Report] = []
+        for entry in entries {
+            guard entry["kind"] as? String == "send-message", entry["deliverTo"] == nil,
+                  let message = entry["message"] as? [String: Any], message["type"] as? String == "text" else { continue }
+            if let author = entry["author"] as? [String: Any] {
+                guard author["id"] as? String == context.bot else { continue }
+            } else {
+                // Native direct replicas omit author. The selected conversation is a roster-verified
+                // direct bot, and this delivered-message schema carries requestId + sequence.
+                // User input is a different `message` record. Group replicas are never inferred.
+                guard entry["author"] == nil, let request = entry["requestId"] as? String, !request.isEmpty,
+                      entry["seq"] as? Int != nil else { continue }
+            }
+            guard let id = entry["id"] as? String, !id.isEmpty, let stamp = entry["timestampMs"] as? NSNumber,
+                  let text = message["content"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.unsupported }
+            let seconds = stamp.doubleValue / 1000
+            guard seconds.isFinite, seconds > 0, seconds <= Date().timeIntervalSince1970 + 5 else { throw Failure.unsupported }
+            reports.append(Report(nativeID: id, agent: identity, text: text, occurredAt: Date(timeIntervalSince1970: seconds), sourceStatus: "Bot 消息回报 · 任务状态未知"))
+        }
+        guard before == fingerprint(url) else { throw Failure.concurrentWrite }
+        return CodexBatch(identity: identity, reports: reports.sorted { $0.occurredAt < $1.occurredAt }, displayName: (botRow["name"] as? String).map { String($0.prefix(120)) })
+    }
+}

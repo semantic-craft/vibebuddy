@@ -1,0 +1,36 @@
+{
+  "kind": "real native Bot cache events; no fixture injection",
+  "events": [
+    {
+      "nativeID": "t760s2938",
+      "inboxCopies": 1,
+      "bodyMatchesSource": true,
+      "bodySHA256": "23ea0fced521990c814b451e56e83993195375f94cc1278b4c749dc1685ee60d",
+      "receiptDelaySeconds": 5.487145900726318,
+      "playback": "played",
+      "actualVoice": {
+        "rate": 0.5,
+        "voiceID": "com.apple.voice.compact.zh-CN.Tingting",
+        "volume": 1,
+        "language": "zh-CN"
+      },
+      "isRead": false
+    },
+    {
+      "nativeID": "t760s2939",
+      "inboxCopies": 1,
+      "bodyMatchesSource": true,
+      "bodySHA256": "ae84c9f80bf25b72eb39ea5eaced360039a65db175a11752af7ece30a42751ea",
+      "receiptDelaySeconds": 3.206037998199463,
+      "playback": "played",
+      "actualVoice": {
+        "rate": 0.5,
+        "voiceID": "com.apple.voice.compact.zh-CN.Tingting",
+        "volume": 1,
+        "language": "zh-CN"
+      },
+      "isRead": false
+    }
+  ],
+  "userListening": "unverified"
+}

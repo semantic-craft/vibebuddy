@@ -22,3 +22,15 @@ SpeechSynthesisConfiguration 保留显式 voiceID，风格不覆盖它，语言�
 ## 现有限制
 
 继承的供应商协议、模型名称与静态音色目录只是该源版本的实现，不代表当前真实服务均可用。默认测试不访问外网或个人凭据。分段总长 2000 字符，全文与音频输出仍待 SON-07。队列容量仍是 10，溢出回调由产品层承接；不能把队列当作持久收件箱。
+
+## 本机 App 接线（2026-10-12）
+
+新增 SonoriCore 与 SonoriApp，不修改已移植的源文件。当前主播放器使用 macOS AVSpeechSynthesizer；原云端 ReadAloud 和 VoicePicker 保留在 SonoriUI，尚未开放到产品设置。CodexSource 为独立只读实现，参照旧 CodexCompletionReader 的轮次边界，不依赖或复制旧应用运行状态。
+
+声音移植 manifest 记录原移植批次，不用新 App 文件覆盖旧哈希。新增代码验收见 [native-app-loop](qa/native-app-loop.md)。
+
+后续移植增加 AntigravityNative（CSQLite、Sonori 私有快照和严格全文解析）及 Bot 缓存结构适配；源提交仍为 manifest 标明的版本。没有移植旧应用凭据、控制器或监听端口。见[来源续接验收](qa/source-app-continuation.md)。
+
+## SON-08 文本处理边界
+
+ReportTextService 参照 CompletionSummaryHTTP 的证据限定、无重定向、严格终态解码重写，保留原文与生成结果分离。未搬入开发会话身份、标题、上下文、12 秒来源生命周期、旧模型或凭据默认值。服务仅接收一条回报正文，使用用户选择的 HTTPS Chat Completions 兼容端点、模型及 Sonori 独立钥匙串；与系统音色/语音供应商解耦。新增哈希见 manifest；原移植批次哈希与并行改动不由本轮覆盖。

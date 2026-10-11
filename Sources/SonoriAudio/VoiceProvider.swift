@@ -2,7 +2,7 @@ import Foundation
 
 /// Provider identity only. Credentials are injected into synthesize, never loaded here.
 public enum VoiceProvider: String, CaseIterable, Sendable, Codable {
-    case qwen, openai, doubao, minimax, gemini, deepseek
+    case qwen, openai, doubao, minimax, gemini, deepseek, edgeTTS
     public static var readAloudProviders: [Self] { allCases.filter { SpeechSynthesis.support($0) != nil } }
     public var display: String {
         switch self {
@@ -12,6 +12,13 @@ public enum VoiceProvider: String, CaseIterable, Sendable, Codable {
         case .minimax: "MiniMax"
         case .gemini: "Gemini"
         case .deepseek: "DeepSeek"
+        case .edgeTTS: "Edge TTS (Microsoft)"
+        }
+    }
+    public var requiresApiKey: Bool {
+        switch self {
+        case .edgeTTS: false
+        default: true
         }
     }
 }

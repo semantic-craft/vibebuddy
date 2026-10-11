@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="sonori-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF7A59" />
+      <stop offset="28%" stop-color="#FF5252" />
+      <stop offset="55%" stop-color="#9333EA" />
+      <stop offset="80%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <filter id="sonori-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+  <!-- Background squircle -->
+  <rect x="32" y="32" width="448" height="448" rx="100" fill="#141519" stroke="#262830" stroke-width="2"/>
+  
+  <!-- Subtle acoustic ripples -->
+  <g fill="none" stroke="#232630" stroke-width="1.5" opacity="0.6">
+    <circle cx="256" cy="256" r="190" />
+    <circle cx="256" cy="256" r="160" />
+    <circle cx="256" cy="256" r="130" />
+  </g>
+
+  <!-- Resonant S Waveform Ribbon -->
+  <g filter="url(#sonori-glow)">
+    <!-- Outer Harmonic Flow -->
+    <path d="M 330 165 C 330 130, 295 110, 252 110 C 200 110, 165 145, 165 190 C 165 240, 215 260, 260 280 C 310 302, 345 328, 345 378 C 345 428, 298 458, 245 458 C 190 458, 155 425, 155 385"
+          fill="none" stroke="url(#sonori-grad)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Inner Accent Harmonic Core -->
+    <path d="M 320 172 C 320 142, 292 125, 254 125 C 210 125, 180 152, 180 188 C 180 230, 222 250, 264 270 C 310 292, 332 316, 332 365 C 332 410, 292 440, 248 440 C 205 440, 175 412, 175 380"
+          fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity="0.4" />
+  </g>
+</svg>

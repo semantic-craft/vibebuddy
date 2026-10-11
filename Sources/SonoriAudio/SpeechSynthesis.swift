@@ -137,6 +137,11 @@ public enum SpeechSynthesis {
                            defaultVoice: GeminiSpeechSynthesizer.defaultVoice, supportsStyle: true) {
                 GeminiSpeechSynthesizer(model: $0.model, voice: $0.voice, persona: $0.persona)
             }
+        case .edgeTTS:
+            return Support(defaultModel: EdgeTTSSpeechSynthesizer.defaultModel,
+                           defaultVoice: EdgeTTSSpeechSynthesizer.defaultVoice) {
+                EdgeTTSSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice)
+            }
         case .deepseek:
             return nil
         }

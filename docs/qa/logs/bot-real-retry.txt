@@ -1,0 +1,47 @@
+Building for debugging...
+[Using on-disk description]
+[4 / 42]
+[5 / 43] SonoriAudio
+[7 / 44] SonoriAudio
+[11 / 48] SonoriCore
+[15 / 50] SonoriCore
+[17 / 40] SonoriUI
+[21 / 34] Sonori-product
+[25 / 38] Sonori-product
+[29 / 41] Sonori-product
+[33 / 41] Sonori-product
+[36 / 41] SonoriAppTests-product
+[38 / 43] SonoriAppTests-product
+[42 / 45] SonoriAppTests-product
+[44 / 48] SonoriAppTests-product
+Build complete! (3.27 sec)
+Test Suite 'Selected tests' started at 2026-10-12 06:15:49.731.
+Test Suite 'SonoriUITests.xctest' started at 2026-10-12 06:15:49.732.
+Test Suite 'SonoriUITests.xctest' passed at 2026-10-12 06:15:49.732.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 06:15:49.732.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.002) seconds
+Test Suite 'Selected tests' started at 2026-10-12 06:15:49.824.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-12 06:15:49.825.
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-12 06:15:49.825.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 06:15:49.826.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-12 06:15:49.914.
+Test Suite 'SonoriAudioTests.xctest' started at 2026-10-12 06:15:49.915.
+Test Suite 'SonoriAudioTests.xctest' passed at 2026-10-12 06:15:49.915.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 06:15:49.915.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-12 06:15:49.977.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-12 06:15:49.978.
+Test Suite 'MultiSourceAcceptanceTests' started at 2026-10-12 06:15:49.978.
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart]' started.
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart]' passed (0.401 seconds).
+Test Suite 'MultiSourceAcceptanceTests' passed at 2026-10-12 06:15:50.379.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.401 (0.401) seconds
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-12 06:15:50.379.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.401 (0.401) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 06:15:50.379.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.401 (0.402) seconds
+REAL_BOT_REPROCESS_PASS reports=122 restart=true duplicate_queue=0 source_unchanged=true transport_resend=false

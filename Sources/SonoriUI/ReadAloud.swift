@@ -172,8 +172,14 @@ public final class ReadAloud: ObservableObject {
                     return
                 }
                 let provider = configuration.provider
-                guard let key = self.automaticKey(provider), !key.isEmpty else {
-                    self.status = String(format: NSLocalizedString("Save your %@ API key first.", comment: "Read-aloud needs a key"), provider.display); return
+                let key: String
+                if provider.requiresApiKey {
+                    guard let resolvedKey = self.automaticKey(provider), !resolvedKey.isEmpty else {
+                        self.status = String(format: NSLocalizedString("Save your %@ API key first.", comment: "Read-aloud needs a key"), provider.display); return
+                    }
+                    key = resolvedKey
+                } else {
+                    key = self.automaticKey(provider) ?? ""
                 }
                 self.status = "Generating speech…"
                 guard let synthesizer = self.makeSynthesizer(configuration) else {

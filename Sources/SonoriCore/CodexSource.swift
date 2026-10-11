@@ -1,0 +1,57 @@
+import Foundation
+
+public enum CodexSourceFailure: Error { case tooLarge, malformed, missingIdentity, changedIdentity, invalidCompletion }
+public struct CodexBatch: Sendable {
+    public let identity: AgentIdentity
+    public let reports: [Report]
+    public let displayName: String?
+    public init(identity: AgentIdentity, reports: [Report], displayName: String? = nil) {
+        self.identity = identity; self.reports = reports; self.displayName = displayName
+    }
+}
+
+/// Read-only, opt-in rollout adapter. No hooks, auth files, app-server or source mutation.
+public enum CodexSource {
+    public static func read(url: URL, scope: String, expectedSession: String? = nil) throws -> CodexBatch {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let limit = 64 * 1024 * 1024
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw CodexSourceFailure.tooLarge }
+        return try parse(data, scope: scope, expectedSession: expectedSession)
+    }
+    public static func parse(_ data: Data, scope: String, expectedSession: String? = nil) throws -> CodexBatch {
+        // An unterminated final record is an append in progress, never a completion.
+        let lines = data.split(separator: 10, omittingEmptySubsequences: false).dropLast()
+        var identity: AgentIdentity?
+        var starts: [String: Date] = [:]
+        var aborted = Set<String>()
+        var currentTurn: String?
+        var reports: [Report] = []
+        let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        for line in lines where !line.isEmpty {
+            guard let root = try JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  let type = root["type"] as? String, let payload = root["payload"] as? [String: Any] else { throw CodexSourceFailure.malformed }
+            if type == "session_meta", identity == nil {
+                guard let session = payload["id"] as? String, !session.isEmpty else { throw CodexSourceFailure.missingIdentity }
+                if let expectedSession, session != expectedSession { throw CodexSourceFailure.changedIdentity }
+                identity = AgentIdentity(source: "codex", accountScope: scope, stableAgentID: session)
+            }
+            guard type == "event_msg" else { continue }
+            let event = payload["type"] as? String
+            let turn = payload["turn_id"] as? String
+            let dateText = root["timestamp"] as? String ?? ""
+            let date = fractional.date(from: dateText) ?? plain.date(from: dateText)
+            if event == "task_started", let turn, let date { starts[turn] = date; currentTurn = turn }
+            if event == "turn_aborted", let abortedTurn = turn ?? currentTurn { aborted.insert(abortedTurn) }
+            guard event == "task_complete" else { continue }
+            guard let identity, let turn, !turn.isEmpty, let start = starts[turn], let date, date >= start,
+                  let text = payload["last_agent_message"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CodexSourceFailure.invalidCompletion }
+            if aborted.contains(turn) { continue }
+            reports.append(Report(nativeID: turn, agent: identity, text: text, occurredAt: date, sourceStatus: "来源报告本轮完成"))
+        }
+        guard let identity else { throw CodexSourceFailure.missingIdentity }
+        return CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) })
+    }
+}
