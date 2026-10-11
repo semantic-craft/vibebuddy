@@ -1,0 +1,17 @@
+import Foundation
+
+/// Provider identity only. Credentials are injected into synthesize, never loaded here.
+public enum VoiceProvider: String, CaseIterable, Sendable, Codable {
+    case qwen, openai, doubao, minimax, gemini, deepseek
+    public static var readAloudProviders: [Self] { allCases.filter { SpeechSynthesis.support($0) != nil } }
+    public var display: String {
+        switch self {
+        case .qwen: "Qwen (DashScope)"
+        case .openai: "OpenAI"
+        case .doubao: "Doubao (Volcengine)"
+        case .minimax: "MiniMax"
+        case .gemini: "Gemini"
+        case .deepseek: "DeepSeek"
+        }
+    }
+}

@@ -1,0 +1,9 @@
+Building for debugging...
+[Planning deferred tasks]
+[8 / 22]
+[9 / 18] SonoriUI
+[19 / 34]
+[21 / 34]
+[25 / 34] SonoriUI
+[31 / 34] SonoriUI
+Build complete! (4.06 sec)

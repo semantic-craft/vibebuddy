@@ -1,0 +1,167 @@
+{
+  "source_repository": "https://github.com/semantic-craft/iOS-vibebuddy",
+  "source_commit": "d260da04036f1f929544ca5bb7efe9641244e621",
+  "files": [
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/SpeechSynthesis.swift",
+      "destination": "Sources/SonoriAudio/SpeechSynthesis.swift",
+      "source_sha256": "8b924b2391ee5cd7e191f18a030f90941106c5f052fd3718dc6b938e5b4e756a",
+      "adaptation": "Explicit voice wins over style; remove silent language replacement",
+      "destination_sha256": "00f723ca6a44c734d77933d9d3e30fb18187a6927198efe44b41dd27fbd6c99b"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/SpeechSynthesisHTTP.swift",
+      "destination": "Sources/SonoriAudio/SpeechSynthesisHTTP.swift",
+      "source_sha256": "f78fca65740c646388937e8dca3f78e5e539dc7d081cc1b3417a6ff71f6363fd",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "f78fca65740c646388937e8dca3f78e5e539dc7d081cc1b3417a6ff71f6363fd"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/OpenAISpeechSynthesizer.swift",
+      "destination": "Sources/SonoriAudio/OpenAISpeechSynthesizer.swift",
+      "source_sha256": "1d77b88c0f1cbd06386b9281fb5e797a026215c183b9395b31aed63a87e7dca7",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "1d77b88c0f1cbd06386b9281fb5e797a026215c183b9395b31aed63a87e7dca7"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/QwenSpeechSynthesizer.swift",
+      "destination": "Sources/SonoriAudio/QwenSpeechSynthesizer.swift",
+      "source_sha256": "0add124aa934ade225f0b08431199a69a29f0169b7f19d0bc4e37604a32629e3",
+      "adaptation": "Extract endpoint dependency from realtime session",
+      "destination_sha256": "112a19e6c03bd45b4784863d9209033b9566e5635b36ec6064fd6b5f94b49af4"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/DoubaoSpeechSynthesizer.swift",
+      "destination": "Sources/SonoriAudio/DoubaoSpeechSynthesizer.swift",
+      "source_sha256": "3a87f8f7558127db109a45c667b627cf629e097138984a47c49a40ac5086027e",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "3a87f8f7558127db109a45c667b627cf629e097138984a47c49a40ac5086027e"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/MiniMaxSpeechSynthesizer.swift",
+      "destination": "Sources/SonoriAudio/MiniMaxSpeechSynthesizer.swift",
+      "source_sha256": "3b702ed26bd4927a8f2b99db4f2c92db3f675e51e010f385a45f7bd4e22aa8d4",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "3b702ed26bd4927a8f2b99db4f2c92db3f675e51e010f385a45f7bd4e22aa8d4"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/GeminiSpeechSynthesizer.swift",
+      "destination": "Sources/SonoriAudio/GeminiSpeechSynthesizer.swift",
+      "source_sha256": "76e782c1c051c0ccc6e51df644cfce9a1f6c849b73d2b7bf2f97e3de0472bc71",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "76e782c1c051c0ccc6e51df644cfce9a1f6c849b73d2b7bf2f97e3de0472bc71"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/ChunkedSpeechSynthesizer.swift",
+      "destination": "Sources/SonoriAudio/ChunkedSpeechSynthesizer.swift",
+      "source_sha256": "ab767b535b9a60f283bcc0f78a70eb72f947b30b013b68761449be187e24ce1e",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "ab767b535b9a60f283bcc0f78a70eb72f947b30b013b68761449be187e24ce1e"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/CompletionSpeechQueue.swift",
+      "destination": "Sources/SonoriAudio/CompletionSpeechQueue.swift",
+      "source_sha256": "9ab740230dbcde774193272e80981f6f1fe72b613fb82c47d145396060f3304d",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "9ab740230dbcde774193272e80981f6f1fe72b613fb82c47d145396060f3304d"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/VoiceCatalog.swift",
+      "destination": "Sources/SonoriAudio/VoiceCatalog.swift",
+      "source_sha256": "8e7d1b1a621759d673281cb251241558386eb0a62544b703a7b95757527bb14a",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "8e7d1b1a621759d673281cb251241558386eb0a62544b703a7b95757527bb14a"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/VoiceCatalogData.swift",
+      "destination": "Sources/SonoriAudio/VoiceCatalogData.swift",
+      "source_sha256": "58121263ddd6af10e0c08b2f446ede2a3fec6ccef9d2fd5b40ab96f861876abc",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "58121263ddd6af10e0c08b2f446ede2a3fec6ccef9d2fd5b40ab96f861876abc"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/VoiceStyle.swift",
+      "destination": "Sources/SonoriAudio/VoiceStyle.swift",
+      "source_sha256": "81582702d242ce1156a0712af787018131a4b3fd48846d87ff5bb27f7de9621c",
+      "adaptation": "Copied without changes",
+      "destination_sha256": "81582702d242ce1156a0712af787018131a4b3fd48846d87ff5bb27f7de9621c"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/KeychainStore.swift",
+      "destination": "Sources/SonoriAudio/VoiceLanguage.swift",
+      "source_sha256": "74472550c3779631c1d57af40e383b9ddda3bc8130b04eca70b7c9815222a3e4",
+      "adaptation": "Extract language enum only; no keychain or preferences",
+      "destination_sha256": "2f75b28a2895837f93342b234a91a4618a56ae23dab8008770430519e2508c05"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/RealtimeVoice.swift",
+      "destination": "Sources/SonoriAudio/QwenSpeechEndpoint.swift",
+      "source_sha256": "7111ddda272d616ec10130a43e8883d31ad4314e053ad70c6f012146beb060de",
+      "adaptation": "Extract endpoint validation only; no realtime session",
+      "destination_sha256": "16c9dee3f70eb1fd46911a579f814fe7725209d3ff09bed1a990f02c910f70f0"
+    },
+    {
+      "source": "VibeBuddyKit/Tests/VibeBuddyKitTests/SpeechSynthesisDecodingTests.swift",
+      "destination": "Tests/SonoriAudioTests/SpeechSynthesisDecodingTests.swift",
+      "source_sha256": "09058ea2c1ec24618429d9ecaa35298f68f4aebbcf772eb28bbbc87f4428dade",
+      "adaptation": "Change test module import only",
+      "destination_sha256": "bdac1dcff6217c2f6f33a03e78cd0612f7b5b33f5374311b048c8a51ab1d8451"
+    },
+    {
+      "source": "VibeBuddyKit/Tests/VibeBuddyKitTests/ChunkedSpeechSynthesizerTests.swift",
+      "destination": "Tests/SonoriAudioTests/ChunkedSpeechSynthesizerTests.swift",
+      "source_sha256": "cffce2d3e90390914e8d62a9b7f450b23b56ff09133f4d5061f967a048d444c9",
+      "adaptation": "Change test module import only",
+      "destination_sha256": "e193908a05ca21a3b487d20c2e2e80b2a4690551f6338c2564ce6a130c27cd66"
+    },
+    {
+      "source": "VibeBuddyKit/Tests/VibeBuddyKitTests/ChunkedWAVSpeechTests.swift",
+      "destination": "Tests/SonoriAudioTests/ChunkedWAVSpeechTests.swift",
+      "source_sha256": "4aa5881d1ede8b62d3deb131ab635fb58e32082a488223f218b9b8d72442cb92",
+      "adaptation": "Change test module import only",
+      "destination_sha256": "f5a6e3648d104ad0d87812c35e419613d93ab817beb16b07cd0a3ecdcfe2ca10"
+    },
+    {
+      "source": "VibeBuddyKit/Tests/VibeBuddyKitTests/CompletionSpeechQueueTests.swift",
+      "destination": "Tests/SonoriAudioTests/CompletionSpeechQueueTests.swift",
+      "source_sha256": "ddec3c4f542ccd74e48cf9422d442e24ca01dc3ab3a8d51ef0b74aa66ddbb089",
+      "adaptation": "Change test module import only",
+      "destination_sha256": "427d4f938d8638e0101d9e57776b70125f169fb2dd5be13c59fda3923dc7580c"
+    },
+    {
+      "source": "VibeBuddyKit/Tests/VibeBuddyKitTests/MiniMaxSpeechTests.swift",
+      "destination": "Tests/SonoriAudioTests/MiniMaxSpeechTests.swift",
+      "source_sha256": "63cca2a14cfad501887a8963bf195a20b2756fda9d13db9e3eff3e6d8bdcc365",
+      "adaptation": "Retain independent decoding/transport test; exclude old preferences and live calls",
+      "destination_sha256": "e365761bff41f2903f5a9b3529ed134b32721b9149f011055554986c0c9867fa"
+    },
+    {
+      "source": "VibeBuddyKit/Tests/VibeBuddyKitTests/GeminiSpeechTests.swift",
+      "destination": "Tests/SonoriAudioTests/GeminiSpeechTests.swift",
+      "source_sha256": "98f60f5af70d5f6a4c3103a545e0615e96223fe8b6db253e56fa2517aaf1ad80",
+      "adaptation": "Retain independent decoding/transport test; exclude old preferences and live calls",
+      "destination_sha256": "e5673efe2ed668fedf7c042c126e64bea68835e0617f1168f503c8e153a062af"
+    },
+    {
+      "source": "VibeBuddyMacApp/Sources/VoicePicker.swift",
+      "destination": "Sources/SonoriUI/VoicePicker.swift",
+      "source_sha256": "7c3c2eb086419febccc0d49ab47a9d17cae86eb6ebd74a56727e54b20ec65659",
+      "adaptation": "Public reusable SwiftUI picker; replace app theme with platform styling",
+      "destination_sha256": "a81125c1037ea4df02c590c17cd849ef1dd77f95d5399bc792ae41f543dca240"
+    },
+    {
+      "source": "VibeBuddyMacApp/Sources/ReadAloud.swift",
+      "destination": "Sources/SonoriUI/ReadAloud.swift",
+      "source_sha256": "ec619f6400fb82980b595d7dc9d4e0caeace2ea0ea6f4f151265c3e600825b0c",
+      "adaptation": "Explicit immutable configuration per speech; injected credential resolver; remove old preferences, realtime ownership, environment and evidence side effects; public player API",
+      "destination_sha256": "13c86d1d7f0e30b1dec5a85d328cef2c763299f08809396d653ef972ffec4a0d"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/VoiceProvider.swift",
+      "destination": "Sources/SonoriAudio/VoiceProvider.swift",
+      "source_sha256": "d4c5807f7c19ae6dbbe7c1c10b8f70eca3435ca823f9a6d7ea5ebf9683bb832d",
+      "adaptation": "Keep provider identity/display/capability only; remove realtime, keychain and environment access",
+      "destination_sha256": "3e41898db030ae731a7df700996877dec7108d270122538e2673a14065a524b0"
+    }
+  ]
+}
