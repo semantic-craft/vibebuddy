@@ -18,9 +18,11 @@ cat > "$app_dir/Contents/Info.plist" <<'PLIST'
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Contents/Resources/AppIcon.icns"; fi
 cp LICENSE "$app_dir/Contents/Resources/LICENSE"
 if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
 codesign --force --sign - "$app_dir"

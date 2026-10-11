@@ -58,6 +58,43 @@ enum SpeechSynthesisHTTP {
         } catch { throw SpeechSynthesisFailure.transport }
     }
 
+    static func postRaw(_ url: URL, headers: [String: String], body: Data) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
+        request.httpBody = body
+
+        let session = session()
+        defer { session.invalidateAndCancel() }
+        do {
+            try Task.checkCancellation()
+            let (data, response) = try await session.data(for: request, delegate: NoSpeechRedirect())
+            try Task.checkCancellation()
+            guard let http = response as? HTTPURLResponse else { throw SpeechSynthesisFailure.transport }
+            guard (200..<300).contains(http.statusCode) else {
+                throw switch http.statusCode {
+                case 401, 403: SpeechSynthesisFailure.rejected
+                case 429: SpeechSynthesisFailure.rateLimited
+                default: SpeechSynthesisFailure.transport
+                }
+            }
+            guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
+            guard data.count <= maximumBytes else { throw SpeechSynthesisFailure.excessiveAudio }
+            return data
+        } catch let failure as SpeechSynthesisFailure { throw failure }
+          catch is CancellationError { throw CancellationError() }
+          catch let error as URLError {
+            switch error.code {
+            case .cancelled: throw CancellationError()
+            case .timedOut: throw SpeechSynthesisFailure.timedOut
+            case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost,
+                 .networkConnectionLost, .dnsLookupFailed:
+                throw SpeechSynthesisFailure.unreachable
+            default: throw SpeechSynthesisFailure.transport
+            }
+        } catch { throw SpeechSynthesisFailure.transport }
+    }
+
     /// A summary is a couple of sentences; refuse anything that is not.
     static func checkedText(_ text: String, apiKey: String) throws -> String {
         guard !apiKey.isEmpty else { throw SpeechSynthesisFailure.configuration }

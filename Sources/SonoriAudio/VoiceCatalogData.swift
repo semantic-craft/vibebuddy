@@ -19,6 +19,18 @@ import Foundation
 /// cloned voices, newly released ones, and these.
 extension VoiceCatalog {
     static let catalog: [Key: [CatalogVoice]] = [
+        Key(.readAloud, .edgeTTS): [
+            .init("zh-CN-XiaoxiaoNeural", "晓晓 (Xiaoxiao)", "温暖亲切、通用女声", language: .chinese, category: "中文 (普通话)", core: true),
+            .init("zh-CN-YunxiNeural", "云希 (Yunxi)", "阳光沉稳、通用男声", language: .chinese, category: "中文 (普通话)", core: true),
+            .init("zh-CN-YunjianNeural", "云健 (Yunjian)", "影视解说、浑厚男声", language: .chinese, category: "中文 (普通话)"),
+            .init("zh-CN-XiaoyiNeural", "小艺 (Xiaoyi)", "清晰明朗、播报女声", language: .chinese, category: "中文 (普通话)"),
+            .init("zh-HK-HiuGaaiNeural", "晓佳 (HiuGaai)", "粤语女声", language: .chinese, category: "粤语 (香港)"),
+            .init("zh-TW-HsiaoChenNeural", "晓臻 (HsiaoChen)", "台湾国语女声", language: .chinese, category: "中文 (台湾)"),
+            .init("en-US-JennyNeural", "Jenny", "Natural, engaging female voice", language: .english, category: "English (US)", core: true),
+            .init("en-US-GuyNeural", "Guy", "Casual, natural male voice", language: .english, category: "English (US)", core: true),
+            .init("ja-JP-NanamiNeural", "七海 (Nanami)", "明るく自然な女性の声", language: .japanese, category: "日本語", core: true),
+            .init("ja-JP-KeitaNeural", "圭太 (Keita)", "落ち着いた自然な男性の声", language: .japanese, category: "日本語"),
+        ],
         // Kore verified by the google-genai 2.25.0 Live acceptance probe.
         Key(.conversation, .gemini): [
             .init("Kore", "Kore", category: "Live voices"),
