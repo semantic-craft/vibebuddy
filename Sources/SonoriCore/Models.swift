@@ -69,10 +69,12 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
 public struct SourceConnection: Codable, Identifiable, Sendable {
     public var id: String { path }
     public let path: String
+    public let source: String?
+    public var kind: String { source ?? "codex" }
     public let scope: String
     public let sessionID: String
-    public init(path: String, scope: String, sessionID: String) {
-        self.path = path; self.scope = scope; self.sessionID = sessionID
+    public init(path: String, scope: String, sessionID: String, source: String = "codex") {
+        self.path = path; self.scope = scope; self.sessionID = sessionID; self.source = source
     }
 }
 

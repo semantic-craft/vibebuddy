@@ -39,5 +39,10 @@ import SonoriCore
         await restarted.poll()
         XCTAssertEqual(restored.snapshot.reports.count, 4); XCTAssertEqual(restored.snapshot.queue.count, 1)
         XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
+        contents.append(try turn("after-sleep")); try contents.write(to: source)
+        await restarted.poll(now: Date().addingTimeInterval(60))
+        XCTAssertEqual(restored.snapshot.reports.count, 5)
+        XCTAssertEqual(restored.snapshot.queue.count, 1)
+        XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
     }
 }

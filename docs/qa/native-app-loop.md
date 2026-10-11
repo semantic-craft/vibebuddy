@@ -1,5 +1,7 @@
 # Sonori 本机闭环验收 — 2026-10-12
 
+最新进展见 [新回报与来源接入验收](source-app-continuation.md)：真实新 Codex 回报已验，新增 Antigravity CLI 与 Bot 缓存接入。下文保留首轮历史证据。
+
 交付分支：`codex/native-app-loop`，基线 `63eb5f0`，初始工作区干净。源与测试内容指纹见文末。仅修改 Sonori；交付时 VibeBuddy 工作区 `git status --short` 为空，未操作其已安装 App。
 
 ## 当前结果

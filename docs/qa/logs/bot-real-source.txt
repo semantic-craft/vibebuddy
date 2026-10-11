@@ -1,0 +1,33 @@
+Building for debugging...
+[Computing dependencies]
+Build complete! (0.44 sec)
+Test Suite 'Selected tests' started at 2026-10-12 05:46:30.631.
+Test Suite 'SonoriUITests.xctest' started at 2026-10-12 05:46:30.632.
+Test Suite 'SonoriUITests.xctest' passed at 2026-10-12 05:46:30.632.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 05:46:30.632.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.002) seconds
+Test Suite 'Selected tests' started at 2026-10-12 05:46:30.721.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-12 05:46:30.723.
+Test Suite 'BotCacheSourceTests' started at 2026-10-12 05:46:30.723.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly]' started.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly]' passed (0.026 seconds).
+Test Suite 'BotCacheSourceTests' passed at 2026-10-12 05:46:30.749.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.026 (0.026) seconds
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-12 05:46:30.749.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.026 (0.026) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 05:46:30.749.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.026 (0.028) seconds
+BOT_CACHE_OBSERVATION reports=122 source_unchanged=true task_status=unknown
+Test Suite 'Selected tests' started at 2026-10-12 05:46:30.876.
+Test Suite 'SonoriAudioTests.xctest' started at 2026-10-12 05:46:30.877.
+Test Suite 'SonoriAudioTests.xctest' passed at 2026-10-12 05:46:30.877.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 05:46:30.877.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-12 05:46:31.003.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-12 05:46:31.004.
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-12 05:46:31.004.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-12 05:46:31.004.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds

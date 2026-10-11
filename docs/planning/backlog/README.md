@@ -16,3 +16,5 @@
 | SON-10 | [多来源、多音色发布验收](voice-app/issues/10-release-acceptance.md) | 04,05,06,07,08,09 | not-started |
 
 当前交付为 Codex + 系统语音的本机闭环，未等同多来源发行完成。详见 [验证记录](../../qa/native-app-loop.md)。
+
+续接进展：Codex 真实新回报播放与重启已验；Antigravity CLI/Bot 缓存已接入并验证真实历史入箱，SON-04 仍待实时新事件与桌面覆盖。见[续接验收](../../qa/source-app-continuation.md)。

@@ -4,6 +4,10 @@ public enum CodexSourceFailure: Error { case tooLarge, malformed, missingIdentit
 public struct CodexBatch: Sendable {
     public let identity: AgentIdentity
     public let reports: [Report]
+    public let displayName: String?
+    public init(identity: AgentIdentity, reports: [Report], displayName: String? = nil) {
+        self.identity = identity; self.reports = reports; self.displayName = displayName
+    }
 }
 
 /// Read-only, opt-in rollout adapter. No hooks, auth files, app-server or source mutation.

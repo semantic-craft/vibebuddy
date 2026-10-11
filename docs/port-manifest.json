@@ -162,6 +162,20 @@
       "source_sha256": "d4c5807f7c19ae6dbbe7c1c10b8f70eca3435ca823f9a6d7ea5ebf9683bb832d",
       "adaptation": "Keep provider identity/display/capability only; remove realtime, keychain and environment access",
       "destination_sha256": "3e41898db030ae731a7df700996877dec7108d270122538e2673a14065a524b0"
+    },
+    {
+      "source": "VibeBuddyMac/Sources/VibeBuddyMacCore/AntigravityNative.swift",
+      "destination": "Sources/SonoriCore/AntigravityNative.swift",
+      "source_sha256": "6acb03b94b621d61b554ea84b8d466b9667a2eb7a17212484151eeedc5fb7f4f",
+      "adaptation": "Standalone CSQLite shim; Sonori private snapshots and revisions; strict transcript rows; remove unused question parser",
+      "destination_sha256": "f9de0e068d4c8f6d04c660607c08cf0786799bc8e79c8761d67fc75b95fa2559"
+    },
+    {
+      "source": "VibeBuddyMac/Sources/VibeBuddyMacCore/GrokBotCacheMonitor.swift",
+      "destination": "Sources/SonoriCore/BotCacheSource.swift",
+      "source_sha256": "71f2c16c7a641fb9bde48dc788b749209041a0cf4ec828c9b59f818abb87885f",
+      "adaptation": "Adapt direct cache key, roster and delivered-message schema only; explicit selected cache account; no credential access; stable report IDs; no task-completion inference",
+      "destination_sha256": "a2bdeb8d6e11c1063083764fe1faac411f7aa70e21dab2fc6d89ebbe818f2fee"
     }
   ]
 }

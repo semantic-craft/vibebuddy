@@ -28,3 +28,5 @@ SpeechSynthesisConfiguration 保留显式 voiceID，风格不覆盖它，语言�
 新增 SonoriCore 与 SonoriApp，不修改已移植的源文件。当前主播放器使用 macOS AVSpeechSynthesizer；原云端 ReadAloud 和 VoicePicker 保留在 SonoriUI，尚未开放到产品设置。CodexSource 为独立只读实现，参照旧 CodexCompletionReader 的轮次边界，不依赖或复制旧应用运行状态。
 
 声音移植 manifest 记录原移植批次，不用新 App 文件覆盖旧哈希。新增代码验收见 [native-app-loop](qa/native-app-loop.md)。
+
+后续移植增加 AntigravityNative（CSQLite、Sonori 私有快照和严格全文解析）及 Bot 缓存结构适配；源提交仍为 manifest 标明的版本。没有移植旧应用凭据、控制器或监听端口。见[来源续接验收](qa/source-app-continuation.md)。
