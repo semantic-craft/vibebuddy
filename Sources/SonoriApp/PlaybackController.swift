@@ -3,10 +3,14 @@ import Combine
 import SonoriCore
 
 @MainActor final class PlaybackController: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    @Published private(set) var isSpeaking = false
+    var onReportPlayback: ((SpeechJob) -> Void)?
+    private var announcedJobID: UUID?
+    var doNotDisturb = false { didSet { if !doNotDisturb { pump() } } }
     @Published private(set) var current: SpeechJob?
     @Published private(set) var status = "等待播报"
     private let store: InboxStore
-    private let synthesizer = AVSpeechSynthesizer()
+    private let synthesizer: AVSpeechSynthesizer
     private var activeUtterance: ObjectIdentifier?
     private var remaining: [String] = []
     private var subscription: AnyCancellable?
@@ -14,10 +18,11 @@ import SonoriCore
     private var preparation: Task<Void, Never>?
     private let processText: @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText
 
-    init(store: InboxStore, processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText = { text, reading, service in
+    init(store: InboxStore, synthesizer: AVSpeechSynthesizer = AVSpeechSynthesizer(), processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText = { text, reading, service in
         guard let key = TextServiceCredentials.read(service.id) else { throw TextProcessingFailure.missingKey }
         return try await ReportTextService().generate(text: text, reading: reading, service: service, key: key)
     }) {
+        self.synthesizer = synthesizer
         self.processText = processText
         self.store = store
         super.init()
@@ -33,7 +38,16 @@ import SonoriCore
         return VoiceProfile(voiceID: voice.identifier, language: voice.language)
     }
     func pump() {
-        guard current == nil, !previewing, !store.snapshot.paused, let job = store.snapshot.queue.first else { return }
+        // Scheduled quiet hours only suppress automatic receipt, as before M1;
+        // explicitly queued history replays remain available.
+        guard !doNotDisturb, !store.snapshot.paused else { return }
+        if let job = current {
+            guard preparation == nil, let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else { return }
+            if activeUtterance == nil { speakNext(voice: voice, profile: job.voice) }
+            else if announcedJobID == nil && synthesizer.isPaused { _ = synthesizer.continueSpeaking() }
+            return
+        }
+        guard !previewing, let job = store.snapshot.queue.first else { return }
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID), voice.language == job.voice.language else {
             finish(job, .failed, "指定系统声音缺失或语言不匹配；请重新选择音色。"); return
         }
@@ -72,7 +86,6 @@ import SonoriCore
     private func begin(_ job: SpeechJob, voice: AVSpeechSynthesisVoice) {
         let text = job.preparedText ?? job.text
         guard text.count <= 11800 else { finish(job, .failed, "朗读文本超过 11800 字符；原文已保留，未截断播报。"); return }
-        do { try store.started(job) } catch { current = nil; status = "无法保存播放状态，已停止"; return }
         current = job
         remaining = Self.chunks(job.name + "。" + text)
         speakNext(voice: voice, profile: job.voice)
@@ -91,11 +104,19 @@ import SonoriCore
             else { previewing = false; status = "试听播放结束"; pump() }
             return
         }
-        if current != nil && store.snapshot.paused { status = "已暂停"; return }
+        if let job = current {
+            if store.snapshot.paused { status = "已暂停"; return }
+            if doNotDisturb && announcedJobID != job.id { status = "勿扰中 · 已准备，等待播报"; return }
+            if announcedJobID != job.id {
+                // Preserve the inbox's existing write-before-speech failure boundary.
+                do { try store.started(job) }
+                catch { current = nil; remaining = []; status = "无法保存播放状态，已停止"; return }
+            }
+        }
         let utterance = AVSpeechUtterance(string: remaining.removeFirst())
         utterance.voice = voice; utterance.rate = profile.rate; utterance.volume = profile.volume
         activeUtterance = ObjectIdentifier(utterance)
-        status = "播放中 · \(voice.name)"
+        status = "等待系统语音开始"
         synthesizer.speak(utterance)
     }
     private var previewProfile: VoiceProfile?
@@ -114,18 +135,18 @@ import SonoriCore
         do {
             let pause = !store.snapshot.paused
             try store.update { $0.paused = pause }
-            if pause { _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
+            if pause { isSpeaking = false; _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
             else {
-                _ = synthesizer.continueSpeaking(); status = "继续播放"
-                if let job = current, preparation == nil, activeUtterance == nil, let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) {
-                    speakNext(voice: voice, profile: job.voice)
-                } else { pump() }
+                status = "继续播放"
+                if previewing || !doNotDisturb || announcedJobID != nil { _ = synthesizer.continueSpeaking() }
+                pump()
             }
         } catch { status = "暂停状态保存失败" }
     }
     func skip() {
         let job = current
         preparation?.cancel(); preparation = nil
+        isSpeaking = false
         activeUtterance = nil; remaining = []; previewing = false; previewProfile = nil
         _ = synthesizer.stopSpeaking(at: .immediate)
         if let job { finish(job, .skipped) }
@@ -144,10 +165,45 @@ import SonoriCore
         do {
             try store.finish(job, state: state, failure: failure)
             preparation?.cancel(); preparation = nil
-            current = nil; activeUtterance = nil
+            isSpeaking = false
+            current = nil; announcedJobID = nil; activeUtterance = nil
             status = failure ?? (state == .played ? "播放结束" : "已跳过")
             pump()
         } catch { status = "播放结果无法保存；请检查磁盘，重启后可手动恢复" }
+    }
+    private func began(_ identifier: ObjectIdentifier) {
+        guard activeUtterance == identifier else { return }
+        if current != nil && store.snapshot.paused {
+            _ = synthesizer.pauseSpeaking(at: .immediate)
+            return
+        }
+        if let job = current, announcedJobID != job.id {
+            guard !doNotDisturb else {
+                _ = synthesizer.pauseSpeaking(at: .immediate)
+                return
+            }
+            announcedJobID = job.id
+            onReportPlayback?(job)
+        }
+        isSpeaking = true
+        let profile = current?.voice ?? previewProfile
+        let voiceName = profile.flatMap { AVSpeechSynthesisVoice(identifier: $0.voiceID)?.name }
+        status = voiceName.map { "播放中 · \($0)" } ?? "播放中"
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let identifier = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.began(identifier) }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didContinue utterance: AVSpeechUtterance) {
+        let identifier = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.began(identifier) }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didPause utterance: AVSpeechUtterance) {
+        let identifier = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self, self.activeUtterance == identifier else { return }
+            self.isSpeaking = false
+        }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         let identifier = ObjectIdentifier(utterance)
@@ -158,11 +214,12 @@ import SonoriCore
         Task { @MainActor [weak self] in
             guard let self, self.activeUtterance == identifier else { return }
             if let job = self.current { self.finish(job, .failed, "系统语音意外取消，可重试") }
-            else { self.previewing = false; self.activeUtterance = nil; self.status = "试听已取消" }
+            else { self.isSpeaking = false; self.previewing = false; self.activeUtterance = nil; self.status = "试听已取消" }
         }
     }
     private func completed(_ identifier: ObjectIdentifier) {
         guard activeUtterance == identifier else { return }
+        isSpeaking = false
         activeUtterance = nil
         guard let profile = current?.voice ?? previewProfile, let voice = AVSpeechSynthesisVoice(identifier: profile.voiceID) else { return }
         speakNext(voice: voice, profile: profile)

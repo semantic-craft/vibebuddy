@@ -3,6 +3,11 @@ import SonoriCore
 import Combine
 
 @MainActor final class AppModel: ObservableObject {
+    let capsule = CapsuleController()
+    @Published private(set) var scheduledDoNotDisturb = false
+    @Published var manualDoNotDisturb = false {
+        didSet { player.doNotDisturb = manualDoNotDisturb; if manualDoNotDisturb { capsule.hide() } }
+    }
     let store: InboxStore
     let player: PlaybackController
     @Published var notice = "连接一个 Codex 会话，开始接收回报。"
@@ -13,13 +18,26 @@ import Combine
     private var stamps: [String: String] = [:]
     init(store: InboxStore, startMonitoring: Bool = true) {
         self.store = store; player = PlaybackController(store: store)
+        scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
+        player.onReportPlayback = { [weak self] job in
+            guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
+                  UserDefaults.standard.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
+            let voiceName = PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID
+            self.capsule.show(name: "\(job.name) · \(voiceName)", text: job.preparedText ?? job.text)
+        }
         if !store.snapshot.connections.isEmpty {
             notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按播报偏好处理。")
         }
         guard startMonitoring else { return }
         task = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.poll()
+                if let self {
+                    let quiet = self.store.snapshot.isQuiet(at: .now)
+                    if self.scheduledDoNotDisturb != quiet { self.scheduledDoNotDisturb = quiet }
+                    if quiet { self.capsule.hide() }
+                    self.player.pump()
+                    await self.poll()
+                }
                 try? await Task.sleep(for: .seconds(3))
             }
         }
