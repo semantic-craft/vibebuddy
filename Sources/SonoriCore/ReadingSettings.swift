@@ -1,0 +1,48 @@
+import Foundation
+
+public enum ReadingLanguage: String, Codable, CaseIterable, Sendable {
+    case original, zh, en, ja
+    public var label: String { switch self { case .original: "原语言"; case .zh: "中文"; case .en: "英文"; case .ja: "日文" } }
+    public func accepts(_ voiceLanguage: String) -> Bool { self == .original || voiceLanguage.lowercased().hasPrefix(rawValue) }
+}
+public struct ReadingSettings: Codable, Equatable, Sendable {
+    public var summary = false
+    public var language: ReadingLanguage = .original
+    public init() {}
+}
+/// User-selected text endpoint; contains no credentials and is independent of speech providers.
+public struct TextServiceSettings: Codable, Equatable, Sendable {
+    public var id = UUID()
+    public var endpoint = ""
+    public var model = ""
+    public init() {}
+    public func validatedURL() throws -> URL {
+        guard let url = URL(string: endpoint), url.scheme == "https", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw TextProcessingFailure.configuration }
+        return url
+    }
+}
+public struct ProcessedText: Codable, Equatable, Sendable {
+    public let text: String
+    public let settings: ReadingSettings
+    public let model: String
+    public let createdAt: Date
+    public init(text: String, settings: ReadingSettings, model: String, createdAt: Date = .now) {
+        self.text = text; self.settings = settings; self.model = model; self.createdAt = createdAt
+    }
+}
+public enum TextProcessingFailure: String, Error, Sendable {
+    case configuration, missingKey, inputTooLong, network, rejected, invalidOutput, languageMismatch
+    public var message: String {
+        switch self {
+        case .configuration: "请先配置摘要与翻译服务。"
+        case .missingKey: "摘要服务缺少 Sonori 专用凭据。"
+        case .inputTooLong: "原文超过 12000 字符；未截断发送。"
+        case .network: "文本处理请求失败；原文已保留。"
+        case .rejected: "文本服务拒绝请求；请检查模型及凭据。"
+        case .invalidOutput: "文本服务未返回完整有效结果；原文已保留。"
+        case .languageMismatch: "返回文本与目标语言不匹配；未用于播报。"
+        }
+    }
+}

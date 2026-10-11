@@ -30,3 +30,7 @@ SpeechSynthesisConfiguration 保留显式 voiceID，风格不覆盖它，语言�
 声音移植 manifest 记录原移植批次，不用新 App 文件覆盖旧哈希。新增代码验收见 [native-app-loop](qa/native-app-loop.md)。
 
 后续移植增加 AntigravityNative（CSQLite、Sonori 私有快照和严格全文解析）及 Bot 缓存结构适配；源提交仍为 manifest 标明的版本。没有移植旧应用凭据、控制器或监听端口。见[来源续接验收](qa/source-app-continuation.md)。
+
+## SON-08 文本处理边界
+
+ReportTextService 参照 CompletionSummaryHTTP 的证据限定、无重定向、严格终态解码重写，保留原文与生成结果分离。未搬入开发会话身份、标题、上下文、12 秒来源生命周期、旧模型或凭据默认值。服务仅接收一条回报正文，使用用户选择的 HTTPS Chat Completions 兼容端点、模型及 Sonori 独立钥匙串；与系统音色/语音供应商解耦。新增哈希见 manifest；原移植批次哈希与并行改动不由本轮覆盖。

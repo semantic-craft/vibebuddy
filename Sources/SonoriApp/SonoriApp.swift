@@ -107,7 +107,13 @@ struct MainView: View {
                             }
                             if let failure = report.failure { Text(failure).foregroundStyle(.red) }
                             if let voice = report.actualVoice { Text("最近实际声音：\(PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? "未安装的指定音色") · \(voice.language)").font(.caption).textSelection(.enabled) }
-                            if let summary = report.summary { Text("摘要").font(.headline); Text(summary) }
+                            if let result = report.processed {
+                                Text(result.settings.summary ? "生成摘要" : "全文译文").font(.headline)
+                                Text("\(result.settings.language.label) · \(result.model) · \(result.createdAt.formatted())").font(.caption).foregroundStyle(.secondary)
+                                Text(result.text).textSelection(.enabled)
+                                Text("模型生成内容，请与原文对照。").font(.caption)
+                            } else if let summary = report.summary { Text("摘要").font(.headline); Text(summary) }
+                            if let failure = report.textFailure { Text(failure).foregroundStyle(.orange) }
                             Text("原文").font(.headline)
                             Text(report.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         }.padding(24)
@@ -157,8 +163,20 @@ struct VoiceEditor: View {
             }
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
             Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }
+            Toggle("朗读摘要", isOn: Binding(get: { profile.reading?.summary ?? false }, set: { value in
+                var reading = profile.reading ?? ReadingSettings(); reading.summary = value; profile.reading = reading
+            }))
+            Picker("朗读语言", selection: Binding(get: { profile.reading?.language ?? .original }, set: { value in
+                var reading = profile.reading ?? ReadingSettings(); reading.language = value; profile.reading = reading
+            })) {
+                ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            if !(profile.reading ?? ReadingSettings()).language.accepts(profile.voice.language) {
+                Text("目标语言与当前音色不兼容；请选择兼容音色，否则本次朗读会明确失败。").foregroundStyle(.orange)
+            }
+            Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言播报。已入队任务保留原设置。").font(.caption)
             Toggle("自动播报新回报", isOn: $profile.automatic)
-            Text("系统语音无需 API Key。风格与云端供应商设置尚未开放；不会替换指定音色。语言由所选音色确定，请选择适合回报语言的声音。").font(.caption).foregroundStyle(.secondary)
+            Text("系统语音无需 API Key。风格与云端供应商设置尚未开放；不会替换指定音色。请为朗读语言选择兼容声音；原语言不自动翻译。").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("试听示例") { model.player.preview(profile) }
                 Button("停止试听") { if model.player.current == nil { model.player.skip() } }
@@ -173,6 +191,7 @@ struct VoiceEditor: View {
 }
 
 struct ConnectionsView: View {
+    @State private var showTextService = false
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @Environment(\.dismiss) private var dismiss
@@ -180,6 +199,8 @@ struct ConnectionsView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("接入与设置").font(.title2)
             Text("Codex：检测本地会话目录，选择一个 JSONL 会话确认读取。声音绑定原生会话 ID；不同会话分别设置。首次和离线补收仅进入收件箱。")
+            Button("摘要与翻译服务…") { showTextService = true }
+            Text(store.snapshot.textService == nil ? "文本服务未配置：默认保留原文" : "文本服务已配置：按 agent 的摘要与语言设置发送回报").font(.caption)
             Button("选择 Codex 会话…") { model.connect() }
             Button("选择 Antigravity CLI 会话…") { model.connect(source: "antigravity") }
             Button("选择 Yobiru 已认证回报…") { model.connect(source: "yobiru") }
@@ -197,8 +218,9 @@ struct ConnectionsView: View {
                 Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.update { $0.quietStart = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
                 Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.update { $0.quietEnd = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
             }
-            Text("Antigravity 当前支持本地 CLI 会话；Bot 支持用户选定的 Grok 客户端直接会话缓存。Yobiru 可选只读接入现有收件记录，确认主机与发送 agent；不更改远端配对或 receiver 设置。数据仅保存在本机 Sonori 专属目录。摘要服务未配置，当前朗读原文（最多 11800 字符）。").font(.caption).foregroundStyle(.secondary)
+            Text("Antigravity 当前支持本地 CLI 会话；Bot 支持用户选定的 Grok 客户端直接会话缓存。Yobiru 可选只读接入现有收件记录，确认主机与发送 agent；不更改远端配对或 receiver 设置。数据仅保存在本机 Sonori 专属目录。全文朗读最多 11800 字符，超限不截断；摘要与译文保留原文供对照。").font(.caption).foregroundStyle(.secondary)
             Button("完成") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
         }.padding(24).frame(width: 640)
+        .sheet(isPresented: $showTextService) { TextServiceEditor(model: model) }
     }
 }

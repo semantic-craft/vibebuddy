@@ -11,8 +11,14 @@ import SonoriCore
     private var remaining: [String] = []
     private var subscription: AnyCancellable?
     private var previewing = false
+    private var preparation: Task<Void, Never>?
+    private let processText: @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText
 
-    init(store: InboxStore) {
+    init(store: InboxStore, processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText = { text, reading, service in
+        guard let key = TextServiceCredentials.read(service.id) else { throw TextProcessingFailure.missingKey }
+        return try await ReportTextService().generate(text: text, reading: reading, service: service, key: key)
+    }) {
+        self.processText = processText
         self.store = store
         super.init()
         synthesizer.delegate = self
@@ -31,10 +37,44 @@ import SonoriCore
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID), voice.language == job.voice.language else {
             finish(job, .failed, "指定系统声音缺失或语言不匹配；请重新选择音色。"); return
         }
-        guard job.text.count <= 11800 else { finish(job, .failed, "全文超过 11800 字符；原文已保留，未截断播报。"); return }
-        do { try store.started(job) } catch { status = "无法保存播放状态，已停止"; return }
+        let reading = job.reading ?? ReadingSettings()
+        guard reading.language.accepts(voice.language) else {
+            finish(job, .failed, "朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。"); return
+        }
         current = job
-        remaining = Self.chunks(job.name + "。" + job.text)
+        if job.preparedText != nil || (!reading.summary && reading.language == .original) {
+            begin(job, voice: voice); return
+        }
+        status = "正在准备摘要／译文"
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let service = job.textService else { throw TextProcessingFailure.configuration }
+                let result = try await self.processText(job.text, reading, service)
+                try Task.checkCancellation()
+                guard self.current?.id == job.id else { return }
+                try self.store.prepared(job, result: result, text: result.text)
+            } catch {
+                guard !Task.isCancelled, self.current?.id == job.id else { return }
+                let message = (error as? TextProcessingFailure)?.message ?? "文本处理失败；原文已保留。"
+                // A requested translation must not be replaced by original text in the target voice.
+                if reading.language != .original {
+                    self.finish(job, .failed, message); return
+                }
+                do { try self.store.prepared(job, result: nil, text: job.text, failure: message + " 本次回退朗读原文。") }
+                catch { self.finish(job, .failed, "文本处理结果无法保存。"); return }
+            }
+            guard let prepared = self.store.snapshot.queue.first(where: { $0.id == job.id }), self.current?.id == job.id else { return }
+            self.preparation = nil
+            self.begin(prepared, voice: voice)
+        }
+    }
+    private func begin(_ job: SpeechJob, voice: AVSpeechSynthesisVoice) {
+        let text = job.preparedText ?? job.text
+        guard text.count <= 11800 else { finish(job, .failed, "朗读文本超过 11800 字符；原文已保留，未截断播报。"); return }
+        do { try store.started(job) } catch { current = nil; status = "无法保存播放状态，已停止"; return }
+        current = job
+        remaining = Self.chunks(job.name + "。" + text)
         speakNext(voice: voice, profile: job.voice)
     }
     static func chunks(_ text: String) -> [String] {
@@ -63,7 +103,11 @@ import SonoriCore
         guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return }
         guard let voice = AVSpeechSynthesisVoice(identifier: profile.voice.voiceID), voice.language == profile.voice.language else { status = "指定系统声音不可用"; return }
         previewing = true; previewProfile = profile.voice
-        remaining = ["这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。"]
+        let sample: String
+        if profile.voice.language.hasPrefix("en") { sample = "This is a voice preview for \(profile.name). Receiving a report does not mean the task is complete." }
+        else if profile.voice.language.hasPrefix("ja") { sample = "これは \(profile.name) の音声サンプルです。報告の受信はタスクの完了を意味しません。" }
+        else { sample = "这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。" }
+        remaining = [sample]
         speakNext(voice: voice, profile: profile.voice)
     }
     func togglePause() {
@@ -73,7 +117,7 @@ import SonoriCore
             if pause { _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
             else {
                 _ = synthesizer.continueSpeaking(); status = "继续播放"
-                if let job = current, activeUtterance == nil, let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) {
+                if let job = current, preparation == nil, activeUtterance == nil, let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) {
                     speakNext(voice: voice, profile: job.voice)
                 } else { pump() }
             }
@@ -81,10 +125,16 @@ import SonoriCore
     }
     func skip() {
         let job = current
+        preparation?.cancel(); preparation = nil
         activeUtterance = nil; remaining = []; previewing = false; previewProfile = nil
         _ = synthesizer.stopSpeaking(at: .immediate)
         if let job { finish(job, .skipped) }
         else { status = "已停止试听"; pump() }
+    }
+    func cancelTextPreparation() {
+        guard preparation != nil, let job = current else { return }
+        preparation?.cancel(); preparation = nil
+        finish(job, .failed, "文本服务已关闭，当前处理已取消；原文保留。")
     }
     func stopAll() {
         do { try store.update { $0.paused = true }; try store.removePending(except: current?.id); skip() }
@@ -93,6 +143,7 @@ import SonoriCore
     private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil) {
         do {
             try store.finish(job, state: state, failure: failure)
+            preparation?.cancel(); preparation = nil
             current = nil; activeUtterance = nil
             status = failure ?? (state == .played ? "播放结束" : "已跳过")
             pump()

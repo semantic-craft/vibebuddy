@@ -24,6 +24,7 @@ public struct AgentProfile: Codable, Identifiable, Sendable {
     public var name: String
     public var voice: VoiceProfile
     public var automatic = true
+    public var reading: ReadingSettings?
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
     }
@@ -43,6 +44,8 @@ public struct Report: Codable, Identifiable, Sendable {
     public let sourceStatus: String
     /// Nil preserves pre-policy snapshots; false prevents automatic speech, not manual replay.
     public var automaticEligible: Bool?
+    public var processed: ProcessedText?
+    public var textFailure: String?
     public var summary: String?
     public var isRead = false
     public var playback: PlaybackState = .unplayed
@@ -63,7 +66,11 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
     public let name: String
     public let text: String
     public let voice: VoiceProfile
-    public init(report: Report, profile: AgentProfile) {
+    public var reading: ReadingSettings?
+    public var textService: TextServiceSettings?
+    public var preparedText: String?
+    public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil) {
+        reading = profile.reading; self.textService = textService
         id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice
     }
 }
@@ -81,6 +88,7 @@ public struct SourceConnection: Codable, Identifiable, Sendable {
 }
 
 public struct InboxSnapshot: Codable, Sendable {
+    public var textService: TextServiceSettings?
     public var version = 1
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []

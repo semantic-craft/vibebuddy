@@ -52,7 +52,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         try update { state in
             var value = report
             if !historical && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
-                state.queue.append(SpeechJob(report: report, profile: profile)); value.playback = .queued
+                state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService)); value.playback = .queued
             }
             state.reports.append(value)
         }
@@ -63,9 +63,21 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         if snapshot.queue.contains(where: { $0.reportID == id }) { return }
         guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
         try update { state in
-            state.queue.append(SpeechJob(report: report, profile: profile))
+            state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService))
             let i = state.reports.firstIndex { $0.id == id }!
             state.reports[i].playback = .queued; state.reports[i].failure = nil
+        }
+    }
+    public func prepared(_ job: SpeechJob, result: ProcessedText?, text: String, failure: String? = nil) throws {
+        try update { state in
+            guard let q = state.queue.firstIndex(where: { $0.id == job.id }),
+                  let r = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
+            state.queue[q].preparedText = text
+            state.reports[r].textFailure = failure
+            if let result {
+                state.reports[r].processed = result
+                state.reports[r].summary = result.settings.summary ? result.text : nil
+            }
         }
     }
     public func markRead(_ id: String, _ value: Bool) throws {

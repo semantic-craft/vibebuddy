@@ -176,6 +176,13 @@
       "source_sha256": "71f2c16c7a641fb9bde48dc788b749209041a0cf4ec828c9b59f818abb87885f",
       "adaptation": "Adapt direct cache key, roster and delivered-message schema only; explicit selected cache account; no credential access; stable report IDs; no task-completion inference",
       "destination_sha256": "a2bdeb8d6e11c1063083764fe1faac411f7aa70e21dab2fc6d89ebbe818f2fee"
+    },
+    {
+      "source": "VibeBuddyMac/Sources/VibeBuddyMacCore/CompletionSummaryHTTP.swift",
+      "destination": "Sources/SonoriCore/ReportTextService.swift",
+      "source_sha256": "8f466ac133fcbb582d70b5c212ee21521d204104502f033ef3256bdc8f695da3",
+      "adaptation": "Reimplement evidence-only text request, ephemeral transport, redirect rejection and strict complete-output parsing; remove development session context, provider credentials, lifecycle deadline and voice coupling; explicit user-selected compatible endpoint",
+      "destination_sha256": "cc2dc50e8225e966995b6f7e4dd39caabe5d0ba5ae447ac61a50d82dd1d7665f"
     }
   ]
 }
