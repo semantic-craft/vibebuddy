@@ -11,7 +11,7 @@
 
 ## 验证
 
-- `python3 scripts/test-development-launcher.py`：真实启动器配模拟 direnv/运行体，验证正常加载、锁定/未批准、缺 key、缺工具；路径/参数含空格，旧 key 不沿用，无凭据 stdout/stderr。
+- （已由 DevelopmentEnvironmentTests 取代）`python3 scripts/test-development-launcher.py`：真实启动器配模拟 direnv/运行体，验证正常加载、锁定/未批准、缺 key、缺工具；路径/参数含空格，旧 key 不沿用，无凭据 stdout/stderr。
 - `swift test`：全量通过；既有 opt-in 跳过独立计数。`bash scripts/build-development-app.sh` 与严格签名检查通过。
 - 从未携带 XAI_API_KEY/开发标志的 LaunchServices `open -n` 启动本机包，Helix/Eve 均真实播放完成，actualProvider=grok、音色一致。见[本轮证据](evidence/grok-direct-launch-2026-10-13.json)，包含启动器和原生运行体各自 SHA256。
 - 已验证分发脚本拒绝该本机包。人耳听感不由程序结果代替。
