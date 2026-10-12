@@ -1,0 +1,11 @@
+Building for production...
+[3 / 14]
+[6 / 16] SonoriAudio
+[11 / 18] SonoriCore
+[14 / 17] Sonori-product
+[15 / 18] Sonori-product
+[17 / 18] Sonori-product
+[18 / 18] Sonori-product
+Build complete! (15.42 sec)
+/Users/xianweizhang/Projects/sonori/.worktrees/ui-s6/dist/Sonori.app: replacing existing signature
+/Users/xianweizhang/Projects/sonori/.worktrees/ui-s6/dist/Sonori.app

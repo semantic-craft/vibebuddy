@@ -23,7 +23,7 @@ import SwiftUI
         let lineup = ShellWindowOpener.window(id: "lineup")
         let lineupIDs = lineup.map(identifiers) ?? []
         checks["lineupHistoryToolbar"] = lineupIDs.contains("history-open")
-        checks["lineupDepartmentToolbar"] = lineupIDs.contains("lineup-add-department")
+        checks["lineupActionsToolbar"] = lineupIDs.contains("lineup-actions")
         let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView: MenuBarPanel(model: model, store: model.store, player: model.player))
