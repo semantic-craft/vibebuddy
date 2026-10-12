@@ -1,6 +1,6 @@
 import Foundation
 
-/// M2 catalog binding; playback adapters and credentials remain an M3 concern.
+/// Display metadata for the selected voice; VoiceProfile carries playback routing.
 public struct LineupVoice: Codable, Hashable, Sendable, Identifiable {
     public let provider: String
     public let voiceID: String
@@ -105,6 +105,7 @@ extension AgentIdentity {
         }
     }
     private static func assign(_ voice: LineupVoice, to profile: inout AgentProfile) {
+        profile.voice = profile.voice.binding(voice)
         if voice.provider == "system" {
             profile.voice.voiceID = voice.voiceID; profile.voice.language = voice.language
             profile.catalogVoice = nil

@@ -52,7 +52,7 @@ public struct QwenSpeechSynthesizer: SpeechSynthesizer {
         var request = URLRequest(url: url)
         request.setValue("Bearer " + apiKey, forHTTPHeaderField: "Authorization")
         let session = URLSession(configuration: .ephemeral)
-        let socket = session.webSocketTask(with: request)
+        let socket: any QwenSpeechSocket = QwenSpeechTransport.socketOverride?(request) ?? session.webSocketTask(with: request)
         socket.resume()
         let timeout = Task { try? await Task.sleep(for: .seconds(15)); if !Task.isCancelled { socket.cancel(with: .goingAway, reason: nil) } }
         defer { timeout.cancel(); socket.cancel(with: .normalClosure, reason: nil); session.invalidateAndCancel() }
@@ -96,4 +96,16 @@ public struct QwenSpeechSynthesizer: SpeechSynthesizer {
               catch { throw Failure.transport }
         } onCancel: { socket.cancel(with: .goingAway, reason: nil) }
     }
+}
+
+// URLProtocol cannot intercept URLSession WebSockets; inject the same frame boundary in tests.
+protocol QwenSpeechSocket: Sendable {
+    func resume()
+    func send(_ message: URLSessionWebSocketTask.Message) async throws
+    func receive() async throws -> URLSessionWebSocketTask.Message
+    func cancel(with closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?)
+}
+extension URLSessionWebSocketTask: QwenSpeechSocket {}
+enum QwenSpeechTransport {
+    @TaskLocal static var socketOverride: (@Sendable (URLRequest) -> any QwenSpeechSocket)?
 }

@@ -30,11 +30,12 @@ struct LineupWall: View {
                         ForEach(store.departments, id: \.self) { department in departmentSection(department) }
                     }.padding(.vertical, 8)
                 }
+                HStack { Text(player.status); Spacer(); Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil) }.font(.caption)
                 Text(model.notice).font(.caption).foregroundStyle(.secondary)
             }.padding(20)
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                 Divider()
-                LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, close: { withAnimation { selected = nil } })
+                LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, close: { withAnimation { selected = nil } })
                     .frame(width: 380).transition(.move(edge: .trailing))
             }
         }
@@ -125,10 +126,9 @@ private struct AgentLineupCard: View {
                 }
                 Spacer()
                 Button { player.preview(profile) } label: { Image(systemName: "play.circle") }
-                    .buttonStyle(.plain).disabled(profile.catalogVoice != nil)
-                    .help(profile.catalogVoice == nil ? "试听此智能体的系统音色" : "目录音色试听待 M3")
+                    .buttonStyle(.plain).help("试听此智能体的声音")
             }
-            if profile.catalogVoice != nil { Text("目录绑定已保存 · 播放待 M3，不替换声音").font(.caption2).foregroundStyle(.orange) }
+            if profile.voice.allowsFallback { Text("已允许备用声音").font(.caption2).foregroundStyle(.secondary) }
             HStack {
                 Text("提示音：\(profile.chime)").font(.caption)
                 Spacer()

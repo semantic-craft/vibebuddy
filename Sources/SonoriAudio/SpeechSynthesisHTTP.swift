@@ -8,7 +8,10 @@ enum SpeechSynthesisHTTP {
     static let maximumBytes = 2_000_000
     static let timeout: TimeInterval = 15
 
+    @TaskLocal static var sessionOverride: (@Sendable () -> URLSession)?
+
     static func session() -> URLSession {
+        if let sessionOverride { return sessionOverride() }
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil

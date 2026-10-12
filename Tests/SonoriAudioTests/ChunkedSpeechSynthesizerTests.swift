@@ -58,6 +58,16 @@ struct ChunkedSpeechSynthesizerTests {
         #expect(pieces.first == clause)
     }
 
+    @Test func fullReportBeyondLegacySummaryLimitIsNotTruncated() async throws {
+        let text = String(repeating: "长回报保持完整。", count: 400)
+        let recorder = Recorder()
+        let audio = try await ChunkedSpeechSynthesizer(base: recorder).synthesize(text, apiKey: "stub")
+        let pieces = await recorder.texts
+        #expect(pieces.reduce(0) { $0 + $1.count } == text.count)
+        #expect(pieces.allSatisfy { $0.count <= 180 })
+        #expect(audio.count > text.utf8.count)
+    }
+
     @Test func blankAndRunawayInputAreRefused() async {
         let chunked = ChunkedSpeechSynthesizer(base: Recorder())
         await #expect(throws: SpeechSynthesisFailure.configuration) { try await chunked.synthesize("  \n", apiKey: "k") }

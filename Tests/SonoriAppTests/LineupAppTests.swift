@@ -3,22 +3,6 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class LineupAppTests: XCTestCase {
-    func testPendingCatalogVoiceFailsExplicitlyWithoutSystemFallback() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriCatalogPlayback-\(UUID())/inbox.json")
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let store = try InboxStore(url: url)
-        let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "stub", stableAgentID: "a"), name: "stub", voice: try XCTUnwrap(PlaybackController.defaultVoice))
-        try store.save(profile)
-        try store.assignVoice(LineupVoice(provider: "edgeTTS", voiceID: "stub-edge", name: "stub", language: "ja-JP"), to: profile.id)
-        try store.receive(Report(nativeID: "r", agent: profile.id, text: "stub", occurredAt: .now), historical: false)
-        let speech = StubSpeechSynthesizer()
-        let player = PlaybackController(store: store, synthesizer: speech, processText: { _,_,_ in XCTFail("No API calls"); throw TextProcessingFailure.configuration })
-        player.togglePause()
-        XCTAssertTrue(speech.submitted.isEmpty)
-        XCTAssertEqual(store.snapshot.reports[0].playback, .failed)
-        XCTAssertTrue(store.snapshot.reports[0].failure?.contains("M3") == true)
-        XCTAssertNil(store.snapshot.reports[0].actualVoice)
-    }
     func testSystemDirectoryRefreshAndCommitAvailabilityUseLatestSnapshot() throws {
         let old = LineupVoice(provider: "system", voiceID: "old", name: "旧声音", language: "ja-JP")
         let new = LineupVoice(provider: "system", voiceID: "new", name: "新声音", language: "ja-JP")

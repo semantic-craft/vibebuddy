@@ -39,10 +39,42 @@ import XCTest
         let newAgents = try XCTUnwrap(saved["agents"] as? [[String: Any]])
         for key in agents[0].keys { XCTAssertEqual(NSDictionary(dictionary: [key: newAgents[0][key]!]), NSDictionary(dictionary: [key: agents[0][key]!]), key) }
         let reopened = try InboxStore(url: url)
-        XCTAssertEqual(reopened.snapshot.version, 2)
+        XCTAssertEqual(reopened.snapshot.version, 3)
         XCTAssertEqual(reopened.snapshot.reports[0].summary, "原摘要")
         XCTAssertEqual(reopened.snapshot.queue[0].voice, profile.voice)
         XCTAssertTrue(reopened.snapshot.reports[0].isRead)
+    }
+    func testActualM2CatalogFixtureMigratesFrozenVoicesAndIdentity() throws {
+        let (_, url) = try fixture(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let fixtureURL = try XCTUnwrap(Bundle.module.url(forResource: "inbox-v2-m2", withExtension: "json", subdirectory: "Fixtures"))
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(contentsOf: fixtureURL).write(to: url)
+        let old = try JSONDecoder().decode(InboxSnapshot.self, from: Data(contentsOf: url))
+        XCTAssertEqual(old.version, 2)
+        let store = try InboxStore(url: url)
+        XCTAssertEqual(store.snapshot.version, 3)
+        XCTAssertEqual(store.snapshot.agents.map(\.id), old.agents.map(\.id))
+        XCTAssertEqual(store.snapshot.agents[0].voice.provider, "openai")
+        XCTAssertEqual(store.snapshot.agents[0].voice.voiceID, "coral")
+        XCTAssertEqual(store.snapshot.agents[0].voice.model, "stub-model")
+        XCTAssertEqual(store.snapshot.agents[0].voice.language, "ja-JP")
+        XCTAssertEqual(store.snapshot.agents[0].voice.rate, 0.4)
+        XCTAssertFalse(store.snapshot.agents[0].voice.allowsFallback)
+        XCTAssertEqual(store.snapshot.agents[1].voice.provider, "system")
+        XCTAssertEqual(store.snapshot.agents[1].voice.voiceID, "system-b")
+        XCTAssertEqual(store.snapshot.queue[0].id, old.queue[0].id)
+        XCTAssertEqual(store.snapshot.queue[0].voice, store.snapshot.agents[0].voice)
+        XCTAssertEqual(store.snapshot.queue[0].preparedText, "M2 prepared text")
+        XCTAssertEqual(store.snapshot.reports.map(\.text), old.reports.map(\.text))
+        XCTAssertEqual(store.snapshot.favoriteVoices, old.favoriteVoices)
+        XCTAssertEqual(store.snapshot.lineupDepartments, old.lineupDepartments)
+        XCTAssertTrue(store.snapshot.paused)
+        XCTAssertNil(store.snapshot.reports[0].actualVoice)
+        let persisted = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary
+        let reopened = try InboxStore(url: url)
+        XCTAssertEqual(reopened.snapshot.agents.map(\.voice), store.snapshot.agents.map(\.voice))
+        XCTAssertEqual(reopened.snapshot.queue.map(\.voice), store.snapshot.queue.map(\.voice))
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary, persisted)
     }
     func testActualM1EncoderFixtureMigratesLosslessly() throws {
         let (_, url) = try fixture(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -53,8 +85,23 @@ import XCTest
         let old = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
         XCTAssertEqual(old["version"] as? Int, 1)
         let store = try InboxStore(url: url)
-        let current = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        XCTAssertEqual(current["version"] as? Int, 2)
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        // Compare every pre-M3 field recursively; migration only adds routing/default policy.
+        func oldFields(_ value: Any) -> Any {
+            if var dict = value as? [String: Any] {
+                if dict["voiceID"] != nil && dict["rate"] != nil {
+                    XCTAssertEqual(dict["provider"] as? String, "system")
+                    XCTAssertEqual(dict["allowsFallback"] as? Bool, false)
+                    dict.removeValue(forKey: "provider"); dict.removeValue(forKey: "allowsFallback")
+                    dict.removeValue(forKey: "model")
+                }
+                return dict.mapValues(oldFields)
+            }
+            if let array = value as? [Any] { return array.map(oldFields) }
+            return value
+        }
+        let current = oldFields(encoded) as! [String: Any]
+        XCTAssertEqual(current["version"] as? Int, 3)
         for key in old.keys where key != "version" && key != "agents" {
             XCTAssertEqual(NSDictionary(dictionary: [key: current[key]!]), NSDictionary(dictionary: [key: old[key]!]), key)
         }

@@ -22,7 +22,7 @@ struct MenuBarIcon: View {
     var body: some View {
         let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
         Image(systemName: state.symbol).accessibilityLabel(state == .doNotDisturb ? "Sonori 勿扰" : state == .speaking ? "Sonori 播报中" : "Sonori 安静")
-            .task { await ShellSmokeAcceptance.run(model: model, openWindow: openWindow) }
+            .task { await EdgeAudioAcceptance.run(model: model); await ShellSmokeAcceptance.run(model: model, openWindow: openWindow) }
     }
 }
 
@@ -61,16 +61,24 @@ struct ShellSettingsView: View {
     @ObservedObject var model: AppModel
     @AppStorage("showTopCapsule") private var showTopCapsule = true
     var body: some View {
-        Form {
-            Section("通用") { Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule) }
-            if model.showVoiceProviderPlaceholder {
-                Section("声音服务商") {
-                    Text("服务商连接将在 M3 实现；M2 不读取或配置 Key。请先使用系统音色，或保存免 Key 目录绑定等待 M3。")
-                    Button("返回通用") { model.showVoiceProviderPlaceholder = false }
-                }
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                Button("通用") { model.showVoiceProviders = false }
+                Button("声音服务商") { model.showVoiceProviders = true }
+                Text("摘要 · 后续开放").foregroundStyle(.secondary)
+                Text("来源 · 后续开放").foregroundStyle(.secondary)
+                Spacer()
+            }.padding().frame(width: 150)
+            Divider()
+            if model.showVoiceProviders {
+                VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
+            } else {
+                Form {
+                    Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
+                    Text("现有来源和摘要配置保留在阵容 › 历史。").foregroundStyle(.secondary)
+                }.padding(24).frame(maxWidth: .infinity)
             }
-            Text("声音服务商、摘要与来源设置将在后续里程碑开放。现有接入功能保留在阵容 › 历史。").foregroundStyle(.secondary)
-        }.padding(24).frame(minWidth: 460, minHeight: 260)
+        }.frame(minWidth: 660, minHeight: 460)
             .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }
     }
 }
@@ -88,7 +96,7 @@ struct MenuBarPanel: View {
                 Text(job.preparedText ?? job.text).lineLimit(2)
             } else { Text(player.status).foregroundStyle(.secondary) }
             HStack {
-                Button(store.snapshot.paused ? "继续" : "暂停") { player.togglePause() }
+                Button(player.isPaused ? "继续" : "暂停") { player.togglePause() }
                 Button("跳过") { player.skip() }.disabled(player.current == nil)
                 Toggle("勿扰", isOn: Binding(get: { model.manualDoNotDisturb }, set: { model.manualDoNotDisturb = $0 })).toggleStyle(.button)
             }
