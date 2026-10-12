@@ -48,7 +48,9 @@ private struct VoiceConnectionSheet: View {
             Form {
                 Section {
                     if services.isEnvironmentManaged(provider) {
-                        Text("由 1Password 开发环境提供 Key，更新后请重新启动。")
+                        Text(services.configured.contains(provider)
+                            ? "由 1Password 提供 Key，更新后请重新启动。"
+                            : "未取得 1Password 凭据。请解锁 1Password 后重新打开 Sonori。")
                     } else if provider.requiresApiKey {
                         SecureField("API Key（留空保留现有 Key）", text: $key).onSubmit(connect)
                     }

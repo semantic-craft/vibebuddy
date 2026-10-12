@@ -37,3 +37,15 @@ Sonori 适用于 macOS 14 及以上。安装包名称标明版本和架构：arm
 ## 本机安装验收模式
 
 经用户授权实际安装后，可用 `open -n ~/Applications/Sonori.app --args --installation-check` 检查安装和真实登录项。该模式使用进程独立临时收件箱、示例来源根目录、内存语音与文本凭据，并停止来源监控；登录项仍使用真实 SMAppService。界面会明确提示真实系统状态将被改变。不要同时运行日常 Sonori，也不要把该模式的来源或试听算作真实接入验收。退出后由普通方式启动恢复日常模式；真正退出登录后自动启动的验收由用户择时进行，不由代理强制注销当前桌面。
+
+## Helios 的本机 1Password 版本
+
+用户选择把开发凭据加载放进 App 启动过程时，在已审核且 `direnv allow` 的项目上构建：
+
+```sh
+bash scripts/build-development-app.sh /absolute/approved/project
+```
+
+项目 `.envrc` 使用 `.envrc.example` 的 XAI_API_KEY 白名单。构建不读取密钥，产物为 `dist/development/Sonori.app`；经授权安装此包后，Finder、Dock 可直接启动并从 1Password Environment 取得 Grok key，不需要单独 `.command`。依赖本机 direnv、项目 `.envrc` 和 1Password Environment；启动时若要求解锁，由用户在 1Password 完成。
+
+密钥仅进入 Sonori 进程内存；加载失败仍进入开发模式，Grok 设置提示解锁后重开，不使用钥匙串备用凭据。App 内仅保存非机密项目路径与 direnv 路径，不包含密钥。更新本机 App 时沿用此构建入口。普通构建仍生成不依赖这些工具的发行包，打包脚本拒绝分发本机专用包。
