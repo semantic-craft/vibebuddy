@@ -40,3 +40,15 @@
 5. Intel 构建与独立机器兼容性；本轮仅 Apple Silicon macOS 宿主。
 
 安装、升级、卸载及签名交接见 [安装说明](../INSTALL.md)。#8 保持开放，#9 承接真实发布矩阵；不可用工程检查代替以上验收。
+
+## PR #22 复核修补（2026-10-12）
+
+固定基线 `bcd014f`、初始 head `bb16425`：规范轴无硬违规；规格轴发现系统设置改变登录项后会保留旧提示，已修复。回归验证同时要求系统刷新清旧提示、操作失败保留新错误。随后补充 `--installation-check`，临时收件箱、fixture 来源根目录、禁轮询、内存语音/文本凭据、独立偏好，登录项仍走真实 SMAppService。两轴复核增量无阻断；验收仅操作登录项与窗口，不手动选择来源文件。
+
+当前用户明确授权实际安装与登录项验收，覆盖项目默认不安装的约束；不改变长期规则。保留旧 App 供恢复，不操作真实来源与凭据。注销当前桌面和全新账号验收交用户择时进行。后续实际安装证据单独记录，不能由该模式推断登录后自动启动已通过。
+
+修补后完整测试仍为 129 XCTest（8 既有跳过）、46 Swift Testing，0 失败（[日志](son09-evidence/review-tests.log)）；[打包](son09-evidence/review-package.log)、[代码身份](son09-evidence/review-source-sha256.txt)、[新包校验](son09-evidence/review-package-sha256.txt)。[首次红灯日志](son09-evidence/review-refresh-before.log)中第 27 行断言复现旧提示；第 31 行最初误要求失败后也清提示，已修正为必须保留失败错误，最终两项均通过。
+
+修补后 PID 93683 的 47/47 原生检查通过（[JSON](son09-evidence/review-native-smoke.json)），实际窗口可见且已退出。
+
+并发状态核实：PR #22 在修补推送前已由另一执行端于 2026-10-12 19:48 squash 合并原 head `bb16425`，主线为 `acce4b9`。本轮不重复合并；修补在该主线上单独交付。上述测试所验源文件 SHA-256 保持相同。

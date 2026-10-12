@@ -19,7 +19,9 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("开始使用 Sonori").font(.title2.bold())
             Text("连接来源 → 选择声音 → 验证新回报").foregroundStyle(.secondary)
-            if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") {
+            if ProcessInfo.processInfo.arguments.contains("--installation-check") {
+                Text("安装验收：来源与凭据隔离，登录项操作会更改真实系统状态。").foregroundStyle(.orange)
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") {
                 Text("隔离验收：这里只使用示例来源，不代表真实接入成功。").foregroundStyle(.orange)
             }
             switch flow.step {
@@ -108,6 +110,9 @@ struct LoginItemSettingsView: View {
         })).disabled(controller.busy || (!controller.registrationAllowed && controller.state == .off))
             .accessibilityIdentifier("login-item-toggle")
         Text(controller.state.label).font(.caption)
+        if ProcessInfo.processInfo.arguments.contains("--installation-check") {
+            Text("安装验收：此开关操作真实 macOS 登录项；来源和凭据保持隔离。").font(.caption).foregroundStyle(.orange)
+        }
         if !controller.registrationAllowed { Text("将 App 移入 Applications 后可开启登录项。隔离验收与未安装的开发产物不注册。").font(.caption) }
         if controller.state == .needsApproval { Button("打开系统登录项设置") { controller.openSettings() } }
         if !controller.message.isEmpty { Text(controller.message).font(.caption).foregroundStyle(.orange) }

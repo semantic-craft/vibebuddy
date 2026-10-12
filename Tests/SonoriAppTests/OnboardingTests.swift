@@ -24,9 +24,11 @@ import SonoriCore
         XCTAssertFalse(enabled); XCTAssertEqual(controller.state, .needsApproval)
         service.state = .enabled; controller.refresh()
         XCTAssertEqual(controller.state, .enabled)
+        XCTAssertTrue(controller.message.isEmpty, "External system changes must clear stale approval text")
         service.rejectsRemoval = true
         let rejected = await controller.prepareForRemoval()
         XCTAssertFalse(rejected); XCTAssertEqual(controller.state, .enabled)
+        XCTAssertFalse(controller.message.isEmpty, "Failed removal must retain its error message")
         service.rejectsRemoval = false
         let removed = await controller.prepareForRemoval()
         XCTAssertTrue(removed); XCTAssertEqual(controller.state, .off)

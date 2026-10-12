@@ -33,3 +33,7 @@ Sonori 适用于 macOS 14 及以上。安装包名称标明版本和架构：arm
 本地开发使用 `bash scripts/package-distribution.sh` 生成 preview ZIP 与 SHA256。已由发布者完成 Developer ID 签名、公证并 staple 的 App，使用 `bash scripts/package-distribution.sh --release --app /绝对路径/Sonori.app` 生成 release 包；脚本会验证签名、公证票据与 Gatekeeper，不能把 ad-hoc 包标成 release。
 
 开发者账号登录、证书授权和公证身份由发布者本人处理，不在聊天提供密码或凭据。按 Apple 的 [签名与公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)进行，并在 `docs/qa/` 单独记录结果。最后还需在全新 macOS 用户账号验证安装 → 登录项开关 → 第一条真实回报 → 升级 → 关闭登录项并卸载；本机隔离样例不能替代此验收。
+
+## 本机安装验收模式
+
+经用户授权实际安装后，可用 `open -n ~/Applications/Sonori.app --args --installation-check` 检查安装和真实登录项。该模式使用进程独立临时收件箱、示例来源根目录、内存语音与文本凭据，并停止来源监控；登录项仍使用真实 SMAppService。界面会明确提示真实系统状态将被改变。不要同时运行日常 Sonori，也不要把该模式的来源或试听算作真实接入验收。退出后由普通方式启动恢复日常模式；真正退出登录后自动启动的验收由用户择时进行，不由代理强制注销当前桌面。

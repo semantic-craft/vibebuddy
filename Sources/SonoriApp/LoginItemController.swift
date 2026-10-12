@@ -53,7 +53,7 @@ enum LoginItemState: Equatable {
         }
         return LoginItemController(service: SystemLoginItemService(), registrationAllowed: installed)
     }
-    func refresh() { state = service.state }
+    func refresh() { state = service.state; message = "" }
     @discardableResult func setEnabled(_ enabled: Bool) async -> Bool {
         guard !busy else { return false }
         guard !enabled || registrationAllowed else { message = "请先把 Sonori 移入 Applications，再开启登录时启动。"; return false }
