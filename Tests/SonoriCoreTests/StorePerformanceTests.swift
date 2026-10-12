@@ -12,10 +12,6 @@ final class StorePerformanceTests: XCTestCase {
         let old = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "old"), name: "Old", availableVoices: [])
         try store.save(old)
         try store.receive(Report(nativeID: "a", agent: old.id, text: "done", occurredAt: now.addingTimeInterval(-40 * day), receivedAt: now), historical: true)
-        // Simulate a store written before the fold.
-        var raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-        raw.removeValue(forKey: "importedHistoryDated")
-        try JSONSerialization.data(withJSONObject: raw).write(to: url)
         let migrated = try InboxStore(url: url)
         XCTAssertEqual(migrated.snapshot.reports.first?.receivedAt, now.addingTimeInterval(-40 * day))
         try migrated.cleanUpSessions(now: now)

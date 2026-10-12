@@ -31,6 +31,7 @@ import OSLog
     private var lastPoll: [String: Date] = [:]
     private var lastCheck: [String: Date] = [:]
     private var lastCleanup: Date?
+    private var lastChange: [String: Date] = [:]
     private var attachAttempts: [String: String] = [:]
     private var codexSizes: [String: UInt64] = [:]
     private var antigravityOwnStamps: [String: String] = [:]
@@ -89,9 +90,9 @@ import OSLog
             lastCleanup = now
             perform { try store.cleanUpSessions(now: now, pinned: Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))) }
         }
-        // A directory scan of every source root; new sessions are rare enough for 30 s.
+        // A directory scan of every source root; new sessions are rare enough for 60 s.
         guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil,
-              now.timeIntervalSince(lastDiscovery) >= 30 else { return }
+              now.timeIntervalSince(lastDiscovery) >= 60 else { return }
         lastDiscovery = now
         discoveryRefreshTask = Task { [weak self] in
             await self?.refreshCandidates()
@@ -403,10 +404,11 @@ import OSLog
         if connectionKeys == nil { connectionKeys = Set(store.snapshot.connections.map(Self.connectionKey)) }
         return connectionKeys!.contains(Self.connectionKey(connection))
     }
+    /// Short-lived sessions with no recent report and no file change in 10 minutes are
+    /// checked once a minute; everything else every poll.
     private func pollsFrequently(_ connection: SourceConnection, now: Date) -> Bool {
-        // Codex costs one stat per poll (appends are tail-checked); only Antigravity's
-        // five-file fingerprint and SQLite reads are worth backing off.
-        guard connection.kind == "antigravity" else { return true }
+        guard SourceKind(rawValue: connection.kind)?.isShortLived == true else { return true }
+        if let changed = lastChange[connection.path], now.timeIntervalSince(changed) < 600 { return true }
         let identity = AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID)
         guard let latest = latestReportDate(identity) else { return false }
         return now.timeIntervalSince(latest) < Self.activeSessionWindow
@@ -495,6 +497,7 @@ import OSLog
                 // Re-check after each I/O stage: switching off during metadata reads must
                 // not start a subsequent transcript read from the stale poll snapshot.
                 guard generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { continue }
+                if oldStamp != nil, oldStamp != stamp { lastChange[connection.path] = now }
                 if canSkip && oldStamp == stamp { continue }
                 // Codex transcripts only grow; skip the full re-parse while appended lines
                 // carry no completion, abort or title event.
@@ -504,6 +507,7 @@ import OSLog
                         codexSizes[path] = tail.size; stamps[path] = stamp; continue
                     }
                 }
+                lastChange[connection.path] = now
                 let batch = try await Task.detached { try read(connection, now) }.value
                 guard generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }

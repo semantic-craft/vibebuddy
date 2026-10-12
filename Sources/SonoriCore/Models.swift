@@ -168,8 +168,6 @@ public struct InboxSnapshot: Codable, Sendable {
     public var favoriteVoices: [String]?
     public var lineupDepartments: [String]?
     public var voiceProviderSettings: [String: VoiceProviderSettings]?
-    /// Set once imported history has been re-dated (see InboxStore.init).
-    public var importedHistoryDated: Bool?
     public var version = 3
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []

@@ -29,11 +29,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         } else { snapshot = InboxSnapshot() }
         // One-time backlog fold: history imported on attach got receivedAt = attach time, which
         // kept every old session "recent" for the 7/30-day cleanup. Date it by its source time.
-        if snapshot.importedHistoryDated != true {
-            for i in snapshot.reports.indices where snapshot.reports[i].isLiveReceipt != true && snapshot.reports[i].occurredAt < snapshot.reports[i].receivedAt {
-                snapshot.reports[i].receivedAt = snapshot.reports[i].occurredAt
-            }
-            snapshot.importedHistoryDated = true; needsMigration = true
+        // Idempotent, so it simply runs on every load.
+        for i in snapshot.reports.indices where snapshot.reports[i].isLiveReceipt != true && snapshot.reports[i].occurredAt < snapshot.reports[i].receivedAt {
+            snapshot.reports[i].receivedAt = snapshot.reports[i].occurredAt; needsMigration = true
         }
         let previousChimes = snapshot.agents.map(\.chime)
         ProgressChime.assign(in: &snapshot.agents, preferences: snapshot.sourcePreferences)
