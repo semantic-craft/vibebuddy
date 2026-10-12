@@ -1,0 +1,20 @@
+# 决策台账
+
+项目方向由用户定，具体执行交给 Bot（2026-10-12，t389u：「开发项目这种事 委托给了你 定好方向 就不要问我 记台账」）。
+
+规则：
+- 每做一个影响方向、范围、流程或配置的决定，都在这里追加一条。最新的写在最上面，旧条目不改写。
+- 「依据」写 PR、issue 或文档链接；如果依据是聊天里的用户原话，注明 Grok Bot「图灵」聊天的消息编号。
+
+| 日期 | 决定 | 理由 | 依据链接 |
+|---|---|---|---|
+| 2026-10-12 | 用户把开发工作委托给 Bot：方向定下后不再逐项请用户确认，改为在本台账记录；每个 PR 都要同步更新 `docs/STATUS.md` 和本文件 | 减少打断用户；决定可追溯 | 图灵 t389u |
+| 2026-10-12 | M4（PR #11）不等用户真机试听，直接合并；韩语和 Grok 的人耳试听标为「待真机」，放到 SON-10 发布验收时补 | 构建和测试已全部通过，改动可回退；用户明确表示不必等确认 | [PR #11](https://github.com/semantic-craft/sonori/pull/11)、[docs/qa/ui-v1-m4.md](qa/ui-v1-m4.md)、[#9](https://github.com/semantic-craft/sonori/issues/9)、图灵 t388u |
+| 2026-10-12 | UI 审查结果分批处理：文档（AGENTS.md / README / STATUS）马上做；界面修整（P1-1、P1-3、P2-5、P2-6、P2-7）排在 M4 之后、M5 之前；P1-2、P1-4 并入 M5；P2-8、P2-9 并入 M6；P3（本地化、拆文件）放到 M6 之后 | 避免和正在做的里程碑改同一批文件；先补给 agent 看的说明，后续会话可以直接照着规范来 | UI 审查报告（Bot 工作区 `audit/ui-audit-20261012.md`）、图灵 t387s1613（11:03 回答「按推荐分批，文档现在做，界面 PR 排在 M4 后」） |
+| 2026-10-12 | 实现类 Codex 会话统一用 gpt-6-astra、推理强度 medium | 用户指定 | 图灵 t383u |
+| 2026-10-12 | 派活方式：Bot（图灵）先按 L-0003 在 Codex 桌面建一个空会话、命名、释放写锁，再通过 Yobiru 把提示词发给 Helios 的 Codex 入口会话，由入口转交并开跑；不再走预填链接、等用户手动发送 | 用户要求直接发，不用自己按发送 | 图灵 t378u（「走yobiru帮我直接发」）、t380u |
+| 2026-10-12 | Codex 全局配置：`[sandbox_workspace_write] network_access = true`（10:47）；`approval_policy = "never"` 加 `sandbox_mode = "workspace-write"`（10:53）。属于全局设置，不只对本项目生效 | 让 Codex 能自己 fetch、push、开 PR，不必每次弹审批。用户级配置不支持按项目设置联网；放仓库内 `.codex/config.toml` 又会改动仓库 | 图灵 t381u（「放宽到可联网」）；`~/.codex/config.toml` 中的注释；备份文件 `~/.codex/config.toml.bak-20261012-sonori-net` |
+| 2026-10-12 | Grok TTS 按 xAI 官方文档接入：`POST /v1/tts`，参数 `text`、`voice_id`、`language`；单次请求最多 6 万字符；音色列表用 `GET /v1/tts/voices` | 以官方文档为准，不凭印象实现 | [SPEC §3](planning/backlog/voice-app/SPEC-ui-v1.md)、docs.x.ai › Text to Speech（2026-10 查阅）、[PR #11](https://github.com/semantic-craft/sonori/pull/11) |
+| 2026-10-12 | 分 6 期交付，每期一个 PR，只用 squash 合并，不 force push：M1 外壳 → M2 阵容 → M3 播放与服务商 → M4 Grok + 韩语 → M5 来源 → M6 两档提示与摘要；旧票 SON-01～10 改为对应到这些里程碑和 GitHub issue | 每期范围小、能单独验收，也方便回退 | [SPEC §8](planning/backlog/voice-app/SPEC-ui-v1.md)、[PR #10](https://github.com/semantic-craft/sonori/pull/10)、issue #5～#9 |
+| 2026-10-12 | 规格里 5 个待定问题全部采用推荐答案：① 里程碑判断 = `★` / `[里程碑]` / `milestone` 关键词，或该 bot 开了「每次全文朗读」；② 只常驻菜单栏，没有 Dock 图标；③ Cursor 只读 agent-transcripts，不改 hooks；④ 摘要附上会话第一条用户消息，截断到 2000 字；⑤ 用私有仓库 semantic-craft/sonori，Edge TTS 改动并入 PR #1 | 用户全部采纳推荐 | [SPEC §9](planning/backlog/voice-app/SPEC-ui-v1.md)、[PR #1](https://github.com/semantic-craft/sonori/pull/1) |
+| 2026-10-12 | 界面方向定为 A + B：A 菜单栏极简骨架，加上 B 的阵容卡片墙；C 浮动 HUD 暂缓 | A 打扰最少，B 管理多个 bot 最直观；C 的价值可以后面再验证 | [prototype/ui-directions/](../prototype/ui-directions/)、[SPEC §2](planning/backlog/voice-app/SPEC-ui-v1.md) |
