@@ -134,7 +134,7 @@ private final class ReadCounter: @unchecked Sendable {
         XCTAssertEqual(restored.snapshot.connections.count, 1)
         try Data("malformed foreign transcript must not be parsed".utf8).write(to: other)
         await restarted.attach(other, source: "grok-bot-cache")
-        XCTAssertTrue(restarted.notice.contains("changedIdentity"), "Reject foreign scope before parsing foreign data")
+        XCTAssertTrue(restarted.notice.contains("身份已变化"), "Reject foreign scope before parsing foreign data")
         XCTAssertEqual(restored.snapshot.connections.count, 1)
         XCTAssertEqual(restored.snapshot.agents.map(\.id), [candidate.id])
         XCTAssertEqual(restored.snapshot.sourcePreferences?.grokScope, candidate.identity.accountScope)
@@ -231,6 +231,81 @@ private final class ReadCounter: @unchecked Sendable {
         await model.poll(now: time.addingTimeInterval(60))
         XCTAssertEqual(reads.count, 3); XCTAssertEqual(store.snapshot.reports.count, 1)
         XCTAssertTrue(store.snapshot.queue.isEmpty)
+    }
+
+    func testMultiSelectionSurvivesRefreshWhileFirstAttachmentIsReading() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let first = roots.directory(.codex).appendingPathComponent("first.jsonl")
+        let second = roots.directory(.codex).appendingPathComponent("second.jsonl")
+        try codex(first, session: "first", turns: ["old"]); try codex(second, session: "second", turns: ["old"])
+        let entered = expectation(description: "first attachment reading")
+        let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
+        let counter = ReadCounter()
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+            sourceAttach: { url, source, expected, now, scope in
+                counter.record()
+                if counter.count == 1 { entered.fulfill(); _ = gate.wait(timeout: .now() + 5) }
+                return try SourceReader.readSelected(url, source: source, roots: roots, expectedIdentity: expected, now: now, allowedGrokScope: scope)
+            })
+        model.setAutomaticDiscovery(true); await model.refreshCandidates()
+        let chosen = Set(model.candidates.map(\.id))
+        let confirmation = Task { await model.confirmCandidates(chosen) }
+        await fulfillment(of: [entered], timeout: 2)
+        for file in [first, second] { try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: file.path) }
+        await model.refreshCandidates()
+        gate.signal(); await confirmation.value
+        XCTAssertEqual(Set(store.snapshot.connections.map(\.identity)), chosen)
+        XCTAssertEqual(counter.count, 2); XCTAssertTrue(store.snapshot.queue.isEmpty)
+        await model.confirmCandidates([AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "gone")])
+        XCTAssertTrue(model.notice.contains("1 个所选会话已不在候选"))
+        XCTAssertEqual(counter.count, 2)
+    }
+
+    func testSlowDiscoveryDoesNotBlockPollingOrSilenceLiveReports() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let entered = expectation(description: "scan started")
+        let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
+        let finished = ReadCounter()
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+            sourceScan: { _, _ in entered.fulfill(); _ = gate.wait(timeout: .now() + 5); finished.record(); return SourceDiscoveryResult() })
+        await model.attach(file); model.setAutomaticDiscovery(true)
+        let time = Date()
+        await model.monitorSources(now: time)
+        await fulfillment(of: [entered], timeout: 2)
+        for second in stride(from: 3, through: 18, by: 3) {
+            try codex(file, turns: ["old"] + stride(from: 3, through: second, by: 3).map { "live-\($0)" })
+            await model.monitorSources(now: time.addingTimeInterval(Double(second)))
+        }
+        XCTAssertEqual(finished.count, 0, "Polls complete while the scan is still blocked")
+        XCTAssertEqual(store.snapshot.queue.count, 6, "New reports must remain live across a slow scan")
+        gate.signal()
+    }
+
+    func testYobiruPanelUsesInjectedInboxAndDedicatedInstructions() throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let directory = roots.home.appendingPathComponent(".tailmsg/inbox")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        let panel = model.makeSourcePanel(source: "yobiru")
+        XCTAssertEqual(panel.directoryURL?.resolvingSymlinksInPath(), directory.resolvingSymlinksInPath())
+        XCTAssertTrue(panel.message.contains("from_agent")); XCTAssertTrue(panel.message.contains("batch / none"))
+        XCTAssertEqual(panel.allowedContentTypes.first?.preferredFilenameExtension, "json")
+        XCTAssertFalse(panel.canChooseDirectories); XCTAssertFalse(panel.allowsMultipleSelection)
+    }
+
+    func testReadFailureDoesNotExposeErrorPathInUI() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+            sourceRead: { _, _ in throw NSError(domain: NSCocoaErrorDomain, code: 257, userInfo: [NSFilePathErrorKey: "/private/fixture-sensitive.json", NSLocalizedDescriptionKey: "cannot open /private/fixture-sensitive.json"]) })
+        await model.attach(file); await model.poll()
+        let connection = try XCTUnwrap(store.snapshot.connections.first)
+        XCTAssertFalse(model.connectionState(connection).label.contains("/private/"))
+        XCTAssertFalse(model.connectionState(connection).label.contains("fixture-sensitive"))
+        XCTAssertTrue(model.connectionState(connection).label.contains("访问权限"))
     }
 
 }

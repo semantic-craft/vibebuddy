@@ -12,6 +12,7 @@ import XCTest
         try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: code))
     }
     func testExactModifiersChoosePlaybackInsteadOfEarlierUnshiftedSpace() throws {
+        _ = NSApplication.shared // Menu actions require an application even when this suite runs alone.
         let menu = NSMenu(); menu.autoenablesItems = false
         let emoji = ShortcutTarget(), playback = ShortcutTarget()
         let first = NSMenuItem(title: "Fixture Emoji", action: #selector(ShortcutTarget.invoke(_:)), keyEquivalent: " ")
@@ -27,4 +28,12 @@ import XCTest
         XCTAssertFalse(ShellShortcutRouter.perform(try event([.command, .shift]), menu: menu))
         XCTAssertEqual(playback.calls, 1)
     }
+    func testOffMainMonitorPassesEventThroughWithoutActorTrap() async {
+        let passed = await Task.detached {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49) else { return false }
+            return ShellShortcutRouter.handle(event) === event
+        }.value
+        XCTAssertTrue(passed)
+    }
+
 }
