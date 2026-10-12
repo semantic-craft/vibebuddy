@@ -64,6 +64,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         guard let profile = snapshot.agents.first(where: { $0.id == report.agent }) else { throw InboxFailure.missingAgent }
         try update { state in
             var value = report
+            value.isLiveReceipt = !historical
             value.tier = profile.milestoneRule.tier(for: report.text)
             if !historical && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
                 state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued

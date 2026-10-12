@@ -10,6 +10,8 @@ import OSLog
         didSet { player.doNotDisturb = manualDoNotDisturb; if manualDoNotDisturb { capsule.hide() } }
     }
     let store: InboxStore
+    let onboarding: OnboardingController
+    let loginItem: LoginItemController
     let voiceServices: VoiceServices
     let player: PlaybackController
     @Published var notice = "连接一个 Codex 会话，开始接收回报。"
@@ -39,6 +41,8 @@ import OSLog
          sourceFingerprint: @escaping @Sendable (SourceConnection) -> String = { SourceReader.fingerprint($0) },
          sourceScan: @escaping @Sendable (SourceRoots, SourcePreferences) -> SourceDiscoveryResult = { SourceDiscovery.scan(roots: $0, preferences: $1) },
          sourceAttach: (@Sendable (URL, String, AgentIdentity?, Date, String?) throws -> CodexBatch)? = nil) {
+        self.onboarding = OnboardingController(store: store)
+        self.loginItem = LoginItemController.live()
         self.store = store; self.voiceServices = voiceServices; player = PlaybackController(store: store, services: voiceServices)
         self.sourceRoots = sourceRoots; self.sourceRead = sourceRead; self.sourceFingerprint = sourceFingerprint
         self.sourceScan = sourceScan

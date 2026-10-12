@@ -2,7 +2,7 @@
 
 Status: open → GitHub #8
 Execution: in-progress
-Blocked by: 04,06,07
+Dependencies: M4–M6 implementation merged; real acceptance pending
 
 ## 范围
 
@@ -21,3 +21,9 @@ Blocked by: 04,06,07
 为本地闭环提前提供无 API Key 系统声音、会话选择引导和独立 .app 打包脚本；ad-hoc 本机产物已构建运行。正式验收仍等待 SON-04/06/07 全部完成；高级凭据、Developer ID 签名、公证、升级、全新用户与卸载尚未完成。
 
 证据：[本机闭环验收](../../../../qa/native-app-loop.md)。
+
+## 本轮推进
+
+首次引导、来源显式确认、系统声音试听、新回报完成判定、独立登录项状态和卸载准备已实现；提供版本化 preview ZIP、校验值及正式分发门禁。129 XCTest（8 跳过）和 46 Swift Testing 通过，隔离原生引导闭环通过。
+
+全新账号、真实来源与听感、系统登录项/升级卸载、Developer ID 签名公证仍待验收，#8 保持开放。详见 [SON-09 QA](../../../../qa/son09-onboarding-distribution.md) 与 [安装说明](../../../../INSTALL.md)。

@@ -189,9 +189,9 @@ import SonoriAudio
         synthesizer.speak(utterance)
     }
     private var previewProfile: VoiceProfile?
-    func preview(_ selected: AgentProfile) {
+    @discardableResult func preview(_ selected: AgentProfile) -> Bool {
         var profile = selected; profile.voice = selected.voice.binding(selected.catalogVoice)
-        guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return }
+        guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return false }
         previewing = true; previewPaused = false; previewProfile = profile.voice
         let sample: String
         if profile.voice.language.hasPrefix("en") { sample = "This is a voice preview for \(profile.name). Receiving a report does not mean the task is complete." }
@@ -199,13 +199,14 @@ import SonoriAudio
         else if profile.voice.language.hasPrefix("ko") { sample = VoiceLanguage.korean.readAloudPreview }
         else { sample = "这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。" }
         if profile.voice.provider != "system" {
-            startCloud(text: sample, voice: profile.voice, job: nil); return
+            startCloud(text: sample, voice: profile.voice, job: nil); return true
         }
         guard let voice = AVSpeechSynthesisVoice(identifier: profile.voice.voiceID), voice.language == profile.voice.language else {
-            previewing = false; status = "指定系统声音不可用"; return
+            previewing = false; status = "指定系统声音不可用"; return false
         }
         remaining = [sample]
         speakNext(voice: voice, profile: profile.voice)
+        return true
     }
     func togglePause() {
         do {

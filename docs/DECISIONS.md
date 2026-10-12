@@ -8,6 +8,8 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | PR #21 固定 head f1511d9 复核后 squash 合并 bcd014f；沿同一独立 clone 新建 SON-09 分支，入口确认无其他执行者 | 用户明确授权复核通过即合并并推进安装引导；规范轴无硬违反、规格轴无阻断，真实摘要质量/听感继续留 #7 | [PR #21](https://github.com/semantic-craft/sonori/pull/21)、[#8](https://github.com/semantic-craft/sonori/issues/8) |
+| 2026-10-12 | SON-09 复用来源确认、系统声音与持久收件箱；只以所选智能体在确认试听后收到的 live 回报完成引导；登录项回读 SMAppService，失败不退出卸载；本轮产出 preview ZIP，release 打包必须验证 Developer ID、公证票据及 Gatekeeper | 历史补收不能冒充首条新回报；声音保存检查朗读语言兼容，忙碌拒绝的试听不能开放确认。无需 Xcode 的运行产物与全新账号真实验收分开；不代办签名身份、不安装、不关闭 #8 | [SON-09 QA](qa/son09-onboarding-distribution.md)、[安装说明](INSTALL.md) |
 | 2026-10-12 | 沿原 M6 工作区完成工程复验、提交并开 PR，不合并；真实模型质量与用户试听仍保留 #7，PR 不自动关票 | 用户当前明确授权接手收尾并避免重复；原会话已停止。当前 Git 与原生宿主限制已解除，无产品改动即可通过 123 XCTest（8 跳过）、46 Swift Testing 与 PID 55536 的 47/47 原生检查，保留历史失败日志 | [#7](https://github.com/semantic-craft/sonori/issues/7)、[M6 QA](qa/ui-v1-m6.md) |
 | 2026-10-12 | M6 在入队时固定两档、提示音与首条需求；原创 10 个本地 PCM，同部门前 10 位错开；摘要独立页保留显式 bot 覆盖，翻译失败仍停播。当前只交付工作文件，不创建虚假完成 PR、不关闭 #7 | 定向 65 项（3 跳过）0 失败、打包通过；全量 AppKit/音频与隔离启动未通过，`.git` 只读导致 fetch/提交不可用；保留 #20 文档更新和本轮失败证据，真实质量与听感待真机 | [#7](https://github.com/semantic-craft/sonori/issues/7)、[M6 QA](qa/ui-v1-m6.md) |
 | 2026-10-12 | PR #19 复核无阻断，远端已 squash 合并为 `2e80375969324bce44121f7272dd183304152a7e`，#18 已关闭；更新主线状态，下一项 M6 #7 | 固定 head `817b14f` 的规范轴与规格轴独立复核均通过，#18 九项具备实现及适用证据；沿用该版本 112 XCTest（8 跳过）、46 Swift Testing、PID 46030 的 42/42 原生结果，保留先前搜索焦点失败，不宣称重新测试。远端合并发生于 14:20:25，本轮不重复合并；真实来源继续留开放的 #9 | [PR #19](https://github.com/semantic-craft/sonori/pull/19)、[#18](https://github.com/semantic-craft/sonori/issues/18)、[QA](qa/ui-v1-m5.md)、本轮用户复核合并授权 |
@@ -32,3 +34,5 @@
 | 2026-10-12 | 分 6 期交付，每期一个 PR，只用 squash 合并，不 force push：M1 外壳 → M2 阵容 → M3 播放与服务商 → M4 Grok + 韩语 → M5 来源 → M6 两档提示与摘要；旧票 SON-01～10 改为对应到这些里程碑和 GitHub issue | 每期范围小、能单独验收，也方便回退 | [SPEC §8](planning/backlog/voice-app/SPEC-ui-v1.md)、[PR #10](https://github.com/semantic-craft/sonori/pull/10)、issue #5～#9 |
 | 2026-10-12 | 规格里 5 个待定问题全部采用推荐答案：① 里程碑判断 = `★` / `[里程碑]` / `milestone` 关键词，或该 bot 开了「每次全文朗读」；② 只常驻菜单栏，没有 Dock 图标；③ Cursor 只读 agent-transcripts，不改 hooks；④ 摘要附上会话第一条用户消息，截断到 2000 字；⑤ 用私有仓库 semantic-craft/sonori，Edge TTS 改动并入 PR #1 | 用户全部采纳推荐 | [SPEC §9](planning/backlog/voice-app/SPEC-ui-v1.md)、[PR #1](https://github.com/semantic-craft/sonori/pull/1) |
 | 2026-10-12 | 界面方向定为 A + B：A 菜单栏极简骨架，加上 B 的阵容卡片墙；C 浮动 HUD 暂缓 | A 打扰最少，B 管理多个 bot 最直观；C 的价值可以后面再验证 | [prototype/ui-directions/](../prototype/ui-directions/)、[SPEC §2](planning/backlog/voice-app/SPEC-ui-v1.md) |
+
+SON-09 本轮交付：[PR #22](https://github.com/semantic-craft/sonori/pull/22)，实现提交 `ea9f2bc`；工程与隔离验收通过，#8 保留真实安装、来源、登录项及签名公证验收。

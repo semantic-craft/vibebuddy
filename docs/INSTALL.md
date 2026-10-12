@@ -1,0 +1,35 @@
+# 安装与开始使用
+
+Sonori 适用于 macOS 14 及以上。安装包名称标明版本和架构：arm64 用于 Apple 芯片，x86_64 用于 Intel；不要使用不匹配的安装包。运行 App 不需要 Xcode、Swift、Python、源码或开发者个人凭据。
+
+当前提供本地 **preview** 包：ad-hoc 签名，**未做 Developer ID 签名和公证**，不保证通过 Gatekeeper。公开分发需先完成签名、公证和全新账号验收。系统阻止预览包时，请使用发布者提供的公证版本；安装流程不要求关闭系统安全保护。
+
+## 安装
+
+1. 解压安装包，将 `Sonori.app` 拖入 `/Applications`（或自己的 `~/Applications`），再从该目录打开。安装包附带 `.sha256` 校验文件，可用系统 `shasum -a 256 -c <校验文件>` 核对下载完整性。
+2. 首次打开出现「开始使用 Sonori」。尚未接入时可选择「稍后设置」，以后从「设置 › 通用 › 重新打开安装引导」继续。已有用户升级不强制重新引导。
+3. 在来源 App 完成登录和一次对话。引导中开启自动发现、勾选候选并确认，或在高级入口手动选择会话文件。没有候选可能是来源尚无记录、账号未登录或文件不可访问；Sonori 不代办登录，不读取登录密码。缺权限时由你在来源 App 或系统设置中处理。
+4. 选择一个已确认智能体的系统声音并试听。只有你确认听到后才保存选择。系统声音免 API Key；云端声音以后在阵容与服务商设置中配置自己的凭据。
+5. 在刚接入的会话中完成一条新任务。首次导入、离线补收及其他智能体的回报不计入此验证；Cursor 需最后一条 assistant 消息静止 30 秒。引导收到所选智能体的新回报后显示完成按钮。新回报接收与播放状态分别记录；队列暂停时需按继续。
+
+可选来源需要对应 App 已有本地记录；Yobiru 需已有 receiver，本安装不修改其配置，也不改 VibeBuddy。
+
+## 登录时启动
+
+安装到 Applications 后，在「设置 › 通用」打开「登录时启动 Sonori」。状态从 macOS 的 `SMAppService` 读取；若显示等待批准，点击「打开系统登录项设置」由你完成批准。关闭开关后回读系统状态，失败会明确显示，不伪装已关闭。隔离验收实例与未安装的开发产物不会注册登录项；preview 包正常安装后可由用户显式开启。
+
+## 升级
+
+退出 Sonori，用新版 App 替换 Applications 中旧 App，再打开。不要同时运行两个副本。应用保留 `com.sonori.agentvoice` 标识和 `~/Library/Application Support/Sonori` 数据目录；升级前可自行备份此目录。旧格式迁移在 Sonori 内完成，读取失败不会用空数据覆盖。升级后核对来源、声音和登录项状态。当前无自动更新服务。
+
+## 卸载
+
+先在「设置 › 通用 › 升级与卸载」点击「关闭登录项并退出」。只有系统确认登录项已关闭才退出；若失败，先在系统设置的「通用 › 登录项」确认移除 Sonori。然后把 Applications 中的 Sonori.app 移到废纸篓。
+
+卸载 App 默认保留回报、声音配置及 Sonori 自己的凭据，便于重装。若你决定清空数据，可在 Finder 的「前往文件夹」打开 `~/Library/Application Support/Sonori`，先备份再移至废纸篓；偏好位于 `~/Library/Preferences/com.sonori.agentvoice.plist`。需要清理凭据时，在「钥匙串访问」中仅处理 Sonori 的 `com.sonori.agentvoice.text-service` 和 `com.sonori.agentvoice.voice.<provider>` 条目，不涉及其他 App。
+
+## 发布者的签名与验收
+
+本地开发使用 `bash scripts/package-distribution.sh` 生成 preview ZIP 与 SHA256。已由发布者完成 Developer ID 签名、公证并 staple 的 App，使用 `bash scripts/package-distribution.sh --release --app /绝对路径/Sonori.app` 生成 release 包；脚本会验证签名、公证票据与 Gatekeeper，不能把 ad-hoc 包标成 release。
+
+开发者账号登录、证书授权和公证身份由发布者本人处理，不在聊天提供密码或凭据。按 Apple 的 [签名与公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)进行，并在 `docs/qa/` 单独记录结果。最后还需在全新 macOS 用户账号验证安装 → 登录项开关 → 第一条真实回报 → 升级 → 关闭登录项并卸载；本机隔离样例不能替代此验收。

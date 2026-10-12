@@ -23,7 +23,17 @@ struct MenuBarIcon: View {
     var body: some View {
         let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
         Image(systemName: state.symbol).accessibilityLabel(state == .doNotDisturb ? "Sonori 勿扰" : state == .speaking ? "Sonori 播报中" : "Sonori 安静")
-            .task { await EdgeAudioAcceptance.run(model: model); Task { await ShellSmokeAcceptance.run(model: model, openWindow: openWindow, openSettings: openSettings) } }
+            .task {
+                if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), ProcessInfo.processInfo.arguments.contains("--onboarding-preview") {
+                    ShellWindowOpener.open(id: "onboarding", using: openWindow)
+                } else if !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), model.onboarding.claimAutomaticPresentation() {
+                    ShellWindowOpener.open(id: "onboarding", using: openWindow)
+                }
+                await EdgeAudioAcceptance.run(model: model)
+                if !ProcessInfo.processInfo.arguments.contains("--onboarding-preview") {
+                    Task { await ShellSmokeAcceptance.run(model: model, openWindow: openWindow, openSettings: openSettings) }
+                }
+            }
     }
 }
 
@@ -118,6 +128,7 @@ struct ShellSettingsView: View {
                 Text("关闭后保留 Dock 图标；再次打开 Sonori 会显示阵容。").font(.caption).foregroundStyle(.secondary)
                 Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
                 GeneralPlaybackSettings(model: model, store: model.store)
+                LoginItemSettingsView(controller: model.loginItem)
             }.padding(24)
                 .tabItem { Label("通用", systemImage: "gearshape") }.tag(SettingsPanel.general)
             VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
