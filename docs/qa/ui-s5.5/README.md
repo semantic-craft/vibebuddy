@@ -1,6 +1,6 @@
 # S5.5：设计基础与 S1–S5 迁移
 
-2026-10-13，分支 `codex/ui-s5.5-20261012`。
+2026-10-13，分支 `codex/ui-s5.5-20261012`，实现提交 `35be86b`，[PR #41](https://github.com/semantic-craft/sonori/pull/41)。
 
 ## 范围与取值
 
