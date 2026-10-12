@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CodexSourceFailure: Error { case tooLarge, malformed, missingIdentity, changedIdentity, invalidCompletion }
+public enum CodexSourceFailure: Error { case tooLarge, malformed, missingIdentity, changedIdentity }
 public struct CodexBatch: Sendable {
     public let identity: AgentIdentity
     public let reports: [Report]
@@ -36,11 +36,12 @@ public enum CodexSource {
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let plain = ISO8601DateFormatter()
         for line in lines where !line.isEmpty {
-            guard let root = try JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
-                  let type = root["type"] as? String, let payload = root["payload"] as? [String: Any] else { throw CodexSourceFailure.malformed }
-            if type == "session_meta", identity == nil {
+            guard let root = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  let type = root["type"] as? String, let payload = root["payload"] as? [String: Any] else { continue }
+            if type == "session_meta" {
                 guard let session = payload["id"] as? String, !session.isEmpty else { throw CodexSourceFailure.missingIdentity }
                 if let expectedSession, session != expectedSession { throw CodexSourceFailure.changedIdentity }
+                if let identity, identity.stableAgentID != session { throw CodexSourceFailure.changedIdentity }
                 identity = AgentIdentity(source: "codex", accountScope: scope, stableAgentID: session)
             }
             if !sawUser, type == "event_msg", payload["type"] as? String == "user_message" {
@@ -58,7 +59,7 @@ public enum CodexSource {
             if event == "turn_aborted", let abortedTurn = turn ?? currentTurn { aborted.insert(abortedTurn) }
             guard event == "task_complete" else { continue }
             guard let identity, let turn, !turn.isEmpty, let start = starts[turn], let date, date >= start,
-                  let text = payload["last_agent_message"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CodexSourceFailure.invalidCompletion }
+                  let text = payload["last_agent_message"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             if aborted.contains(turn) { continue }
             var report = Report(nativeID: turn, agent: identity, text: text, occurredAt: date, sourceStatus: "来源报告本轮完成")
             report.requirementContext = firstUser

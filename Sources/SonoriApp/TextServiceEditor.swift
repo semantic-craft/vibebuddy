@@ -26,7 +26,7 @@ struct TextServiceEditor: View {
             }
             if settings.provider == .doubao { Text("填写火山方舟已开通的模型 ID 或推理接入点 ID。").font(.caption) }
             DisclosureGroup("服务地址") { TextField("HTTPS 请求地址", text: $settings.endpoint) }
-            SecureField("API Key（留空保留现有凭据）", text: $key)
+            SecureField("API Key（留空保留；更换服务商须填新 Key）", text: $key)
             Picker("默认里程碑朗读", selection: $reading.summary) {
                 Text("读原文").tag(false); Text("读摘要").tag(true)
             }
@@ -39,10 +39,7 @@ struct TextServiceEditor: View {
             HStack {
                 Button("关闭服务") {
                     do {
-                        try store.update { state in
-                            state.textService = nil
-                            for i in state.queue.indices { state.queue[i].textService = nil }
-                        }
+                        try TextServiceCredentials.shared.disable(store: store)
                         model.player.cancelTextPreparation(); message = "服务已关闭，原文保留。"
                     } catch { message = "关闭服务未保存。" }
                 }
@@ -62,12 +59,8 @@ struct TextServiceEditor: View {
     }
     private func save() {
         do {
-            _ = try settings.validatedURL()
-            let old = store.snapshot.textService
-            if old?.endpoint != settings.endpoint || old?.model != settings.model { settings.id = UUID() }
-            if !key.isEmpty { try TextServiceCredentials.save(key, id: settings.id) }
-            guard TextServiceCredentials.read(settings.id) != nil else { throw TextProcessingFailure.missingKey }
-            try store.update { $0.textService = settings; $0.milestoneReading = reading }
+            try TextServiceCredentials.shared.configure(settings, key: key, reading: reading, store: store)
+            settings = store.snapshot.textService ?? settings
             key = ""; message = "服务和朗读偏好已保存。"
         } catch { message = (error as? TextProcessingFailure)?.message ?? "设置未保存。" }
     }

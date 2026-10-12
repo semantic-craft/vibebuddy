@@ -36,6 +36,7 @@ private struct VoiceProviderRow: View {
                 Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "免 Key · 待测试")).font(.caption)
                 Button(expanded ? "收起" : provider.requiresApiKey ? "连接" : "测试连接") { expanded.toggle() }
             }
+            if provider == .edgeTTS { Text(VoiceServices.edgeDisclosure).font(.caption).foregroundStyle(.secondary) }
             if expanded {
                 if provider.requiresApiKey {
                     SecureField("粘贴 API Key（留空保留已保存的 Key）", text: $key)

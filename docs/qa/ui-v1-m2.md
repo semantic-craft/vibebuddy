@@ -1,5 +1,7 @@
 # Sonori UI v1 M2 验收
 
+> 本文记录历史版本的证据；当前进度只见 [HANDOFF](../HANDOFF.md)。新冒烟使用 `sonori-m1-smoke-<PID>.json` 和 `passed/failed/skipped` 三态；重放与判定见 [本轮 QA](review-fixes-20261012.md)，旧布尔值/数量不能作为新版本验收标准。
+
 日期：2026-10-12。基线：`origin/main`（M1 合并提交 `65fddc5`）。分支：`codex/ui-v1-m2-lineup`。范围仅 M2，PR 待审、不合并。
 
 ## 实现
@@ -44,7 +46,7 @@ bash scripts/build-app.sh
 open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ```
 
-验收模式仅使用进程独立临时目录、禁用来源监控；创建三位示例智能体和静默历史，保留最终阵容窗口及声音侧栏供人工检查。原生结果见系统临时目录 `sonori-m1-smoke.json` 的 checks（18 项 true）与 processID。退出此隔离进程即可结束；不会访问正常 inbox。
+验收模式仅使用进程独立临时目录、禁用来源监控；创建三位示例智能体和静默历史，保留最终阵容窗口及声音侧栏供人工检查。原生结果按 [当前重放说明](review-fixes-20261012.md)核验，数量随功能变化。退出此隔离进程即可结束；不会访问正常 inbox。
 
 ## PR #3 审阅修复（2026-10-12）
 

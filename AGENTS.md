@@ -2,7 +2,7 @@
 
 Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
 
-开始规划或交付前读 [现在到哪 / 下一步](docs/STATUS.md) 和 [决策台账](docs/DECISIONS.md)，区分已合并功能、进行中里程碑和待验收能力。每个 PR 都要同步更新 STATUS（进度）和 DECISIONS（追加本次的决定与取舍）。
+开始规划或交付前读 [唯一进度与交接入口](docs/HANDOFF.md) 和 [决策台账](docs/DECISIONS.md)，区分已合并功能、进行中里程碑和待验收能力。每个 PR 都要同步更新 HANDOFF（进度）和 DECISIONS（追加本次的决定与取舍）。
 
 ## 目录与界面地图
 
@@ -11,9 +11,8 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | `Sources/SonoriApp/` | 应用入口、菜单栏、窗口、阵容、设置与播放协调 |
 | `Sources/SonoriCore/` | 身份、持久收件箱、来源适配、摘要与朗读配置 |
 | `Sources/SonoriAudio/` | 音色目录、语音供应商、分块合成与播放队列 |
-| `Sources/SonoriUI/` | 共享声音选择与朗读组件 |
 | `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
-| `Tests/` | App、Core、Audio、UI 测试及迁移 fixtures |
+| `Tests/` | App、Core、Audio 测试及迁移 fixtures |
 | `docs/planning/` | 产品需求、UI v1 规格和历史票据 |
 | `docs/qa/` | 各里程碑的验证证据、重放步骤与未验收边界 |
 | `scripts/` | 本地 App 打包与原型启动脚本 |
@@ -43,13 +42,13 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 首次引导验收使用 `--ui-smoke-test --onboarding-preview`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。详见 [SON-09 验收](docs/qa/son09-onboarding-distribution.md)。
 
-原生检查写入系统临时目录的 `sonori-m1-smoke.json`；核对 `processID` 与所有 `checks`，该固定文件名可能被下次运行覆盖。此模式不等于偏好设置完全隔离（仍有标准 UserDefaults），人工预览不要保存真实服务配置或改动日常偏好。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。重放细节见 [M2 验收](docs/qa/ui-v1-m2.md)。
+原生检查写入系统临时目录的 `sonori-m1-smoke-<PID>.json`；核对 `processID` 和 `checks`。结果为 `passed`、`failed`、`skipped`，跳过原因在 `skipReasons`；跳过不算通过。隔离模式使用进程专属 UserDefaults、内存凭据与临时收件箱，不保存真实服务配置。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。重放见 [审阅修复验收](docs/qa/review-fixes-20261012.md)。
 
 默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收独立记在 `docs/qa/`，不得把历史验收结果当作新提交的验证证据。
 
 ## 界面约定
 
-实现或审阅界面前读 [UI v1 规格](docs/planning/backlog/voice-app/SPEC-ui-v1.md)，结合 [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) 检查以下事项；规格中的“代码现状”和前置条件是制定时的快照，当前进度以 STATUS 和代码为准。
+实现或审阅界面前读 [UI v1 规格](docs/planning/backlog/voice-app/SPEC-ui-v1.md)，结合 [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) 检查以下事项；规格中的“代码现状”和前置条件是制定时的快照，当前进度以 HANDOFF 和代码为准。
 
 - 菜单栏附加项：关窗不退出，三态含义清晰；打开阵容／设置时显示 Dock 图标，全部关窗后恢复菜单栏常驻。
 - 设置窗口：复用独立窗口，配置按通用、服务商、摘要、来源组织；未实现项不得伪装成可用功能。
@@ -60,7 +59,7 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ## 分支、PR 与禁区
 
 - 一个里程碑一个 PR；正文写 `Closes #n` 关联其实际完成的 issue。没有对应 issue 的独立文档 PR 说明来源，不虚构编号或关闭仍进行中的里程碑。
-- 只用 squash 合并，禁止 force push；遵守任务明确保留的人工合并步骤。
+- 只经分支与 PR 交付，只用 squash 合并；绝不推送 main、绝不合并自己的 PR，禁止 force push。
 - 在指定的工作目录里工作（并行任务用 `.worktrees/<名称>` 下的独立 clone，自带 `.git`，可以自行提交、推送、开 PR）；保留已有改动，不进入其他正在开发的工作目录改文件。
 - 不读取、写入或试用真实凭据，不借用其他 App 的钥匙串；用 fixture 和内存凭据验证。
 - 代理不得读取或改动真实 `~/.codex`、`~/.cursor` 数据与配置；来源开发使用仓库 fixture。产品经用户选择读取来源的能力不等于代理验收授权。

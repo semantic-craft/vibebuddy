@@ -1,5 +1,7 @@
 # Sonori UI v1 M1 验收
 
+> 本文记录历史版本的证据；当前进度只见 [HANDOFF](../HANDOFF.md)。新冒烟使用 `sonori-m1-smoke-<PID>.json` 和 `passed/failed/skipped` 三态；重放与判定见 [本轮 QA](review-fixes-20261012.md)，旧布尔值/数量不能作为新版本验收标准。
+
 日期：2026-10-12。基线：`origin/main`，分支：`codex/ui-v1-m1-menubar`。
 范围：仅 M1；未实现 M2–M6，也未迁移持久数据格式。
 
@@ -41,7 +43,7 @@ bash scripts/build-app.sh
 open -n dist/Sonori.app --args --ui-smoke-test
 ```
 
-等待约 5 秒，检查系统临时目录 `sonori-m1-smoke.json` 的 `checks`（全部 true）和 `processID`（核对当前测试进程）（目录可用 `getconf DARWIN_USER_TEMP_DIR` 查到）。验收模式会打开并关闭两个窗口，最后留下菜单栏应用；可从菜单栏退出。此模式不访问正常 inbox，也不监控来源。
+等待生成带本次 PID 的结果，按 [当前重放说明](review-fixes-20261012.md)核验。
 
 18 项结果：`launchAccessory`、`launchNoShellWindows`、`menuBarRegistered`、`bothWindowsOpen`、`windowsRegular`、`lineupCommandL`、`settingsCommandComma`、`closeAllAccessory`、`closeAllMenuBarRetained`、`capsuleCannotBecomeKey`、`capsulePreservesKeyWindow`、`capsulePreservesForeground`、`doNotDisturbHidesCapsule`、`reopenOneClosedKeepsDock`、`reopenAllClosedHidesDock`、`reopenMenuBarRetained`、`capsuleObservedActiveShellKey`、`capsulePreservesActiveShellKey` 均为 true。
 

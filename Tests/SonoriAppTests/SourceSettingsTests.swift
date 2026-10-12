@@ -26,6 +26,21 @@ private final class ReadCounter: @unchecked Sendable {
         }
         try Data(text.utf8).write(to: file)
     }
+    func testTransientReadFailurePreservesLiveBaseline() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        await model.attach(file)
+        await model.poll()
+        try Data("partial\n".utf8).write(to: file)
+        await model.poll()
+        try codex(file, turns: ["old", "live"])
+        await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 2)
+        XCTAssertEqual(store.snapshot.queue.map(\.reportID), [store.snapshot.reports[1].id])
+        XCTAssertEqual(store.snapshot.reports[1].isLiveReceipt, true)
+    }
     func testDiscoveryNeedsConfirmationThenDisablingStopsAllReadsAndRestoresQuietly() async throws {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
         let file = roots.directory(.codex).appendingPathComponent("session.jsonl")

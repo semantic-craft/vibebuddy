@@ -1,5 +1,7 @@
 # SON-10 多来源、多音色发布验收矩阵
 
+> 本文记录历史版本的证据；当前进度只见 [HANDOFF](../HANDOFF.md)。新冒烟使用 `sonori-m1-smoke-<PID>.json` 和 `passed/failed/skipped` 三态；重放与判定见 [本轮 QA](review-fixes-20261012.md)，旧布尔值/数量不能作为新版本验收标准。
+
 2026-10-12，关联 [issue #9](https://github.com/semantic-craft/sonori/issues/9)。**工程复验通过；真实发布验收尚未全部通过。** 本批交付矩阵、可重放证据及一个验收测试修补，待用户项目不勾选。商标和公开发布不在范围内。
 
 ## 受验版本与范围

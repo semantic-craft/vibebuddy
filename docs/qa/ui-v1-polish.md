@@ -1,5 +1,7 @@
 # UI v1 界面修整验收（issue #13）
 
+> 本文记录历史版本的证据；当前进度只见 [HANDOFF](../HANDOFF.md)。新冒烟使用 `sonori-m1-smoke-<PID>.json` 和 `passed/failed/skipped` 三态；重放与判定见 [本轮 QA](review-fixes-20261012.md)，旧布尔值/数量不能作为新版本验收标准。
+
 日期：2026-10-12。独立 clone `.worktrees/ui-polish`；分支 `codex/ui-v1-polish`；PR [#15](https://github.com/semantic-craft/sonori/pull/15)。
 
 **当前结论：最终受验代码 `7858cb613f842206502186113e5869f55ed10727` 通过标准 build、全量 test、正式打包及 34/34 隔离原生检查，达到本次合并门槛。**
@@ -150,7 +152,7 @@ bash scripts/build-app.sh
 open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ```
 
-检查 `$TMPDIR/sonori-m1-smoke.json` 的 processID 对应本次启动、全部 checks 为 true。冒烟已扩展覆盖：两个设置面板标题与记忆、放大按钮禁用、菜单栏开关后的 Dock 策略、reopen、播放菜单三个精确快捷键与动作、⌘F 文本焦点、无全局 Esc 菜单。
+按 [当前重放说明](review-fixes-20261012.md)核对本次 PID、三态结果和跳过原因。冒烟已扩展覆盖：两个设置面板标题与记忆、放大按钮禁用、菜单栏开关后的 Dock 策略、reopen、播放菜单三个精确快捷键与动作、⌘F 文本焦点、无全局 Esc 菜单。
 
 人工查看：设置工具栏选中态；当前音色置顶；已连接项排前；锁定服务商折叠行；收藏色彩；Tab／Space 打开卡片、VoiceOver 标签与状态。分别检查浅色和深色外观。本次无可用截图，以上人工步骤尚未执行。
 

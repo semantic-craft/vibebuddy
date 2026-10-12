@@ -13,6 +13,14 @@ final class CodexSourceTests: XCTestCase {
         line("event_msg", ["type": "agent_message", "message": "progress-only"]) +
         line("event_msg", ["type": "task_complete", "turn_id": "turn-a", "last_agent_message": "final-report"])
     }
+    func testBadRecordsBetweenCompletionsDoNotDiscardValidReports() throws {
+        let data = try fixture() + Data("{broken\n".utf8) +
+            line("event_msg", ["type": "task_complete", "turn_id": "missing-start"]) +
+            line("event_msg", ["type": "task_started", "turn_id": "turn-b"]) +
+            line("event_msg", ["type": "task_complete", "turn_id": "turn-b", "last_agent_message": "second"])
+        XCTAssertEqual(try CodexSource.parse(data, scope: "local").reports.map(\.text), ["final-report", "second"])
+        XCTAssertThrowsError(try CodexSource.parse(data + line("session_meta", ["id": "replacement"]), scope: "local"))
+    }
     func testOnlyExplicitCompletedReportsAndStableNativeIDs() throws {
         let a = try CodexSource.parse(fixture(), scope: "account-a")
         let b = try CodexSource.parse(fixture(), scope: "account-a")
@@ -40,8 +48,8 @@ final class CodexSourceTests: XCTestCase {
         let data = try fixture() + line("event_msg", ["type": "turn_aborted"])
         XCTAssertTrue(try CodexSource.parse(data, scope: "local").reports.isEmpty)
     }
-    func testUnknownCompletionFailsClosed() throws {
+    func testUnknownCompletionIsNotAccepted() throws {
         let data = try line("session_meta", ["id": "session-a"]) + line("event_msg", ["type": "task_complete", "turn_id": "unknown", "last_agent_message": "untrusted"])
-        XCTAssertThrowsError(try CodexSource.parse(data, scope: "local"))
+        XCTAssertTrue(try CodexSource.parse(data, scope: "local").reports.isEmpty)
     }
 }

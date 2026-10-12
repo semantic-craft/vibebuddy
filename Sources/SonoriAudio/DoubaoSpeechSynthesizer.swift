@@ -16,14 +16,12 @@ public struct DoubaoSpeechSynthesizer: SpeechSynthesizer {
 
     let model: String
     let voice: String
-    let persona: VoicePersona?
     let language: VoiceLanguage?
 
     public init(model: String = defaultModel, voice: String = defaultVoice,
-                persona: VoicePersona? = nil, language: VoiceLanguage? = nil) {
+                language: VoiceLanguage? = nil) {
         self.model = model.isEmpty ? Self.defaultModel : model
         self.voice = voice.isEmpty ? Self.defaultVoice : voice
-        self.persona = persona
         self.language = language
     }
 
@@ -41,23 +39,10 @@ public struct DoubaoSpeechSynthesizer: SpeechSynthesizer {
         return try Self.audio(from: data)
     }
 
-    /// Volcengine's style lever is 语音指令 — `additions.context_texts`. Their
-    /// best-practice page frames it as a stage direction before the line
-    /// ("用最悲伤的语气演绎下面这句话："), so the persona goes in as one. Only
-    /// the list's first value takes effect, and its text is not billed. On its
-    /// own it barely moves a neutral voice; the style's voice and wording do
-    /// most of the work (see `VoiceStyle`).
-    ///
-    /// Two documented limits shape this: `additions` is a **jsonstring**, not
-    /// an object, and `context_texts` is TTS-2.0-only — which the read-aloud
-    /// catalog satisfies (every voice in it is `_uranus_bigtts` / `ICL_uranus_`,
-    /// tagged 指令遵循), but a hand-typed 1.0 voice ID would not. That is left
-    /// to the vendor to ignore rather than guessed at from the ID's shape.
     func requestBody(_ text: String) -> [String: Any] {
         var params: [String: Any] = ["text": text, "speaker": voice,
                                      "audio_params": ["format": "mp3", "sample_rate": 24_000]]
         var options: [String: Any] = [:]
-        if let persona { options["context_texts"] = [persona.cue] }
         if language == .japanese { options["explicit_language"] = "ja" }
         if !options.isEmpty,
            let additions = try? JSONSerialization.data(withJSONObject: options) {
