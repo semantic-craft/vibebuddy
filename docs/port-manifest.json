@@ -175,14 +175,21 @@
       "destination": "Sources/SonoriCore/BotCacheSource.swift",
       "source_sha256": "71f2c16c7a641fb9bde48dc788b749209041a0cf4ec828c9b59f818abb87885f",
       "adaptation": "Adapt direct cache key, roster and delivered-message schema only; explicit selected cache account; no credential access; stable report IDs; no task-completion inference",
-      "destination_sha256": "a2bdeb8d6e11c1063083764fe1faac411f7aa70e21dab2fc6d89ebbe818f2fee"
+      "destination_sha256": "8507e0874e5b0b803290b07be0c44ddcb91db1dc7b6088bfaba14d94b5b33903"
     },
     {
       "source": "VibeBuddyMac/Sources/VibeBuddyMacCore/CompletionSummaryHTTP.swift",
       "destination": "Sources/SonoriCore/ReportTextService.swift",
       "source_sha256": "8f466ac133fcbb582d70b5c212ee21521d204104502f033ef3256bdc8f695da3",
       "adaptation": "Reimplement evidence-only text request, ephemeral transport, redirect rejection and strict complete-output parsing; remove development session context, provider credentials, lifecycle deadline and voice coupling; explicit user-selected compatible endpoint",
-      "destination_sha256": "cc2dc50e8225e966995b6f7e4dd39caabe5d0ba5ae447ac61a50d82dd1d7665f"
+      "destination_sha256": "ee338e2db1aaa6fecf5921d7eb04582686f2c9a19d00017c0fbdfdbf9776b3bf"
+    },
+    {
+      "source": "VibeBuddyMac/Sources/VibeBuddyMacCore/CompletionSummaryConfiguration.swift",
+      "destination": "Sources/SonoriCore/SummaryProvider.swift",
+      "source_sha256": "e425ac496fd083c39d8e624c4c5b129852d19d1ae179771c905cdbc66f3a06c7",
+      "destination_sha256": "27e7296c75327cd2ddd69dea59aaa755cda565bf1555b1a37bfdafb51ef0ba0d",
+      "adaptation": "Adapt MIT recommended model table only, no preferences or credential access; add editable Grok and Doubao plus official Gemini Chat Completions endpoint. See ui-v1-m6 QA for source dates."
     }
   ]
 }

@@ -29,7 +29,7 @@ import XCTest
         let migrated = try InboxStore(url: url)
         XCTAssertEqual(migrated.snapshot.agents[0].department, "未分组")
         XCTAssertEqual(migrated.snapshot.agents[0].avatar, "")
-        XCTAssertEqual(migrated.snapshot.agents[0].chime, "未设置")
+        XCTAssertEqual(migrated.snapshot.agents[0].chime, "bell")
         XCTAssertFalse(migrated.snapshot.agents[0].milestoneRule.alwaysRead)
         XCTAssertFalse(migrated.snapshot.agents[0].automatic)
         let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])

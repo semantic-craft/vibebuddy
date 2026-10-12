@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release
-bin_dir="$(swift build -c release --show-bin-path)"
+swift build -c release "$@"
+bin_dir="$(swift build -c release "$@" --show-bin-path)"
 app_dir="$PWD/dist/Sonori.app"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
 cp "$bin_dir/Sonori" "$app_dir/Contents/MacOS/Sonori"

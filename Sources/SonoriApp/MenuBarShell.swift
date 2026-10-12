@@ -92,11 +92,18 @@ struct LineupView: View {
     @State private var tab: LineupTab = .lineup
     @ObservedObject var model: AppModel
     var body: some View {
-        TabView(selection: $tab) {
-            LineupWall(model: model, store: model.store, player: model.player)
-                .tabItem { Text("阵容") }.tag(LineupTab.lineup)
-            MainView(model: model, store: model.store).tabItem { Text("历史") }.tag(LineupTab.history)
-        }.padding(8)
+        Group {
+            if tab == .lineup { LineupWall(model: model, store: model.store, player: model.player) }
+            else { MainView(model: model, store: model.store) }
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("页面", selection: $tab) {
+                    Text("阵容").tag(LineupTab.lineup)
+                    Text("历史").tag(LineupTab.history)
+                }.pickerStyle(.segmented).frame(width: 180).accessibilityIdentifier("lineup-tabs")
+            }
+        }
     }
 }
 
@@ -104,7 +111,6 @@ struct ShellSettingsView: View {
     @ObservedObject var model: AppModel
     @AppStorage("showTopCapsule") private var showTopCapsule = true
     @ObservedObject private var preferences = ShellPreferences.shared
-    @State private var showTextService = false
     var body: some View {
         TabView(selection: $preferences.panel) {
             Form {
@@ -112,16 +118,15 @@ struct ShellSettingsView: View {
                 Text("关闭后保留 Dock 图标；再次打开 Sonori 会显示阵容。").font(.caption).foregroundStyle(.secondary)
                 Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
                 GeneralPlaybackSettings(model: model, store: model.store)
-                Button("摘要与翻译服务…") { showTextService = true }
-                Text("沿用现有配置；独立摘要面板将在 M6 提供。").font(.caption).foregroundStyle(.secondary)
             }.padding(24)
                 .tabItem { Label("通用", systemImage: "gearshape") }.tag(SettingsPanel.general)
             VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
                 .tabItem { Label("声音服务商", systemImage: "waveform") }.tag(SettingsPanel.voices)
+            TextServiceEditor(model: model, store: model.store)
+                .tabItem { Label("摘要", systemImage: "text.alignleft") }.tag(SettingsPanel.summary)
             SourceSettingsView(model: model, store: model.store)
                 .tabItem { Label("来源", systemImage: "tray.and.arrow.down") }.tag(SettingsPanel.sources)
         }.frame(width: 700, height: 560)
-            .sheet(isPresented: $showTextService) { TextServiceEditor(model: model) }
             .background(SettingsWindowConfiguration(title: preferences.panel.title))
             .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }
     }
@@ -135,23 +140,28 @@ struct MenuBarPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Sonori").font(.headline)
             if let job = player.current {
-                Text(job.name).font(.headline)
-                Text("\(PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID) · \(job.voice.language)").font(.caption).foregroundStyle(.secondary)
+                Text(job.name).font(.body.weight(.medium))
+                Text(job.tier == .cue ? "提示音 · " + (job.chime ?? .bell).label : "\(PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID) · \(job.voice.language)").font(.caption).foregroundStyle(.secondary)
                 Text(job.preparedText ?? job.text).lineLimit(2)
             } else { Text(player.status).foregroundStyle(.secondary) }
             HStack {
-                Button(player.isPaused ? "继续" : "暂停") { player.togglePause() }
-                Button("跳过") { player.skip() }.disabled(player.current == nil)
-                Toggle("勿扰", isOn: Binding(get: { model.manualDoNotDisturb }, set: { model.manualDoNotDisturb = $0 })).toggleStyle(.button)
+                Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
+                    .accessibilityLabel(player.isPaused ? "继续" : "暂停").help(player.isPaused ? "继续" : "暂停")
+                    .accessibilityIdentifier("panel-pause")
+                Button { player.skip() } label: { Image(systemName: "forward.end.fill") }
+                    .disabled(player.current == nil).accessibilityLabel("跳过").help("跳过").accessibilityIdentifier("panel-skip")
+                Button { model.manualDoNotDisturb.toggle() } label: { Image(systemName: model.manualDoNotDisturb ? "moon.fill" : "moon") }
+                    .accessibilityLabel("勿扰").accessibilityValue(model.manualDoNotDisturb ? "已开启" : "已关闭").help("勿扰").accessibilityIdentifier("panel-quiet")
             }
             Divider()
             Text("最近进展").font(.caption).foregroundStyle(.secondary)
             ForEach(Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(5))) { report in
                 HStack(alignment: .top) {
-                    Image(systemName: "text.bubble")
+                    Image(systemName: (report.tier ?? .milestone).symbol).accessibilityLabel((report.tier ?? .milestone).label)
                     VStack(alignment: .leading) {
                         Text(store.snapshot.agents.first { $0.id == report.agent }?.name ?? report.agent.stableAgentID).font(.caption).foregroundStyle(.secondary)
                         Text(report.title).lineLimit(1)
+                        Text(report.receivedAt, style: .time).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -169,9 +179,16 @@ struct MenuBarPanel: View {
                 }
             }
             Divider()
-            OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l")
-            OpenSettingsButton()
-            Button("退出 Sonori") { NSApp.terminate(nil) }
+            HStack {
+                OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l")
+                Text("⌘L").foregroundStyle(.secondary)
+                Divider().frame(height: 14)
+                OpenSettingsButton()
+                Text("⌘,").foregroundStyle(.secondary)
+                Spacer()
+                Menu { Button("退出 Sonori") { NSApp.terminate(nil) } } label: { Image(systemName: "ellipsis") }
+                    .menuStyle(.borderlessButton).frame(width: 24).accessibilityLabel("更多操作").accessibilityIdentifier("panel-more")
+            }.font(.caption)
         }.padding(18).frame(width: 340)
     }
 }

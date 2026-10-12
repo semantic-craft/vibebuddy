@@ -1,11 +1,16 @@
 import Foundation
 
 public enum ReadingLanguage: String, Codable, CaseIterable, Sendable {
-    case original, zh, en, ja, ko
-    public var label: String { switch self { case .original: "原语言"; case .zh: "中文"; case .en: "英文"; case .ja: "日文"; case .ko: "韩语" } }
-    public func accepts(_ voiceLanguage: String) -> Bool { self == .original || voiceLanguage.lowercased().hasPrefix(rawValue) }
+    case original, voice, zh, en, ja, ko
+    public var label: String { switch self { case .original: "原语言"; case .voice: "跟随音色"; case .zh: "中文"; case .en: "英文"; case .ja: "日文"; case .ko: "韩语" } }
+    public func accepts(_ voiceLanguage: String) -> Bool { self == .original || self == .voice || voiceLanguage.lowercased().hasPrefix(rawValue) }
 }
 public struct ReadingSettings: Codable, Equatable, Sendable {
+    public func resolved(for voiceLanguage: String) -> Self {
+        var result = self
+        if language == .voice { result.language = [.zh, .en, .ja, .ko].first { voiceLanguage.lowercased().hasPrefix($0.rawValue) } ?? .voice }
+        return result
+    }
     public var summary = false
     public var language: ReadingLanguage = .original
     public init() {}
@@ -13,6 +18,7 @@ public struct ReadingSettings: Codable, Equatable, Sendable {
 /// User-selected text endpoint; contains no credentials and is independent of speech providers.
 public struct TextServiceSettings: Codable, Equatable, Sendable {
     public var id = UUID()
+    public var provider: SummaryProvider?
     public var endpoint = ""
     public var model = ""
     public init() {}

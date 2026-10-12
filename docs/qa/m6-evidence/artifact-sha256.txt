@@ -1,0 +1,1 @@
+6a3cfb7c9e36b9cb2f4fd571019a360a20187c50c6065e939f19b36b2ba8c2bf  dist/Sonori.app/Contents/MacOS/Sonori

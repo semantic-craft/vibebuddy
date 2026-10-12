@@ -31,6 +31,8 @@ public enum CodexSource {
         var aborted = Set<String>()
         var currentTurn: String?
         var reports: [Report] = []
+        var firstUser: String?
+        var sawUser = false
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let plain = ISO8601DateFormatter()
         for line in lines where !line.isEmpty {
@@ -40,6 +42,12 @@ public enum CodexSource {
                 guard let session = payload["id"] as? String, !session.isEmpty else { throw CodexSourceFailure.missingIdentity }
                 if let expectedSession, session != expectedSession { throw CodexSourceFailure.changedIdentity }
                 identity = AgentIdentity(source: "codex", accountScope: scope, stableAgentID: session)
+            }
+            if !sawUser, type == "event_msg", payload["type"] as? String == "user_message" {
+                sawUser = true; firstUser = RequirementContext.bounded(payload["message"] as? String)
+            }
+            if !sawUser, type == "response_item", payload["role"] as? String == "user" {
+                sawUser = true; firstUser = RequirementContext.text(payload["content"])
             }
             guard type == "event_msg" else { continue }
             let event = payload["type"] as? String
@@ -52,7 +60,9 @@ public enum CodexSource {
             guard let identity, let turn, !turn.isEmpty, let start = starts[turn], let date, date >= start,
                   let text = payload["last_agent_message"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CodexSourceFailure.invalidCompletion }
             if aborted.contains(turn) { continue }
-            reports.append(Report(nativeID: turn, agent: identity, text: text, occurredAt: date, sourceStatus: "来源报告本轮完成"))
+            var report = Report(nativeID: turn, agent: identity, text: text, occurredAt: date, sourceStatus: "来源报告本轮完成")
+            report.requirementContext = firstUser
+            reports.append(report)
         }
         guard let identity else { throw CodexSourceFailure.missingIdentity }
         return CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) })

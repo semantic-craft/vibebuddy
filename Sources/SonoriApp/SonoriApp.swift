@@ -183,15 +183,22 @@ struct VoiceEditor: View {
             Toggle("允许备用声音（先 Edge，再同语言系统声音）", isOn: $profile.voice.allowsFallback)
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
             Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }
-            Toggle("朗读摘要", isOn: Binding(get: { profile.reading?.summary ?? false }, set: { value in
-                var reading = profile.reading ?? ReadingSettings(); reading.summary = value; profile.reading = reading
+            Toggle("此 bot 使用独立朗读偏好", isOn: Binding(get: { profile.reading != nil }, set: { enabled in
+                profile.reading = enabled ? (model.store.snapshot.milestoneReading ?? ReadingSettings()) : nil
             }))
-            Picker("朗读语言", selection: Binding(get: { profile.reading?.language ?? .original }, set: { value in
-                var reading = profile.reading ?? ReadingSettings(); reading.language = value; profile.reading = reading
-            })) {
-                ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
+            if profile.reading != nil {
+                Toggle("朗读摘要", isOn: Binding(get: { profile.reading?.summary ?? false }, set: { value in
+                    var reading = profile.reading ?? ReadingSettings(); reading.summary = value; profile.reading = reading
+                }))
+                Picker("朗读语言", selection: Binding(get: { profile.reading?.language ?? .original }, set: { value in
+                    var reading = profile.reading ?? ReadingSettings(); reading.language = value; profile.reading = reading
+                })) {
+                    ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            } else {
+                Text("跟随设置 › 摘要的默认朗读方案和语言。").font(.caption)
             }
-            if !(profile.reading ?? ReadingSettings()).language.accepts(profile.voice.language) {
+            if !(profile.reading ?? model.store.snapshot.milestoneReading ?? ReadingSettings()).language.accepts(profile.voice.language) {
                 Text("目标语言与当前音色不兼容；请选择兼容音色，否则本次朗读会明确失败。").foregroundStyle(.orange)
             }
             Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言播报。已入队任务保留原设置。").font(.caption)

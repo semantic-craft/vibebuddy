@@ -22,6 +22,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 snapshot.queue[i].voice = snapshot.queue[i].voice.binding(snapshot.queue[i].catalogVoice)
             }
         } else { snapshot = InboxSnapshot() }
+        let previousChimes = snapshot.agents.map(\.chime)
+        ProgressChime.assign(in: &snapshot.agents)
+        needsMigration = needsMigration || previousChimes != snapshot.agents.map(\.chime)
         // Interrupted speech is resumable only after explicit user action.
         if !snapshot.queue.isEmpty {
             snapshot.paused = true
@@ -40,6 +43,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
         var next = snapshot
         try change(&next)
+        ProgressChime.assign(in: &next.agents)
         try persist(next)
         snapshot = next
     }
@@ -60,8 +64,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         guard let profile = snapshot.agents.first(where: { $0.id == report.agent }) else { throw InboxFailure.missingAgent }
         try update { state in
             var value = report
+            value.tier = profile.milestoneRule.tier(for: report.text)
             if !historical && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
-                state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService)); value.playback = .queued
+                state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
             }
             state.reports.append(value)
         }
@@ -72,7 +77,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         if snapshot.queue.contains(where: { $0.reportID == id }) { return }
         guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
         try update { state in
-            state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService))
+            state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService, defaultReading: state.milestoneReading))
             let i = state.reports.firstIndex { $0.id == id }!
             state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil; state.reports[i].voiceFallback = nil
         }
@@ -83,10 +88,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                   let r = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
             state.queue[q].preparedText = text
             state.reports[r].textFailure = failure
-            if let result {
-                state.reports[r].processed = result
-                state.reports[r].summary = result.settings.summary ? result.text : nil
-            }
+            state.reports[r].processed = result
+            state.reports[r].summary = result?.settings.summary == true ? result?.text : nil
         }
     }
     public func markRead(_ id: String, _ value: Bool) throws {
@@ -98,7 +101,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public func started(_ job: SpeechJob, fallback: String? = nil) throws {
         try update { state in
             guard let i = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
-            state.reports[i].playback = .playing; state.reports[i].actualVoice = job.voice; state.reports[i].voiceFallback = fallback
+            state.reports[i].playback = .playing; state.reports[i].actualVoice = job.tier == .cue ? nil : job.voice; state.reports[i].voiceFallback = fallback
         }
     }
     public func finish(_ job: SpeechJob, state result: PlaybackState, failure: String? = nil) throws {

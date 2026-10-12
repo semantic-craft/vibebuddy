@@ -2,7 +2,7 @@
 
 更新于 2026-10-12；以下是当日 GitHub 与当前主线的快照。后续以对应 PR、issue 和验收记录核对，不从界面占位推断完成。
 
-M5 初版 PR #17（`2867efe`）与修补 PR #19（`2e80375969324bce44121f7272dd183304152a7e`）均已 squash 合并，#6、#18 已关闭。下一项 M6 #7；真实来源接入、AG 实时回报及真机听感继续留在开放的 SON-10 #9，尚未验收。
+M5 初版 PR #17（`2867efe`）与修补 PR #19（`2e80375969324bce44121f7272dd183304152a7e`）均已 squash 合并，#6、#18 已关闭。M6 #7 已在独立工作区实现并通过收尾工程验收，[PR #21](https://github.com/semantic-craft/sonori/pull/21) 已提交审阅、未合并；真实来源接入、AG 实时回报及真机听感继续留在开放的 SON-10 #9，尚未验收。
 
 ## 已合并
 
@@ -20,13 +20,13 @@ M5 初版 PR #17（`2867efe`）与修补 PR #19（`2e80375969324bce44121f7272dd1
 | [#15](https://github.com/semantic-craft/sonori/pull/15) | 界面修整：设置、声音侧栏、无障碍、快捷键与入口；修复递归重入，34/34 隔离原生检查通过（[验收](qa/ui-v1-polish.md)） |
 | [#19](https://github.com/semantic-craft/sonori/pull/19) | M5 九项修补：多选确认、Cursor 待机、扫描轮询、Yobiru、错误隐私、快捷键与历史两栏；#18 已关闭，验收与复核见 [M5 QA](qa/ui-v1-m5.md) |
 
-M4 与界面修整均已合并；PR #15 于 2026-10-12 squash 合并为 `c0a086af1528f4d80de621d56ef07b2079d01390`，#13 已关闭，最终隔离实例 63139 的 34 项检查通过。M5 初版与审查修补均已合并，真实来源验收仍待完成。Grok 与韩语真机人耳试听待 SON-10（#9）补齐。当前入口是菜单栏、阵容（含历史）与设置。主线来源配置已迁至设置，既有摘要入口位于通用页；历史已收为列表与详情两栏。M6 独立摘要页仍待实现。
+M4 与界面修整均已合并；PR #15 于 2026-10-12 squash 合并为 `c0a086af1528f4d80de621d56ef07b2079d01390`，#13 已关闭，最终隔离实例 63139 的 34 项检查通过。M5 初版与审查修补均已合并，真实来源验收仍待完成。Grok 与韩语真机人耳试听待 SON-10（#9）补齐。当前入口是菜单栏、阵容（含历史）与设置。主线来源配置已迁至设置，既有摘要入口位于通用页；历史已收为列表与详情两栏。M6 工作区已实现独立摘要页，但尚未合入主线；本轮结果与历史限制见 [M6 QA](qa/ui-v1-m6.md)。
 
 ## 进行中与下一步
 
 | 状态 | 工作项 | 依赖 |
 |---|---|---|
-| 下一项 | M6 两档提示与摘要：[issue #7](https://github.com/semantic-craft/sonori/issues/7)（并入审查 P2-8、P2-9） | M5 |
+| 工程验收通过，[PR #21](https://github.com/semantic-craft/sonori/pull/21) 待审阅 | M6 两档提示与摘要：[issue #7](https://github.com/semantic-craft/sonori/issues/7)（并入审查 P2-8、P2-9）；标准 build/test/打包通过；123 XCTest（8 原有跳过）+46 Swift Testing，PID 55536 原生 47/47；真实模型质量和用户听感待验收；见 [QA](qa/ui-v1-m6.md) | M5 已合并；不合并 M6，不自动关闭 #7 |
 | 待做 | SON-09 引导与独立分发：[issue #8](https://github.com/semantic-craft/sonori/issues/8) | M5、M6 |
 | 待做 | SON-10 发布验收：[issue #9](https://github.com/semantic-craft/sonori/issues/9) | M4–M6、SON-09 #8 |
 

@@ -39,7 +39,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "stub", stableAgentID: "a"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: provider, allowsFallback: fallback))
         try store.save(profile)
-        try store.receive(Report(nativeID: "r", agent: profile.id, text: "固定测试正文", occurredAt: .now), historical: false)
+        try store.receive(Report(nativeID: "r", agent: profile.id, text: "★ 固定测试正文", occurredAt: .now), historical: false)
         return (store, root)
     }
     func wait(_ condition: @escaping () -> Bool) async throws {
@@ -77,6 +77,8 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertTrue(store.snapshot.reports[0].voiceFallback?.contains("备用声音") == true)
         XCTAssertFalse(store.snapshot.reports[0].isRead)
         let keys = await calls.keys; XCTAssertEqual(keys, ["stub-openai", ""])
+        let texts = await calls.texts
+        XCTAssertEqual(texts, ["Stub。★ 固定测试正文", "Stub。★ 固定测试正文"])
     }
     func testFallbackReasonSurvivesInterruptionAndPlaybackFailure() async throws {
         let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
@@ -212,7 +214,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
         var other = store.snapshot.agents[0]
         other.id.accountScope = "other-account"; other.voice.voiceID = "other-voice"
         try store.save(other)
-        try store.receive(Report(nativeID: "next", agent: other.id, text: "另一位同名 bot", occurredAt: .now), historical: false)
+        try store.receive(Report(nativeID: "next", agent: other.id, text: "★ 另一位同名 bot", occurredAt: .now), historical: false)
         let calls = SynthesisCalls(), audio = StubAudioPlayer()
         let player = PlaybackController(store: store, services: try service(calls: calls, delay: true), makeAudioPlayer: { _ in audio })
         var announced: [String] = []

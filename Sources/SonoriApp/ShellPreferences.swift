@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 enum SettingsPanel: String, CaseIterable {
-    case general, voices, sources
-    var title: String { switch self { case .general: "通用"; case .voices: "声音服务商"; case .sources: "来源" } }
+    case general, voices, summary, sources
+    var title: String { switch self { case .general: "通用"; case .voices: "声音服务商"; case .summary: "摘要"; case .sources: "来源" } }
 }
 
 @MainActor final class ShellPreferences: ObservableObject {

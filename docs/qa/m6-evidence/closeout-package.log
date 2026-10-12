@@ -1,0 +1,13 @@
+Building for production...
+[Planning deferred tasks]
+[5 / 19]
+[6 / 20] SonoriAudio
+[8 / 21] SonoriAudio
+[12 / 27] SonoriCore
+[15 / 29] SonoriUI
+[18 / 25] SonoriCore
+[21 / 24] Sonori-product
+[22 / 25] Sonori-product
+Build complete! (15.56 sec)
+/Users/xianweizhang/Projects/sonori/.worktrees/m6-cues-summary/dist/Sonori.app: replacing existing signature
+/Users/xianweizhang/Projects/sonori/.worktrees/m6-cues-summary/dist/Sonori.app

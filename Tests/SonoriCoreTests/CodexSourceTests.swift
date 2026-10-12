@@ -18,8 +18,16 @@ final class CodexSourceTests: XCTestCase {
         let b = try CodexSource.parse(fixture(), scope: "account-a")
         XCTAssertEqual(a.reports.map(\.text), ["final-report"])
         XCTAssertEqual(a.reports[0].nativeID, "turn-a")
+        XCTAssertEqual(a.reports[0].requirementContext, "private-input")
         XCTAssertEqual(a.reports[0].id, b.reports[0].id)
         XCTAssertEqual(a.identity.stableAgentID, "session-a")
+    }
+    func testOnlyFirstUserContextIsRetained() throws {
+        let data = try line("session_meta", ["id":"session-a"]) +
+            line("event_msg", ["type":"user_message", "message":String(repeating:"需", count:2100)]) +
+            fixture().dropFirst(try line("session_meta", ["id":"session-a"]).count)
+        let result = try CodexSource.parse(data, scope:"fixture")
+        XCTAssertEqual(result.reports.first?.requirementContext, String(repeating:"需", count:2000))
     }
     func testPartialAppendIgnoredUntilNewline() throws {
         var data = try fixture(); data.removeLast()

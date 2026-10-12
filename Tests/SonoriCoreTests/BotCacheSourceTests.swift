@@ -21,7 +21,7 @@ final class BotCacheSourceTests: XCTestCase {
         let prefix = "sand.client.slice.account.\(account)"
         try write(["rows":[["id":"bot-a","name":"Same name","isGroup":false]]], to: root.appendingPathComponent(encoded(prefix + ".roster.last-roster") + ".blob"))
         let file = root.appendingPathComponent(encoded(prefix + ".transcript.replicas.bot-a") + ".blob")
-        var entries: [[String: Any]] = []
+        var entries: [[String: Any]] = [["kind":"message", "message":["type":"text", "content":"First task requirement"]], ["kind":"message", "message":["type":"text", "content":"Later task"]]]
         for (id,author,kind) in [("report","bot-a","send-message"),("user","user-a","send-message"),("thinking","bot-a","thinking")] {
             entries.append(["id":id,"kind":kind,"author":["id":author],"timestampMs":1_700_000_000_000,"message":["type":"text","content":id]])
         }
@@ -32,6 +32,7 @@ final class BotCacheSourceTests: XCTestCase {
         let file = try fixture(); defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let batch = try BotCacheSource.read(url: file)
         XCTAssertEqual(batch.reports.map(\.text), ["report"])
+        XCTAssertEqual(batch.reports[0].requirementContext, "First task requirement")
         XCTAssertEqual(batch.reports[0].sourceStatus, "Bot 消息回报 · 任务状态未知")
         XCTAssertEqual(batch.identity.stableAgentID, "bot-a")
         XCTAssertEqual(batch.reports[0].id, try BotCacheSource.read(url: file).reports[0].id)
