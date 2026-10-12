@@ -10,6 +10,8 @@
 
 ## 验证
 
+受验产品代码为 `ebe2124`；随后提交仅补文档链接与此版本标记。
+
 - 最终 `swift build`、`swift test`、`bash scripts/build-app.sh` 通过。
 - XCTest 138 项，8 项按既有条件跳过，0 失败；Swift Testing 45 项，0 失败。新增 `testPendingCountExcludesActiveAndClearKeepsItPlaying`，使用 stub 合成器和内存凭据。
 - 最终 PID `90047` 原生冒烟：46 通过、0 失败、1 跳过（宿主未授予前台或 keyWindow，`searchShortcutFocusesText` 未验收）；[原始三态结果](smoke.json)。
