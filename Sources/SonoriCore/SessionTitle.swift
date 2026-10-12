@@ -21,7 +21,8 @@ public enum SessionTitle {
             guard let end = text.range(of: "</\(tag)>", options: .caseInsensitive) else { return nil }
             text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let result = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        // Titles are short; never normalise a whole long message (lineup sorting calls this often).
+        let result = text.prefix(200).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         return result.isEmpty ? nil : result
     }
 

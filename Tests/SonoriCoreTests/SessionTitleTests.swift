@@ -21,4 +21,13 @@ final class SessionTitleTests: XCTestCase {
             XCTAssertEqual(SessionTitle.displayName(title: text, project: "demo"), "demo · 会话")
         }
     }
+
+    func testLongMessagesAreCappedQuickly() {
+        let long = "修复 " + String(repeating: "很长的报告内容 ", count: 200_000)
+        let start = Date()
+        let title = SessionTitle.userMessage(long)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertEqual(title?.hasPrefix("修复 很长的报告内容"), true)
+        XCTAssertLessThanOrEqual(title?.count ?? 0, 200)
+    }
 }

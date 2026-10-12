@@ -55,7 +55,7 @@ enum VoiceFilter: String, CaseIterable {
             if profile.retainsSession == true, let name = SessionTitle.userMessage(profile.name), !placeholders.contains(name) { return name }
             if let sourceName = SessionTitle.userMessage(sourceName) { return SessionTitle.displayName(title: sourceName) }
             let title = reports.filter { $0.agent == identity }.sorted { $0.occurredAt < $1.occurredAt }
-                .compactMap { SessionTitle.userMessage($0.requirementContext) }.first
+                .lazy.compactMap { SessionTitle.userMessage($0.requirementContext) }.first
             if title == nil, let name = SessionTitle.userMessage(profile.name), name.hasSuffix(" · 会话") { return name }
             let name = SessionTitle.displayName(title: title, project: workspace(of: identity))
             return title == nil ? name : [workspace(of: identity), name].compactMap { $0 }.joined(separator: " · ")
