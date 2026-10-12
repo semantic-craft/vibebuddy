@@ -34,5 +34,7 @@
       "mtime": 1791803694
     }
   },
-  "temporaryStoresHaveNoConnectionsOrReports": true
+  "temporaryStoresHaveNoConnectionsOrReports": true,
+  "logoutUserDecision": "deferred by user; retain evidence",
+  "acceptanceProcessesExited": true
 }
