@@ -34,3 +34,5 @@
 | 2026-10-12 | 分 6 期交付，每期一个 PR，只用 squash 合并，不 force push：M1 外壳 → M2 阵容 → M3 播放与服务商 → M4 Grok + 韩语 → M5 来源 → M6 两档提示与摘要；旧票 SON-01～10 改为对应到这些里程碑和 GitHub issue | 每期范围小、能单独验收，也方便回退 | [SPEC §8](planning/backlog/voice-app/SPEC-ui-v1.md)、[PR #10](https://github.com/semantic-craft/sonori/pull/10)、issue #5～#9 |
 | 2026-10-12 | 规格里 5 个待定问题全部采用推荐答案：① 里程碑判断 = `★` / `[里程碑]` / `milestone` 关键词，或该 bot 开了「每次全文朗读」；② 只常驻菜单栏，没有 Dock 图标；③ Cursor 只读 agent-transcripts，不改 hooks；④ 摘要附上会话第一条用户消息，截断到 2000 字；⑤ 用私有仓库 semantic-craft/sonori，Edge TTS 改动并入 PR #1 | 用户全部采纳推荐 | [SPEC §9](planning/backlog/voice-app/SPEC-ui-v1.md)、[PR #1](https://github.com/semantic-craft/sonori/pull/1) |
 | 2026-10-12 | 界面方向定为 A + B：A 菜单栏极简骨架，加上 B 的阵容卡片墙；C 浮动 HUD 暂缓 | A 打扰最少，B 管理多个 bot 最直观；C 的价值可以后面再验证 | [prototype/ui-directions/](../prototype/ui-directions/)、[SPEC §2](planning/backlog/voice-app/SPEC-ui-v1.md) |
+
+SON-09 本轮交付：[PR #22](https://github.com/semantic-craft/sonori/pull/22)，实现提交 `ea9f2bc`；工程与隔离验收通过，#8 保留真实安装、来源、登录项及签名公证验收。
