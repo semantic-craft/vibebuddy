@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 enum SettingsPanel: String, CaseIterable {
-    case general, voices, summary, sources
-    var title: String { switch self { case .general: "通用"; case .voices: "声音服务商"; case .summary: "摘要"; case .sources: "来源" } }
+    case general, sources, voices
+    var title: String { switch self { case .general: "通用"; case .voices: "声音与摘要"; case .sources: "来源" } }
 }
 
 @MainActor final class ShellPreferences: ObservableObject {
@@ -13,6 +13,7 @@ enum SettingsPanel: String, CaseIterable {
     private let currentActivationPolicy: () -> NSApplication.ActivationPolicy
     private let setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
     private let hasVisibleWindows: () -> Bool
+    @Published var sourceDetail: String?
     @Published private var storedPanel: SettingsPanel
     @Published private var storedShowMenuBar: Bool
     var panel: SettingsPanel {
@@ -41,7 +42,8 @@ enum SettingsPanel: String, CaseIterable {
         self.currentActivationPolicy = currentActivationPolicy
         self.setActivationPolicy = setActivationPolicy
         self.hasVisibleWindows = hasVisibleWindows
-        storedPanel = SettingsPanel(rawValue: defaults.string(forKey: "settingsPanel") ?? "") ?? .general
+        let savedPanel = defaults.string(forKey: "settingsPanel") ?? ""
+        storedPanel = savedPanel == "summary" ? .voices : SettingsPanel(rawValue: savedPanel) ?? .general
         storedShowMenuBar = defaults.object(forKey: "showMenuBar") as? Bool ?? true
     }
     func refreshActivation() {

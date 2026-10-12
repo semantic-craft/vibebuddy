@@ -96,20 +96,26 @@ import OSLog
     }
     var sourcePreferences: SourcePreferences { store.snapshot.sourcePreferences ?? SourcePreferences() }
     func sourceEnabled(_ source: String) -> Bool {
-        SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (source == "yobiru")
+        SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (source == "yobiru" && sourcePreferences.yobiruEnabled != false)
     }
     func connectionState(_ connection: SourceConnection) -> SourceConnectionState {
         guard sourceEnabled(connection.kind) else { return .disabled }
         return sourceStates[connection.path] ?? .pending
     }
     func setSourceEnabled(_ kind: SourceKind, _ enabled: Bool) {
+        setPlatformEnabled(kind.rawValue, enabled)
+    }
+    func setPlatformEnabled(_ source: String, _ enabled: Bool) {
+        guard SourceKind(rawValue: source) != nil || source == "yobiru" else { return }
         do {
             var prefs = sourcePreferences
-            if enabled { prefs.disabledSources.remove(kind) } else { prefs.disabledSources.insert(kind) }
+            if let kind = SourceKind(rawValue: source) {
+                if enabled { prefs.disabledSources.remove(kind) } else { prefs.disabledSources.insert(kind) }
+            } else { prefs.yobiruEnabled = enabled }
             try store.update { $0.sourcePreferences = prefs }
             sourceGeneration += 1; discoveryTask?.cancel()
-            candidates.removeAll { $0.identity.source == kind.rawValue }
-            for connection in store.snapshot.connections where connection.kind == kind.rawValue {
+            candidates.removeAll { $0.identity.source == source }
+            for connection in store.snapshot.connections where connection.kind == source {
                 clearBaseline(connection.path)
                 sourceStates[connection.path] = enabled ? .pending : .disabled
             }

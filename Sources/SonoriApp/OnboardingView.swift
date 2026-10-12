@@ -107,24 +107,22 @@ struct LoginItemSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Toggle("登录时启动 Sonori", isOn: Binding(get: { controller.state == .enabled || controller.state == .needsApproval }, set: { value in
-            Task { await controller.setEnabled(value) }
-        })).disabled(controller.busy || (!controller.registrationAllowed && controller.state == .off))
-            .accessibilityIdentifier("login-item-toggle")
-        Text(controller.state.label).font(.caption)
-        if ProcessInfo.processInfo.arguments.contains("--installation-check") {
-            Text("安装验收：此开关操作真实 macOS 登录项；来源和凭据保持隔离。").font(.caption).foregroundStyle(.orange)
-        }
-        if !controller.registrationAllowed { Text("将 App 移入 Applications 后可开启登录项。隔离验收与未安装的开发产物不注册。").font(.caption) }
-        if controller.state == .needsApproval { Button("打开系统登录项设置") { controller.openSettings() } }
-        if !controller.message.isEmpty { Text(controller.message).font(.caption).foregroundStyle(.orange) }
-        Button("重新打开安装引导") { ShellWindowOpener.open(id: "onboarding", using: openWindow) }
-            .accessibilityIdentifier("open-onboarding")
-        DisclosureGroup("升级与卸载") {
-            Text("升级：退出 Sonori 后，用新版替换 Applications 中的 App，回报与声音设置保留。卸载：先关闭登录项并退出，再将 App 移到废纸篓。数据和凭据默认保留，清理方法见安装包说明。").font(.caption)
-            Button("关闭登录项并退出") {
-                Task { if await controller.prepareForRemoval() { NSApp.terminate(nil) } }
-            }.disabled(controller.busy)
+        Section {
+            Toggle("登录时启动 Sonori", isOn: Binding(get: { controller.state == .enabled || controller.state == .needsApproval }, set: { value in
+                Task { await controller.setEnabled(value) }
+            })).disabled(controller.busy || (!controller.registrationAllowed && controller.state == .off))
+                .accessibilityIdentifier("login-item-toggle")
+            if controller.state == .needsApproval { Button("打开系统登录项设置") { controller.openSettings() } }
+            DisclosureGroup("安装与卸载") {
+                Button("重新打开安装引导") { ShellWindowOpener.open(id: "onboarding", using: openWindow) }
+                    .accessibilityIdentifier("open-onboarding")
+                Button("关闭登录项并退出") {
+                    Task { if await controller.prepareForRemoval() { NSApp.terminate(nil) } }
+                }.disabled(controller.busy)
+            }
+        } header: { Text("启动") } footer: {
+            Text(ProcessInfo.processInfo.arguments.contains("--installation-check") ? "安装验收：此开关操作真实 macOS 登录项。" : controller.message.isEmpty ? (controller.registrationAllowed ? controller.state.label : "安装到 Applications 后可开启登录项。") : controller.message)
+                .lineLimit(1).help(controller.message)
         }
         .onAppear { controller.refresh() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { controller.refresh() } }
