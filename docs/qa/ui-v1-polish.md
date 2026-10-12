@@ -1,8 +1,31 @@
 # UI v1 界面修整验收（issue #13）
 
-日期：2026-10-12。当前目录为独立 clone；分支 `codex/ui-v1-polish`；PR [#15](https://github.com/semantic-craft/sonori/pull/15)，修复基线 `115e16a`。以下「递归修复」为该提交之上的本地补丁，尚未提交。
+日期：2026-10-12。独立 clone `.worktrees/ui-polish`；分支 `codex/ui-v1-polish`；PR [#15](https://github.com/semantic-craft/sonori/pull/15)。
 
-**当前状态：递归修复及回归通过；新补丁的全量图形／音频验收、打包冒烟和提交仍待正常宿主完成，不得据此合并。**
+**当前结论：不合并。修复已提交并推送，但正常宿主打包冒烟仍在打开阵容时递归崩溃；#13 保持开放。**
+
+## 正常宿主复验（2026-10-12 12:53）
+
+受验代码：`471a288`（在 `115e16a` 上追加修复）。本节取代下文旧沙箱记录的当前状态。
+
+| 检查 | 本次结果 |
+|---|---|
+| 改动范围 | 10 个文件，仅偏好幂等、激活策略去重、侧栏 Esc、直接 reopen、回归测试和 QA/STATUS/DECISIONS |
+| 提交与推送 | 中文提交 `471a288` 已普通 push 到 `codex/ui-v1-polish` |
+| `swift build` | 通过，使用标准命令 |
+| `swift test` | 通过：XCTest 47 项，5 项按设计跳过，0 失败；Swift Testing 43 + 2 项通过 |
+| `bash scripts/build-app.sh` | Release 构建、ad-hoc 签名和严格签名校验通过 |
+| 隔离冒烟 | `open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview` 启动后崩溃，PID `48366` |
+| 原生证据 | `Sonori-2026-10-12-125306.ips`，captureTime `2026-10-12 12:53:04.9265 +0800`，`EXC_BAD_ACCESS / SIGSEGV`，`Thread stack size exceeded due to excessive recursion` |
+| smoke JSON | 未生成，不能确认任何 checks 通过；崩溃进程已退出 |
+
+本次调用链仍由 `ShellSmokeAcceptance.run → ShellWindowOpener.open → OpenWindowAction` 打开阵容触发；重复帧是 `AppGraph.graphDidChange → GraphHost.flushTransactions → AppGraph.sceneList → AppKitWindowController.updateRootHost`。这与旧报告的菜单栏 setter 栈不同；具体重入根因尚未确定，不能仅凭单元测试判断已修好。
+
+日志：`/tmp/sonori-polish-final-build.log`、`/tmp/sonori-polish-final-tests.log`、`/tmp/sonori-polish-final-package.log`。崩溃报告位于宿主 `~/Library/Logs/DiagnosticReports/Sonori-2026-10-12-125306.ips`。未安装软件、未读取真实来源或语音凭据。人工视觉、VoiceOver、鼠标操作和真机人耳试听未验收。
+
+按本次用户明确分支：失败时在 PR 留中文结论、不合并。因此界面修整仍阻塞 M5；之后顺序仍为 M5 #6 → M6 #7 → SON-09 #8 → SON-10 #9（真机试听）。
+
+## 历史：旧沙箱修复与验证
 
 ## 打开阵容时递归崩溃的修复
 

@@ -20,7 +20,7 @@ M4 已合并：Grok 与韩语可用，真机人耳试听待 SON-10 补齐。当�
 
 | 状态 | 工作项 | 依赖 |
 |---|---|---|
-| 进行中 | 界面修整（HIG）：[issue #13](https://github.com/semantic-craft/sonori/issues/13)，设置窗口、声音侧栏、无障碍、快捷键、入口。已提 [PR #15](https://github.com/semantic-craft/sonori/pull/15)；菜单栏开关递归已修于本地补丁，4 项新增回归通过。当前沙箱全量图形／音频测试及打包冒烟受限，`.git/index.lock` 仍拒写；待正常宿主复验后追加提交，不合并，见 [验收记录](qa/ui-v1-polish.md) | M4 已合并 |
+| 阻塞 | 界面修整（HIG）：[issue #13](https://github.com/semantic-craft/sonori/issues/13)、[PR #15](https://github.com/semantic-craft/sonori/pull/15)。修复 `471a288` 已提交推送；正常宿主标准 build、全量 test、Release 打包通过，但 12:53 隔离冒烟打开阵容仍递归栈溢出（PID 48366），未生成 smoke JSON。按要求不合并，见 [验收记录](qa/ui-v1-polish.md) | M4 已合并 |
 | 待做 | M5 来源自动发现与 Cursor 只读：[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4） | M3 已合并；排在界面修整之后 |
 | 待做 | M6 两档提示与摘要：[issue #7](https://github.com/semantic-craft/sonori/issues/7)（并入审查 P2-8、P2-9） | M5 |
 | 待做 | SON-09 引导与独立分发：[issue #8](https://github.com/semantic-craft/sonori/issues/8) | M5、M6 |
