@@ -1,5 +1,11 @@
 /// Stable UI identifiers. Scene IDs remain separate from accessibility identifiers.
 enum AXID {
+    static let menuIcon = "sonori.menu.icon"
+    static func history(_ element: String) -> String { "sonori.history.\(element)" }
+    static func settings(_ element: String) -> String { "sonori.settings.\(element)" }
+    static func editor(_ element: String) -> String { "sonori.editor.\(element)" }
+    static func preview(_ element: String) -> String { "sonori.preview.\(element)" }
+
     static let lineupActions = "sonori.lineup.actions"
     static func lineup(_ element: String) -> String { "sonori.lineup.\(element)" }
     static func lineupRow(_ id: String) -> String { "sonori.lineup.row.\(id)" }

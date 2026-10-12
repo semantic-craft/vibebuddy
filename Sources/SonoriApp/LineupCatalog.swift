@@ -3,18 +3,18 @@ import SonoriAudio
 import SonoriCore
 
 enum VoiceFilter: String, CaseIterable {
-    case all, chinese, japanese, korean, english, favorites, presets
+    case all, chinese, japanese, korean, english, favorites
     var language: VoiceLanguage? {
         switch self { case .chinese: .chinese; case .japanese: .japanese; case .korean: .korean; case .english: .english; default: nil }
     }
     var title: String {
-        switch self { case .all: "全部"; case .chinese: "中文"; case .japanese: "日语"; case .korean: "韩语"; case .english: "英语"; case .favorites: "★ 收藏"; case .presets: "预设包" }
+        switch self { case .all: "全部"; case .chinese: "中文"; case .japanese: "日语"; case .korean: "韩语"; case .english: "英语"; case .favorites: "★ 收藏" }
     }
 }
 
 @MainActor enum LineupCatalog {
     static func identityTooltip(_ identity: AgentIdentity) -> String {
-        "来源：\(identity.source)\n账号／工作区：\(identity.accountScope)\n身份：\(identity.stableAgentID)"
+        "平台：\(PlatformInfo.info(for: identity.source).name)\n账号／工作区：\(identity.accountScope)\n身份：\(identity.stableAgentID)"
     }
 
     // Cursor's existing scope carries the workspace. Other adapters do not persist a project.
@@ -27,9 +27,14 @@ enum VoiceFilter: String, CaseIterable {
         let base = baseName(of: profile, reports: reports)
         let peers = agents.filter { baseName(of: $0, reports: reports) == base }
         guard peers.contains(where: { $0.id != profile.id }) else { return base }
-        let scope = workspace(of: profile.id) ?? clean(profile.id.accountScope) ?? "未知账号"
+        func scopeLabel(_ identity: AgentIdentity) -> String {
+            if let workspace = workspace(of: identity) { return workspace }
+            let scopes = Set(peers.map(\.id.accountScope)).sorted()
+            return "账号\((scopes.firstIndex(of: identity.accountScope) ?? 0) + 1)"
+        }
+        let scope = scopeLabel(profile.id)
         let qualified = "\(base) · \(scope)"
-        guard peers.contains(where: { $0.id != profile.id && (workspace(of: $0.id) ?? clean($0.id.accountScope) ?? "未知账号") == scope }) else { return qualified }
+        guard peers.contains(where: { $0.id != profile.id && scopeLabel($0.id) == scope }) else { return qualified }
         // Same workspace can contain several identically titled sessions.
         let ids = peers.map(\.id.stableAgentID)
         var length = 6
@@ -68,10 +73,8 @@ enum VoiceFilter: String, CaseIterable {
         var id: String { binding.id }
         var selectable: Bool { binding.provider == "system" || binding.provider == VoiceProvider.edgeTTS.rawValue }
         var previewable: Bool { binding.provider == "system" }
-        var providerLabel: String {
-            binding.provider == "system" ? "系统 · 免 Key" : (LineupCatalog.providerName(binding.provider)) + (selectable ? " · 免 Key" : " · 需要 Key")
-        }
     }
+
     static var entries: [Entry] {
         makeEntries(systemVoices: PlaybackController.voices.map {
             LineupVoice(provider: "system", voiceID: $0.identifier, name: $0.name, language: $0.language)
@@ -92,7 +95,6 @@ enum VoiceFilter: String, CaseIterable {
         guard voices.filter({ $0.provider == "system" }).allSatisfy({ installedIDs.contains($0.voiceID) }) else { throw LineupFailure.unavailableVoice }
     }
     static func groups(query: String, filter: VoiceFilter, favorites: [String], entries: [Entry] = Self.entries) -> [(String, [Entry])] {
-        guard filter != .presets else { return [] }
         let requestedLanguage = filter.language
         let language = requestedLanguage?.rawValue ?? ""
         let matched = entries.filter { entry in
@@ -119,8 +121,8 @@ enum VoiceFilter: String, CaseIterable {
         case "system": "系统声音"
         case "doubao": "豆包"
         case "qwen": "千问"
-        case "edgeTTS": "微软 Edge TTS"
-        default: VoiceProvider(rawValue: provider)?.display ?? provider
+        case "edgeTTS": "微软 Edge"
+        default: VoiceProvider(rawValue: provider)?.display ?? "其他声音服务"
         }
     }
     struct Presentation {
@@ -140,14 +142,14 @@ enum VoiceFilter: String, CaseIterable {
     static func languageLabel(_ language: String) -> String {
         switch String(language.prefix(2)) { case "zh": "中文"; case "ja": "日语"; case "en": "英语"; case "ko": "韩语"; default: language }
     }
-    static func currentEntry(of profile: AgentProfile, entries: [Entry]) -> Entry? {
-        let binding = voice(of: profile)
-        guard let entry = entries.first(where: { $0.id == binding.id }) else { return nil }
-        // Catalog identity does not include language; retain the agent's selected language.
-        return Entry(binding: binding, catalog: entry.catalog)
-    }
     static func voice(of profile: AgentProfile) -> LineupVoice {
-        profile.catalogVoice ?? LineupVoice(provider: profile.voice.provider, voiceID: profile.voice.voiceID, name: PlaybackController.voices.first { $0.identifier == profile.voice.voiceID }?.name ?? profile.voice.voiceID, language: profile.voice.language)
+        profile.catalogVoice ?? LineupVoice(provider: profile.voice.provider, voiceID: profile.voice.voiceID, name: voiceName(profile.voice), language: profile.voice.language)
+    }
+    static func voiceName(_ voice: VoiceProfile) -> String {
+        if voice.provider == "system" {
+            return PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? "系统声音（暂不可用）"
+        }
+        return providerEntries.first { $0.binding.provider == voice.provider && $0.binding.voiceID == voice.voiceID }?.binding.name ?? "已选音色"
     }
     static var presets: [(String, [LineupVoice])] {
         let femaleJapanese = Set(PlaybackController.voices.filter { $0.language.hasPrefix("ja") && $0.gender == .female }.map(\.identifier))
@@ -155,7 +157,7 @@ enum VoiceFilter: String, CaseIterable {
             ("中文系统组", entries.filter { $0.previewable && $0.binding.language.hasPrefix("zh") }.map(\.binding)),
             ("日语女声组（系统）", entries.filter { $0.previewable && femaleJapanese.contains($0.binding.voiceID) }.map(\.binding)),
             ("英文系统组", entries.filter { $0.previewable && $0.binding.language.hasPrefix("en") }.map(\.binding)),
-            ("免 Key 基础包", entries.filter { $0.binding.provider == "edgeTTS" }.map(\.binding))
+            ("无需密钥基础包", entries.filter { $0.binding.provider == "edgeTTS" }.map(\.binding))
         ]
     }
 }

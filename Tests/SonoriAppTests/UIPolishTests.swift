@@ -28,15 +28,6 @@ import SonoriCore
         XCTAssertTrue(LineupCatalog.presentation(query: "no-such-voice-xyz", filter: .all, favorites: [], configured: [], entries: entries).locked.isEmpty)
     }
 
-    func testPinnedVoicePreservesSelectedLanguageOutsideFilter() throws {
-        let entries = LineupCatalog.makeEntries(systemVoices: [])
-        let original = try XCTUnwrap(entries.first { $0.binding.provider == "grok" })
-        var profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "test", stableAgentID: "a"), name: "示例", voice: VoiceProfile(voiceID: "stub", language: "ko-KR"))
-        profile.catalogVoice = LineupVoice(provider: original.binding.provider, voiceID: original.binding.voiceID, name: original.binding.name, language: "ko-KR", model: original.binding.model)
-        XCTAssertEqual(LineupCatalog.currentEntry(of: profile, entries: entries)?.binding.language, "ko-KR")
-        XCTAssertNil(LineupCatalog.currentEntry(of: profile, entries: []))
-    }
-
     func testSettingsPanelAndMenuBarPreferenceSurviveRecreation() {
         let name = "SonoriUIPolishTests-\(UUID())"
         let defaults = UserDefaults(suiteName: name)!

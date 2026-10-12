@@ -34,7 +34,7 @@ public enum LineupFailure: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .insufficientVoices: "预设包的不同音色不足以覆盖本分组；没有修改任何绑定。"
-        case .missingAgent: "智能体已不存在，请重新选择。"
+        case .missingAgent: "说话者已不存在，请重新选择。"
         case .invalidDepartment: "请输入分组名称。"
         case .unavailableVoice: "系统音色已不可用，请刷新后重新选择；原绑定未修改。"
         case .languageConflict(let identities): "音色与现有朗读语言冲突（\(identities.count) 位）；请先调整朗读语言，原绑定未修改。"

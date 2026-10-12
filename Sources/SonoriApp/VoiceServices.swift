@@ -162,8 +162,8 @@ import SonoriCore
     static func message(_ error: Error) -> String {
         if error is CancellationError { return "已取消发送朗读文本" }
         return switch error as? SpeechSynthesisFailure ?? .transport {
-        case .configuration: "请检查 Key、模型和音色配置"
-        case .rejected: "服务商拒绝请求，请检查 Key 与权限"
+        case .configuration: "请检查密钥、模型和音色配置"
+        case .rejected: "服务商拒绝请求，请检查密钥与权限"
         case .rateLimited: "请求过于频繁，请稍后重试"
         case .quotaExceeded: "额度或余额不足"
         case .unreachable: "无法连接服务商，请检查网络"

@@ -18,7 +18,7 @@ struct PlatformInfo {
         .init(source: "yobiru", name: "Yobiru", symbol: "antenna.radiowaves.left.and.right", color: .green, speakerKind: .bot, isShortLived: false)
     ]
     static func info(for source: String) -> PlatformInfo {
-        all.first { $0.source == source } ?? .init(source: source, name: source, symbol: "app.dashed", color: .secondary, speakerKind: .bot, isShortLived: false)
+        all.first { $0.source == source } ?? .init(source: source, name: "其他平台", symbol: "app.dashed", color: .secondary, speakerKind: .bot, isShortLived: false)
     }
 }
 

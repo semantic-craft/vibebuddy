@@ -44,8 +44,8 @@ struct LineupWall: View {
             List(selection: $selection) {
                 SonoriRow { Label("全部", systemImage: "person.2") }.accessibilityIdentifier(AXID.lineup("all")).tag(LineupSelection.all)
                 ForEach(platforms, id: \.source) { platform in
-                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), activate: { selection = .platform(platform.source) }, actions: [
-                        SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.source), "settings"), title: "打开 \(platform.name) 来源设置", symbol: "info.circle") {
+                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformState(platform).label, activate: { selection = .platform(platform.source) }, actions: [
+                        SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.source), "settings"), title: "打开 \(platform.name) 平台设置", symbol: "info.circle") {
                             preferences.panel = .sources; preferences.sourceDetail = platform.source
                             ShellWindowOpener.settings(using: openSettings)
                         }
@@ -95,7 +95,7 @@ struct LineupWall: View {
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
                         if members.isEmpty {
-                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，7 天无新回报后归入这里。" : "在设置 › 来源接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
+                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，7 天无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
                                 Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
                                     .accessibilityIdentifier(AXID.lineup("resetFilters"))
                                 Button("连接平台…") { preferences.panel = .sources; ShellWindowOpener.settings(using: openSettings) }
@@ -109,13 +109,13 @@ struct LineupWall: View {
                         Text("活跃").tag(false); Text("已结束").tag(true)
                     }.accessibilityIdentifier(AXID.lineup("lifecycleFilter")).pickerStyle(.segmented).frame(width: Theme.Size.lineupFilterWidth)
                     Spacer()
-                    Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).font(Theme.Font.body).foregroundStyle(.secondary)
+                    Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.body).foregroundStyle(.secondary)
                     Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil).accessibilityIdentifier(AXID.lineup("stopPreview"))
                 } .padding(Theme.Space.md)
                 if !model.notice.isEmpty { Text(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.md) }
             }.frame(minWidth: Theme.Size.lineupContentMin)
         }
-        .font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle())
+        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                 LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { selected = nil })
@@ -127,7 +127,7 @@ struct LineupWall: View {
                 Menu {
                     Button("新建分组…") { addingGroup = true }.accessibilityIdentifier(AXID.lineup("newGroup"))
                     if case .group(let name) = selection { Button("套用预设包…") { presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
-                } label: { Image(systemName: "ellipsis.circle").font(Theme.Font.icon).hitArea() }.accessibilityLabel("打开阵容操作").accessibilityIdentifier(AXID.lineupActions)
+                } label: { Label("打开阵容操作", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }.accessibilityLabel("打开阵容操作").accessibilityIdentifier(AXID.lineupActions)
             }
         }
         .alert("新建分组", isPresented: $addingGroup) {
@@ -151,17 +151,23 @@ struct LineupWall: View {
         .onChange(of: showEnded) { _, _ in selected = nil }
         .task { LineupPreviewFixture.seed(model: model, store: store) }
     }
-    @ViewBuilder private func platformStatus(_ platform: PlatformInfo) -> some View {
+    private func platformState(_ platform: PlatformInfo) -> (label: String, symbol: String) {
         let states = store.snapshot.connections.filter { $0.kind == platform.source }.map { model.connectionState($0) }
-        if !model.sourceEnabled(platform.source) { Label("已停用", systemImage: "pause.circle") }
-        else if states.contains(where: { if case .failed = $0 { return true }; return false }) { Label("出错", systemImage: "exclamationmark.triangle") }
-        else if states.contains(where: \.isConnected) { Label("已连接", systemImage: "checkmark.circle") }
-        else { Label("未连接", systemImage: "minus.circle") }
+        if !model.sourceEnabled(platform.source) { return ("已停用", "pause.circle") }
+        if states.contains(where: { if case .failed = $0 { return true }; return false }) { return ("出错", "exclamationmark.triangle") }
+        if states.contains(where: \.isConnected) { return ("已连接", "checkmark.circle") }
+        return ("未连接", "minus.circle")
+    }
+    private func platformStatus(_ platform: PlatformInfo) -> some View {
+        let state = platformState(platform)
+        return Label(state.label, systemImage: state.symbol)
     }
     private func row(_ profile: AgentProfile) -> some View {
         let effective = store.resolvedProfile(profile)
         let rule = effective.milestoneRule.effectiveAnnouncement
-        return SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, activate: { selected = profile.id }, actions: [
+        let isCurrent = player.current.flatMap { job in store.snapshot.reports.first { $0.id == job.reportID }?.agent } == profile.id
+        let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : profile.automatic ? "自动朗读已开启" : "已静音"
+        return SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
             PlatformBadge(source: profile.id.source)
@@ -172,6 +178,8 @@ struct LineupWall: View {
                     .accessibilityLabel("新接收的会话")
             }
             Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(Theme.Font.body).foregroundStyle(.secondary)
+            if isCurrent { Label(playback, systemImage: player.isPaused ? "pause.circle" : "waveform").font(Theme.Font.body) }
+            if !profile.automatic { Label("已静音", systemImage: "speaker.slash").font(Theme.Font.body) }
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
             Spacer(minLength: Theme.Space.xs)
             Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")
@@ -260,7 +268,7 @@ struct DepartmentPresets: View {
                 }
             }
             if !embedded { Button("关闭") { dismiss() }.accessibilityIdentifier(AXID.lineup("closePresets")) }
-        }.padding(embedded ? Theme.Space.none : Theme.Space.xl).frame(width: embedded ? nil : Theme.Size.presetWidth).font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle())
+        }.padding(embedded ? Theme.Space.none : Theme.Space.xl).frame(width: embedded ? nil : Theme.Size.presetWidth).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
             .onAppear { presets = LineupCatalog.presets }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in presets = LineupCatalog.presets }
             .sheet(item: $editingReading) { VoiceEditor(profile: store.resolvedProfile($0), model: model) }

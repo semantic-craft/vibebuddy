@@ -44,7 +44,7 @@ struct LineupVoiceDrawer: View {
                 LabeledContent("当前音色", value: LineupCatalog.voice(of: effectiveProfile).name).accessibilityIdentifier(ax("currentVoice"))
                 TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 Picker("音色筛选", selection: $tab) {
-                    ForEach(VoiceFilter.allCases.filter { $0 != .presets }, id: \.self) { Text($0.title).tag($0) }
+                    ForEach(VoiceFilter.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.accessibilityIdentifier(ax("voiceFilter"))
                 DisclosureGroup("选择音色", isExpanded: $choosingVoice) {
                     let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: catalogEntries)
@@ -93,18 +93,18 @@ struct LineupVoiceDrawer: View {
             }
             Section {
                 DisclosureGroup("高级") {
-                    Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in update { $0.voice.allowsFallback = value } })).accessibilityIdentifier(ax("fallback"))
+                    Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in update { $0.voice.allowsFallback = value } })).accessibilityIdentifier(ax("fallback")).accessibilityValue(effectiveProfile.voice.allowsFallback ? "已开启" : "已关闭").hitArea()
                     Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("fallbackHelp"))
-                    Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) })).accessibilityIdentifier(ax("pin"))
+                    Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) })).accessibilityIdentifier(ax("pin")).accessibilityValue(preferences.isPinned(profile.id) ? "已钉住" : "未钉住").hitArea()
                     Text("钉住的说话者优先显示。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("pinHelp"))
                     LabeledContent("原始身份") { Text(LineupCatalog.identityTooltip(profile.id)).font(Theme.Font.body).foregroundStyle(.secondary).textSelection(.enabled) }.accessibilityIdentifier(ax("identity"))
                 }.accessibilityIdentifier(ax("advanced"))
             }
-            Text(player.status).accessibilityIdentifier(ax("playbackStatus")).font(Theme.Font.body).foregroundStyle(.secondary)
-        }.formStyle(.grouped).font(Theme.Font.body).controlSize(.regular)
+            Text(player.status).accessibilityIdentifier(ax("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.body).foregroundStyle(.secondary)
+        }.formStyle(.grouped).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
             .buttonStyle(RegularButtonStyle()).textFieldStyle(SonoriTextFieldStyle()).accessibilityIdentifier(ax("form"))
             .onExitCommand(perform: close)
-            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh(); searchField = .voice }
+            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
             .task {
                 guard services.configured.contains(.grok) else { return }
                 do {
@@ -138,7 +138,7 @@ struct LineupVoiceDrawer: View {
         let identifier = AXID.child(ax("voices"), entry.id)
         let isCurrent = LineupCatalog.voice(of: effectiveProfile).id == entry.id
         let favorite = (store.snapshot.favoriteVoices ?? []).contains(entry.id)
-        return SonoriActionRow(identifier: identifier, title: "选择 \(entry.binding.name)", selected: isCurrent, activate: {
+        return SonoriActionRow(identifier: identifier, title: "选择 \(entry.binding.name)", selected: isCurrent, value: isCurrent ? "当前音色" : favorite ? "已收藏" : "未收藏", activate: {
             if services.available(entry.binding.provider) {
                 do {
                     try LineupCatalog.ensureAvailable([entry.binding])
@@ -160,7 +160,6 @@ struct LineupVoiceDrawer: View {
                 Text(entry.binding.name).font(Theme.Font.body)
                 Text(LineupCatalog.providerName(entry.binding.provider)).font(Theme.Font.body).foregroundStyle(.secondary)
             }
-            if isCurrent { Image(systemName: "checkmark").accessibilityLabel("当前音色") }
         }.accessibilityValue(isCurrent ? "当前音色" : favorite ? "已收藏" : "未选择")
     }
     private func ax(_ element: String) -> String {

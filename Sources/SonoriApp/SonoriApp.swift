@@ -128,11 +128,14 @@ struct MainView: View {
                             Text(report.title).lineLimit(2).fontWeight(report.isRead ? .regular : .semibold)
                             HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); Text(report.receivedAt, style: .time).font(Theme.Font.meta) }.font(Theme.Font.body).foregroundStyle(.secondary)
                         }.padding(.vertical, Theme.Space.md).tag(report.id)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier(AXID.history(report.id))
+                            .accessibilityValue((report.isRead ? "已读" : "未读") + "，" + label(report.playback))
                     }
                     .accessibilityIdentifier(AXID.historyReportList)
                     .overlay {
                         if reports.isEmpty {
-                            EmptyState(title: store.snapshot.reports.isEmpty ? "等待第一条回报" : "没有匹配的回报", symbol: "tray", detail: store.snapshot.reports.isEmpty ? "在设置 › 来源中发现并确认会话。" : "试试其他关键词或筛选条件。", identifier: AXID.historyEmpty) {
+                            EmptyState(title: store.snapshot.reports.isEmpty ? "等待第一条回报" : "没有匹配的回报", symbol: "tray", detail: store.snapshot.reports.isEmpty ? "在设置 › 平台中接入回报。" : "试试其他关键词或筛选条件。", identifier: AXID.historyEmpty) {
                                 Button("清除筛选") { search = ""; selectedPlatform = nil; filter = .all }
                                     .accessibilityIdentifier(AXID.historyReset)
                             }
@@ -147,15 +150,15 @@ struct MainView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Theme.Space.lg) {
                             HStack { Text(name(report.agent)).font(Theme.Font.title); Spacer(); Button("声音设置") { editing = store.snapshot.agents.first { $0.id == report.agent } } }
-                            Text(report.sourceStatus).font(Theme.Font.body).foregroundStyle(.secondary)
+                            LabeledContent("平台", value: PlatformInfo.info(for: report.agent.source).name)
                             Text("来源时间 \(report.occurredAt == Date(timeIntervalSince1970: 0) ? "未提供" : report.occurredAt.formatted()) · 接收时间 \(report.receivedAt.formatted())").font(Theme.Font.body)
                             HStack {
                                 Button(report.isRead ? "标为未读" : "标为已读") { model.perform { try store.markRead(report.id, !report.isRead) } }
-                                Button(report.playback == .played ? "重新排队朗读" : "加入播放队列") { model.perform { try store.enqueue(report.id) } }
+                                Button(report.playback == .played ? "再次朗读" : "朗读回报") { model.perform { try store.enqueue(report.id) } }
                             }
                             if let fallback = report.voiceFallback { Text(fallback).foregroundStyle(.orange) }
                             if let failure = report.failure { Text(failure).foregroundStyle(.red) }
-                            if let voice = report.actualVoice { Text("最近实际声音：\(voice.provider) · \(PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? voice.voiceID) · \(voice.language)").font(Theme.Font.body).textSelection(.enabled) }
+                            if let voice = report.actualVoice { Text("最近使用声音：\(LineupCatalog.providerName(voice.provider)) · \(LineupCatalog.voiceName(voice)) · \(LineupCatalog.languageLabel(voice.language))").font(Theme.Font.body).textSelection(.enabled) }
                             if let result = report.processed {
                                 Text(result.settings.summary ? "生成摘要" : "全文译文").font(Theme.Font.headline)
                                 Text("\(result.settings.language.label) · \(result.model) · \(result.createdAt.formatted())").font(Theme.Font.body).foregroundStyle(.secondary)
@@ -174,7 +177,7 @@ struct MainView: View {
                 } }
             }
         }
-        .font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle())
+        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
         .frame(minWidth: Theme.Size.historyMinWidth, minHeight: Theme.Size.historyMinHeight)
         .sheet(item: $editing) { profile in VoiceEditor(profile: model.store.resolvedProfile(profile), model: model) }
     }
@@ -191,9 +194,11 @@ struct VoiceEditor: View {
         Form {
             Text("专属声音").font(Theme.Font.title)
             TextField("昵称", text: $profile.name)
-            Text("\(profile.id.source) · \(profile.id.stableAgentID)").font(Theme.Font.body).textSelection(.enabled)
+            DisclosureGroup("高级") {
+                LabeledContent("原始身份", value: LineupCatalog.identityTooltip(profile.id)).textSelection(.enabled)
+            }.accessibilityIdentifier(AXID.editor("identity"))
             if let selected = profile.catalogVoice {
-                Text("阵容目录绑定：\(selected.name) · \(selected.provider)").font(Theme.Font.body).foregroundStyle(.orange)
+                Text("当前音色：\(selected.name) · \(LineupCatalog.providerName(selected.provider))").font(Theme.Font.body).foregroundStyle(.orange)
                 Button("改用系统音色") { if let voice = PlaybackController.defaultVoice { profile.catalogVoice = nil; profile.voice = voice } }
             }
             Picker("系统音色", selection: $profile.voice.voiceID) {
@@ -204,7 +209,7 @@ struct VoiceEditor: View {
             Toggle("允许备用声音（先 Edge，再同语言系统声音）", isOn: $profile.voice.allowsFallback)
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
             Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }
-            Toggle("此 bot 使用独立朗读偏好", isOn: Binding(get: { profile.reading != nil }, set: { enabled in
+            Toggle("此说话者使用独立朗读偏好", isOn: Binding(get: { profile.reading != nil }, set: { enabled in
                 profile.reading = enabled ? (model.store.inheritedReading(for: profile.id.source)) : nil
             }))
             if profile.reading != nil {
@@ -222,9 +227,9 @@ struct VoiceEditor: View {
             if !(profile.reading ?? model.store.inheritedReading(for: profile.id.source)).language.accepts(profile.voice.language) {
                 Text("目标语言与当前音色不兼容；请选择兼容音色，否则本次朗读会明确失败。").foregroundStyle(.orange)
             }
-            Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言播报。已入队任务保留原设置。").font(Theme.Font.body)
-            Toggle("自动播报新回报", isOn: $profile.automatic)
-            Text("系统语音可离线使用。云端 Key 在设置 › 声音服务商中配置。备用声音默认关闭；开启后历史会记录实际声音。").font(Theme.Font.body).foregroundStyle(.secondary)
+            Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言朗读。已入队任务保留原设置。").font(Theme.Font.body)
+            Toggle("自动朗读新回报", isOn: $profile.automatic)
+            Text("系统语音可离线使用。云端密钥 在设置 › 声音服务商中配置。备用声音默认关闭；开启后历史会记录实际声音。").font(Theme.Font.body).foregroundStyle(.secondary)
             HStack {
                 Button("试听示例") { var preview = profile; preview.overridesDefaults = true; model.player.preview(preview) }
                 Button("停止试听") { if model.player.current == nil { model.player.skip() } }
@@ -234,6 +239,6 @@ struct VoiceEditor: View {
                     do { profile.overridesDefaults = true; try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
                 }.keyboardShortcut(.defaultAction)
             }
-        }.font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle()).padding(Theme.Space.xxl).frame(width: Theme.Size.editorWidth)
+        }.font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle()).padding(Theme.Space.xxl).frame(width: Theme.Size.editorWidth)
     }
 }

@@ -17,7 +17,7 @@ import SonoriAudio
     private var announcedJobID: UUID?
     var doNotDisturb = false { didSet { if !doNotDisturb { pump() } } }
     @Published private(set) var current: SpeechJob?
-    @Published private(set) var status = "等待播报"
+    @Published private(set) var status = "等待朗读"
     private let store: InboxStore
     private let synthesizer: AVSpeechSynthesizer
     private var activeUtterance: ObjectIdentifier?
@@ -156,7 +156,7 @@ import SonoriAudio
     private func begin(_ queuedJob: SpeechJob) {
         var job = queuedJob; job.voice = job.voice.binding(job.catalogVoice)
         let text = job.preparedText ?? job.text
-        guard text.count <= 11800 else { finish(job, .failed, "朗读文本超过 11800 字符；原文已保留，未截断播报。"); return }
+        guard text.count <= 11800 else { finish(job, .failed, "朗读文本超过 11800 字符；原文已保留，未截断朗读。"); return }
         current = job
         if job.voice.provider != "system" {
             startCloud(text: job.name + "。" + text, voice: job.voice, job: job)
@@ -184,7 +184,7 @@ import SonoriAudio
         }
         if isPaused { status = "已暂停"; return }
         if let job = current {
-            if doNotDisturb && announcedJobID != job.id { status = "勿扰中 · 已准备，等待播报"; return }
+            if doNotDisturb && announcedJobID != job.id { status = "勿扰中 · 已准备，等待朗读"; return }
             if announcedJobID != job.id {
                 // Preserve the inbox's existing write-before-speech failure boundary.
                 do { try store.started(job, fallback: fallbackNote) }

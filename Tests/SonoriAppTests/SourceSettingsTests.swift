@@ -311,7 +311,7 @@ private final class ReadCounter: @unchecked Sendable {
         let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
         let panel = model.makeSourcePanel(source: "yobiru")
         XCTAssertEqual(panel.directoryURL?.resolvingSymlinksInPath(), directory.resolvingSymlinksInPath())
-        XCTAssertTrue(panel.message.contains("from_agent")); XCTAssertTrue(panel.message.contains("batch / none"))
+        XCTAssertTrue(panel.message.contains("发送者")); XCTAssertTrue(panel.message.contains("批量和静默"))
         XCTAssertEqual(panel.allowedContentTypes.first?.preferredFilenameExtension, "json")
         XCTAssertFalse(panel.canChooseDirectories); XCTAssertFalse(panel.allowsMultipleSelection)
     }

@@ -29,6 +29,7 @@ struct SourceSettingsView: View {
                             Toggle(platform.name, isOn: Binding(get: { model.sourceEnabled(platform.source) }, set: { model.setPlatformEnabled(platform.source, $0) }))
                                 .labelsHidden().toggleStyle(.switch)
                                 .accessibilityIdentifier(AXID.sourceToggle(platform.source))
+                                .accessibilityLabel("接收 " + platform.name).accessibilityValue(model.sourceEnabled(platform.source) ? "已开启" : "已关闭").hitArea()
                         }.padding(.vertical, Theme.Space.sm)
                     }
                 }.listStyle(.inset)
@@ -41,22 +42,26 @@ private struct PlatformConnectionStatus: View {
     let platform: PlatformInfo
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    var body: some View {
+    private var status: (text: String, symbol: String) {
         let connections = store.snapshot.connections.filter { $0.kind == platform.source }
-        if !model.sourceEnabled(platform.source) {
-            Label("已停用", systemImage: "pause.circle")
-        } else if connections.isEmpty {
-            Text(model.candidates.contains { $0.identity.source == platform.source } ? "发现待确认\(platform.speakerKind.rawValue)" : "未找到已接入的\(platform.speakerKind.rawValue)")
-        } else {
-            HStack(spacing: Theme.Space.xs) {
-                Text("\(connections.count) 个\(platform.speakerKind.rawValue)")
-                if connections.contains(where: { model.connectionState($0) == .pending }) { Text("· 等待连接") }
-                else if connections.contains(where: { !model.connectionState($0).isConnected }) { Text("· 来源不可用") }
-                if let latest = store.snapshot.reports.filter({ $0.agent.source == platform.source }).map(\.receivedAt).max() {
-                    Text("·"); Text(latest, style: .relative)
-                }
-            }
+        if !model.sourceEnabled(platform.source) { return ("已停用", "pause.circle") }
+        if connections.isEmpty {
+            return (model.candidates.contains { $0.identity.source == platform.source } ? "发现待确认的说话者" : "未找到已接入的说话者", "minus.circle")
         }
+        let states = connections.map { model.connectionState($0) }
+        if states.contains(where: { if case .failed = $0 { return true }; return false }) { return ("连接出错", "exclamationmark.triangle") }
+        if states.contains(.pending) { return ("等待连接", "clock") }
+        if states.contains(where: { !$0.isConnected }) { return ("平台不可用", "exclamationmark.triangle") }
+        return ("已连接 · \(connections.count) 位说话者", "checkmark.circle")
+    }
+    var body: some View {
+        HStack(spacing: Theme.Space.xs) {
+            Label(status.text, systemImage: status.symbol)
+            if let latest = store.snapshot.reports.filter({ $0.agent.source == platform.source }).map(\.receivedAt).max() {
+                Text(latest, style: .relative).font(Theme.Font.meta)
+            }
+        }.accessibilityElement(children: .combine)
+            .accessibilityLabel(platform.name + "连接状态").accessibilityValue(status.text)
     }
 }
 
@@ -69,7 +74,8 @@ private struct PlatformSettingsDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.none) {
             HStack {
-                Button { ShellPreferences.shared.sourceDetail = nil } label: { Label("来源", systemImage: "chevron.left") }
+                Button { ShellPreferences.shared.sourceDetail = nil } label: { Label("平台", systemImage: "chevron.left").hitArea() }
+                    .accessibilityLabel("返回平台列表").accessibilityIdentifier(AXID.settings("platforms.back"))
                 PlatformBadge(source: platform.source)
                 Text(platform.name).font(Theme.Font.headline)
                 Spacer()
@@ -77,6 +83,8 @@ private struct PlatformSettingsDetail: View {
             Form {
                 Section("连接") {
                     Toggle("接收\(platform.name)", isOn: Binding(get: { model.sourceEnabled(platform.source) }, set: { model.setPlatformEnabled(platform.source, $0) }))
+                        .hitArea().accessibilityIdentifier(AXID.sourceToggle(platform.source))
+                        .accessibilityValue(model.sourceEnabled(platform.source) ? "已开启" : "已关闭")
                     if let kind = SourceKind(rawValue: platform.source), kind.isShortLived {
                         AutoReceiveToggle(isOn: Binding(get: { model.sourcePreferences.automaticallyReceives(kind) }, set: { model.setAutoReceive(kind, $0) }))
                         .disabled(!model.sourceEnabled(platform.source))
@@ -91,8 +99,12 @@ private struct PlatformSettingsDetail: View {
                                     .lineLimit(1)
                                 Text(model.connectionState(connection).label).font(Theme.Font.body).foregroundStyle(.secondary)
                             }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityValue(model.connectionState(connection).label)
                             Spacer()
                             Button("断开") { model.disconnect(connection) }
+                                .accessibilityLabel("断开 " + (store.snapshot.agents.first { $0.id == connection.identity }.map { model.displayName($0) } ?? platform.name + "会话"))
+                                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.source), "disconnect." + connection.identity.dragToken))
                         }
                     }
                 }
@@ -106,7 +118,7 @@ private struct PlatformSettingsDetail: View {
                         Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: { model.setAutomaticDiscovery($0) }))
                     }
                 } footer: {
-                    Text(platform.source == "cursor" ? "只读 agent-transcripts，不改 hooks。" : "只读来源文件；首次与离线补收静默。")
+                    Text(platform.source == "cursor" ? "只读取会话记录，不修改平台设置。" : "只读取回报；首次与离线补收不自动出声。")
                 }
                 if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
             }.formStyle(.grouped)
@@ -138,15 +150,17 @@ private struct PlatformConnectionSheet: View {
                 }))
                 List(available, selection: $selection) { candidate in
                     VStack(alignment: .leading) {
-                        Text(candidate.name)
-                        Text(candidate.url.lastPathComponent).font(Theme.Font.body).foregroundStyle(.secondary)
+                        Text(LineupCatalog.baseName(of: AgentProfile(id: candidate.identity, name: candidate.name, voice: store.defaultVoice), reports: []))
+                        Text(LineupCatalog.workspace(of: candidate.identity) ?? platform.name).font(Theme.Font.body).foregroundStyle(.secondary)
                     }.tag(candidate.identity).help(candidate.url.path)
-                }.overlay { if available.isEmpty { Text("暂无候选，可手动选择文件。").foregroundStyle(.secondary) } }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.source), "candidate." + candidate.identity.dragToken))
+                }.environment(\.defaultMinListRowHeight, Theme.Size.row).overlay { if available.isEmpty { Text("暂无候选，可手动选择文件。").foregroundStyle(.secondary) } }
                 Button(model.discovering ? "正在发现…" : "刷新候选") { Task { await model.refreshCandidates() } }
                     .disabled(model.discovering || !model.sourcePreferences.automaticDiscovery)
                 ForEach(model.discoveryNotices, id: \.self) { Text($0).font(Theme.Font.body).lineLimit(1).help($0) }
             }
-            Text(platform.source == "yobiru" ? "选择已认证回报后，确认主机和发送者。" : "仅接收所选来源；Grok 固定首次确认的账号。")
+            Text(platform.source == "yobiru" ? "选择已认证回报后，确认主机和发送者。" : "仅接收所选说话者；Grok 固定首次确认的账号。")
                 .font(Theme.Font.body).foregroundStyle(.secondary)
             Text(model.notice).font(Theme.Font.body).lineLimit(1).help(model.notice)
             HStack {
@@ -206,7 +220,7 @@ private struct PlatformDefaultSettings: View {
                 }
             })) {
                 Text("跟随全局（系统声音）").tag("global")
-                if selectedVoice == "current", let voice = defaults.voice { Text("当前：\(voice.voiceID)").tag("current") }
+                if selectedVoice == "current", let voice = defaults.voice { Text("当前：\(LineupCatalog.voiceName(voice))").tag("current") }
                 ForEach(entries, id: \.selfKey) { entry in
                     Text("\(entry.binding.name) · \(entry.binding.language) · \(LineupCatalog.providerName(entry.binding.provider))")
                         .tag(voiceKey(entry)).disabled(!services.available(entry.binding.provider))
@@ -246,8 +260,10 @@ struct GeneralPlaybackSettings: View {
         })
     }
     var body: some View {
-        Toggle("自动播报", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.update { $0.automatic = value } } }))
+        Toggle("自动朗读", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.update { $0.automatic = value } } }))
+            .accessibilityIdentifier(AXID.settings("automatic")).accessibilityValue(store.snapshot.automatic ? "已开启" : "已关闭").hitArea()
         Toggle("勿扰时段", isOn: Binding(get: { store.snapshot.quietHoursEnabled }, set: { value in model.perform { try store.update { $0.quietHoursEnabled = value } } }))
+            .accessibilityIdentifier(AXID.settings("quietHours")).accessibilityValue(store.snapshot.quietHoursEnabled ? "已开启" : "已关闭").hitArea()
         HStack {
             Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.update { $0.quietStart = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
             Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.update { $0.quietEnd = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }

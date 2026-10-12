@@ -25,13 +25,12 @@ struct SonoriRowStyle: ButtonStyle {
         @Environment(\.colorSchemeContrast) private var contrast
         var body: some View {
             configuration.label
-                .foregroundStyle(selected ? Color.accentColor : Color.primary)
                 .background((selected ? Color.accentColor : Color.primary).opacity(
                     configuration.isPressed ? Theme.Opacity.pressed : selected ? Theme.Opacity.selected : hovered ? Theme.Opacity.hover : Theme.Opacity.hidden
                 ), in: RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(hovered ? (contrast == .increased ? Theme.Opacity.contrastBorder : Theme.Opacity.border) : Theme.Opacity.hidden), lineWidth: Theme.Size.stroke)
+                        .strokeBorder(Color.primary.opacity(contrast == .increased ? Theme.Opacity.contrastBorder : hovered ? Theme.Opacity.border : Theme.Opacity.hidden), lineWidth: Theme.Size.stroke)
                 }
                 .opacity(enabled ? Theme.Opacity.visible : Theme.Opacity.disabled)
                 .onHover { hovered = $0 }

@@ -26,6 +26,8 @@ enum Theme {
         static let lineupContentMin: CGFloat = 360, lineupFilterWidth: CGFloat = 160
         static let inspectorMin: CGFloat = 320, inspectorIdeal: CGFloat = 380, inspectorMax: CGFloat = 440
         static let voiceListHeight: CGFloat = 220, presetWidth: CGFloat = 520
+        // S8 preview fits all shared components without clipping (inferred).
+        static let designPreviewHeight: CGFloat = 560
         static let hitMin: CGFloat = 28, row: CGFloat = 32, rowCompact: CGFloat = 28
         static let icon: CGFloat = 16, avatar: CGFloat = 24
         // Existing window geometry, preserved during S5.5 (product layout, inferred).
@@ -71,5 +73,15 @@ struct RegularButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button(action: configuration.trigger) { configuration.label.hitArea() }
             .buttonStyle(.bordered).controlSize(.regular)
+    }
+}
+
+/// Includes system disclosure and inspector animations, not only custom hover feedback.
+struct AccessibleMotion: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content.transaction { transaction in
+            if reduceMotion { transaction.animation = nil; transaction.disablesAnimations = true }
+        }
     }
 }
