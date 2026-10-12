@@ -50,7 +50,7 @@ struct LineupView: View {
     @ObservedObject var model: AppModel
     var body: some View {
         TabView {
-            ContentUnavailableView("阵容", systemImage: "person.2", description: Text("阵容视图将在后续里程碑开放。"))
+            LineupWall(model: model, store: model.store, player: model.player)
                 .tabItem { Text("阵容") }
             MainView(model: model, store: model.store, player: model.player).tabItem { Text("历史") }
         }.padding(8)
@@ -58,11 +58,17 @@ struct LineupView: View {
 }
 
 struct ShellSettingsView: View {
-    let model: AppModel
+    @ObservedObject var model: AppModel
     @AppStorage("showTopCapsule") private var showTopCapsule = true
     var body: some View {
         Form {
             Section("通用") { Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule) }
+            if model.showVoiceProviderPlaceholder {
+                Section("声音服务商") {
+                    Text("服务商连接将在 M3 实现；M2 不读取或配置 Key。请先使用系统音色，或保存免 Key 目录绑定等待 M3。")
+                    Button("返回通用") { model.showVoiceProviderPlaceholder = false }
+                }
+            }
             Text("声音服务商、摘要与来源设置将在后续里程碑开放。现有接入功能保留在阵容 › 历史。").foregroundStyle(.secondary)
         }.padding(24).frame(minWidth: 460, minHeight: 260)
             .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }

@@ -56,6 +56,7 @@ import SwiftUI
         checks["doNotDisturbHidesCapsule"] = !model.capsule.panel.isVisible
         model.manualDoNotDisturb = false
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m1-smoke.json")
+        if ProcessInfo.processInfo.arguments.contains("--lineup-preview") { ShellWindowOpener.open(id: "lineup", using: openWindow) }
         if let data = try? JSONSerialization.data(withJSONObject: ["processID": ProcessInfo.processInfo.processIdentifier, "checks": checks], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
     }
 }

@@ -1,0 +1,20 @@
+import Foundation
+var snapshot = InboxSnapshot()
+var a = AgentProfile(id: AgentIdentity(source: "codex", accountScope: "stub-account-a", stableAgentID: "same-id"), name: "同名 bot", voice: VoiceProfile(voiceID: "stub-ja", language: "ja-JP", rate: 0.4, volume: 0.8))
+var aReading = ReadingSettings(); aReading.language = .ja; aReading.summary = true
+a.reading = aReading; a.automatic = false
+let b = AgentProfile(id: AgentIdentity(source: "codex", accountScope: "stub-account-b", stableAgentID: "same-id"), name: "同名 bot", voice: VoiceProfile(voiceID: "stub-en", language: "en-US"))
+var reportA = Report(nativeID: "report-a", agent: a.id, text: "M1 原文\n第二行 🌍", occurredAt: Date(timeIntervalSince1970: 1700000000), sourceStatus: "stub", receivedAt: Date(timeIntervalSince1970: 1700000001))
+reportA.isRead = true; reportA.playback = .played; reportA.actualVoice = a.voice
+reportA.processed = ProcessedText(text: "M1 摘要", settings: aReading, model: "stub-model", createdAt: Date(timeIntervalSince1970: 1700000002))
+reportA.summary = "M1 摘要"
+var reportB = Report(nativeID: "report-b", agent: b.id, text: "M1 pending report", occurredAt: Date(timeIntervalSince1970: 1700000010), receivedAt: Date(timeIntervalSince1970: 1700000011))
+reportB.playback = .queued; reportB.textFailure = "stub text failure"; reportB.failure = "stub previous failure"
+var service = TextServiceSettings(); service.endpoint = "https://example.invalid/v1/chat/completions"; service.model = "stub-model"
+var job = SpeechJob(report: reportB, profile: b, textService: service); job.preparedText = "M1 prepared text"
+snapshot.agents = [a,b]; snapshot.reports = [reportA,reportB]; snapshot.queue = [job]
+snapshot.textService = service; snapshot.automatic = false; snapshot.paused = true
+snapshot.quietHoursEnabled = true; snapshot.quietStart = 20; snapshot.quietEnd = 7
+snapshot.connections = [SourceConnection(path: "/stub/session.jsonl", scope: b.id.accountScope, sessionID: b.id.stableAgentID)]
+let data = try JSONEncoder().encode(snapshot)
+FileHandle.standardOutput.write(data)

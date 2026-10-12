@@ -3,6 +3,7 @@ import SonoriCore
 import Combine
 
 @MainActor final class AppModel: ObservableObject {
+    @Published var showVoiceProviderPlaceholder = false
     let capsule = CapsuleController()
     @Published private(set) var scheduledDoNotDisturb = false
     @Published var manualDoNotDisturb = false {
@@ -82,7 +83,9 @@ import Combine
             }
             if !store.snapshot.agents.contains(where: { $0.id == batch.identity }) {
                 guard let voice = PlaybackController.defaultVoice else { notice = "未检测到系统声音，请先在 macOS 下载声音。"; return }
-                try store.save(AgentProfile(id: batch.identity, name: batch.displayName ?? "\(sourceLabel(source)) · \(batch.identity.stableAgentID.suffix(6))", voice: voice))
+                var profile = AgentProfile(id: batch.identity, name: batch.displayName ?? "\(sourceLabel(source)) · \(batch.identity.stableAgentID.suffix(6))", voice: voice)
+                if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
+                try store.save(profile)
             }
             let connection = SourceConnection(path: url.path, scope: batch.identity.accountScope, sessionID: batch.identity.stableAgentID, source: source)
             var count = 0

@@ -1,0 +1,220 @@
+import SwiftUI
+import AVFoundation
+import SonoriCore
+
+struct LineupWall: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @ObservedObject var player: PlaybackController
+    @State private var selected: AgentIdentity?
+    @State private var editing: AgentProfile?
+    @State private var query = ""
+    @State private var departmentName = ""
+    @State private var presetDepartment: String?
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("阵容").font(.largeTitle.bold())
+                    Spacer()
+                    TextField("搜索 bot 或音色", text: $query).textFieldStyle(.roundedBorder).frame(width: 220)
+                }
+                HStack {
+                    TextField("新部门", text: $departmentName).textFieldStyle(.roundedBorder).frame(width: 160)
+                    Button("添加部门") { model.perform { try store.createDepartment(departmentName); departmentName = "" } }.disabled(departmentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Spacer()
+                    Text("拖动卡片调整部门").font(.caption).foregroundStyle(.secondary)
+                }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        ForEach(store.departments, id: \.self) { department in departmentSection(department) }
+                    }.padding(.vertical, 8)
+                }
+                Text(model.notice).font(.caption).foregroundStyle(.secondary)
+            }.padding(20)
+            if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
+                Divider()
+                LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, close: { withAnimation { selected = nil } })
+                    .frame(width: 380).transition(.move(edge: .trailing))
+            }
+        }
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), ProcessInfo.processInfo.arguments.contains("--lineup-preview"), store.snapshot.agents.isEmpty else { return }
+            model.perform {
+                let voices = Array(LineupCatalog.entries.filter { $0.previewable }.prefix(3))
+                for (index, entry) in voices.enumerated() {
+                    var profile = AgentProfile(id: AgentIdentity(source: "codex", accountScope: "stub-account-\(index)", stableAgentID: "stub-bot-\(index)"), name: index < 2 ? "同名 bot" : "测试助手", voice: VoiceProfile(voiceID: entry.binding.voiceID, language: entry.binding.language))
+                    profile.department = index < 2 ? "开发部" : "研究部"; profile.avatar = index < 2 ? "🧪" : "🦉"
+                    try store.save(profile)
+                    try store.receive(Report(nativeID: "stub-history", agent: profile.id, text: "隔离示例：原文和历史收件箱保留。", occurredAt: .now), historical: true)
+                }
+                selected = store.snapshot.agents.first?.id
+            }
+        }
+        .sheet(item: $editing) { AgentMetadataEditor(profile: $0, model: model, store: store) }
+        .sheet(isPresented: Binding(get: { presetDepartment != nil }, set: { if !$0 { presetDepartment = nil } })) {
+            if let department = presetDepartment {
+                DepartmentPresets(department: department, model: model, store: store)
+            }
+        }
+    }
+    private func members(_ department: String) -> [AgentProfile] {
+        store.snapshot.agents.filter {
+            $0.department == department && (query.isEmpty || "\($0.name) \($0.id.stableAgentID) \(LineupCatalog.voice(of: $0).name)".localizedCaseInsensitiveContains(query))
+        }
+    }
+    private func departmentSection(_ department: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(department).font(.headline)
+                Text("\(store.snapshot.agents.filter { $0.department == department }.count) 位").foregroundStyle(.secondary)
+                Spacer()
+                Button("套用预设包") { presetDepartment = department }
+            }
+            if members(department).isEmpty { Text("暂无匹配的智能体 · 可拖入卡片").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+                ForEach(members(department)) { profile in
+                    AgentLineupCard(profile: profile, model: model, player: player, connected: connected(profile), edit: { editing = profile })
+                        .contentShape(Rectangle()).onTapGesture { withAnimation { selected = profile.id } }
+                        .draggable(profile.id.dragToken)
+                }
+            }
+        }
+        .padding(12).background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 12))
+        .dropDestination(for: String.self) { items, _ in
+            let identities = items.compactMap(AgentIdentity.fromDragToken)
+            guard !identities.isEmpty, identities.count == items.count else { return false }
+            do {
+                try store.moveAgents(identities, to: department)
+                return true
+            } catch { model.notice = "移动未保存：\(error.localizedDescription)"; return false }
+        }
+    }
+    private func connected(_ profile: AgentProfile) -> Bool {
+        store.snapshot.connections.contains { $0.sessionID == profile.id.stableAgentID && $0.scope == profile.id.accountScope && $0.kind == profile.id.source && model.sourceStatus[$0.path]?.hasPrefix("已连接") == true }
+    }
+}
+
+private struct AgentLineupCard: View {
+    let profile: AgentProfile
+    @ObservedObject var model: AppModel
+    @ObservedObject var player: PlaybackController
+    let connected: Bool
+    let edit: () -> Void
+    var speaking: Bool {
+        player.isSpeaking && player.current.map { job in model.store.snapshot.reports.first { $0.id == job.reportID }?.agent == profile.id } == true
+    }
+    var body: some View {
+        let voice = LineupCatalog.voice(of: profile)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(profile.avatar.isEmpty ? String(profile.name.prefix(1)) : profile.avatar).font(.title2)
+                    .frame(width: 42, height: 42).background(.tint.opacity(0.12), in: Circle())
+                VStack(alignment: .leading) {
+                    Text(profile.name).font(.headline)
+                    Text(profile.id.stableAgentID).font(.caption).lineLimit(1).foregroundStyle(.secondary).help("\(profile.id.source) · \(profile.id.accountScope) · \(profile.id.stableAgentID)")
+                }
+                Spacer()
+                if speaking { Image(systemName: "waveform").foregroundStyle(.tint) }
+            }
+            Text(sourceLabel(profile.id.source)).font(.caption).padding(4).background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(voice.name).fontWeight(.medium)
+                    Text("\(LineupCatalog.languageLabel(voice.language)) · \(voice.provider == "system" ? "系统声音" : voice.provider)").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { player.preview(profile) } label: { Image(systemName: "play.circle") }
+                    .buttonStyle(.plain).disabled(profile.catalogVoice != nil)
+                    .help(profile.catalogVoice == nil ? "试听此智能体的系统音色" : "目录音色试听待 M3")
+            }
+            if profile.catalogVoice != nil { Text("目录绑定已保存 · 播放待 M3，不替换声音").font(.caption2).foregroundStyle(.orange) }
+            HStack {
+                Text("提示音：\(profile.chime)").font(.caption)
+                Spacer()
+                Circle().fill(connected ? Color.green : Color.gray).frame(width: 6, height: 6)
+                Text(connected ? "来源已连接" : "未连接").font(.caption2)
+            }.foregroundStyle(.secondary)
+            Button("编辑昵称与部门", action: edit).font(.caption).buttonStyle(.link)
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.background, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).stroke(speaking ? Color.accentColor : Color.secondary.opacity(0.15), lineWidth: speaking ? 2 : 1) }
+            .shadow(color: speaking ? Color.accentColor.opacity(0.4) : .clear, radius: 8)
+    }
+    private func sourceLabel(_ source: String) -> String {
+        switch source { case "grok-bot-cache": "Grok Bot"; case "codex": "Codex"; case "antigravity": "Antigravity"; case "cursor": "Cursor"; default: source }
+    }
+}
+
+private struct AgentMetadataEditor: View {
+    @State var profile: AgentProfile
+    let model: AppModel
+    @ObservedObject var store: InboxStore
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Form {
+            Text("智能体资料").font(.title2)
+            TextField("昵称", text: $profile.name)
+            TextField("头像（表情或文字）", text: $profile.avatar)
+            Picker("部门", selection: $profile.department) { ForEach(store.departments, id: \.self) { Text($0).tag($0) } }
+            Text("\(profile.id.source) · \(profile.id.stableAgentID) · \(profile.id.accountScope)").font(.caption).textSelection(.enabled)
+            HStack {
+                Button("取消") { dismiss() }
+                Spacer()
+                Button("保存") {
+                    do { try store.editAgent(profile.id, name: profile.name, avatar: profile.avatar, department: profile.department); dismiss() }
+                    catch { model.notice = error.localizedDescription }
+                }
+            }
+        }.padding(24).frame(width: 480)
+    }
+}
+
+struct DepartmentPresets: View {
+    let department: String
+    let model: AppModel
+    @ObservedObject var store: InboxStore
+    @Environment(\.dismiss) private var dismiss
+    var embedded = false
+    @State private var presets = LineupCatalog.presets
+    @State private var conflicts: [AgentIdentity] = []
+    @State private var editingReading: AgentProfile?
+    @State private var errorMessage: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("\(department) · 预设包").font(.title2)
+            Text("按部门内顺序分配不同音色；音色不够时整体不修改。已入队任务保留原声音。").font(.caption).foregroundStyle(.secondary)
+            ForEach(presets, id: \.0) { name, voices in
+                HStack {
+                    VStack(alignment: .leading) { Text(name); Text("\(voices.count) 个音色").font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("套用") {
+                        do {
+                            guard let current = LineupCatalog.presets.first(where: { $0.0 == name }) else { throw LineupFailure.unavailableVoice }
+                            try LineupCatalog.ensureAvailable(current.1)
+                            try store.applyPreset(current.1, to: department)
+                            conflicts = []; errorMessage = nil
+                            model.notice = "已为 \(department) 分配不重复音色。"
+                            if !embedded { dismiss() }
+                        } catch {
+                            if case LineupFailure.languageConflict(let identities) = error { conflicts = identities }
+                            else { conflicts = [] }
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                }
+            }
+            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            ForEach(conflicts, id: \.self) { identity in
+                if let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
+                    Button("调整 \(profile.name) · \(identity.accountScope) · \(identity.stableAgentID) 的朗读设置…") { editingReading = profile }
+                        .help("\(identity.source) · \(identity.accountScope) · \(identity.stableAgentID)")
+                }
+            }
+            if !embedded { Button("关闭") { dismiss() } }
+        }.padding(embedded ? 0 : 24).frame(width: embedded ? nil : 520)
+            .onAppear { presets = LineupCatalog.presets }
+            .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in presets = LineupCatalog.presets }
+            .sheet(item: $editingReading) { VoiceEditor(profile: $0, model: model) }
+    }
+}
