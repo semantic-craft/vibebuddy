@@ -49,7 +49,7 @@ import SonoriCore
 }
 
 @MainActor final class VoiceServices: ObservableObject {
-    static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .qwen, .doubao]
+    static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao]
     @Published private(set) var configured: Set<VoiceProvider> = []
     @Published private(set) var statuses: [VoiceProvider: String] = [:]
     private var configurationRevisions: [VoiceProvider: UUID] = [:]
@@ -69,6 +69,10 @@ import SonoriCore
                 } else { configured.remove(provider); statuses[provider] = "未连接" }
             } catch { statuses[provider] = "出错 · 无法读取钥匙串"; configured.remove(provider) }
         }
+    }
+    func grokVoices() async throws -> [GrokSpeechSynthesizer.Voice] {
+        let key = try credentials.read(.grok) ?? ""
+        return try await GrokSpeechSynthesizer.voices(apiKey: key)
     }
     func available(_ provider: String) -> Bool {
         provider == "system" || provider == "edgeTTS" || VoiceProvider(rawValue: provider).map { configured.contains($0) } == true
@@ -127,6 +131,7 @@ import SonoriCore
         switch String(voice.language.prefix(2)) {
         case "zh": id = "zh-CN-XiaoxiaoNeural"; language = "zh-CN"
         case "ja": id = "ja-JP-NanamiNeural"; language = "ja-JP"
+        case "ko": id = "ko-KR-SunHiNeural"; language = "ko-KR"
         case "en": id = "en-US-JennyNeural"; language = "en-US"
         default: return nil
         }

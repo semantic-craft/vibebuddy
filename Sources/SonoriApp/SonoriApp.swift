@@ -9,7 +9,7 @@ import SonoriCore
     private let lease: StoreLease?
     init() {
         do {
-            let isolated = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke")
+            let isolated = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke") || ProcessInfo.processInfo.arguments.contains("--korean-audio-smoke")
             let directory = isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))

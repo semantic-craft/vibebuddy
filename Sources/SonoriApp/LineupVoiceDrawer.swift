@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import SonoriCore
+import SonoriAudio
 
 struct LineupVoiceDrawer: View {
     let profile: AgentProfile
@@ -36,7 +37,7 @@ struct LineupVoiceDrawer: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         let groups = LineupCatalog.groups(query: query, language: language, favorites: store.snapshot.favoriteVoices ?? [], entries: catalogEntries)
-                        if groups.isEmpty { Text(tab == "韩语" ? "韩语目录将在 M4 加入。" : "没有匹配音色").foregroundStyle(.secondary) }
+                        if groups.isEmpty { Text("没有匹配音色").foregroundStyle(.secondary) }
                         ForEach(groups, id: \.0) { name, rows in
                             Text(name).font(.caption).foregroundStyle(.secondary)
                             ForEach(rows) { entry in voiceRow(entry) }
@@ -47,7 +48,19 @@ struct LineupVoiceDrawer: View {
             Text("音色绑定只影响后续任务。云端失败默认停止；可在朗读设置中允许备用声音。").font(.caption2).foregroundStyle(.secondary)
             Text(player.status).font(.caption).foregroundStyle(.secondary)
         }.padding(16)
-            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
+             .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
+            .task {
+                guard services.configured.contains(.grok) else { return }
+                do {
+                    let voices = try await services.grokVoices()
+                    try Task.checkCancellation()
+                    catalogEntries.removeAll { $0.binding.provider == "grok" }
+                    catalogEntries += voices.map { voice in
+                        LineupCatalog.Entry(binding: LineupVoice(provider: "grok", voiceID: voice.voiceID, name: voice.name, language: "zh-CN", model: GrokSpeechSynthesizer.defaultModel),
+                            catalog: CatalogVoice(voice.voiceID, voice.name, category: "多语言"))
+                    }
+                } catch is CancellationError {} catch { errorMessage = "Grok 音色刷新失败 · " + VoiceServices.message(error) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in catalogEntries = LineupCatalog.entries }
             .sheet(isPresented: $showReadingSettings) {
                 if let latest = store.snapshot.agents.first(where: { $0.id == profile.id }) { VoiceEditor(profile: latest, model: model) }

@@ -10,9 +10,6 @@ struct VoiceProviderSettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("声音服务商").font(.title2)
                 ForEach(VoiceServices.providers, id: \.self) { provider in
-                    if provider == .qwen {
-                        Text("Grok · 即将支持").foregroundStyle(.secondary)
-                    }
                     VoiceProviderRow(provider: provider, services: services, store: store)
                     Divider()
                 }
