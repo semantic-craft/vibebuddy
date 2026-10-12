@@ -15,3 +15,10 @@
 - `swift test`：全量通过；既有 opt-in 跳过独立计数。`bash scripts/build-development-app.sh` 与严格签名检查通过。
 - 从未携带 XAI_API_KEY/开发标志的 LaunchServices `open -n` 启动本机包，Helix/Eve 均真实播放完成，actualProvider=grok、音色一致。见[本轮证据](evidence/grok-direct-launch-2026-10-13.json)，包含启动器和原生运行体各自 SHA256。
 - 已验证分发脚本拒绝该本机包。人耳听感不由程序结果代替。
+
+## 本机交付与复核
+
+- 固定 head `b1735e0` 双轴复核：Standards 0 项、Spec 0 项发现。
+- 全量测试 146 XCTest（8 项既有 opt-in 跳过）、46 Swift Testing，0 失败。真实锁定流程未复验；失败路径为模拟覆盖，现有 FIFO 加载器默认 10 秒超时。
+- 安装到 `~/Applications/Sonori.app`，旧 App 与外部 `.command` 已移入 `~/Applications/.Sonori-backups/20261013-000332/`。安装包与受验包的启动器/原生体哈希一致。
+- 通过普通系统 App 打开操作启动已安装版本，无外部脚本和预注入变量；设置页显示“由 1Password 提供 Key”，连接测试返回“连接成功，已收到音频。”。现有阵容与历史正常恢复；不改变已配置的声音选择。
