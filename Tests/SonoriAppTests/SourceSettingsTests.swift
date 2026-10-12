@@ -13,7 +13,13 @@ private final class ReadCounter: @unchecked Sendable {
     func setup() throws -> (URL, SourceRoots, InboxStore) {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("SourceSettings-\(UUID())")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        return (home, SourceRoots(home: home, localScope: "fixture"), try InboxStore(url: home.appendingPathComponent("inbox.json")))
+        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        // These regressions exercise the retained manual-confirmation mode.
+        try store.update { state in
+            var prefs = SourcePreferences(); prefs.autoReceive = ["codex": false, "cursor": false, "antigravity": false]
+            state.sourcePreferences = prefs
+        }
+        return (home, SourceRoots(home: home, localScope: "fixture"), store)
     }
     func codex(_ file: URL, session: String = "session", turns: [String]) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

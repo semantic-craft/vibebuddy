@@ -107,7 +107,7 @@ struct MainView: View {
         }
     }
     func name(_ identity: AgentIdentity) -> String {
-        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return "#" + identity.stableAgentID.suffix(6) }
+        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return store.historicalName(for: identity) }
         return LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
     }
     var body: some View {

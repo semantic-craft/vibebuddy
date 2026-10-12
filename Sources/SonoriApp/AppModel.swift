@@ -75,7 +75,8 @@ import OSLog
     }
     func monitorSources(now: Date = .now) async {
         await poll(now: now)
-        guard sourcePreferences.automaticDiscovery, !discovering, discoveryRefreshTask == nil,
+        perform { try store.cleanUpSessions(now: now, pinned: Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))) }
+        guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil,
               now.timeIntervalSince(lastDiscovery) >= 10 else { return }
         lastDiscovery = now
         discoveryRefreshTask = Task { [weak self] in
@@ -122,6 +123,15 @@ import OSLog
             lastDiscovery = .distantPast
         } catch { notice = "来源开关保存失败：\(Self.failureMessage(error))" }
     }
+    func setAutoReceive(_ kind: SourceKind, _ enabled: Bool) {
+        guard kind.isShortLived else { return }
+        do {
+            var prefs = sourcePreferences
+            var values = prefs.autoReceive ?? [:]; values[kind.rawValue] = enabled; prefs.autoReceive = values
+            try store.update { $0.sourcePreferences = prefs }
+            sourceGeneration += 1; discoveryTask?.cancel(); lastDiscovery = .distantPast
+        } catch { notice = "自动接收设置未保存：\(Self.failureMessage(error))" }
+    }
     func setAutomaticDiscovery(_ enabled: Bool) {
         do {
             var prefs = sourcePreferences; prefs.automaticDiscovery = enabled
@@ -130,7 +140,7 @@ import OSLog
         } catch { notice = "自动发现设置未保存：\(Self.failureMessage(error))" }
     }
     func refreshCandidates() async {
-        guard sourcePreferences.automaticDiscovery, !discovering else { return }
+        guard sourcePreferences.needsDiscovery, !discovering else { return }
         discovering = true
         defer { discovering = false }
         let generation = sourceGeneration
@@ -142,11 +152,21 @@ import OSLog
         discoveryTask = scan
         let result = await scan.value
         discoveryTask = nil
-        guard generation == sourceGeneration, sourcePreferences.automaticDiscovery else { return }
+        guard generation == sourceGeneration, sourcePreferences.needsDiscovery else { return }
         lastDiscovery = .now
         candidates = result.candidates
         discoveryNotices = result.notices
-        // Follow a rotated/newer file only for an identity already approved by the user.
+        // Short-lived platforms opt in by default; Grok/Yobiru still require confirmation.
+        for candidate in result.candidates {
+            guard generation == sourceGeneration else { return }
+            guard let kind = SourceKind(rawValue: candidate.identity.source), sourceEnabled(kind.rawValue),
+                  sourcePreferences.automaticallyReceives(kind),
+                  !(sourcePreferences.disconnectedSessions ?? []).contains(candidate.identity),
+                  !store.snapshot.connections.contains(where: { $0.identity == candidate.identity }) else { continue }
+            await attach(candidate.url, source: kind.rawValue, expectedIdentity: candidate.identity, automatically: true)
+        }
+        guard generation == sourceGeneration else { return }
+        // Follow rotations without re-creating a cleaned-up profile.
         for candidate in candidates {
             guard let connection = store.snapshot.connections.first(where: { $0.identity == candidate.identity }), connection.path != candidate.url.path else { continue }
             do {
@@ -198,7 +218,7 @@ import OSLog
         }
         return panel
     }
-    func attach(_ url: URL, source: String = "codex", expectedIdentity: AgentIdentity? = nil, now: Date = .now) async {
+    func attach(_ url: URL, source: String = "codex", expectedIdentity: AgentIdentity? = nil, now: Date = .now, automatically: Bool = false) async {
         guard sourceEnabled(source) else { return }
         // Serialize account selection so two unpinned attachments cannot read different accounts.
         if source == "grok-bot-cache" {
@@ -226,6 +246,8 @@ import OSLog
                 guard PlaybackController.defaultVoice != nil else { notice = "未检测到系统声音，请先配置可用声音。"; return }
                 var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))",
                     availableVoices: LineupCatalog.entries.map { store.defaultVoice.binding($0.binding) })
+                profile.joinedAt = now
+                profile.isNewSession = automatically
                 if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
                 try store.save(profile)
             }
@@ -236,6 +258,9 @@ import OSLog
             try store.update { state in
                 state.connections.removeAll { $0.identity == connection.identity }
                 state.connections.append(connection)
+                if !automatically {
+                    state.sourcePreferences?.disconnectedSessions?.removeAll { $0 == connection.identity }
+                }
                 if source == "grok-bot-cache" {
                     var prefs = state.sourcePreferences ?? SourcePreferences(); prefs.grokScope = batch.identity.accountScope; state.sourcePreferences = prefs
                 }
@@ -261,7 +286,15 @@ import OSLog
     }
     func disconnect(_ connection: SourceConnection) {
         do {
-            try store.update { $0.connections.removeAll { $0.path == connection.path } }
+            try store.update { state in
+                state.connections.removeAll { $0.path == connection.path }
+                if SourceKind(rawValue: connection.kind)?.isShortLived == true {
+                    var prefs = state.sourcePreferences ?? SourcePreferences()
+                    var excluded = prefs.disconnectedSessions ?? []
+                    if !excluded.contains(connection.identity) { excluded.append(connection.identity) }
+                    prefs.disconnectedSessions = excluded; state.sourcePreferences = prefs
+                }
+            }
             sourceGeneration += 1; discoveryTask?.cancel(); clearBaseline(connection.path); sourceStates.removeValue(forKey: connection.path)
         } catch { notice = "断开未保存：\(Self.failureMessage(error))" }
     }
@@ -296,6 +329,14 @@ import OSLog
                 let batch = try await Task.detached { try read(connection, now) }.value
                 guard generation == sourceGeneration, sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
+                // A retained connection must not resurrect a removed profile for duplicate history.
+                if !store.snapshot.agents.contains(where: { $0.id == batch.identity }),
+                   batch.reports.contains(where: { report in !store.snapshot.reports.contains(where: { $0.id == report.id }) }) {
+                    var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? store.historicalName(for: batch.identity),
+                        availableVoices: LineupCatalog.entries.map { store.defaultVoice.binding($0.binding) })
+                    profile.joinedAt = now; profile.isNewSession = true
+                    try store.save(profile)
+                }
                 let historical = resumed || !baselinedPaths.contains(connection.path)
                 var added = 0
                 for report in batch.reports { if try store.receive(report, historical: historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)) { added += 1 } }

@@ -22,10 +22,10 @@ import SonoriCore
             }
             try contents(["initial"]).write(to: file)
             let before = model.store.snapshot.reports.count
-            model.setAutomaticDiscovery(true); await model.refreshCandidates()
-            checks["sourceDiscoveryDoesNotReceive"] = model.candidates.count == 1 && model.store.snapshot.reports.count == before && model.store.snapshot.connections.isEmpty
-            await model.confirmCandidates(Set(model.candidates.map(\.id))); await model.poll()
-            checks["sourceConfirmedBaselineSilent"] = model.store.snapshot.reports.count == before + 1 && model.store.snapshot.queue.isEmpty && model.store.snapshot.connections.count == 1
+            await model.refreshCandidates()
+            checks["sourceDiscoveryAutoReceives"] = model.candidates.count == 1 && model.store.snapshot.reports.count == before + 1 && model.store.snapshot.connections.count == 1
+            await model.poll()
+            checks["sourceAutomaticBaselineSilent"] = model.store.snapshot.reports.count == before + 1 && model.store.snapshot.queue.isEmpty && model.store.snapshot.connections.count == 1
             model.setSourceEnabled(.codex, false)
             try contents(["initial", "paused"]).write(to: file); await model.poll()
             checks["sourceSwitchStopsReceiving"] = model.store.snapshot.reports.count == before + 1 && model.store.snapshot.connections.allSatisfy { model.connectionState($0) == .disabled }
