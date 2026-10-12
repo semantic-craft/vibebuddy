@@ -11,10 +11,10 @@ private struct PearlCard: ViewModifier {
     var highlighted: Bool
     func body(content: Content) -> some View {
         content
-            .background(PearlAppearance.surface, in: RoundedRectangle(cornerRadius: 12))
+            .background(PearlAppearance.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(highlighted ? Color.accentColor : Color.primary.opacity(contrast == .increased ? 0.5 : 0.12), lineWidth: highlighted ? 1.5 : 1)
+                RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                    .strokeBorder(highlighted ? Color.accentColor : Color.primary.opacity(contrast == .increased ? Theme.Opacity.contrastBorder : Theme.Opacity.border), lineWidth: highlighted ? Theme.Size.highlightedStroke : Theme.Size.stroke)
             }
     }
 }
@@ -29,9 +29,9 @@ struct PearlHeading: View {
     let title: String
     let subtitle: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.title2.weight(.semibold))
-            Text(subtitle).font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            Text(title).font(Theme.Font.title.weight(.semibold))
+            Text(subtitle).font(Theme.Font.body).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -41,10 +41,10 @@ struct PearlEmptyState: View {
     let symbol: String
     let detail: String
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(.tint).accessibilityHidden(true)
-            Text(title).font(.headline)
-            Text(detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }.padding(24).frame(maxWidth: .infinity)
+        VStack(spacing: Theme.Space.md) {
+            Image(systemName: symbol).font(Theme.Font.title).foregroundStyle(.tint).accessibilityHidden(true)
+            Text(title).font(Theme.Font.headline)
+            Text(detail).font(Theme.Font.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.padding(Theme.Space.xxl).frame(maxWidth: .infinity)
     }
 }

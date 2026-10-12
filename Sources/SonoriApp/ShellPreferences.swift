@@ -96,7 +96,7 @@ final class SettingsWindowView: NSView {
     }
     @objc func configure() {
         window?.title = panelTitle
-        window?.identifier = NSUserInterfaceItemIdentifier("sonori-settings")
+        window?.identifier = NSUserInterfaceItemIdentifier(AXID.settingsWindow)
         if window?.styleMask.contains(.resizable) == true { window?.styleMask.remove(.resizable) }
         window?.standardWindowButton(.zoomButton)?.isEnabled = false
     }

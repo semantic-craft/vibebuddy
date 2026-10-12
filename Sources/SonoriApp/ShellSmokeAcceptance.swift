@@ -32,7 +32,7 @@ import SwiftUI
             return event
         }
         defer { if let monitor { NSEvent.removeMonitor(monitor) } }
-        func shellWindows() -> [NSWindow] { NSApp.windows.filter { ($0.identifier?.rawValue == "sonori-settings" || $0.identifier?.rawValue == "lineup") } }
+        func shellWindows() -> [NSWindow] { NSApp.windows.filter { ($0.identifier?.rawValue == AXID.settingsWindow || $0.identifier?.rawValue == "lineup") } }
         func statusWindows() -> [NSWindow] { NSApp.windows.filter { String(describing: type(of: $0)).contains("StatusBar") } }
         try? await Task.sleep(for: .seconds(1))
         checks["launchAccessory"] = NSApp.activationPolicy() == .accessory
@@ -41,7 +41,7 @@ import SwiftUI
         ShellWindowOpener.open(id: "lineup", using: openWindow)
         await waitUntil { ShellWindowOpener.window(id: "lineup")?.isVisible == true }
         ShellWindowOpener.settings(using: openSettings)
-        await waitUntil { ShellWindowOpener.window(id: "sonori-settings")?.isKeyWindow == true }
+        await waitUntil { ShellWindowOpener.window(id: AXID.settingsWindow)?.isKeyWindow == true }
         observations["initialWindows"] = shellWindows().map { ["id": $0.identifier?.rawValue ?? "", "visible": String($0.isVisible), "key": String($0.isKeyWindow)] }
         checks["bothWindowsOpen"] = shellWindows().filter { $0.isVisible }.count == 2
         checks["windowsRegular"] = NSApp.activationPolicy() == .regular
@@ -137,17 +137,17 @@ import SwiftUI
             ShellWindowOpener.settings(using: openSettings)
             try? await Task.sleep(for: .milliseconds(200))
         }
-        checks["settingsZoomDisabled"] = shellWindows().first { $0.identifier?.rawValue == "sonori-settings" }?.standardWindowButton(.zoomButton)?.isEnabled == false
+        checks["settingsZoomDisabled"] = shellWindows().first { $0.identifier?.rawValue == AXID.settingsWindow }?.standardWindowButton(.zoomButton)?.isEnabled == false
         ShellPreferences.shared.panel = .voices
         try? await Task.sleep(for: .milliseconds(300))
-        checks["settingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.voices.title }
+        checks["settingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.voices.title }
         ShellPreferences.shared.panel = .sources
-        await waitUntil { shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.sources.title } }
-        checks["sourceSettingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.sources.title && $0.isVisible }
+        await waitUntil { shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.sources.title } }
+        checks["sourceSettingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.sources.title && $0.isVisible }
         checks.merge(await SourceSmokeAcceptance.run(model: model)) { _, value in value }
         checks.merge(await M6SmokeAcceptance.run(model: model)) { _, value in value }
         ShellPreferences.shared.panel = .voices
-        await waitUntil { shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.voices.title } }
+        await waitUntil { shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.voices.title } }
         for window in shellWindows() { window.performClose(nil) }
         try? await Task.sleep(for: .milliseconds(500))
         checks["closeAllAccessory"] = NSApp.activationPolicy() == .accessory
@@ -157,8 +157,8 @@ import SwiftUI
         ShellWindowOpener.settings(using: openSettings)
         try? await Task.sleep(for: .milliseconds(500))
         shellWindows().first { $0.identifier?.rawValue == "lineup" }?.performClose(nil)
-        checks["reopenOneClosedKeepsDock"] = NSApp.activationPolicy() == .regular && shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.isVisible }
-        shellWindows().first { $0.identifier?.rawValue == "sonori-settings" }?.performClose(nil)
+        checks["reopenOneClosedKeepsDock"] = NSApp.activationPolicy() == .regular && shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.isVisible }
+        shellWindows().first { $0.identifier?.rawValue == AXID.settingsWindow }?.performClose(nil)
         try? await Task.sleep(for: .milliseconds(500))
         checks["reopenAllClosedHidesDock"] = NSApp.activationPolicy() == .accessory
         checks["reopenMenuBarRetained"] = !statusWindows().isEmpty
@@ -167,7 +167,7 @@ import SwiftUI
         checks["applicationReopenShowsLineup"] = shellWindows().contains { $0.identifier?.rawValue == "lineup" && $0.isVisible }
         ShellWindowOpener.settings(using: openSettings)
         try? await Task.sleep(for: .milliseconds(500))
-        checks["settingsPanelRemembered"] = shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.voices.title }
+        checks["settingsPanelRemembered"] = shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.voices.title }
         ShellPreferences.shared.showMenuBar = false
         for window in shellWindows() { window.performClose(nil) }
         try? await Task.sleep(for: .milliseconds(500))
