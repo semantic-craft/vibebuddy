@@ -106,6 +106,7 @@ struct LineupView: View {
             if tab == .lineup { LineupWall(model: model, store: model.store, player: model.player) }
             else { MainView(model: model, store: model.store) }
         }
+        .tint(.blue)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("页面", selection: $tab) {
@@ -122,22 +123,36 @@ struct ShellSettingsView: View {
     @AppStorage("showTopCapsule", store: ShellPreferences.runtimeDefaults) private var showTopCapsule = true
     @ObservedObject private var preferences = ShellPreferences.shared
     var body: some View {
-        TabView(selection: $preferences.panel) {
-            Form {
-                Toggle("显示菜单栏图标", isOn: $preferences.showMenuBar)
-                Text("关闭后保留 Dock 图标；再次打开 Sonori 会显示阵容。").font(.caption).foregroundStyle(.secondary)
-                Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
-                GeneralPlaybackSettings(model: model, store: model.store)
-                LoginItemSettingsView(controller: model.loginItem)
-            }.padding(24)
-                .tabItem { Label("通用", systemImage: "gearshape") }.tag(SettingsPanel.general)
-            VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
-                .tabItem { Label("声音服务商", systemImage: "waveform") }.tag(SettingsPanel.voices)
-            TextServiceEditor(model: model, store: model.store)
-                .tabItem { Label("摘要", systemImage: "text.alignleft") }.tag(SettingsPanel.summary)
-            SourceSettingsView(model: model, store: model.store)
-                .tabItem { Label("来源", systemImage: "tray.and.arrow.down") }.tag(SettingsPanel.sources)
-        }.frame(width: 700, height: 560)
+        HStack(spacing: 0) {
+            List(selection: $preferences.panel) {
+                Label("通用", systemImage: "gearshape").tag(SettingsPanel.general)
+                Label("声音服务商", systemImage: "waveform").tag(SettingsPanel.voices)
+                Label("摘要", systemImage: "text.alignleft").tag(SettingsPanel.summary)
+                Label("来源", systemImage: "tray.and.arrow.down").tag(SettingsPanel.sources)
+            }.listStyle(.sidebar).frame(width: 170)
+            Divider()
+            Group {
+                switch preferences.panel {
+                case .general:
+                    Form {
+                        Section {
+                            Toggle("显示菜单栏图标", isOn: $preferences.showMenuBar)
+                            Text("关闭后保留 Dock 图标；再次打开 Sonori 会显示阵容。").font(.caption).foregroundStyle(.secondary)
+                            Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
+                        } header: { Text("外观") }
+                        Section("播放") { GeneralPlaybackSettings(model: model, store: model.store) }
+                        Section("启动") { LoginItemSettingsView(controller: model.loginItem) }
+                    }.formStyle(.grouped)
+                case .voices:
+                    VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
+                case .summary:
+                    TextServiceEditor(model: model, store: model.store)
+                case .sources:
+                    SourceSettingsView(model: model, store: model.store)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(PearlAppearance.canvas)
+        }.frame(width: 820, height: 620).tint(.blue)
             .background(SettingsWindowConfiguration(title: preferences.panel.title))
             .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }
     }
@@ -148,13 +163,22 @@ struct MenuBarPanel: View {
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Sonori").font(.headline)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Sonori").font(.headline)
+                Spacer()
+                let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
+                Label(state == .doNotDisturb ? "勿扰" : state == .speaking ? "播报中" : "安静", systemImage: state.symbol)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let job = player.current {
-                Text(job.name).font(.body.weight(.medium))
-                Text(job.tier == .cue ? "提示音 · " + (job.chime ?? .bell).label : "\(PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID) · \(job.voice.language)").font(.caption).foregroundStyle(.secondary)
-                Text(job.preparedText ?? job.text).lineLimit(2)
-            } else { Text(player.status).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(job.name, systemImage: "waveform").font(.body.weight(.semibold))
+                    Text(job.tier == .cue ? "提示音 · " + (job.chime ?? .bell).label : "\(PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID) · \(job.voice.language)").font(.caption).foregroundStyle(.secondary)
+                    Text(job.preparedText ?? job.text).lineLimit(2)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    .background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            } else { Text(player.status).font(.callout).foregroundStyle(.secondary) }
             HStack {
                 Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
                     .accessibilityLabel(player.isPaused ? "继续" : "暂停").help(player.isPaused ? "继续" : "暂停")
@@ -165,24 +189,29 @@ struct MenuBarPanel: View {
                     .accessibilityLabel("勿扰").accessibilityValue(model.manualDoNotDisturb ? "已开启" : "已关闭").help("勿扰").accessibilityIdentifier("panel-quiet")
             }
             Divider()
-            Text("最近进展").font(.caption).foregroundStyle(.secondary)
+            if !store.snapshot.reports.isEmpty {
+                Text("最近进展").font(.caption).foregroundStyle(.secondary)
+            }
             ForEach(Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(5))) { report in
                 HStack(alignment: .top) {
                     Image(systemName: (report.tier ?? .milestone).symbol).accessibilityLabel((report.tier ?? .milestone).label)
                     VStack(alignment: .leading) {
-                        Text(store.snapshot.agents.first { $0.id == report.agent }?.name ?? report.agent.stableAgentID).font(.caption).foregroundStyle(.secondary)
+                        Text(store.snapshot.agents.first { $0.id == report.agent }?.name ?? report.agent.stableAgentID).font(.callout.weight(.medium))
                         Text(report.title).lineLimit(1)
                         Text(report.receivedAt, style: .time).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
             }
-            if store.snapshot.reports.isEmpty { Text("暂无回报").foregroundStyle(.secondary) }
+            if store.snapshot.reports.isEmpty {
+                PearlEmptyState(title: "等待第一条回报", symbol: "tray", detail: "在设置 › 来源中连接你选定的会话。\n普通完成响提示音，里程碑用声音朗读。")
+            }
             if !store.snapshot.agents.isEmpty {
                 HStack {
                     ForEach(Array(store.snapshot.agents.prefix(8))) { agent in
                         let connected = model.isConnected(agent)
                         Text(String(agent.name.prefix(1)))
-                            .frame(width: 26, height: 26).background(.quaternary, in: Circle())
+                            .font(.caption.weight(.medium)).frame(width: 26, height: 26)
+                            .background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
                             .overlay(alignment: .bottomTrailing) { Circle().fill(connected ? Color.green : Color.gray).frame(width: 6, height: 6) }
                             .help("\(agent.name) · \(connected ? "来源已连接" : "来源未连接")")
                             .accessibilityLabel(agent.name).accessibilityValue(connected ? "来源已连接" : "来源未连接")
@@ -200,7 +229,7 @@ struct MenuBarPanel: View {
                 Menu { Button("退出 Sonori") { NSApp.terminate(nil) } } label: { Image(systemName: "ellipsis") }
                     .menuStyle(.borderlessButton).frame(width: 24).accessibilityLabel("更多操作").accessibilityIdentifier("panel-more")
             }.font(.caption)
-        }.padding(18).frame(width: 340)
+        }.padding(20).frame(width: 360).tint(.blue)
     }
 }
 
@@ -257,15 +286,8 @@ struct WindowLifecycle: NSViewRepresentable {
         dismissal?.cancel()
         guard let screen = NSScreen.main else { return }
         let width = min(520, screen.visibleFrame.width - 32)
-        panel.setFrame(NSRect(x: screen.visibleFrame.midX - width / 2, y: screen.visibleFrame.maxY - 80, width: width, height: 60), display: false)
-        panel.contentView = NSHostingView(rootView:
-            HStack(spacing: 10) {
-                Image(systemName: "waveform")
-                Text("\(name)：\(text)").lineLimit(1)
-                Button { [weak self] in self?.hide() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).accessibilityLabel("关闭播报提示")
-            }.padding(.horizontal, 18).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.regularMaterial, in: Capsule()))
+        panel.setFrame(NSRect(x: screen.visibleFrame.midX - width / 2, y: screen.visibleFrame.maxY - 80, width: width, height: 48), display: false)
+        panel.contentView = NSHostingView(rootView: PearlCapsule(name: name, text: text, close: { [weak self] in self?.hide() }))
         panel.orderFrontRegardless()
         dismissal = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -276,3 +298,25 @@ struct WindowLifecycle: NSViewRepresentable {
     func hide() { dismissal?.cancel(); panel.orderOut(nil) }
 }
 
+
+private struct PearlCapsule: View {
+    let name: String
+    let text: String
+    let close: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "waveform").font(.title3).foregroundStyle(.blue).accessibilityHidden(true)
+            (Text(name).fontWeight(.semibold) + Text("  " + text))
+                .font(.callout).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: close) { Image(systemName: "xmark").font(.caption).frame(width: 28, height: 28) }
+                .buttonStyle(.plain).accessibilityLabel("关闭播报提示")
+        }.padding(.leading, 18).padding(.trailing, 10).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if reduceTransparency { Capsule().fill(PearlAppearance.surface) }
+                else { Capsule().fill(.regularMaterial) }
+            }
+            .overlay { Capsule().strokeBorder(Color.primary.opacity(contrast == .increased ? 0.5 : 0.12)) }
+    }
+}

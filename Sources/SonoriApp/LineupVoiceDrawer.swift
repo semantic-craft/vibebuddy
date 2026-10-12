@@ -48,7 +48,7 @@ struct LineupVoiceDrawer: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: catalogEntries)
-                        if presentation.available.isEmpty && presentation.locked.isEmpty { Text("没有匹配音色").foregroundStyle(.secondary) }
+                        if presentation.available.isEmpty && presentation.locked.isEmpty { PearlEmptyState(title: "没有匹配音色", symbol: "magnifyingglass", detail: "试试其他名称、语言或筛选。") }
                         ForEach(presentation.available, id: \.0) { name, rows in
                             Text(name).font(.caption).foregroundStyle(.secondary)
                             ForEach(rows) { entry in voiceRow(entry) }
@@ -63,7 +63,7 @@ struct LineupVoiceDrawer: View {
             }
             Text("音色绑定只影响后续任务。云端失败默认停止；可在朗读设置中允许备用声音。").font(.caption2).foregroundStyle(.secondary)
             Text(player.status).font(.caption).foregroundStyle(.secondary)
-        }.padding(16).onExitCommand(perform: close)
+        }.padding(20).background(.regularMaterial).onExitCommand(perform: close)
             .onAppear { catalogEntries = LineupCatalog.entries; services.refresh(); searchField = .voice }
             .task {
                 guard services.configured.contains(.grok) else { return }
@@ -112,6 +112,6 @@ struct LineupVoiceDrawer: View {
             } label: { Image(systemName: "play.circle") }
                 .buttonStyle(.plain).disabled(!services.available(entry.binding.provider)).help("试听").accessibilityLabel("试听 \(entry.binding.name)")
             if LineupCatalog.voice(of: profile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("当前音色").accessibilityValue(entry.binding.name) }
-        }.padding(8).background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+        }.padding(12).pearlCard(highlighted: LineupCatalog.voice(of: profile).id == entry.id)
     }
 }

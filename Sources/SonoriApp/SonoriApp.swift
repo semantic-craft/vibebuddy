@@ -117,13 +117,14 @@ struct MainView: View {
                             Text(name(report.agent)).font(.caption).foregroundStyle(.secondary)
                             Text(report.title).lineLimit(2).fontWeight(report.isRead ? .regular : .semibold)
                             HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); Text(report.receivedAt, style: .time) }.font(.caption2).foregroundStyle(.secondary)
-                        }.padding(.vertical, 5).tag(report.id)
+                        }.padding(.vertical, 10).tag(report.id)
                     }
                     .accessibilityIdentifier("history-report-list")
-                    if store.snapshot.reports.isEmpty {
-                        ContentUnavailableView {
-                            Label("连接一个智能体", systemImage: "tray")
-                        } description: { Text("请在设置 › 来源中发现并确认会话，或手动选择文件。") }
+                    .overlay {
+                        if reports.isEmpty {
+                            PearlEmptyState(title: store.snapshot.reports.isEmpty ? "等待第一条回报" : "没有匹配的回报", symbol: "tray", detail: store.snapshot.reports.isEmpty ? "在设置 › 来源中发现并确认会话。" : "试试其他关键词或筛选条件。")
+                                .allowsHitTesting(false)
+                        }
                     }
                 }
                 .searchable(text: $search, prompt: "搜索智能体与回报")
@@ -152,10 +153,11 @@ struct MainView: View {
                             } else if let summary = report.summary { Text("摘要").font(.headline); Text(summary) }
                             if let failure = report.textFailure { Text(failure).foregroundStyle(.orange) }
                             Text("原文").font(.headline)
-                            Text(report.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                        }.padding(24)
-                    }
-                } else { ContentUnavailableView("选择一条回报", systemImage: "text.bubble", description: Text("已读与已播放分别记录。")) }
+                            Text(report.text).textSelection(.enabled).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(20).pearlCard()
+                        }.padding(28).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+                    }.background(PearlAppearance.canvas)
+                } else { PearlEmptyState(title: "选择一条回报", symbol: "text.bubble", detail: "在左侧查看进展、原文与摘要。已读与已播放分别记录。") }
             }
         }
         .frame(minWidth: 760, minHeight: 520)

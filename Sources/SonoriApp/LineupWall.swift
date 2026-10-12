@@ -15,7 +15,8 @@ struct LineupWall: View {
     @State private var presetDepartment: String?
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 20) {
+                PearlHeading(title: "你的阵容", subtitle: "\(store.snapshot.agents.count) 位智能体 · 按部门管理声音")
                 if let job = player.current {
                     HStack {
                         Label(job.tier == .cue ? "提示音" : "正在播报", systemImage: job.tier == .cue ? "bell" : "waveform")
@@ -24,7 +25,7 @@ struct LineupWall: View {
                         Spacer()
                         Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
                             .accessibilityLabel(player.isPaused ? "继续播报" : "暂停播报")
-                    }.padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    }.padding(14).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                 }
                 HStack {
                     TextField("搜索 bot 或音色", text: $query).textFieldStyle(.roundedBorder).frame(width: 220).focused($searchField, equals: .lineup)
@@ -32,14 +33,17 @@ struct LineupWall: View {
                     Text("拖动卡片调整部门").font(.caption).foregroundStyle(.secondary)
                 }
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
+                    LazyVStack(alignment: .leading, spacing: 24) {
+                        if store.snapshot.agents.isEmpty {
+                            PearlEmptyState(title: "等待第一位智能体", symbol: "person.2", detail: "在设置 › 来源中确认会话后，为它选择一个声音。")
+                        }
                         ForEach(store.departments, id: \.self) { department in departmentSection(department) }
-                    }.padding(.vertical, 8)
+                    }.frame(maxWidth: 1120, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
                 HStack { Text(player.status); Spacer(); Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil) }.font(.caption)
                 Text(model.notice).font(.caption).foregroundStyle(.secondary)
 
-            }.padding(20)
+            }.padding(24).background(PearlAppearance.canvas)
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                 Divider()
                 LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { withAnimation { selected = nil } })
@@ -96,16 +100,20 @@ struct LineupWall: View {
                 Spacer()
                 Button("套用预设包") { presetDepartment = department }
             }
-            if members(department).isEmpty { Text("暂无匹配的智能体 · 可拖入卡片").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50) }
+            if members(department).isEmpty {
+                Text(query.isEmpty ? "暂无智能体 · 拖入卡片以分组" : "没有匹配的智能体")
+                    .font(.callout).foregroundStyle(.secondary).padding(.vertical, 4)
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 340), spacing: 14)], spacing: 14) {
                 ForEach(members(department)) { profile in
-                    AgentLineupCard(profile: profile, model: model, player: player, connected: model.isConnected(profile), open: { withAnimation { selected = profile.id } }, edit: { editing = profile })
+                    AgentLineupCard(profile: profile, selected: selected == profile.id, model: model, player: player, connected: model.isConnected(profile), open: { withAnimation { selected = profile.id } }, edit: { editing = profile })
                         .contentShape(Rectangle())
                         .draggable(profile.id.dragToken)
                 }
             }
         }
-        .padding(12).background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .dropDestination(for: String.self) { items, _ in
             let identities = items.compactMap(AgentIdentity.fromDragToken)
             guard !identities.isEmpty, identities.count == items.count else { return false }
@@ -119,6 +127,7 @@ struct LineupWall: View {
 
 private struct AgentLineupCard: View {
     let profile: AgentProfile
+    let selected: Bool
     @ObservedObject var model: AppModel
     @ObservedObject var player: PlaybackController
     let connected: Bool
@@ -133,10 +142,10 @@ private struct AgentLineupCard: View {
             Button(action: open) {
                 HStack {
                     Text(profile.avatar.isEmpty ? String(profile.name.prefix(1)) : profile.avatar).font(.title2)
-                        .frame(width: 42, height: 42).background(.tint.opacity(0.12), in: Circle())
+                        .frame(width: 36, height: 36).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading) {
                         Text(profile.name).font(.headline)
-                        Text(sourceLabel(profile.id.source)).font(.caption).lineLimit(1).foregroundStyle(.secondary).help("\(profile.id.source) · \(profile.id.accountScope) · \(profile.id.stableAgentID)")
+                        Text("\(sourceLabel(profile.id.source)) · \(profile.id.accountScope)").font(.caption).lineLimit(1).foregroundStyle(.secondary).help("\(profile.id.source) · \(profile.id.accountScope) · \(profile.id.stableAgentID)")
                     }
                     Spacer()
                     if speaking { Image(systemName: "waveform").foregroundStyle(.tint) }
@@ -144,7 +153,6 @@ private struct AgentLineupCard: View {
             }.buttonStyle(.plain)
                 .accessibilityLabel("打开 \(profile.name) 的声音选择器")
                 .accessibilityValue(speaking ? "正在播报" : connected ? "来源已连接" : "来源未连接")
-            Text(sourceLabel(profile.id.source)).font(.caption).padding(4).background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
             HStack {
                 VStack(alignment: .leading) {
                     Text(voice.name).fontWeight(.medium)
@@ -155,19 +163,19 @@ private struct AgentLineupCard: View {
                     .buttonStyle(.plain).help("试听此智能体的声音").accessibilityLabel("试听 \(profile.name) 的声音")
             }
             if profile.voice.allowsFallback { Text("已允许备用声音").font(.caption2).foregroundStyle(.secondary) }
+            Divider()
             HStack {
                 Label((ProgressChime(rawValue: profile.chime) ?? .bell).label, systemImage: "bell").font(.caption)
                 Spacer()
-                Circle().fill(connected ? Color.green : Color.gray).frame(width: 6, height: 6)
-                Text(connected ? "来源已连接" : "未连接").font(.caption2)
+                Image(systemName: speaking ? "waveform" : connected ? "checkmark.circle" : "circle")
+                Text(speaking ? "播报中" : connected ? "已连接" : "未连接").font(.caption2)
             }.foregroundStyle(.secondary)
             Label(profile.milestoneRule.alwaysRead ? "每次全文朗读" : "里程碑朗读", systemImage: "star.fill").font(.caption).foregroundStyle(.secondary)
             Button("编辑资料与提示规则", action: edit).font(.caption).buttonStyle(.link)
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: RoundedRectangle(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).stroke(speaking ? Color.accentColor : Color.secondary.opacity(0.15), lineWidth: speaking ? 2 : 1) }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .pearlCard(highlighted: speaking || selected)
             .accessibilityAction(named: "打开声音选择器", open)
-            .shadow(color: speaking ? Color.accentColor.opacity(0.4) : .clear, radius: 8)
+            .shadow(color: speaking ? Color.accentColor.opacity(0.1) : .clear, radius: 4)
     }
     private func sourceLabel(_ source: String) -> String {
         switch source { case "grok-bot-cache": "Grok Bot"; case "codex": "Codex"; case "antigravity": "Antigravity"; case "cursor": "Cursor"; default: source }
