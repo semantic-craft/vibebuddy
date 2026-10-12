@@ -82,7 +82,7 @@ struct LineupWall: View {
                 selected = store.snapshot.agents.first?.id
             }
         }
-        .sheet(item: $editing) { AgentMetadataEditor(profile: $0, model: model, store: store) }
+        .sheet(item: $editing) { AgentMetadataEditor(profile: store.resolvedProfile($0), model: model, store: store) }
         .sheet(isPresented: Binding(get: { presetDepartment != nil }, set: { if !$0 { presetDepartment = nil } })) {
             if let department = presetDepartment {
                 DepartmentPresets(department: department, model: model, store: store)
@@ -95,7 +95,7 @@ struct LineupWall: View {
     }
     private func members(_ department: String) -> [AgentProfile] {
         store.snapshot.agents.filter {
-            $0.department == department && (query.isEmpty || "\(model.displayName($0)) \(model.sourceLabel($0.id.source)) \($0.id.stableAgentID) \(LineupCatalog.voice(of: $0).name)".localizedCaseInsensitiveContains(query))
+            $0.department == department && (query.isEmpty || "\(model.displayName($0)) \(model.sourceLabel($0.id.source)) \($0.id.stableAgentID) \(LineupCatalog.voice(of: store.resolvedProfile($0)).name)".localizedCaseInsensitiveContains(query))
         }
     }
     private func departmentSection(_ department: String) -> some View {
@@ -143,7 +143,8 @@ private struct AgentLineupCard: View {
         player.isSpeaking && player.current.map { job in model.store.snapshot.reports.first { $0.id == job.reportID }?.agent == profile.id } == true
     }
     var body: some View {
-        let voice = LineupCatalog.voice(of: profile)
+        let effective = model.store.resolvedProfile(profile)
+        let voice = LineupCatalog.voice(of: effective)
         let name = model.displayName(profile)
         VStack(alignment: .leading, spacing: 12) {
             Button(action: open) {
@@ -162,14 +163,14 @@ private struct AgentLineupCard: View {
                 .accessibilityValue(speaking ? "正在播报" : connected ? "来源已连接" : "来源未连接")
             HStack {
                 VStack(alignment: .leading) {
-                    Text(voice.name).fontWeight(.medium)
+                    Text(profile.hasOverrides ? voice.name : "跟随默认").fontWeight(.medium)
                     Text("\(LineupCatalog.languageLabel(voice.language)) · \(LineupCatalog.providerName(voice.provider))").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { player.preview(profile) } label: { Image(systemName: "play.circle") }
                     .buttonStyle(.plain).help("试听此智能体的声音").accessibilityLabel("试听 \(name) 的声音")
             }
-            if profile.voice.allowsFallback { Text("已允许备用声音").font(.caption2).foregroundStyle(.secondary) }
+            if effective.voice.allowsFallback { Text("已允许备用声音").font(.caption2).foregroundStyle(.secondary) }
             Divider()
             HStack {
                 Label((ProgressChime(rawValue: profile.chime) ?? .bell).label, systemImage: "bell").font(.caption)
@@ -177,7 +178,7 @@ private struct AgentLineupCard: View {
                 Image(systemName: speaking ? "waveform" : connected ? "checkmark.circle" : "circle")
                 Text(speaking ? "播报中" : connected ? "已连接" : "未连接").font(.caption2)
             }.foregroundStyle(.secondary)
-            Label(profile.milestoneRule.alwaysRead ? "每次全文朗读" : "里程碑朗读", systemImage: "star.fill").font(.caption).foregroundStyle(.secondary)
+            Label(effective.milestoneRule.effectiveAnnouncement.label, systemImage: effective.milestoneRule.effectiveAnnouncement == .chimeOnly ? "bell" : "star.fill").font(.caption).foregroundStyle(.secondary)
             Button("编辑资料与提示规则", action: edit).font(.caption).buttonStyle(.link)
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .pearlCard(highlighted: speaking || selected)
@@ -197,11 +198,13 @@ private struct AgentMetadataEditor: View {
             Text("智能体资料").font(.title2)
             TextField("昵称", text: $profile.name)
             TextField("头像（表情或文字）", text: $profile.avatar)
-            Toggle("每次全文朗读", isOn: $profile.milestoneRule.alwaysRead)
+            Picker("什么时候出声", selection: Binding(get: { profile.milestoneRule.effectiveAnnouncement }, set: { profile.milestoneRule.announcement = $0 })) {
+                ForEach(AnnouncementRule.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
             TextField("自定义里程碑关键词（逗号分隔）", text: Binding(get: { profile.milestoneRule.keywords.joined(separator: ", ") }, set: {
                 profile.milestoneRule.keywords = $0.components(separatedBy: CharacterSet(charactersIn: ",，")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             }))
-            Text("★、[里程碑]、milestone 或自定义关键词触发朗读；其他回报只响提示音。同部门前 10 位自动错开，超过 10 位循环复用。").font(.caption)
+            Text("里程碑朗读时，★、[里程碑]、milestone 或自定义关键词触发朗读；其他回报只响提示音。").font(.caption)
             Picker("部门", selection: $profile.department) { ForEach(store.departments, id: \.self) { Text($0).tag($0) } }
             DisclosureGroup("高级") { Text(LineupCatalog.identityTooltip(profile.id)).font(.caption).textSelection(.enabled) }
             HStack {
@@ -211,7 +214,12 @@ private struct AgentMetadataEditor: View {
                     do { try store.update { state in
                         guard let i = state.agents.firstIndex(where: { $0.id == profile.id }) else { throw InboxFailure.missingAgent }
                         state.agents[i].name = profile.name; state.agents[i].avatar = profile.avatar
-                        state.agents[i].department = profile.department; state.agents[i].milestoneRule = profile.milestoneRule
+                        state.agents[i].department = profile.department
+                        if store.resolvedProfile(state.agents[i]).milestoneRule != profile.milestoneRule {
+                            state.agents[i] = store.resolvedProfile(state.agents[i])
+                            state.agents[i].overridesDefaults = true
+                            state.agents[i].milestoneRule = profile.milestoneRule
+                        }
                     }; dismiss() }
                     catch { model.notice = error.localizedDescription }
                 }
@@ -265,6 +273,6 @@ struct DepartmentPresets: View {
         }.padding(embedded ? 0 : 24).frame(width: embedded ? nil : 520)
             .onAppear { presets = LineupCatalog.presets }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in presets = LineupCatalog.presets }
-            .sheet(item: $editingReading) { VoiceEditor(profile: $0, model: model) }
+            .sheet(item: $editingReading) { VoiceEditor(profile: store.resolvedProfile($0), model: model) }
     }
 }

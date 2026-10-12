@@ -23,12 +23,21 @@ struct LineupVoiceDrawer: View {
         openSettings()
         NSApp.activate(ignoringOtherApps: true)
     }
+    private var effectiveProfile: AgentProfile { store.resolvedProfile(profile) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { PlatformBadge(source: profile.id.source); Text("\(model.displayName(profile)) · 声音").font(.headline); Spacer(); Button("完成", action: close) }
                 .help(LineupCatalog.identityTooltip(profile.id))
             HStack {
-                Text("朗读语言：\((profile.reading ?? store.snapshot.milestoneReading ?? ReadingSettings()).language.label)").font(.caption)
+                Text(profile.hasOverrides ? "单独设置" : "跟随 \(model.sourceLabel(profile.id.source)) 默认")
+                    .font(.callout)
+                Spacer()
+                Button(profile.hasOverrides ? "恢复跟随" : "改为单独设置") {
+                    model.perform { try store.setOverrides(!profile.hasOverrides, for: profile.id) }
+                }
+            }
+            HStack {
+                Text("朗读语言：\((effectiveProfile.reading ?? ReadingSettings()).language.label)").font(.caption)
                 Spacer()
                 Button("调整朗读设置…") { showReadingSettings = true }.font(.caption)
             }
@@ -38,10 +47,10 @@ struct LineupVoiceDrawer: View {
                 ForEach(VoiceFilter.allCases, id: \.self) { Text($0.title).tag($0) }
             }.pickerStyle(.menu)
             Text("当前音色").font(.caption).foregroundStyle(.secondary)
-            if let current = LineupCatalog.currentEntry(of: profile, entries: catalogEntries) {
+            if let current = LineupCatalog.currentEntry(of: effectiveProfile, entries: catalogEntries) {
                 voiceRow(current)
             } else {
-                Text(LineupCatalog.voice(of: profile).name).accessibilityValue("当前音色")
+                Text(LineupCatalog.voice(of: effectiveProfile).name).accessibilityValue("当前音色")
             }
             if tab == .presets {
                 DepartmentPresets(department: profile.department, model: model, store: store, embedded: true)
@@ -82,7 +91,7 @@ struct LineupVoiceDrawer: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in catalogEntries = LineupCatalog.entries }
             .sheet(isPresented: $showReadingSettings) {
-                if let latest = store.snapshot.agents.first(where: { $0.id == profile.id }) { VoiceEditor(profile: latest, model: model) }
+                if let latest = store.snapshot.agents.first(where: { $0.id == profile.id }) { VoiceEditor(profile: store.resolvedProfile(latest), model: model) }
             }
     }
     private func voiceRow(_ entry: LineupCatalog.Entry) -> some View {
@@ -107,14 +116,14 @@ struct LineupVoiceDrawer: View {
                     Text(LineupCatalog.providerName(entry.binding.provider) + (entry.selectable ? " · 免 Key" : services.available(entry.binding.provider) ? " · 已连接" : " · 需要 Key")).font(.caption2)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.plain).foregroundStyle(services.available(entry.binding.provider) ? .primary : .secondary)
-                .accessibilityValue(LineupCatalog.voice(of: profile).id == entry.id ? "当前音色" : "未选择")
+                .accessibilityValue(LineupCatalog.voice(of: effectiveProfile).id == entry.id ? "当前音色" : "未选择")
             Button {
-                var preview = profile; preview.catalogVoice = entry.binding
+                var preview = effectiveProfile; preview.overridesDefaults = true; preview.catalogVoice = entry.binding
                 preview.voice = preview.voice.binding(entry.binding)
                 player.preview(preview)
             } label: { Image(systemName: "play.circle") }
                 .buttonStyle(.plain).disabled(!services.available(entry.binding.provider)).help("试听").accessibilityLabel("试听 \(entry.binding.name)")
-            if LineupCatalog.voice(of: profile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("当前音色").accessibilityValue(entry.binding.name) }
-        }.padding(12).pearlCard(highlighted: LineupCatalog.voice(of: profile).id == entry.id)
+            if LineupCatalog.voice(of: effectiveProfile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("当前音色").accessibilityValue(entry.binding.name) }
+        }.padding(12).pearlCard(highlighted: LineupCatalog.voice(of: effectiveProfile).id == entry.id)
     }
 }

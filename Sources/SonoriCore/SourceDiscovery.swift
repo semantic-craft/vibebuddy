@@ -9,6 +9,8 @@ public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
 }
 
 public struct SourcePreferences: Codable, Equatable, Sendable {
+    /// Platform keys include SourceKind.rawValue and "yobiru". Absent entries inherit globally.
+    public var defaults: [String: PlatformDefaults]?
     public var automaticDiscovery = false
     public var disabledSources: Set<SourceKind> = []
     /// A user-confirmed cache scope. Never switch it based on cache timestamps.

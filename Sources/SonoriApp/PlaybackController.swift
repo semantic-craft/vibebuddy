@@ -40,6 +40,7 @@ import SonoriAudio
         self.synthesizer = synthesizer
         self.processText = processText
         self.store = store
+        if let voice = Self.defaultVoice { store.defaultVoice = voice }
         super.init()
         synthesizer.delegate = self
         subscription = store.$snapshot.sink { [weak self] _ in
@@ -198,7 +199,7 @@ import SonoriAudio
     }
     private var previewProfile: VoiceProfile?
     @discardableResult func preview(_ selected: AgentProfile) -> Bool {
-        var profile = selected; profile.voice = selected.voice.binding(selected.catalogVoice)
+        var profile = store.resolvedProfile(selected); profile.voice = profile.voice.binding(profile.catalogVoice)
         guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return false }
         previewing = true; previewPaused = false; previewProfile = profile.voice
         let sample: String
