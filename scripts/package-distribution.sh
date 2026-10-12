@@ -15,6 +15,10 @@ else
   exit 2
 fi
 [[ "$app" == /* && -d "$app" ]] || { echo 'Expected an absolute App bundle path' >&2; exit 2; }
+[[ ! -e "$app/Contents/Resources/DevelopmentEnvironment.plist" ]] || {
+  echo 'Local development bundle cannot be distributed. Build the normal App first.' >&2
+  exit 2
+}
 plist="$app/Contents/Info.plist"
 identity=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")

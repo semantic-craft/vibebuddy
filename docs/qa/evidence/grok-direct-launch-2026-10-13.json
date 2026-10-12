@@ -1,0 +1,57 @@
+{
+  "availableVoices": [
+    "altair",
+    "ara",
+    "atlas",
+    "aurora",
+    "carina",
+    "castor",
+    "celeste",
+    "cosmo",
+    "eve",
+    "helios",
+    "helix",
+    "iris",
+    "kepler",
+    "leo",
+    "liora",
+    "lumen",
+    "luna",
+    "lux",
+    "naksh",
+    "orion",
+    "perseus",
+    "rex",
+    "rigel",
+    "sal",
+    "sirius",
+    "ursa",
+    "zagan",
+    "zenith"
+  ],
+  "executableSHA256": "213407108e37822517804ae7193c5558c5f4be6196fec9a09bcef9800f8b7cfd",
+  "keyStorage": "environment-memory",
+  "playbackResults": [
+    {
+      "actualProvider": "grok",
+      "actualVoice": "helix",
+      "playback": "played",
+      "unreadPreserved": true,
+      "voice": "helix"
+    },
+    {
+      "actualProvider": "grok",
+      "actualVoice": "eve",
+      "playback": "played",
+      "unreadPreserved": true,
+      "voice": "eve"
+    }
+  ],
+  "provider": "grok",
+  "runID": "2B91A77F-3F2B-4F45-991F-7A8A3DD2C75A",
+  "startedAt": "2026-10-12T16:01:11Z",
+  "userListening": "unverified",
+  "nativeExecutableSHA256": "213407108e37822517804ae7193c5558c5f4be6196fec9a09bcef9800f8b7cfd",
+  "launcherSHA256": "2ae1a8099b1f1497ffd8d0cb33a62a581cbf49aab690dba2864ac854b165a21c",
+  "launchMethod": "LaunchServices open -n, no credential environment supplied"
+}
