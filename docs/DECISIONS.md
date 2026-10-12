@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | 基于已合并 PR #27 交付 Pearl、Graphite、Studio 三版静态审美候选；推荐 Pearl，用户选定前不进入产品界面，不恢复旧 C 的常驻 HUD | 沿用 A 菜单栏 + B 阵容墙；用不同结构比较信息密度与部门组织。仅原型/文档；隔离启动补齐 ui-smoke-test；原生菜单栏与胶囊视觉观察缺口保留，不能以冒烟替代 | [原型与实看记录](../prototype/aesthetic-20261012/README.md)、[PR #27](https://github.com/semantic-craft/sonori/pull/27)、本轮用户明确请求 |
 | 2026-10-12 | 按完整审阅修复 P1 六项；摘要编辑保留凭据 ID、换商覆盖 Key 并撤销旧队列文本服务，关闭删除已知条目；播放写盘失败保留结果供 pump 重试；Edge 在统一发送入口首次确认；胶囊单 Space、标题和关闭按钮 | 修复真实故障与发送披露，不增加新框架；三态冒烟跳过只代表环境不满足，不能算通过；删除未使用 SonoriUI、风格/persona 和图片，保留历史移植归属 | [审阅](reviews/grok-build-full-review-20261012.md)、[QA](qa/review-fixes-20261012.md)、用户本轮授权 |
 | 2026-10-12 | HANDOFF 成为唯一进度来源，STATUS 只指路；进展分级保持按智能体配置，不新增全局只放提示音；本分支开 PR 后停止、不自行合并 | 精简过期规格与交接负担；保留 #9 用户真机门槛，审美工作先原型再实现 | [HANDOFF](HANDOFF.md)、[SPEC](planning/backlog/voice-app/SPEC-ui-v1.md) |
 | 2026-10-12 | SON-10 将历史实测、本轮隔离复验及待用户项分列；只修多来源音频验收 fixture 的 M6 档位与误导 PASS 输出；以草稿 PR 交付、不合并 | 保留真实听音/来源/VoiceOver 的证据门槛；引用 PR #24 安装与登录项结果，避免重复安装或注销；不调用收费服务、不做商标及公开发布 | [SON-10 矩阵](qa/son10-release-acceptance.md)、[issue #9](https://github.com/semantic-craft/sonori/issues/9)、[PR #24](https://github.com/semantic-craft/sonori/pull/24)、本轮用户明确范围与补充要求 |
