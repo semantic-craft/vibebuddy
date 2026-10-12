@@ -83,7 +83,7 @@ import SonoriCore
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
         let speech = StubSpeechSynthesizer()
-        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, _, _ in
+        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, _, _, _ in
             XCTFail("状态测试不能调用文本服务"); throw TextProcessingFailure.configuration
         })
         let voice = try XCTUnwrap(PlaybackController.defaultVoice)
@@ -116,10 +116,10 @@ import SonoriCore
         var reading = ReadingSettings(); reading.summary = true; profile.reading = reading
         try store.save(profile)
         try store.update { $0.textService = TextServiceSettings() }
-        let report = Report(nativeID: "stub-summary", agent: profile.id, text: "Stub report", occurredAt: .now)
+        let report = Report(nativeID: "stub-summary", agent: profile.id, text: "★ Stub report", occurredAt: .now)
         try store.receive(report, historical: false)
         let speech = StubSpeechSynthesizer()
-        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, reading, _ in
+        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, reading, _, _ in
             try await Task.sleep(for: .milliseconds(100))
             return ProcessedText(text: "Stub prepared", settings: reading, model: "stub")
         })
@@ -167,7 +167,7 @@ import SonoriCore
         XCTAssertTrue(store.snapshot.isQuiet(at: .now))
         try store.enqueue(report.id)
         let speech = StubSpeechSynthesizer()
-        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, _, _ in
+        let player = PlaybackController(store: store, synthesizer: speech, processText: { _, _, _, _ in
             XCTFail("原文重播不能调用文本服务"); throw TextProcessingFailure.configuration
         })
         defer { player.stopAll() }
@@ -188,7 +188,7 @@ import SonoriCore
         XCTAssertTrue(model.player.doNotDisturb)
         let agent = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "a"), name: "Stub", voice: VoiceProfile(voiceID: "missing-stub-voice", language: "zh-CN"))
         try store.save(agent)
-        let report = Report(nativeID: "stub-report", agent: agent.id, text: "Stub report", occurredAt: .now)
+        let report = Report(nativeID: "stub-report", agent: agent.id, text: "★ Stub report", occurredAt: .now)
         try store.receive(report, historical: false)
         try store.update { $0.paused = false }
         model.player.pump()

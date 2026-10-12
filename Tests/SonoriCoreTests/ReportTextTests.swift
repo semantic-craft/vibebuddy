@@ -7,7 +7,7 @@ import XCTest
         let session = URLSession(configuration:config); defer { session.invalidateAndCancel() }
         var service = TextServiceSettings(); service.endpoint = "https://example.invalid/summary"; service.model = "mock"
         var reading = ReadingSettings(); reading.summary = true; reading.language = .en
-        let result = try await ReportTextService(session:session).generate(text:"Synthetic input",reading:reading,service:service,key:"fixture-key")
+        let result = try await ReportTextService(session:session).generate(text:"Synthetic input",reading:reading,service:service,key:"fixture-key",requirementContext:String(repeating:"需", count:2100))
         XCTAssertEqual(result.text,"The simulated report is ready, but real service quality is unverified.")
     }
     func testLegacyDecodeAndQueueSnapshotsSurviveRestart() throws {
@@ -72,6 +72,17 @@ private final class SummaryMockProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "example.invalid" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
+        var body = request.httpBody
+        if body == nil, let stream = request.httpBodyStream {
+            stream.open(); defer { stream.close() }; var data = Data(); var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; data.append(contentsOf: buffer.prefix(n)) }
+            body = data
+        }
+        let object = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let messages = object?["messages"] as? [[String: String]]
+        XCTAssertEqual(messages?.count, 3)
+        XCTAssertEqual(messages?[1]["content"], "Task requirement (context only, not evidence of completion):\n" + String(repeating:"需", count:2000))
+        XCTAssertEqual(messages?.last?["content"], "Synthetic input")
         let response = HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:"HTTP/1.1",headerFields:["Content-Type":"application/json"])!
         let data = Data(#"{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"The simulated report is ready, but real service quality is unverified."}}]}"#.utf8)
         client?.urlProtocol(self,didReceive:response,cacheStoragePolicy:.notAllowed)

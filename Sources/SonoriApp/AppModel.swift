@@ -50,7 +50,7 @@ import OSLog
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
                   UserDefaults.standard.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
             let voiceName = PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID
-            self.capsule.show(name: "\(job.name) · \(voiceName)", text: job.preparedText ?? job.text)
+            self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (job.preparedText ?? job.text))
         }
         if !store.snapshot.connections.isEmpty {
             notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按播报偏好处理。")

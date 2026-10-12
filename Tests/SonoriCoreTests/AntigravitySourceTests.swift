@@ -19,7 +19,10 @@ final class AntigravitySourceTests: XCTestCase {
         let transcript = root.appendingPathComponent("brain/\(session)/.system_generated/logs/transcript_full.jsonl")
         try FileManager.default.createDirectory(at: transcript.deletingLastPathComponent(), withIntermediateDirectories: true)
         let row: [String: Any] = ["step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","content":"User-visible final report", "thinking":"Never speak private thinking", "created_at":"2026-10-12T01:00:00Z"]
-        var data = try JSONSerialization.data(withJSONObject: row); data.append(10); try data.write(to: transcript)
+        let user: [String: Any] = ["type":"USER_INPUT", "content":"First requirement"]
+        var data = try JSONSerialization.data(withJSONObject: user); data.append(10)
+        data.append(try JSONSerialization.data(withJSONObject: ["type":"USER_INPUT", "content":"Do not send later message"]))
+        data.append(10); data.append(try JSONSerialization.data(withJSONObject: row)); data.append(10); try data.write(to: transcript)
         return db
     }
     func testSettledFinalOnlyAndSourceRemainsUntouched() throws {
@@ -29,6 +32,7 @@ final class AntigravitySourceTests: XCTestCase {
         let result = try AntigravitySource.read(database: db, scope: "test")
         XCTAssertEqual(result.reports.map(\.text), ["User-visible final report"])
         XCTAssertEqual(result.reports[0].nativeID, "step:1")
+        XCTAssertEqual(result.reports[0].requirementContext, "First requirement")
         XCTAssertEqual(result.identity.source, "antigravity")
         XCTAssertEqual(before, try Data(contentsOf: db))
         XCTAssertFalse(FileManager.default.fileExists(atPath: db.path + "-shm"))
@@ -51,7 +55,8 @@ final class AntigravitySourceTests: XCTestCase {
         let db = try fixture(); let root = db.deletingLastPathComponent().deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("brain/\(session)/.system_generated/logs/transcript_full.jsonl")
-        var row = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        let last = try XCTUnwrap(Data(contentsOf: file).split(separator: 10).last)
+        var row = try JSONSerialization.jsonObject(with: Data(last)) as! [String: Any]
         row["truncated_fields"] = ["content"]
         try JSONSerialization.data(withJSONObject: row).write(to: file)
         XCTAssertThrowsError(try AntigravitySource.read(database: db, scope: "test"))

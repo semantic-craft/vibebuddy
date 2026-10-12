@@ -38,7 +38,7 @@ import SonoriCore
         let player = PlaybackController(store: store)
         let agent = AgentProfile(id: AgentIdentity(source: "acceptance", accountScope: "isolated", stableAgentID: "a"), name: "声音测试", voice: voice)
         try store.save(agent)
-        let report = Report(nativeID: "native-1", agent: agent.id, text: "这是 Sonori 系统语音验收示例。用于验证暂停、跳过与重新播放。", occurredAt: .now)
+        let report = Report(nativeID: "native-1", agent: agent.id, text: "★ 这是 Sonori 系统语音验收示例。用于验证暂停、跳过与重新播放。", occurredAt: .now)
         try store.receive(report, historical: false)
         player.togglePause()
         try await Task.sleep(for: .seconds(1))
@@ -62,7 +62,7 @@ import SonoriCore
         let other = AgentProfile(id: AgentIdentity(source: "acceptance", accountScope: "isolated", stableAgentID: "b"), name: agent.name,
             voice: VoiceProfile(voiceID: secondVoice.identifier, language: secondVoice.language))
         try store.save(other)
-        let otherReport = Report(nativeID: "native-2", agent: other.id, text: "This is the second agent voice.", occurredAt: .now)
+        let otherReport = Report(nativeID: "native-2", agent: other.id, text: "★ This is the second agent voice.", occurredAt: .now)
         try store.receive(otherReport, historical: false)
         let secondDeadline = Date().addingTimeInterval(30)
         while store.snapshot.reports[1].playback != .played && Date() < secondDeadline { try await Task.sleep(for: .milliseconds(100)) }

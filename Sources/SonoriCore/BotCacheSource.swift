@@ -83,7 +83,14 @@ public enum BotCacheSource {
         let transcript = try value(url)
         guard let entries = transcript["entries"] as? [[String: Any]] else { throw Failure.unsupported }
         var reports: [Report] = []
+        var firstUser: String?
+        var sawUser = false
         for entry in entries {
+            if !sawUser, entry["kind"] as? String == "message" {
+                sawUser = true
+                let message = entry["message"] as? [String: Any]
+                if message?["type"] as? String == "text" { firstUser = RequirementContext.text(message?["content"]) }
+            }
             guard entry["kind"] as? String == "send-message", entry["deliverTo"] == nil,
                   let message = entry["message"] as? [String: Any], message["type"] as? String == "text" else { continue }
             if let author = entry["author"] as? [String: Any] {
@@ -99,7 +106,9 @@ public enum BotCacheSource {
                   let text = message["content"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.unsupported }
             let seconds = stamp.doubleValue / 1000
             guard seconds.isFinite, seconds > 0, seconds <= Date().timeIntervalSince1970 + 5 else { throw Failure.unsupported }
-            reports.append(Report(nativeID: id, agent: identity, text: text, occurredAt: Date(timeIntervalSince1970: seconds), sourceStatus: "Bot 消息回报 · 任务状态未知"))
+            var report = Report(nativeID: id, agent: identity, text: text, occurredAt: Date(timeIntervalSince1970: seconds), sourceStatus: "Bot 消息回报 · 任务状态未知")
+            report.requirementContext = firstUser
+            reports.append(report)
         }
         guard before == fingerprint(url) else { throw Failure.concurrentWrite }
         return CodexBatch(identity: identity, reports: reports.sorted { $0.occurredAt < $1.occurredAt }, displayName: (botRow["name"] as? String).map { String($0.prefix(120)) }, department: department.map { String($0.prefix(120)) })

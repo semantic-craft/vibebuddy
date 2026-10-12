@@ -84,6 +84,8 @@ public struct Report: Codable, Identifiable, Sendable {
     public let occurredAt: Date
     public let receivedAt: Date
     public let sourceStatus: String
+    public var requirementContext: String?
+    public var tier: ProgressTier?
     /// Nil preserves pre-policy snapshots; false prevents automatic speech, not manual replay.
     public var automaticEligible: Bool?
     public var processed: ProcessedText?
@@ -111,11 +113,19 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
     public var voice: VoiceProfile
     public var reading: ReadingSettings?
     public var textService: TextServiceSettings?
+    public var requirementContext: String?
+    public var tier: ProgressTier?
+    public var chime: ProgressChime?
     public var preparedText: String?
     public var catalogVoice: LineupVoice?
-    public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil) {
+    public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil, automatic: Bool = false, defaultReading: ReadingSettings? = nil) {
+        tier = automatic ? profile.milestoneRule.tier(for: report.text) : .milestone
+        chime = ProgressChime(rawValue: profile.chime) ?? .bell
+        requirementContext = RequirementContext.bounded(report.requirementContext)
         catalogVoice = profile.catalogVoice
-        reading = profile.reading; self.textService = textService
+        reading = (profile.reading ?? defaultReading)?.resolved(for: profile.voice.binding(profile.catalogVoice).language)
+        if profile.milestoneRule.alwaysRead { reading = reading ?? ReadingSettings(); reading?.summary = false }
+        self.textService = textService
         id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice.binding(profile.catalogVoice)
     }
 }
@@ -134,6 +144,7 @@ public struct SourceConnection: Codable, Identifiable, Sendable {
 
 public struct InboxSnapshot: Codable, Sendable {
     public var textService: TextServiceSettings?
+    public var milestoneReading: ReadingSettings?
     public var sourcePreferences: SourcePreferences?
     public var favoriteVoices: [String]?
     public var lineupDepartments: [String]?

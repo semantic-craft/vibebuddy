@@ -8,6 +8,8 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | 沿原 M6 工作区完成工程复验、提交并开 PR，不合并；真实模型质量与用户试听仍保留 #7，PR 不自动关票 | 用户当前明确授权接手收尾并避免重复；原会话已停止。当前 Git 与原生宿主限制已解除，无产品改动即可通过 123 XCTest（8 跳过）、46 Swift Testing 与 PID 55536 的 47/47 原生检查，保留历史失败日志 | [#7](https://github.com/semantic-craft/sonori/issues/7)、[M6 QA](qa/ui-v1-m6.md) |
+| 2026-10-12 | M6 在入队时固定两档、提示音与首条需求；原创 10 个本地 PCM，同部门前 10 位错开；摘要独立页保留显式 bot 覆盖，翻译失败仍停播。当前只交付工作文件，不创建虚假完成 PR、不关闭 #7 | 定向 65 项（3 跳过）0 失败、打包通过；全量 AppKit/音频与隔离启动未通过，`.git` 只读导致 fetch/提交不可用；保留 #20 文档更新和本轮失败证据，真实质量与听感待真机 | [#7](https://github.com/semantic-craft/sonori/issues/7)、[M6 QA](qa/ui-v1-m6.md) |
 | 2026-10-12 | PR #19 复核无阻断，远端已 squash 合并为 `2e80375969324bce44121f7272dd183304152a7e`，#18 已关闭；更新主线状态，下一项 M6 #7 | 固定 head `817b14f` 的规范轴与规格轴独立复核均通过，#18 九项具备实现及适用证据；沿用该版本 112 XCTest（8 跳过）、46 Swift Testing、PID 46030 的 42/42 原生结果，保留先前搜索焦点失败，不宣称重新测试。远端合并发生于 14:20:25，本轮不重复合并；真实来源继续留开放的 #9 | [PR #19](https://github.com/semantic-craft/sonori/pull/19)、[#18](https://github.com/semantic-craft/sonori/issues/18)、[QA](qa/ui-v1-m5.md)、本轮用户复核合并授权 |
 | 2026-10-12 | 复用 PR #19 完成 #18 九项 M5 修补；扫描与轮询解耦，错误详情仅 private 日志，非主线程 keyDown 放行，历史收为两栏；不做 M6、不合并 | 条目 1–4 均有注入边界下的适用回归，Cursor 用读取计数，慢扫描用门闩与模拟 18 秒实时排队验证。真实来源已列在开放的 SON-10 #9，仍未验收；下一项 M6 #7 | [#18](https://github.com/semantic-craft/sonori/issues/18)、[PR #19](https://github.com/semantic-craft/sonori/pull/19)、[QA](qa/ui-v1-m5.md) |
 | 2026-10-12 | PR #17 在本轮验证期间被其他操作合并，#6 被关闭；审查修复另建[PR #19](https://github.com/semantic-craft/sonori/pull/19)，不改写历史、不撤销他人操作 | 远端 #17 于 14:03:31 合入 `2867efe`，#6 于 14:04:16 关闭，均非本会话执行。受验修复 `a2f94a9` 原样移植为 `d29d04c`；真实验收缺口继续保留，补丁不合并 | [PR #17](https://github.com/semantic-craft/sonori/pull/17)、[审查验收](qa/ui-v1-m5.md) |

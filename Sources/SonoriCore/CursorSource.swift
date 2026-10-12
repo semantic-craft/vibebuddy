@@ -36,11 +36,17 @@ public enum CursorSource {
     public static func parse(_ data: Data, identity: AgentIdentity, modifiedAt: Date, now: Date) throws -> CodexBatch {
         guard now.timeIntervalSince(modifiedAt) >= 30 else { return CodexBatch(identity: identity, reports: [], retryAfter: modifiedAt.addingTimeInterval(30)) }
         let lines = data.split(separator: 10).filter { !$0.allSatisfy { $0 == 32 || $0 == 13 || $0 == 9 } }
+        var firstUser: String?
+        var sawUser = false
         var last: [String: Any]?
         for (index, line) in lines.enumerated() {
             guard let row = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any], row["role"] is String else {
                 if index == lines.count - 1, data.last != 10 { return CodexBatch(identity: identity, reports: []) }
                 throw Failure.malformed
+            }
+            if !sawUser, row["role"] as? String == "user" {
+                sawUser = true
+                firstUser = RequirementContext.text((row["message"] as? [String: Any])?["content"])
             }
             last = row
         }
@@ -53,7 +59,8 @@ public enum CursorSource {
         // File mtime changes on subsequent appends; preserve a stable source timestamp per report.
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let date = (last["timestamp"] as? String).flatMap { fractional.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) } ?? Date(timeIntervalSince1970: 0)
-        let report = Report(nativeID: "line:\(lines.count):\(hash)", agent: identity, text: text, occurredAt: date, sourceStatus: "Cursor 最后一条 assistant 且文件静止 30 秒（推定本轮结束）")
+        var report = Report(nativeID: "line:\(lines.count):\(hash)", agent: identity, text: text, occurredAt: date, sourceStatus: "Cursor 最后一条 assistant 且文件静止 30 秒（推定本轮结束）")
+        report.requirementContext = firstUser
         return CodexBatch(identity: identity, reports: [report])
     }
 }

@@ -26,15 +26,15 @@ import SonoriAudio
     private var previewing = false
     private var previewPaused = false
     private var preparation: Task<Void, Never>?
-    private let processText: @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText
+    private let processText: @Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText
 
     init(store: InboxStore, synthesizer: AVSpeechSynthesizer = AVSpeechSynthesizer(),
          services: VoiceServices = VoiceServices(),
          makeAudioPlayer: @escaping (Data) throws -> any SpeechAudioPlayer = { data in
              try NativeSpeechAudioPlayer(data: data)
-         }, processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText = { text, reading, service in
+         }, processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText = { text, reading, service, context in
         guard let key = TextServiceCredentials.read(service.id) else { throw TextProcessingFailure.missingKey }
-        return try await ReportTextService().generate(text: text, reading: reading, service: service, key: key)
+        return try await ReportTextService().generate(text: text, reading: reading, service: service, key: key, requirementContext: context)
     }) {
         self.services = services; self.makeAudioPlayer = makeAudioPlayer
         self.synthesizer = synthesizer
@@ -66,12 +66,18 @@ import SonoriAudio
         guard !previewing, var job = store.snapshot.queue.first else { return }
         job.voice = job.voice.binding(job.catalogVoice)
         fallbackNote = nil
+        if job.tier == .cue {
+            current = job; startChime(job); return
+        }
         if job.voice.provider == "system" {
             guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID), voice.language == job.voice.language else {
                 finish(job, .failed, "指定系统声音缺失或语言不匹配；请重新选择音色。"); return
             }
         }
         let reading = job.reading ?? ReadingSettings()
+        guard reading.language != .voice else {
+            finish(job, .failed, "跟随音色仅支持中、日、韩、英；请明确选择原语言或更换朗读语言。"); return
+        }
         guard reading.language.accepts(job.voice.language) else {
             finish(job, .failed, "朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。"); return
         }
@@ -84,7 +90,7 @@ import SonoriAudio
             guard let self else { return }
             do {
                 guard let service = job.textService else { throw TextProcessingFailure.configuration }
-                let result = try await self.processText(job.text, reading, service)
+                let result = try await self.processText(job.text, reading, service, job.requirementContext)
                 try Task.checkCancellation()
                 guard self.current?.id == job.id else { return }
                 try self.store.prepared(job, result: result, text: result.text)
@@ -103,6 +109,41 @@ import SonoriAudio
             self.begin(prepared)
         }
     }
+    private func startChime(_ job: SpeechJob) {
+        cloudActive = true
+        let generation = UUID(); cloudGeneration = generation
+        cloudQueue.enqueue(id: job.id.uuidString) { [weak self] in
+            guard let self else { return }
+            do {
+                let audio = try self.makeAudioPlayer(ChimeAudio.wave(job.chime ?? .bell))
+                audio.volume = job.voice.volume
+                self.audioPlayer = audio
+                while self.isPaused || self.doNotDisturb { try await Task.sleep(for: .milliseconds(50)) }
+                try Task.checkCancellation()
+                guard self.cloudGeneration == generation else { return }
+                try self.store.started(job)
+                guard audio.play() else { throw SpeechSynthesisFailure.transport }
+                self.announcedJobID = job.id; self.isSpeaking = true
+                self.status = "提示音 · " + (job.chime ?? .bell).label
+                self.onReportPlayback?(job)
+                while audio.isPlaying || self.audioNeedsResume || self.isPaused {
+                    try Task.checkCancellation()
+                    if self.isPaused { audio.pause(); self.audioNeedsResume = true; self.isSpeaking = false }
+                    else if self.audioNeedsResume {
+                        guard audio.play() else { throw SpeechSynthesisFailure.transport }
+                        self.audioNeedsResume = false; self.isSpeaking = true
+                    }
+                    try await Task.sleep(for: .milliseconds(25))
+                }
+                guard self.cloudGeneration == generation else { return }
+                self.finish(job, audio.failed ? .failed : .played, audio.failed ? "提示音解码失败" : nil)
+            } catch {
+                guard !Task.isCancelled, self.cloudGeneration == generation else { return }
+                self.finish(job, .failed, "提示音播放失败；回报已保留。")
+            }
+        }
+    }
+
     private func begin(_ queuedJob: SpeechJob) {
         var job = queuedJob; job.voice = job.voice.binding(job.catalogVoice)
         let text = job.preparedText ?? job.text

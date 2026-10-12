@@ -27,7 +27,7 @@ struct LineupVoiceDrawer: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { Text("\(profile.name) · 声音").font(.headline); Spacer(); Button("完成", action: close) }
             HStack {
-                Text("朗读语言：\((profile.reading ?? ReadingSettings()).language.label)").font(.caption)
+                Text("朗读语言：\((profile.reading ?? store.snapshot.milestoneReading ?? ReadingSettings()).language.label)").font(.caption)
                 Spacer()
                 Button("调整朗读设置…") { showReadingSettings = true }.font(.caption)
             }

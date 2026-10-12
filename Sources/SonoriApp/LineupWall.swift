@@ -11,18 +11,23 @@ struct LineupWall: View {
     @State private var query = ""
     @FocusState private var searchField: LineupSearchField?
     @State private var departmentName = ""
+    @State private var addingDepartment = false
     @State private var presetDepartment: String?
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("阵容").font(.largeTitle.bold())
-                    Spacer()
-                    TextField("搜索 bot 或音色", text: $query).textFieldStyle(.roundedBorder).frame(width: 220).focused($searchField, equals: .lineup)
+                if let job = player.current {
+                    HStack {
+                        Label(job.tier == .cue ? "提示音" : "正在播报", systemImage: job.tier == .cue ? "bell" : "waveform")
+                        Text(job.name).fontWeight(.medium)
+                        Text(job.preparedText ?? job.text).lineLimit(1).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
+                            .accessibilityLabel(player.isPaused ? "继续播报" : "暂停播报")
+                    }.padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                 }
                 HStack {
-                    TextField("新部门", text: $departmentName).textFieldStyle(.roundedBorder).frame(width: 160)
-                    Button("添加部门") { model.perform { try store.createDepartment(departmentName); departmentName = "" } }.disabled(departmentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    TextField("搜索 bot 或音色", text: $query).textFieldStyle(.roundedBorder).frame(width: 220).focused($searchField, equals: .lineup)
                     Spacer()
                     Text("拖动卡片调整部门").font(.caption).foregroundStyle(.secondary)
                 }
@@ -39,6 +44,18 @@ struct LineupWall: View {
                 Divider()
                 LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { withAnimation { selected = nil } })
                     .frame(width: 380).transition(.move(edge: .trailing))
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { addingDepartment = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("添加部门").accessibilityIdentifier("lineup-add-department")
+                    .popover(isPresented: $addingDepartment) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            TextField("部门名称", text: $departmentName).onSubmit { addDepartment() }
+                            Button("添加部门") { addDepartment() }.disabled(departmentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }.padding().frame(width: 240)
+                    }
             }
         }
         .focusedSceneValue(\.lineupActions, LineupActions(search: { searchField = selected == nil ? .lineup : .voice }))
@@ -62,6 +79,10 @@ struct LineupWall: View {
             }
         }
     }
+    private func addDepartment() {
+        do { try store.createDepartment(departmentName); departmentName = ""; addingDepartment = false }
+        catch { model.notice = error.localizedDescription }
+    }
     private func members(_ department: String) -> [AgentProfile] {
         store.snapshot.agents.filter {
             $0.department == department && (query.isEmpty || "\($0.name) \($0.id.stableAgentID) \(LineupCatalog.voice(of: $0).name)".localizedCaseInsensitiveContains(query))
@@ -76,7 +97,7 @@ struct LineupWall: View {
                 Button("套用预设包") { presetDepartment = department }
             }
             if members(department).isEmpty { Text("暂无匹配的智能体 · 可拖入卡片").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 340), spacing: 14)], spacing: 14) {
                 ForEach(members(department)) { profile in
                     AgentLineupCard(profile: profile, model: model, player: player, connected: model.isConnected(profile), open: { withAnimation { selected = profile.id } }, edit: { editing = profile })
                         .contentShape(Rectangle())
@@ -115,7 +136,7 @@ private struct AgentLineupCard: View {
                         .frame(width: 42, height: 42).background(.tint.opacity(0.12), in: Circle())
                     VStack(alignment: .leading) {
                         Text(profile.name).font(.headline)
-                        Text(profile.id.stableAgentID).font(.caption).lineLimit(1).foregroundStyle(.secondary).help("\(profile.id.source) · \(profile.id.accountScope) · \(profile.id.stableAgentID)")
+                        Text(sourceLabel(profile.id.source)).font(.caption).lineLimit(1).foregroundStyle(.secondary).help("\(profile.id.source) · \(profile.id.accountScope) · \(profile.id.stableAgentID)")
                     }
                     Spacer()
                     if speaking { Image(systemName: "waveform").foregroundStyle(.tint) }
@@ -135,12 +156,13 @@ private struct AgentLineupCard: View {
             }
             if profile.voice.allowsFallback { Text("已允许备用声音").font(.caption2).foregroundStyle(.secondary) }
             HStack {
-                Text("提示音：\(profile.chime)").font(.caption)
+                Label((ProgressChime(rawValue: profile.chime) ?? .bell).label, systemImage: "bell").font(.caption)
                 Spacer()
                 Circle().fill(connected ? Color.green : Color.gray).frame(width: 6, height: 6)
                 Text(connected ? "来源已连接" : "未连接").font(.caption2)
             }.foregroundStyle(.secondary)
-            Button("编辑昵称与部门", action: edit).font(.caption).buttonStyle(.link)
+            Label(profile.milestoneRule.alwaysRead ? "每次全文朗读" : "里程碑朗读", systemImage: "star.fill").font(.caption).foregroundStyle(.secondary)
+            Button("编辑资料与提示规则", action: edit).font(.caption).buttonStyle(.link)
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(.background, in: RoundedRectangle(cornerRadius: 14))
             .overlay { RoundedRectangle(cornerRadius: 14).stroke(speaking ? Color.accentColor : Color.secondary.opacity(0.15), lineWidth: speaking ? 2 : 1) }
@@ -162,13 +184,22 @@ private struct AgentMetadataEditor: View {
             Text("智能体资料").font(.title2)
             TextField("昵称", text: $profile.name)
             TextField("头像（表情或文字）", text: $profile.avatar)
+            Toggle("每次全文朗读", isOn: $profile.milestoneRule.alwaysRead)
+            TextField("自定义里程碑关键词（逗号分隔）", text: Binding(get: { profile.milestoneRule.keywords.joined(separator: ", ") }, set: {
+                profile.milestoneRule.keywords = $0.components(separatedBy: CharacterSet(charactersIn: ",，")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            }))
+            Text("★、[里程碑]、milestone 或自定义关键词触发朗读；其他回报只响提示音。同部门前 10 位自动错开，超过 10 位循环复用。").font(.caption)
             Picker("部门", selection: $profile.department) { ForEach(store.departments, id: \.self) { Text($0).tag($0) } }
             Text("\(profile.id.source) · \(profile.id.stableAgentID) · \(profile.id.accountScope)").font(.caption).textSelection(.enabled)
             HStack {
                 Button("取消") { dismiss() }
                 Spacer()
                 Button("保存") {
-                    do { try store.editAgent(profile.id, name: profile.name, avatar: profile.avatar, department: profile.department); dismiss() }
+                    do { try store.update { state in
+                        guard let i = state.agents.firstIndex(where: { $0.id == profile.id }) else { throw InboxFailure.missingAgent }
+                        state.agents[i].name = profile.name; state.agents[i].avatar = profile.avatar
+                        state.agents[i].department = profile.department; state.agents[i].milestoneRule = profile.milestoneRule
+                    }; dismiss() }
                     catch { model.notice = error.localizedDescription }
                 }
             }

@@ -28,7 +28,9 @@ public enum AntigravitySource {
         guard let date = fractional.date(from: dateText) ?? ISO8601DateFormatter().date(from: dateText) else { throw Failure.unsupported }
         guard before == SourceReader.fingerprint(connection) else { throw Failure.conflictingRevision }
         // Native step index is stable across reads; execution ID is diagnostic, not required for deduplication.
-        let report = Report(nativeID: "step:\(state.lastIndex)", agent: identity, text: text, occurredAt: date, sourceStatus: "来源确认本轮结束且已空闲")
+        var report = Report(nativeID: "step:\(state.lastIndex)", agent: identity, text: text, occurredAt: date, sourceStatus: "来源确认本轮结束且已空闲")
+        let firstUser = rows.first { $0["type"] as? String == "USER_INPUT" }
+        report.requirementContext = RequirementContext.text(firstUser?["content"])
         return CodexBatch(identity: identity, reports: [report])
     }
 }

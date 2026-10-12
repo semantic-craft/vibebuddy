@@ -113,6 +113,7 @@ import SwiftUI
         await waitUntil { shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.sources.title } }
         checks["sourceSettingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.sources.title && $0.isVisible }
         checks.merge(await SourceSmokeAcceptance.run(model: model)) { _, value in value }
+        checks.merge(await M6SmokeAcceptance.run(model: model)) { _, value in value }
         ShellPreferences.shared.panel = .voices
         await waitUntil { shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.voices.title } }
         for window in shellWindows() { window.performClose(nil) }
