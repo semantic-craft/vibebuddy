@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | PR #17 审查修复停读的两处异步边界，并按文件名统计 Grok 账号、按固定名册列出尚无 transcript 的直接 bot；Cursor 保留规格中的 30 秒推定规则并缓存不变尾部至文件变化或 settling 截止时间；多选确认冻结身份和路径，恢复 Yobiru 专用入口 | 旧实现可在断开后读取旧快照连接、关闭后从指纹阶段继续正文读取；另一账号缺名册会被漏计，缺 transcript 的 bot 无候选。新增 fixture 回归，不读取真实来源，不合并、不关闭 #6 | [PR #17](https://github.com/semantic-craft/sonori/pull/17)、[审查验收](qa/ui-v1-m5.md) |
 | 2026-10-12 | M5 [PR #17](https://github.com/semantic-craft/sonori/pull/17) 提交供审查；原生检查 42/42 与 fixture 测试通过，真实来源门槛仍保留，#6 不自动关闭 | 历史播放条移除后暴露 Emoji ⌘Space 对 ⇧⌘Space 的匹配冲突，采用 App 内精确修饰键路由，仍要求播放状态变化；搜索也走实际事件队列并验证焦点。XCTest 103 项（8 跳过）、Swift Testing 46 项，独立 PID 99623 通过，不将模拟数据当作真实来源验收 | [#6](https://github.com/semantic-craft/sonori/issues/6)、[本轮证据](qa/ui-v1-m5-smoke.json) |
 | 2026-10-12 | M5 采用候选发现后显式确认；自动发现默认关闭，同稳定身份跟进文件轮换，新会话另行确认；Grok 首次确认固定 scope，多账号拒猜；Cursor 仅指定 transcript 路径且末条 assistant 静止 30 秒，完整无 LF 也接受 | 保留身份和账号边界，停止来源时取消扫描并拒收过期结果，首次/恢复静默。来源配置移入设置，历史仅列表与详情；旧摘要入口留通用页，不抢做 M6。所有代码与文档只经功能分支和 PR；真实四来源无本轮授权，保留待用户验收，审查和必要验收前不合并、不关闭 #6 | [#6](https://github.com/semantic-craft/sonori/issues/6)、[M5 验收](qa/ui-v1-m5.md)、2026-10-12 用户经入口协调的限定授权 |
 | 2026-10-12 | 界面修整 PR #15 已 squash 合并为 `c0a086af1528f4d80de621d56ef07b2079d01390`，#13 已关闭；下一项 M5 #6，再按 M6 #7 → SON-09 #8 → SON-10 #9 推进 | 同值 @Published 通知是已复现的场景图重入原因：赋值前去重，开窗分轮并复用、reopen 延后；最终代码构建/全量测试/打包通过，PID 63139 的 34 项原生检查全 true。真机试听继续留 #9，不扩展本次交付 | [PR #15](https://github.com/semantic-craft/sonori/pull/15)、[验收清单](qa/ui-v1-polish.md)、[M5 #6](https://github.com/semantic-craft/sonori/issues/6) |

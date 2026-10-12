@@ -22,7 +22,7 @@ M4 与界面修整均已合并；PR #15 于 2026-10-12 squash 合并为 `c0a086a
 
 | 状态 | 工作项 | 依赖 |
 |---|---|---|
-| 进行中（未合并） | M5 来源自动发现与 Cursor 只读：[待审 PR #17](https://github.com/semantic-craft/sonori/pull/17)，[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4）；标准 build/test/打包通过，PID 99623 的 42/42 隔离检查通过；实现与 fixture 验证见 [M5 验收](qa/ui-v1-m5.md)，真实四来源及 Antigravity 实时新回报待用户验收；收到审查反馈前不合并、不关闭 #6 | M3、界面修整均已合并 |
+| 进行中（未合并） | M5 来源自动发现与 Cursor 只读：[待审 PR #17](https://github.com/semantic-craft/sonori/pull/17)，[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4）；已修复本轮审查的停读、Grok 账号与候选边界，以及 Cursor 不变尾部重复读取；最新标准 build/test/打包通过（XCTest 107 项、8 跳过，Swift Testing 46 项），新隔离实例 PID 27988 的 42/42 checks 通过；实现与 fixture 验证见 [M5 验收](qa/ui-v1-m5.md)，真实四来源及 Antigravity 实时新回报待用户验收；收到审查反馈前不合并、不关闭 #6 | M3、界面修整均已合并 |
 | 待做 | M6 两档提示与摘要：[issue #7](https://github.com/semantic-craft/sonori/issues/7)（并入审查 P2-8、P2-9） | M5 |
 | 待做 | SON-09 引导与独立分发：[issue #8](https://github.com/semantic-craft/sonori/issues/8) | M5、M6 |
 | 待做 | SON-10 发布验收：[issue #9](https://github.com/semantic-craft/sonori/issues/9) | M4–M6、SON-09 #8 |

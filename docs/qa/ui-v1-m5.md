@@ -6,6 +6,30 @@
 
 **当前边界：实现与 fixture 验证；真实四来源和 Antigravity 实时新回报未验收。等待图灵审查及用户真实验收，不合并、不关闭 #6。**
 
+## PR #17 审查修复（2026-10-12）
+
+审查基线 `6f682fe...af6e004`，按规范与规格两条轴核对。规范轴 3 项、规格轴 1 项，均已修复：
+
+- **P1 停读**：等待前一连接读取时断开后一连接，旧轮询快照仍启动后者 I/O。现在每次指纹检查前核对当前连接及身份。
+- **P1 停读**：来源在 fingerprint 期间关闭后，后台任务仍开始正文读取。现在两个 I/O 阶段分开，正文读取前再次检查 generation、来源开关和当前连接。已经开始的单次同步读取不能撤回，但结果作废，不再启动下一阶段。
+- **P2 Grok 账号隔离**：另一账号缺少名册时，旧实现将它从账号集合漏掉。现在只按 transcript/roster 文件名识别账号，不读其他账号正文；不完整缓存也计入多账号歧义。Grok 接入串行，固定范围后取消旧扫描，避免并行接入和过期候选。
+- **P2 Grok 候选完整性**：旧实现只列已有 transcript 的 bot。现在按选定名册列所有直接 bot；缺少 transcript 时仍可确认，待文件出现后首次静默补收。已存在文件保留实际大小写及 padding，不假定编码文件名形式。
+
+新增两项停读回归在旧实现均失败（分别观察到 2 次、1 次不应发生的 I/O），修复后通过。新增 Grok fixture 覆盖缺名册的另一账号、仅有名册的账号、未落盘 bot、非规范拼写文件名与迟到 transcript 的静默补收。Cursor 本轮未发现明确规格违例；保留 30 秒边界、完整无 LF、残缺尾部及 user/tool 末条测试，不扩张为可靠 stop 事件。
+
+补充审查逐项处理：
+
+- 多选确认冻结用户勾选时的身份与 URL；不再用会受 mtime/名称刷新影响的完整候选值判断是否继续。来源/自动发现关闭时停止并显示原因，接收仍验证原始身份。
+- Cursor 增加非持久化的 settling 截止时间。指纹不变且尚未到 30 秒时只查元数据；稳定的 user/tool/残缺尾部等待文件变化，不每 3 秒重读全文。新增计数测试覆盖等待、指纹变化及截止时间；首次静默规则保留。
+- 恢复 Yobiru 文件选择的专用文案、注入 home 下的 `.tailmsg/inbox` 默认目录及已认证主机/from_agent 确认说明。
+- `SourceRoots.scope(.grok)` 原来错误落入 Cursor 分支，但生产 Grok 身份使用缓存账号 scope，因此未发现实际串号路径；仍修正为穷尽枚举，避免误用。
+- Grok 跨账号测试改用故意损坏的外账号 transcript，确认返回 `changedIdentity` 而非解析错误；并保留重启不换号与固定范围断言。
+- `MainActor.assumeIsolated` 保留：此回调是 AppKit 本地事件监视器，[Apple 文档](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/MonitoringEvents/MonitoringEvents.html)明确 handler 总在主线程调用。本轮未发现该线程假设错误。
+
+真实四来源与 AG 实时新回报继续待用户验收；PR 不合并、#6 不关闭。以下原生 PID 99623 及 103 项 XCTest 属于审查前实现的证据。
+
+**审查后最终验证：** `swift build`、`swift test`、`bash scripts/build-app.sh` 全部通过；XCTest Core 47 + App 60 = **107 项，8 跳过、0 失败**，Swift Testing **46 项通过**。新隔离实例 **PID 27988，42/42 checks 全 true**，核对 JSON 新鲜度、可执行路径、两项隔离参数与完成后存活，随后退出。新证据见 [审查后 JSON](ui-v1-m5-review-smoke.json)；旧证据不覆盖本次修复。日志为 `/tmp/sonori-m5-review-{build,tests,package,smoke}.log`，固定 JSON `/tmp/sonori-m5-smoke-27988.json`。
+
 ## 实现与取舍
 
 - 四类来源的固定目录只用于发现候选；自动发现默认关闭。勾选并按“确认接收所选会话”后才接收，手动文件入口位于来源页“高级”。Yobiru 既有可选手动接入保留。

@@ -128,11 +128,21 @@ private final class ReadCounter: @unchecked Sendable {
         let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"))
         let restarted = AppModel(store: restored, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
         await restarted.refreshCandidates()
-        XCTAssertTrue(restarted.candidates.isEmpty)
+        XCTAssertEqual(restarted.candidates.map(\.id), [candidate.id])
+        // The confirmed account's roster can offer an absent transcript without changing scope.
+        await restarted.confirmCandidates([candidate.id])
+        XCTAssertEqual(restored.snapshot.connections.count, 1)
+        try Data("malformed foreign transcript must not be parsed".utf8).write(to: other)
         await restarted.attach(other, source: "grok-bot-cache")
+        XCTAssertTrue(restarted.notice.contains("changedIdentity"), "Reject foreign scope before parsing foreign data")
         XCTAssertEqual(restored.snapshot.connections.count, 1)
         XCTAssertEqual(restored.snapshot.agents.map(\.id), [candidate.id])
         XCTAssertEqual(restored.snapshot.sourcePreferences?.grokScope, candidate.identity.accountScope)
+        // A transcript may arrive only after confirming a roster-only bot; first intake stays silent.
+        try JSONSerialization.data(withJSONObject: ["value": ["entries": [["id": "late", "kind": "send-message", "author": ["id": "bot"], "timestampMs": 1_700_000_000_000, "message": ["type": "text", "content": "late fixture"]]]]]).write(to: first)
+        await restarted.poll()
+        XCTAssertEqual(restored.snapshot.reports.map(\.text), ["late fixture"])
+        XCTAssertTrue(restored.snapshot.queue.isEmpty)
     }
 
     func testDisableDuringReadDiscardsResultAndDoesNotReadAgain() async throws {
@@ -155,4 +165,72 @@ private final class ReadCounter: @unchecked Sendable {
         await model.poll(); XCTAssertEqual(counter.count, 1)
         XCTAssertEqual(model.connectionState(try XCTUnwrap(store.snapshot.connections.first)), .disabled)
     }
+    func testDisconnectLaterConnectionDuringEarlierReadStopsItsIO() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let first = roots.directory(.codex).appendingPathComponent("first.jsonl")
+        let second = roots.directory(.codex).appendingPathComponent("second.jsonl")
+        try codex(first, session: "first", turns: ["old"])
+        try codex(second, session: "second", turns: ["old"])
+        let entered = expectation(description: "first read started")
+        let gate = DispatchSemaphore(value: 0)
+        let laterReads = ReadCounter()
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+            sourceRead: { connection, now in
+                if connection.sessionID == "first" { entered.fulfill(); _ = gate.wait(timeout: .now() + 5) }
+                else { laterReads.record() }
+                return try SourceReader.read(connection, now: now)
+            }, sourceFingerprint: { connection in
+                if connection.sessionID == "second" { laterReads.record() }
+                return SourceReader.fingerprint(connection)
+            })
+        await model.attach(first); await model.attach(second)
+        let secondConnection = try XCTUnwrap(store.snapshot.connections.last)
+        let polling = Task { await model.poll() }
+        await fulfillment(of: [entered], timeout: 2)
+        model.disconnect(secondConnection); gate.signal(); await polling.value
+        XCTAssertEqual(laterReads.count, 0, "Disconnected later entries must not even be fingerprinted")
+    }
+
+    func testDisableDuringFingerprintDoesNotStartBodyRead() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let entered = expectation(description: "fingerprint started")
+        let gate = DispatchSemaphore(value: 0)
+        let reads = ReadCounter()
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+            sourceRead: { connection, now in reads.record(); return try SourceReader.read(connection, now: now) },
+            sourceFingerprint: { connection in entered.fulfill(); _ = gate.wait(timeout: .now() + 5); return SourceReader.fingerprint(connection) })
+        await model.attach(file)
+        let polling = Task { await model.poll() }
+        await fulfillment(of: [entered], timeout: 2)
+        model.setSourceEnabled(.codex, false); gate.signal(); await polling.value
+        XCTAssertEqual(reads.count, 0, "Disabling during metadata I/O must stop subsequent body I/O")
+    }
+
+    func testUnchangedCursorUserTailSkipsBodyUntilRevisionOrSettlingDeadline() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let id = UUID().uuidString
+        let file = roots.directory(.cursor).appendingPathComponent("workspace/agent-transcripts/\(id)/\(id).jsonl")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let time = Date()
+        let user = Data("{\"role\":\"user\",\"message\":{\"content\":[]}}\n".utf8)
+        try user.write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: time.addingTimeInterval(-60)], ofItemAtPath: file.path)
+        let reads = ReadCounter()
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+            sourceRead: { connection, now in reads.record(); return try SourceReader.read(connection, now: now) })
+        await model.attach(file, source: "cursor", now: time)
+        for second in stride(from: 0, through: 27, by: 3) { await model.poll(now: time.addingTimeInterval(Double(second))) }
+        XCTAssertEqual(reads.count, 1, "An unchanged settled user tail must not be parsed every poll")
+        let answer = Data("{\"role\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"settled fixture\"}]}}".utf8)
+        try (user + answer).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: time.addingTimeInterval(28)], ofItemAtPath: file.path)
+        for second in stride(from: 30, through: 57, by: 3) { await model.poll(now: time.addingTimeInterval(Double(second))) }
+        XCTAssertEqual(reads.count, 2); XCTAssertTrue(store.snapshot.reports.isEmpty)
+        await model.poll(now: time.addingTimeInterval(60))
+        XCTAssertEqual(reads.count, 3); XCTAssertEqual(store.snapshot.reports.count, 1)
+        XCTAssertTrue(store.snapshot.queue.isEmpty)
+    }
+
 }
