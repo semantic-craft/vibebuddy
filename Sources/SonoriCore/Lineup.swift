@@ -33,9 +33,9 @@ public enum LineupFailure: Error, LocalizedError {
     case languageConflict([AgentIdentity])
     public var errorDescription: String? {
         switch self {
-        case .insufficientVoices: "预设包的不同音色不足以覆盖本部门；没有修改任何绑定。"
+        case .insufficientVoices: "预设包的不同音色不足以覆盖本分组；没有修改任何绑定。"
         case .missingAgent: "智能体已不存在，请重新选择。"
-        case .invalidDepartment: "请输入部门名称。"
+        case .invalidDepartment: "请输入分组名称。"
         case .unavailableVoice: "系统音色已不可用，请刷新后重新选择；原绑定未修改。"
         case .languageConflict(let identities): "音色与现有朗读语言冲突（\(identities.count) 位）；请先调整朗读语言，原绑定未修改。"
         }
@@ -43,7 +43,11 @@ public enum LineupFailure: Error, LocalizedError {
 }
 
 extension AgentIdentity {
-    public var dragToken: String { (try? JSONEncoder().encode(self).base64EncodedString()) ?? "" }
+    public var dragToken: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(self).base64EncodedString()) ?? ""
+    }
     public static func fromDragToken(_ token: String) -> Self? {
         guard let data = Data(base64Encoded: token) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
@@ -51,6 +55,10 @@ extension AgentIdentity {
 }
 
 @MainActor extension InboxStore {
+    /// Explicit user-created groups; source roster departments remain metadata.
+    public var lineupGroups: [String] {
+        Array(Set(snapshot.lineupDepartments ?? [])).filter { !$0.isEmpty && $0 != "未分组" }.sorted()
+    }
     public var departments: [String] {
         Array(Set(["未分组"] + (snapshot.lineupDepartments ?? []) + snapshot.agents.map(\.department))).sorted()
     }

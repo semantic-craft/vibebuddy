@@ -1,5 +1,14 @@
 /// Stable UI identifiers. Scene IDs remain separate from accessibility identifiers.
 enum AXID {
+    static let lineupActions = "sonori.lineup.actions"
+    static func lineup(_ element: String) -> String { "sonori.lineup.\(element)" }
+    static func lineupRow(_ id: String) -> String { "sonori.lineup.row.\(id)" }
+    static func lineupPlatform(_ id: String) -> String { "sonori.lineup.platform.\(id)" }
+    static func lineupGroup(_ id: String) -> String { "sonori.lineup.group.\(id)" }
+    static func lineupVoice(_ id: String) -> String { "sonori.lineup.voice.\(id)" }
+    static func lineupPreset(_ id: String) -> String { "sonori.lineup.preset.\(id)" }
+    static func child(_ parent: String, _ element: String) -> String { "\(parent).\(element)" }
+
     static let menuLineup = "sonori.menu.lineup"
     static let menuSettings = "sonori.menu.settings"
     static let historyHeading = "sonori.history.heading"
