@@ -2,7 +2,62 @@
 
 日期：2026-10-12。独立 clone `.worktrees/ui-polish`；分支 `codex/ui-v1-polish`；PR [#15](https://github.com/semantic-craft/sonori/pull/15)。
 
-**当前结论：场景重入修复后实例 62146 的 33 项检查通过；最终新增窗口复用断言，等待本提交的完整复验后再合并。**
+**当前结论：最终受验代码 `7858cb613f842206502186113e5869f55ed10727` 通过标准 build、全量 test、正式打包及 34/34 隔离原生检查，达到本次合并门槛。**
+
+## 最终验收（2026-10-12）
+
+| 项目 | 结果 |
+|---|---|
+| `swift build` | 通过 |
+| `swift test` | XCTest 51 项，5 项按设计跳过，0 失败；Swift Testing 45 项通过 |
+| 回归 | 同值发布通知（修前 200 次，修后 0 次）、已有窗口复用、100 次请求及同步重入只创建一次、延后查窗、不同 ID 独立、早到/重复 reopen；全部通过 |
+| `bash scripts/build-app.sh` | Release、ad-hoc 签名、严格签名校验通过；未安装到 Applications |
+| 隔离命令 | `open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview` |
+| PID | **63139**；核实命令路径为本 clone 的 `dist/Sonori.app/Contents/MacOS/Sonori`，带完整两项隔离参数 |
+| JSON | `/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/sonori-m1-smoke.json`；mtime 晚于本次启动，processID=63139 |
+| 固定证据 | `/tmp/sonori-polish-final-smoke-63139.json`；仓库保留[完整 JSON](ui-v1-polish-smoke.json) |
+| 运行 | 34/34 全 true；生成结果后再次确认进程仍存活，无本实例崩溃报告；验收后退出隔离进程 |
+
+最终日志：`/tmp/sonori-scene-final-build.log`、`/tmp/sonori-scene-final-tests.log`、`/tmp/sonori-scene-final-package.log`、`/tmp/sonori-scene-final-verification.log`。测试失败对照：`/tmp/sonori-scene-red.log`；修后：`/tmp/sonori-scene-green.log`。
+
+### 本实例全部检查
+
+- [x] `applicationReopenShowsLineup` = true
+- [x] `bothWindowsOpen` = true
+- [x] `capsuleCannotBecomeKey` = true
+- [x] `capsuleObservedActiveShellKey` = true
+- [x] `capsulePreservesActiveShellKey` = true
+- [x] `capsulePreservesForeground` = true
+- [x] `capsulePreservesKeyWindow` = true
+- [x] `closeAllAccessory` = true
+- [x] `closeAllMenuBarRetained` = true
+- [x] `doNotDisturbHidesCapsule` = true
+- [x] `hiddenMenuBarKeepsDock` = true
+- [x] `launchAccessory` = true
+- [x] `launchNoShellWindows` = true
+- [x] `lineupCommandL` = true
+- [x] `menuBarRegistered` = true
+- [x] `noGlobalDrawerEscapeCommand` = true
+- [x] `pauseShortcutChangesState` = true
+- [x] `playbackPauseShortcut` = true
+- [x] `playbackQuietShortcut` = true
+- [x] `playbackSkipShortcut` = true
+- [x] `previewReusesLineupWindow` = true
+- [x] `quietShortcutChangesState` = true
+- [x] `reopenAllClosedHidesDock` = true
+- [x] `reopenMenuBarRetained` = true
+- [x] `reopenOneClosedKeepsDock` = true
+- [x] `restoredMenuBarHidesDock` = true
+- [x] `searchCommandF` = true
+- [x] `searchShortcutFocusesText` = true
+- [x] `settingsCommandComma` = true
+- [x] `settingsPanelRemembered` = true
+- [x] `settingsPanelTitle` = true
+- [x] `settingsZoomDisabled` = true
+- [x] `skipShortcutHandled` = true
+- [x] `windowsRegular` = true
+
+未把自动检查当成人工视觉、完整 VoiceOver 或真机人耳试听验收；真机试听仍在 SON-10 #9 补齐。
 
 ## 场景图重入根因与修复
 
