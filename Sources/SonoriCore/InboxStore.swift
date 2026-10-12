@@ -44,6 +44,16 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
         var next = snapshot
         try change(&next)
+        let previous = Dictionary(uniqueKeysWithValues: snapshot.agents.map { ($0.id, $0) })
+        for i in next.agents.indices {
+            guard let old = previous[next.agents[i].id] else { continue }
+            let new = next.agents[i]
+            if old.retainsSession == true || new.hasOverrides || old.name != new.name || old.avatar != new.avatar
+                || old.department != new.department || old.automatic != new.automatic {
+                next.agents[i].retainsSession = true
+                next.agents[i].sessionEnded = false
+            }
+        }
         ProgressChime.assign(in: &next.agents, preferences: next.sourcePreferences)
         try persist(next)
         snapshot = next
@@ -65,7 +75,11 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         guard let profile = snapshot.agents.first(where: { $0.id == report.agent }) else { throw InboxFailure.missingAgent }
         try update { state in
             var value = report
+            value.speakerName = profile.name
             value.isLiveReceipt = !historical
+            if let index = state.agents.firstIndex(where: { $0.id == report.agent }) {
+                state.agents[index].sessionEnded = false
+            }
             value.tier = resolvedProfile(profile).milestoneRule.tier(for: report.text)
             if !historical && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
                 state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
@@ -74,8 +88,41 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         }
         return true
     }
+    /// Only profiles/display metadata change. Connections and source files remain untouched.
+    public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = []) throws {
+        let latest = Dictionary(grouping: snapshot.reports, by: \.agent).mapValues { $0.map(\.receivedAt).max()! }
+        var ended = Set<AgentIdentity>(), removed = Set<AgentIdentity>(), initialize = Set<AgentIdentity>()
+        for profile in snapshot.agents {
+            guard SourceKind(rawValue: profile.id.source)?.isShortLived == true else { continue }
+            if profile.hasOverrides || profile.retainsSession == true || pinned.contains(profile.id) { continue }
+            let activity = latest[profile.id] ?? profile.joinedAt ?? now
+            if latest[profile.id] == nil && profile.joinedAt == nil { initialize.insert(profile.id) }
+            let age = now.timeIntervalSince(activity)
+            if age >= 30 * 24 * 60 * 60 { removed.insert(profile.id) }
+            else if age >= 7 * 24 * 60 * 60 { ended.insert(profile.id) }
+        }
+        guard !removed.isEmpty || !initialize.isEmpty || snapshot.agents.contains(where: { ($0.sessionEnded == true) != ended.contains($0.id) }) else { return }
+        try update { state in
+            let names = Dictionary(uniqueKeysWithValues: state.agents.map { ($0.id, $0.name) })
+            for i in state.reports.indices where removed.contains(state.reports[i].agent) {
+                state.reports[i].speakerName = names[state.reports[i].agent]
+            }
+            state.agents.removeAll { removed.contains($0.id) }
+            for i in state.agents.indices {
+                state.agents[i].sessionEnded = ended.contains(state.agents[i].id)
+                if initialize.contains(state.agents[i].id) { state.agents[i].joinedAt = now }
+            }
+        }
+    }
+    public func historicalName(for identity: AgentIdentity) -> String {
+        snapshot.reports.last(where: { $0.agent == identity && $0.speakerName != nil })?.speakerName
+            ?? "#" + identity.stableAgentID.suffix(6)
+    }
     public func enqueue(_ id: String) throws {
-        guard let report = snapshot.reports.first(where: { $0.id == id }), let profile = snapshot.agents.first(where: { $0.id == report.agent }) else { throw InboxFailure.missingReport }
+        guard let report = snapshot.reports.first(where: { $0.id == id }) else { throw InboxFailure.missingReport }
+        // Cleaned-up sessions remain replayable without returning to the lineup.
+        let profile = snapshot.agents.first(where: { $0.id == report.agent })
+            ?? newProfile(id: report.agent, name: historicalName(for: report.agent), availableVoices: [])
         if snapshot.queue.contains(where: { $0.reportID == id }) { return }
         guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
         try update { state in

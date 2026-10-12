@@ -1,0 +1,91 @@
+import SwiftUI
+
+/// DESIGN-SPEC: GB spacing, radii and feedback; system typography and semantic colors.
+enum Theme {
+    enum Font {
+        static let body = SwiftUI.Font.body
+        static let emphasis = SwiftUI.Font.body.weight(.medium)
+        static let headline = SwiftUI.Font.headline
+        static let section = SwiftUI.Font.title3
+        static let title = SwiftUI.Font.title2
+        // macOS caption/footnote are 10pt. Subheadline is the 11pt metadata floor.
+        static let meta = SwiftUI.Font.subheadline
+        static let mono = SwiftUI.Font.body.monospaced()
+        static let icon = SwiftUI.Font.system(size: Size.icon)
+    }
+    enum Space {
+        static let none: CGFloat = 0, xxs: CGFloat = 2, xs: CGFloat = 4, sm: CGFloat = 8
+        static let md: CGFloat = 12, lg: CGFloat = 16, xl: CGFloat = 20, xxl: CGFloat = 24
+    }
+    enum Radius {
+        static let sm: CGFloat = 4, base: CGFloat = 6, lg: CGFloat = 8, xl: CGFloat = 12
+    }
+    enum Size {
+        // S9 sidebar width reserves body text plus a 28pt action (inferred).
+        // S6 existing split-view and picker geometry (product layout, inferred).
+        static let lineupSidebarMin: CGFloat = 260, lineupSidebarIdeal: CGFloat = 280, lineupSidebarMax: CGFloat = 300
+        static let lineupContentMin: CGFloat = 360, lineupFilterWidth: CGFloat = 160
+        static let inspectorMin: CGFloat = 320, inspectorIdeal: CGFloat = 380, inspectorMax: CGFloat = 440
+        static let voiceListHeight: CGFloat = 220, presetWidth: CGFloat = 520
+        // S8 preview fits all shared components without clipping (inferred).
+        static let designPreviewHeight: CGFloat = 560
+        static let hitMin: CGFloat = 28, row: CGFloat = 32, rowCompact: CGFloat = 28
+        static let icon: CGFloat = 16, avatar: CGFloat = 24
+        // Existing window geometry, preserved during S5.5 (product layout, inferred).
+        static let lineupWidth: CGFloat = 1180, lineupHeight: CGFloat = 740, historySidebarMin: CGFloat = 250, historySidebarIdeal: CGFloat = 330
+        static let menuWidth: CGFloat = 300, sidebar: CGFloat = 170
+        static let historyWidth: CGFloat = 800, historyHeight: CGFloat = 600
+        static let settingsWidth: CGFloat = 820, settingsHeight: CGFloat = 620
+        static let historyMinWidth: CGFloat = 760, historyMinHeight: CGFloat = 520, readingWidth: CGFloat = 860
+        static let onboardingWidth: CGFloat = 720, onboardingHeight: CGFloat = 620
+        static let connectionWidth: CGFloat = 530, connectionHeight: CGFloat = 420, receiptHeight: CGFloat = 210
+        static let voiceWidth: CGFloat = 490, voiceHeight: CGFloat = 360, editorWidth: CGFloat = 580
+        static let capsuleWidth: CGFloat = 520, capsuleHeight: CGFloat = 48, capsuleTop: CGFloat = 80
+        static let stroke: CGFloat = 1, highlightedStroke: CGFloat = 1.5
+    }
+    enum Opacity {
+        static let hover = 0.08, pressed = 0.14, selected = 0.15, disabled = 0.4
+        static let border = 0.12, contrastBorder = 0.5, visible = 1.0, hidden = 0.0
+    }
+    enum Duration {
+        static let relativeTimeRefresh: TimeInterval = 1
+    }
+    enum Motion {
+        static let fast = Animation.easeInOut(duration: 0.10)
+        static let normal = Animation.easeInOut(duration: 0.15)
+        static let slow = Animation.easeInOut(duration: 0.20)
+        static let panel = Animation.easeInOut(duration: 0.30)
+        static func or(_ animation: Animation, reduce: Bool) -> Animation? { reduce ? nil : animation }
+    }
+    enum Surface {
+        static let canvas = Color(nsColor: .windowBackgroundColor)
+        static let card = Color(nsColor: .controlBackgroundColor)
+    }
+}
+
+struct HitArea: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(minWidth: Theme.Size.hitMin, minHeight: Theme.Size.hitMin).contentShape(Rectangle())
+    }
+}
+extension View {
+    func hitArea() -> some View { modifier(HitArea()) }
+}
+
+/// Native bordered controls retain their focus ring, with the minimum target inside the button.
+struct RegularButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(action: configuration.trigger) { configuration.label.hitArea() }
+            .buttonStyle(.bordered).controlSize(.regular)
+    }
+}
+
+/// Includes system disclosure and inspector animations, not only custom hover feedback.
+struct AccessibleMotion: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content.transaction { transaction in
+            if reduceMotion { transaction.animation = nil; transaction.disablesAnimations = true }
+        }
+    }
+}

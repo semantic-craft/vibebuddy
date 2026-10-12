@@ -30,7 +30,7 @@ import SonoriCore
 
         do {
             guard store.snapshot.connections.contains(where: { $0.identity == profile.id }) else {
-                message = "请先确认此智能体的来源。"; return false
+                message = "请先确认此说话者的来源。"; return false
             }
             try store.update {
                 guard let i = $0.agents.firstIndex(where: { $0.id == profile.id }) else { throw InboxFailure.missingAgent }
@@ -43,7 +43,7 @@ import SonoriCore
     }
     var firstNewReport: Report? { store.snapshot.onboarding?.firstNewReport(in: store.snapshot.reports) }
     func finish() -> Bool {
-        guard firstNewReport != nil else { message = "尚未收到所选智能体的新回报。"; return false }
+        guard firstNewReport != nil else { message = "尚未收到所选说话者的新回报。"; return false }
         do { try store.update { $0.onboarding?.completed = true }; return true }
         catch { message = "完成状态未保存。"; return false }
     }

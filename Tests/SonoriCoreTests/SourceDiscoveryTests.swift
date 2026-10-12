@@ -23,6 +23,8 @@ final class SourceDiscoveryTests: XCTestCase {
         try write(header, home.appendingPathComponent(".codex/auth.json"))
         try FileManager.default.createSymbolicLink(at: roots.directory(.codex).appendingPathComponent("linked.jsonl"), withDestinationURL: home.appendingPathComponent(".codex/auth.json"))
         var prefs = SourcePreferences()
+        XCTAssertEqual(Set(SourceDiscovery.scan(roots: roots, preferences: prefs).candidates.map { $0.identity.source }), ["codex", "antigravity", "cursor"])
+        prefs.autoReceive = ["codex": false, "antigravity": false, "cursor": false]
         XCTAssertTrue(SourceDiscovery.scan(roots: roots, preferences: prefs).candidates.isEmpty)
         prefs.automaticDiscovery = true
         let result = SourceDiscovery.scan(roots: roots, preferences: prefs)

@@ -10,7 +10,7 @@ Grok 完整接入增量（[PR #34](https://github.com/semantic-craft/sonori/pull
 
 ## 当前状态
 
-本文件是唯一进度来源（2026-10-12）。菜单栏、阵容、来源设置、摘要、多服务商语音和首次引导已实现。审阅修复已由 [PR #27](https://github.com/semantic-craft/sonori/pull/27) 合并为 `dedb8c6`。原型 [PR #28](https://github.com/semantic-craft/sonori/pull/28) 已 squash 合并为 `87404d7`；用户于 2026-10-12 21:29 选定 Pearl。本轮 `codex/pearl-ui-20261012` 将 Pearl 落地为原生 SwiftUI 外观，覆盖菜单栏、阵容/声音侧栏、历史报告、来源/声音设置、胶囊和空态；仅外观，不改变接收、播放或凭据行为。
+本文件是唯一进度来源（2026-10-13）。菜单栏、阵容、来源设置、摘要、多服务商语音和首次引导已实现。审阅修复已由 [PR #27](https://github.com/semantic-craft/sonori/pull/27) 合并为 `dedb8c6`。原型 [PR #28](https://github.com/semantic-craft/sonori/pull/28) 已 squash 合并为 `87404d7`；用户于 2026-10-12 21:29 选定 Pearl。Pearl 原生外观是已交付的历史基线；随后按 S1–S8 完成平台列表、检查器、历史弹出层与设置重组，当前交付和待验项目见下方「界面重做 S1–S8」。
 
 已修复摘要凭据保留/删除、Codex 坏记录与轮询基线、播放结果写盘失败后的恢复；Edge 首次发送前披露并确认；胶囊可关闭，只在当前 Space 显示单行标题。冒烟改为三态和 PID 文件。删除未使用的 SonoriUI、风格配置及图片。验证证据见 [本轮 QA](qa/review-fixes-20261012.md)。
 
@@ -38,11 +38,12 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 ## 剩余工作（按优先级）
 
-0. **界面重做 S1–S8**（[UI-PLAN](UI-PLAN.md)）：每片一个 PR，复核通过后 squash 合并。已合并：S1 [#31](https://github.com/semantic-craft/sonori/pull/31)（`b38f869`，检查器与设置切页）、S2 [#32](https://github.com/semantic-craft/sonori/pull/32)（`f933fc5`，平台注册表与徽标）、S3 [#33](https://github.com/semantic-craft/sonori/pull/33)（`9ac8f84`，菜单栏与历史弹出层）、S4 [#35](https://github.com/semantic-craft/sonori/pull/35)（`71516a8`，声音继承）、S5 [#36](https://github.com/semantic-craft/sonori/pull/36)（`c88889d`，三页设置）。各片验证见 `docs/qa/ui-sN/`。S5.5（Theme/AXID 与 S1–S5 迁移，见 [DESIGN-SPEC](DESIGN-SPEC.md)）和 S6 进行中；S7–S8 待开始。**尺寸硬规则**见 UI-PLAN「尺寸硬规则」，S8 会回头清查 S1–S5。
+0. **界面重做 S1–S8 已完成实现**（[UI-PLAN](UI-PLAN.md)）：S1 [#31](https://github.com/semantic-craft/sonori/pull/31)、S2 [#32](https://github.com/semantic-craft/sonori/pull/32)、S3 [#33](https://github.com/semantic-craft/sonori/pull/33)、S4 [#35](https://github.com/semantic-craft/sonori/pull/35)、S5 [#36](https://github.com/semantic-craft/sonori/pull/36)、S5.5 [#41](https://github.com/semantic-craft/sonori/pull/41)、S6 [#39](https://github.com/semantic-craft/sonori/pull/39)、S7 [#45](https://github.com/semantic-craft/sonori/pull/45) 已合并。S8 已开 [PR #47](https://github.com/semantic-craft/sonori/pull/47)（`codex/ui-s8-20261012`，待复核、未合并）：统一平台／说话者／我的分组／提示音／朗读文案，补齐状态值、选中提示、选行焦点与组件 Preview，删除 Pearl 和死代码，设计检查零排除；[本轮验证与截图](qa/ui-s8/README.md)。S8 不自行合并，#9 保持开放。**待用户真机检查：VoiceOver 完整操作、深色模式、真实多平台来源、自动接收行为、系统字号与可点区域**；另需在系统完整键盘导航、增强对比度和减弱动态效果下走完整流程。实现完成不等于这些项目已验收。 **S8 已合并** [#47](https://github.com/semantic-craft/sonori/pull/47)（`ff6bdf2`）。**S9 已开 PR**（`codex/ui-s9-20261012`，待复核、未合并）：修正平台长名称、中文相对时间、试听停止入口、历史工具栏与底部状态布局；[验证与截图](qa/ui-s9/README.md)。**S10 已开 [PR #50](https://github.com/semantic-craft/sonori/pull/50)**（`codex/ui-s10-20261012`，待复核、未合并）：Codex 名称跳过系统前导；未来时间与 5 秒以内显示「刚刚」，菜单栏、阵容、历史共用实现；[验证与截图](qa/ui-s10/README.md)。 **S11 已开 [PR #51](https://github.com/semantic-craft/sonori/pull/51)**（`codex/ui-s11-20261012`，待复核、未合并）：三平台共用 `SessionTitle` 清理会话标题，保留真实用户文本，空值回退「项目 · 会话」；[本轮验证](qa/ui-s11/README.md)。
+
 1. 用户真机检查 [#9](https://github.com/semantic-craft/sonori/issues/9)：按 [SON-10 矩阵](qa/son10-release-acceptance.md)逐项确认真实来源、离线补收/恢复、Grok 与韩语试听、摘要质量、VoiceOver、首次安装及登录项；补测本轮 Edge 确认、胶囊关闭与切换 Space。公开签名/公证另行决定。
-2. Pearl 原生外观已实现，待本轮 PR 审阅；沿用阵容／历史分段，设置使用原生侧栏与分组控件。构建、测试及视觉检查见 [Pearl QA](qa/pearl-ui-20261012.md)。用户审美、VoiceOver、深色模式及系统辅助显示验收仍待确认。
+2. Pearl 为历史外观基线，已由 S1–S8 的平台列表、检查器和历史弹出层替代；历史证据见 [Pearl QA](qa/pearl-ui-20261012.md)，当前界面验证见 [S8 QA](qa/ui-s8/README.md)。
 3. 后续按真实需求处理审阅 P2 的历史容量/主线程持久化、队列满提示及来源/URL 边界；本轮不增加存储架构、测试框架或 CI。
 
 ## 工作规则
 
-分支 + PR；只用 squash 合并；绝不推送 main，绝不合并自己的 PR。本轮外观分支为 `codex/pearl-ui-20261012`，推送明确指定该分支，不沿用历史分支命令。不放任何密钥/机密，不读真实来源配置或试用真实凭据；只用现有 fixture 和内存凭据。只为真实修复的 bug 加必要测试。保留他人改动，决定追加到 [DECISIONS.md](DECISIONS.md)；项目约束见 [AGENTS.md](../AGENTS.md)。
+分支 + PR；只用 squash 合并；绝不推送 main，绝不合并自己的 PR。本轮小修复分支为 `codex/ui-s11-20261012`，推送明确指定该分支，不沿用历史分支命令。不放任何密钥/机密，不读真实来源配置或试用真实凭据；只用现有 fixture 和内存凭据。只为真实修复的 bug 加必要测试。保留他人改动，决定追加到 [DECISIONS.md](DECISIONS.md)；项目约束见 [AGENTS.md](../AGENTS.md)。

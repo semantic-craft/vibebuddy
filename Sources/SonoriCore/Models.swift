@@ -57,8 +57,13 @@ public struct AgentProfile: Codable, Identifiable, Sendable {
     public var overridesDefaults: Bool?
     /// Stable automatic allocation, separate from a user override.
     public var automaticVoice: VoiceProfile?
+    public var joinedAt: Date?
+    public var isNewSession: Bool?
+    public var sessionEnded: Bool?
+    /// Sticky exemption after a user customizes the speaker, including rename/group/mute.
+    public var retainsSession: Bool?
     public var hasOverrides: Bool { overridesDefaults != false }
-    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice }
+    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(AgentIdentity.self, forKey: .id)
@@ -73,6 +78,10 @@ public struct AgentProfile: Codable, Identifiable, Sendable {
         catalogVoice = try c.decodeIfPresent(LineupVoice.self, forKey: .catalogVoice)
         overridesDefaults = try c.decodeIfPresent(Bool.self, forKey: .overridesDefaults)
         automaticVoice = try c.decodeIfPresent(VoiceProfile.self, forKey: .automaticVoice)
+        joinedAt = try c.decodeIfPresent(Date.self, forKey: .joinedAt)
+        isNewSession = try c.decodeIfPresent(Bool.self, forKey: .isNewSession)
+        sessionEnded = try c.decodeIfPresent(Bool.self, forKey: .sessionEnded)
+        retainsSession = try c.decodeIfPresent(Bool.self, forKey: .retainsSession)
     }
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
@@ -91,6 +100,7 @@ public struct Report: Codable, Identifiable, Sendable {
     public let occurredAt: Date
     public let receivedAt: Date
     public let sourceStatus: String
+    public var speakerName: String?
     public var requirementContext: String?
     public var isLiveReceipt: Bool?
     public var tier: ProgressTier?

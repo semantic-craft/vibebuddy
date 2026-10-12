@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
+import SonoriCore
 
 enum SettingsPanel: String, CaseIterable {
     case general, sources, voices
-    var title: String { switch self { case .general: "通用"; case .voices: "声音与摘要"; case .sources: "来源" } }
+    var title: String { switch self { case .general: "通用"; case .voices: "声音与摘要"; case .sources: "平台" } }
 }
 
 @MainActor final class ShellPreferences: ObservableObject {
@@ -13,6 +14,12 @@ enum SettingsPanel: String, CaseIterable {
     private let currentActivationPolicy: () -> NSApplication.ActivationPolicy
     private let setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
     private let hasVisibleWindows: () -> Bool
+    @Published private var pinnedSpeakers: Set<String>
+    func isPinned(_ identity: AgentIdentity) -> Bool { pinnedSpeakers.contains(identity.dragToken) }
+    func setPinned(_ pinned: Bool, for identity: AgentIdentity) {
+        if pinned { pinnedSpeakers.insert(identity.dragToken) } else { pinnedSpeakers.remove(identity.dragToken) }
+        defaults.set(Array(pinnedSpeakers).sorted(), forKey: "lineupPinnedSpeakers")
+    }
     @Published var sourceDetail: String?
     @Published private var storedPanel: SettingsPanel
     @Published private var storedShowMenuBar: Bool
@@ -38,6 +45,7 @@ enum SettingsPanel: String, CaseIterable {
          currentActivationPolicy: @escaping () -> NSApplication.ActivationPolicy = { NSApp?.activationPolicy() ?? .prohibited },
          setActivationPolicy: @escaping (NSApplication.ActivationPolicy) -> Void = { NSApp?.setActivationPolicy($0) },
          hasVisibleWindows: @escaping () -> Bool = { ShellWindowObserver.hasVisibleWindows }) {
+        pinnedSpeakers = Set(defaults.stringArray(forKey: "lineupPinnedSpeakers") ?? [])
         self.defaults = defaults
         self.currentActivationPolicy = currentActivationPolicy
         self.setActivationPolicy = setActivationPolicy
@@ -96,7 +104,7 @@ final class SettingsWindowView: NSView {
     }
     @objc func configure() {
         window?.title = panelTitle
-        window?.identifier = NSUserInterfaceItemIdentifier("sonori-settings")
+        window?.identifier = NSUserInterfaceItemIdentifier(AXID.settingsWindow)
         if window?.styleMask.contains(.resizable) == true { window?.styleMask.remove(.resizable) }
         window?.standardWindowButton(.zoomButton)?.isEnabled = false
     }

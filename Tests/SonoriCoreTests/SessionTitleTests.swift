@@ -1,0 +1,24 @@
+import XCTest
+@testable import SonoriCore
+
+final class SessionTitleTests: XCTestCase {
+    func testWrappersPreambleAndLeadingCommandsKeepRealRequest() {
+        let preamble = "# AGENTS.md instructions for /fixture\n<INSTRUCTIONS>规则</INSTRUCTIONS>"
+        let request = "<USER_REQUEST>\n /plan 修复搜索\n键盘焦点 </USER_REQUEST>"
+        XCTAssertEqual(SessionTitle.userMessage(preamble + "<environment_context>fixture</environment_context>" + request), "修复搜索 键盘焦点")
+        XCTAssertEqual(SessionTitle.userMessage("<user_request>/plan /review 保留 /plan 和 <Widget> 示例</user_request>"), "保留 /plan 和 <Widget> 示例")
+        XCTAssertEqual(SessionTitle.userMessage("/plan <INSTRUCTIONS>规则</INSTRUCTIONS>真实需求"), "真实需求")
+        XCTAssertEqual(SessionTitle.userMessage("<user_query> /plan 修复 Cursor </user_query>"), "修复 Cursor")
+        XCTAssertEqual(SessionTitle.userMessage("/fixture/project 文件"), "/fixture/project 文件")
+    }
+
+    func testEmptyAndIncompletePreamblesFallBackToProject() {
+        for text in ["", "/plan", "<USER_REQUEST> /plan </USER_REQUEST>",
+                     "<INSTRUCTIONS>规则</INSTRUCTIONS><environment_context>fixture</environment_context>",
+                     "<environment_context>未闭合", "# AGENTS.md instructions for /fixture"] {
+            XCTAssertNil(SessionTitle.userMessage(text))
+            XCTAssertEqual(SessionTitle.displayName(title: text), "项目 · 会话")
+            XCTAssertEqual(SessionTitle.displayName(title: text, project: "demo"), "demo · 会话")
+        }
+    }
+}

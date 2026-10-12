@@ -119,6 +119,9 @@
 | S6 | 阵容改为平台侧栏、列表和检查器；会话折叠；「我的分组」 | `LineupWall.swift`、`LineupVoiceDrawer.swift`、`SonoriCore/Lineup.swift` | 大 |
 | S7 | 短期会话：自动接收、标「新」、7 天隐藏、30 天清理；更新 DECISIONS | `SonoriCore/SourceDiscovery.swift`、`AppModel.swift`、`InboxStore.swift`；`docs/DECISIONS.md` | 中 |
 | S8 | 文案和辅助功能收尾，同步 `ShellSmokeAcceptance` | 全部视图、`ShellSmokeAcceptance.swift` | 小 |
+| S9 | 阵容展示打磨：平台正文与长名称、中文相对时间、仅试听时的停止入口、历史工具栏、底部状态完整显示及 28pt 点击区；不改行为和数据 | `LineupWall.swift`、`MenuBarShell.swift`、`Design/` | 小 |
+| S10 | 小修复：Codex 会话显示名跳过系统前导，优先来源标题或首条真实用户消息，缺失时回退「项目 · 会话」；未来时间及 5 秒以内显示「刚刚」，菜单栏、阵容、历史共用相对时间实现 | `CodexSource.swift`、`LineupCatalog.swift`、`AppModel.swift`、`RelativeTimeLabel.swift`、`SonoriApp.swift` | 小 |
+| S11 | 会话标题清理通用化：共享 SessionTitle 清理用户包裹标签、系统前导和开头斜杠命令；覆盖 Codex、Cursor、Antigravity，空值回退「项目 · 会话」；只改显示名 | `SonoriCore/SessionTitle.swift`、`CodexSource.swift`、`LineupCatalog.swift` | 小 |
 
 顺序：S1 → S2 → S3 → S4 → S5 → S6 → S7 → S8。S1 到 S3 只改展示，可以先给用户看效果。S4 和 S7 涉及数据和行为，需要测试并写入决定。
 
@@ -132,5 +135,5 @@
 2. 「部门」改为可选的「我的分组」，只作为跨平台标签，不参与音色分配。
 3. 历史做成菜单栏「历史…」打开的弹出层，可以按平台筛选。
 
-## 六、仍需用户确认的一点
-- S7 把会话类平台改为「新会话自动接收」（默认开启），这会推翻 M5 中「自动发现默认关闭、新会话另行确认」的决定。如果用户希望保守一些，可以把默认值改为关闭，并在菜单栏显示「N 个新会话待接收」，其余设计不受影响。
+## 六、S7 已确认
+- 用户已批准会话类平台「新会话自动接收」默认开启，推翻 M5 中「自动发现默认关闭、新会话另行确认」的决定。保留每个平台的自动接收开关、平台停用，以及 Grok／Yobiru 首次确认；实施边界见 [DECISIONS](DECISIONS.md)。

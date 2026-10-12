@@ -53,7 +53,7 @@ import XCTest
         coordinator.open(id: "lineup", prepare: {}, focusExisting: {
             focused += 1; return windowExists
         }, create: { XCTFail("Window appeared while waiting; do not create again") }, activate: {})
-        coordinator.open(id: "settings", prepare: {}, focusExisting: { false }, create: {
+        coordinator.open(id: AXID.settingsWindow, prepare: {}, focusExisting: { false }, create: {
             settingsOpened += 1
         }, activate: {})
         windowExists = true

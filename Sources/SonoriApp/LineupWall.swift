@@ -2,229 +2,231 @@ import SwiftUI
 import AVFoundation
 import SonoriCore
 
+private enum LineupSelection: Hashable {
+    case all, platform(String), group(String)
+}
+
 struct LineupWall: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
+    @ObservedObject private var preferences = ShellPreferences.shared
+    @Environment(\.openSettings) private var openSettings
+    @State private var selection: LineupSelection? = .all
     @State private var selected: AgentIdentity?
-    @State private var editing: AgentProfile?
     @State private var query = ""
     @FocusState private var searchField: LineupSearchField?
-    @State private var departmentName = ""
-    @State private var addingDepartment = false
+    @State private var groupName = ""
+    @State private var addingGroup = false
     @State private var presetDepartment: String?
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            PearlHeading(title: "你的阵容", subtitle: "\(store.snapshot.agents.count) 位智能体 · 按部门管理声音")
-            if let job = player.current {
-                HStack {
-                    Label(job.tier == .cue ? "提示音" : "正在播报", systemImage: job.tier == .cue ? "bell" : "waveform")
-                    Text(job.name).fontWeight(.medium)
-                    Text(job.preparedText ?? job.text).lineLimit(1).foregroundStyle(.secondary)
-                    Spacer()
-                    Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
-                        .accessibilityLabel(player.isPaused ? "继续播报" : "暂停播报")
-                }.padding(14).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-            }
-            HStack {
-                TextField("搜索 bot 或音色", text: $query).textFieldStyle(.roundedBorder).frame(width: 220).focused($searchField, equals: .lineup)
-                Spacer()
-                Text("拖动卡片调整部门").font(.caption).foregroundStyle(.secondary)
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    if store.snapshot.agents.isEmpty {
-                        PearlEmptyState(title: "等待第一位智能体", symbol: "person.2", detail: "在设置 › 来源中确认会话后，为它选择一个声音。")
-                    }
-                    ForEach(store.departments, id: \.self) { department in departmentSection(department) }
-                }.frame(maxWidth: 1120, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-            }
-            HStack { Text(player.status); Spacer(); Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil) }.font(.caption)
-            Text(model.notice).font(.caption).foregroundStyle(.secondary)
+    @State private var showEnded = false
 
-        }.padding(24)
-        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
-        .background(PearlAppearance.canvas)
-        .inspector(isPresented: Binding(
-            get: { selected != nil },
-            set: { if !$0 { selected = nil } }
-        )) {
+    private var platforms: [PlatformInfo] {
+        let sources = Set(store.snapshot.agents.map { $0.id.source } + store.snapshot.connections.map(\.kind))
+        return PlatformInfo.all.filter { sources.contains($0.source) }
+    }
+    private var members: [AgentProfile] {
+        store.snapshot.agents.filter { profile in
+            let matches: Bool
+            switch selection {
+            case .platform(let source): matches = profile.id.source == source
+            case .group(let name): matches = profile.department == name
+            default: matches = true
+            }
+            return matches && ((profile.sessionEnded == true && !preferences.isPinned(profile.id)) == showEnded) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
+        }.sorted {
+            let lhs = preferences.isPinned($0.id), rhs = preferences.isPinned($1.id)
+            return lhs != rhs ? lhs : model.displayName($0).localizedStandardCompare(model.displayName($1)) == .orderedAscending
+        }
+    }
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                SonoriRow { Label("全部", systemImage: "person.2") }.accessibilityIdentifier(AXID.lineup("all")).tag(LineupSelection.all)
+                ForEach(platforms, id: \.source) { platform in
+                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformState(platform).label, activate: { selection = .platform(platform.source) }, actions: [
+                        SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.source), "settings"), title: "打开 \(platform.name) 平台设置", symbol: "info.circle") {
+                            preferences.panel = .sources; preferences.sourceDetail = platform.source
+                            ShellWindowOpener.settings(using: openSettings)
+                        }
+                    ]) {
+                        PlatformBadge(source: platform.source)
+                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                            Text(platform.name).font(Theme.Font.body)
+                            platformStatus(platform).font(Theme.Font.body).foregroundStyle(.secondary)
+                        }.fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Text("\(store.snapshot.agents.filter { $0.id.source == platform.source }.count)").monospacedDigit()
+                            .accessibilityLabel("\(store.snapshot.agents.filter { $0.id.source == platform.source }.count) 位说话者")
+                    }.tag(LineupSelection.platform(platform.source))
+                }
+                if !store.lineupGroups.isEmpty {
+                    Section("我的分组") {
+                        ForEach(store.lineupGroups, id: \.self) { name in
+                            SonoriRow { Label(name, systemImage: "folder") }.accessibilityIdentifier(AXID.lineupGroup(name)).tag(LineupSelection.group(name))
+                                .contextMenu { Button("套用预设包…") { presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
+                                .dropDestination(for: String.self) { tokens, _ in
+                                    let ids = tokens.compactMap(AgentIdentity.fromDragToken)
+                                    guard !ids.isEmpty, ids.count == tokens.count else { return false }
+                                    do { try store.moveAgents(ids, to: name); return true }
+                                    catch { model.notice = error.localizedDescription; return false }
+                                }
+                        }
+                    }
+                }
+            }.accessibilityIdentifier(AXID.lineup("sidebar")).listStyle(.sidebar).environment(\.defaultMinListRowHeight, Theme.Size.row)
+                .navigationSplitViewColumnWidth(min: Theme.Size.lineupSidebarMin, ideal: Theme.Size.lineupSidebarIdeal, max: Theme.Size.lineupSidebarMax)
+        } detail: {
+            VStack(spacing: Theme.Space.xs) {
+                TextField("搜索说话者或音色", text: $query).textFieldStyle(SonoriTextFieldStyle())
+                    .focused($searchField, equals: .lineup).accessibilityIdentifier(AXID.lineup("search")) .padding(Theme.Space.md)
+                List(selection: $selected) {
+                    ForEach(LineupSessionGroup.groups(members), id: \.id) { group in
+                        if let title = group.title {
+                            DisclosureGroup {
+                                ForEach(group.members) { profile in row(profile) }
+                            } label: {
+                                SonoriRow { Label("\(title) · \(group.members.count) 个会话", systemImage: "folder") }.accessibilityIdentifier(AXID.lineupGroup(group.id))
+                            }
+                        } else {
+                            ForEach(group.members) { profile in row(profile) }
+                        }
+                    }
+                }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
+                    .overlay {
+                        if members.isEmpty {
+                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，7 天无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
+                                Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
+                                    .accessibilityIdentifier(AXID.lineup("resetFilters"))
+                                Button("连接平台…") { preferences.panel = .sources; ShellWindowOpener.settings(using: openSettings) }
+                                    .accessibilityIdentifier(AXID.lineup("connect"))
+                            }
+                        }
+                    }
+                Divider()
+                HStack(spacing: Theme.Space.sm) {
+                    Picker("会话状态", selection: $showEnded) {
+                        Text("活跃").tag(false); Text("已结束").tag(true)
+                    }.accessibilityIdentifier(AXID.lineup("lifecycleFilter")).pickerStyle(.segmented).frame(width: Theme.Size.lineupFilterWidth)
+                    Spacer()
+                    if player.isPreviewing {
+                        Button("停止试听") { if player.isPreviewing { player.skip() } }
+                            .accessibilityLabel("停止声音试听").accessibilityIdentifier(AXID.lineup("stopPreview"))
+                    } else if player.current != nil {
+                        Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.body).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } .padding(Theme.Space.md)
+                if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.md).padding(.bottom, Theme.Space.md) }
+            }.frame(minWidth: Theme.Size.lineupContentMin)
+        }
+        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
+        .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                 LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { selected = nil })
-                    .inspectorColumnWidth(min: 320, ideal: 380, max: 440)
+                    .id(identity).inspectorColumnWidth(min: Theme.Size.inspectorMin, ideal: Theme.Size.inspectorIdeal, max: Theme.Size.inspectorMax)
             }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { addingDepartment = true } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("添加部门").accessibilityIdentifier("lineup-add-department")
-                    .popover(isPresented: $addingDepartment) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            TextField("部门名称", text: $departmentName).onSubmit { addDepartment() }
-                            Button("添加部门") { addDepartment() }.disabled(departmentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }.padding().frame(width: 240)
-                    }
+                Menu {
+                    Button("新建分组…") { addingGroup = true }.accessibilityIdentifier(AXID.lineup("newGroup"))
+                    if case .group(let name) = selection { Button("套用预设包…") { presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
+                } label: { Label("打开阵容操作", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }.accessibilityLabel("打开阵容操作").accessibilityIdentifier(AXID.lineupActions)
             }
+        }
+        .alert("新建分组", isPresented: $addingGroup) {
+            TextField("分组名称", text: $groupName).accessibilityIdentifier(AXID.lineup("groupName"))
+            Button("取消", role: .cancel) { groupName = "" }.accessibilityIdentifier(AXID.lineup("cancelGroup"))
+            Button("创建") {
+                model.perform { try store.createDepartment(groupName); selection = .group(groupName.trimmingCharacters(in: .whitespacesAndNewlines)); groupName = "" }
+            }.accessibilityIdentifier(AXID.lineup("createGroup")).disabled(groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: { Text("分组只用于筛选；添加成员不会改变声音。") }
+        .sheet(isPresented: Binding(get: { presetDepartment != nil }, set: { if !$0 { presetDepartment = nil } })) {
+            if let department = presetDepartment { DepartmentPresets(department: department, model: model, store: store) }
         }
         .focusedSceneValue(\.lineupActions, LineupActions(search: { searchField = selected == nil ? .lineup : .voice }))
-        .task {
-            guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), ProcessInfo.processInfo.arguments.contains("--lineup-preview"), store.snapshot.agents.isEmpty else { return }
-            model.perform {
-                let voices = Array(LineupCatalog.entries.filter { $0.previewable }.prefix(3))
-                guard !voices.isEmpty else { return }
-                for (index, platform) in PlatformInfo.all.enumerated() {
-                    let entry = voices[index % voices.count]
-                    var profile = AgentProfile(id: AgentIdentity(source: platform.source, accountScope: "stub-account-\(index)", stableAgentID: "stub-bot-\(index)"), name: index < 2 ? "同名 bot" : "测试助手", voice: VoiceProfile(voiceID: entry.binding.voiceID, language: entry.binding.language))
-                    profile.department = index < 2 ? "开发部" : "研究部"; profile.avatar = index < 2 ? "🧪" : "🦉"
-                    try store.save(profile)
-                    try store.receive(Report(nativeID: "stub-history", agent: profile.id, text: "隔离示例：原文和历史收件箱保留。", occurredAt: .now), historical: true)
-                }
-                selected = store.snapshot.agents.first?.id
-            }
+        .onChange(of: selection) { _, _ in selected = nil }
+        .onChange(of: selected) { _, identity in
+            guard let identity, store.snapshot.agents.first(where: { $0.id == identity })?.isNewSession == true else { return }
+            model.perform { try store.update { state in
+                if let index = state.agents.firstIndex(where: { $0.id == identity }) { state.agents[index].isNewSession = false }
+            } }
         }
-        .sheet(item: $editing) { AgentMetadataEditor(profile: store.resolvedProfile($0), model: model, store: store) }
-        .sheet(isPresented: Binding(get: { presetDepartment != nil }, set: { if !$0 { presetDepartment = nil } })) {
-            if let department = presetDepartment {
-                DepartmentPresets(department: department, model: model, store: store)
+        .onChange(of: showEnded) { _, _ in selected = nil }
+        .task { LineupPreviewFixture.seed(model: model, store: store) }
+    }
+    private func platformState(_ platform: PlatformInfo) -> (label: String, symbol: String) {
+        let states = store.snapshot.connections.filter { $0.kind == platform.source }.map { model.connectionState($0) }
+        if !model.sourceEnabled(platform.source) { return ("已停用", "pause.circle") }
+        if states.contains(where: { if case .failed = $0 { return true }; return false }) { return ("出错", "exclamationmark.triangle") }
+        if states.contains(where: \.isConnected) { return ("已连接", "checkmark.circle") }
+        return ("未连接", "minus.circle")
+    }
+    private func platformStatus(_ platform: PlatformInfo) -> some View {
+        let state = platformState(platform)
+        return Label(state.label, systemImage: state.symbol)
+    }
+    private func row(_ profile: AgentProfile) -> some View {
+        let effective = store.resolvedProfile(profile)
+        let rule = effective.milestoneRule.effectiveAnnouncement
+        let isCurrent = player.current.flatMap { job in store.snapshot.reports.first { $0.id == job.reportID }?.agent } == profile.id
+        let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : profile.automatic ? "自动朗读已开启" : "已静音"
+        return SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
+            SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
+        ]) {
+            PlatformBadge(source: profile.id.source)
+            Text(model.displayName(profile)).font(Theme.Font.body)
+            if profile.isNewSession == true {
+                Text("新").font(Theme.Font.meta).foregroundStyle(.secondary)
+                    .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))
+                    .accessibilityLabel("新接收的会话")
             }
-        }
-    }
-    private func addDepartment() {
-        do { try store.createDepartment(departmentName); departmentName = ""; addingDepartment = false }
-        catch { model.notice = error.localizedDescription }
-    }
-    private func members(_ department: String) -> [AgentProfile] {
-        store.snapshot.agents.filter {
-            $0.department == department && (query.isEmpty || "\(model.displayName($0)) \(model.sourceLabel($0.id.source)) \($0.id.stableAgentID) \(LineupCatalog.voice(of: store.resolvedProfile($0)).name)".localizedCaseInsensitiveContains(query))
-        }
-    }
-    private func departmentSection(_ department: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(department).font(.headline)
-                Text("\(store.snapshot.agents.filter { $0.department == department }.count) 位").foregroundStyle(.secondary)
-                Spacer()
-                Button("套用预设包") { presetDepartment = department }
-            }
-            if members(department).isEmpty {
-                Text(query.isEmpty ? "暂无智能体 · 拖入卡片以分组" : "没有匹配的智能体")
-                    .font(.callout).foregroundStyle(.secondary).padding(.vertical, 4)
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 340), spacing: 14)], spacing: 14) {
-                ForEach(members(department)) { profile in
-                    AgentLineupCard(profile: profile, selected: selected == profile.id, model: model, player: player, connected: model.isConnected(profile), open: { selected = profile.id }, edit: { editing = profile })
-                        .contentShape(Rectangle())
-                        .draggable(profile.id.dragToken)
-                }
-            }
-        }
-        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .dropDestination(for: String.self) { items, _ in
-            let identities = items.compactMap(AgentIdentity.fromDragToken)
-            guard !identities.isEmpty, identities.count == items.count else { return false }
-            do {
-                try store.moveAgents(identities, to: department)
-                return true
-            } catch { model.notice = "移动未保存：\(error.localizedDescription)"; return false }
-        }
-    }
-}
-
-private struct AgentLineupCard: View {
-    let profile: AgentProfile
-    let selected: Bool
-    @ObservedObject var model: AppModel
-    @ObservedObject var player: PlaybackController
-    let connected: Bool
-    let open: () -> Void
-    let edit: () -> Void
-    var speaking: Bool {
-        player.isSpeaking && player.current.map { job in model.store.snapshot.reports.first { $0.id == job.reportID }?.agent == profile.id } == true
-    }
-    var body: some View {
-        let effective = model.store.resolvedProfile(profile)
-        let voice = LineupCatalog.voice(of: effective)
-        let name = model.displayName(profile)
-        VStack(alignment: .leading, spacing: 12) {
-            Button(action: open) {
-                HStack {
-                    Text(profile.avatar.isEmpty ? String(name.prefix(1)) : profile.avatar).font(.title2)
-                        .frame(width: 36, height: 36).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                    VStack(alignment: .leading) {
-                        HStack(spacing: 4) { PlatformBadge(source: profile.id.source); Text(name).font(.headline) }
-                        Text("\(model.sourceLabel(profile.id.source)) · \(PlatformInfo.info(for: profile.id.source).speakerKind.rawValue)").font(.caption).foregroundStyle(.secondary)
+            Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(Theme.Font.body).foregroundStyle(.secondary)
+            if isCurrent { Label(playback, systemImage: player.isPaused ? "pause.circle" : "waveform").font(Theme.Font.body) }
+            if !profile.automatic { Label("已静音", systemImage: "speaker.slash").font(Theme.Font.body) }
+            if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
+            Spacer(minLength: Theme.Space.xs)
+            Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")
+                .help(rule.label).accessibilityLabel(rule.label)
+            if let date = store.snapshot.reports.filter({ $0.agent == profile.id }).map(\.occurredAt).max() {
+                RelativeTimeLabel(date: date, identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "time")).font(Theme.Font.meta).foregroundStyle(.secondary).help("最近回报时间")
+            } else { Text("暂无回报").font(Theme.Font.body).foregroundStyle(.secondary) }
+        }.padding(.bottom, Theme.Space.xs)
+            .listRowInsets(EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm))
+            .listRowSeparator(.hidden).tag(profile.id).help(LineupCatalog.identityTooltip(profile.id))
+            .draggable(profile.id.dragToken)
+            .contextMenu {
+                Button("检查说话者") { selected = profile.id }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "inspect"))
+                Menu("添加到分组") {
+                    ForEach(store.lineupGroups, id: \.self) { name in
+                        Button(name) { model.perform { try store.moveAgent(profile.id, to: name) } }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "group.\(name)"))
                     }
-                    Spacer()
-                    if speaking { Image(systemName: "waveform").foregroundStyle(.tint) }
+                    if store.lineupGroups.isEmpty { Text("请先新建分组") }
                 }
-            }.buttonStyle(.plain).help(LineupCatalog.identityTooltip(profile.id))
-                .accessibilityLabel("\(model.sourceLabel(profile.id.source))，打开 \(name) 的声音选择器")
-                .accessibilityValue(speaking ? "正在播报" : connected ? "来源已连接" : "来源未连接")
-            HStack {
-                VStack(alignment: .leading) {
-                    Text(profile.hasOverrides ? voice.name : "跟随默认").fontWeight(.medium)
-                    Text("\(LineupCatalog.languageLabel(voice.language)) · \(LineupCatalog.providerName(voice.provider))").font(.caption).foregroundStyle(.secondary)
+                if store.lineupGroups.contains(profile.department) {
+                    Button("移出分组") { model.perform { try store.moveAgent(profile.id, to: "未分组") } }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "removeGroup"))
                 }
-                Spacer()
-                Button { player.preview(profile) } label: { Image(systemName: "play.circle") }
-                    .buttonStyle(.plain).help("试听此智能体的声音").accessibilityLabel("试听 \(name) 的声音")
+                Button(preferences.isPinned(profile.id) ? "取消钉住" : "钉住") { preferences.setPinned(!preferences.isPinned(profile.id), for: profile.id) }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "pin"))
             }
-            if effective.voice.allowsFallback { Text("已允许备用声音").font(.caption2).foregroundStyle(.secondary) }
-            Divider()
-            HStack {
-                Label((ProgressChime(rawValue: profile.chime) ?? .bell).label, systemImage: "bell").font(.caption)
-                Spacer()
-                Image(systemName: speaking ? "waveform" : connected ? "checkmark.circle" : "circle")
-                Text(speaking ? "播报中" : connected ? "已连接" : "未连接").font(.caption2)
-            }.foregroundStyle(.secondary)
-            Label(effective.milestoneRule.effectiveAnnouncement.label, systemImage: effective.milestoneRule.effectiveAnnouncement == .chimeOnly ? "bell" : "star.fill").font(.caption).foregroundStyle(.secondary)
-            Button("编辑资料与提示规则", action: edit).font(.caption).buttonStyle(.link)
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .pearlCard(highlighted: speaking || selected)
-            .accessibilityAction(named: "打开声音选择器", open)
-            .shadow(color: speaking ? Color.accentColor.opacity(0.1) : .clear, radius: 4)
     }
 
 }
 
-private struct AgentMetadataEditor: View {
-    @State var profile: AgentProfile
-    let model: AppModel
-    @ObservedObject var store: InboxStore
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        Form {
-            Text("智能体资料").font(.title2)
-            TextField("昵称", text: $profile.name)
-            TextField("头像（表情或文字）", text: $profile.avatar)
-            Picker("什么时候出声", selection: Binding(get: { profile.milestoneRule.effectiveAnnouncement }, set: { profile.milestoneRule.announcement = $0 })) {
-                ForEach(AnnouncementRule.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            TextField("自定义里程碑关键词（逗号分隔）", text: Binding(get: { profile.milestoneRule.keywords.joined(separator: ", ") }, set: {
-                profile.milestoneRule.keywords = $0.components(separatedBy: CharacterSet(charactersIn: ",，")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-            }))
-            Text("里程碑朗读时，★、[里程碑]、milestone 或自定义关键词触发朗读；其他回报只响提示音。").font(.caption)
-            Picker("部门", selection: $profile.department) { ForEach(store.departments, id: \.self) { Text($0).tag($0) } }
-            DisclosureGroup("高级") { Text(LineupCatalog.identityTooltip(profile.id)).font(.caption).textSelection(.enabled) }
-            HStack {
-                Button("取消") { dismiss() }
-                Spacer()
-                Button("保存") {
-                    do { try store.update { state in
-                        guard let i = state.agents.firstIndex(where: { $0.id == profile.id }) else { throw InboxFailure.missingAgent }
-                        state.agents[i].name = profile.name; state.agents[i].avatar = profile.avatar
-                        state.agents[i].department = profile.department
-                        if store.resolvedProfile(state.agents[i]).milestoneRule != profile.milestoneRule {
-                            state.agents[i] = store.resolvedProfile(state.agents[i])
-                            state.agents[i].overridesDefaults = true
-                            state.agents[i].milestoneRule = profile.milestoneRule
-                        }
-                    }; dismiss() }
-                    catch { model.notice = error.localizedDescription }
-                }
-            }
-        }.padding(24).frame(width: 480)
+/// Only known workspace metadata is folded; missing projects remain individual rows.
+struct LineupSessionGroup: Identifiable {
+    let id: String
+    let title: String?
+    var members: [AgentProfile]
+    @MainActor static func groups(_ profiles: [AgentProfile]) -> [Self] {
+        var result: [Self] = []
+        for profile in profiles {
+            let workspace = PlatformInfo.info(for: profile.id.source).isShortLived ? LineupCatalog.workspace(of: profile.id) : nil
+            let key = workspace == nil ? profile.id.dragToken : AgentIdentity(source: profile.id.source, accountScope: profile.id.accountScope, stableAgentID: "").dragToken
+            if let index = result.firstIndex(where: { $0.id == key }) { result[index].members.append(profile) }
+            else { result.append(Self(id: key, title: workspace, members: [profile])) }
+        }
+        return result
     }
 }
 
@@ -239,12 +241,12 @@ struct DepartmentPresets: View {
     @State private var editingReading: AgentProfile?
     @State private var errorMessage: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("\(department) · 预设包").font(.title2)
-            Text("按部门内顺序分配不同音色；音色不够时整体不修改。已入队任务保留原声音。").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Space.lg) {
+            SectionHeader(title: "\(department) · 预设包").accessibilityIdentifier(AXID.lineup("presetHeading"))
+            Text("仅在套用时为组内成员设置独立音色；移动分组不会改声音。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(AXID.lineup("presetHelp"))
             ForEach(presets, id: \.0) { name, voices in
-                HStack {
-                    VStack(alignment: .leading) { Text(name); Text("\(voices.count) 个音色").font(.caption).foregroundStyle(.secondary) }
+                SonoriRow {
+                    VStack(alignment: .leading, spacing: Theme.Space.xs) { Text(name); Text("\(voices.count) 个音色").font(Theme.Font.body).foregroundStyle(.secondary) }
                     Spacer()
                     Button("套用") {
                         do {
@@ -259,18 +261,19 @@ struct DepartmentPresets: View {
                             else { conflicts = [] }
                             errorMessage = error.localizedDescription
                         }
-                    }
-                }
+                    }.accessibilityIdentifier(AXID.child(AXID.lineupPreset(name), "apply"))
+                }.accessibilityIdentifier(AXID.lineupPreset(name))
             }
-            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            if let errorMessage { Text(errorMessage).foregroundStyle(.secondary).accessibilityIdentifier(AXID.lineup("presetError")) }
             ForEach(conflicts, id: \.self) { identity in
                 if let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                     Button("调整 \(model.displayName(profile)) 的朗读设置…") { editingReading = profile }
+                        .accessibilityIdentifier(AXID.child(AXID.lineupRow(identity.dragToken), "presetReading"))
                         .help("\(identity.source) · \(identity.accountScope) · \(identity.stableAgentID)")
                 }
             }
-            if !embedded { Button("关闭") { dismiss() } }
-        }.padding(embedded ? 0 : 24).frame(width: embedded ? nil : 520)
+            if !embedded { Button("关闭") { dismiss() }.accessibilityIdentifier(AXID.lineup("closePresets")) }
+        }.padding(embedded ? Theme.Space.none : Theme.Space.xl).frame(width: embedded ? nil : Theme.Size.presetWidth).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
             .onAppear { presets = LineupCatalog.presets }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in presets = LineupCatalog.presets }
             .sheet(item: $editingReading) { VoiceEditor(profile: store.resolvedProfile($0), model: model) }

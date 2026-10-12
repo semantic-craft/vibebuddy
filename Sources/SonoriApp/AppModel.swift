@@ -16,6 +16,7 @@ import OSLog
     let player: PlaybackController
     @Published var notice = "连接一个 Codex 会话，开始接收回报。"
     @Published var sourceStates: [String: SourceConnectionState] = [:]
+    @Published private(set) var sessionDisplayNames: [AgentIdentity: String] = [:]
     @Published private(set) var candidates: [SourceCandidate] = []
     @Published private(set) var discoveryNotices: [String] = []
     @Published private(set) var discovering = false
@@ -53,11 +54,11 @@ import OSLog
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
                   ShellPreferences.runtimeDefaults.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
-            let voiceName = PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID
+            let voiceName = job.catalogVoice?.name ?? LineupCatalog.voiceName(job.voice)
             self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (self.store.snapshot.reports.first(where: { $0.id == job.reportID })?.title ?? "新回报"))
         }
         if !store.snapshot.connections.isEmpty {
-            notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按播报偏好处理。")
+            notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按朗读偏好处理。")
         }
         guard startMonitoring else { return }
         task = Task { [weak self] in
@@ -75,7 +76,8 @@ import OSLog
     }
     func monitorSources(now: Date = .now) async {
         await poll(now: now)
-        guard sourcePreferences.automaticDiscovery, !discovering, discoveryRefreshTask == nil,
+        perform { try store.cleanUpSessions(now: now, pinned: Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))) }
+        guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil,
               now.timeIntervalSince(lastDiscovery) >= 10 else { return }
         lastDiscovery = now
         discoveryRefreshTask = Task { [weak self] in
@@ -122,6 +124,15 @@ import OSLog
             lastDiscovery = .distantPast
         } catch { notice = "来源开关保存失败：\(Self.failureMessage(error))" }
     }
+    func setAutoReceive(_ kind: SourceKind, _ enabled: Bool) {
+        guard kind.isShortLived else { return }
+        do {
+            var prefs = sourcePreferences
+            var values = prefs.autoReceive ?? [:]; values[kind.rawValue] = enabled; prefs.autoReceive = values
+            try store.update { $0.sourcePreferences = prefs }
+            sourceGeneration += 1; discoveryTask?.cancel(); lastDiscovery = .distantPast
+        } catch { notice = "自动接收设置未保存：\(Self.failureMessage(error))" }
+    }
     func setAutomaticDiscovery(_ enabled: Bool) {
         do {
             var prefs = sourcePreferences; prefs.automaticDiscovery = enabled
@@ -130,7 +141,7 @@ import OSLog
         } catch { notice = "自动发现设置未保存：\(Self.failureMessage(error))" }
     }
     func refreshCandidates() async {
-        guard sourcePreferences.automaticDiscovery, !discovering else { return }
+        guard sourcePreferences.needsDiscovery, !discovering else { return }
         discovering = true
         defer { discovering = false }
         let generation = sourceGeneration
@@ -142,11 +153,21 @@ import OSLog
         discoveryTask = scan
         let result = await scan.value
         discoveryTask = nil
-        guard generation == sourceGeneration, sourcePreferences.automaticDiscovery else { return }
+        guard generation == sourceGeneration, sourcePreferences.needsDiscovery else { return }
         lastDiscovery = .now
         candidates = result.candidates
         discoveryNotices = result.notices
-        // Follow a rotated/newer file only for an identity already approved by the user.
+        // Short-lived platforms opt in by default; Grok/Yobiru still require confirmation.
+        for candidate in result.candidates {
+            guard generation == sourceGeneration else { return }
+            guard let kind = SourceKind(rawValue: candidate.identity.source), sourceEnabled(kind.rawValue),
+                  sourcePreferences.automaticallyReceives(kind),
+                  !(sourcePreferences.disconnectedSessions ?? []).contains(candidate.identity),
+                  !store.snapshot.connections.contains(where: { $0.identity == candidate.identity }) else { continue }
+            await attach(candidate.url, source: kind.rawValue, expectedIdentity: candidate.identity, automatically: true)
+        }
+        guard generation == sourceGeneration else { return }
+        // Follow rotations without re-creating a cleaned-up profile.
         for candidate in candidates {
             guard let connection = store.snapshot.connections.first(where: { $0.identity == candidate.identity }), connection.path != candidate.url.path else { continue }
             do {
@@ -188,17 +209,17 @@ import OSLog
     func makeSourcePanel(source: String) -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.title = "连接 \(sourceLabel(source))"
-        panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 仅接受 agent-transcripts 下同名 UUID 的 JSONL。"
+        panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 请选择会话记录文件夹中的记录。"
         panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" ? "jsonl" : source == "antigravity" ? "db" : source == "yobiru" ? "json" : "blob") ?? .data]
         panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         if let kind = SourceKind(rawValue: source) { panel.directoryURL = sourceRoots.directory(kind) }
         if source == "yobiru" {
-            panel.message = "选择现有 Yobiru inbox 中的一条已认证回报，下一步确认主机和 from_agent。只读接入，不更改接收器或回执；batch / none 保持静默。"
+            panel.message = "选择 Yobiru 收件箱中的已认证回报，再确认主机和发送者。只读取回报，不更改接收设置；批量和静默回报不自动出声。"
             panel.directoryURL = sourceRoots.home.appendingPathComponent(".tailmsg/inbox")
         }
         return panel
     }
-    func attach(_ url: URL, source: String = "codex", expectedIdentity: AgentIdentity? = nil, now: Date = .now) async {
+    func attach(_ url: URL, source: String = "codex", expectedIdentity: AgentIdentity? = nil, now: Date = .now, automatically: Bool = false) async {
         guard sourceEnabled(source) else { return }
         // Serialize account selection so two unpinned attachments cannot read different accounts.
         if source == "grok-bot-cache" {
@@ -216,9 +237,10 @@ import OSLog
             if source == "grok-bot-cache", let scope = effectiveGrokScope, scope != batch.identity.accountScope {
                 notice = "Grok 已固定另一账号范围。不会跨账号接入；请先断开原账号的全部连接并重置范围。"; return
             }
+            if source == "codex" { sessionDisplayNames[batch.identity] = batch.displayName }
             if source == "yobiru" {
                 let alert = NSAlert(); alert.messageText = "确认 Yobiru 声音身份"
-                alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此 from_agent。发送者自选的 agent 名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
+                alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此发送者。发送者自行填写的名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
                 alert.addButton(withTitle: "绑定并接入"); alert.addButton(withTitle: "取消")
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
             }
@@ -226,6 +248,8 @@ import OSLog
                 guard PlaybackController.defaultVoice != nil else { notice = "未检测到系统声音，请先配置可用声音。"; return }
                 var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))",
                     availableVoices: LineupCatalog.entries.map { store.defaultVoice.binding($0.binding) })
+                profile.joinedAt = now
+                profile.isNewSession = automatically
                 if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
                 try store.save(profile)
             }
@@ -236,6 +260,9 @@ import OSLog
             try store.update { state in
                 state.connections.removeAll { $0.identity == connection.identity }
                 state.connections.append(connection)
+                if !automatically {
+                    state.sourcePreferences?.disconnectedSessions?.removeAll { $0 == connection.identity }
+                }
                 if source == "grok-bot-cache" {
                     var prefs = state.sourcePreferences ?? SourcePreferences(); prefs.grokScope = batch.identity.accountScope; state.sourcePreferences = prefs
                 }
@@ -261,7 +288,15 @@ import OSLog
     }
     func disconnect(_ connection: SourceConnection) {
         do {
-            try store.update { $0.connections.removeAll { $0.path == connection.path } }
+            try store.update { state in
+                state.connections.removeAll { $0.path == connection.path }
+                if SourceKind(rawValue: connection.kind)?.isShortLived == true {
+                    var prefs = state.sourcePreferences ?? SourcePreferences()
+                    var excluded = prefs.disconnectedSessions ?? []
+                    if !excluded.contains(connection.identity) { excluded.append(connection.identity) }
+                    prefs.disconnectedSessions = excluded; state.sourcePreferences = prefs
+                }
+            }
             sourceGeneration += 1; discoveryTask?.cancel(); clearBaseline(connection.path); sourceStates.removeValue(forKey: connection.path)
         } catch { notice = "断开未保存：\(Self.failureMessage(error))" }
     }
@@ -270,7 +305,7 @@ import OSLog
     }
     func sourceLabel(_ source: String) -> String { PlatformInfo.info(for: source).name }
     func displayName(_ profile: AgentProfile) -> String {
-        LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+        LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports, sourceNames: sessionDisplayNames)
     }
     func poll(now: Date = .now) async {
         guard !polling else { return }
@@ -296,6 +331,15 @@ import OSLog
                 let batch = try await Task.detached { try read(connection, now) }.value
                 guard generation == sourceGeneration, sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
+                if connection.kind == "codex" { sessionDisplayNames[batch.identity] = batch.displayName }
+                // A retained connection must not resurrect a removed profile for duplicate history.
+                if !store.snapshot.agents.contains(where: { $0.id == batch.identity }),
+                   batch.reports.contains(where: { report in !store.snapshot.reports.contains(where: { $0.id == report.id }) }) {
+                    var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? store.historicalName(for: batch.identity),
+                        availableVoices: LineupCatalog.entries.map { store.defaultVoice.binding($0.binding) })
+                    profile.joinedAt = now; profile.isNewSession = true
+                    try store.save(profile)
+                }
                 let historical = resumed || !baselinedPaths.contains(connection.path)
                 var added = 0
                 for report in batch.reports { if try store.receive(report, historical: historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)) { added += 1 } }
@@ -309,7 +353,7 @@ import OSLog
                 }
                 stamps[connection.path] = stamp
                 cursorRetryAfter[connection.path] = batch.retryAfter
-                if added > 0 { notice = historical ? "离线补收 \(added) 条，未自动播报。" : "收到 \(added) 条新回报。" }
+                if added > 0 { notice = historical ? "离线补收 \(added) 条，未自动朗读。" : "收到 \(added) 条新回报。" }
             } catch {
                 guard generation == sourceGeneration, sourceEnabled(connection.kind) else { continue }
                 // Retain the successful baseline across transient parse/I/O failures.

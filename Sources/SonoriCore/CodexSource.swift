@@ -33,6 +33,9 @@ public enum CodexSource {
         var reports: [Report] = []
         var firstUser: String?
         var sawUser = false
+        var sessionTitle: String?
+        var firstUserTitle: String?
+        var project: String?
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let plain = ISO8601DateFormatter()
         for line in lines where !line.isEmpty {
@@ -43,12 +46,28 @@ public enum CodexSource {
                 if let expectedSession, session != expectedSession { throw CodexSourceFailure.changedIdentity }
                 if let identity, identity.stableAgentID != session { throw CodexSourceFailure.changedIdentity }
                 identity = AgentIdentity(source: "codex", accountScope: scope, stableAgentID: session)
+                sessionTitle = SessionTitle.userMessage(payload["name"] as? String)
+                    ?? SessionTitle.userMessage(payload["title"] as? String)
+                if let cwd = payload["cwd"] as? String, cwd.hasPrefix("/") {
+                    project = URL(fileURLWithPath: cwd).lastPathComponent
+                }
             }
             if !sawUser, type == "event_msg", payload["type"] as? String == "user_message" {
                 sawUser = true; firstUser = RequirementContext.bounded(payload["message"] as? String)
             }
             if !sawUser, type == "response_item", payload["role"] as? String == "user" {
                 sawUser = true; firstUser = RequirementContext.text(payload["content"])
+            }
+            if firstUserTitle == nil {
+                if type == "event_msg", payload["type"] as? String == "user_message" {
+                    firstUserTitle = SessionTitle.userMessage(payload["message"] as? String)
+                } else if type == "response_item", payload["role"] as? String == "user" {
+                    let content = payload["content"]
+                    let text = content as? String ?? (content as? [[String: Any]])?
+                        .filter { ["text", "input_text"].contains($0["type"] as? String ?? "") }
+                        .compactMap { $0["text"] as? String }.joined(separator: "\n")
+                    firstUserTitle = SessionTitle.userMessage(text)
+                }
             }
             guard type == "event_msg" else { continue }
             let event = payload["type"] as? String
@@ -66,6 +85,7 @@ public enum CodexSource {
             reports.append(report)
         }
         guard let identity else { throw CodexSourceFailure.missingIdentity }
-        return CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) })
+        return CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) },
+            displayName: SessionTitle.displayName(title: sessionTitle ?? firstUserTitle, project: project))
     }
 }

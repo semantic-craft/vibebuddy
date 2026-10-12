@@ -12,8 +12,8 @@ struct TextServiceEditor: View {
                 Text("摘要服务")
                 Spacer()
                 Text(status.isEmpty ? store.snapshot.textService.map { "\(($0.provider ?? .custom).label) · 待测试" } ?? "未连接" : status)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Button("连接…") { connecting = true }.accessibilityLabel("连接摘要服务").accessibilityIdentifier("summary-connect")
+                    .font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
+                Button("连接…") { connecting = true }.accessibilityLabel("连接摘要服务").accessibilityIdentifier(AXID.summaryConnect)
             }
         } header: { Text("摘要与翻译") } footer: { Text("按需发送正文；摘要附首条需求，最多 2000 字。") }
             .sheet(isPresented: $connecting) {
@@ -35,7 +35,7 @@ private struct TextServiceConnectionSheet: View {
     private enum Field: Hashable { case model, endpoint }
     @FocusState private var editing: Field?
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Theme.Space.none) {
             Form {
                 Section {
                     Picker("服务商", selection: Binding(get: { settings.provider ?? .custom }, set: { provider in
@@ -43,19 +43,19 @@ private struct TextServiceConnectionSheet: View {
                         settings.model = provider.models.first ?? ""; key = ""
                     })) {
                         ForEach(SummaryProvider.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }.accessibilityIdentifier("summary-provider")
+                    }.accessibilityIdentifier(AXID.summaryProvider)
                     HStack {
-                        TextField("模型 ID", text: $settings.model).focused($editing, equals: .model).onSubmit(applyExisting)
+                        TextField("模型名称", text: $settings.model).focused($editing, equals: .model).onSubmit(applyExisting)
                         Menu("推荐模型") {
                             ForEach((settings.provider ?? .custom).models, id: \.self) { name in
                                 Button(name) { settings.model = name; applyExisting() }
                             }
                         }.disabled((settings.provider ?? .custom).models.isEmpty)
                     }
-                    SecureField("API Key（留空保留现有 Key）", text: $key).onSubmit(connect)
+                    SecureField("API 密钥（留空保留现有密钥）", text: $key).onSubmit(connect)
                     DisclosureGroup("高级") {
                         TextField("HTTPS 服务地址", text: $settings.endpoint).focused($editing, equals: .endpoint).onSubmit(applyExisting)
-                        Button("断开并删除 Key", role: .destructive) {
+                        Button("断开并删除密钥", role: .destructive) {
                             do {
                                 try TextServiceCredentials.shared.disable(store: store)
                                 model.player.cancelTextPreparation(); key = ""; status = "未连接"; message = "已断开。"
@@ -63,7 +63,7 @@ private struct TextServiceConnectionSheet: View {
                         }.disabled(store.snapshot.textService == nil)
                     }
                 } header: { Text("摘要服务") } footer: { Text("连接后自动测试；豆包使用已开通的模型或接入点 ID。") }
-                if !message.isEmpty { Text(message).font(.caption).accessibilityIdentifier("summary-result") }
+                if !message.isEmpty { Text(message).font(Theme.Font.body).accessibilityIdentifier(AXID.summaryResult) }
             }.formStyle(.grouped).disabled(testing)
             HStack {
                 Button("完成") {
@@ -71,12 +71,12 @@ private struct TextServiceConnectionSheet: View {
                     else { dismiss() }
                 }.disabled(testing)
                 Spacer()
-                if testing { ProgressView().controlSize(.small) }
+                if testing { ProgressView().controlSize(.regular) }
                 Button(testing ? "测试中…" : "连接并测试", action: connect)
                     .keyboardShortcut(.defaultAction)
                     .disabled(testing || (try? settings.validatedURL()) == nil)
-            }.padding()
-        }.frame(width: 530, height: 420)
+            }.padding(Theme.Space.lg)
+        }.font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle()).frame(width: Theme.Size.connectionWidth, height: Theme.Size.connectionHeight)
             .onAppear {
                 settings = store.snapshot.textService ?? TextServiceSettings()
                 if store.snapshot.textService == nil {
@@ -101,7 +101,7 @@ private struct TextServiceConnectionSheet: View {
         guard (try? settings.validatedURL()) != nil else { message = "请填写有效的模型和 HTTPS 服务地址。"; return }
         if key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            store.snapshot.textService == nil || store.snapshot.textService?.provider != settings.provider {
-            message = "请输入此服务商的 API Key。"; return
+            message = "请输入此服务商的 API 密钥。"; return
         }
         let consentKey = "summaryTextSendingAllowed:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
         // The former explicit “allow sending” action is replaced by a one-time disclosure per destination.

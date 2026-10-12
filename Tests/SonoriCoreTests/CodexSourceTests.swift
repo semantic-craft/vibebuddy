@@ -13,6 +13,38 @@ final class CodexSourceTests: XCTestCase {
         line("event_msg", ["type": "agent_message", "message": "progress-only"]) +
         line("event_msg", ["type": "task_complete", "turn_id": "turn-a", "last_agent_message": "final-report"])
     }
+    func testDisplayNameSkipsPreambleWithoutChangingReports() throws {
+        let preamble = "# AGENTS.md instructions for /fixture/project\n<INSTRUCTIONS>" + String(repeating: "规则", count: 2100) + "</INSTRUCTIONS>"
+        let data = try line("session_meta", ["id": "fixture-title-session", "cwd": "/fixture/demo"]) +
+            line("response_item", ["role": "user", "content": [["type": "input_text", "text": preamble]]]) +
+            line("response_item", ["role": "user", "content": "<environment_context>fixture</environment_context>"]) +
+            line("response_item", ["role": "assistant", "content": "不要用助手文本命名"]) +
+            line("event_msg", ["type": "task_started", "turn_id": "fixture-title-turn"]) +
+            line("event_msg", ["type": "user_message", "message": "  修复搜索\n键盘焦点  "]) +
+            line("event_msg", ["type": "user_message", "message": "不要覆盖第一条需求"]) +
+            line("event_msg", ["type": "task_complete", "turn_id": "fixture-title-turn", "last_agent_message": "完成"])
+        let batch = try CodexSource.parse(data, scope: "fixture")
+        XCTAssertEqual(batch.displayName, "修复搜索 键盘焦点")
+        XCTAssertEqual(batch.reports.first?.requirementContext, String(preamble.prefix(2000)))
+        XCTAssertEqual(batch.reports.map(\.text), ["完成"])
+        let combined = try line("session_meta", ["id": "fixture-combined"]) +
+            line("response_item", ["role": "user", "content": [["type": "input_text", "text": preamble + "<environment_context>fixture</environment_context>真正需求"]]] )
+        XCTAssertEqual(try CodexSource.parse(combined, scope: "fixture").displayName, "真正需求")
+    }
+
+    func testDisplayNameUsesTitleAndProjectFallback() throws {
+        for key in ["name", "title"] {
+            let data = try line("session_meta", ["id": "fixture-named", key: "线程标题", "cwd": "/fixture/demo"]) +
+                line("event_msg", ["type": "user_message", "message": "第一条需求"])
+            XCTAssertEqual(try CodexSource.parse(data, scope: "fixture").displayName, "线程标题")
+        }
+        let data = try line("session_meta", ["id": "fixture-empty", "cwd": "/fixture/demo"]) +
+            line("response_item", ["role": "user", "content": "<environment_context>截断前导"])
+        XCTAssertEqual(try CodexSource.parse(data, scope: "fixture").displayName, "demo · 会话")
+        XCTAssertEqual(SessionTitle.displayName(title: nil), "项目 · 会话")
+        XCTAssertEqual(SessionTitle.displayName(title: String(repeating: "文", count: 30)), String(repeating: "文", count: 24) + "…")
+    }
+
     func testBadRecordsBetweenCompletionsDoNotDiscardValidReports() throws {
         let data = try fixture() + Data("{broken\n".utf8) +
             line("event_msg", ["type": "task_complete", "turn_id": "missing-start"]) +
