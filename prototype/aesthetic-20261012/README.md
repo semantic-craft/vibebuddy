@@ -49,7 +49,7 @@ bash scripts/build-app.sh
 open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ```
 
-请求中的 `--lineup-preview` 单独使用不能保证隔离，故按仓库要求补上 `--ui-smoke-test`。已核对入口使用临时收件箱、来源 fixture 与内存凭据。没有手动测试云端连接或播放，没有读取真实来源/钥匙串。
+请求中的 `--lineup-preview` 单独使用不能保证隔离，故按仓库要求补上 `--ui-smoke-test`。已核对入口使用临时收件箱、来源 fixture 与内存凭据。没有手动测试云端连接或播放，没有读取真实来源/钥匙串。观察后已退出本轮隔离 PID 80158。
 
 | 观察 | 本轮依据 | 原型回应 |
 |---|---|---|

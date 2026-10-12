@@ -211,4 +211,3 @@ input{min-width:0}
 }
 @media(prefers-contrast:more){:root,body[data-variant]{--muted:var(--text);--line:var(--text)}
 }
-
