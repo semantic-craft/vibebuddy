@@ -284,7 +284,7 @@ struct MenuBarPanel: View {
     }
     private func speakerName(_ identity: AgentIdentity) -> String {
         guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return store.historicalName(for: identity) }
-        return LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+        return model.displayName(profile)
     }
     private func openSources() {
         ShellPreferences.shared.panel = .sources

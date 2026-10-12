@@ -18,7 +18,20 @@ import SonoriCore
         XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "#abcdef")
         report.requirementContext = String(repeating: "文", count: 30)
         XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "demo-workspace · " + String(repeating: "文", count: 24) + "…")
-        XCTAssertEqual(LineupCatalog.baseName(of: profile(name: "Codex · abcdef"), reports: []), "#abcdef")
+        XCTAssertEqual(LineupCatalog.baseName(of: profile(name: "Codex · abcdef"), reports: []), "项目 · 会话")
+    }
+
+    func testCodexLegacyNamesSkipInstructionsAndUseSourceMetadata() {
+        var speaker = profile(name: "Codex · abcdef")
+        var preamble = Report(nativeID: "fixture-preamble", agent: speaker.id, text: "回报", occurredAt: .distantPast)
+        preamble.requirementContext = "# AGENTS.md instructions for /fixture\n<INSTRUCTIONS>规则</INSTRUCTIONS>"
+        var request = Report(nativeID: "fixture-request", agent: speaker.id, text: "回报", occurredAt: .now)
+        request.requirementContext = "<environment_context>fixture</environment_context>修复时间"
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [preamble]), "项目 · 会话")
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [request, preamble]), "修复时间")
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [request], sourceName: "线程标题"), "线程标题")
+        speaker.name = "自定义名称"
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [request], sourceName: "线程标题"), "自定义名称")
     }
 
     func testDuplicateNamesAreQualifiedWithoutChangingIdentityOrStoredName() {
