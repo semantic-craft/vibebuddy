@@ -1,6 +1,6 @@
 # Sonori 交接
 
-Grok 完整接入增量（本轮分支，待 PR 审阅）：28 音色含 Helix；1Password 显式开发入口；真实 28 音色 TTS、ASR 转写和 release 包 Helix/Eve 原生播放通过。人耳听感待用户确认，不新增录音功能，不替换已安装 App。见 [验收与启动入口](qa/grok-live-20261012.md)。
+Grok 完整接入增量（[PR #34](https://github.com/semantic-craft/sonori/pull/34)，双轴审阅与最新 S5 主线复验通过）：28 音色含 Helix；1Password 显式开发入口；真实 28 音色 TTS、ASR 转写和 release 包 Helix/Eve 原生播放通过。人耳听感待用户确认，不新增录音功能，本轮用户追加授权合并并更新本机，安装结果附 PR。见 [验收与启动入口](qa/grok-live-20261012.md)。
 
 ## Sonori 是什么
 
