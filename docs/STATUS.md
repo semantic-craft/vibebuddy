@@ -2,6 +2,8 @@
 
 更新于 2026-10-12；以下是当日 GitHub 与当前主线的快照。后续以对应 PR、issue 和验收记录核对，不从界面占位推断完成。
 
+远端并发变化：2026-10-12 14:03:31，PR #17 由其他操作合并为 `2867efed14d4a79e8ceffeb066c91c1073de377e`；14:04:16，#6 被关闭。本轮审查修复另走 `codex/ui-v1-m5-review-fixes` 待审 PR，未执行合并或关票；真实来源验收仍未完成。
+
 ## 已合并
 
 | PR | 交付 |
@@ -16,13 +18,13 @@
 | [#14](https://github.com/semantic-craft/sonori/pull/14) | AGENTS.md、STATUS 与 README 入口规范 |
 | [#15](https://github.com/semantic-craft/sonori/pull/15) | 界面修整：设置、声音侧栏、无障碍、快捷键与入口；修复递归重入，34/34 隔离原生检查通过（[验收](qa/ui-v1-polish.md)） |
 
-M4 与界面修整均已合并；PR #15 于 2026-10-12 squash 合并为 `c0a086af1528f4d80de621d56ef07b2079d01390`，#13 已关闭，最终隔离实例 63139 的 34 项检查通过。M5（#6）正在功能分支实现与验收，等待审查及真实来源验收。Grok 与韩语真机人耳试听待 SON-10（#9）补齐。当前入口是菜单栏、阵容（含历史）与设置。主线的来源手动接入和既有摘要配置仍在历史页；本分支将来源迁至设置、旧摘要入口保留在通用页。M6 独立摘要页仍待实现。
+M4 与界面修整均已合并；PR #15 于 2026-10-12 squash 合并为 `c0a086af1528f4d80de621d56ef07b2079d01390`，#13 已关闭，最终隔离实例 63139 的 34 项检查通过。M5 初版 PR #17 已由其他操作合并，审查修复仍待单独合并，真实来源验收仍待完成。Grok 与韩语真机人耳试听待 SON-10（#9）补齐。当前入口是菜单栏、阵容（含历史）与设置。主线的来源手动接入和既有摘要配置仍在历史页；本分支将来源迁至设置、旧摘要入口保留在通用页。M6 独立摘要页仍待实现。
 
 ## 进行中与下一步
 
 | 状态 | 工作项 | 依赖 |
 |---|---|---|
-| 进行中（未合并） | M5 来源自动发现与 Cursor 只读：[待审 PR #17](https://github.com/semantic-craft/sonori/pull/17)，[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4）；已修复本轮审查的停读、Grok 账号与候选边界，以及 Cursor 不变尾部重复读取；最新标准 build/test/打包通过（XCTest 107 项、8 跳过，Swift Testing 46 项），新隔离实例 PID 27988 的 42/42 checks 通过；实现与 fixture 验证见 [M5 验收](qa/ui-v1-m5.md)，真实四来源及 Antigravity 实时新回报待用户验收；收到审查反馈前不合并、不关闭 #6 | M3、界面修整均已合并 |
+| 进行中（未合并） | M5 审查修复（初版 [PR #17](https://github.com/semantic-craft/sonori/pull/17) 已合并），[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4）；已修复本轮审查的停读、Grok 账号与候选边界，以及 Cursor 不变尾部重复读取；最新标准 build/test/打包通过（XCTest 107 项、8 跳过，Swift Testing 46 项），新隔离实例 PID 27988 的 42/42 checks 通过；实现与 fixture 验证见 [M5 验收](qa/ui-v1-m5.md)，真实四来源及 Antigravity 实时新回报待用户验收；本补丁不合并；#6 已由其他操作关闭，验收缺口仍保留 | M3、界面修整均已合并 |
 | 待做 | M6 两档提示与摘要：[issue #7](https://github.com/semantic-craft/sonori/issues/7)（并入审查 P2-8、P2-9） | M5 |
 | 待做 | SON-09 引导与独立分发：[issue #8](https://github.com/semantic-craft/sonori/issues/8) | M5、M6 |
 | 待做 | SON-10 发布验收：[issue #9](https://github.com/semantic-craft/sonori/issues/9) | M4–M6、SON-09 #8 |
