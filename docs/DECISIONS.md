@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | PR #22 被另一端先行合并后不重复操作；增量通过 PR #23 合并，依用户明确授权替换本机旧 App 并验真实登录项，最终恢复关闭 | 避免并发重复；保留旧包和日常数据，已验证注册/移除/重开读回/关闭后退出，注销桌面由用户择时完成 | [PR #23](https://github.com/semantic-craft/sonori/pull/23)、[本机证据](qa/son09-onboarding-distribution.md) |
 | 2026-10-12 | 依本轮用户授权复核修补 PR #22，准备通过后合并并实际安装、验证登录项；保留旧包，新增来源/凭据隔离而登录项真实的安装验收模式 | 已修登录项刷新残留旧提示；避免实际安装验收自动接入日常来源或凭据，注销桌面由用户择时操作 | [PR #22](https://github.com/semantic-craft/sonori/pull/22)、[QA](qa/son09-onboarding-distribution.md)、本轮用户明确请求 |
 | 2026-10-12 | PR #21 固定 head f1511d9 复核后 squash 合并 bcd014f；沿同一独立 clone 新建 SON-09 分支，入口确认无其他执行者 | 用户明确授权复核通过即合并并推进安装引导；规范轴无硬违反、规格轴无阻断，真实摘要质量/听感继续留 #7 | [PR #21](https://github.com/semantic-craft/sonori/pull/21)、[#8](https://github.com/semantic-craft/sonori/issues/8) |
 | 2026-10-12 | SON-09 复用来源确认、系统声音与持久收件箱；只以所选智能体在确认试听后收到的 live 回报完成引导；登录项回读 SMAppService，失败不退出卸载；本轮产出 preview ZIP，release 打包必须验证 Developer ID、公证票据及 Gatekeeper | 历史补收不能冒充首条新回报；声音保存检查朗读语言兼容，忙碌拒绝的试听不能开放确认。无需 Xcode 的运行产物与全新账号真实验收分开；不代办签名身份、不安装、不关闭 #8 | [SON-09 QA](qa/son09-onboarding-distribution.md)、[安装说明](INSTALL.md) |
