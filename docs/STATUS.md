@@ -13,15 +13,16 @@
 | [#10](https://github.com/semantic-craft/sonori/pull/10) | 旧票据状态与 UI v1、GitHub issue 对齐 |
 | [#11](https://github.com/semantic-craft/sonori/pull/11) | M4：Grok 语音与韩语音色（真机人耳试听待补，见 [M4 验收](qa/ui-v1-m4.md)） |
 | [#12](https://github.com/semantic-craft/sonori/pull/12) | 决策台账 [DECISIONS.md](DECISIONS.md) |
+| [#14](https://github.com/semantic-craft/sonori/pull/14) | AGENTS.md、STATUS 与 README 入口规范 |
+| [#15](https://github.com/semantic-craft/sonori/pull/15) | 界面修整：设置、声音侧栏、无障碍、快捷键与入口；修复递归重入，34/34 隔离原生检查通过（[验收](qa/ui-v1-polish.md)） |
 
-M4 已合并：Grok 与韩语可用，真机人耳试听待 SON-10 补齐。当前入口是菜单栏、阵容（含历史）与设置。来源手动接入和既有摘要配置保留在阵容的历史页；设置中的独立来源与摘要页面仍待后续实现。
+M4 与界面修整均已合并；PR #15 于 2026-10-12 squash 合并为 `c0a086af1528f4d80de621d56ef07b2079d01390`，#13 已关闭，最终隔离实例 63139 的 34 项检查通过。下一项是 M5（#6）。Grok 与韩语真机人耳试听待 SON-10（#9）补齐。当前入口是菜单栏、阵容（含历史）与设置。来源手动接入和既有摘要配置保留在阵容的历史页；设置中的独立来源与摘要页面仍待后续实现。
 
 ## 进行中与下一步
 
 | 状态 | 工作项 | 依赖 |
 |---|---|---|
-| 待合并 | 界面修整（HIG）：[issue #13](https://github.com/semantic-craft/sonori/issues/13)、[PR #15](https://github.com/semantic-craft/sonori/pull/15)。最终代码 `7858cb6` 的 build、全量 test、正式打包和隔离实例 63139 的 34/34 检查通过，见 [验收记录](qa/ui-v1-polish.md)；下一步 squash 合并 | M4 已合并 |
-| 待做 | M5 来源自动发现与 Cursor 只读：[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4） | M3 已合并；排在界面修整之后 |
+| 下一项 | M5 来源自动发现与 Cursor 只读：[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4） | M3、界面修整均已合并 |
 | 待做 | M6 两档提示与摘要：[issue #7](https://github.com/semantic-craft/sonori/issues/7)（并入审查 P2-8、P2-9） | M5 |
 | 待做 | SON-09 引导与独立分发：[issue #8](https://github.com/semantic-craft/sonori/issues/8) | M5、M6 |
 | 待做 | SON-10 发布验收：[issue #9](https://github.com/semantic-craft/sonori/issues/9) | M4–M6、SON-09 #8 |

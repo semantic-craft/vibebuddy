@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | 界面修整 PR #15 已 squash 合并为 `c0a086af1528f4d80de621d56ef07b2079d01390`，#13 已关闭；下一项 M5 #6，再按 M6 #7 → SON-09 #8 → SON-10 #9 推进 | 同值 @Published 通知是已复现的场景图重入原因：赋值前去重，开窗分轮并复用、reopen 延后；最终代码构建/全量测试/打包通过，PID 63139 的 34 项原生检查全 true。真机试听继续留 #9，不扩展本次交付 | [PR #15](https://github.com/semantic-craft/sonori/pull/15)、[验收清单](qa/ui-v1-polish.md)、[M5 #6](https://github.com/semantic-craft/sonori/issues/6) |
 | 2026-10-12 | PR #15 已达到本次原生验收门槛，执行用户授权的 squash 合并；真实试听仍留 SON-10 #9 | 最终代码 `7858cb6` 标准 build/test/打包通过，独立 PID 63139 新生成 JSON 的 34 项 checks 全 true，包含窗口复用；早前失败不再代表最终版本 | [PR #15](https://github.com/semantic-craft/sonori/pull/15)、[最终证据](qa/ui-v1-polish-smoke.json) |
 | 2026-10-12 | 同值判断移到 @Published 存储赋值之前；开窗按稳定 ID 复用，策略切换、创建与激活分主队列轮次执行，期间按 ID 防重入；reopen 延后且仅首次注册闭包 | 旧 didSet 虽阻止策略副作用，100 次同值回写仍触发 200 次通知并使场景图失效。只修发布边界后栈溢出消失；异步开窗作为额外保护。冒烟用稳定窗口 ID、有界等待和真实物理键码，保留状态断言 | [PR #15](https://github.com/semantic-craft/sonori/pull/15)、[验收](qa/ui-v1-polish.md) |
 | 2026-10-12 | PR #15 保持开放，#13 不关闭；界面修整继续阻塞 M5 | 修复 `471a288` 已提交推送，正常宿主 build/test/打包均通过，但隔离进程 48366 打开阵容仍栈溢出、无 smoke JSON；遵循本次用户“失败写清原因，不合并”指令，不以单元测试代替原生验收 | [PR #15](https://github.com/semantic-craft/sonori/pull/15)、[本次验收](qa/ui-v1-polish.md) |
