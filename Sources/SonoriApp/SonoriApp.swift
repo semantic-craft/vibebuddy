@@ -4,6 +4,7 @@ import SonoriCore
 
 @main struct SonoriApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var preferences = ShellPreferences.shared
     private let model: AppModel?
     private let startupError: String?
     private let lease: StoreLease?
@@ -19,7 +20,7 @@ import SonoriCore
         }
     }
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $preferences.showMenuBar) {
             if let model { MenuBarPanel(model: model, store: model.store, player: model.player) }
             else { Text(startupError ?? "启动失败").padding() }
         } label: {
@@ -33,20 +34,39 @@ import SonoriCore
         }
         .defaultSize(width: 1180, height: 740)
         .commands {
-            CommandGroup(replacing: .appSettings) { OpenShellWindowButton(title: "设置…", id: "preferences", key: ",") }
-            CommandGroup(after: .windowArrangement) { OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l") }
+            LineupCommands()
+            CommandGroup(replacing: .appSettings) { OpenSettingsButton() }
+            if let model { PlaybackCommands(model: model, player: model.player) }
+            ShellWindowCommands(delegate: delegate)
         }
-        Window("设置", id: "preferences") {
+        Settings {
             if let model { ShellSettingsView(model: model).background(WindowLifecycle()) }
             else { Text(startupError ?? "启动失败").padding().background(WindowLifecycle()) }
         }
-        .defaultSize(width: 560, height: 360)
+        .windowResizability(.contentSize)
     }
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        ShellPreferences.shared.refreshActivation()
+    }
+    private var reopenLineup: (() -> Void)?
+    private var pendingReopen = false
+    func registerReopenAction(_ action: @escaping () -> Void) {
+        guard reopenLineup == nil else { return }
+        reopenLineup = action
+        if pendingReopen {
+            pendingReopen = false
+            // Avoid opening a window while SwiftUI is evaluating Commands.body.
+            Task { @MainActor in action() }
+        }
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let reopenLineup {
+            DispatchQueue.main.async { reopenLineup() }
+        } else { pendingReopen = true }
+        return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

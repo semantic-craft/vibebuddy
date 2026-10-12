@@ -9,15 +9,20 @@ struct LineupVoiceDrawer: View {
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
     @ObservedObject var services: VoiceServices
+    @FocusState.Binding var searchField: LineupSearchField?
     let close: () -> Void
     @State private var catalogEntries = LineupCatalog.entries
     @State private var errorMessage: String?
     @State private var showReadingSettings = false
     @State private var query = ""
-    @State private var tab = "全部"
-    @Environment(\.openWindow) private var openWindow
-    private let tabs = ["全部", "中文", "日语", "韩语", "英语", "★ 收藏", "预设包"]
-    var language: String { ["中文": "zh", "日语": "ja", "韩语": "ko", "英语": "en"][tab] ?? tab }
+    @State private var tab: VoiceFilter = .all
+    @Environment(\.openSettings) private var openSettings
+    private func connectProvider() {
+        ShellPreferences.shared.panel = .voices
+        NSApp.setActivationPolicy(.regular)
+        openSettings()
+        NSApp.activate(ignoringOtherApps: true)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { Text("\(profile.name) · 声音").font(.headline); Spacer(); Button("完成", action: close) }
@@ -27,28 +32,39 @@ struct LineupVoiceDrawer: View {
                 Button("调整朗读设置…") { showReadingSettings = true }.font(.caption)
             }
             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.orange) }
-            TextField("搜索音色、名称或特征", text: $query).textFieldStyle(.roundedBorder)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 70))]) {
-                ForEach(tabs, id: \.self) { value in Button(value) { tab = value }.tint(tab == value ? .accentColor : .secondary) }
+            TextField("搜索音色、名称或特征", text: $query).textFieldStyle(.roundedBorder).focused($searchField, equals: .voice)
+            Picker("音色筛选", selection: $tab) {
+                ForEach(VoiceFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.menu)
+            Text("当前音色").font(.caption).foregroundStyle(.secondary)
+            if let current = LineupCatalog.currentEntry(of: profile, entries: catalogEntries) {
+                voiceRow(current)
+            } else {
+                Text(LineupCatalog.voice(of: profile).name).accessibilityValue("当前音色")
             }
-            if tab == "预设包" {
+            if tab == .presets {
                 DepartmentPresets(department: profile.department, model: model, store: store, embedded: true)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        let groups = LineupCatalog.groups(query: query, language: language, favorites: store.snapshot.favoriteVoices ?? [], entries: catalogEntries)
-                        if groups.isEmpty { Text("没有匹配音色").foregroundStyle(.secondary) }
-                        ForEach(groups, id: \.0) { name, rows in
+                        let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: catalogEntries)
+                        if presentation.available.isEmpty && presentation.locked.isEmpty { Text("没有匹配音色").foregroundStyle(.secondary) }
+                        ForEach(presentation.available, id: \.0) { name, rows in
                             Text(name).font(.caption).foregroundStyle(.secondary)
                             ForEach(rows) { entry in voiceRow(entry) }
+                        }
+                        ForEach(presentation.locked, id: \.0) { provider, rows in
+                            Button { connectProvider() } label: {
+                                HStack { Text("连接 \(LineupCatalog.providerName(provider)) 解锁 \(rows.count) 个音色"); Spacer(); Image(systemName: "chevron.right") }
+                            }.buttonStyle(.plain).padding(.vertical, 8)
                         }
                     }
                 }
             }
             Text("音色绑定只影响后续任务。云端失败默认停止；可在朗读设置中允许备用声音。").font(.caption2).foregroundStyle(.secondary)
             Text(player.status).font(.caption).foregroundStyle(.secondary)
-        }.padding(16)
-            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
+        }.padding(16).onExitCommand(perform: close)
+            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh(); searchField = .voice }
             .task {
                 guard services.configured.contains(.grok) else { return }
                 do {
@@ -70,7 +86,9 @@ struct LineupVoiceDrawer: View {
         HStack(spacing: 8) {
             Button { model.perform { try store.toggleFavorite(entry.binding) } } label: {
                 Image(systemName: (store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "star.fill" : "star")
-            }.buttonStyle(.plain).foregroundStyle(.yellow)
+            }.buttonStyle(.plain).foregroundStyle((store.snapshot.favoriteVoices ?? []).contains(entry.id) ? Color.yellow : Color.secondary)
+                .accessibilityLabel("收藏 \(entry.binding.name)")
+                .accessibilityValue((store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "已收藏" : "未收藏")
             Button {
                 if services.available(entry.binding.provider) {
                     do {
@@ -79,20 +97,21 @@ struct LineupVoiceDrawer: View {
                         errorMessage = nil
                     } catch { errorMessage = error.localizedDescription }
                 }
-                else { model.showVoiceProviders = true; ShellWindowOpener.open(id: "preferences", using: openWindow) }
+                else { connectProvider() }
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.binding.name).fontWeight(.medium)
-                    Text(entry.providerLabel).font(.caption2)
+                    Text(LineupCatalog.providerName(entry.binding.provider) + (entry.selectable ? " · 免 Key" : services.available(entry.binding.provider) ? " · 已连接" : " · 需要 Key")).font(.caption2)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.plain).foregroundStyle(services.available(entry.binding.provider) ? .primary : .secondary)
+                .accessibilityValue(LineupCatalog.voice(of: profile).id == entry.id ? "当前音色" : "未选择")
             Button {
                 var preview = profile; preview.catalogVoice = entry.binding
                 preview.voice = preview.voice.binding(entry.binding)
                 player.preview(preview)
             } label: { Image(systemName: "play.circle") }
-                .buttonStyle(.plain).disabled(!services.available(entry.binding.provider)).help("试听")
-            if LineupCatalog.voice(of: profile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                .buttonStyle(.plain).disabled(!services.available(entry.binding.provider)).help("试听").accessibilityLabel("试听 \(entry.binding.name)")
+            if LineupCatalog.voice(of: profile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("当前音色").accessibilityValue(entry.binding.name) }
         }.padding(8).background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
     }
 }

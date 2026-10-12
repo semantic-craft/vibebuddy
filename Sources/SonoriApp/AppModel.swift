@@ -3,7 +3,6 @@ import SonoriCore
 import Combine
 
 @MainActor final class AppModel: ObservableObject {
-    @Published var showVoiceProviders = false
     let capsule = CapsuleController()
     @Published private(set) var scheduledDoNotDisturb = false
     @Published var manualDoNotDisturb = false {
@@ -102,6 +101,11 @@ import Combine
         perform { try store.update { $0.connections.removeAll { $0.path == connection.path } } }
         readyPaths.remove(connection.path); stamps.removeValue(forKey: connection.path)
         sourceStatus.removeValue(forKey: connection.path)
+    }
+    func isConnected(_ profile: AgentProfile) -> Bool {
+        store.snapshot.connections.contains {
+            $0.sessionID == profile.id.stableAgentID && $0.scope == profile.id.accountScope && $0.kind == profile.id.source && readyPaths.contains($0.path)
+        }
     }
     func sourceLabel(_ source: String) -> String {
         switch source { case "yobiru": "Yobiru（可选）"; case "antigravity": "Antigravity CLI"; case "grok-bot-cache": "Bot（Grok 缓存）"; default: "Codex" }
