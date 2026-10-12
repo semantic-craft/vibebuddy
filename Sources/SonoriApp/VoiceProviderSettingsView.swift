@@ -8,13 +8,26 @@ struct VoiceProviderSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("声音服务商").font(.title2)
-                ForEach(VoiceServices.providers, id: \.self) { provider in
-                    VoiceProviderRow(provider: provider, services: services, store: store)
-                    Divider()
-                }
+                PearlHeading(title: "声音服务商", subtitle: "系统声音随时可用；需要更多音色时，再连接服务商。")
+                Text("本机").font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+                HStack(spacing: 12) {
+                    Image(systemName: "speaker.wave.2").foregroundStyle(.tint)
+                        .frame(width: 32, height: 32).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("系统声音").fontWeight(.medium)
+                        Text("离线可用 · 无需连接").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }.padding(16).pearlCard()
+                Text("在线服务").font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+                VStack(spacing: 0) {
+                    ForEach(VoiceServices.providers, id: \.self) { provider in
+                        VoiceProviderRow(provider: provider, services: services, store: store).padding(16)
+                        if provider != VoiceServices.providers.last { Divider().padding(.horizontal, 16) }
+                    }
+                }.pearlCard()
                 Text("Key 仅存入 Sonori 自己的钥匙串条目。测试会发送固定示例文本；摘要服务的 Key 独立配置。系统声音可离线播放。").font(.caption).foregroundStyle(.secondary)
-            }.padding()
+            }.padding(28)
         }.onAppear { services.refresh() }
     }
 }
@@ -31,9 +44,13 @@ private struct VoiceProviderRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(provider.display).font(.headline)
+                Text(String(provider.display.prefix(1))).font(.callout.weight(.medium)).foregroundStyle(.tint)
+                    .frame(width: 32, height: 32).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(provider.display).fontWeight(.medium)
+                    Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "免 Key · 待测试")).font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "免 Key · 待测试")).font(.caption)
                 Button(expanded ? "收起" : provider.requiresApiKey ? "连接" : "测试连接") { expanded.toggle() }
             }
             if provider == .edgeTTS { Text(VoiceServices.edgeDisclosure).font(.caption).foregroundStyle(.secondary) }

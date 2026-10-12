@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-本文件是唯一进度来源（2026-10-12）。菜单栏、阵容、来源设置、摘要、多服务商语音和首次引导已实现。审阅修复已由 [PR #27](https://github.com/semantic-craft/sonori/pull/27) 合并为 `dedb8c6`。现代审美三版静态候选已出，见 [原型比较与实看记录](../prototype/aesthetic-20261012/README.md)，等用户选定后再分小 PR 实现；本轮只开原型 PR，不合并。
+本文件是唯一进度来源（2026-10-12）。菜单栏、阵容、来源设置、摘要、多服务商语音和首次引导已实现。审阅修复已由 [PR #27](https://github.com/semantic-craft/sonori/pull/27) 合并为 `dedb8c6`。原型 [PR #28](https://github.com/semantic-craft/sonori/pull/28) 已 squash 合并为 `87404d7`；用户于 2026-10-12 21:29 选定 Pearl。本轮 `codex/pearl-ui-20261012` 将 Pearl 落地为原生 SwiftUI 外观，覆盖菜单栏、阵容/声音侧栏、历史报告、来源/声音设置、胶囊和空态；仅外观，不改变接收、播放或凭据行为。
 
 已修复摘要凭据保留/删除、Codex 坏记录与轮询基线、播放结果写盘失败后的恢复；Edge 首次发送前披露并确认；胶囊可关闭，只在当前 Space 显示单行标题。冒烟改为三态和 PID 文件。删除未使用的 SonoriUI、风格配置及图片。验证证据见 [本轮 QA](qa/review-fixes-20261012.md)。
 
@@ -35,9 +35,9 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ## 剩余工作（按优先级）
 
 1. 用户真机检查 [#9](https://github.com/semantic-craft/sonori/issues/9)：按 [SON-10 矩阵](qa/son10-release-acceptance.md)逐项确认真实来源、离线补收/恢复、Grok 与韩语试听、摘要质量、VoiceOver、首次安装及登录项；补测本轮 Edge 确认、胶囊关闭与切换 Space。公开签名/公证另行决定。
-2. 审美原型已出：[Pearl / Graphite / Studio](../prototype/aesthetic-20261012/README.md)，每版覆盖菜单栏空态/有回报、阵容、声音/来源设置与胶囊。推荐 Pearl，等用户选定外观，再按菜单栏 → 阵容/侧栏 → 设置 → 胶囊/AX 拆小 PR；用户选定前不实现进主界面。本轮实看阵容和设置，原生菜单栏/胶囊视觉观察仍有缺口，未冒充已验收。
+2. Pearl 原生外观已实现，待本轮 PR 审阅；沿用阵容／历史分段，设置使用原生侧栏与分组控件。构建、测试及视觉检查见 [Pearl QA](qa/pearl-ui-20261012.md)。用户审美、VoiceOver、深色模式及系统辅助显示验收仍待确认。
 3. 后续按真实需求处理审阅 P2 的历史容量/主线程持久化、队列满提示及来源/URL 边界；本轮不增加存储架构、测试框架或 CI。
 
 ## 工作规则
 
-分支 + PR；只用 squash 合并；绝不推送 main，绝不合并自己的 PR。本轮原型分支为 `codex/aesthetic-prototypes-20261012`，推送明确指定该分支，不沿用历史分支命令。不放任何密钥/机密，不读真实来源配置或试用真实凭据；只用现有 fixture 和内存凭据。只为真实修复的 bug 加必要测试。保留他人改动，决定追加到 [DECISIONS.md](DECISIONS.md)；项目约束见 [AGENTS.md](../AGENTS.md)。
+分支 + PR；只用 squash 合并；绝不推送 main，绝不合并自己的 PR。本轮外观分支为 `codex/pearl-ui-20261012`，推送明确指定该分支，不沿用历史分支命令。不放任何密钥/机密，不读真实来源配置或试用真实凭据；只用现有 fixture 和内存凭据。只为真实修复的 bug 加必要测试。保留他人改动，决定追加到 [DECISIONS.md](DECISIONS.md)；项目约束见 [AGENTS.md](../AGENTS.md)。
