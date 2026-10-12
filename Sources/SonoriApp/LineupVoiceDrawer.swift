@@ -28,71 +28,81 @@ struct LineupVoiceDrawer: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.Space.sm) {
                     PlatformBadge(source: profile.id.source)
                     TextField("名称", text: Binding(get: { profile.name }, set: { name in
                         model.perform { try store.editAgent(profile.id, name: name, avatar: profile.avatar, department: profile.department) }
-                    }))
-                    Button("完成", action: close)
+                    })).accessibilityIdentifier(ax("name"))
+                    Button("完成", action: close).accessibilityIdentifier(ax("close"))
                 }
             }
             Section("声音") {
-                LabeledContent("设置", value: profile.hasOverrides ? "单独设置" : "跟随 \(model.sourceLabel(profile.id.source)) 默认")
+                LabeledContent("设置", value: profile.hasOverrides ? "单独设置" : "跟随 \(model.sourceLabel(profile.id.source)) 默认").accessibilityIdentifier(ax("settingSummary"))
                 Button(profile.hasOverrides ? "恢复跟随" : "改为单独设置") {
                     model.perform { try store.setOverrides(!profile.hasOverrides, for: profile.id) }
-                }
-                LabeledContent("当前音色", value: LineupCatalog.voice(of: effectiveProfile).name)
-                TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(.roundedBorder).focused($searchField, equals: .voice)
+                }.accessibilityIdentifier(ax("inheritance"))
+                LabeledContent("当前音色", value: LineupCatalog.voice(of: effectiveProfile).name).accessibilityIdentifier(ax("currentVoice"))
+                TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 Picker("音色筛选", selection: $tab) {
                     ForEach(VoiceFilter.allCases.filter { $0 != .presets }, id: \.self) { Text($0.title).tag($0) }
-                }
+                }.accessibilityIdentifier(ax("voiceFilter"))
                 DisclosureGroup("选择音色", isExpanded: $choosingVoice) {
                     let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: catalogEntries)
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 4) {
+                        LazyVStack(alignment: .leading, spacing: Theme.Space.xs) {
                             ForEach(presentation.available, id: \.0) { name, rows in
-                                Text(name).font(.body).foregroundStyle(.secondary)
+                                SectionHeader(title: name).accessibilityIdentifier(AXID.child(ax("voiceSection"), name))
                                 ForEach(rows) { entry in voiceRow(entry) }
                             }
                             ForEach(presentation.locked, id: \.0) { provider, _ in
-                                Button("连接 \(LineupCatalog.providerName(provider))…") { connectProvider() }
+                                Button("连接 \(LineupCatalog.providerName(provider))…") { connectProvider() }.accessibilityIdentifier(AXID.child(ax("connectProvider"), provider))
                             }
-                            if presentation.available.isEmpty && presentation.locked.isEmpty { Text("没有匹配音色") }
+                            if presentation.available.isEmpty && presentation.locked.isEmpty {
+                                EmptyState(title: "没有匹配音色", symbol: "magnifyingglass", detail: "调整搜索或语言筛选。", identifier: ax("emptyVoices")) {
+                                    Button("重置音色筛选") { query = ""; tab = .all }.accessibilityIdentifier(ax("resetVoices"))
+                                }
+                            }
                         }
-                    }.frame(height: 220)
+                    }.frame(height: Theme.Size.voiceListHeight)
                 }
+                .accessibilityIdentifier(ax("voiceDisclosure"))
                 .onChange(of: query) { _, _ in choosingVoice = true }
-                Button("试听当前声音") { player.preview(profile) }
-                if let errorMessage { Text(errorMessage).font(.body).foregroundStyle(.orange) }
+                Button("试听当前声音") { player.preview(profile) }.accessibilityIdentifier(ax("preview"))
+                if let errorMessage {
+                    EmptyState(title: "声音设置未完成", symbol: "exclamationmark.triangle", detail: errorMessage, identifier: ax("error")) {
+                        Button("检查声音服务") { connectProvider() }.accessibilityIdentifier(ax("resolveError"))
+                    }
+                }
             }
             Section("什么时候出声") {
                 Picker("提示规则", selection: Binding(get: { effectiveProfile.milestoneRule.effectiveAnnouncement }, set: { value in update { $0.milestoneRule.announcement = value } })) {
                     ForEach(AnnouncementRule.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
+                }.accessibilityIdentifier(ax("rule"))
                 TextField("关键词（逗号分隔）", text: Binding(get: { effectiveProfile.milestoneRule.keywords.joined(separator: ", ") }, set: { value in
                     update { $0.milestoneRule.keywords = value.components(separatedBy: CharacterSet(charactersIn: ",，")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
-                })).disabled(effectiveProfile.milestoneRule.effectiveAnnouncement != .milestones)
+                })).accessibilityIdentifier(ax("keywords")).disabled(effectiveProfile.milestoneRule.effectiveAnnouncement != .milestones)
             }
             Section("朗读方式") {
-                Picker("内容", selection: readingBinding(\.summary)) { Text("读原文").tag(false); Text("读摘要").tag(true) }
+                Picker("内容", selection: readingBinding(\.summary)) { Text("读原文").tag(false); Text("读摘要").tag(true) }.accessibilityIdentifier(ax("readingMode"))
                 Picker("语言", selection: readingBinding(\.language)) {
                     ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
+                }.accessibilityIdentifier(ax("readingLanguage"))
                 if !(effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)).language.accepts(effectiveProfile.voice.language) {
-                    Text("朗读语言与音色不兼容，请选择对应语言的音色。").foregroundStyle(.orange)
+                    Text("朗读语言与音色不兼容，请选择对应语言的音色。").foregroundStyle(.secondary).accessibilityIdentifier(ax("languageWarning"))
                 }
             }
             Section {
                 DisclosureGroup("高级") {
-                    Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in update { $0.voice.allowsFallback = value } }))
-                    Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(.body).foregroundStyle(.secondary)
-                    Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) }))
-                    Text("钉住的说话者优先显示。").font(.body).foregroundStyle(.secondary)
-                    LabeledContent("原始身份") { Text(LineupCatalog.identityTooltip(profile.id)).font(.body).foregroundStyle(.secondary).textSelection(.enabled) }
-                }
+                    Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in update { $0.voice.allowsFallback = value } })).accessibilityIdentifier(ax("fallback"))
+                    Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("fallbackHelp"))
+                    Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) })).accessibilityIdentifier(ax("pin"))
+                    Text("钉住的说话者优先显示。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("pinHelp"))
+                    LabeledContent("原始身份") { Text(LineupCatalog.identityTooltip(profile.id)).font(Theme.Font.body).foregroundStyle(.secondary).textSelection(.enabled) }.accessibilityIdentifier(ax("identity"))
+                }.accessibilityIdentifier(ax("advanced"))
             }
-            Text(player.status).font(.body).foregroundStyle(.secondary)
-        }.formStyle(.grouped).font(.body).controlSize(.regular)
+            Text(player.status).accessibilityIdentifier(ax("playbackStatus")).font(Theme.Font.body).foregroundStyle(.secondary)
+        }.formStyle(.grouped).font(Theme.Font.body).controlSize(.regular)
+            .buttonStyle(RegularButtonStyle()).textFieldStyle(SonoriTextFieldStyle()).accessibilityIdentifier(ax("form"))
             .onExitCommand(perform: close)
             .onAppear { catalogEntries = LineupCatalog.entries; services.refresh(); searchField = .voice }
             .task {
@@ -125,35 +135,35 @@ struct LineupVoiceDrawer: View {
         })
     }
     private func voiceRow(_ entry: LineupCatalog.Entry) -> some View {
-        HStack(spacing: 8) {
-            Button { model.perform { try store.toggleFavorite(entry.binding) } } label: {
-                Image(systemName: (store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "star.fill" : "star").lineupIconTarget()
-            }.buttonStyle(.plain).foregroundStyle((store.snapshot.favoriteVoices ?? []).contains(entry.id) ? Color.accentColor : Color.secondary)
-                .accessibilityLabel("收藏 \(entry.binding.name)")
-                .accessibilityValue((store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "已收藏" : "未收藏")
-            Button {
-                if services.available(entry.binding.provider) {
-                    do {
-                        try LineupCatalog.ensureAvailable([entry.binding])
-                        try store.assignVoice(entry.binding, to: profile.id)
-                        errorMessage = nil
-                    } catch { errorMessage = error.localizedDescription }
-                }
-                else { connectProvider() }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.binding.name).fontWeight(.medium)
-                    Text(LineupCatalog.providerName(entry.binding.provider) + (entry.selectable ? " · 免 Key" : services.available(entry.binding.provider) ? " · 已连接" : " · 需要 Key")).font(.body).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain).foregroundStyle(services.available(entry.binding.provider) ? .primary : .secondary)
-                .accessibilityValue(LineupCatalog.voice(of: effectiveProfile).id == entry.id ? "当前音色" : "未选择")
-            Button {
+        let identifier = AXID.child(ax("voices"), entry.id)
+        let isCurrent = LineupCatalog.voice(of: effectiveProfile).id == entry.id
+        let favorite = (store.snapshot.favoriteVoices ?? []).contains(entry.id)
+        return SonoriActionRow(identifier: identifier, title: "选择 \(entry.binding.name)", selected: isCurrent, activate: {
+            if services.available(entry.binding.provider) {
+                do {
+                    try LineupCatalog.ensureAvailable([entry.binding])
+                    try store.assignVoice(entry.binding, to: profile.id)
+                    errorMessage = nil
+                } catch { errorMessage = error.localizedDescription }
+            } else { connectProvider() }
+        }, actions: [
+            SonoriRowAction(id: AXID.child(identifier, "favorite"), title: "\(favorite ? "取消收藏" : "收藏") \(entry.binding.name)", symbol: favorite ? "star.fill" : "star") {
+                model.perform { try store.toggleFavorite(entry.binding) }
+            },
+            SonoriRowAction(id: AXID.child(identifier, "preview"), title: "试听 \(entry.binding.name)", symbol: "play.circle", enabled: services.available(entry.binding.provider)) {
                 var preview = effectiveProfile; preview.overridesDefaults = true; preview.catalogVoice = entry.binding
                 preview.voice = preview.voice.binding(entry.binding)
                 player.preview(preview)
-            } label: { Image(systemName: "play.circle").lineupIconTarget() }
-                .buttonStyle(.plain).disabled(!services.available(entry.binding.provider)).help("试听").accessibilityLabel("试听 \(entry.binding.name)")
-            if LineupCatalog.voice(of: effectiveProfile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("当前音色").accessibilityValue(entry.binding.name) }
-        }.lineupRowSurface()
+            }
+        ]) {
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                Text(entry.binding.name).font(Theme.Font.body)
+                Text(LineupCatalog.providerName(entry.binding.provider)).font(Theme.Font.body).foregroundStyle(.secondary)
+            }
+            if isCurrent { Image(systemName: "checkmark").accessibilityLabel("当前音色") }
+        }.accessibilityValue(isCurrent ? "当前音色" : favorite ? "已收藏" : "未选择")
+    }
+    private func ax(_ element: String) -> String {
+        AXID.child(AXID.lineupRow(profile.id.dragToken), "inspector.\(element)")
     }
 }

@@ -51,3 +51,30 @@ S6 的 LineupWall（含预设包）、LineupVoiceDrawer 全部禁用 caption/cap
 推送时 main 又合入 #34/#40，本轮继续以 merge 合入 `e2723e0`，保留新的 Grok 功能与 S5.5 规划。S5.5 的 Theme/AXID 尚未在 main 提供，本轮按用户明确的尺寸／token 修复范围交付，不代做该切片；后续接入统一 Theme 时替换 S6 局部样式。合并后的 build/test 另行复跑，前述 PID 69547 截图／冒烟是在合入 #34/#40 前的本轮 UI 版本。
 
 合入 `e2723e0` 后的最终 `swift build` 与 `swift test` 均通过、0 失败，见 [最终构建](final-build.log)／[最终测试](final-test.log)；main 决策表格逐行保留检查及冲突标记扫描通过。
+
+
+## 2026-10-13：接入 S5.5 Theme（PR #39 继续待复核）
+
+以 `git fetch origin`、`git merge origin/main` 合入 `ffaff11`（包含 S5.5 #41 / `7567fe0`），保留 main 的决策条目和进度，再补 S6 状态；不使用 rebase，不新增 PR。此前局部尺寸实现由本节取代。
+
+- LineupWall、LineupVoiceDrawer、预设包迁移至 Theme；布局几何也集中为命名 token。删除 LineupAppearance 局部样式，预览数据移入独立 fixture。SonoriRow 最小行高 32、平台徽标 24、正文及状态 13，时间戳为 meta；行和输入框圆角 6。
+- 共享 SonoriActionRow 组合 SonoriRow 与 IconButton，主要动作和行内动作是并列的原生按钮。行内动作保留布局位置，悬停／焦点时显现，28×28 命中区；焦点变化经 IconButton 回传，不把仅选中当作聚焦。按钮保留原生焦点入口，辅助功能名称为动作加对象；行与控件标识统一从 AXID 生成，完整身份避免同名冲突。
+- 悬停／按下／选中反馈复用 SonoriRowStyle 的 8%／14%／15%，动效使用 Theme.Motion 并处理 Reduce Motion。搜索框复用原生输入行为加 token 边框，检查器仍为 grouped Form。
+- 删除设计检查中两份 S6 文件的排除；未加复述样式的测试，现有逻辑回归继续通过。未修改接收、播放或存储格式。
+
+验证：`swift build`、`swift test`、`bash scripts/check-design.sh` 和打包均通过。149 项 XCTest（8 项既有环境跳过），46 项 Swift Testing，0 失败。日志：[build](theme-build.log)、[test](theme-test.log)、[design](theme-design.log)、[package](theme-package.log)。
+
+隔离运行仍同时传入 `--ui-smoke-test --lineup-preview`。PID 7542 的一轮出现 `searchShortcutFocusesText` 失败（46/47），无交互重放也复现。排查额外 `.focusable()`、隐藏按钮的 AX 可见性及 FocusState 重置，均未据此确认根因；最终保留原生 Button 的焦点绑定，未修改或放宽 ShellSmokeAcceptance。真实键盘操作 ⌘L → ⌘F 已观察到搜索框获得焦点；自动事件与真实键盘的差异仍需后续定位。保留 [原记录](theme-smoke-interrupted.json)，不计为通过。最终无交互重放结果见下文。
+
+已实看最终列表、原生搜索焦点、选行打开检查器及新 AX 标签。当前系统 Tab 遍历主要进入列表与输入框；完整键盘导航模式、VoiceOver 操作和系统 Reduce Motion 开关未做人工验收，相关焦点／动画分支经代码检查，不宣称全套辅助功能验收。
+
+![Theme 阵容及检查器](theme-lineup.png)
+
+四种外观使用 `LineupDesignPreview` 的离线组件 fixture，经 NSHostingView 渲染，不启动来源／凭据／播放。大字号注入 accessibility3；macOS 固定语义字号不保证随 iOS Dynamic Type 比例放大，不把此图当作系统文字缩放验收。
+
+| 浅色 | 深色 |
+|---|---|
+| ![浅色](theme-components-light.png) | ![深色](theme-components-dark.png) |
+| ![增强对比度](theme-components-contrast.png) | ![accessibility3](theme-components-large.png) |
+
+最终隔离 PID **18208**：**46 passed、1 failed、0 skipped**，唯一失败为 `searchShortcutFocusesText`，见 [最终冒烟](theme-smoke.json)。真实 ⌘L → ⌘F 的 AX 结果明确指向 `sonori.lineup.search`，见 [键盘证据](theme-keyboard.txt)。本轮不宣称隔离冒烟全通过；构建、单元测试与设计检查均通过。

@@ -14,26 +14,26 @@ struct SourceSettingsView: View {
                     ForEach(PlatformInfo.all, id: \.source) { platform in
                         HStack {
                             Button { preferences.sourceDetail = platform.source } label: {
-                                HStack(spacing: 12) {
+                                SonoriRow {
                                     PlatformBadge(source: platform.source)
-                                    VStack(alignment: .leading, spacing: 4) {
+                                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
                                         Text(platform.name)
                                         PlatformConnectionStatus(platform: platform, model: model, store: store)
-                                            .font(.caption).foregroundStyle(.secondary)
+                                            .font(Theme.Font.body).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                 }.contentShape(Rectangle())
-                            }.buttonStyle(.plain).accessibilityElement(children: .combine)
+                            }.buttonStyle(SonoriRowStyle()).accessibilityIdentifier(AXID.sourceDetail(platform.source)).accessibilityLabel("打开 " + platform.name + " 详情").accessibilityElement(children: .combine)
                                 .accessibilityHint("打开平台详情")
                             Toggle(platform.name, isOn: Binding(get: { model.sourceEnabled(platform.source) }, set: { model.setPlatformEnabled(platform.source, $0) }))
                                 .labelsHidden().toggleStyle(.switch)
-                                .accessibilityIdentifier("source-toggle-\(platform.source)")
-                        }.padding(.vertical, 8)
+                                .accessibilityIdentifier(AXID.sourceToggle(platform.source))
+                        }.padding(.vertical, Theme.Space.sm)
                     }
                 }.listStyle(.inset)
             }
-        }.accessibilityIdentifier("source-settings")
+        }.accessibilityIdentifier(AXID.sourceSettings)
     }
 }
 
@@ -48,7 +48,7 @@ private struct PlatformConnectionStatus: View {
         } else if connections.isEmpty {
             Text(model.candidates.contains { $0.identity.source == platform.source } ? "发现待确认\(platform.speakerKind.rawValue)" : "未找到已接入的\(platform.speakerKind.rawValue)")
         } else {
-            HStack(spacing: 4) {
+            HStack(spacing: Theme.Space.xs) {
                 Text("\(connections.count) 个\(platform.speakerKind.rawValue)")
                 if connections.contains(where: { model.connectionState($0) == .pending }) { Text("· 等待连接") }
                 else if connections.contains(where: { !model.connectionState($0).isConnected }) { Text("· 来源不可用") }
@@ -67,13 +67,13 @@ private struct PlatformSettingsDetail: View {
     @State private var selecting = false
     private var connections: [SourceConnection] { store.snapshot.connections.filter { $0.kind == platform.source } }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Theme.Space.none) {
             HStack {
                 Button { ShellPreferences.shared.sourceDetail = nil } label: { Label("来源", systemImage: "chevron.left") }
                 PlatformBadge(source: platform.source)
-                Text(platform.name).font(.headline)
+                Text(platform.name).font(Theme.Font.headline)
                 Spacer()
-            }.padding()
+            }.padding(Theme.Space.lg)
             Form {
                 Section("连接") {
                     Toggle("接收\(platform.name)", isOn: Binding(get: { model.sourceEnabled(platform.source) }, set: { model.setPlatformEnabled(platform.source, $0) }))
@@ -85,7 +85,7 @@ private struct PlatformSettingsDetail: View {
                             VStack(alignment: .leading) {
                                 Text(store.snapshot.agents.first(where: { $0.id == connection.identity }).map { model.displayName($0) } ?? "#\(connection.sessionID.suffix(6))")
                                     .lineLimit(1)
-                                Text(model.connectionState(connection).label).font(.caption).foregroundStyle(.secondary)
+                                Text(model.connectionState(connection).label).font(Theme.Font.body).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button("断开") { model.disconnect(connection) }
@@ -104,7 +104,7 @@ private struct PlatformSettingsDetail: View {
                 } footer: {
                     Text(platform.source == "cursor" ? "只读 agent-transcripts，不改 hooks。" : "只读已确认来源；首次与离线补收静默。")
                 }
-                if !model.notice.isEmpty { Text(model.notice).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
+                if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
             }.formStyle(.grouped)
         }.sheet(isPresented: $selecting) {
             PlatformConnectionSheet(platform: platform, model: model, store: store)
@@ -125,8 +125,8 @@ private struct PlatformConnectionSheet: View {
         }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(platform.isShortLived ? "选择 \(platform.name) 会话" : "确认 \(platform.name) 账号").font(.headline)
+        VStack(alignment: .leading, spacing: Theme.Space.lg) {
+            Text(platform.isShortLived ? "选择 \(platform.name) 会话" : "确认 \(platform.name) 账号").font(Theme.Font.headline)
             if platform.source != "yobiru" {
                 Toggle("发现本机候选（全局）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: {
                     model.setAutomaticDiscovery($0)
@@ -135,16 +135,16 @@ private struct PlatformConnectionSheet: View {
                 List(available, selection: $selection) { candidate in
                     VStack(alignment: .leading) {
                         Text(candidate.name)
-                        Text(candidate.url.lastPathComponent).font(.caption).foregroundStyle(.secondary)
+                        Text(candidate.url.lastPathComponent).font(Theme.Font.body).foregroundStyle(.secondary)
                     }.tag(candidate.identity).help(candidate.url.path)
                 }.overlay { if available.isEmpty { Text("暂无候选，可手动选择文件。").foregroundStyle(.secondary) } }
                 Button(model.discovering ? "正在发现…" : "刷新候选") { Task { await model.refreshCandidates() } }
                     .disabled(model.discovering || !model.sourcePreferences.automaticDiscovery)
-                ForEach(model.discoveryNotices, id: \.self) { Text($0).font(.caption).lineLimit(1).help($0) }
+                ForEach(model.discoveryNotices, id: \.self) { Text($0).font(Theme.Font.body).lineLimit(1).help($0) }
             }
             Text(platform.source == "yobiru" ? "选择已认证回报后，确认主机和发送者。" : "仅接收所选来源；Grok 固定首次确认的账号。")
-                .font(.caption).foregroundStyle(.secondary)
-            Text(model.notice).font(.caption).lineLimit(1).help(model.notice)
+                .font(Theme.Font.body).foregroundStyle(.secondary)
+            Text(model.notice).font(Theme.Font.body).lineLimit(1).help(model.notice)
             HStack {
                 Button("选择文件…") { chooseFile() }
                 Spacer()
@@ -156,7 +156,7 @@ private struct PlatformConnectionSheet: View {
                     }.disabled(connecting || selection.isEmpty).keyboardShortcut(.defaultAction)
                 }
             }
-        }.padding(24).frame(width: 530, height: platform.source == "yobiru" ? 210 : 420)
+        }.padding(Theme.Space.xxl).frame(width: Theme.Size.connectionWidth, height: platform.source == "yobiru" ? Theme.Size.receiptHeight : Theme.Size.connectionHeight)
             .disabled(connecting)
     }
     private func chooseFile() {
