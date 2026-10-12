@@ -218,7 +218,7 @@ import OSLog
             }
             if !store.snapshot.agents.contains(where: { $0.id == batch.identity }) {
                 guard let voice = PlaybackController.defaultVoice else { notice = "未检测到系统声音，请先配置可用声音。"; return }
-                var profile = AgentProfile(id: batch.identity, name: batch.displayName ?? "\(sourceLabel(source)) · \(batch.identity.stableAgentID.suffix(6))", voice: voice)
+                var profile = AgentProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))", voice: voice)
                 if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
                 try store.save(profile)
             }
@@ -261,7 +261,10 @@ import OSLog
     func isConnected(_ profile: AgentProfile) -> Bool {
         store.snapshot.connections.contains { $0.identity == profile.id && connectionState($0).isConnected }
     }
-    func sourceLabel(_ source: String) -> String { SourceKind(rawValue: source)?.title ?? "Yobiru（可选）" }
+    func sourceLabel(_ source: String) -> String { PlatformInfo.info(for: source).name }
+    func displayName(_ profile: AgentProfile) -> String {
+        LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+    }
     func poll(now: Date = .now) async {
         guard !polling else { return }
         polling = true; defer { polling = false }

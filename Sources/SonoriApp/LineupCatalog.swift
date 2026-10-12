@@ -13,6 +13,55 @@ enum VoiceFilter: String, CaseIterable {
 }
 
 @MainActor enum LineupCatalog {
+    static func identityTooltip(_ identity: AgentIdentity) -> String {
+        "来源：\(identity.source)\n账号／工作区：\(identity.accountScope)\n身份：\(identity.stableAgentID)"
+    }
+
+    // Cursor's existing scope carries the workspace. Other adapters do not persist a project.
+    static func workspace(of identity: AgentIdentity) -> String? {
+        guard identity.source == "cursor", let range = identity.accountScope.range(of: ":cursor:") else { return nil }
+        return clean(String(identity.accountScope[range.upperBound...]))
+    }
+
+    static func displayName(of profile: AgentProfile, agents: [AgentProfile], reports: [Report]) -> String {
+        let base = baseName(of: profile, reports: reports)
+        let peers = agents.filter { baseName(of: $0, reports: reports) == base }
+        guard peers.contains(where: { $0.id != profile.id }) else { return base }
+        let scope = workspace(of: profile.id) ?? clean(profile.id.accountScope) ?? "未知账号"
+        let qualified = "\(base) · \(scope)"
+        guard peers.contains(where: { $0.id != profile.id && (workspace(of: $0.id) ?? clean($0.id.accountScope) ?? "未知账号") == scope }) else { return qualified }
+        // Same workspace can contain several identically titled sessions.
+        let ids = peers.map(\.id.stableAgentID)
+        var length = 6
+        while length < profile.id.stableAgentID.count && ids.filter({ $0.suffix(length) == profile.id.stableAgentID.suffix(length) }).count > 1 { length += 1 }
+        return "\(qualified) · \(PlatformInfo.info(for: profile.id.source).name) #\(profile.id.stableAgentID.suffix(length))"
+    }
+
+    static func baseName(of profile: AgentProfile, reports: [Report]) -> String {
+        let identity = profile.id
+        let platform = PlatformInfo.info(for: identity.source)
+        // Existing attachment/discovery placeholders are not source-provided display names.
+        let legacyName = identity.source == "antigravity" ? "Antigravity" : identity.source == "yobiru" ? "Yobiru（可选）" : platform.name
+        let prefixes = [platform.name, legacyName]
+        let placeholders = prefixes.flatMap { ["\($0) · \(identity.stableAgentID)", "\($0) · \(identity.stableAgentID.suffix(6))"] }
+        if let name = clean(profile.name), (platform.speakerKind == .bot || name != identity.stableAgentID), !placeholders.contains(name) { return name }
+        if platform.speakerKind == .session {
+            // First user requirement is the only existing title-like metadata; never use report body.
+            let title = reports.filter { $0.agent == identity }.sorted { $0.occurredAt < $1.occurredAt }
+                .compactMap { clean($0.requirementContext) }.first
+            if let title {
+                let short = String(title.prefix(24)) + (title.count > 24 ? "…" : "")
+                return [workspace(of: identity), short].compactMap { $0 }.joined(separator: " · ")
+            }
+        }
+        return "#\(identity.stableAgentID.suffix(6))"
+    }
+
+    private static func clean(_ value: String?) -> String? {
+        let result = value?.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") ?? ""
+        return result.isEmpty ? nil : result
+    }
+
     struct Entry: Identifiable {
         let binding: LineupVoice
         let catalog: CatalogVoice
