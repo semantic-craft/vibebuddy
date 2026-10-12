@@ -1,19 +1,44 @@
 # UI v1 界面修整验收（issue #13）
 
-日期：2026-10-12。工作区：`.worktrees/ui-polish`；分支：`codex/ui-v1-polish`；基线：`bfaa573`。本记录对应本工作区未提交补丁。
+日期：2026-10-12。当前目录为独立 clone；分支 `codex/ui-v1-polish`；PR [#15](https://github.com/semantic-craft/sonori/pull/15)，修复基线 `115e16a`。以下「递归修复」为该提交之上的本地补丁，尚未提交。
 
-**状态：代码与逻辑测试已完成；完整测试、图形宿主冒烟和 PR 交付尚未通过门槛。不得据此合并。**
+**当前状态：递归修复及回归通过；新补丁的全量图形／音频验收、打包冒烟和提交仍待正常宿主完成，不得据此合并。**
+
+## 打开阵容时递归崩溃的修复
+
+已核对 `Sonori-2026-10-12-114533.ips`、`Sonori-2026-10-12-114749.ips` 中的 EXC_BAD_ACCESS 与调用链：`MenuBarExtraController.observeValue → showMenuBar.setter/didSet → refreshActivation → setActivationPolicy`。第一份含 `ShellWindowOpener.open`。审查方报告 `115e16a` 在正常宿主 build/test 通过、两次打包冒烟崩溃；这不是新补丁的通过证据。
+
+- `panel` / `showMenuBar` 的 didSet 首先比较 oldValue；同值不写偏好、不刷新策略。
+- `refreshActivation` 仅在目标与现有激活策略不同的时候调用 AppKit。
+- 使用可注入的激活策略边界与 UserDefaults 写入 spy 测试实际副作用；不接触真实偏好或凭据。
+- 移除编辑菜单的无修饰键 Esc；仅声音侧栏保留 `.onExitCommand`，打开侧栏时聚焦其搜索框。冒烟改为检查没有全局 Esc 菜单，并把 Esc 发送到窗口响应链；实际关闭侧栏和弹窗取消行为仍需正常宿主确认。
+- reopen 从 Commands 环境保存 `openWindow` 动作，直接打开阵容；不遍历菜单／匹配 ⌘L。早到的 reopen 等动作注册后执行，避免在 Commands.body 求值中同步开窗。
+
+本轮结果：
+
+| 检查 | 实际结果 |
+|---|---|
+| 修复前回归 | 已复现：100 次同值回写调用策略 setter 100 次；同步 KVO echo 重入达到测试上限 10 次；目标策略已满足仍重复调用 |
+| 修复后定向测试 | `swift test --disable-sandbox --filter 'ShellPreferencesRegressionTests\|UIPolishTests'` 通过，10 项（4 项新增） |
+| Debug 构建 | `swift build --disable-sandbox` 通过；不带参数的命令仍在 Package manifest 处被嵌套 sandbox 拒绝 |
+| 全量测试 | `swift test --disable-sandbox` 已执行；新增 4 项通过，原有 AppKit 窗口测试仍有 9 个断言失败，原有本地音频测试仍有 4 个断言失败；实际 activationPolicy 为 -1。未放宽断言 |
+| Release 打包 | 标准脚本在 manifest 处受限；生成 `.build/ui-polish-package.sh`，仅给原脚本的 swift build 添加 `--disable-sandbox`，release 构建与 ad-hoc 签名、严格签名校验通过。正式脚本未改动 |
+| 打包冒烟 | 已执行 `open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview`；LaunchServices 返回 -10827 / kLSNoExecutableErr。已核实 bundle 可执行文件存在且签名校验通过，但当前受限宿主无法完成启动 |
+| processID / checks | **未取得 processID；没有生成 `$TMPDIR/sonori-m1-smoke.json`。未宣称 checks 全 true** |
+| Git | 即使换成独立 clone，平台仍拒绝创建当前目录 `.git/index.lock`；未产生新 commit、未 push，不改写历史 |
+
+本轮日志：`/tmp/sonori-recursion-red.log`、`/tmp/sonori-recursion-green.log`、`/tmp/sonori-recursion-build.log`、`/tmp/sonori-recursion-tests.log`、`/tmp/sonori-recursion-package.log`。请 Grok Bot 在正常图形宿主用下面的正式命令复跑，并核对新 processID；全量测试与冒烟通过后在同一分支追加中文提交、普通 push 到 PR #15，不要 force push／合并。当前会话的 `.git` 仍被平台标为只读，换成独立 clone 本身未解除该限制。
 
 ## 修改与范围
 
 - P1-1：使用 SwiftUI `Settings` + `TabView`，只有通用、声音服务商两个面板。面板枚举写入 UI 偏好；窗口标题跟随选择；禁止缩放和调整大小。
 - P1-3：当前音色固定在筛选结果上方，保留已绑定的语言；结果先列免 Key／已配置服务商，再按服务商合并需要连接的音色数量。系统声音、豆包、千问使用显示名称；原生筛选菜单显示当前选项；星标仅收藏时填黄色。
 - P2-5：卡片标题区域用真正的 Button 打开侧栏，卡片另提供辅助功能动作；试听、收藏、当前音色和来源状态带辅助功能标签／值；VoicePicker 改用语义字号。
-- P2-6：新增播放菜单：⇧⌘Space 暂停／继续、⇧⌘→ 跳过、⇧⌘D 勿扰；编辑菜单提供 ⌘F 搜索和 Esc 关闭声音侧栏。焦点通过 FocusedValues / FocusState 路由到阵容或音色搜索。
-- P2-7：reopen 调用阵容命令；关闭菜单栏图标后始终保留 Dock 入口。开关与面板选择只属于界面偏好，不修改 inbox JSON。
+- P2-6：新增播放菜单：⇧⌘Space 暂停／继续、⇧⌘→ 跳过、⇧⌘D 勿扰；编辑菜单提供 ⌘F 搜索；Esc 由声音侧栏局部处理。焦点通过 FocusedValues / FocusState 路由到阵容或音色搜索。
+- P2-7：reopen 直接调用保存的 openWindow 动作；关闭菜单栏图标后始终保留 Dock 入口。开关与面板选择只属于界面偏好，不修改 inbox JSON。
 - 已触及的来源徽标复用 `readyPaths` 与完整来源身份判断，不再解析「已连接」文案。没有新增来源采集、摘要能力或变更持久数据结构。
 
-## 已执行验证
+## 首轮实现的历史验证（递归修复之前）
 
 1. `swift build --disable-sandbox`：通过。普通 `swift build` 在编译 Package manifest 时失败于 `sandbox-exec: sandbox_apply: Operation not permitted`；关闭的是 SwiftPM 嵌套沙箱，外层平台权限保持不变。
 2. `swift test --disable-sandbox --filter 'UIPolishTests|LineupAppTests|KoreanCatalogTests|SourceMonitorTests'`：通过，XCTest 9 项 + Swift Testing 2 项。
@@ -35,14 +60,15 @@
 ```sh
 swift build
 swift test
-"$(swift build --show-bin-path)/Sonori" --ui-smoke-test --lineup-preview
+bash scripts/build-app.sh
+open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ```
 
-检查 `$TMPDIR/sonori-m1-smoke.json` 的 processID 对应本次启动、全部 checks 为 true。冒烟已扩展覆盖：两个设置面板标题与记忆、放大按钮禁用、菜单栏开关后的 Dock 策略、reopen、播放菜单三个精确快捷键与动作、⌘F 文本焦点、Esc 命令。
+检查 `$TMPDIR/sonori-m1-smoke.json` 的 processID 对应本次启动、全部 checks 为 true。冒烟已扩展覆盖：两个设置面板标题与记忆、放大按钮禁用、菜单栏开关后的 Dock 策略、reopen、播放菜单三个精确快捷键与动作、⌘F 文本焦点、无全局 Esc 菜单。
 
 人工查看：设置工具栏选中态；当前音色置顶；已连接项排前；锁定服务商折叠行；收藏色彩；Tab／Space 打开卡片、VoiceOver 标签与状态。分别检查浅色和深色外观。本次无可用截图，以上人工步骤尚未执行。
 
-通过后更新本记录，再按 `docs/qa/ui-v1-polish-pr.md` 创建中文 PR（Closes #13）。不要合并、不要 force push。
+通过后更新本记录，追加提交并普通 push 到现有 PR #15。不要另开 PR、不要合并、不要 force push。
 
 ## 设计依据
 

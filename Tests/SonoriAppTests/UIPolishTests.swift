@@ -63,7 +63,7 @@ import SonoriCore
     func testReopenAlwaysRequestsLineupIncludingWhenSettingsVisible() {
         let delegate = AppDelegate()
         var opens = 0
-        delegate.reopenLineup = { opens += 1 }
+        delegate.registerReopenAction { opens += 1 }
         XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false))
         XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true))
         XCTAssertEqual(opens, 2)

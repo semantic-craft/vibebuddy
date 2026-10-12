@@ -41,7 +41,7 @@ struct LineupWall: View {
                     .frame(width: 380).transition(.move(edge: .trailing))
             }
         }
-        .focusedSceneValue(\.lineupActions, LineupActions(search: { searchField = selected == nil ? .lineup : .voice }, closeVoiceDrawer: selected == nil ? nil : { withAnimation { selected = nil } }))
+        .focusedSceneValue(\.lineupActions, LineupActions(search: { searchField = selected == nil ? .lineup : .voice }))
         .task {
             guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), ProcessInfo.processInfo.arguments.contains("--lineup-preview"), store.snapshot.agents.isEmpty else { return }
             model.perform {

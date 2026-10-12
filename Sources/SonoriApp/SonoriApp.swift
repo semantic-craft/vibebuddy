@@ -37,7 +37,7 @@ import SonoriCore
             LineupCommands()
             CommandGroup(replacing: .appSettings) { OpenSettingsButton() }
             if let model { PlaybackCommands(model: model, player: model.player) }
-            CommandGroup(after: .windowArrangement) { OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l") }
+            ShellWindowCommands(delegate: delegate)
         }
         Settings {
             if let model { ShellSettingsView(model: model).background(WindowLifecycle()) }
@@ -51,23 +51,18 @@ import SonoriCore
     func applicationDidFinishLaunching(_ notification: Notification) {
         ShellPreferences.shared.refreshActivation()
     }
-    var reopenLineup: () -> Void = {
-        func invoke(_ menu: NSMenu?) -> Bool {
-            guard let menu else { return false }
-            for (index, item) in menu.items.enumerated() {
-                if item.keyEquivalent == "l", item.keyEquivalentModifierMask == .command {
-                    menu.performActionForItem(at: index); return true
-                }
-                if invoke(item.submenu) { return true }
-            }
-            return false
+    private var reopenLineup: (() -> Void)?
+    private var pendingReopen = false
+    func registerReopenAction(_ action: @escaping () -> Void) {
+        reopenLineup = action
+        if pendingReopen {
+            pendingReopen = false
+            // Avoid opening a window while SwiftUI is evaluating Commands.body.
+            Task { @MainActor in action() }
         }
-        NSApp.setActivationPolicy(.regular)
-        _ = invoke(NSApp.mainMenu)
-        NSApp.activate(ignoringOtherApps: true)
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        reopenLineup()
+        if let reopenLineup { reopenLineup() } else { pendingReopen = true }
         return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

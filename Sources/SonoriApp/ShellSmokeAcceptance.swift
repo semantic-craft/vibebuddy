@@ -34,7 +34,7 @@ import SwiftUI
         func escapeCommand(_ menu: NSMenu?) -> Bool {
             menu?.items.contains { ($0.title == "关闭声音侧栏" && $0.keyEquivalent == "\u{1b}" && $0.keyEquivalentModifierMask.isEmpty) || escapeCommand($0.submenu) } ?? false
         }
-        checks["drawerEscapeCommand"] = escapeCommand(NSApp.mainMenu)
+        checks["noGlobalDrawerEscapeCommand"] = !escapeCommand(NSApp.mainMenu)
         checks["lineupCommandL"] = command(NSApp.mainMenu, title: "阵容…", key: "l")
         checks["settingsCommandComma"] = command(NSApp.mainMenu, title: "设置…", key: ",")
         checks["playbackPauseShortcut"] = command(NSApp.mainMenu, title: model.player.isPaused ? "继续" : "暂停", key: " ", modifiers: [.command, .shift])
@@ -61,7 +61,10 @@ import SwiftUI
             let searchHandled = sendShortcut("f", modifiers: .command)
             try? await Task.sleep(for: .milliseconds(200))
             checks["searchShortcutFocusesText"] = searchHandled && NSApp.keyWindow?.firstResponder is NSTextView
-            checks["escapeShortcutHandled"] = sendShortcut("\u{1b}", modifiers: [])
+            // Esc belongs to the responder chain / drawer's onExitCommand, not a menu.
+            if let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+                NSApp.sendEvent(escape)
+            }
             openSettings()
             try? await Task.sleep(for: .milliseconds(200))
         }
