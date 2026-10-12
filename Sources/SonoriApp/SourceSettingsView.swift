@@ -4,99 +4,251 @@ import SonoriCore
 struct SourceSettingsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    @State private var selection: Set<AgentIdentity> = []
-    @State private var advanced = false
-    @State private var connecting = false
-    private var unconnected: [SourceCandidate] {
-        model.candidates.filter { candidate in !store.snapshot.connections.contains { $0.identity == candidate.identity } }
-    }
+    @ObservedObject private var preferences = ShellPreferences.shared
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                PearlHeading(title: "来源", subtitle: "只接收你确认过的会话；首次与离线补收静默进入历史。")
-                Text("来源范围").font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    ForEach(SourceKind.allCases) { kind in
-                        Toggle(kind.title, isOn: Binding(get: { model.sourceEnabled(kind.rawValue) }, set: { model.setSourceEnabled(kind, $0) }))
-                            .accessibilityIdentifier("source-toggle-\(kind.rawValue)")
+        Group {
+            if let source = preferences.sourceDetail {
+                PlatformSettingsDetail(platform: PlatformInfo.info(for: source), model: model, store: store)
+            } else {
+                List {
+                    ForEach(PlatformInfo.all, id: \.source) { platform in
+                        HStack {
+                            Button { preferences.sourceDetail = platform.source } label: {
+                                HStack(spacing: 12) {
+                                    PlatformBadge(source: platform.source)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(platform.name)
+                                        PlatformConnectionStatus(platform: platform, model: model, store: store)
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityElement(children: .combine)
+                                .accessibilityHint("打开平台详情")
+                            Toggle(platform.name, isOn: Binding(get: { model.sourceEnabled(platform.source) }, set: { model.setPlatformEnabled(platform.source, $0) }))
+                                .labelsHidden().toggleStyle(.switch)
+                                .accessibilityIdentifier("source-toggle-\(platform.source)")
+                        }.padding(.vertical, 8)
                     }
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("自动发现", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: {
-                        model.setAutomaticDiscovery($0)
-                        Task { await model.refreshCandidates() }
-                    })).accessibilityIdentifier("source-auto-discovery")
-                    Text("关闭某来源会停止该来源的发现和读取；关闭自动发现只停止列出新候选，已确认连接仍继续接收。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(16).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                Text("已确认连接").font(.caption).foregroundStyle(.secondary)
-                if store.snapshot.connections.isEmpty { PearlEmptyState(title: "尚无连接", symbol: "link", detail: "选择候选会话并确认后，在这里管理连接。") }
-                VStack(spacing: 0) {
-                    ForEach(store.snapshot.connections) { connection in
-                        HStack(spacing: 12) {
-                            Image(systemName: "link").foregroundStyle(.tint)
-                                .frame(width: 32, height: 32).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                            VStack(alignment: .leading) {
-                                Text("\(model.sourceLabel(connection.kind)) · \(connection.sessionID)").lineLimit(1)
-                                Text(model.connectionState(connection).label).font(.caption).foregroundStyle(.secondary)
-                            }.accessibilityElement(children: .combine)
-                            Spacer()
-                            Button("断开") { model.disconnect(connection) }
-                                .accessibilityLabel("断开 \(connection.sessionID)")
-                        }.padding(16)
-                        if connection.id != store.snapshot.connections.last?.id { Divider().padding(.horizontal, 16) }
-                    }
-                }.pearlCard()
-                HStack {
-                    Text("候选会话（最新在前）").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(model.discovering ? "正在发现…" : "刷新候选") { Task { await model.refreshCandidates() } }
-                        .disabled(!model.sourcePreferences.automaticDiscovery || model.discovering)
-                }
-                ForEach(model.discoveryNotices, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-                if unconnected.isEmpty { Text(model.sourcePreferences.automaticDiscovery ? "暂无新候选；也可在高级中手动选择。" : "开启自动发现以查找本机来源。").font(.caption) }
-                ForEach(unconnected) { candidate in
-                    Toggle(isOn: Binding(get: { selection.contains(candidate.id) }, set: { if $0 { selection.insert(candidate.id) } else { selection.remove(candidate.id) } })) {
-                        VStack(alignment: .leading) {
-                            Text(candidate.name).lineLimit(1)
-                            Text(candidate.url.path).font(.caption2).foregroundStyle(.secondary).lineLimit(1).help(candidate.url.path)
-                        }
-                    }.padding(12).pearlCard().disabled(connecting).accessibilityIdentifier("source-candidate")
-                }
-                Button(connecting ? "正在接入…" : "确认接收所选会话") {
-                    let chosen = selection
-                    connecting = true
-                    Task { await model.confirmCandidates(chosen); selection = []; connecting = false }
-                }.disabled(connecting || !unconnected.contains { selection.contains($0.id) })
-                    .accessibilityIdentifier("source-confirm")
-                DisclosureGroup("高级：手动选择文件", isExpanded: $advanced) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(SourceKind.allCases) { kind in
-                            Button("选择 \(kind.title) 会话…") { model.connect(source: kind.rawValue) }.disabled(!model.sourceEnabled(kind.rawValue))
-                        }
-                        Button("选择 Yobiru 已认证回报…") { model.connect(source: "yobiru") }
-                        if let scope = model.sourcePreferences.grokScope {
-                            Text("Grok 固定账号范围：\(scope.suffix(12))").font(.caption)
-                            Button("重置 Grok 账号范围") { model.resetGrokScope() }
-                                .disabled(store.snapshot.connections.contains { $0.kind == "grok-bot-cache" })
-                        }
-                        Text("Cursor 只读 agent-transcripts；不读 chats 或 IDE 数据库，不改 hooks。Grok 仅接收固定账号的直接 bot 缓存。").font(.caption).foregroundStyle(.secondary)
-                    }.padding(.top, 8)
-                }
-                Text(model.notice).font(.caption).foregroundStyle(.secondary)
-            }.padding(28)
+                }.listStyle(.inset)
+            }
         }.accessibilityIdentifier("source-settings")
     }
+}
+
+private struct PlatformConnectionStatus: View {
+    let platform: PlatformInfo
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    var body: some View {
+        let connections = store.snapshot.connections.filter { $0.kind == platform.source }
+        if !model.sourceEnabled(platform.source) {
+            Label("已停用", systemImage: "pause.circle")
+        } else if connections.isEmpty {
+            Text(model.candidates.contains { $0.identity.source == platform.source } ? "发现待确认\(platform.speakerKind.rawValue)" : "未找到已接入的\(platform.speakerKind.rawValue)")
+        } else {
+            HStack(spacing: 4) {
+                Text("\(connections.count) 个\(platform.speakerKind.rawValue)")
+                if connections.contains(where: { model.connectionState($0) == .pending }) { Text("· 等待连接") }
+                else if connections.contains(where: { !model.connectionState($0).isConnected }) { Text("· 来源不可用") }
+                if let latest = store.snapshot.reports.filter({ $0.agent.source == platform.source }).map(\.receivedAt).max() {
+                    Text("·"); Text(latest, style: .relative)
+                }
+            }
+        }
+    }
+}
+
+private struct PlatformSettingsDetail: View {
+    let platform: PlatformInfo
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @State private var selecting = false
+    private var connections: [SourceConnection] { store.snapshot.connections.filter { $0.kind == platform.source } }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Button { ShellPreferences.shared.sourceDetail = nil } label: { Label("来源", systemImage: "chevron.left") }
+                PlatformBadge(source: platform.source)
+                Text(platform.name).font(.headline)
+                Spacer()
+            }.padding()
+            Form {
+                Section("连接") {
+                    Toggle("接收\(platform.name)", isOn: Binding(get: { model.sourceEnabled(platform.source) }, set: { model.setPlatformEnabled(platform.source, $0) }))
+                    PlatformConnectionStatus(platform: platform, model: model, store: store)
+                    Button(platform.isShortLived ? "手动选择会话…" : "确认账号…") { selecting = true }
+                        .disabled(!model.sourceEnabled(platform.source))
+                    ForEach(connections) { connection in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(store.snapshot.agents.first(where: { $0.id == connection.identity }).map { model.displayName($0) } ?? "#\(connection.sessionID.suffix(6))")
+                                    .lineLimit(1)
+                                Text(model.connectionState(connection).label).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("断开") { model.disconnect(connection) }
+                        }
+                    }
+                }
+                PlatformDefaultSettings(source: platform.source, model: model, store: store, services: model.voiceServices)
+                Section {
+                    DisclosureGroup("高级") {
+                        if platform.source == "grok-bot-cache", let scope = model.sourcePreferences.grokScope {
+                            LabeledContent("固定账号", value: String(scope.suffix(12)))
+                            Button("重置账号范围") { model.resetGrokScope() }.disabled(!connections.isEmpty)
+                        }
+                        Toggle("发现本机候选（全局）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: { model.setAutomaticDiscovery($0) }))
+                    }
+                } footer: {
+                    Text(platform.source == "cursor" ? "只读 agent-transcripts，不改 hooks。" : "只读已确认来源；首次与离线补收静默。")
+                }
+                if !model.notice.isEmpty { Text(model.notice).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
+            }.formStyle(.grouped)
+        }.sheet(isPresented: $selecting) {
+            PlatformConnectionSheet(platform: platform, model: model, store: store)
+        }
+    }
+}
+
+private struct PlatformConnectionSheet: View {
+    let platform: PlatformInfo
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: Set<AgentIdentity> = []
+    @State private var connecting = false
+    private var available: [SourceCandidate] {
+        model.candidates.filter { candidate in
+            candidate.identity.source == platform.source && !store.snapshot.connections.contains { $0.identity == candidate.identity }
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(platform.isShortLived ? "选择 \(platform.name) 会话" : "确认 \(platform.name) 账号").font(.headline)
+            if platform.source != "yobiru" {
+                Toggle("发现本机候选（全局）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: {
+                    model.setAutomaticDiscovery($0)
+                    if $0 { Task { await model.refreshCandidates() } }
+                }))
+                List(available, selection: $selection) { candidate in
+                    VStack(alignment: .leading) {
+                        Text(candidate.name)
+                        Text(candidate.url.lastPathComponent).font(.caption).foregroundStyle(.secondary)
+                    }.tag(candidate.identity).help(candidate.url.path)
+                }.overlay { if available.isEmpty { Text("暂无候选，可手动选择文件。").foregroundStyle(.secondary) } }
+                Button(model.discovering ? "正在发现…" : "刷新候选") { Task { await model.refreshCandidates() } }
+                    .disabled(model.discovering || !model.sourcePreferences.automaticDiscovery)
+                ForEach(model.discoveryNotices, id: \.self) { Text($0).font(.caption).lineLimit(1).help($0) }
+            }
+            Text(platform.source == "yobiru" ? "选择已认证回报后，确认主机和发送者。" : "仅接收所选来源；Grok 固定首次确认的账号。")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(model.notice).font(.caption).lineLimit(1).help(model.notice)
+            HStack {
+                Button("选择文件…") { chooseFile() }
+                Spacer()
+                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                if platform.source != "yobiru" {
+                    Button(connecting ? "接入中…" : "接收所选") {
+                        connecting = true
+                        Task { await model.confirmCandidates(selection); selection = []; connecting = false }
+                    }.disabled(connecting || selection.isEmpty).keyboardShortcut(.defaultAction)
+                }
+            }
+        }.padding(24).frame(width: 530, height: platform.source == "yobiru" ? 210 : 420)
+            .disabled(connecting)
+    }
+    private func chooseFile() {
+        let panel = model.makeSourcePanel(source: platform.source)
+        guard let window = NSApp.keyWindow else { return }
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in await model.attach(url, source: platform.source) }
+        }
+    }
+}
+
+private struct PlatformDefaultSettings: View {
+    let source: String
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @ObservedObject var services: VoiceServices
+    private var defaults: PlatformDefaults { model.sourcePreferences.defaults?[source] ?? PlatformDefaults() }
+    private func update(_ change: (inout PlatformDefaults) -> Void) {
+        var value = defaults; change(&value)
+        model.perform {
+            try store.update {
+                var prefs = $0.sourcePreferences ?? SourcePreferences()
+                var all = prefs.defaults ?? [:]; all[source] = value; prefs.defaults = all; $0.sourcePreferences = prefs
+            }
+        }
+    }
+    private var entries: [LineupCatalog.Entry] { LineupCatalog.entries }
+    private var selectedVoice: String {
+        guard let voice = defaults.voice else { return "global" }
+        return entries.first { $0.binding.voiceID == voice.voiceID && $0.binding.provider == voice.provider && $0.binding.language == voice.language && $0.binding.model == voice.model }.map { voiceKey($0) } ?? "current"
+    }
+    private func voiceKey(_ entry: LineupCatalog.Entry) -> String { entry.id + ":" + entry.binding.language }
+    var body: some View {
+        Section {
+            Picker("音色", selection: Binding(get: { selectedVoice }, set: { id in
+                if id == "global" { update { $0.voice = nil } }
+                else if let entry = entries.first(where: { voiceKey($0) == id }) {
+                    model.perform {
+                        try LineupCatalog.ensureAvailable([entry.binding])
+                        update { $0.voice = store.defaultVoice.binding(entry.binding) }
+                    }
+                }
+            })) {
+                Text("跟随全局（系统声音）").tag("global")
+                if selectedVoice == "current", let voice = defaults.voice { Text("当前：\(voice.voiceID)").tag("current") }
+                ForEach(entries, id: \.selfKey) { entry in
+                    Text("\(entry.binding.name) · \(entry.binding.language) · \(LineupCatalog.providerName(entry.binding.provider))")
+                        .tag(voiceKey(entry)).disabled(!services.available(entry.binding.provider))
+                }
+            }
+            Picker("提示规则", selection: Binding(get: { defaults.milestoneRule?.effectiveAnnouncement ?? .milestones }, set: { rule in
+                update { var value = $0.milestoneRule ?? MilestoneRule(); value.announcement = rule; $0.milestoneRule = value }
+            })) { ForEach(AnnouncementRule.allCases, id: \.self) { Text($0.label).tag($0) } }
+            Picker("朗读方式", selection: Binding<Int>(get: { defaults.reading.map { $0.summary ? 2 : 1 } ?? 0 }, set: { value in
+                update {
+                    if value == 0 { $0.reading = nil }
+                    else { var reading = $0.reading ?? store.snapshot.milestoneReading ?? ReadingSettings(); reading.summary = value == 2; $0.reading = reading }
+                }
+            })) { Text("跟随全局").tag(0); Text("读原文").tag(1); Text("读摘要").tag(2) }
+            if defaults.reading != nil {
+                Picker("朗读语言", selection: Binding(get: { defaults.reading?.language ?? .original }, set: { language in update { $0.reading?.language = language } })) {
+                    ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            }
+            Toggle("同平台自动错开音色", isOn: Binding(get: { defaults.automaticallySeparateVoices ?? false }, set: { enabled in update { $0.automaticallySeparateVoices = enabled } }))
+        } header: { Text("平台默认") } footer: {
+            Text("影响后续任务；自动错开仅用于新接入的说话者。")
+        }.onAppear { services.refresh() }
+    }
+}
+
+private extension LineupCatalog.Entry {
+    var selfKey: String { id + ":" + binding.language }
 }
 
 struct GeneralPlaybackSettings: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
+    private func readingBinding<Value>(_ keyPath: WritableKeyPath<ReadingSettings, Value>) -> Binding<Value> {
+        Binding(get: { (store.snapshot.milestoneReading ?? ReadingSettings())[keyPath: keyPath] }, set: { value in
+            model.perform { try store.update { var reading = $0.milestoneReading ?? ReadingSettings(); reading[keyPath: keyPath] = value; $0.milestoneReading = reading } }
+        })
+    }
     var body: some View {
-        Toggle("自动播报总开关", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.update { $0.automatic = value } } }))
+        Toggle("自动播报", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.update { $0.automatic = value } } }))
         Toggle("勿扰时段", isOn: Binding(get: { store.snapshot.quietHoursEnabled }, set: { value in model.perform { try store.update { $0.quietHoursEnabled = value } } }))
         HStack {
             Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.update { $0.quietStart = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
             Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.update { $0.quietEnd = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
-        }
+        }.disabled(!store.snapshot.quietHoursEnabled)
+        Picker("默认朗读方式", selection: readingBinding(\.summary)) { Text("读原文").tag(false); Text("读摘要").tag(true) }
+        Picker("默认朗读语言", selection: readingBinding(\.language)) { ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) } }
     }
 }

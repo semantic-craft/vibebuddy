@@ -6,6 +6,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
 /// One writer per application. Every mutation writes a complete atomic snapshot before publishing it.
 @MainActor public final class InboxStore: ObservableObject {
     @Published public private(set) var snapshot: InboxSnapshot
+    public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     private let url: URL
     public init(url: URL) throws {
         self.url = url
@@ -23,7 +24,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         } else { snapshot = InboxSnapshot() }
         let previousChimes = snapshot.agents.map(\.chime)
-        ProgressChime.assign(in: &snapshot.agents)
+        ProgressChime.assign(in: &snapshot.agents, preferences: snapshot.sourcePreferences)
         needsMigration = needsMigration || previousChimes != snapshot.agents.map(\.chime)
         // Interrupted speech is resumable only after explicit user action.
         if !snapshot.queue.isEmpty {
@@ -43,7 +44,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
         var next = snapshot
         try change(&next)
-        ProgressChime.assign(in: &next.agents)
+        ProgressChime.assign(in: &next.agents, preferences: next.sourcePreferences)
         try persist(next)
         snapshot = next
     }
@@ -65,9 +66,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         try update { state in
             var value = report
             value.isLiveReceipt = !historical
-            value.tier = profile.milestoneRule.tier(for: report.text)
+            value.tier = resolvedProfile(profile).milestoneRule.tier(for: report.text)
             if !historical && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
-                state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
+                state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
             }
             state.reports.append(value)
         }
@@ -78,7 +79,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         if snapshot.queue.contains(where: { $0.reportID == id }) { return }
         guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
         try update { state in
-            state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService, defaultReading: state.milestoneReading))
+            state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, defaultReading: state.milestoneReading))
             let i = state.reports.firstIndex { $0.id == id }!
             state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil; state.reports[i].voiceFallback = nil
         }

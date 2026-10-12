@@ -92,33 +92,39 @@ enum HistoryFilter: String, CaseIterable {
 struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    @State private var selectedAgent: AgentIdentity?
+    @State private var selectedPlatform: String?
     @State private var selectedReport: String?
     @State private var search = ""
     @State private var filter: HistoryFilter = .all
     @State private var editing: AgentProfile?
     var reports: [Report] {
-        store.snapshot.reports.filter { report in
-            (selectedAgent == nil || report.agent == selectedAgent) &&
+        Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(50)).filter { report in
+            (selectedPlatform == nil || report.agent.source == selectedPlatform) &&
             (filter != .unread || !report.isRead) &&
             (filter != .unplayed || report.playback == .unplayed || report.playback == .skipped) &&
             (filter != .failed || report.playback == .failed) &&
             (search.isEmpty || report.text.localizedCaseInsensitiveContains(search) || name(report.agent).localizedCaseInsensitiveContains(search))
-        }.sorted { $0.receivedAt > $1.receivedAt }
+        }
     }
-    func name(_ identity: AgentIdentity) -> String { store.snapshot.agents.first { $0.id == identity }?.name ?? identity.stableAgentID }
+    func name(_ identity: AgentIdentity) -> String {
+        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return "#" + identity.stableAgentID.suffix(6) }
+        return LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+    }
     var body: some View {
         VStack(spacing: 0) {
             NavigationSplitView {
                 VStack {
-                    Picker("智能体", selection: $selectedAgent) {
-                        Text("全部智能体").tag(Optional<AgentIdentity>.none)
-                        ForEach(store.snapshot.agents) { profile in Text(profile.name).tag(Optional(profile.id)) }
-                    }.pickerStyle(.menu).padding(.horizontal).accessibilityIdentifier("history-agent-filter")
+                    TextField("搜索说话者与回报", text: $search).textFieldStyle(.roundedBorder).padding(.horizontal)
+                    Picker("平台", selection: $selectedPlatform) {
+                        Text("全部平台").tag(Optional<String>.none)
+                        ForEach(Array(Set(store.snapshot.reports.map { $0.agent.source })).sorted(), id: \.self) { source in
+                            Text(PlatformInfo.info(for: source).name).tag(Optional(source))
+                        }
+                    }.pickerStyle(.menu).padding(.horizontal).accessibilityIdentifier("history-platform-filter")
                     Picker("筛选", selection: $filter) { ForEach(HistoryFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal)
                     List(reports, selection: $selectedReport) { report in
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(name(report.agent)).font(.caption).foregroundStyle(.secondary)
+                            HStack { PlatformBadge(source: report.agent.source); Text(name(report.agent)).font(.caption) }
                             Text(report.title).lineLimit(2).fontWeight(report.isRead ? .regular : .semibold)
                             HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); Text(report.receivedAt, style: .time) }.font(.caption2).foregroundStyle(.secondary)
                         }.padding(.vertical, 10).tag(report.id)
@@ -131,12 +137,11 @@ struct MainView: View {
                         }
                     }
                 }
-                .searchable(text: $search, prompt: "搜索智能体与回报")
-                .onChange(of: selectedAgent) { _, _ in selectedReport = nil }
+                .onChange(of: selectedPlatform) { _, _ in selectedReport = nil }
                 .navigationTitle("回报收件箱")
                 .navigationSplitViewColumnWidth(min: 250, ideal: 330)
             } detail: {
-                if let report = store.snapshot.reports.first(where: { $0.id == selectedReport }) {
+                if let report = reports.first(where: { $0.id == selectedReport }) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack { Text(name(report.agent)).font(.title2); Spacer(); Button("声音设置") { editing = store.snapshot.agents.first { $0.id == report.agent } } }
@@ -165,7 +170,7 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 520)
-        .sheet(item: $editing) { profile in VoiceEditor(profile: profile, model: model) }
+        .sheet(item: $editing) { profile in VoiceEditor(profile: model.store.resolvedProfile(profile), model: model) }
     }
     private func label(_ state: PlaybackState) -> String {
         switch state { case .unplayed: "未播"; case .queued: "排队"; case .playing: "播放中"; case .played: "已播"; case .skipped: "已跳过"; case .failed: "失败" }
@@ -194,7 +199,7 @@ struct VoiceEditor: View {
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
             Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }
             Toggle("此 bot 使用独立朗读偏好", isOn: Binding(get: { profile.reading != nil }, set: { enabled in
-                profile.reading = enabled ? (model.store.snapshot.milestoneReading ?? ReadingSettings()) : nil
+                profile.reading = enabled ? (model.store.inheritedReading(for: profile.id.source)) : nil
             }))
             if profile.reading != nil {
                 Toggle("朗读摘要", isOn: Binding(get: { profile.reading?.summary ?? false }, set: { value in
@@ -206,21 +211,21 @@ struct VoiceEditor: View {
                     ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
             } else {
-                Text("跟随设置 › 摘要的默认朗读方案和语言。").font(.caption)
+                Text("跟随平台或全局的默认朗读方案和语言。").font(.caption)
             }
-            if !(profile.reading ?? model.store.snapshot.milestoneReading ?? ReadingSettings()).language.accepts(profile.voice.language) {
+            if !(profile.reading ?? model.store.inheritedReading(for: profile.id.source)).language.accepts(profile.voice.language) {
                 Text("目标语言与当前音色不兼容；请选择兼容音色，否则本次朗读会明确失败。").foregroundStyle(.orange)
             }
             Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言播报。已入队任务保留原设置。").font(.caption)
             Toggle("自动播报新回报", isOn: $profile.automatic)
             Text("系统语音可离线使用。云端 Key 在设置 › 声音服务商中配置。备用声音默认关闭；开启后历史会记录实际声音。").font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("试听示例") { model.player.preview(profile) }
+                Button("试听示例") { var preview = profile; preview.overridesDefaults = true; model.player.preview(preview) }
                 Button("停止试听") { if model.player.current == nil { model.player.skip() } }
                 Spacer()
                 Button("取消") { dismiss() }
                 Button("保存") {
-                    do { try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
+                    do { profile.overridesDefaults = true; try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
                 }.keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 580)

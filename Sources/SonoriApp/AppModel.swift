@@ -96,20 +96,26 @@ import OSLog
     }
     var sourcePreferences: SourcePreferences { store.snapshot.sourcePreferences ?? SourcePreferences() }
     func sourceEnabled(_ source: String) -> Bool {
-        SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (source == "yobiru")
+        SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (source == "yobiru" && sourcePreferences.yobiruEnabled != false)
     }
     func connectionState(_ connection: SourceConnection) -> SourceConnectionState {
         guard sourceEnabled(connection.kind) else { return .disabled }
         return sourceStates[connection.path] ?? .pending
     }
     func setSourceEnabled(_ kind: SourceKind, _ enabled: Bool) {
+        setPlatformEnabled(kind.rawValue, enabled)
+    }
+    func setPlatformEnabled(_ source: String, _ enabled: Bool) {
+        guard SourceKind(rawValue: source) != nil || source == "yobiru" else { return }
         do {
             var prefs = sourcePreferences
-            if enabled { prefs.disabledSources.remove(kind) } else { prefs.disabledSources.insert(kind) }
+            if let kind = SourceKind(rawValue: source) {
+                if enabled { prefs.disabledSources.remove(kind) } else { prefs.disabledSources.insert(kind) }
+            } else { prefs.yobiruEnabled = enabled }
             try store.update { $0.sourcePreferences = prefs }
             sourceGeneration += 1; discoveryTask?.cancel()
-            candidates.removeAll { $0.identity.source == kind.rawValue }
-            for connection in store.snapshot.connections where connection.kind == kind.rawValue {
+            candidates.removeAll { $0.identity.source == source }
+            for connection in store.snapshot.connections where connection.kind == source {
                 clearBaseline(connection.path)
                 sourceStates[connection.path] = enabled ? .pending : .disabled
             }
@@ -217,8 +223,9 @@ import OSLog
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
             }
             if !store.snapshot.agents.contains(where: { $0.id == batch.identity }) {
-                guard let voice = PlaybackController.defaultVoice else { notice = "未检测到系统声音，请先配置可用声音。"; return }
-                var profile = AgentProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))", voice: voice)
+                guard PlaybackController.defaultVoice != nil else { notice = "未检测到系统声音，请先配置可用声音。"; return }
+                var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))",
+                    availableVoices: LineupCatalog.entries.map { store.defaultVoice.binding($0.binding) })
                 if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
                 try store.save(profile)
             }

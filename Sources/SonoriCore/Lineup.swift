@@ -13,7 +13,16 @@ public struct LineupVoice: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-public struct MilestoneRule: Codable, Sendable {
+public enum AnnouncementRule: String, Codable, CaseIterable, Sendable {
+    case chimeOnly, milestones, all
+    public var label: String {
+        switch self { case .chimeOnly: "只响提示音"; case .milestones: "里程碑朗读"; case .all: "全部朗读" }
+    }
+}
+
+public struct MilestoneRule: Codable, Equatable, Sendable {
+    public var announcement: AnnouncementRule?
+    public var effectiveAnnouncement: AnnouncementRule { announcement ?? (alwaysRead ? .all : .milestones) }
     public var alwaysRead = false
     public var keywords: [String] = []
     public init() {}
@@ -78,7 +87,8 @@ extension AgentIdentity {
     public func assignVoice(_ voice: LineupVoice, to identity: AgentIdentity) throws {
         try update { state in
             guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw LineupFailure.missingAgent }
-            guard (state.agents[index].reading ?? state.milestoneReading ?? ReadingSettings()).language.accepts(voice.language) else { throw LineupFailure.languageConflict([identity]) }
+            guard (resolvedProfile(state.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language) else { throw LineupFailure.languageConflict([identity]) }
+            state.agents[index] = resolvedProfile(state.agents[index])
             Self.assign(voice, to: &state.agents[index])
         }
     }
@@ -96,15 +106,19 @@ extension AgentIdentity {
         let unique = voices.filter { seen.insert([$0.provider, $0.voiceID].map { "\($0.utf8.count):\($0)" }.joined()).inserted }
         guard !members.isEmpty, unique.count >= members.count else { throw LineupFailure.insufficientVoices }
         let conflicts = zip(members, unique).compactMap { index, voice in
-            (snapshot.agents[index].reading ?? snapshot.milestoneReading ?? ReadingSettings()).language.accepts(voice.language) ? nil : snapshot.agents[index].id
+            (resolvedProfile(snapshot.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language) ? nil : snapshot.agents[index].id
         }
         guard conflicts.isEmpty else { throw LineupFailure.languageConflict(conflicts) }
         // One atomic write; no wrapping, no partial application. Existing jobs stay frozen.
         try update { state in
-            for (index, voice) in zip(members, unique) { Self.assign(voice, to: &state.agents[index]) }
+            for (index, voice) in zip(members, unique) {
+                state.agents[index] = resolvedProfile(state.agents[index])
+                Self.assign(voice, to: &state.agents[index])
+            }
         }
     }
     private static func assign(_ voice: LineupVoice, to profile: inout AgentProfile) {
+        profile.overridesDefaults = true
         profile.voice = profile.voice.binding(voice)
         if voice.provider == "system" {
             profile.voice.voiceID = voice.voiceID; profile.voice.language = voice.language

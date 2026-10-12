@@ -15,21 +15,21 @@ import SwiftUI
     }
     static func run(model: AppModel) async -> [String: Bool] {
         var checks: [String: Bool] = [:]
-        ShellPreferences.shared.panel = .summary
+        ShellPreferences.shared.panel = .voices
         try? await Task.sleep(for: .milliseconds(400))
         let settings = ShellWindowOpener.window(id: "sonori-settings")
-        checks["summaryPanelTitle"] = settings?.title == SettingsPanel.summary.title
-        checks["summaryProviderControl"] = settings.map { identifiers($0).contains("summary-provider") } ?? false
+        checks["summaryPanelTitle"] = settings?.title == SettingsPanel.voices.title
+        checks["summaryConnectionControl"] = settings.map { identifiers($0).contains("summary-connect") } ?? false
         let lineup = ShellWindowOpener.window(id: "lineup")
         let lineupIDs = lineup.map(identifiers) ?? []
-        checks["lineupSegmentedToolbar"] = lineupIDs.contains("lineup-tabs")
+        checks["lineupHistoryToolbar"] = lineupIDs.contains("history-open")
         checks["lineupDepartmentToolbar"] = lineupIDs.contains("lineup-add-department")
-        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView: MenuBarPanel(model: model, store: model.store, player: model.player))
         panel.orderFront(nil)
         try? await Task.sleep(for: .milliseconds(300))
-        checks["menuPanelPlaybackControls"] = Set(["panel-pause", "panel-skip", "panel-quiet", "panel-more"]).isSubset(of: identifiers(panel))
+        checks["menuPanelPlaybackControls"] = Set(["panel-pause", "panel-skip", "panel-quiet", "panel-quit"]).isSubset(of: identifiers(panel))
         panel.close()
         return checks
     }

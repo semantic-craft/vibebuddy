@@ -98,6 +98,14 @@
 
 ---
 
+## 尺寸硬规则（2026-10-12 23:44 用户要求，所有切片必须遵守）
+
+按钮和文字不得小于 Cursor 或 Grok Bot 的 macOS 应用：
+- 正文至少 13pt（系统 `.body`）；次要文字至少 11pt（`.subheadline` 11pt / `.callout` 12pt），并且少用。任何地方都不得出现 9–10pt。macOS 上 `.footnote`、`.caption`、`.caption2` 都是 10pt，一律禁用。
+- 控件使用常规尺寸，禁用 `.controlSize(.small)` 和 `.mini`。工具栏按钮和图标按钮的可点区域至少 28×28pt；菜单栏弹窗中的行高至少 28pt。
+- 复核时，违反任意一条的 PR 一律拒绝。
+- 间距、圆角、行高、卡片、动效等细则见 [DESIGN-TOKENS](DESIGN-TOKENS.md)。S8 负责清查已合并的 S1–S5（以及 S6–S7）。
+
 ## 四、实施切片（每片一个 PR）
 
 | # | 内容 | 主要文件 | 估计 |

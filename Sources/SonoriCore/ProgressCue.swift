@@ -8,7 +8,8 @@ public enum ProgressTier: String, Codable, Sendable {
 
 extension MilestoneRule {
     public func tier(for text: String) -> ProgressTier {
-        if alwaysRead { return .milestone }
+        if effectiveAnnouncement == .chimeOnly { return .cue }
+        if effectiveAnnouncement == .all { return .milestone }
         let terms = ["★", "[里程碑]", "milestone"] + keywords
         return terms.contains { term in
             let term = term.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -26,16 +27,22 @@ public enum ProgressChime: String, CaseIterable, Codable, Sendable {
         case .glass: "玻璃"; case .pluck: "拨弦"; case .pulse: "双响"; case .soft: "轻音"; case .rise: "上扬"
         }
     }
-    public static func assign(in agents: inout [AgentProfile]) {
+    public static func assign(in agents: inout [AgentProfile], preferences: SourcePreferences? = nil) {
         for department in Set(agents.map(\.department)) {
             var used = Set<ProgressChime>()
-            for i in agents.indices where agents[i].department == department {
+            for i in agents.indices where agents[i].department == department && agents[i].overridesDefaults == nil {
                 let existing = ProgressChime(rawValue: agents[i].chime)
                 let choice = existing.flatMap { used.contains($0) ? nil : $0 }
                     ?? allCases.first { !used.contains($0) }
                     ?? allCases[agents[..<i].filter { $0.department == department }.count % allCases.count]
                 agents[i].chime = choice.rawValue; used.insert(choice)
             }
+        }
+        for i in agents.indices where agents[i].overridesDefaults != nil && ProgressChime(rawValue: agents[i].chime) == nil {
+            let source = agents[i].id.source
+            let stagger = preferences?.defaults?[source]?.automaticallySeparateVoices == true
+            let count = agents[..<i].filter { $0.id.source == source }.count
+            agents[i].chime = allCases[stagger ? count % allCases.count : 0].rawValue
         }
     }
 }
