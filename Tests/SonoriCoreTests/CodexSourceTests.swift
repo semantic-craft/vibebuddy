@@ -41,8 +41,8 @@ final class CodexSourceTests: XCTestCase {
         let data = try line("session_meta", ["id": "fixture-empty", "cwd": "/fixture/demo"]) +
             line("response_item", ["role": "user", "content": "<environment_context>截断前导"])
         XCTAssertEqual(try CodexSource.parse(data, scope: "fixture").displayName, "demo · 会话")
-        XCTAssertEqual(CodexSessionName.displayName(title: nil), "项目 · 会话")
-        XCTAssertEqual(CodexSessionName.displayName(title: String(repeating: "文", count: 30)), String(repeating: "文", count: 24) + "…")
+        XCTAssertEqual(SessionTitle.displayName(title: nil), "项目 · 会话")
+        XCTAssertEqual(SessionTitle.displayName(title: String(repeating: "文", count: 30)), String(repeating: "文", count: 24) + "…")
     }
 
     func testBadRecordsBetweenCompletionsDoNotDiscardValidReports() throws {
