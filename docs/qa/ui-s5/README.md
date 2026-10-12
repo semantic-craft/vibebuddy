@@ -1,6 +1,6 @@
 # S5 设置重组验收
 
-分支：`codex/ui-s5-20261012`。仅在本分支独立 clone 工作；无安装、真实来源或真实凭据验收。
+PR：[#36](https://github.com/semantic-craft/sonori/pull/36)。受验代码：`5addca1`（后续仅补交接与本记录的 PR 链接）。分支：`codex/ui-s5-20261012`。仅在本分支独立 clone 工作；无安装、真实来源或真实凭据验收。
 
 ## 交付范围
 
