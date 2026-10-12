@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | PR #19 复核无阻断，远端已 squash 合并为 `2e80375969324bce44121f7272dd183304152a7e`，#18 已关闭；更新主线状态，下一项 M6 #7 | 固定 head `817b14f` 的规范轴与规格轴独立复核均通过，#18 九项具备实现及适用证据；沿用该版本 112 XCTest（8 跳过）、46 Swift Testing、PID 46030 的 42/42 原生结果，保留先前搜索焦点失败，不宣称重新测试。远端合并发生于 14:20:25，本轮不重复合并；真实来源继续留开放的 #9 | [PR #19](https://github.com/semantic-craft/sonori/pull/19)、[#18](https://github.com/semantic-craft/sonori/issues/18)、[QA](qa/ui-v1-m5.md)、本轮用户复核合并授权 |
 | 2026-10-12 | 复用 PR #19 完成 #18 九项 M5 修补；扫描与轮询解耦，错误详情仅 private 日志，非主线程 keyDown 放行，历史收为两栏；不做 M6、不合并 | 条目 1–4 均有注入边界下的适用回归，Cursor 用读取计数，慢扫描用门闩与模拟 18 秒实时排队验证。真实来源已列在开放的 SON-10 #9，仍未验收；下一项 M6 #7 | [#18](https://github.com/semantic-craft/sonori/issues/18)、[PR #19](https://github.com/semantic-craft/sonori/pull/19)、[QA](qa/ui-v1-m5.md) |
 | 2026-10-12 | PR #17 在本轮验证期间被其他操作合并，#6 被关闭；审查修复另建[PR #19](https://github.com/semantic-craft/sonori/pull/19)，不改写历史、不撤销他人操作 | 远端 #17 于 14:03:31 合入 `2867efe`，#6 于 14:04:16 关闭，均非本会话执行。受验修复 `a2f94a9` 原样移植为 `d29d04c`；真实验收缺口继续保留，补丁不合并 | [PR #17](https://github.com/semantic-craft/sonori/pull/17)、[审查验收](qa/ui-v1-m5.md) |
 | 2026-10-12 | PR #17 审查修复停读的两处异步边界，并按文件名统计 Grok 账号、按固定名册列出尚无 transcript 的直接 bot；Cursor 保留规格中的 30 秒推定规则并缓存不变尾部至文件变化或 settling 截止时间；多选确认冻结身份和路径，恢复 Yobiru 专用入口 | 旧实现可在断开后读取旧快照连接、关闭后从指纹阶段继续正文读取；另一账号缺名册会被漏计，缺 transcript 的 bot 无候选。新增 fixture 回归，不读取真实来源，不合并、不关闭 #6 | [PR #17](https://github.com/semantic-craft/sonori/pull/17)、[审查验收](qa/ui-v1-m5.md) |
