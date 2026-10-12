@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | [DESIGN-SPEC](DESIGN-SPEC.md) 取代 DESIGN-TOKENS 成为最终规范（依据 Cursor 与 Grok Bot 实测）：行和输入框圆角 6、卡片 8；悬停填充 8%、按下 14%；动效 0.10/0.15/0.30s；所有 token 集中在 `Sources/SonoriApp/Design/Theme.swift`（含 `.hitArea()` 和行、按钮、空状态等共享组件），标识符集中在 `AXID.swift`；用 `scripts/check-design.sh` 的 rg 检查拦截魔法数字。S6 之前插入小切片 **S5.5**：新建 Theme/AXID，并把 S1–S5 视图迁移到 token（取代原定由 S8 做的回扫）。S6 重写的 LineupWall/LineupVoiceDrawer 由 S6 自己迁移。`Theme.Font.meta` 用 `.subheadline`（11pt），因为 macOS 的 `.caption` 实际是 10pt，违反尺寸硬规则 | 用户定稿 | [DESIGN-SPEC](DESIGN-SPEC.md)、用户 2026-10-12 23:53 |
 | 2026-10-12 | PR #34 保留 S5 设置布局，双轴审阅及当前版本真实播放通过后依用户追加授权 squash 合并并更新本机；使用显式 1Password 启动入口，旧包备份 | 保持开发凭据不回写钥匙串，受验二进制与安装产物一致；普通双击行为不变，人耳听感仍独立 | [审阅复验](qa/grok-live-20261012.md)、本轮用户“没问题就合并并更新本机 Sonori” |
 | 2026-10-12 | 定稿 [DESIGN-TOKENS](DESIGN-TOKENS.md)：系统 SF 字体，正文 13pt，说明类小字只用于时间戳且仍 ≥11pt；间距 4/8/12/16/20，圆角 4/8/12；只用常规控件，可点区域 ≥28pt，列表行高 ≥32pt；卡片细边框、悬停加深；层级用 secondary/tertiary，颜色用系统强调色；动效 0.15s easeInOut，减弱动态效果时关闭；图标按钮必须有无障碍标签。适用于 S6–S8，并由 S8 回扫 S1–S5 | 用户定稿的 Cursor 风格设计语言，与尺寸硬规则一致（规则冲突时取较大值） | [DESIGN-TOKENS](DESIGN-TOKENS.md)、用户 2026-10-12 23:45 |
 | 2026-10-12 | 尺寸硬规则：正文 ≥13pt（.body），次要文字 ≥11pt 并少用，禁止 9–10pt（.footnote/.caption/.caption2 都禁用），控件只用常规尺寸，图标或工具栏按钮可点区域 ≥28×28pt，弹窗行高 ≥28pt；写入 S6–S8 提示词，S8 清查 S1–S5；复核时违反即拒 | 用户认为部分按钮和文字过小，要求不小于 Cursor 和 Grok Bot 的 macOS 应用 | [UI-PLAN 尺寸硬规则](UI-PLAN.md)、用户 2026-10-12 23:44 要求 |
