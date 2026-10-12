@@ -48,7 +48,7 @@ struct LineupVoiceDrawer: View {
             Text("音色绑定只影响后续任务。云端失败默认停止；可在朗读设置中允许备用声音。").font(.caption2).foregroundStyle(.secondary)
             Text(player.status).font(.caption).foregroundStyle(.secondary)
         }.padding(16)
-             .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
+            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
             .task {
                 guard services.configured.contains(.grok) else { return }
                 do {

@@ -21,14 +21,22 @@
 
 ## 本机试听证据
 
-- **Grok：待真机。** 只检查 Sonori 指定钥匙串条目是否存在，返回 item-not-found（44），未读取或输出密钥内容；无可用 Sonori Key，未调用真实 Grok。
-- **韩语 Edge：本机实际播放完成；人耳确认待真机。** 运行 `.build/debug/Sonori --korean-audio-smoke`，使用临时收件箱、空内存凭据、关闭来源监控，不安装应用。固定文本：`음성 미리 듣기입니다. 작업이 완료되었습니다.`，音色 SunHi。
+- **Grok：待真机，试听待用户确认。** 只检查 Sonori 指定钥匙串条目是否存在，返回 item-not-found（44），未读取或输出密钥内容；无可用 Sonori Key，未调用真实 Grok。
+- **韩语 Edge：本机实际播放完成；人耳试听待用户确认。** 运行 `.build/debug/Sonori --korean-audio-smoke`，使用临时收件箱、空内存凭据、关闭来源监控，不安装应用。固定文本：`음성 미리 듣기입니다. 작업이 완료되었습니다.`，音色 SunHi。
 - 2026-10-12 10:51（Asia/Shanghai），run ID `B9266C76-9755-4E9D-B0B3-3AB9BD6D4C1D`：`playback=played`、`actualProvider=edgeTTS`、`language=ko-KR`、未读状态保留、无备用。验收进程自行退出。
 - 原始证据：[ui-v1-m4-korean.json](evidence/ui-v1-m4-korean.json)，包含对应可执行文件 SHA256。自动记录 `userListening=unverified`，不推断用户听到或音质达标。
 
 ## 待人工验收
 
-- [ ] 保存 Sonori 自己的 Grok Key，在服务商页测试，随后阵容试听一条 Grok。
-- [ ] 人耳确认韩语 SunHi 发声与内容；InJoon 的实际音质同样尚未试听。
+- [ ] Grok：待用户确认。保存 Sonori 自己的 Grok Key，在服务商页测试，随后阵容试听一条 Grok。
+- [ ] 韩语 SunHi / InJoon：待用户确认发声、内容与音质。
 
 此 PR 只请求 review 与 squash 合并，不执行合并；没有 M5 来源或 M6 进展分级实现。
+
+## PR #11 审查修复（2026-10-12）
+
+- 修复 `PlaybackController.preview`：`ko` 绑定使用 `VoiceLanguage.korean.readAloudPreview`，不再落到中文默认示例。声音侧栏 `.onAppear` 缩进已修正。
+- 回归测试 `CloudPlaybackTests.testKoreanCatalogPreviewSendsKoreanToSynthesizer` 通过真实 `preview` 路径，分别以 SunHi、InJoon、Grok Eve 的 `ko-KR` 目录绑定覆盖旧中文声音，捕获传给 stub 合成器的文本并断言为韩语。
+- 修复前运行该测试：三种音色均收到中文，3 条断言失败；修复后完整 `swift build`、`swift test` 通过。常规测试使用内存凭据和 stub，不读真实 Key。
+- 原 10:51 的隔离 Edge 播放是固定韩语文本入口的证据，不代表当时侧栏试听正确，也不代表本次修复后的新一轮真机验收。本次未重跑真实服务或人耳试听；SunHi、InJoon、Grok 的人耳验收均待用户确认。
+- Grok 文本上限继续为 60000；本次仅修改上述试听缺陷、缩进、回归测试与 QA。
