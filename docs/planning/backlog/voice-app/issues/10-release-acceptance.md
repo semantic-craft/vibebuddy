@@ -1,8 +1,8 @@
 # SON-10 多来源、多音色发布验收
 
 Status: open → GitHub #9
-Execution: not-started
-Blocked by: 04,05,06,07,08,09
+Execution: engineering-verified; real-source/listening acceptance pending user
+Dependencies: M4–M6、SON-09 实现已合并；真实验收缺口见 [SON-10 矩阵](../../../../qa/son10-release-acceptance.md)
 
 ## 范围
 

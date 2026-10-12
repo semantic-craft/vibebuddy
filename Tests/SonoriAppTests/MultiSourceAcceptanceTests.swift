@@ -51,7 +51,10 @@ import SonoriCore
         let alternate = try XCTUnwrap(PlaybackController.voices.first { $0.identifier != primary.voiceID && $0.language == "en-US" })
         for i in batches.indices {
             let voice = i == 1 ? VoiceProfile(voiceID:alternate.identifier,language:alternate.language) : primary
-            try store.save(AgentProfile(id:batches[i].identity,name:"模拟验收",voice:voice))
+            var profile = AgentProfile(id:batches[i].identity,name:"模拟验收",voice:voice)
+            // This acceptance exercises dedicated speech, not M6's ordinary completion chime.
+            profile.milestoneRule.alwaysRead = true
+            try store.save(profile)
             try store.update { $0.connections.append(SourceConnection(path:paths[i].path,scope:batches[i].identity.accountScope,sessionID:batches[i].identity.stableAgentID,source:batches[i].identity.source)) }
         }
         let model = AppModel(store:store,startMonitoring:false)
@@ -59,6 +62,7 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.reports.count,3); XCTAssertTrue(store.snapshot.queue.isEmpty)
         try write(2); await model.poll()
         XCTAssertEqual(store.snapshot.reports.count,6); XCTAssertEqual(store.snapshot.queue.count,3)
+        XCTAssertTrue(store.snapshot.queue.allSatisfy { $0.tier == .milestone })
         XCTAssertNotEqual(store.snapshot.queue[0].voice.voiceID,store.snapshot.queue[1].voice.voiceID)
         // Rewrite identical bytes to exercise delivery retry through adapters, not only store.receive.
         for file in [transcript,bot,receiver.appendingPathComponent("receipt-2.json")] { try Data(contentsOf:file).write(to:file,options:.atomic) }
@@ -76,14 +80,16 @@ import SonoriCore
             let played = restored.snapshot.reports.filter { $0.playback == .played }
             XCTAssertEqual(played.count,3)
             for report in played { XCTAssertFalse(report.isRead); XCTAssertEqual(report.actualVoice,restored.snapshot.agents.first { $0.id == report.agent }?.voice) }
-            print("SYNTHETIC_SOURCE_AUDIO_PASS sources=antigravity,bot,yobiru native_didFinish=3 user_listening=unverified")
+            let actualVoices = Set(played.compactMap { $0.actualVoice?.voiceID }).sorted()
+            XCTAssertEqual(actualVoices.count, 2)
+            print("SYNTHETIC_SOURCE_AUDIO_OBSERVATION pid=\(ProcessInfo.processInfo.processIdentifier) played=\(played.count) actual_voices=\(actualVoices) user_listening=unverified")
         }
         try write(3)
         let offline = AppModel(store:try InboxStore(url:storeURL),startMonitoring:false)
         await offline.poll()
         XCTAssertEqual(offline.store.snapshot.reports.count,9)
         XCTAssertEqual(offline.store.snapshot.queue.count,audible ? 0 : 3)
-        print("SYNTHETIC_SOURCE_LOOP_PASS sources=antigravity,bot,yobiru live_append=pass retry=pass dedicated_voice=pass restart=pass offline_silent=pass")
+        print("SYNTHETIC_SOURCE_LOOP_OBSERVATION sources=antigravity,bot,yobiru reports=\(offline.store.snapshot.reports.count) pending=\(offline.store.snapshot.queue.count) paused=\(offline.store.snapshot.paused)")
     }
     func testRealBotRetryAfterRestart() throws {
         guard let path = ProcessInfo.processInfo.environment["SONORI_BOT_ACCEPTANCE_PATH"] else { throw XCTSkip("Opt-in selected Bot cache re-read") }

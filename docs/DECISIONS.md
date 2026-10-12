@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | SON-10 将历史实测、本轮隔离复验及待用户项分列；只修多来源音频验收 fixture 的 M6 档位与误导 PASS 输出；以草稿 PR 交付、不合并 | 保留真实听音/来源/VoiceOver 的证据门槛；引用 PR #24 安装与登录项结果，避免重复安装或注销；不调用收费服务、不做商标及公开发布 | [SON-10 矩阵](qa/son10-release-acceptance.md)、[issue #9](https://github.com/semantic-craft/sonori/issues/9)、[PR #24](https://github.com/semantic-craft/sonori/pull/24)、本轮用户明确范围与补充要求 |
 | 2026-10-12 | PR #22 被另一端先行合并后不重复操作；增量通过 PR #23 合并，依用户明确授权替换本机旧 App 并验真实登录项，最终恢复关闭 | 避免并发重复；保留旧包和日常数据，已验证注册/移除/重开读回/关闭后退出，注销桌面由用户择时完成 | [PR #23](https://github.com/semantic-craft/sonori/pull/23)、[本机证据](qa/son09-onboarding-distribution.md) |
 | 2026-10-12 | 依本轮用户授权复核修补 PR #22，准备通过后合并并实际安装、验证登录项；保留旧包，新增来源/凭据隔离而登录项真实的安装验收模式 | 已修登录项刷新残留旧提示；避免实际安装验收自动接入日常来源或凭据，注销桌面由用户择时操作 | [PR #22](https://github.com/semantic-craft/sonori/pull/22)、[QA](qa/son09-onboarding-distribution.md)、本轮用户明确请求 |
 | 2026-10-12 | PR #21 固定 head f1511d9 复核后 squash 合并 bcd014f；沿同一独立 clone 新建 SON-09 分支，入口确认无其他执行者 | 用户明确授权复核通过即合并并推进安装引导；规范轴无硬违反、规格轴无阻断，真实摘要质量/听感继续留 #7 | [PR #21](https://github.com/semantic-craft/sonori/pull/21)、[#8](https://github.com/semantic-craft/sonori/issues/8) |

@@ -1,0 +1,13 @@
+{
+  "startedEpoch": 1791806418.057994,
+  "command": "open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview",
+  "sourceCommit": "db3265e5c4039070fb31be1ca65227673cfff4e2",
+  "exitCode": 0,
+  "output": "",
+  "processID": 38865,
+  "processCommand": "/Users/xianweizhang/Projects/sonori/.worktrees/son10-release-acceptance/dist/Sonori.app/Contents/MacOS/Sonori --ui-smoke-test --lineup-preview",
+  "resultMtime": 1791806464.9343548,
+  "checksPassed": 47,
+  "checksTotal": 47,
+  "terminatedAfterAcceptance": true
+}
