@@ -43,7 +43,12 @@ public struct SourceRoots: Sendable {
         return home.appendingPathComponent(path)
     }
     public func scope(_ kind: SourceKind) -> String {
-        localScope + (kind == .codex ? ":codex-rollout" : kind == .antigravity ? ":antigravity-cli" : ":cursor")
+        switch kind {
+        case .codex: localScope + ":codex-rollout"
+        case .antigravity: localScope + ":antigravity-cli"
+        case .cursor: localScope + ":cursor"
+        case .grok: localScope + ":grok-bot-cache" // Real Grok identities use selected-cache scope from cache keys.
+        }
     }
 }
 
@@ -116,12 +121,36 @@ public enum SourceDiscovery {
             files = files.filter(isRegularFile)
             var grokScope = preferences.grokScope
             if kind == .grok {
-                let scopes = Set(files.compactMap { try? BotCacheSource.context($0).scope })
+                let scopes = Set(files.compactMap { try? BotCacheSource.contextScope($0) })
                 if grokScope == nil, scopes.count == 1 { grokScope = scopes.first }
                 if grokScope == nil, !scopes.isEmpty {
                     result.notices.append("Grok 缓存含多个账号，无法确认当前账号。请在高级中选择一个直接会话，确认并固定账号范围。")
                     continue
                 }
+            }
+            if kind == .grok {
+                for rosterURL in files {
+                    guard !Task.isCancelled else { return SourceDiscoveryResult() }
+                    guard let account = try? BotCacheSource.accountKey(rosterURL),
+                          BotCacheSource.decodeKey(rosterURL.deletingPathExtension().lastPathComponent) == account + ".roster.last-roster",
+                          let scope = try? BotCacheSource.contextScope(rosterURL), scope == grokScope else { continue }
+                    do {
+                        let roster = try BotCacheSource.value(rosterURL)
+                        guard let rows = roster["rows"] as? [[String: Any]] else { continue }
+                        for row in rows where row["isGroup"] as? Bool == false {
+                            guard !Task.isCancelled else { return SourceDiscoveryResult() }
+                            guard let bot = row["id"] as? String, !bot.isEmpty else { continue }
+                            let key = account + ".transcript.replicas." + bot
+                            // Preserve the cache's actual filename spelling/padding when it exists.
+                            let url = files.first { BotCacheSource.decodeKey($0.deletingPathExtension().lastPathComponent) == key }
+                                ?? directory.appendingPathComponent(BotCacheSource.encodeKey(key) + ".blob")
+                            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                            result.candidates.append(SourceCandidate(identity: AgentIdentity(source: kind.rawValue, accountScope: scope, stableAgentID: bot), url: url,
+                                name: String((row["name"] as? String ?? bot).prefix(120)), modifiedAt: modified))
+                        }
+                    } catch { result.notices.append("Grok：固定账号的名册暂不可读，未接入。") }
+                }
+                continue
             }
             var skipped = 0
             for url in files {
@@ -138,12 +167,7 @@ public enum SourceDiscovery {
                         guard UUID(uuidString: session) != nil else { continue }
                         identity = AgentIdentity(source: kind.rawValue, accountScope: roots.scope(kind), stableAgentID: session)
                         name = "Antigravity · \(session)"
-                    case .grok:
-                        guard let context = try? BotCacheSource.context(url), context.scope == grokScope else { continue }
-                        let roster = try BotCacheSource.value(context.roster)
-                        guard let rows = roster["rows"] as? [[String: Any]], let row = rows.first(where: { $0["id"] as? String == context.bot && $0["isGroup"] as? Bool == false }) else { continue }
-                        identity = AgentIdentity(source: kind.rawValue, accountScope: context.scope, stableAgentID: context.bot)
-                        name = String((row["name"] as? String ?? context.bot).prefix(120))
+                    case .grok: continue // Roster candidates are handled above, including absent transcripts.
                     case .cursor:
                         identity = try CursorSource.identity(url: url, scope: roots.scope(kind))
                         name = "Cursor · \(identity.stableAgentID)"

@@ -53,7 +53,41 @@ final class SourceDiscoveryTests: XCTestCase {
         XCTAssertEqual(pinned.candidates.count, 1)
         XCTAssertEqual(pinned.candidates.first?.identity.accountScope, prefs.grokScope)
         try FileManager.default.removeItem(at: directory.appendingPathComponent(a.lastPathComponent))
-        XCTAssertTrue(SourceDiscovery.scan(roots: roots, preferences: prefs).candidates.isEmpty)
+        XCTAssertEqual(SourceDiscovery.scan(roots: roots, preferences: prefs).candidates.map(\.identity.accountScope), [prefs.grokScope!], "Pinned roster remains selectable while transcript is absent")
+    }
+    func testIncompleteOtherAccountStillMakesDiscoveryAmbiguousAndRosterListsMissingBots() throws {
+        let helper = BotCacheSourceTests()
+        let a = try helper.fixture(account: "a")
+        let b = try helper.fixture(account: "b")
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("GrokPartial-\(UUID())")
+        defer { for url in [home, a.deletingLastPathComponent(), b.deletingLastPathComponent()] { try? FileManager.default.removeItem(at: url) } }
+        let roots = SourceRoots(home: home, localScope: "fixture")
+        let directory = roots.directory(.grok)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for file in try FileManager.default.contentsOfDirectory(at: a.deletingLastPathComponent(), includingPropertiesForKeys: nil) {
+            try FileManager.default.copyItem(at: file, to: directory.appendingPathComponent(file.lastPathComponent))
+        }
+        // B has a transcript but no roster: it must still count as a second account.
+        try FileManager.default.copyItem(at: b, to: directory.appendingPathComponent(b.lastPathComponent))
+        var prefs = SourcePreferences(); prefs.automaticDiscovery = true
+        let ambiguous = SourceDiscovery.scan(roots: roots, preferences: prefs)
+        XCTAssertTrue(ambiguous.candidates.isEmpty); XCTAssertFalse(ambiguous.notices.isEmpty)
+        let copiedA = directory.appendingPathComponent(a.lastPathComponent)
+        let roster = try BotCacheSource.context(copiedA).roster
+        try helper.write(["rows": [["id": "bot-a", "isGroup": false], ["id": "not-yet-written", "isGroup": false], ["id": "group", "isGroup": true]]], to: roster)
+        prefs.grokScope = try BotCacheSource.contextScope(a)
+        let alternateA = directory.appendingPathComponent(copiedA.deletingPathExtension().lastPathComponent.lowercased() + "=.blob")
+        try FileManager.default.moveItem(at: copiedA, to: alternateA)
+        let result = SourceDiscovery.scan(roots: roots, preferences: prefs)
+        XCTAssertEqual(result.candidates.first { $0.identity.stableAgentID == "bot-a" }?.url.resolvingSymlinksInPath(), alternateA.resolvingSymlinksInPath())
+        XCTAssertEqual(Set(result.candidates.map(\.identity.stableAgentID)), ["bot-a", "not-yet-written"])
+        XCTAssertTrue(result.candidates.allSatisfy { $0.identity.accountScope == prefs.grokScope })
+        let absent = try XCTUnwrap(result.candidates.first { $0.identity.stableAgentID == "not-yet-written" })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: absent.url.path))
+        XCTAssertTrue(try BotCacheSource.read(url: absent.url, expectedIdentity: absent.identity, allowMissingTranscript: true).reports.isEmpty)
+        XCTAssertThrowsError(try BotCacheSource.read(url: absent.url, expectedIdentity: absent.identity))
+        try FileManager.default.removeItem(at: alternateA)
+        XCTAssertEqual(SourceDiscovery.scan(roots: roots, preferences: prefs).candidates.count, 2, "Roster-only accounts still expose their direct bots")
     }
     func testOldSnapshotDefaultsAndPreferencesRoundTrip() throws {
         var snapshot = InboxSnapshot()

@@ -25,7 +25,7 @@ public enum CursorSource {
         }
         let before = SourceReader.revision(url)
         let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? now
-        guard now.timeIntervalSince(modified) >= 30 else { return CodexBatch(identity: resolved, reports: []) }
+        guard now.timeIntervalSince(modified) >= 30 else { return CodexBatch(identity: resolved, reports: [], retryAfter: modified.addingTimeInterval(30)) }
         let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
         let limit = 64 * 1024 * 1024
         let data = try handle.read(upToCount: limit + 1) ?? Data()
@@ -34,7 +34,7 @@ public enum CursorSource {
         return try parse(data, identity: resolved, modifiedAt: modified, now: now)
     }
     public static func parse(_ data: Data, identity: AgentIdentity, modifiedAt: Date, now: Date) throws -> CodexBatch {
-        guard now.timeIntervalSince(modifiedAt) >= 30 else { return CodexBatch(identity: identity, reports: []) }
+        guard now.timeIntervalSince(modifiedAt) >= 30 else { return CodexBatch(identity: identity, reports: [], retryAfter: modifiedAt.addingTimeInterval(30)) }
         let lines = data.split(separator: 10).filter { !$0.allSatisfy { $0 == 32 || $0 == 13 || $0 == 9 } }
         var last: [String: Any]?
         for (index, line) in lines.enumerated() {

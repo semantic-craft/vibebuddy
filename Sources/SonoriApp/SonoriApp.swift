@@ -52,8 +52,7 @@ import SonoriCore
     func applicationDidFinishLaunching(_ notification: Notification) {
         ShellPreferences.shared.refreshActivation()
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let handled = MainActor.assumeIsolated { ShellShortcutRouter.perform(event, menu: NSApp.mainMenu) }
-            return handled ? nil : event
+            ShellShortcutRouter.handle(event)
         }
     }
     func applicationWillTerminate(_ notification: Notification) {
@@ -103,21 +102,11 @@ struct MainView: View {
     var body: some View {
         VStack(spacing: 0) {
             NavigationSplitView {
-                List(selection: $selectedAgent) {
-                    Button("全部智能体") { selectedAgent = nil }
-                    ForEach(store.snapshot.agents) { profile in
-                        HStack {
-                            Image(systemName: "waveform.circle")
-                            Text(profile.name)
-                            Spacer()
-                            Text("\(store.snapshot.reports.filter { $0.agent == profile.id && !$0.isRead }.count)").foregroundStyle(.secondary)
-                        }.tag(profile.id).contextMenu { Button("声音设置") { editing = profile } }
-                    }
-                }
-                .navigationTitle("Sonori")
-                .navigationSplitViewColumnWidth(min: 180, ideal: 210)
-            } content: {
                 VStack {
+                    Picker("智能体", selection: $selectedAgent) {
+                        Text("全部智能体").tag(Optional<AgentIdentity>.none)
+                        ForEach(store.snapshot.agents) { profile in Text(profile.name).tag(Optional(profile.id)) }
+                    }.pickerStyle(.menu).padding(.horizontal).accessibilityIdentifier("history-agent-filter")
                     Picker("筛选", selection: $filter) { ForEach(HistoryFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal)
                     List(reports, selection: $selectedReport) { report in
                         VStack(alignment: .leading, spacing: 5) {
@@ -126,6 +115,7 @@ struct MainView: View {
                             HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); Text(report.receivedAt, style: .time) }.font(.caption2).foregroundStyle(.secondary)
                         }.padding(.vertical, 5).tag(report.id)
                     }
+                    .accessibilityIdentifier("history-report-list")
                     if store.snapshot.reports.isEmpty {
                         ContentUnavailableView {
                             Label("连接一个智能体", systemImage: "tray")
@@ -133,6 +123,7 @@ struct MainView: View {
                     }
                 }
                 .searchable(text: $search, prompt: "搜索智能体与回报")
+                .onChange(of: selectedAgent) { _, _ in selectedReport = nil }
                 .navigationTitle("回报收件箱")
                 .navigationSplitViewColumnWidth(min: 250, ideal: 330)
             } detail: {

@@ -15,6 +15,33 @@ public enum BotCacheSource {
         }
         return String(bytes: output, encoding: .utf8)
     }
+    static func encodeKey(_ text: String) -> String {
+        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+        var result = "", bits = 0, buffer = 0
+        for byte in text.utf8 {
+            buffer = (buffer << 8) | Int(byte); bits += 8
+            while bits >= 5 { bits -= 5; result.append(alphabet[(buffer >> bits) & 31]); buffer &= (1 << bits) - 1 }
+        }
+        if bits > 0 { result.append(alphabet[(buffer << (5 - bits)) & 31]) }
+        return result
+    }
+    static func accountKey(_ url: URL) throws -> String {
+        guard url.pathExtension == "blob", let key = decodeKey(url.deletingPathExtension().lastPathComponent),
+              key.hasPrefix("sand.client.slice.account.") else { throw Failure.unsupported }
+        let account: String
+        if let marker = key.range(of: ".transcript.replicas."), !key[marker.upperBound...].isEmpty {
+            account = String(key[..<marker.lowerBound])
+        } else if key.hasSuffix(".roster.last-roster") {
+            account = String(key.dropLast(".roster.last-roster".count))
+        } else { throw Failure.unsupported }
+        guard account.count > "sand.client.slice.account.".count else { throw Failure.unsupported }
+        return account
+    }
+    /// Filename-only account detection must include incomplete caches, without opening them.
+    public static func contextScope(_ url: URL) throws -> String {
+        let account = try accountKey(url)
+        return "selected-cache:" + SHA256.hash(data: Data(account.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
     static func context(_ url: URL) throws -> (scope: String, bot: String, roster: URL) {
         guard let key = decodeKey(url.deletingPathExtension().lastPathComponent), key.hasPrefix("sand.client.slice.account."),
               let marker = key.range(of: ".transcript.replicas.") else { throw Failure.unsupported }
@@ -23,10 +50,8 @@ public enum BotCacheSource {
         guard !bot.isEmpty else { throw Failure.unsupported }
         let files = try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
         guard let roster = files.first(where: { $0.pathExtension == "blob" && decodeKey($0.deletingPathExtension().lastPathComponent) == accountKey + ".roster.last-roster" }) else { throw Failure.incompleteRoster }
-        let scope = SHA256.hash(data: Data(accountKey.utf8)).map { String(format: "%02x", $0) }.joined()
-        return ("selected-cache:\(scope)", bot, roster)
+        return (try contextScope(url), bot, roster)
     }
-    public static func contextScope(_ url: URL) throws -> String { try context(url).scope }
     public static func fingerprint(_ url: URL) -> String {
         guard let context = try? context(url) else { return "unsupported:" + (SourceReader.revision(url) ?? "missing") }
         return [url, context.roster].map { SourceReader.revision($0) ?? "missing" }.joined(separator: "|")
@@ -40,7 +65,7 @@ public enum BotCacheSource {
               let value = root["value"] as? [String: Any] else { throw Failure.unsupported }
         return value
     }
-    public static func read(url: URL, expectedIdentity: AgentIdentity? = nil) throws -> CodexBatch {
+    public static func read(url: URL, expectedIdentity: AgentIdentity? = nil, allowMissingTranscript: Bool = false) throws -> CodexBatch {
         let context = try context(url)
         let identity = AgentIdentity(source: "grok-bot-cache", accountScope: context.scope, stableAgentID: context.bot)
         if let expectedIdentity, expectedIdentity != identity { throw Failure.changedIdentity }
@@ -51,6 +76,10 @@ public enum BotCacheSource {
         let groupID = botRow["groupId"] as? String
         let group = groupID.flatMap { id in rows.first { $0["id"] as? String == id && $0["isGroup"] as? Bool == true } }
         let department = (botRow["department"] as? String) ?? (group?["name"] as? String)
+        if allowMissingTranscript, !FileManager.default.fileExists(atPath: url.path) {
+            guard before == fingerprint(url) else { throw Failure.concurrentWrite }
+            return CodexBatch(identity: identity, reports: [], displayName: (botRow["name"] as? String).map { String($0.prefix(120)) }, department: department.map { String($0.prefix(120)) })
+        }
         let transcript = try value(url)
         guard let entries = transcript["entries"] as? [[String: Any]] else { throw Failure.unsupported }
         var reports: [Report] = []

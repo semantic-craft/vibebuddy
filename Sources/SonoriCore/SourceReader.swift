@@ -1,6 +1,19 @@
 import Foundation
 
 public enum SourceReader {
+    public static func readSelected(_ url: URL, source: String, roots: SourceRoots, expectedIdentity: AgentIdentity? = nil, now: Date = .now, allowedGrokScope: String? = nil) throws -> CodexBatch {
+        guard SourceDiscovery.isRegularFile(url) || (source == "grok-bot-cache" && expectedIdentity != nil && !FileManager.default.fileExists(atPath: url.path)) else { throw CodexSourceFailure.malformed }
+        switch source {
+        case "yobiru": return try YobiruSource.read(url: url)
+        case "grok-bot-cache":
+            if let allowedGrokScope, try BotCacheSource.contextScope(url) != allowedGrokScope { throw BotCacheSource.Failure.changedIdentity }
+            return try BotCacheSource.read(url: url, expectedIdentity: expectedIdentity, allowMissingTranscript: expectedIdentity != nil)
+        case "antigravity": return try AntigravitySource.read(database: url, scope: roots.scope(.antigravity), expectedSession: expectedIdentity?.stableAgentID)
+        case "cursor": return try CursorSource.read(url: url, scope: roots.scope(.cursor), expectedIdentity: expectedIdentity, now: now)
+        case "codex": return try CodexSource.read(url: url, scope: roots.scope(.codex), expectedSession: expectedIdentity?.stableAgentID)
+        default: throw CodexSourceFailure.malformed
+        }
+    }
     public static func revision(_ url: URL) -> String? {
         guard let value = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .fileResourceIdentifierKey]) else { return nil }
         return "\(value.fileSize ?? -1):\(value.contentModificationDate?.timeIntervalSince1970 ?? 0):\(String(describing: value.fileResourceIdentifier))"

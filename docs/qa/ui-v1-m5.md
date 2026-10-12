@@ -2,9 +2,58 @@
 
 日期：2026-10-12。工作目录为独立 clone `.worktrees/m5-sources`，分支 `codex/ui-v1-m5-sources`，基线 main `6f682fe`。
 
-待审 [PR #17](https://github.com/semantic-craft/sonori/pull/17)；代码受验提交 `c038a03dc8c332fd3969997df65ad1d53f40fb3b`，后续仅补文档链接。
+初版 [PR #17](https://github.com/semantic-craft/sonori/pull/17)；代码受验提交 `c038a03dc8c332fd3969997df65ad1d53f40fb3b`，后续仅补文档链接。
 
-**当前边界：实现与 fixture 验证；真实四来源和 Antigravity 实时新回报未验收。等待图灵审查及用户真实验收，不合并、不关闭 #6。**
+**当前边界：M5 初版已合并，本轮 #18 修补经 PR #19 待审、不合并；真实四来源和 Antigravity 实时新回报仍未验收，记录于 SON-10 #9。下文保留各轮历史证据，最终 #18 结果优先。**
+
+## issue #18 最终修补（PR #19）
+
+基线 main `2867efed14d4a79e8ceffeb066c91c1073de377e`；复用 `codex/ui-v1-m5-review-fixes` 与 [PR #19](https://github.com/semantic-craft/sonori/pull/19)，范围限 #18，不做 M6、不合并、不修改已合并 #17。2026-10-12 核实 [SON-10 #9](https://github.com/semantic-craft/sonori/issues/9) 为 OPEN，包含四来源真实接入证据要求；这些证据仍未完成，未因转票而记为通过。
+
+| #18 条目 | 实现与适用验证 |
+|---|---|
+| 1 多选确认 | 冻结身份和 URL；确认期间刷新 mtime 不丢第二项；已消失的所选身份显示明确提示。`testMultiSelectionSurvivesRefreshWhileFirstAttachmentIsReading` 用门闩暂停首次读取并刷新候选，最终两身份均接入；失效身份不触发额外读取且有 notice。 |
+| 2 Cursor 待机 | 按指纹与 settling deadline 轻量跳过；`testUnchangedCursorUserTailSkipsBodyUntilRevisionOrSettlingDeadline` 验证 user 尾部多轮只读一次、变化后等待到截止时间才重新读取，首次仍静默。原 30 秒及 user/tool/部分尾部回归保留。 |
+| 3 慢扫描 | 扫描独立于轮询任务，同一时间至多一个扫描；保留真正超过 15 秒未轮询时的离线静默判断。`testSlowDiscoveryDoesNotBlockPollingOrSilenceLiveReports` 锁住扫描，模拟 18 秒内每 3 秒轮询，扫描尚未完成时六条实时回报均排队。 |
+| 4 Yobiru | 面板专用说明、JSON 限制与注入 home 下 `.tailmsg/inbox` 默认目录；`testYobiruPanelUsesInjectedInboxAndDedicatedInstructions` 在临时目录核对真实 NSOpenPanel 配置，未展示面板或读取真实 inbox。 |
+| 5 Grok scope | 穷尽枚举，Grok 不再落到 Cursor；生产身份继续来自固定缓存账号范围。 |
+| 6 错误隐私 | AppModel 的失败状态与操作 notice 仅给固定短原因；原错误进入 OSLog 的 private 字段。`testReadFailureDoesNotExposeErrorPathInUI` 注入带路径的 NSError，断言界面状态不含路径或文件名。 |
+| 7 跨账号直接断言 | 故意损坏外账号 transcript，仍先返回身份变化的固定文案，未落入解析错误；保留重启账号与稳定身份断言。 |
+| 8 keyDown 线程 | 先检查主线程；若异常地由其他线程调用，原样传回事件，不访问 NSApp、不做同步主线程跳转。仅标量进入 actor 闭包。新增后台调用测试；原精确修饰键及实际状态冒烟保留。 |
+| 9 历史两栏 | NavigationSplitView 改为列表＋详情，智能体选择移到列表顶部菜单，按稳定身份筛选；切换智能体清空旧详情选择。原生实例 42389 上实点历史、回报与智能体菜单，观察到唯一分隔条两侧为列表和详情；选“测试助手”后仅余其回报，旧详情清空。最终版另外校正子控件 AX 标识并复验。 |
+
+本轮中间冒烟 PID 44168 的 `searchShortcutFocusesText` 失败，记录 `searchWindowBefore=none`、`window=none`，其余 41 项通过；保留[失败 JSON](ui-v1-m5-fixes-smoke-attempt.json)。在同一实例实点其他输入框后按 ⌘F，AX 焦点回到阵容搜索框；历史菜单与列表的独立标识也已核对。不据此单独归因为产品或外部焦点，随后保持代码和断言不变重放。
+
+**#18 最终验证：** `swift build`、`swift test`、`bash scripts/build-app.sh` 均通过；XCTest **112 项（8 跳过，0 失败）**，Swift Testing **46 项通过**。最终同代码重放实例 **46030：42/42 checks 全 true**，JSON 新鲜度、进程路径/隔离参数、完成后存活均核对，随后退出；[最终 JSON](ui-v1-m5-fixes-smoke.json)。日志 `/tmp/sonori-m5-18-{build,tests,package}.log`、`/tmp/sonori-m5-18-smoke-replay.log`，固定副本 `/tmp/sonori-m5-smoke-46030.json`。期间没有放宽或删去搜索/播放行为断言。最终打包实例 44168 的原生操作也确认 `history-agent-filter` 与 `history-report-list` 为独立标识。
+
+UX：慢发现不压住新回报；历史减少一栏，筛选收进具名菜单。DX：源读取与扫描有明确注入边界，门闩与计数验证真实异步路径；仅 fixture。AX：保留可读菜单标签，新增历史筛选/列表标识；不宣称完整 VoiceOver 验收。代价是非主线程异常回调放行快捷键，宁可不拦截也不崩溃；用户可继续使用播放菜单。
+
+## PR #17 审查修复（2026-10-12）
+
+**并发状态修正：** 远端在 14:03:31 合并旧 head `af6e004`（squash `2867efe`），14:04:16 关闭 #6；本会话没有执行合并或关票。修复 `a2f94a9` 推送到原分支后，已原样移植为 `d29d04c`，新分支 `codex/ui-v1-m5-review-fixes` 基于该 main，源码/测试与受验版本完全一致。真实验收仍未完成，后续历史段落中的“不关闭 #6”表示本轮操作边界，不代表远端当前状态。补丁见[待审 PR #19](https://github.com/semantic-craft/sonori/pull/19)，不合并。
+
+
+审查基线 `6f682fe...af6e004`，按规范与规格两条轴核对。规范轴 3 项、规格轴 1 项，均已修复：
+
+- **P1 停读**：等待前一连接读取时断开后一连接，旧轮询快照仍启动后者 I/O。现在每次指纹检查前核对当前连接及身份。
+- **P1 停读**：来源在 fingerprint 期间关闭后，后台任务仍开始正文读取。现在两个 I/O 阶段分开，正文读取前再次检查 generation、来源开关和当前连接。已经开始的单次同步读取不能撤回，但结果作废，不再启动下一阶段。
+- **P2 Grok 账号隔离**：另一账号缺少名册时，旧实现将它从账号集合漏掉。现在只按 transcript/roster 文件名识别账号，不读其他账号正文；不完整缓存也计入多账号歧义。Grok 接入串行，固定范围后取消旧扫描，避免并行接入和过期候选。
+- **P2 Grok 候选完整性**：旧实现只列已有 transcript 的 bot。现在按选定名册列所有直接 bot；缺少 transcript 时仍可确认，待文件出现后首次静默补收。已存在文件保留实际大小写及 padding，不假定编码文件名形式。
+
+新增两项停读回归在旧实现均失败（分别观察到 2 次、1 次不应发生的 I/O），修复后通过。新增 Grok fixture 覆盖缺名册的另一账号、仅有名册的账号、未落盘 bot、非规范拼写文件名与迟到 transcript 的静默补收。Cursor 本轮未发现明确规格违例；保留 30 秒边界、完整无 LF、残缺尾部及 user/tool 末条测试，不扩张为可靠 stop 事件。
+
+补充审查逐项处理：
+
+- 多选确认冻结用户勾选时的身份与 URL；不再用会受 mtime/名称刷新影响的完整候选值判断是否继续。来源/自动发现关闭时停止并显示原因，接收仍验证原始身份。
+- Cursor 增加非持久化的 settling 截止时间。指纹不变且尚未到 30 秒时只查元数据；稳定的 user/tool/残缺尾部等待文件变化，不每 3 秒重读全文。新增计数测试覆盖等待、指纹变化及截止时间；首次静默规则保留。
+- 恢复 Yobiru 文件选择的专用文案、注入 home 下的 `.tailmsg/inbox` 默认目录及已认证主机/from_agent 确认说明。
+- `SourceRoots.scope(.grok)` 原来错误落入 Cursor 分支，但生产 Grok 身份使用缓存账号 scope，因此未发现实际串号路径；仍修正为穷尽枚举，避免误用。
+- Grok 跨账号测试改用故意损坏的外账号 transcript，确认返回 `changedIdentity` 而非解析错误；并保留重启不换号与固定范围断言。
+- `MainActor.assumeIsolated` 保留：此回调是 AppKit 本地事件监视器，[Apple 文档](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/MonitoringEvents/MonitoringEvents.html)明确 handler 总在主线程调用。本轮未发现该线程假设错误。
+
+真实四来源与 AG 实时新回报继续待用户验收；PR 不合并、#6 不关闭。以下原生 PID 99623 及 103 项 XCTest 属于审查前实现的证据。
+
+**审查后最终验证：** `swift build`、`swift test`、`bash scripts/build-app.sh` 全部通过；XCTest Core 47 + App 60 = **107 项，8 跳过、0 失败**，Swift Testing **46 项通过**。新隔离实例 **PID 27988，42/42 checks 全 true**，核对 JSON 新鲜度、可执行路径、两项隔离参数与完成后存活，随后退出。新证据见 [审查后 JSON](ui-v1-m5-review-smoke.json)；旧证据不覆盖本次修复。日志为 `/tmp/sonori-m5-review-{build,tests,package,smoke}.log`，固定 JSON `/tmp/sonori-m5-smoke-27988.json`。
 
 ## 实现与取舍
 
