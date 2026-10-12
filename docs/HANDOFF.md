@@ -34,7 +34,7 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 ## 剩余工作（按优先级）
 
-0. **界面重做 S1–S8**（[UI-PLAN](UI-PLAN.md)）：每片一个 PR，复核通过后 squash 合并。进度：S1 已开 [PR #31](https://github.com/semantic-craft/sonori/pull/31)，完成隔离复验，待审阅、未合并（`codex/ui-s1-20261012`）；检查器与设置切页的验证见 [S1 QA](qa/ui-s1/README.md)。S2 已实现平台注册表、徽标与显示名规则，PR 待创建（`codex/ui-s2-20261012`），验证见 [S2 QA](qa/ui-s2/README.md)。S3–S8 待开始。
+0. **界面重做 S1–S8**（[UI-PLAN](UI-PLAN.md)）：每片一个 PR，复核通过后 squash 合并。进度：S1 已开 [PR #31](https://github.com/semantic-craft/sonori/pull/31)，完成隔离复验，待审阅、未合并（`codex/ui-s1-20261012`）；检查器与设置切页的验证见 [S1 QA](qa/ui-s1/README.md)。S2 已开 [PR #32](https://github.com/semantic-craft/sonori/pull/32)，实现平台注册表、徽标与显示名规则，待审阅、未合并（`codex/ui-s2-20261012`），验证见 [S2 QA](qa/ui-s2/README.md)。S3–S8 待开始。
 1. 用户真机检查 [#9](https://github.com/semantic-craft/sonori/issues/9)：按 [SON-10 矩阵](qa/son10-release-acceptance.md)逐项确认真实来源、离线补收/恢复、Grok 与韩语试听、摘要质量、VoiceOver、首次安装及登录项；补测本轮 Edge 确认、胶囊关闭与切换 Space。公开签名/公证另行决定。
 2. Pearl 原生外观已实现，待本轮 PR 审阅；沿用阵容／历史分段，设置使用原生侧栏与分组控件。构建、测试及视觉检查见 [Pearl QA](qa/pearl-ui-20261012.md)。用户审美、VoiceOver、深色模式及系统辅助显示验收仍待确认。
 3. 后续按真实需求处理审阅 P2 的历史容量/主线程持久化、队列满提示及来源/URL 边界；本轮不增加存储架构、测试框架或 CI。
