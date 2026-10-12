@@ -6,6 +6,7 @@
 
 - [现在到哪 / 下一步](docs/STATUS.md)
 - [开发与代理约定](AGENTS.md)
+- [决策台账](docs/DECISIONS.md)
 - [Spec](docs/planning/backlog/voice-app/PRD.md)
 - [Tickets](docs/planning/backlog/README.md)
 - [代码移植记录](docs/PORTING.md)
@@ -13,7 +14,7 @@
 
 Sonori 现在常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳过、勿扰与最近进展；「阵容…」（⌘L）打开部门卡片墙，点卡片可在右侧选择声音、收藏或套用部门预设。「历史」标签保留收件箱、筛选、原文、摘要与重播。「设置…」（⌘,）提供通用与声音服务商配置。关闭全部窗口后仍留在菜单栏；打开阵容或设置时临时显示 Dock 图标。顶部胶囊浮层可在通用设置关闭。
 
-当前已接入系统声音和 Edge、MiniMax、Gemini、OpenAI、千问、豆包播放；Grok 与韩语仍在 M4。独立的「来源」「摘要」设置页及两档提示尚待后续里程碑；当前手动来源与文本服务配置仍位于「阵容 › 历史 › 接入与设置」。交付进度、依赖和验收边界见 [项目状态](docs/STATUS.md)。
+当前已接入系统声音和 Edge、MiniMax、Gemini、OpenAI、千问、豆包、Grok 播放，支持中文、日语、韩语、英语音色（M4 已合并；Grok 与韩语的真机人耳试听待补）。独立的「来源」「摘要」设置页及两档提示尚待后续里程碑；当前手动来源与文本服务配置仍位于「阵容 › 历史 › 接入与设置」。交付进度、依赖和验收边界见 [项目状态](docs/STATUS.md)。
 
 ```sh
 bash scripts/build-app.sh

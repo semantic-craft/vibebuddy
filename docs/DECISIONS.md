@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | 并行的 Codex 会话改用 `~/Projects/sonori/.worktrees/<名称>` 下的**独立 git clone**（`.git` 在工作目录里），不再用 `git worktree` | `git worktree` 的元数据放在主仓库 `.git/worktrees/` 下，超出 Codex workspace-write 沙箱的可写范围，导致文档和界面修整两个会话都无法 `git add`、开 PR。用独立 clone 后，Codex 能自己提交、推送、开 PR；`.worktrees/` 已写进主仓库的 `.git/info/exclude`，不会被提交 | 会话 01a12e11、01a12e1a 的最终回复；L-0003 补充建议 |
 | 2026-10-12 | 用户把开发工作委托给 Bot：方向定下后不再逐项请用户确认，改为在本台账记录；每个 PR 都要同步更新 `docs/STATUS.md` 和本文件 | 减少打断用户；决定可追溯 | 图灵 t389u |
 | 2026-10-12 | M4（PR #11）不等用户真机试听，直接合并；韩语和 Grok 的人耳试听标为「待真机」，放到 SON-10 发布验收时补 | 构建和测试已全部通过，改动可回退；用户明确表示不必等确认 | [PR #11](https://github.com/semantic-craft/sonori/pull/11)、[docs/qa/ui-v1-m4.md](qa/ui-v1-m4.md)、[#9](https://github.com/semantic-craft/sonori/issues/9)、图灵 t388u |
 | 2026-10-12 | UI 审查结果分批处理：文档（AGENTS.md / README / STATUS）马上做；界面修整（P1-1、P1-3、P2-5、P2-6、P2-7）排在 M4 之后、M5 之前；P1-2、P1-4 并入 M5；P2-8、P2-9 并入 M6；P3（本地化、拆文件）放到 M6 之后 | 避免和正在做的里程碑改同一批文件；先补给 agent 看的说明，后续会话可以直接照着规范来 | UI 审查报告（Bot 工作区 `audit/ui-audit-20261012.md`）、图灵 t387s1613（11:03 回答「按推荐分批，文档现在做，界面 PR 排在 M4 后」） |
