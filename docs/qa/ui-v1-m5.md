@@ -2,6 +2,8 @@
 
 日期：2026-10-12。工作目录为独立 clone `.worktrees/m5-sources`，分支 `codex/ui-v1-m5-sources`，基线 main `6f682fe`。
 
+待审 [PR #17](https://github.com/semantic-craft/sonori/pull/17)；代码受验提交 `c038a03dc8c332fd3969997df65ad1d53f40fb3b`，后续仅补文档链接。
+
 **当前边界：实现与 fixture 验证；真实四来源和 Antigravity 实时新回报未验收。等待图灵审查及用户真实验收，不合并、不关闭 #6。**
 
 ## 实现与取舍
