@@ -31,3 +31,19 @@
 ![平台侧栏、会话展开与声音检查器](lineup.png)
 
 ![朗读、高级设置与钉住后的置顶结果](inspector.png)
+
+
+## PR #39 复核修订：尺寸规则与 main 合并
+
+本轮通过 `git fetch origin`、`git merge origin/main` 合入 `4b71e26`，没有 rebase。HANDOFF 保留 main 的 S1–S5 已合并进度和尺寸要求，补回 S6 PR；DECISIONS 保留 main 全部表格条目并追加本轮说明。最终文件没有冲突标记。
+
+S6 的 LineupWall（含预设包）、LineupVoiceDrawer 全部禁用 caption/caption2/footnote；正文、状态、说明为 body，只有时间戳为 subheadline。控件显式 regular，图标按钮标签内定义 28×28 最小点击区和矩形命中范围，已有无障碍名称保留。平台徽标改为 16pt。列表最小行高 32pt，卡片外显式保留 4pt 行间距（macOS 不支持 listRowSpacing），间距与 padding 使用 4/8/12/16/20。行表面采用 8pt 圆角、1pt 语义边框，悬停加深；0.15s easeInOut，读取 accessibilityReduceMotion 后关闭。增强对比度时使用更深边框。
+
+未新增仅断言外观实现的测试。静态扫描确认禁用字号／小控件无命中，并逐行核对 main 决策保留。最终构建、测试、隔离结果记录如下；旧截图和 PID 47549 为首版证据，不作为本轮验证。
+
+- 最终 `swift build`、`swift test`、打包通过；148 项 XCTest（8 项既有跳过），45 项 Swift Testing，0 失败。日志：[构建](revision-build.log)、[测试](revision-test.log)、[打包](revision-package.log)。
+- 最终隔离 PID **69547**：47/47 passed、0 failed、0 skipped，见 [本轮冒烟](revision-smoke.json)。已实看展开会话与检查器、音色选择列表，文字及点击区域放大后仍可滚动访问；未切换系统减弱动态效果，关闭动效的环境分支经代码检查。
+
+![修订后阵容和检查器](revision-lineup.png)
+
+![修订后音色列表](revision-voices.png)

@@ -28,7 +28,7 @@ struct LineupVoiceDrawer: View {
     var body: some View {
         Form {
             Section {
-                HStack {
+                HStack(spacing: 8) {
                     PlatformBadge(source: profile.id.source)
                     TextField("名称", text: Binding(get: { profile.name }, set: { name in
                         model.perform { try store.editAgent(profile.id, name: name, avatar: profile.avatar, department: profile.department) }
@@ -49,9 +49,9 @@ struct LineupVoiceDrawer: View {
                 DisclosureGroup("选择音色", isExpanded: $choosingVoice) {
                     let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: catalogEntries)
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 8) {
+                        LazyVStack(alignment: .leading, spacing: 4) {
                             ForEach(presentation.available, id: \.0) { name, rows in
-                                Text(name).font(.caption).foregroundStyle(.secondary)
+                                Text(name).font(.body).foregroundStyle(.secondary)
                                 ForEach(rows) { entry in voiceRow(entry) }
                             }
                             ForEach(presentation.locked, id: \.0) { provider, _ in
@@ -63,7 +63,7 @@ struct LineupVoiceDrawer: View {
                 }
                 .onChange(of: query) { _, _ in choosingVoice = true }
                 Button("试听当前声音") { player.preview(profile) }
-                if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.orange) }
+                if let errorMessage { Text(errorMessage).font(.body).foregroundStyle(.orange) }
             }
             Section("什么时候出声") {
                 Picker("提示规则", selection: Binding(get: { effectiveProfile.milestoneRule.effectiveAnnouncement }, set: { value in update { $0.milestoneRule.announcement = value } })) {
@@ -85,14 +85,14 @@ struct LineupVoiceDrawer: View {
             Section {
                 DisclosureGroup("高级") {
                     Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in update { $0.voice.allowsFallback = value } }))
-                    Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(.caption).foregroundStyle(.secondary)
+                    Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(.body).foregroundStyle(.secondary)
                     Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) }))
-                    Text("钉住的说话者优先显示。").font(.caption).foregroundStyle(.secondary)
-                    LabeledContent("原始身份") { Text(LineupCatalog.identityTooltip(profile.id)).font(.caption).textSelection(.enabled) }
+                    Text("钉住的说话者优先显示。").font(.body).foregroundStyle(.secondary)
+                    LabeledContent("原始身份") { Text(LineupCatalog.identityTooltip(profile.id)).font(.body).foregroundStyle(.secondary).textSelection(.enabled) }
                 }
             }
-            Text(player.status).font(.caption).foregroundStyle(.secondary)
-        }.formStyle(.grouped)
+            Text(player.status).font(.body).foregroundStyle(.secondary)
+        }.formStyle(.grouped).font(.body).controlSize(.regular)
             .onExitCommand(perform: close)
             .onAppear { catalogEntries = LineupCatalog.entries; services.refresh(); searchField = .voice }
             .task {
@@ -127,8 +127,8 @@ struct LineupVoiceDrawer: View {
     private func voiceRow(_ entry: LineupCatalog.Entry) -> some View {
         HStack(spacing: 8) {
             Button { model.perform { try store.toggleFavorite(entry.binding) } } label: {
-                Image(systemName: (store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "star.fill" : "star")
-            }.buttonStyle(.plain).foregroundStyle((store.snapshot.favoriteVoices ?? []).contains(entry.id) ? Color.yellow : Color.secondary)
+                Image(systemName: (store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "star.fill" : "star").lineupIconTarget()
+            }.buttonStyle(.plain).foregroundStyle((store.snapshot.favoriteVoices ?? []).contains(entry.id) ? Color.accentColor : Color.secondary)
                 .accessibilityLabel("收藏 \(entry.binding.name)")
                 .accessibilityValue((store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "已收藏" : "未收藏")
             Button {
@@ -141,19 +141,19 @@ struct LineupVoiceDrawer: View {
                 }
                 else { connectProvider() }
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(entry.binding.name).fontWeight(.medium)
-                    Text(LineupCatalog.providerName(entry.binding.provider) + (entry.selectable ? " · 免 Key" : services.available(entry.binding.provider) ? " · 已连接" : " · 需要 Key")).font(.caption2)
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                    Text(LineupCatalog.providerName(entry.binding.provider) + (entry.selectable ? " · 免 Key" : services.available(entry.binding.provider) ? " · 已连接" : " · 需要 Key")).font(.body).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).foregroundStyle(services.available(entry.binding.provider) ? .primary : .secondary)
                 .accessibilityValue(LineupCatalog.voice(of: effectiveProfile).id == entry.id ? "当前音色" : "未选择")
             Button {
                 var preview = effectiveProfile; preview.overridesDefaults = true; preview.catalogVoice = entry.binding
                 preview.voice = preview.voice.binding(entry.binding)
                 player.preview(preview)
-            } label: { Image(systemName: "play.circle") }
+            } label: { Image(systemName: "play.circle").lineupIconTarget() }
                 .buttonStyle(.plain).disabled(!services.available(entry.binding.provider)).help("试听").accessibilityLabel("试听 \(entry.binding.name)")
             if LineupCatalog.voice(of: effectiveProfile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("当前音色").accessibilityValue(entry.binding.name) }
-        }.padding(.vertical, 6)
+        }.lineupRowSurface()
     }
 }

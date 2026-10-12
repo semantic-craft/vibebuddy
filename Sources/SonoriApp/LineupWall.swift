@@ -43,13 +43,13 @@ struct LineupWall: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                Label("全部", systemImage: "person.2").tag(LineupSelection.all)
+                Label("全部", systemImage: "person.2").frame(minHeight: 32).tag(LineupSelection.all)
                 ForEach(platforms, id: \.source) { platform in
-                    HStack {
+                    HStack(spacing: 8) {
                         PlatformBadge(source: platform.source)
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(platform.name)
-                            platformStatus(platform).font(.caption).foregroundStyle(.secondary)
+                            platformStatus(platform).font(.body).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text("\(store.snapshot.agents.filter { $0.id.source == platform.source }.count)").monospacedDigit()
@@ -57,14 +57,14 @@ struct LineupWall: View {
                         Button {
                             preferences.panel = .sources; preferences.sourceDetail = platform.source
                             ShellWindowOpener.settings(using: openSettings)
-                        } label: { Image(systemName: "info.circle") }
+                        } label: { Image(systemName: "info.circle").lineupIconTarget() }
                             .buttonStyle(.borderless).accessibilityLabel("\(platform.name) 来源设置")
-                    }.tag(LineupSelection.platform(platform.source))
+                    }.frame(minHeight: 32).tag(LineupSelection.platform(platform.source))
                 }
                 if !store.lineupGroups.isEmpty {
                     Section("我的分组") {
                         ForEach(store.lineupGroups, id: \.self) { name in
-                            Label(name, systemImage: "folder").tag(LineupSelection.group(name))
+                            Label(name, systemImage: "folder").frame(minHeight: 32).tag(LineupSelection.group(name))
                                 .contextMenu { Button("套用预设包…") { presetDepartment = name } }
                                 .dropDestination(for: String.self) { tokens, _ in
                                     let ids = tokens.compactMap(AgentIdentity.fromDragToken)
@@ -75,10 +75,10 @@ struct LineupWall: View {
                         }
                     }
                 }
-            }.listStyle(.sidebar)
+            }.listStyle(.sidebar).environment(\.defaultMinListRowHeight, 32)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
         } detail: {
-            VStack(spacing: 0) {
+            VStack(spacing: 4) {
                 TextField("搜索说话者或音色", text: $query).textFieldStyle(.roundedBorder)
                     .focused($searchField, equals: .lineup).padding(12)
                 List(selection: $selected) {
@@ -87,13 +87,13 @@ struct LineupWall: View {
                             DisclosureGroup {
                                 ForEach(group.members) { profile in row(profile) }
                             } label: {
-                                Label("\(title) · \(group.members.count) 个会话", systemImage: "folder")
+                                Label("\(title) · \(group.members.count) 个会话", systemImage: "folder").frame(minHeight: 32)
                             }
                         } else {
                             ForEach(group.members) { profile in row(profile) }
                         }
                     }
-                }.listStyle(.inset)
+                }.listStyle(.inset).environment(\.defaultMinListRowHeight, 32)
                     .overlay {
                         if members.isEmpty {
                             ContentUnavailableView(showEnded ? "暂无已结束会话" : "没有匹配的说话者", systemImage: "person.2",
@@ -101,17 +101,18 @@ struct LineupWall: View {
                         }
                     }
                 Divider()
-                HStack {
+                HStack(spacing: 8) {
                     Picker("会话状态", selection: $showEnded) {
                         Text("活跃").tag(false); Text("已结束").tag(true)
                     }.pickerStyle(.segmented).frame(width: 160)
                     Spacer()
-                    Text(player.status).font(.caption).lineLimit(1)
+                    Text(player.status).font(.body).foregroundStyle(.secondary).lineLimit(1)
                     Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil)
                 }.padding(12)
-                if !model.notice.isEmpty { Text(model.notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 12) }
+                if !model.notice.isEmpty { Text(model.notice).font(.body).foregroundStyle(.secondary).padding(.horizontal, 12) }
             }.frame(minWidth: 360)
         }
+        .font(.body).controlSize(.regular)
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                 LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { selected = nil })
@@ -123,7 +124,7 @@ struct LineupWall: View {
                 Menu {
                     Button("新建分组…") { addingGroup = true }
                     if case .group(let name) = selection { Button("套用预设包…") { presetDepartment = name } }
-                } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("阵容操作").accessibilityIdentifier("lineup-actions")
+                } label: { Image(systemName: "ellipsis.circle").lineupIconTarget() }.accessibilityLabel("阵容操作").accessibilityIdentifier("lineup-actions")
             }
         }
         .alert("新建分组", isPresented: $addingGroup) {
@@ -151,22 +152,24 @@ struct LineupWall: View {
     private func row(_ profile: AgentProfile) -> some View {
         let effective = store.resolvedProfile(profile)
         let rule = effective.milestoneRule.effectiveAnnouncement
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
             PlatformBadge(source: profile.id.source)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(model.displayName(profile)).lineLimit(1)
-                Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(.caption).foregroundStyle(.secondary)
+                Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(.body).foregroundStyle(.secondary)
             }
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
             Spacer(minLength: 4)
             Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")
                 .help(rule.label).accessibilityLabel(rule.label)
             if let date = store.snapshot.reports.filter({ $0.agent == profile.id }).map(\.occurredAt).max() {
-                Text(date, style: .relative).font(.caption).foregroundStyle(.secondary).help("最近回报时间")
-            } else { Text("暂无回报").font(.caption).foregroundStyle(.secondary) }
-            Button { player.preview(profile) } label: { Image(systemName: "play.fill") }
+                Text(date, style: .relative).font(.subheadline).foregroundStyle(.secondary).help("最近回报时间")
+            } else { Text("暂无回报").font(.body).foregroundStyle(.secondary) }
+            Button { player.preview(profile) } label: { Image(systemName: "play.fill").lineupIconTarget() }
                 .buttonStyle(.borderless).accessibilityLabel("试听 \(model.displayName(profile))")
-        }.padding(.vertical, 5).tag(profile.id).help(LineupCatalog.identityTooltip(profile.id))
+        }.lineupRowSurface().padding(.bottom, 4)
+            .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+            .listRowSeparator(.hidden).tag(profile.id).help(LineupCatalog.identityTooltip(profile.id))
             .draggable(profile.id.dragToken)
             .contextMenu {
                 Button("检查说话者") { selected = profile.id }
@@ -227,12 +230,12 @@ struct DepartmentPresets: View {
     @State private var editingReading: AgentProfile?
     @State private var errorMessage: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("\(department) · 预设包").font(.title2)
-            Text("仅在套用时为组内成员设置独立音色；移动分组不会改声音。").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("\(department) · 预设包").font(.title3)
+            Text("仅在套用时为组内成员设置独立音色；移动分组不会改声音。").font(.body).foregroundStyle(.secondary)
             ForEach(presets, id: \.0) { name, voices in
-                HStack {
-                    VStack(alignment: .leading) { Text(name); Text("\(voices.count) 个音色").font(.caption).foregroundStyle(.secondary) }
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) { Text(name); Text("\(voices.count) 个音色").font(.body).foregroundStyle(.secondary) }
                     Spacer()
                     Button("套用") {
                         do {
@@ -258,7 +261,7 @@ struct DepartmentPresets: View {
                 }
             }
             if !embedded { Button("关闭") { dismiss() } }
-        }.padding(embedded ? 0 : 24).frame(width: embedded ? nil : 520)
+        }.padding(embedded ? 0 : 20).frame(width: embedded ? nil : 520).font(.body).controlSize(.regular)
             .onAppear { presets = LineupCatalog.presets }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in presets = LineupCatalog.presets }
             .sheet(item: $editingReading) { VoiceEditor(profile: store.resolvedProfile($0), model: model) }

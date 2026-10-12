@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | PR #39 复核修正按最新尺寸硬规则执行：S6 正文与说明统一 body，仅时间戳 subheadline；常规控件、28×28 图标点击区、32pt 最小行高、4pt 行间距、8pt 行圆角与细边框，悬停加深，0.15s 动效随减弱动态效果关闭 | DESIGN-TOKENS 中 caption 的旧例子与本轮明确指令冲突，取硬规则；只调整 S6 表面及其共用平台徽标，不提前回扫其他切片。通过 merge origin/main 保留 #37/#38 的条目，PR 继续待复核，不合并 | [PR #39](https://github.com/semantic-craft/sonori/pull/39)、[尺寸硬规则](UI-PLAN.md)、[设计 token](DESIGN-TOKENS.md)、用户本轮复核要求 |
 | 2026-10-12 | S6 将阵容改为平台侧栏、列表与分组检查器；仅显式创建的旧 `lineupDepartments` 映射为「我的分组」，来源名册部门不自动显示；移动分组不改声音，预设包须显式套用 | 不改收件箱格式或接收／播放管线。按已有 Cursor 工作区与完整账号范围折叠，Codex/Antigravity 缺项目元数据时保留独立行。「已结束」仅交付筛选入口与明确空态，归档分类／7 天隐藏／30 天移除属于 S7。钉住以完整身份存入进程隔离兼容的 ShellPreferences，当前用于优先排序，S7 需复用此状态保护清理。固定拖拽身份 JSON 键序，避免折叠和钉住键不稳定 | [UI-PLAN S6](UI-PLAN.md)、[S6 QA](qa/ui-s6/README.md)、用户本轮范围 |
 | 2026-10-12 | 定稿 [DESIGN-TOKENS](DESIGN-TOKENS.md)：系统 SF 字体，正文 13pt，说明类小字只用于时间戳且仍 ≥11pt；间距 4/8/12/16/20，圆角 4/8/12；只用常规控件，可点区域 ≥28pt，列表行高 ≥32pt；卡片细边框、悬停加深；层级用 secondary/tertiary，颜色用系统强调色；动效 0.15s easeInOut，减弱动态效果时关闭；图标按钮必须有无障碍标签。适用于 S6–S8，并由 S8 回扫 S1–S5 | 用户定稿的 Cursor 风格设计语言，与尺寸硬规则一致（规则冲突时取较大值） | [DESIGN-TOKENS](DESIGN-TOKENS.md)、用户 2026-10-12 23:45 |
 | 2026-10-12 | 尺寸硬规则：正文 ≥13pt（.body），次要文字 ≥11pt 并少用，禁止 9–10pt（.footnote/.caption/.caption2 都禁用），控件只用常规尺寸，图标或工具栏按钮可点区域 ≥28×28pt，弹窗行高 ≥28pt；写入 S6–S8 提示词，S8 清查 S1–S5；复核时违反即拒 | 用户认为部分按钮和文字过小，要求不小于 Cursor 和 Grok Bot 的 macOS 应用 | [UI-PLAN 尺寸硬规则](UI-PLAN.md)、用户 2026-10-12 23:44 要求 |
