@@ -1,6 +1,6 @@
 # S7：短期会话自动接收与清理
 
-2026-10-13，分支 `codex/ui-s7-20261012`。Refs #9。待复核，不合并。
+2026-10-13，分支 `codex/ui-s7-20261012`，实现提交 `8de2b83`，[PR #45](https://github.com/semantic-craft/sonori/pull/45)。Refs #9。待复核，不合并。
 
 ## 行为与边界
 
