@@ -91,7 +91,7 @@ import SonoriCore
          confirmEdge: @escaping @MainActor () -> Bool = VoiceServices.requestEdgeConsent,
          makeSynthesizer: @escaping @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)? = SpeechSynthesis.synthesizer) {
         self.confirmEdge = confirmEdge
-        let environment = ProcessInfo.processInfo.environment
+        let environment = ProcessInfo.processInfo.environment.merging(DevelopmentEnvironment.shared) { $1 }
         self.credentials = credentials ?? (environment["SONORI_DEVELOPMENT_CREDENTIALS"] == "1"
             ? DevelopmentVoiceCredentials(environment: environment, fallback: KeychainVoiceCredentials())
             : KeychainVoiceCredentials())

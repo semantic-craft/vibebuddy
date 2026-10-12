@@ -64,3 +64,7 @@
 | 2026-10-12 | 界面方向定为 A + B：A 菜单栏极简骨架，加上 B 的阵容卡片墙；C 浮动 HUD 暂缓 | A 打扰最少，B 管理多个 bot 最直观；C 的价值可以后面再验证 | [prototype/ui-directions/](../prototype/ui-directions/)、[SPEC §2](planning/backlog/voice-app/SPEC-ui-v1.md) |
 
 SON-09 本轮交付：[PR #22](https://github.com/semantic-craft/sonori/pull/22)，实现提交 `ea9f2bc`；工程与隔离验收通过，#8 保留真实安装、来源、登录项及签名公证验收。
+
+## 2026-10-13 开发版改为进程内读取 Grok key
+
+exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创建状态栏项（菜单栏无图标）。开发包不再替换 CFBundleExecutable；Sonori 读取 DevelopmentEnvironment.plist，自行运行 `direnv export json`，只取 XAI_API_KEY 放入内存，失败时为空且不回退钥匙串。

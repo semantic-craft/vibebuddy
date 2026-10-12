@@ -48,4 +48,4 @@ bash scripts/build-development-app.sh /absolute/approved/project
 
 项目 `.envrc` 使用 `.envrc.example` 的 XAI_API_KEY 白名单。构建不读取密钥，产物为 `dist/development/Sonori.app`；经授权安装此包后，Finder、Dock 可直接启动并从 1Password Environment 取得 Grok key，不需要单独 `.command`。依赖本机 direnv、项目 `.envrc` 和 1Password Environment；启动时若要求解锁，由用户在 1Password 完成。
 
-密钥仅进入 Sonori 进程内存；加载失败仍进入开发模式，Grok 设置提示解锁后重开，不使用钥匙串备用凭据。App 内仅保存非机密项目路径与 direnv 路径，不包含密钥。更新本机 App 时沿用此构建入口。普通构建仍生成不依赖这些工具的发行包，打包脚本拒绝分发本机专用包。
+App 内由 Sonori 自己在启动时运行 `direnv export json` 读取白名单 key（不再用 exec 启动器，否则 macOS 不显示菜单栏图标）。密钥仅进入 Sonori 进程内存；加载失败仍进入开发模式，Grok 设置提示解锁后重开，不使用钥匙串备用凭据。App 内仅保存非机密项目路径与 direnv 路径，不包含密钥。更新本机 App 时沿用此构建入口。普通构建仍生成不依赖这些工具的发行包，打包脚本拒绝分发本机专用包。

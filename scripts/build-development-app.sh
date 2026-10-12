@@ -19,8 +19,6 @@ stage=$(mktemp -d "$PWD/dist/development/stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 ditto "$PWD/dist/Sonori.app" "$stage/Sonori.app"
 contents="$stage/Sonori.app/Contents"
-cp scripts/development-launcher.sh "$contents/MacOS/SonoriDevelopmentLauncher"
-chmod 755 "$contents/MacOS/SonoriDevelopmentLauncher"
 python3 - "$contents" "$project" "$direnv_binary" <<'PY'
 import plistlib, sys
 from pathlib import Path
@@ -28,17 +26,9 @@ contents = Path(sys.argv[1])
 config = {"ProjectDirectory": sys.argv[2], "DirenvExecutable": sys.argv[3]}
 with (contents / 'Resources/DevelopmentEnvironment.plist').open('wb') as f:
     plistlib.dump(config, f)
-p = contents / 'Info.plist'
-with p.open('rb') as f:
-    info = plistlib.load(f)
-info['CFBundleExecutable'] = 'SonoriDevelopmentLauncher'
-with p.open('wb') as f:
-    plistlib.dump(info, f)
 PY
-# The original Mach-O is now a nested executable, so drop its old Info.plist
-# seal and sign it in that role before sealing the launcher bundle.
-codesign --remove-signature "$contents/MacOS/Sonori"
-codesign --force --sign - "$contents/MacOS/Sonori"
+# Sonori stays the bundle executable (no exec launcher): macOS ties the status
+# item to the process LaunchServices started. The App reads this config itself.
 codesign --force --sign - "$stage/Sonori.app"
 codesign --verify --strict "$stage/Sonori.app"
 # Only replace the generated development output, never an installed App.
