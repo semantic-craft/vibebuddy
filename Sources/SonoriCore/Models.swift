@@ -98,7 +98,7 @@ public struct Report: Codable, Identifiable, Sendable {
     public let agent: AgentIdentity
     public let text: String
     public let occurredAt: Date
-    public let receivedAt: Date
+    public internal(set) var receivedAt: Date
     public let sourceStatus: String
     public var speakerName: String?
     public var requirementContext: String?
@@ -168,6 +168,8 @@ public struct InboxSnapshot: Codable, Sendable {
     public var favoriteVoices: [String]?
     public var lineupDepartments: [String]?
     public var voiceProviderSettings: [String: VoiceProviderSettings]?
+    /// Set once imported history has been re-dated (see InboxStore.init).
+    public var importedHistoryDated: Bool?
     public var version = 3
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []

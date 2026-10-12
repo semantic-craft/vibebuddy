@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Combine
 
 public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, conflict, missingAgent, missingReport, queueFull }
@@ -8,10 +9,13 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     @Published public private(set) var snapshot: InboxSnapshot
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     private let url: URL
+    /// Modification date of the store file when it was opened (nil for a new store).
+    public private(set) var loadedFileDate: Date?
     public init(url: URL) throws {
         self.url = url
         var needsMigration = false
         if FileManager.default.fileExists(atPath: url.path) {
+            loadedFileDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
             snapshot = try JSONDecoder().decode(InboxSnapshot.self, from: Data(contentsOf: url))
             guard [1, 2, 3].contains(snapshot.version) else { throw InboxFailure.unsupportedVersion }
             needsMigration = snapshot.version < 3
@@ -23,6 +27,14 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 snapshot.queue[i].voice = snapshot.queue[i].voice.binding(snapshot.queue[i].catalogVoice)
             }
         } else { snapshot = InboxSnapshot() }
+        // One-time backlog fold: history imported on attach got receivedAt = attach time, which
+        // kept every old session "recent" for the 7/30-day cleanup. Date it by its source time.
+        if snapshot.importedHistoryDated != true {
+            for i in snapshot.reports.indices where snapshot.reports[i].isLiveReceipt != true && snapshot.reports[i].occurredAt < snapshot.reports[i].receivedAt {
+                snapshot.reports[i].receivedAt = snapshot.reports[i].occurredAt
+            }
+            snapshot.importedHistoryDated = true; needsMigration = true
+        }
         let previousChimes = snapshot.agents.map(\.chime)
         ProgressChime.assign(in: &snapshot.agents, preferences: snapshot.sourcePreferences)
         needsMigration = needsMigration || previousChimes != snapshot.agents.map(\.chime)
@@ -37,16 +49,18 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     }
     /// Last bytes written; an unchanged update neither rewrites the file nor republishes
     /// (polling hundreds of sources otherwise re-rendered the whole lineup continuously).
-    private var lastPersisted: Data?
+    /// Digest of the last written bytes; keeping the multi-MB Data itself pinned memory.
+    private var lastPersisted: SHA256.Digest?
     @discardableResult private func persist(_ value: InboxSnapshot) throws -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(value)
-        guard data != lastPersisted else { return false }
+        let digest = SHA256.hash(data: data)
+        guard digest != lastPersisted else { return false }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        lastPersisted = data
+        lastPersisted = digest
         return true
     }
     public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
@@ -63,8 +77,25 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         }
         ProgressChime.assign(in: &next.agents, preferences: next.sourcePreferences)
-        guard try persist(next) else { return }
+        guard persistDelay > 0 else {
+            guard try persist(next) else { return }
+            snapshot = next; return
+        }
+        // Coalesce bursts (attach, cleanup, playback state) into one write of the multi-MB store.
         snapshot = next
+        guard pendingPersist == nil else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.flush() } }
+        pendingPersist = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + persistDelay, execute: work)
+    }
+    /// Seconds to coalesce writes; 0 writes synchronously (tests, CLI checks).
+    public var persistDelay: TimeInterval = 0
+    private var pendingPersist: DispatchWorkItem?
+    public private(set) var persistFailure: String?
+    /// Writes any pending change now (also called on quit).
+    public func flush() {
+        pendingPersist?.cancel(); pendingPersist = nil
+        do { try persist(snapshot); persistFailure = nil } catch { persistFailure = "\(error)" }
     }
     public func save(_ profile: AgentProfile) throws {
         guard !profile.id.source.isEmpty, !profile.id.accountScope.isEmpty, !profile.id.stableAgentID.isEmpty,

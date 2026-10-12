@@ -29,6 +29,14 @@ import OSLog
     private var task: Task<Void, Never>?
     private var baselinedPaths = Set<String>()
     private var lastPoll: [String: Date] = [:]
+    private var lastCheck: [String: Date] = [:]
+    private var lastCleanup: Date?
+    private var attachAttempts: [String: String] = [:]
+    private var codexSizes: [String: UInt64] = [:]
+    private var antigravityOwnStamps: [String: String] = [:]
+    private var antigravityWatchUntil: [String: Date] = [:]
+    private var connectionKeys: Set<String>?
+    static let idlePollInterval: TimeInterval = 60
     private var stamps: [String: String] = [:]
     private var cursorRetryAfter: [String: Date] = [:]
     private var sourceGeneration = 0
@@ -76,9 +84,14 @@ import OSLog
     }
     func monitorSources(now: Date = .now) async {
         await poll(now: now)
-        perform { try store.cleanUpSessions(now: now, pinned: Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))) }
+        // Day-scale lifecycle: once a minute is plenty.
+        if lastCleanup.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
+            lastCleanup = now
+            perform { try store.cleanUpSessions(now: now, pinned: Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))) }
+        }
+        // A directory scan of every source root; new sessions are rare enough for 30 s.
         guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil,
-              now.timeIntervalSince(lastDiscovery) >= 10 else { return }
+              now.timeIntervalSince(lastDiscovery) >= 30 else { return }
         lastDiscovery = now
         discoveryRefreshTask = Task { [weak self] in
             await self?.refreshCandidates()
@@ -102,7 +115,7 @@ import OSLog
     }
     func connectionState(_ connection: SourceConnection) -> SourceConnectionState {
         guard sourceEnabled(connection.kind) else { return .disabled }
-        return sourceStates[connection.path] ?? .pending
+        return pendingSourceStates?[connection.path] ?? sourceStates[connection.path] ?? .pending
     }
     func setSourceEnabled(_ kind: SourceKind, _ enabled: Bool) {
         setPlatformEnabled(kind.rawValue, enabled)
@@ -164,6 +177,11 @@ import OSLog
                   sourcePreferences.automaticallyReceives(kind),
                   !(sourcePreferences.disconnectedSessions ?? []).contains(candidate.identity),
                   !store.snapshot.connections.contains(where: { $0.identity == candidate.identity }) else { continue }
+            // A candidate that attached nothing (no settled turn yet, unreadable) is retried
+            // only after its file changes, not re-parsed on every scan.
+            let revision = SourceReader.revision(candidate.url) ?? ""
+            if attachAttempts[candidate.url.path] == revision { continue }
+            attachAttempts[candidate.url.path] = revision
             await attach(candidate.url, source: kind.rawValue, expectedIdentity: candidate.identity, automatically: true)
         }
         guard generation == sourceGeneration else { return }
@@ -307,7 +325,18 @@ import OSLog
     /// Polling touches hundreds of sources; publish only real changes so the lineup
     /// does not re-render on every unchanged poll.
     private func setSourceState(_ path: String, _ state: SourceConnectionState) {
+        if pendingSourceStates != nil { pendingSourceStates![path] = state; return }
         if sourceStates[path] != state { sourceStates[path] = state }
+    }
+    /// During a poll, state changes are collected and published once: one publish per
+    /// connection re-rendered the whole lineup hundreds of times at launch.
+    private var pendingSourceStates: [String: SourceConnectionState]?
+    private func flushSourceStates() {
+        guard let pending = pendingSourceStates else { return }
+        pendingSourceStates = nil
+        var next = sourceStates
+        next.merge(pending) { $1 }
+        if next != sourceStates { sourceStates = next }
     }
     private func setSessionDisplayName(_ identity: AgentIdentity, _ name: String?) {
         if sessionDisplayNames[identity] != name { sessionDisplayNames[identity] = name }
@@ -315,6 +344,16 @@ import OSLog
     func displayName(_ profile: AgentProfile) -> String {
         refreshLineupCache()
         return displayNames[profile.id] ?? LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, bases: displayNameBases)
+    }
+    /// Session speakers count as active only with a report in the last few hours;
+    /// long-lived bots, pinned and customised sessions always stay visible.
+    static let activeSessionWindow: TimeInterval = 6 * 60 * 60
+    func isActive(_ profile: AgentProfile, pinned: Bool, now: Date = .now) -> Bool {
+        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true else { return true }
+        if pinned || profile.hasOverrides || profile.retainsSession == true { return true }
+        guard profile.sessionEnded != true else { return false }
+        let activity = latestReportDate(profile.id) ?? profile.joinedAt ?? .distantPast
+        return now.timeIntervalSince(activity) < Self.activeSessionWindow
     }
     func latestReportDate(_ identity: AgentIdentity) -> Date? {
         refreshLineupCache()
@@ -324,29 +363,124 @@ import OSLog
     /// when speakers, names or reports change.
     private func refreshLineupCache() {
         if lineupCacheObserver == nil {
-            lineupCacheObserver = store.$snapshot.sink { [weak self] _ in self?.lineupCacheValid = false }
+            lineupCacheObserver = store.$snapshot.sink { [weak self] _ in self?.lineupCacheValid = false; self?.connectionKeys = nil }
         }
         guard !lineupCacheValid else { return }
         lineupCacheValid = true
         let snapshot = store.snapshot
-        displayNameBases = LineupCatalog.baseNames(agents: snapshot.agents, reports: snapshot.reports, sourceNames: sessionDisplayNames)
-        displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, agents: snapshot.agents, bases: displayNameBases)) }, uniquingKeysWith: { first, _ in first })
-        latestReportDates = snapshot.reports.reduce(into: [:]) { dates, report in
-            if dates[report.agent].map({ $0 < report.occurredAt }) ?? true { dates[report.agent] = report.occurredAt }
+        let byAgent = Dictionary(grouping: snapshot.reports, by: \.agent)
+        // Incremental: a speaker's title is recomputed only when its own inputs change.
+        var bases: [AgentIdentity: String] = [:]
+        var nextEntries: [AgentIdentity: (key: Int, base: String)] = [:]
+        for agent in snapshot.agents where bases[agent.id] == nil {
+            let reports = byAgent[agent.id] ?? []
+            var hasher = Hasher()
+            hasher.combine(agent.name); hasher.combine(agent.retainsSession); hasher.combine(sessionDisplayNames[agent.id])
+            hasher.combine(reports.count); hasher.combine(reports.last?.id)
+            let key = hasher.finalize()
+            let base = baseEntries[agent.id].flatMap { $0.key == key ? $0.base : nil }
+                ?? LineupCatalog.baseName(of: agent, reports: reports, sourceName: sessionDisplayNames[agent.id])
+            bases[agent.id] = base; nextEntries[agent.id] = (key, base)
         }
+        baseEntries = nextEntries
+        displayNameBases = bases
+        let groups = Dictionary(grouping: snapshot.agents) { bases[$0.id] ?? "" }
+        displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, base: bases[$0.id] ?? "", peers: groups[bases[$0.id] ?? ""] ?? [$0])) }, uniquingKeysWith: { first, _ in first })
+        latestReportDates = byAgent.compactMapValues { $0.map(\.occurredAt).max() }
     }
+    private var baseEntries: [AgentIdentity: (key: Int, base: String)] = [:]
     private var lineupCacheValid = false
     private var lineupCacheObserver: AnyCancellable?
     private var displayNameBases: [AgentIdentity: String] = [:]
     private var displayNames: [AgentIdentity: String] = [:]
     private var latestReportDates: [AgentIdentity: Date] = [:]
+    private static func connectionKey(_ connection: SourceConnection) -> String {
+        "\(connection.path)\u{1}\(connection.kind)\u{1}\(connection.scope)\u{1}\(connection.sessionID)"
+    }
+    /// O(1) membership; rebuilt only after the store changes.
+    private func isConnected(_ connection: SourceConnection) -> Bool {
+        refreshLineupCache()
+        if connectionKeys == nil { connectionKeys = Set(store.snapshot.connections.map(Self.connectionKey)) }
+        return connectionKeys!.contains(Self.connectionKey(connection))
+    }
+    private func pollsFrequently(_ connection: SourceConnection, now: Date) -> Bool {
+        // Codex costs one stat per poll (appends are tail-checked); only Antigravity's
+        // five-file fingerprint and SQLite reads are worth backing off.
+        guard connection.kind == "antigravity" else { return true }
+        let identity = AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID)
+        guard let latest = latestReportDate(identity) else { return false }
+        return now.timeIntervalSince(latest) < Self.activeSessionWindow
+    }
+    nonisolated static func codexAppendIsQuiet(_ path: String, from offset: UInt64) -> (quiet: Bool, size: UInt64)? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd(), size > offset, size - offset < 16_000_000 else { return nil }
+        guard (try? handle.seek(toOffset: offset)) != nil, let data = try? handle.read(upToCount: Int(size - offset)),
+              let text = String(data: data, encoding: .utf8) else { return nil }
+        let markers = ["task_complete", "turn_aborted", "\"user_message\"", "thread_name", "session_meta"]
+        return (!markers.contains { text.contains($0) }, size)
+    }
+    /// Every Antigravity session shares conversation_summaries.db. Only sessions whose own
+    /// database or transcript changed in the last 10 minutes still follow that shared file;
+    /// the rest would otherwise all re-read whenever any one conversation moves.
+    private func antigravityPollStamp(_ path: String, _ stamp: String, now: Date, watchInitially: Bool = false) -> String {
+        let parts = stamp.components(separatedBy: "|")
+        guard parts.count == 5 else { return stamp }
+        let own = [parts[0], parts[1], parts[4]].joined(separator: "|")
+        if antigravityOwnStamps[path] != own {
+            // The first observation is a baseline, not a change worth following.
+            if antigravityOwnStamps[path] != nil || watchInitially { antigravityWatchUntil[path] = now.addingTimeInterval(600) }
+            antigravityOwnStamps[path] = own
+        }
+        return (antigravityWatchUntil[path].map { now < $0 } ?? false) ? stamp : own
+    }
+    private lazy var storedReportCounts: [AgentIdentity: Int] = store.snapshot.reports.reduce(into: [:]) { $0[$1.agent, default: 0] += 1 }
+    /// The connection's stamp when none of its own files changed in the 30 s before the
+    /// store was last written; nil means it must be read.
+    private func unchangedSinceLastRun(_ connection: SourceConnection) async -> String? {
+        guard ["codex", "antigravity"].contains(connection.kind), let saved = store.loadedFileDate,
+              store.snapshot.agents.contains(where: { $0.id == connection.identity }) else { return nil }
+        let fingerprint = sourceFingerprint
+        let result: (String, Date?, UInt64?) = await Task.detached {
+            let url = URL(fileURLWithPath: connection.path)
+            var own = [url]
+            if connection.kind == "antigravity" {
+                let root = url.deletingLastPathComponent().deletingLastPathComponent()
+                own += [URL(fileURLWithPath: url.path + "-wal"), root.appendingPathComponent("brain/\(connection.sessionID)/.system_generated/logs/transcript_full.jsonl")]
+            }
+            let dates = own.compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(UInt64.init)
+            return (fingerprint(connection), dates.isEmpty ? nil : dates.max(), size)
+        }.value
+        guard let latest = result.1, latest < saved.addingTimeInterval(-30) else { return nil }
+        var stamp = result.0
+        if connection.kind == "codex" { codexSizes[connection.path] = result.2 }
+        if connection.kind == "antigravity" { stamp = antigravityPollStamp(connection.path, stamp, now: .distantPast) }
+        return stamp
+    }
     func poll(now: Date = .now) async {
         guard !polling else { return }
-        polling = true; defer { polling = false }
+        polling = true; pendingSourceStates = [:]
+        defer { polling = false; flushSourceStates() }
         for connection in store.snapshot.connections {
-            guard sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
+            guard sourceEnabled(connection.kind), isConnected(connection) else { continue }
             if connection.kind == "grok-bot-cache", effectiveGrokScope != connection.scope {
                 setSourceState(connection.path, .failed("账号范围未确认")); continue
+            }
+            // Back off sessions with no recent reports: a shared Antigravity database or
+            // directory change otherwise re-reads hundreds of idle transcripts every 3 s.
+            if baselinedPaths.contains(connection.path), !pollsFrequently(connection, now: now),
+               let checked = lastCheck[connection.path], now.timeIntervalSince(checked) < Self.idlePollInterval {
+                lastPoll[connection.path] = now; continue
+            }
+            lastCheck[connection.path] = now
+            if stamps[connection.path] == nil, !baselinedPaths.contains(connection.path),
+               let stamp = await unchangedSinceLastRun(connection), isConnected(connection) {
+                // Nothing was written since Sonori last saved: adopt the stored reports as the
+                // baseline instead of re-parsing hundreds of transcripts at launch.
+                stamps[connection.path] = stamp; baselinedPaths.insert(connection.path); lastPoll[connection.path] = now
+                setSourceState(connection.path, .connected(storedReportCounts[connection.identity] ?? 0))
+                continue
             }
             let generation = sourceGeneration
             do {
@@ -356,13 +490,22 @@ import OSLog
                 let oldStamp = stamps[connection.path]
                 let retryDue = cursorRetryAfter[connection.path].map { now >= $0 } ?? false
                 let canSkip = !resumed && (connection.kind == "cursor" ? oldStamp != nil && !retryDue : baselinedPaths.contains(connection.path))
-                let stamp = await Task.detached { fingerprint(connection) }.value
+                var stamp = await Task.detached { fingerprint(connection) }.value
+                if connection.kind == "antigravity" { stamp = antigravityPollStamp(connection.path, stamp, now: now, watchInitially: pollsFrequently(connection, now: now)) }
                 // Re-check after each I/O stage: switching off during metadata reads must
                 // not start a subsequent transcript read from the stale poll snapshot.
-                guard generation == sourceGeneration, sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
+                guard generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { continue }
                 if canSkip && oldStamp == stamp { continue }
+                // Codex transcripts only grow; skip the full re-parse while appended lines
+                // carry no completion, abort or title event.
+                if connection.kind == "codex", canSkip, let offset = codexSizes[connection.path] {
+                    let path = connection.path
+                    if let tail = await Task.detached(operation: { Self.codexAppendIsQuiet(path, from: offset) }).value, tail.quiet {
+                        codexSizes[path] = tail.size; stamps[path] = stamp; continue
+                    }
+                }
                 let batch = try await Task.detached { try read(connection, now) }.value
-                guard generation == sourceGeneration, sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
+                guard generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
                 if connection.kind == "codex" { setSessionDisplayName(batch.identity, batch.displayName) }
                 // A retained connection must not resurrect a removed profile for duplicate history.
@@ -385,6 +528,9 @@ import OSLog
                     setSourceState(connection.path, .connected(batch.reports.count))
                 }
                 stamps[connection.path] = stamp
+                if connection.kind == "codex" {
+                    codexSizes[connection.path] = (try? FileManager.default.attributesOfItem(atPath: connection.path)[.size] as? NSNumber)?.uint64Value
+                }
                 cursorRetryAfter[connection.path] = batch.retryAfter
                 if added > 0 { notice = historical ? "离线补收 \(added) 条，未自动朗读。" : "收到 \(added) 条新回报。" }
             } catch {

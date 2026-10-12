@@ -13,9 +13,14 @@ import SonoriCore
             let installationCheck = ProcessInfo.processInfo.arguments.contains("--installation-check")
             let grokAcceptance = ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke")
             let isolated = grokAcceptance || installationCheck || ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke") || ProcessInfo.processInfo.arguments.contains("--korean-audio-smoke")
-            let directory = isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
+            let arguments = ProcessInfo.processInfo.arguments
+            // QA/profiling only: run against a copy of real data without touching the live store.
+            let dataOverride = arguments.firstIndex(of: "--data-directory").flatMap { arguments.indices.contains($0 + 1) ? URL(fileURLWithPath: arguments[$0 + 1], isDirectory: true) : nil }
+            let directory = dataOverride ?? (isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true))
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
+            store.persistDelay = 2
+            AppDelegate.storeToFlush = store
             let voiceServices = grokAcceptance
                 ? VoiceServices(credentials: DevelopmentVoiceCredentials(environment: ProcessInfo.processInfo.environment, fallback: MemoryVoiceCredentials()))
                 : isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
@@ -63,11 +68,14 @@ import SonoriCore
             ShellShortcutRouter.handle(event)
         }
     }
+    static weak var storeToFlush: InboxStore?
     func applicationWillTerminate(_ notification: Notification) {
+        Self.storeToFlush?.flush()
         if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
     }
     private var reopenLineup: (() -> Void)?
-    private var pendingReopen = false
+    // QA/profiling: open the lineup once the scene registers its reopen action.
+    private var pendingReopen = ProcessInfo.processInfo.arguments.contains("--open-lineup")
     func registerReopenAction(_ action: @escaping () -> Void) {
         guard reopenLineup == nil else { return }
         reopenLineup = action
