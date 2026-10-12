@@ -49,26 +49,18 @@ enum VoiceFilter: String, CaseIterable {
         let legacyName = identity.source == "antigravity" ? "Antigravity" : identity.source == "yobiru" ? "Yobiru（可选）" : platform.name
         let prefixes = [platform.name, legacyName]
         let placeholders = prefixes.flatMap { ["\($0) · \(identity.stableAgentID)", "\($0) · \(identity.stableAgentID.suffix(6))"] }
-        if identity.source == "codex" {
-            if let name = CodexSessionName.userMessage(profile.name), !placeholders.contains(name),
+        if platform.speakerKind == .session {
+            if let name = SessionTitle.userMessage(profile.name), !placeholders.contains(name),
                name != identity.stableAgentID, !name.hasSuffix(" · 会话") { return name }
-            if profile.retainsSession == true, let name = CodexSessionName.userMessage(profile.name), !placeholders.contains(name) { return name }
-            if let sourceName { return sourceName }
+            if profile.retainsSession == true, let name = SessionTitle.userMessage(profile.name), !placeholders.contains(name) { return name }
+            if let sourceName = SessionTitle.userMessage(sourceName) { return SessionTitle.displayName(title: sourceName) }
             let title = reports.filter { $0.agent == identity }.sorted { $0.occurredAt < $1.occurredAt }
-                .compactMap { CodexSessionName.userMessage($0.requirementContext) }.first
-            if title == nil, let name = clean(profile.name), name.hasSuffix(" · 会话") { return name }
-            return CodexSessionName.displayName(title: title)
+                .compactMap { SessionTitle.userMessage($0.requirementContext) }.first
+            if title == nil, let name = SessionTitle.userMessage(profile.name), name.hasSuffix(" · 会话") { return name }
+            let name = SessionTitle.displayName(title: title, project: workspace(of: identity))
+            return title == nil ? name : [workspace(of: identity), name].compactMap { $0 }.joined(separator: " · ")
         }
         if let name = clean(profile.name), (platform.speakerKind == .bot || name != identity.stableAgentID), !placeholders.contains(name) { return name }
-        if platform.speakerKind == .session {
-            // First user requirement is the only existing title-like metadata; never use report body.
-            let title = reports.filter { $0.agent == identity }.sorted { $0.occurredAt < $1.occurredAt }
-                .compactMap { clean($0.requirementContext) }.first
-            if let title {
-                let short = String(title.prefix(24)) + (title.count > 24 ? "…" : "")
-                return [workspace(of: identity), short].compactMap { $0 }.joined(separator: " · ")
-            }
-        }
         return "#\(identity.stableAgentID.suffix(6))"
     }
 

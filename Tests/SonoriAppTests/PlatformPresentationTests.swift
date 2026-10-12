@@ -7,7 +7,7 @@ import SonoriCore
         AgentProfile(id: .init(source: source, accountScope: scope, stableAgentID: id), name: name, voice: .init(voiceID: "fixture-voice", language: "zh-CN"))
     }
 
-    func testNamesUseSourceNameThenExistingSessionContextThenShortID() {
+    func testNamesUseSourceNameThenExistingSessionContextThenProjectFallback() {
         var speaker = profile("cursor", "local:fixture:cursor:demo-workspace", name: "Cursor · abcdef")
         var report = Report(nativeID: "fixture-report", agent: speaker.id, text: "Not a session title", occurredAt: .distantPast)
         report.requirementContext = "  修复搜索\n键盘焦点  "
@@ -15,7 +15,7 @@ import SonoriCore
         speaker.name = " 来源名称 "
         XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "来源名称")
         speaker.name = ""
-        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "#abcdef")
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "demo-workspace · 会话")
         report.requirementContext = String(repeating: "文", count: 30)
         XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "demo-workspace · " + String(repeating: "文", count: 24) + "…")
         XCTAssertEqual(LineupCatalog.baseName(of: profile(name: "Codex · abcdef"), reports: []), "项目 · 会话")
@@ -32,6 +32,23 @@ import SonoriCore
         XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [request], sourceName: "线程标题"), "线程标题")
         speaker.name = "自定义名称"
         XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [request], sourceName: "线程标题"), "自定义名称")
+    }
+
+    func testEverySessionPlatformCleansNamesAndContextWithoutMutation() {
+        for source in ["codex", "cursor", "antigravity"] {
+            var speaker = profile(source, name: "<USER_REQUEST>/plan 修复搜索</USER_REQUEST>")
+            let identity = speaker.id
+            XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "修复搜索")
+            XCTAssertEqual(speaker.name, "<USER_REQUEST>/plan 修复搜索</USER_REQUEST>")
+            speaker.name = "<INSTRUCTIONS>系统规则</INSTRUCTIONS>"
+            var report = Report(nativeID: "fixture-title", agent: identity, text: "不作为标题", occurredAt: .distantPast)
+            report.requirementContext = "<environment_context>fixture</environment_context><USER_REQUEST>/plan 保留真实需求</USER_REQUEST>"
+            XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "保留真实需求")
+            XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "项目 · 会话")
+            XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [], sourceName: "<USER_REQUEST>/plan 来源标题</USER_REQUEST>"), "来源标题")
+            XCTAssertEqual(speaker.id, identity)
+            XCTAssertTrue(report.requirementContext!.contains("<environment_context>"))
+        }
     }
 
     func testDuplicateNamesAreQualifiedWithoutChangingIdentityOrStoredName() {

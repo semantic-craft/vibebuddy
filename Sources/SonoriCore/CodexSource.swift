@@ -46,8 +46,8 @@ public enum CodexSource {
                 if let expectedSession, session != expectedSession { throw CodexSourceFailure.changedIdentity }
                 if let identity, identity.stableAgentID != session { throw CodexSourceFailure.changedIdentity }
                 identity = AgentIdentity(source: "codex", accountScope: scope, stableAgentID: session)
-                sessionTitle = CodexSessionName.userMessage(payload["name"] as? String)
-                    ?? CodexSessionName.userMessage(payload["title"] as? String)
+                sessionTitle = SessionTitle.userMessage(payload["name"] as? String)
+                    ?? SessionTitle.userMessage(payload["title"] as? String)
                 if let cwd = payload["cwd"] as? String, cwd.hasPrefix("/") {
                     project = URL(fileURLWithPath: cwd).lastPathComponent
                 }
@@ -60,13 +60,13 @@ public enum CodexSource {
             }
             if firstUserTitle == nil {
                 if type == "event_msg", payload["type"] as? String == "user_message" {
-                    firstUserTitle = CodexSessionName.userMessage(payload["message"] as? String)
+                    firstUserTitle = SessionTitle.userMessage(payload["message"] as? String)
                 } else if type == "response_item", payload["role"] as? String == "user" {
                     let content = payload["content"]
                     let text = content as? String ?? (content as? [[String: Any]])?
                         .filter { ["text", "input_text"].contains($0["type"] as? String ?? "") }
                         .compactMap { $0["text"] as? String }.joined(separator: "\n")
-                    firstUserTitle = CodexSessionName.userMessage(text)
+                    firstUserTitle = SessionTitle.userMessage(text)
                 }
             }
             guard type == "event_msg" else { continue }
@@ -86,35 +86,6 @@ public enum CodexSource {
         }
         guard let identity else { throw CodexSourceFailure.missingIdentity }
         return CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) },
-            displayName: CodexSessionName.displayName(title: sessionTitle ?? firstUserTitle, project: project))
-    }
-}
-
-/// Display-only cleanup; report requirement context and source identity stay unchanged.
-public enum CodexSessionName {
-    public static func userMessage(_ value: String?) -> String? {
-        guard var text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        // Codex can put instructions and environment in separate user records or before
-        // the real request in one record. Only remove recognized leading wrappers.
-        while !text.isEmpty {
-            if text.hasPrefix("# AGENTS.md instructions") {
-                guard let end = text.range(of: "</INSTRUCTIONS>") else { return nil }
-                text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                continue
-            }
-            let tags = ["INSTRUCTIONS", "environment_context", "permissions instructions", "collaboration_mode"]
-            guard let tag = tags.first(where: { text.hasPrefix("<\($0)>") }) else { break }
-            guard let end = text.range(of: "</\(tag)>") else { return nil }
-            text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        let result = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        return result.isEmpty ? nil : result
-    }
-
-    public static func displayName(title: String?, project: String? = nil) -> String {
-        if let title = userMessage(title) {
-            return String(title.prefix(24)) + (title.count > 24 ? "…" : "")
-        }
-        return "\(project.flatMap { $0.isEmpty || $0 == "/" ? nil : $0 } ?? "项目") · 会话"
+            displayName: SessionTitle.displayName(title: sessionTitle ?? firstUserTitle, project: project))
     }
 }
