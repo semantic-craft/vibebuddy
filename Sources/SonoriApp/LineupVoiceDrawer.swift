@@ -7,6 +7,7 @@ struct LineupVoiceDrawer: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
+    @ObservedObject var services: VoiceServices
     let close: () -> Void
     @State private var catalogEntries = LineupCatalog.entries
     @State private var errorMessage: String?
@@ -43,10 +44,10 @@ struct LineupVoiceDrawer: View {
                     }
                 }
             }
-            Text("系统音色可试听。目录绑定只影响后续任务；云端播放与服务商配置属于 M3，当前不会自动换声。").font(.caption2).foregroundStyle(.secondary)
+            Text("音色绑定只影响后续任务。云端失败默认停止；可在朗读设置中允许备用声音。").font(.caption2).foregroundStyle(.secondary)
             Text(player.status).font(.caption).foregroundStyle(.secondary)
         }.padding(16)
-            .onAppear { catalogEntries = LineupCatalog.entries }
+            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in catalogEntries = LineupCatalog.entries }
             .sheet(isPresented: $showReadingSettings) {
                 if let latest = store.snapshot.agents.first(where: { $0.id == profile.id }) { VoiceEditor(profile: latest, model: model) }
@@ -58,26 +59,26 @@ struct LineupVoiceDrawer: View {
                 Image(systemName: (store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "star.fill" : "star")
             }.buttonStyle(.plain).foregroundStyle(.yellow)
             Button {
-                if entry.selectable {
+                if services.available(entry.binding.provider) {
                     do {
                         try LineupCatalog.ensureAvailable([entry.binding])
                         try store.assignVoice(entry.binding, to: profile.id)
                         errorMessage = nil
                     } catch { errorMessage = error.localizedDescription }
                 }
-                else { model.showVoiceProviderPlaceholder = true; ShellWindowOpener.open(id: "preferences", using: openWindow) }
+                else { model.showVoiceProviders = true; ShellWindowOpener.open(id: "preferences", using: openWindow) }
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.binding.name).fontWeight(.medium)
                     Text(entry.providerLabel).font(.caption2)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-            }.buttonStyle(.plain).foregroundStyle(entry.selectable ? .primary : .secondary)
+            }.buttonStyle(.plain).foregroundStyle(services.available(entry.binding.provider) ? .primary : .secondary)
             Button {
-                var preview = profile; preview.catalogVoice = nil
-                preview.voice.voiceID = entry.binding.voiceID; preview.voice.language = entry.binding.language
+                var preview = profile; preview.catalogVoice = entry.binding
+                preview.voice = preview.voice.binding(entry.binding)
                 player.preview(preview)
             } label: { Image(systemName: "play.circle") }
-                .buttonStyle(.plain).disabled(!entry.previewable).help(entry.previewable ? "试听" : "试听待 M3 接入")
+                .buttonStyle(.plain).disabled(!services.available(entry.binding.provider)).help("试听")
             if LineupCatalog.voice(of: profile).id == entry.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
         }.padding(8).background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
     }

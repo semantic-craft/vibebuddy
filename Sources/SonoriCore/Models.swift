@@ -10,13 +10,36 @@ public struct AgentIdentity: Codable, Hashable, Sendable {
 }
 
 public struct VoiceProfile: Codable, Equatable, Sendable {
+    public var provider: String
+    public var model: String?
+    public var allowsFallback: Bool
     public var voiceID: String
     public var language: String
     public var rate: Float
     public var volume: Float
-    public init(voiceID: String, language: String, rate: Float = 0.5, volume: Float = 1) {
+    public init(voiceID: String, language: String, rate: Float = 0.5, volume: Float = 1, provider: String = "system", model: String? = nil, allowsFallback: Bool = false) {
+        self.provider = provider; self.model = model; self.allowsFallback = allowsFallback
         self.voiceID = voiceID; self.language = language; self.rate = rate; self.volume = volume
     }
+    enum CodingKeys: String, CodingKey { case provider, model, allowsFallback, voiceID, language, rate, volume }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? "system"
+        model = try c.decodeIfPresent(String.self, forKey: .model)
+        allowsFallback = try c.decodeIfPresent(Bool.self, forKey: .allowsFallback) ?? false
+        voiceID = try c.decode(String.self, forKey: .voiceID)
+        language = try c.decode(String.self, forKey: .language)
+        rate = try c.decode(Float.self, forKey: .rate)
+        volume = try c.decode(Float.self, forKey: .volume)
+    }
+    public func binding(_ catalog: LineupVoice?) -> Self {
+        guard let catalog else { return self }
+        var result = self
+        result.provider = catalog.provider; result.model = catalog.model
+        result.voiceID = catalog.voiceID; result.language = catalog.language
+        return result
+    }
+
 }
 
 public struct AgentProfile: Codable, Identifiable, Sendable {
@@ -84,7 +107,7 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
     public let reportID: String
     public let name: String
     public let text: String
-    public let voice: VoiceProfile
+    public var voice: VoiceProfile
     public var reading: ReadingSettings?
     public var textService: TextServiceSettings?
     public var preparedText: String?
@@ -92,7 +115,7 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
     public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil) {
         catalogVoice = profile.catalogVoice
         reading = profile.reading; self.textService = textService
-        id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice
+        id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice.binding(profile.catalogVoice)
     }
 }
 
@@ -112,7 +135,8 @@ public struct InboxSnapshot: Codable, Sendable {
     public var textService: TextServiceSettings?
     public var favoriteVoices: [String]?
     public var lineupDepartments: [String]?
-    public var version = 2
+    public var voiceProviderSettings: [String: VoiceProviderSettings]?
+    public var version = 3
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []
     public var queue: [SpeechJob] = []
@@ -128,4 +152,10 @@ public struct InboxSnapshot: Codable, Sendable {
         let hour = Calendar.current.component(.hour, from: date)
         return quietStart <= quietEnd ? (quietStart..<quietEnd).contains(hour) : hour >= quietStart || hour < quietEnd
     }
+}
+
+/// Non-secret routing settings only. Keys are never encoded in the inbox.
+public struct VoiceProviderSettings: Codable, Equatable, Sendable {
+    public var qwenUseIntl = false
+    public init() {}
 }

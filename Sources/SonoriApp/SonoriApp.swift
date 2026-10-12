@@ -9,11 +9,11 @@ import SonoriCore
     private let lease: StoreLease?
     init() {
         do {
-            let isolated = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test")
+            let isolated = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke")
             let directory = isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
-            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !isolated); startupError = nil
+            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !isolated, voiceServices: isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()); startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
         }
@@ -124,7 +124,7 @@ struct MainView: View {
                                 Button(report.playback == .played ? "重新排队朗读" : "加入播放队列") { model.perform { try store.enqueue(report.id) } }
                             }
                             if let failure = report.failure { Text(failure).foregroundStyle(.red) }
-                            if let voice = report.actualVoice { Text("最近实际声音：\(PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? "未安装的指定音色") · \(voice.language)").font(.caption).textSelection(.enabled) }
+                            if let voice = report.actualVoice { Text("最近实际声音：\(voice.provider) · \(PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? voice.voiceID) · \(voice.language)").font(.caption).textSelection(.enabled) }
                             if let result = report.processed {
                                 Text(result.settings.summary ? "生成摘要" : "全文译文").font(.headline)
                                 Text("\(result.settings.language.label) · \(result.model) · \(result.createdAt.formatted())").font(.caption).foregroundStyle(.secondary)
@@ -175,14 +175,15 @@ struct VoiceEditor: View {
             TextField("昵称", text: $profile.name)
             Text("\(profile.id.source) · \(profile.id.stableAgentID)").font(.caption).textSelection(.enabled)
             if let selected = profile.catalogVoice {
-                Text("阵容目录绑定：\(selected.name) · 播放待 M3。下方是原系统音色，不会自动替换目录绑定。").font(.caption).foregroundStyle(.orange)
-                Button("改用下方系统音色") { profile.catalogVoice = nil }
+                Text("阵容目录绑定：\(selected.name) · \(selected.provider)").font(.caption).foregroundStyle(.orange)
+                Button("改用系统音色") { if let voice = PlaybackController.defaultVoice { profile.catalogVoice = nil; profile.voice = voice } }
             }
             Picker("系统音色", selection: $profile.voice.voiceID) {
                 ForEach(PlaybackController.voices, id: \.identifier) { voice in Text("\(voice.name) · \(voice.language)").tag(voice.identifier) }
             }.onChange(of: profile.voice.voiceID) { _, value in
-                if let voice = PlaybackController.voices.first(where: { $0.identifier == value }) { profile.voice.language = voice.language; profile.catalogVoice = nil }
+                if let voice = PlaybackController.voices.first(where: { $0.identifier == value }) { profile.voice.language = voice.language; profile.voice.provider = "system"; profile.voice.model = nil; profile.catalogVoice = nil }
             }
+            Toggle("允许备用声音（先 Edge，再同语言系统声音）", isOn: $profile.voice.allowsFallback)
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
             Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }
             Toggle("朗读摘要", isOn: Binding(get: { profile.reading?.summary ?? false }, set: { value in
@@ -198,7 +199,7 @@ struct VoiceEditor: View {
             }
             Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言播报。已入队任务保留原设置。").font(.caption)
             Toggle("自动播报新回报", isOn: $profile.automatic)
-            Text("系统语音无需 API Key。风格与云端供应商设置尚未开放；不会替换指定音色。请为朗读语言选择兼容声音；原语言不自动翻译。").font(.caption).foregroundStyle(.secondary)
+            Text("系统语音可离线使用。云端 Key 在设置 › 声音服务商中配置。备用声音默认关闭；开启后历史会记录实际声音。").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("试听示例") { model.player.preview(profile) }
                 Button("停止试听") { if model.player.current == nil { model.player.skip() } }

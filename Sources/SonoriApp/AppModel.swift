@@ -3,13 +3,14 @@ import SonoriCore
 import Combine
 
 @MainActor final class AppModel: ObservableObject {
-    @Published var showVoiceProviderPlaceholder = false
+    @Published var showVoiceProviders = false
     let capsule = CapsuleController()
     @Published private(set) var scheduledDoNotDisturb = false
     @Published var manualDoNotDisturb = false {
         didSet { player.doNotDisturb = manualDoNotDisturb; if manualDoNotDisturb { capsule.hide() } }
     }
     let store: InboxStore
+    let voiceServices: VoiceServices
     let player: PlaybackController
     @Published var notice = "连接一个 Codex 会话，开始接收回报。"
     @Published var sourceStatus: [String: String] = [:]
@@ -17,8 +18,8 @@ import Combine
     private var readyPaths = Set<String>()
     private var lastPoll: [String: Date] = [:]
     private var stamps: [String: String] = [:]
-    init(store: InboxStore, startMonitoring: Bool = true) {
-        self.store = store; player = PlaybackController(store: store)
+    init(store: InboxStore, startMonitoring: Bool = true, voiceServices: VoiceServices = VoiceServices()) {
+        self.store = store; self.voiceServices = voiceServices; player = PlaybackController(store: store, services: voiceServices)
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),

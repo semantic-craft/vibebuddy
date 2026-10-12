@@ -12,9 +12,15 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         var needsMigration = false
         if FileManager.default.fileExists(atPath: url.path) {
             snapshot = try JSONDecoder().decode(InboxSnapshot.self, from: Data(contentsOf: url))
-            guard [1, 2].contains(snapshot.version) else { throw InboxFailure.unsupportedVersion }
-            needsMigration = snapshot.version == 1
-            snapshot.version = 2
+            guard [1, 2, 3].contains(snapshot.version) else { throw InboxFailure.unsupportedVersion }
+            needsMigration = snapshot.version < 3
+            snapshot.version = 3
+            for i in snapshot.agents.indices {
+                snapshot.agents[i].voice = snapshot.agents[i].voice.binding(snapshot.agents[i].catalogVoice)
+            }
+            for i in snapshot.queue.indices {
+                snapshot.queue[i].voice = snapshot.queue[i].voice.binding(snapshot.queue[i].catalogVoice)
+            }
         } else { snapshot = InboxSnapshot() }
         // Interrupted speech is resumable only after explicit user action.
         if !snapshot.queue.isEmpty {
@@ -68,7 +74,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         try update { state in
             state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService))
             let i = state.reports.firstIndex { $0.id == id }!
-            state.reports[i].playback = .queued; state.reports[i].failure = nil
+            state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil
         }
     }
     public func prepared(_ job: SpeechJob, result: ProcessedText?, text: String, failure: String? = nil) throws {

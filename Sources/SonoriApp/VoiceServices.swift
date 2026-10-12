@@ -1,0 +1,159 @@
+import AVFoundation
+import Combine
+import Security
+import SonoriAudio
+import SonoriCore
+
+@MainActor protocol VoiceCredentialStore {
+    func read(_ provider: VoiceProvider) throws -> String?
+    func save(_ key: String, for provider: VoiceProvider) throws
+    func remove(_ provider: VoiceProvider) throws
+}
+
+@MainActor final class MemoryVoiceCredentials: VoiceCredentialStore {
+    private var keys: [VoiceProvider: String] = [:]
+    func read(_ provider: VoiceProvider) throws -> String? { keys[provider] }
+    func save(_ key: String, for provider: VoiceProvider) throws { keys[provider] = key }
+    func remove(_ provider: VoiceProvider) throws { keys[provider] = nil }
+}
+
+@MainActor struct KeychainVoiceCredentials: VoiceCredentialStore {
+    static func query(_ provider: VoiceProvider) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "com.sonori.agentvoice.voice.\(provider.rawValue)",
+         kSecAttrAccount as String: "api-key"]
+    }
+    func read(_ provider: VoiceProvider) throws -> String? {
+        var query = Self.query(provider)
+        query[kSecReturnData as String] = true; query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data,
+              let key = String(data: data, encoding: .utf8) else { throw SpeechSynthesisFailure.configuration }
+        return key
+    }
+    func save(_ key: String, for provider: VoiceProvider) throws {
+        let query = Self.query(provider), data = Data(key.utf8)
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound else { throw SpeechSynthesisFailure.configuration }
+        var insert = query; insert[kSecValueData as String] = data
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { throw SpeechSynthesisFailure.configuration }
+    }
+    func remove(_ provider: VoiceProvider) throws {
+        let status = SecItemDelete(Self.query(provider) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw SpeechSynthesisFailure.configuration }
+    }
+}
+
+@MainActor final class VoiceServices: ObservableObject {
+    static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .qwen, .doubao]
+    @Published private(set) var configured: Set<VoiceProvider> = []
+    @Published private(set) var statuses: [VoiceProvider: String] = [:]
+    private let credentials: any VoiceCredentialStore
+    private let makeSynthesizer: @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)?
+    init(credentials: any VoiceCredentialStore = KeychainVoiceCredentials(),
+         makeSynthesizer: @escaping @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)? = SpeechSynthesis.synthesizer) {
+        self.credentials = credentials; self.makeSynthesizer = makeSynthesizer
+    }
+    // Explicit UI refresh only; app construction and system speech never read keys.
+    func refresh() {
+        for provider in Self.providers where provider.requiresApiKey {
+            do {
+                if let key = try credentials.read(provider), !key.isEmpty {
+                    configured.insert(provider)
+                    if statuses[provider] == nil { statuses[provider] = "已保存 · 待测试" }
+                } else { configured.remove(provider); statuses[provider] = "未连接" }
+            } catch { statuses[provider] = "出错 · 无法读取钥匙串"; configured.remove(provider) }
+        }
+    }
+    func available(_ provider: String) -> Bool {
+        provider == "system" || provider == "edgeTTS" || VoiceProvider(rawValue: provider).map { configured.contains($0) } == true
+    }
+    func save(_ key: String, provider: VoiceProvider) throws {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard provider.requiresApiKey, !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
+        try credentials.save(key, for: provider)
+        configured.insert(provider); statuses[provider] = "已保存 · 待测试"
+    }
+    func disconnect(_ provider: VoiceProvider) throws {
+        try credentials.remove(provider); configured.remove(provider); statuses[provider] = "未连接"
+    }
+    func routingChanged(_ provider: VoiceProvider) { statuses[provider] = configured.contains(provider) ? "已保存 · 待测试" : "未连接" }
+    func synthesize(_ text: String, voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> Data {
+        guard let provider = VoiceProvider(rawValue: voice.provider), let support = SpeechSynthesis.support(provider),
+              let language = VoiceLanguage.allCases.first(where: { voice.language.hasPrefix($0.rawValue) }) else { throw SpeechSynthesisFailure.configuration }
+        let key = provider.requiresApiKey ? try credentials.read(provider) ?? "" : ""
+        guard !provider.requiresApiKey || !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
+        let config = SpeechSynthesisConfiguration(provider: provider, model: voice.model ?? support.defaultModel,
+            voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language)
+        guard let synth = makeSynthesizer(config) else { throw SpeechSynthesisFailure.configuration }
+        do {
+            let data = try await synth.synthesize(text, apiKey: key)
+            try Task.checkCancellation()
+            guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
+            statuses[provider] = "已连接"
+            return data
+        } catch {
+            if !Task.isCancelled { statuses[provider] = "出错 · " + Self.message(error) }
+            throw error
+        }
+    }
+    static func message(_ error: Error) -> String {
+        switch error as? SpeechSynthesisFailure ?? .transport {
+        case .configuration: "请检查 Key、模型和音色配置"
+        case .rejected: "服务商拒绝请求，请检查 Key 与权限"
+        case .rateLimited: "请求过于频繁，请稍后重试"
+        case .quotaExceeded: "额度或余额不足"
+        case .unreachable: "无法连接服务商，请检查网络"
+        case .timedOut: "语音请求超时"
+        case .emptyAudio: "服务商返回空音频"
+        case .excessiveAudio: "音频超过大小限制"
+        case .transport: "语音生成或播放失败"
+        }
+    }
+    static func edgeFallback(for voice: VoiceProfile) -> VoiceProfile? {
+        let id: String, language: String
+        switch String(voice.language.prefix(2)) {
+        case "zh": id = "zh-CN-XiaoxiaoNeural"; language = "zh-CN"
+        case "ja": id = "ja-JP-NanamiNeural"; language = "ja-JP"
+        case "en": id = "en-US-JennyNeural"; language = "en-US"
+        default: return nil
+        }
+        return VoiceProfile(voiceID: id, language: language, rate: voice.rate, volume: voice.volume, provider: "edgeTTS")
+    }
+}
+
+@MainActor protocol SpeechAudioPlayer: AnyObject {
+    var isPlaying: Bool { get }
+    var failed: Bool { get }
+    var volume: Float { get set }
+    var rate: Float { get set }
+    func play() -> Bool
+    func pause()
+    func stop()
+}
+extension SpeechAudioPlayer { var failed: Bool { false } }
+
+@MainActor final class NativeSpeechAudioPlayer: NSObject, SpeechAudioPlayer, AVAudioPlayerDelegate {
+    private let player: AVAudioPlayer
+    private(set) var failed = false
+    var isPlaying: Bool { player.isPlaying }
+    var volume: Float { get { player.volume } set { player.volume = newValue } }
+    var rate: Float { get { player.rate } set { player.rate = newValue } }
+    init(data: Data) throws {
+        player = try AVAudioPlayer(data: data)
+        super.init(); player.enableRate = true; player.delegate = self
+    }
+    func play() -> Bool { player.play() }
+    func pause() { player.pause() }
+    func stop() { player.stop() }
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        if !flag { Task { @MainActor [weak self] in self?.failed = true } }
+    }
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        Task { @MainActor [weak self] in self?.failed = true }
+    }
+}

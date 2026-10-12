@@ -10,7 +10,7 @@ import SonoriCore
         var selectable: Bool { binding.provider == "system" || binding.provider == VoiceProvider.edgeTTS.rawValue }
         var previewable: Bool { binding.provider == "system" }
         var providerLabel: String {
-            binding.provider == "system" ? "系统 · 免 Key" : (VoiceProvider(rawValue: binding.provider)?.display ?? binding.provider) + (selectable ? " · 免 Key · 播放待 M3" : " · 待配置")
+            binding.provider == "system" ? "系统 · 免 Key" : (VoiceProvider(rawValue: binding.provider)?.display ?? binding.provider) + (selectable ? " · 免 Key" : " · 需要 Key")
         }
     }
     static var entries: [Entry] {
@@ -59,7 +59,7 @@ import SonoriCore
         switch String(language.prefix(2)) { case "zh": "中文"; case "ja": "日语"; case "en": "英语"; case "ko": "韩语"; default: language }
     }
     static func voice(of profile: AgentProfile) -> LineupVoice {
-        profile.catalogVoice ?? LineupVoice(provider: "system", voiceID: profile.voice.voiceID, name: PlaybackController.voices.first { $0.identifier == profile.voice.voiceID }?.name ?? profile.voice.voiceID, language: profile.voice.language)
+        profile.catalogVoice ?? LineupVoice(provider: profile.voice.provider, voiceID: profile.voice.voiceID, name: PlaybackController.voices.first { $0.identifier == profile.voice.voiceID }?.name ?? profile.voice.voiceID, language: profile.voice.language)
     }
     static var presets: [(String, [LineupVoice])] {
         let femaleJapanese = Set(PlaybackController.voices.filter { $0.language.hasPrefix("ja") && $0.gender == .female }.map(\.identifier))
@@ -67,7 +67,7 @@ import SonoriCore
             ("中文系统组", entries.filter { $0.previewable && $0.binding.language.hasPrefix("zh") }.map(\.binding)),
             ("日语女声组（系统）", entries.filter { $0.previewable && femaleJapanese.contains($0.binding.voiceID) }.map(\.binding)),
             ("英文系统组", entries.filter { $0.previewable && $0.binding.language.hasPrefix("en") }.map(\.binding)),
-            ("免 Key 目录基础包（播放待 M3）", entries.filter { $0.binding.provider == "edgeTTS" }.map(\.binding))
+            ("免 Key 基础包", entries.filter { $0.binding.provider == "edgeTTS" }.map(\.binding))
         ]
     }
 }

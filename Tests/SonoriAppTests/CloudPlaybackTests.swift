@@ -1,0 +1,145 @@
+import XCTest
+import Security
+import SonoriAudio
+import SonoriCore
+@testable import SonoriApp
+
+private actor SynthesisCalls {
+    var providers: [String] = []
+    var keys: [String] = []
+    func record(_ provider: String, _ key: String) { providers.append(provider); keys.append(key) }
+}
+private struct StubCloudSynth: SpeechSynthesizer {
+    let provider: String
+    let calls: SynthesisCalls
+    var failures: Set<String> = []
+    var delay = false
+    func synthesize(_ text: String, apiKey: String) async throws -> Data {
+        await calls.record(provider, apiKey)
+        if delay { try? await Task.sleep(for: .milliseconds(150)) }
+        if failures.contains(provider) { throw SpeechSynthesisFailure.rejected }
+        return Data([1, 2, 3])
+    }
+}
+@MainActor private final class StubAudioPlayer: SpeechAudioPlayer {
+    var isPlaying = false
+    var volume: Float = 1
+    var rate: Float = 1
+    var plays = 0
+    var acceptsPlay = true
+    func play() -> Bool { plays += 1; isPlaying = acceptsPlay; return acceptsPlay }
+    func pause() { isPlaying = false }
+    func stop() { isPlaying = false }
+}
+@MainActor final class CloudPlaybackTests: XCTestCase {
+    func fixture(fallback: Bool = false, provider: String = "openai") throws -> (InboxStore, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriM3-\(UUID())")
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "stub", stableAgentID: "a"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: provider, allowsFallback: fallback))
+        try store.save(profile)
+        try store.receive(Report(nativeID: "r", agent: profile.id, text: "固定测试正文", occurredAt: .now), historical: false)
+        return (store, root)
+    }
+    func wait(_ condition: @escaping () -> Bool) async throws {
+        for _ in 0..<100 { if condition() { return }; try await Task.sleep(for: .milliseconds(20)) }
+        XCTFail("Timed out")
+    }
+    private func service(calls: SynthesisCalls, failures: Set<String> = [], delay: Bool = false) throws -> VoiceServices {
+        let keys = MemoryVoiceCredentials()
+        for provider in VoiceServices.providers where provider.requiresApiKey { try keys.save("stub-\(provider.rawValue)", for: provider) }
+        return VoiceServices(credentials: keys, makeSynthesizer: { configuration in
+            StubCloudSynth(provider: configuration.provider.rawValue, calls: calls, failures: failures, delay: delay)
+        })
+    }
+    func testNoFallbackOnFailureAndNoSystemSpeech() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: try service(calls: calls, failures: ["openai"]))
+        player.togglePause()
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        XCTAssertTrue(store.snapshot.reports[0].failure?.contains("未开启备用") == true)
+        XCTAssertNil(store.snapshot.reports[0].actualVoice); XCTAssertTrue(speech.submitted.isEmpty)
+        let providers = await calls.providers; XCTAssertEqual(providers, ["openai"])
+    }
+    func testOptedInFallbackRecordsActualEdgeAndPreservesUnreadAndBinding() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls, failures: ["openai"]), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
+        XCTAssertEqual(store.snapshot.agents[0].voice.provider, "openai")
+        XCTAssertTrue(player.isSpeaking)
+        audio.isPlaying = false
+        try await wait { store.snapshot.reports[0].playback == .played }
+        XCTAssertTrue(store.snapshot.reports[0].failure?.contains("备用声音") == true)
+        XCTAssertFalse(store.snapshot.reports[0].isRead)
+        let keys = await calls.keys; XCTAssertEqual(keys, ["stub-openai", ""])
+    }
+    func testEdgeKeylessPauseDNDAndResumeDoNotLoseAudio() async throws {
+        let (store, root) = try fixture(provider: "edgeTTS"); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls, delay: true), makeAudioPlayer: { _ in audio })
+        player.togglePause(); player.doNotDisturb = true
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertFalse(audio.isPlaying); XCTAssertNil(store.snapshot.reports[0].actualVoice)
+        player.doNotDisturb = false
+        try await wait { audio.isPlaying }
+        player.togglePause(); XCTAssertFalse(audio.isPlaying)
+        player.togglePause() // Resume before the polling task observes the pause.
+        try await wait { audio.plays == 2 }
+        XCTAssertEqual(store.snapshot.reports[0].playback, .playing)
+        player.skip(); XCTAssertFalse(audio.isPlaying)
+        XCTAssertEqual(store.snapshot.reports[0].playback, .skipped)
+    }
+    func testDeviceRefusingPlayDoesNotRecordAnActualVoiceOrFallback() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(); audio.acceptsPlay = false
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        XCTAssertNil(store.snapshot.reports[0].actualVoice)
+        XCTAssertEqual(audio.plays, 1)
+        let providers = await calls.providers; XCTAssertEqual(providers, ["openai"])
+    }
+    func testSkipRejectsLateCloudResult() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls, delay: true), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await Task.sleep(for: .milliseconds(30)); player.skip()
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertEqual(audio.plays, 0); XCTAssertEqual(store.snapshot.reports[0].playback, .skipped)
+        XCTAssertNil(store.snapshot.reports[0].actualVoice)
+    }
+    func testCloudAndEdgeFailureUsesOptedInSystemOnly() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: try service(calls: calls, failures: ["openai", "edgeTTS"]))
+        player.togglePause()
+        try await wait { !speech.submitted.isEmpty }
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "system")
+        player.skip()
+    }
+    func testEachProviderUsesItsOwnMemoryCredentialAndQwenRegion() async throws {
+        let keys = MemoryVoiceCredentials(), calls = SynthesisCalls()
+        let services = VoiceServices(credentials: keys, makeSynthesizer: { config in
+            if config.provider == .qwen { XCTAssertTrue(config.qwenUseIntl) }
+            return StubCloudSynth(provider: config.provider.rawValue, calls: calls)
+        })
+        for provider in VoiceServices.providers {
+            if provider.requiresApiKey { try services.save("stub-\(provider.rawValue)", provider: provider) }
+            var settings = VoiceProviderSettings(); settings.qwenUseIntl = true
+            _ = try await services.synthesize("stub", voice: VoiceProfile(voiceID: "explicit", language: "ja-JP", provider: provider.rawValue), settings: settings)
+            XCTAssertEqual(services.statuses[provider], "已连接")
+        }
+        let providers = await calls.providers, capturedKeys = await calls.keys
+        XCTAssertEqual(providers, VoiceServices.providers.map(\.rawValue))
+        XCTAssertEqual(capturedKeys, [""] + VoiceServices.providers.dropFirst().map { "stub-\($0.rawValue)" })
+        try services.disconnect(.openai)
+        XCTAssertFalse(services.available("openai")); XCTAssertTrue(services.available("minimax"))
+        XCTAssertFalse(VoiceServices.providers.contains(.deepseek))
+        let names = VoiceServices.providers.map { KeychainVoiceCredentials.query($0)[kSecAttrService as String] as? String }
+        XCTAssertEqual(Set(names).count, VoiceServices.providers.count)
+    }
+}

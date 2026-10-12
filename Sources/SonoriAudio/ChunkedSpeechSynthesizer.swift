@@ -11,8 +11,8 @@ import Foundation
 struct ChunkedSpeechSynthesizer: SpeechSynthesizer {
     static let pieceLimit = 180
     /// Guards against runaway input, not a real summary.
-    static let totalLimit = 2_000
-    static let maximumBytes = 12_000_000
+    static let totalLimit = 12_000
+    static let maximumBytes = 32_000_000
     /// Two at a time: enough to halve the wait without tripping a low
     /// per-key concurrency quota, which would fail the whole reading.
     static let concurrency = 2
