@@ -34,10 +34,11 @@ struct LineupWall: View {
             default: matches = true
             }
             return matches && ((profile.sessionEnded == true && !preferences.isPinned(profile.id)) == showEnded) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
-        }.sorted {
-            let lhs = preferences.isPinned($0.id), rhs = preferences.isPinned($1.id)
-            return lhs != rhs ? lhs : model.displayName($0).localizedStandardCompare(model.displayName($1)) == .orderedAscending
         }
+        // Resolve each name once; comparing inside sort recomputed titles O(n log n) times.
+        .map { (profile: $0, pinned: preferences.isPinned($0.id), name: model.displayName($0)) }
+        .sorted { $0.pinned != $1.pinned ? $0.pinned : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        .map(\.profile)
     }
     var body: some View {
         NavigationSplitView {
