@@ -24,8 +24,20 @@ enum VoiceFilter: String, CaseIterable {
     }
 
     static func displayName(of profile: AgentProfile, agents: [AgentProfile], reports: [Report], sourceNames: [AgentIdentity: String] = [:]) -> String {
-        let base = baseName(of: profile, reports: reports, sourceName: sourceNames[profile.id])
-        let peers = agents.filter { baseName(of: $0, reports: reports, sourceName: sourceNames[$0.id]) == base }
+        displayName(of: profile, agents: agents, bases: baseNames(agents: agents, reports: reports, sourceNames: sourceNames))
+    }
+    /// One pass over reports for every speaker; callers cache this per snapshot.
+    static func baseNames(agents: [AgentProfile], reports: [Report], sourceNames: [AgentIdentity: String] = [:]) -> [AgentIdentity: String] {
+        let byAgent = Dictionary(grouping: reports, by: \.agent)
+        var result: [AgentIdentity: String] = [:]
+        for agent in agents where result[agent.id] == nil {
+            result[agent.id] = baseName(of: agent, reports: byAgent[agent.id] ?? [], sourceName: sourceNames[agent.id])
+        }
+        return result
+    }
+    static func displayName(of profile: AgentProfile, agents: [AgentProfile], bases: [AgentIdentity: String]) -> String {
+        let base = bases[profile.id] ?? baseName(of: profile, reports: [])
+        let peers = agents.filter { bases[$0.id] == base }
         guard peers.contains(where: { $0.id != profile.id }) else { return base }
         func scopeLabel(_ identity: AgentIdentity) -> String {
             if let workspace = workspace(of: identity) { return workspace }
@@ -149,7 +161,8 @@ enum VoiceFilter: String, CaseIterable {
     }
     static func voiceName(_ voice: VoiceProfile) -> String {
         if voice.provider == "system" {
-            return PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? "系统声音（暂不可用）"
+            // Direct lookup: listing and sorting every system voice per row stalled large lineups.
+            return AVSpeechSynthesisVoice(identifier: voice.voiceID)?.name ?? "系统声音（暂不可用）"
         }
         return providerEntries.first { $0.binding.provider == voice.provider && $0.binding.voiceID == voice.voiceID }?.binding.name ?? "已选音色"
     }

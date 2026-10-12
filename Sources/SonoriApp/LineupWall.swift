@@ -190,7 +190,7 @@ struct LineupWall: View {
             Spacer(minLength: Theme.Space.xs)
             Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")
                 .help(rule.label).accessibilityLabel(rule.label)
-            if let date = store.snapshot.reports.filter({ $0.agent == profile.id }).map(\.occurredAt).max() {
+            if let date = model.latestReportDate(profile.id) {
                 RelativeTimeLabel(date: date, identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "time")).font(Theme.Font.meta).foregroundStyle(.secondary).help("最近回报时间")
             } else { Text("暂无回报").font(Theme.Font.body).foregroundStyle(.secondary) }
         }.padding(.bottom, Theme.Space.xs)

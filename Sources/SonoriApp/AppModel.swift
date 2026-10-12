@@ -16,7 +16,7 @@ import OSLog
     let player: PlaybackController
     @Published var notice = "连接一个 Codex 会话，开始接收回报。"
     @Published var sourceStates: [String: SourceConnectionState] = [:]
-    @Published private(set) var sessionDisplayNames: [AgentIdentity: String] = [:]
+    @Published private(set) var sessionDisplayNames: [AgentIdentity: String] = [:] { didSet { lineupCacheValid = false } }
     @Published private(set) var candidates: [SourceCandidate] = []
     @Published private(set) var discoveryNotices: [String] = []
     @Published private(set) var discovering = false
@@ -119,7 +119,7 @@ import OSLog
             candidates.removeAll { $0.identity.source == source }
             for connection in store.snapshot.connections where connection.kind == source {
                 clearBaseline(connection.path)
-                sourceStates[connection.path] = enabled ? .pending : .disabled
+                setSourceState(connection.path, enabled ? .pending : .disabled)
             }
             lastDiscovery = .distantPast
         } catch { notice = "来源开关保存失败：\(Self.failureMessage(error))" }
@@ -237,7 +237,7 @@ import OSLog
             if source == "grok-bot-cache", let scope = effectiveGrokScope, scope != batch.identity.accountScope {
                 notice = "Grok 已固定另一账号范围。不会跨账号接入；请先断开原账号的全部连接并重置范围。"; return
             }
-            if source == "codex" { sessionDisplayNames[batch.identity] = batch.displayName }
+            if source == "codex" { setSessionDisplayName(batch.identity, batch.displayName) }
             if source == "yobiru" {
                 let alert = NSAlert(); alert.messageText = "确认 Yobiru 声音身份"
                 alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此发送者。发送者自行填写的名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
@@ -271,7 +271,7 @@ import OSLog
                 sourceGeneration += 1; discoveryTask?.cancel()
                 candidates.removeAll { $0.identity.source == source && $0.identity.accountScope != batch.identity.accountScope }
             }
-            clearBaseline(connection.path); sourceStates[connection.path] = .pending
+            clearBaseline(connection.path); setSourceState(connection.path, .pending)
             notice = "已接入，补收 \(count) 条（不自动播放）。"
         } catch { notice = "无法接入：\(Self.failureMessage(error))。文件可能不支持、无权限或身份已变化。" }
     }
@@ -304,16 +304,49 @@ import OSLog
         store.snapshot.connections.contains { $0.identity == profile.id && connectionState($0).isConnected }
     }
     func sourceLabel(_ source: String) -> String { PlatformInfo.info(for: source).name }
-    func displayName(_ profile: AgentProfile) -> String {
-        LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports, sourceNames: sessionDisplayNames)
+    /// Polling touches hundreds of sources; publish only real changes so the lineup
+    /// does not re-render on every unchanged poll.
+    private func setSourceState(_ path: String, _ state: SourceConnectionState) {
+        if sourceStates[path] != state { sourceStates[path] = state }
     }
+    private func setSessionDisplayName(_ identity: AgentIdentity, _ name: String?) {
+        if sessionDisplayNames[identity] != name { sessionDisplayNames[identity] = name }
+    }
+    func displayName(_ profile: AgentProfile) -> String {
+        refreshLineupCache()
+        return displayNames[profile.id] ?? LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, bases: displayNameBases)
+    }
+    func latestReportDate(_ identity: AgentIdentity) -> Date? {
+        refreshLineupCache()
+        return latestReportDates[identity]
+    }
+    /// Lineup rows read names and dates hundreds of times per render; rebuild only
+    /// when speakers, names or reports change.
+    private func refreshLineupCache() {
+        if lineupCacheObserver == nil {
+            lineupCacheObserver = store.$snapshot.sink { [weak self] _ in self?.lineupCacheValid = false }
+        }
+        guard !lineupCacheValid else { return }
+        lineupCacheValid = true
+        let snapshot = store.snapshot
+        displayNameBases = LineupCatalog.baseNames(agents: snapshot.agents, reports: snapshot.reports, sourceNames: sessionDisplayNames)
+        displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, agents: snapshot.agents, bases: displayNameBases)) }, uniquingKeysWith: { first, _ in first })
+        latestReportDates = snapshot.reports.reduce(into: [:]) { dates, report in
+            if dates[report.agent].map({ $0 < report.occurredAt }) ?? true { dates[report.agent] = report.occurredAt }
+        }
+    }
+    private var lineupCacheValid = false
+    private var lineupCacheObserver: AnyCancellable?
+    private var displayNameBases: [AgentIdentity: String] = [:]
+    private var displayNames: [AgentIdentity: String] = [:]
+    private var latestReportDates: [AgentIdentity: Date] = [:]
     func poll(now: Date = .now) async {
         guard !polling else { return }
         polling = true; defer { polling = false }
         for connection in store.snapshot.connections {
             guard sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
             if connection.kind == "grok-bot-cache", effectiveGrokScope != connection.scope {
-                sourceStates[connection.path] = .failed("账号范围未确认"); continue
+                setSourceState(connection.path, .failed("账号范围未确认")); continue
             }
             let generation = sourceGeneration
             do {
@@ -331,7 +364,7 @@ import OSLog
                 let batch = try await Task.detached { try read(connection, now) }.value
                 guard generation == sourceGeneration, sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
-                if connection.kind == "codex" { sessionDisplayNames[batch.identity] = batch.displayName }
+                if connection.kind == "codex" { setSessionDisplayName(batch.identity, batch.displayName) }
                 // A retained connection must not resurrect a removed profile for duplicate history.
                 if !store.snapshot.agents.contains(where: { $0.id == batch.identity }),
                    batch.reports.contains(where: { report in !store.snapshot.reports.contains(where: { $0.id == report.id }) }) {
@@ -346,10 +379,10 @@ import OSLog
                 if connection.kind == "cursor", batch.reports.isEmpty {
                     // Do not turn an unsettled initial attachment into a live completion at t+30.
                     if resumed { baselinedPaths.remove(connection.path) }
-                    sourceStates[connection.path] = .waiting
+                    setSourceState(connection.path, .waiting)
                 } else {
                     baselinedPaths.insert(connection.path)
-                    sourceStates[connection.path] = .connected(batch.reports.count)
+                    setSourceState(connection.path, .connected(batch.reports.count))
                 }
                 stamps[connection.path] = stamp
                 cursorRetryAfter[connection.path] = batch.retryAfter
@@ -364,7 +397,7 @@ import OSLog
                     if (failure.domain == NSCocoaErrorDomain && [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(failure.code)) ||
                         (failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOENT)) { clearBaseline(connection.path) }
                 }
-                sourceStates[connection.path] = .failed(Self.failureMessage(error))
+                setSourceState(connection.path, .failed(Self.failureMessage(error)))
             }
         }
     }

@@ -35,11 +35,19 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             try persist(snapshot)
         } else if needsMigration { try persist(snapshot) }
     }
-    private func persist(_ value: InboxSnapshot) throws {
+    /// Last bytes written; an unchanged update neither rewrites the file nor republishes
+    /// (polling hundreds of sources otherwise re-rendered the whole lineup continuously).
+    private var lastPersisted: Data?
+    @discardableResult private func persist(_ value: InboxSnapshot) throws -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(value)
+        guard data != lastPersisted else { return false }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let data = try JSONEncoder().encode(value)
         try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        lastPersisted = data
+        return true
     }
     public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
         var next = snapshot
@@ -55,7 +63,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         }
         ProgressChime.assign(in: &next.agents, preferences: next.sourcePreferences)
-        try persist(next)
+        guard try persist(next) else { return }
         snapshot = next
     }
     public func save(_ profile: AgentProfile) throws {
