@@ -14,40 +14,44 @@ struct LineupWall: View {
     @State private var addingDepartment = false
     @State private var presetDepartment: String?
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 20) {
-                PearlHeading(title: "你的阵容", subtitle: "\(store.snapshot.agents.count) 位智能体 · 按部门管理声音")
-                if let job = player.current {
-                    HStack {
-                        Label(job.tier == .cue ? "提示音" : "正在播报", systemImage: job.tier == .cue ? "bell" : "waveform")
-                        Text(job.name).fontWeight(.medium)
-                        Text(job.preparedText ?? job.text).lineLimit(1).foregroundStyle(.secondary)
-                        Spacer()
-                        Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
-                            .accessibilityLabel(player.isPaused ? "继续播报" : "暂停播报")
-                    }.padding(14).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            PearlHeading(title: "你的阵容", subtitle: "\(store.snapshot.agents.count) 位智能体 · 按部门管理声音")
+            if let job = player.current {
                 HStack {
-                    TextField("搜索 bot 或音色", text: $query).textFieldStyle(.roundedBorder).frame(width: 220).focused($searchField, equals: .lineup)
+                    Label(job.tier == .cue ? "提示音" : "正在播报", systemImage: job.tier == .cue ? "bell" : "waveform")
+                    Text(job.name).fontWeight(.medium)
+                    Text(job.preparedText ?? job.text).lineLimit(1).foregroundStyle(.secondary)
                     Spacer()
-                    Text("拖动卡片调整部门").font(.caption).foregroundStyle(.secondary)
-                }
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 24) {
-                        if store.snapshot.agents.isEmpty {
-                            PearlEmptyState(title: "等待第一位智能体", symbol: "person.2", detail: "在设置 › 来源中确认会话后，为它选择一个声音。")
-                        }
-                        ForEach(store.departments, id: \.self) { department in departmentSection(department) }
-                    }.frame(maxWidth: 1120, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-                }
-                HStack { Text(player.status); Spacer(); Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil) }.font(.caption)
-                Text(model.notice).font(.caption).foregroundStyle(.secondary)
+                    Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
+                        .accessibilityLabel(player.isPaused ? "继续播报" : "暂停播报")
+                }.padding(14).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            }
+            HStack {
+                TextField("搜索 bot 或音色", text: $query).textFieldStyle(.roundedBorder).frame(width: 220).focused($searchField, equals: .lineup)
+                Spacer()
+                Text("拖动卡片调整部门").font(.caption).foregroundStyle(.secondary)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    if store.snapshot.agents.isEmpty {
+                        PearlEmptyState(title: "等待第一位智能体", symbol: "person.2", detail: "在设置 › 来源中确认会话后，为它选择一个声音。")
+                    }
+                    ForEach(store.departments, id: \.self) { department in departmentSection(department) }
+                }.frame(maxWidth: 1120, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+            }
+            HStack { Text(player.status); Spacer(); Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil) }.font(.caption)
+            Text(model.notice).font(.caption).foregroundStyle(.secondary)
 
-            }.padding(24).background(PearlAppearance.canvas)
+        }.padding(24)
+        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+        .background(PearlAppearance.canvas)
+        .inspector(isPresented: Binding(
+            get: { selected != nil },
+            set: { if !$0 { selected = nil } }
+        )) {
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
-                Divider()
-                LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { withAnimation { selected = nil } })
-                    .frame(width: 380).transition(.move(edge: .trailing))
+                LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { selected = nil })
+                    .inspectorColumnWidth(min: 320, ideal: 380, max: 440)
             }
         }
         .toolbar {
@@ -106,7 +110,7 @@ struct LineupWall: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 340), spacing: 14)], spacing: 14) {
                 ForEach(members(department)) { profile in
-                    AgentLineupCard(profile: profile, selected: selected == profile.id, model: model, player: player, connected: model.isConnected(profile), open: { withAnimation { selected = profile.id } }, edit: { editing = profile })
+                    AgentLineupCard(profile: profile, selected: selected == profile.id, model: model, player: player, connected: model.isConnected(profile), open: { selected = profile.id }, edit: { editing = profile })
                         .contentShape(Rectangle())
                         .draggable(profile.id.dragToken)
                 }
