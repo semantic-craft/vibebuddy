@@ -74,7 +74,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         try update { state in
             state.queue.append(SpeechJob(report: report, profile: profile, textService: state.textService))
             let i = state.reports.firstIndex { $0.id == id }!
-            state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil
+            state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil; state.reports[i].voiceFallback = nil
         }
     }
     public func prepared(_ job: SpeechJob, result: ProcessedText?, text: String, failure: String? = nil) throws {
@@ -95,10 +95,10 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             state.reports[i].isRead = value
         }
     }
-    public func started(_ job: SpeechJob) throws {
+    public func started(_ job: SpeechJob, fallback: String? = nil) throws {
         try update { state in
             guard let i = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
-            state.reports[i].playback = .playing; state.reports[i].actualVoice = job.voice
+            state.reports[i].playback = .playing; state.reports[i].actualVoice = job.voice; state.reports[i].voiceFallback = fallback
         }
     }
     public func finish(_ job: SpeechJob, state result: PlaybackState, failure: String? = nil) throws {

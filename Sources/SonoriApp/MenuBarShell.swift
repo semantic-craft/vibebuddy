@@ -96,7 +96,7 @@ struct MenuBarPanel: View {
                 Text(job.preparedText ?? job.text).lineLimit(2)
             } else { Text(player.status).foregroundStyle(.secondary) }
             HStack {
-                Button(store.snapshot.paused ? "继续" : "暂停") { player.togglePause() }
+                Button(player.isPaused ? "继续" : "暂停") { player.togglePause() }
                 Button("跳过") { player.skip() }.disabled(player.current == nil)
                 Toggle("勿扰", isOn: Binding(get: { model.manualDoNotDisturb }, set: { model.manualDoNotDisturb = $0 })).toggleStyle(.button)
             }

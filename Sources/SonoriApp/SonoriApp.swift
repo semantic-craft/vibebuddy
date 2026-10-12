@@ -123,6 +123,7 @@ struct MainView: View {
                                 Button(report.isRead ? "标为未读" : "标为已读") { model.perform { try store.markRead(report.id, !report.isRead) } }
                                 Button(report.playback == .played ? "重新排队朗读" : "加入播放队列") { model.perform { try store.enqueue(report.id) } }
                             }
+                            if let fallback = report.voiceFallback { Text(fallback).foregroundStyle(.orange) }
                             if let failure = report.failure { Text(failure).foregroundStyle(.red) }
                             if let voice = report.actualVoice { Text("最近实际声音：\(voice.provider) · \(PlaybackController.voices.first { $0.identifier == voice.voiceID }?.name ?? voice.voiceID) · \(voice.language)").font(.caption).textSelection(.enabled) }
                             if let result = report.processed {
@@ -140,7 +141,7 @@ struct MainView: View {
             }
             Divider()
             HStack(spacing: 14) {
-                Button(store.snapshot.paused ? "继续" : "暂停", systemImage: store.snapshot.paused ? "play.fill" : "pause.fill") { player.togglePause() }.keyboardShortcut(" ", modifiers: [.command])
+                Button(player.isPaused ? "继续" : "暂停", systemImage: player.isPaused ? "play.fill" : "pause.fill") { player.togglePause() }.keyboardShortcut(" ", modifiers: [.command])
                 Button("跳过", systemImage: "forward.end.fill") { player.skip() }.disabled(player.current == nil)
                 VStack(alignment: .leading) {
                     Text(player.current?.name ?? "Sonori").font(.headline)

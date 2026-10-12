@@ -93,6 +93,7 @@ public struct Report: Codable, Identifiable, Sendable {
     public var playback: PlaybackState = .unplayed
     public var failure: String?
     public var actualVoice: VoiceProfile?
+    public var voiceFallback: String?
     public var title: String { String(text.split(separator: "\n").first.map(String.init)?.prefix(90) ?? "回报") }
     public init(nativeID: String, agent: AgentIdentity, text: String, occurredAt: Date, sourceStatus: String = "回报", receivedAt: Date = .now) {
         // Length-delimited encoding prevents delimiter collisions in identities.

@@ -96,8 +96,7 @@ import SonoriCore
         await Task.yield()
         XCTAssertTrue(player.isSpeaking)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: player.isSpeaking).symbol, "waveform")
-        player.togglePause() // Store starts paused; resume, then pause.
-        player.togglePause()
+        player.togglePause() // Pause the active preview even when the report queue starts paused.
         XCTAssertFalse(player.isSpeaking)
         player.togglePause()
         speech.emitContinue(utterance)

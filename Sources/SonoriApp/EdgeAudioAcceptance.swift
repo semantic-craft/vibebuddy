@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SonoriCore
 
 /// Explicit, isolated host acceptance. Uses a fresh inbox and MemoryVoiceCredentials;
@@ -8,7 +9,12 @@ import SonoriCore
     static func run(model: AppModel) async {
         guard ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke"), !ran else { return }
         ran = true
-        var result: [String: Any] = ["keyStorage": "empty-memory", "userListening": "unverified", "provider": "edgeTTS"]
+        let runID = UUID().uuidString
+        var result: [String: Any] = ["runID": runID, "startedAt": Date().ISO8601Format(),
+            "keyStorage": "empty-memory", "userListening": "unverified", "provider": "edgeTTS"]
+        if let executable = Bundle.main.executableURL, let data = try? Data(contentsOf: executable) {
+            result["executableSHA256"] = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        }
         do {
             let agent = AgentProfile(id: AgentIdentity(source: "acceptance", accountScope: "isolated", stableAgentID: "edge"), name: "Sonori 验收", voice: VoiceProfile(voiceID: "zh-CN-XiaoxiaoNeural", language: "zh-CN", provider: "edgeTTS"))
             try model.store.save(agent)
@@ -25,7 +31,7 @@ import SonoriCore
             result["unreadPreserved"] = report?.isRead == false
             model.player.stopAll()
         } catch { result["failure"] = "Isolated acceptance failed" }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m3-edge-acceptance.json")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m3-edge-acceptance-\(runID).json")
         if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url, options: .atomic) }
         NSApp.terminate(nil)
     }

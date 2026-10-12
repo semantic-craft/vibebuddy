@@ -70,6 +70,11 @@ import XCTest
         XCTAssertEqual(store.snapshot.lineupDepartments, old.lineupDepartments)
         XCTAssertTrue(store.snapshot.paused)
         XCTAssertNil(store.snapshot.reports[0].actualVoice)
+        let persisted = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary
+        let reopened = try InboxStore(url: url)
+        XCTAssertEqual(reopened.snapshot.agents.map(\.voice), store.snapshot.agents.map(\.voice))
+        XCTAssertEqual(reopened.snapshot.queue.map(\.voice), store.snapshot.queue.map(\.voice))
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary, persisted)
     }
     func testActualM1EncoderFixtureMigratesLosslessly() throws {
         let (_, url) = try fixture(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

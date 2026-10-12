@@ -24,6 +24,7 @@ import SonoriAudio
     private var remaining: [String] = []
     private var subscription: AnyCancellable?
     private var previewing = false
+    private var previewPaused = false
     private var preparation: Task<Void, Never>?
     private let processText: @Sendable (String, ReadingSettings, TextServiceSettings) async throws -> ProcessedText
 
@@ -45,7 +46,8 @@ import SonoriAudio
             Task { @MainActor [weak self] in self?.pump() }
         }
     }
-    var isPlatformPaused: Bool { cloudActive ? store.snapshot.paused : synthesizer.isPaused }
+    var isPaused: Bool { previewing ? previewPaused : store.snapshot.paused }
+    var isPlatformPaused: Bool { cloudActive ? isPaused : synthesizer.isPaused }
     static var voices: [AVSpeechSynthesisVoice] { AVSpeechSynthesisVoice.speechVoices().sorted { ($0.language, $0.name) < ($1.language, $1.name) } }
     static var defaultVoice: VoiceProfile? {
         guard let voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? voices.first else { return nil }
@@ -130,12 +132,12 @@ import SonoriAudio
             else { previewing = false; previewProfile = nil; fallbackNote = nil; status = "试听播放结束"; pump() }
             return
         }
+        if isPaused { status = "已暂停"; return }
         if let job = current {
-            if store.snapshot.paused { status = "已暂停"; return }
             if doNotDisturb && announcedJobID != job.id { status = "勿扰中 · 已准备，等待播报"; return }
             if announcedJobID != job.id {
                 // Preserve the inbox's existing write-before-speech failure boundary.
-                do { try store.started(job) }
+                do { try store.started(job, fallback: fallbackNote) }
                 catch { current = nil; remaining = []; status = "无法保存播放状态，已停止"; return }
             }
         }
@@ -149,7 +151,7 @@ import SonoriAudio
     func preview(_ selected: AgentProfile) {
         var profile = selected; profile.voice = selected.voice.binding(selected.catalogVoice)
         guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return }
-        previewing = true; previewProfile = profile.voice
+        previewing = true; previewPaused = false; previewProfile = profile.voice
         let sample: String
         if profile.voice.language.hasPrefix("en") { sample = "This is a voice preview for \(profile.name). Receiving a report does not mean the task is complete." }
         else if profile.voice.language.hasPrefix("ja") { sample = "これは \(profile.name) の音声サンプルです。報告の受信はタスクの完了を意味しません。" }
@@ -165,12 +167,17 @@ import SonoriAudio
     }
     func togglePause() {
         do {
-            let pause = !store.snapshot.paused
+            let pause = !isPaused
             try store.update { $0.paused = pause }
+            if previewing { previewPaused = pause }
             if pause { if audioPlayer?.isPlaying == true { audioNeedsResume = true }; audioPlayer?.pause(); isSpeaking = false; _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
             else {
                 status = "继续播放"
                 if previewing || !doNotDisturb || announcedJobID != nil { _ = synthesizer.continueSpeaking() }
+                if previewing, !cloudActive, activeUtterance == nil,
+                   let profile = previewProfile, let voice = AVSpeechSynthesisVoice(identifier: profile.voiceID) {
+                    speakNext(voice: voice, profile: profile)
+                }
                 pump()
             }
         } catch { status = "暂停状态保存失败" }
@@ -196,7 +203,7 @@ import SonoriAudio
     }
     private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil) {
         do {
-            try store.finish(job, state: state, failure: failure ?? fallbackNote)
+            try store.finish(job, state: state, failure: failure)
             cancelCloud()
             fallbackNote = nil
             preparation?.cancel(); preparation = nil
@@ -230,16 +237,17 @@ import SonoriAudio
                     audio.rate = max(0.5, min(2, candidate.rate / 0.5))
                     self.audioPlayer = audio
                     // Generation completion must not resume a paused or quiet queue.
-                    while job != nil && (self.store.snapshot.paused || self.doNotDisturb) {
+                    while self.isPaused || (job != nil && self.doNotDisturb) {
                         try await Task.sleep(for: .milliseconds(50))
                     }
                     try Task.checkCancellation()
                     guard self.cloudGeneration == generation else { return }
                     var actual = job
                     actual?.voice = candidate; actual?.catalogVoice = nil
+                    self.fallbackNote = failures.isEmpty ? nil : "已使用备用声音：" + failures.joined(separator: "；") + " → " + candidate.provider + " / " + candidate.voiceID
                     if let actual {
                         // Persistence failures must never trigger an alternate voice.
-                        do { try self.store.started(actual) }
+                        do { try self.store.started(actual, fallback: self.fallbackNote) }
                         catch { self.finish(actual, .failed, "无法保存播放状态，已停止"); return }
                     }
                     guard audio.play() else {
@@ -248,20 +256,20 @@ import SonoriAudio
                                 try self.store.update { state in
                                     guard let index = state.reports.firstIndex(where: { $0.id == actual.reportID }) else { throw InboxFailure.missingReport }
                                     state.reports[index].actualVoice = nil
+                                    state.reports[index].voiceFallback = nil
                                     state.reports[index].playback = .queued
                                 }
                             } catch { self.finish(actual, .failed, "无法保存播放失败状态，已停止"); return }
                         }
                         throw SpeechSynthesisFailure.transport
                     }
-                    if !failures.isEmpty { self.fallbackNote = "已使用备用声音：" + failures.joined(separator: "；") + " → " + candidate.provider + " / " + candidate.voiceID }
                     if let actual {
                         self.current = actual; self.announcedJobID = actual.id; self.onReportPlayback?(actual)
                     }
                     self.isSpeaking = true; self.status = "播放中 · " + candidate.voiceID
-                    while audio.isPlaying || self.audioNeedsResume || (job != nil && self.store.snapshot.paused) {
+                    while audio.isPlaying || self.audioNeedsResume || self.isPaused {
                         try Task.checkCancellation()
-                        if job != nil && self.store.snapshot.paused {
+                        if self.isPaused {
                             audio.pause(); self.audioNeedsResume = true; self.isSpeaking = false
                         } else if self.audioNeedsResume {
                             guard audio.play() else {
@@ -308,7 +316,7 @@ import SonoriAudio
     }
     private func began(_ identifier: ObjectIdentifier) {
         guard activeUtterance == identifier else { return }
-        if current != nil && store.snapshot.paused {
+        if isPaused {
             _ = synthesizer.pauseSpeaking(at: .immediate)
             return
         }

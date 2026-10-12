@@ -27,6 +27,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
     var rate: Float = 1
     var plays = 0
     var acceptsPlay = true
+    var failed = false
     func play() -> Bool { plays += 1; isPlaying = acceptsPlay; return acceptsPlay }
     func pause() { isPlaying = false }
     func stop() { isPlaying = false }
@@ -72,9 +73,28 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertTrue(player.isSpeaking)
         audio.isPlaying = false
         try await wait { store.snapshot.reports[0].playback == .played }
-        XCTAssertTrue(store.snapshot.reports[0].failure?.contains("备用声音") == true)
+        XCTAssertTrue(store.snapshot.reports[0].voiceFallback?.contains("备用声音") == true)
         XCTAssertFalse(store.snapshot.reports[0].isRead)
         let keys = await calls.keys; XCTAssertEqual(keys, ["stub-openai", ""])
+    }
+    func testFallbackReasonSurvivesInterruptionAndPlaybackFailure() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls, failures: ["openai"]), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        let reopened = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        XCTAssertEqual(reopened.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
+        func persistedFallback() throws -> String? {
+            let object = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("inbox.json"))) as! [String: Any]
+            return (object["reports"] as? [[String: Any]])?.first?["voiceFallback"] as? String
+        }
+        XCTAssertTrue(try persistedFallback()?.contains("openai") == true)
+        audio.failed = true; audio.isPlaying = false
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
+        XCTAssertTrue(store.snapshot.reports[0].failure?.contains("解码失败") == true)
+        XCTAssertTrue(try persistedFallback()?.contains("openai") == true)
     }
     func testEdgeKeylessPauseDNDAndResumeDoNotLoseAudio() async throws {
         let (store, root) = try fixture(provider: "edgeTTS"); defer { try? FileManager.default.removeItem(at: root) }
@@ -102,6 +122,49 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertEqual(audio.plays, 1)
         let providers = await calls.providers; XCTAssertEqual(providers, ["openai"])
     }
+    func testPreviewCanPauseWhenTheReportQueueWasAlreadyPaused() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        try store.removePending(except: nil)
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        player.preview(store.snapshot.agents[0])
+        try await wait { audio.isPlaying }
+        player.togglePause()
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertFalse(audio.isPlaying)
+        XCTAssertTrue(store.snapshot.paused)
+        player.skip()
+    }
+    func testCloudPreviewPauseRemainsPausedUntilExplicitResume() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        try store.removePending(except: nil)
+        try store.update { $0.paused = false }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        player.preview(store.snapshot.agents[0])
+        try await wait { audio.isPlaying }
+        player.togglePause()
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertFalse(audio.isPlaying)
+        XCTAssertFalse(player.isSpeaking)
+        XCTAssertEqual(audio.plays, 1)
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        player.skip()
+    }
+    func testPauseWhileGeneratingPreviewHoldsAudio() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        try store.removePending(except: nil)
+        try store.update { $0.paused = false }
+        let audio = StubAudioPlayer(), calls = SynthesisCalls()
+        let player = PlaybackController(store: store, services: try service(calls: calls, delay: true), makeAudioPlayer: { _ in audio })
+        player.preview(store.snapshot.agents[0]); player.togglePause()
+        try await Task.sleep(for: .milliseconds(240))
+        XCTAssertEqual(audio.plays, 0)
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        player.skip()
+    }
     func testSkipRejectsLateCloudResult() async throws {
         let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
         let calls = SynthesisCalls(), audio = StubAudioPlayer()
@@ -112,6 +175,39 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertEqual(audio.plays, 0); XCTAssertEqual(store.snapshot.reports[0].playback, .skipped)
         XCTAssertNil(store.snapshot.reports[0].actualVoice)
     }
+    func testPausedPreviewDoesNotStartSystemFallbackUntilResume() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        try store.removePending(except: nil); try store.update { $0.paused = false }
+        let calls = SynthesisCalls(), speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: try service(calls: calls, failures: ["openai", "edgeTTS"], delay: true))
+        player.preview(store.snapshot.agents[0]); player.togglePause()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(speech.submitted.isEmpty)
+        player.togglePause()
+        try await wait { !speech.submitted.isEmpty }
+        player.skip()
+    }
+    func testSkipDuringGenerationAdvancesToNextBotWithoutLatePlayback() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        var other = store.snapshot.agents[0]
+        other.id.accountScope = "other-account"; other.voice.voiceID = "other-voice"
+        try store.save(other)
+        try store.receive(Report(nativeID: "next", agent: other.id, text: "另一位同名 bot", occurredAt: .now), historical: false)
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls, delay: true), makeAudioPlayer: { _ in audio })
+        var announced: [String] = []
+        player.onReportPlayback = { announced.append($0.reportID) }
+        player.togglePause()
+        try await Task.sleep(for: .milliseconds(30)); player.skip()
+        try await wait { audio.isPlaying }
+        XCTAssertEqual(store.snapshot.reports[0].playback, .skipped)
+        XCTAssertNil(store.snapshot.reports[0].actualVoice)
+        XCTAssertEqual(store.snapshot.reports[1].actualVoice?.voiceID, "other-voice")
+        XCTAssertEqual(announced, [store.snapshot.reports[1].id])
+        XCTAssertEqual(audio.plays, 1)
+        player.skip()
+        XCTAssertTrue(store.snapshot.queue.isEmpty)
+    }
     func testCloudAndEdgeFailureUsesOptedInSystemOnly() async throws {
         let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
         let calls = SynthesisCalls(), speech = StubSpeechSynthesizer()
@@ -120,6 +216,26 @@ private struct StubCloudSynth: SpeechSynthesizer {
         try await wait { !speech.submitted.isEmpty }
         XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "system")
         player.skip()
+    }
+    func testOldProviderRequestCannotOverwriteChangedCredentialOrRegionStatus() async throws {
+        for rejects in [false, true] {
+            for change in ["key", "disconnect", "region"] {
+                let provider: VoiceProvider = change == "region" ? .qwen : .openai
+                let calls = SynthesisCalls()
+                let services = try service(calls: calls, failures: rejects ? [provider.rawValue] : [], delay: true)
+                try services.save("stub-old", provider: provider)
+                let task = Task { try await services.synthesize("stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: provider.rawValue), settings: VoiceProviderSettings()) }
+                try await Task.sleep(for: .milliseconds(30))
+                switch change {
+                case "key": try services.save("stub-new", provider: provider)
+                case "disconnect": try services.disconnect(provider)
+                default: services.routingChanged(provider)
+                }
+                let expected = services.statuses[provider]
+                _ = try? await task.value
+                XCTAssertEqual(services.statuses[provider], expected, "old response after \(change)")
+            }
+        }
     }
     func testEachProviderUsesItsOwnMemoryCredentialAndQwenRegion() async throws {
         let keys = MemoryVoiceCredentials(), calls = SynthesisCalls()

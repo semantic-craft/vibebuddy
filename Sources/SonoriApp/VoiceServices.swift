@@ -52,6 +52,7 @@ import SonoriCore
     static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .qwen, .doubao]
     @Published private(set) var configured: Set<VoiceProvider> = []
     @Published private(set) var statuses: [VoiceProvider: String] = [:]
+    private var configurationRevisions: [VoiceProvider: UUID] = [:]
     private let credentials: any VoiceCredentialStore
     private let makeSynthesizer: @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)?
     init(credentials: any VoiceCredentialStore = KeychainVoiceCredentials(),
@@ -76,12 +77,18 @@ import SonoriCore
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard provider.requiresApiKey, !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
         try credentials.save(key, for: provider)
+        configurationRevisions[provider] = UUID()
         configured.insert(provider); statuses[provider] = "已保存 · 待测试"
     }
     func disconnect(_ provider: VoiceProvider) throws {
-        try credentials.remove(provider); configured.remove(provider); statuses[provider] = "未连接"
+        try credentials.remove(provider)
+        configurationRevisions[provider] = UUID()
+        configured.remove(provider); statuses[provider] = "未连接"
     }
-    func routingChanged(_ provider: VoiceProvider) { statuses[provider] = configured.contains(provider) ? "已保存 · 待测试" : "未连接" }
+    func routingChanged(_ provider: VoiceProvider) {
+        configurationRevisions[provider] = UUID()
+        statuses[provider] = configured.contains(provider) ? "已保存 · 待测试" : "未连接"
+    }
     func synthesize(_ text: String, voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> Data {
         guard let provider = VoiceProvider(rawValue: voice.provider), let support = SpeechSynthesis.support(provider),
               let language = VoiceLanguage.allCases.first(where: { voice.language.hasPrefix($0.rawValue) }) else { throw SpeechSynthesisFailure.configuration }
@@ -90,14 +97,15 @@ import SonoriCore
         let config = SpeechSynthesisConfiguration(provider: provider, model: voice.model ?? support.defaultModel,
             voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language)
         guard let synth = makeSynthesizer(config) else { throw SpeechSynthesisFailure.configuration }
+        let revision = configurationRevisions[provider]
         do {
             let data = try await synth.synthesize(text, apiKey: key)
             try Task.checkCancellation()
             guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
-            statuses[provider] = "已连接"
+            if configurationRevisions[provider] == revision { statuses[provider] = "已连接" }
             return data
         } catch {
-            if !Task.isCancelled { statuses[provider] = "出错 · " + Self.message(error) }
+            if !Task.isCancelled, configurationRevisions[provider] == revision { statuses[provider] = "出错 · " + Self.message(error) }
             throw error
         }
     }
