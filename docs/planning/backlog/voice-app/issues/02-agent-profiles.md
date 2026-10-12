@@ -1,6 +1,6 @@
 # SON-02 身份与专属声音档案
 
-Status: ready-for-agent
+Status: done (PR #1)
 Execution: completed
 Blocked by: 01
 

@@ -1,6 +1,6 @@
 # SON-01 独立项目与声音模块移植
 
-Status: ready-for-agent
+Status: done (PR #1)
 Resolution: completed
 Execution: completed
 Blocked by: 无

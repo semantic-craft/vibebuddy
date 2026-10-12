@@ -1,6 +1,6 @@
 # SON-07 播放器、全文分段与故障恢复
 
-Status: ready-for-agent
+Status: superseded by SPEC-ui-v1 M3 (PR #4)
 Execution: in-progress
 Blocked by: 01,02,03
 

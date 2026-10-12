@@ -1,6 +1,6 @@
 # SON-10 多来源、多音色发布验收
 
-Status: ready-for-agent
+Status: open → GitHub #9
 Execution: not-started
 Blocked by: 04,05,06,07,08,09
 

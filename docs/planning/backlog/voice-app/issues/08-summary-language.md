@@ -1,6 +1,6 @@
 # SON-08 可选摘要与语言处理
 
-Status: ready-for-agent
+Status: superseded by SPEC-ui-v1 M6 → GitHub #7
 Execution: in-progress
 Blocked by: 02,03
 

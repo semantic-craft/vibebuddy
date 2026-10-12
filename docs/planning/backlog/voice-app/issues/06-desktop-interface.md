@@ -1,6 +1,6 @@
 # SON-06 三栏窗口、声音面板与收件箱交互
 
-Status: ready-for-agent
+Status: superseded by SPEC-ui-v1 M1–M2 (PR #2, #3)
 Execution: in-progress
 Blocked by: 02,03
 
