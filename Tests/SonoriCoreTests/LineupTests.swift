@@ -44,6 +44,54 @@ import XCTest
         XCTAssertEqual(reopened.snapshot.queue[0].voice, profile.voice)
         XCTAssertTrue(reopened.snapshot.reports[0].isRead)
     }
+    func testActualM1EncoderFixtureMigratesLosslessly() throws {
+        let (_, url) = try fixture(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let fixtureURL = try XCTUnwrap(Bundle.module.url(forResource: "inbox-v1-m1", withExtension: "json", subdirectory: "Fixtures"))
+        let original = try Data(contentsOf: fixtureURL)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try original.write(to: url)
+        let old = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        XCTAssertEqual(old["version"] as? Int, 1)
+        let store = try InboxStore(url: url)
+        let current = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual(current["version"] as? Int, 2)
+        for key in old.keys where key != "version" && key != "agents" {
+            XCTAssertEqual(NSDictionary(dictionary: [key: current[key]!]), NSDictionary(dictionary: [key: old[key]!]), key)
+        }
+        let oldAgents = try XCTUnwrap(old["agents"] as? [[String: Any]])
+        let currentAgents = try XCTUnwrap(current["agents"] as? [[String: Any]])
+        for index in oldAgents.indices {
+            for key in oldAgents[index].keys { XCTAssertEqual(NSDictionary(dictionary: [key: currentAgents[index][key]!]), NSDictionary(dictionary: [key: oldAgents[index][key]!]), key) }
+        }
+        XCTAssertEqual(store.snapshot.agents.map(\.department), ["未分组", "未分组"])
+        let saved = try Data(contentsOf: url)
+        _ = try InboxStore(url: url)
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary, try JSONSerialization.jsonObject(with: saved) as? NSDictionary)
+    }
+    func testVoiceLanguageConflictDoesNotChangeBindingHistoryOrQueue() throws {
+        let (store, url) = try fixture(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var a = agent("same-id", scope: "a"), b = agent("same-id", scope: "b")
+        var reading = ReadingSettings(); reading.language = .zh; a.reading = reading; b.reading = reading
+        a.department = "开发"; b.department = "开发"
+        try store.save(a); try store.save(b)
+        for profile in [a,b] { try store.receive(Report(nativeID: "r", agent: profile.id, text: "原文", occurredAt: .now), historical: false) }
+        let before = try Data(contentsOf: url)
+        XCTAssertThrowsError(try store.assignVoice(voice("ja-one"), to: a.id)) { error in
+            guard case LineupFailure.languageConflict(let identities) = error else { return XCTFail("Expected language conflict") }
+            XCTAssertEqual(identities, [a.id])
+        }
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        XCTAssertThrowsError(try store.applyPreset([voice("ja-one"), voice("ja-two")], to: "开发")) { error in
+            guard case LineupFailure.languageConflict(let identities) = error else { return XCTFail("Expected language conflict") }
+            XCTAssertEqual(identities, [a.id, b.id])
+        }
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        try store.update { state in for index in state.agents.indices { state.agents[index].reading?.language = .original } }
+        try store.applyPreset([voice("ja-one"), voice("ja-two")], to: "开发")
+        XCTAssertEqual(store.snapshot.agents.map(\.voice.voiceID), ["ja-one", "ja-two"])
+        XCTAssertEqual(store.snapshot.queue.map(\.voice.voiceID), ["stub-same-id", "stub-same-id"])
+        XCTAssertEqual(store.snapshot.reports.map(\.text), ["原文", "原文"])
+    }
     func testMigrationRejectsFutureVersionWithoutOverwritingFile() throws {
         let (_, url) = try fixture(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

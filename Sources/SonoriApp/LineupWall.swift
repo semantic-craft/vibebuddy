@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import SonoriCore
 
 struct LineupWall: View {
@@ -175,23 +176,45 @@ struct DepartmentPresets: View {
     @ObservedObject var store: InboxStore
     @Environment(\.dismiss) private var dismiss
     var embedded = false
+    @State private var presets = LineupCatalog.presets
+    @State private var conflicts: [AgentIdentity] = []
+    @State private var editingReading: AgentProfile?
     @State private var errorMessage: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("\(department) · 预设包").font(.title2)
             Text("按部门内顺序分配不同音色；音色不够时整体不修改。已入队任务保留原声音。").font(.caption).foregroundStyle(.secondary)
-            ForEach(LineupCatalog.presets, id: \.0) { name, voices in
+            ForEach(presets, id: \.0) { name, voices in
                 HStack {
                     VStack(alignment: .leading) { Text(name); Text("\(voices.count) 个音色").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     Button("套用") {
-                        do { try store.applyPreset(voices, to: department); model.notice = "已为 \(department) 分配不重复音色。"; if !embedded { dismiss() } }
-                        catch { errorMessage = error.localizedDescription }
+                        do {
+                            guard let current = LineupCatalog.presets.first(where: { $0.0 == name }) else { throw LineupFailure.unavailableVoice }
+                            try LineupCatalog.ensureAvailable(current.1)
+                            try store.applyPreset(current.1, to: department)
+                            conflicts = []; errorMessage = nil
+                            model.notice = "已为 \(department) 分配不重复音色。"
+                            if !embedded { dismiss() }
+                        } catch {
+                            if case LineupFailure.languageConflict(let identities) = error { conflicts = identities }
+                            else { conflicts = [] }
+                            errorMessage = error.localizedDescription
+                        }
                     }
                 }
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            ForEach(conflicts, id: \.self) { identity in
+                if let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
+                    Button("调整 \(profile.name) · \(identity.accountScope) · \(identity.stableAgentID) 的朗读设置…") { editingReading = profile }
+                        .help("\(identity.source) · \(identity.accountScope) · \(identity.stableAgentID)")
+                }
+            }
             if !embedded { Button("关闭") { dismiss() } }
         }.padding(embedded ? 0 : 24).frame(width: embedded ? nil : 520)
+            .onAppear { presets = LineupCatalog.presets }
+            .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in presets = LineupCatalog.presets }
+            .sheet(item: $editingReading) { VoiceEditor(profile: $0, model: model) }
     }
 }

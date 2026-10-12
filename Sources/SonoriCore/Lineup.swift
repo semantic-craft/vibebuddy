@@ -20,12 +20,15 @@ public struct MilestoneRule: Codable, Sendable {
 }
 
 public enum LineupFailure: Error, LocalizedError {
-    case insufficientVoices, missingAgent, invalidDepartment
+    case insufficientVoices, missingAgent, invalidDepartment, unavailableVoice
+    case languageConflict([AgentIdentity])
     public var errorDescription: String? {
         switch self {
         case .insufficientVoices: "预设包的不同音色不足以覆盖本部门；没有修改任何绑定。"
         case .missingAgent: "智能体已不存在，请重新选择。"
         case .invalidDepartment: "请输入部门名称。"
+        case .unavailableVoice: "系统音色已不可用，请刷新后重新选择；原绑定未修改。"
+        case .languageConflict(let identities): "音色与现有朗读语言冲突（\(identities.count) 位）；请先调整朗读语言，原绑定未修改。"
         }
     }
 }
@@ -75,6 +78,7 @@ extension AgentIdentity {
     public func assignVoice(_ voice: LineupVoice, to identity: AgentIdentity) throws {
         try update { state in
             guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw LineupFailure.missingAgent }
+            guard (state.agents[index].reading ?? ReadingSettings()).language.accepts(voice.language) else { throw LineupFailure.languageConflict([identity]) }
             Self.assign(voice, to: &state.agents[index])
         }
     }
@@ -91,6 +95,10 @@ extension AgentIdentity {
         var seen = Set<String>()
         let unique = voices.filter { seen.insert([$0.provider, $0.voiceID].map { "\($0.utf8.count):\($0)" }.joined()).inserted }
         guard !members.isEmpty, unique.count >= members.count else { throw LineupFailure.insufficientVoices }
+        let conflicts = zip(members, unique).compactMap { index, voice in
+            (snapshot.agents[index].reading ?? ReadingSettings()).language.accepts(voice.language) ? nil : snapshot.agents[index].id
+        }
+        guard conflicts.isEmpty else { throw LineupFailure.languageConflict(conflicts) }
         // One atomic write; no wrapping, no partial application. Existing jobs stay frozen.
         try update { state in
             for (index, voice) in zip(members, unique) { Self.assign(voice, to: &state.agents[index]) }

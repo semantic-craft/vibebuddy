@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import SonoriCore
 
 struct LineupVoiceDrawer: View {
@@ -7,6 +8,9 @@ struct LineupVoiceDrawer: View {
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
     let close: () -> Void
+    @State private var catalogEntries = LineupCatalog.entries
+    @State private var errorMessage: String?
+    @State private var showReadingSettings = false
     @State private var query = ""
     @State private var tab = "全部"
     @Environment(\.openWindow) private var openWindow
@@ -15,6 +19,12 @@ struct LineupVoiceDrawer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { Text("\(profile.name) · 声音").font(.headline); Spacer(); Button("完成", action: close) }
+            HStack {
+                Text("朗读语言：\((profile.reading ?? ReadingSettings()).language.label)").font(.caption)
+                Spacer()
+                Button("调整朗读设置…") { showReadingSettings = true }.font(.caption)
+            }
+            if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.orange) }
             TextField("搜索音色、名称或特征", text: $query).textFieldStyle(.roundedBorder)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 70))]) {
                 ForEach(tabs, id: \.self) { value in Button(value) { tab = value }.tint(tab == value ? .accentColor : .secondary) }
@@ -24,7 +34,7 @@ struct LineupVoiceDrawer: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        let groups = LineupCatalog.groups(query: query, language: language, favorites: store.snapshot.favoriteVoices ?? [])
+                        let groups = LineupCatalog.groups(query: query, language: language, favorites: store.snapshot.favoriteVoices ?? [], entries: catalogEntries)
                         if groups.isEmpty { Text(tab == "韩语" ? "韩语目录将在 M4 加入。" : "没有匹配音色").foregroundStyle(.secondary) }
                         ForEach(groups, id: \.0) { name, rows in
                             Text(name).font(.caption).foregroundStyle(.secondary)
@@ -36,6 +46,11 @@ struct LineupVoiceDrawer: View {
             Text("系统音色可试听。目录绑定只影响后续任务；云端播放与服务商配置属于 M3，当前不会自动换声。").font(.caption2).foregroundStyle(.secondary)
             Text(player.status).font(.caption).foregroundStyle(.secondary)
         }.padding(16)
+            .onAppear { catalogEntries = LineupCatalog.entries }
+            .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in catalogEntries = LineupCatalog.entries }
+            .sheet(isPresented: $showReadingSettings) {
+                if let latest = store.snapshot.agents.first(where: { $0.id == profile.id }) { VoiceEditor(profile: latest, model: model) }
+            }
     }
     private func voiceRow(_ entry: LineupCatalog.Entry) -> some View {
         HStack(spacing: 8) {
@@ -43,7 +58,13 @@ struct LineupVoiceDrawer: View {
                 Image(systemName: (store.snapshot.favoriteVoices ?? []).contains(entry.id) ? "star.fill" : "star")
             }.buttonStyle(.plain).foregroundStyle(.yellow)
             Button {
-                if entry.selectable { model.perform { try store.assignVoice(entry.binding, to: profile.id) } }
+                if entry.selectable {
+                    do {
+                        try LineupCatalog.ensureAvailable([entry.binding])
+                        try store.assignVoice(entry.binding, to: profile.id)
+                        errorMessage = nil
+                    } catch { errorMessage = error.localizedDescription }
+                }
                 else { model.showVoiceProviderPlaceholder = true; ShellWindowOpener.open(id: "preferences", using: openWindow) }
             } label: {
                 VStack(alignment: .leading, spacing: 3) {

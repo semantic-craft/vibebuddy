@@ -13,19 +13,26 @@ import SonoriCore
             binding.provider == "system" ? "系统 · 免 Key" : (VoiceProvider(rawValue: binding.provider)?.display ?? binding.provider) + (selectable ? " · 免 Key · 播放待 M3" : " · 待配置")
         }
     }
-    static let entries: [Entry] = {
-        let system = PlaybackController.voices.filter { voice in VoiceLanguage.allCases.contains { voice.language.hasPrefix($0.rawValue) } }.map { voice in
-            Entry(binding: LineupVoice(provider: "system", voiceID: voice.identifier, name: voice.name, language: voice.language),
-                  catalog: CatalogVoice(voice.identifier, voice.name, language: VoiceLanguage.allCases.first { voice.language.hasPrefix($0.rawValue) }, category: "系统 · \(voice.language)"))
+    static var entries: [Entry] {
+        makeEntries(systemVoices: PlaybackController.voices.map {
+            LineupVoice(provider: "system", voiceID: $0.identifier, name: $0.name, language: $0.language)
+        })
+    }
+    static func makeEntries(systemVoices: [LineupVoice]) -> [Entry] {
+        let system = systemVoices.filter { voice in VoiceLanguage.allCases.contains { voice.language.hasPrefix($0.rawValue) } }.map { voice in
+            Entry(binding: voice, catalog: CatalogVoice(voice.voiceID, voice.name, language: VoiceLanguage.allCases.first { voice.language.hasPrefix($0.rawValue) }, category: "系统 · \(voice.language)"))
         }
-        let providers = VoiceProvider.readAloudProviders.flatMap { provider in
-            VoiceCatalog.voices(.readAloud, provider).map { voice in
-                Entry(binding: LineupVoice(provider: provider.rawValue, voiceID: voice.id, name: voice.name, language: voice.language?.bcp47 ?? "zh-CN", model: voice.requiredModel), catalog: voice)
-            }
+        return system + providerEntries
+    }
+    private static let providerEntries: [Entry] = VoiceProvider.readAloudProviders.flatMap { provider in
+        VoiceCatalog.voices(.readAloud, provider).map { voice in
+            Entry(binding: LineupVoice(provider: provider.rawValue, voiceID: voice.id, name: voice.name, language: voice.language?.bcp47 ?? "zh-CN", model: voice.requiredModel), catalog: voice)
         }
-        return system + providers
-    }()
-    static func groups(query: String, language: String, favorites: [String]) -> [(String, [Entry])] {
+    }
+    static func ensureAvailable(_ voices: [LineupVoice], installedIDs: Set<String> = Set(PlaybackController.voices.map(\.identifier))) throws {
+        guard voices.filter({ $0.provider == "system" }).allSatisfy({ installedIDs.contains($0.voiceID) }) else { throw LineupFailure.unavailableVoice }
+    }
+    static func groups(query: String, language: String, favorites: [String], entries: [Entry] = Self.entries) -> [(String, [Entry])] {
         let requestedLanguage = VoiceLanguage(rawValue: language)
         let matched = entries.filter { entry in
             let languageMatches = language == "全部" || (language == "★ 收藏" ? favorites.contains(entry.id) :

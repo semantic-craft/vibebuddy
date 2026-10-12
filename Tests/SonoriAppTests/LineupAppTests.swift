@@ -19,6 +19,18 @@ import SonoriCore
         XCTAssertTrue(store.snapshot.reports[0].failure?.contains("M3") == true)
         XCTAssertNil(store.snapshot.reports[0].actualVoice)
     }
+    func testSystemDirectoryRefreshAndCommitAvailabilityUseLatestSnapshot() throws {
+        let old = LineupVoice(provider: "system", voiceID: "old", name: "旧声音", language: "ja-JP")
+        let new = LineupVoice(provider: "system", voiceID: "new", name: "新声音", language: "ja-JP")
+        let before = LineupCatalog.makeEntries(systemVoices: [old])
+        let after = LineupCatalog.makeEntries(systemVoices: [new])
+        XCTAssertEqual(before.filter(\.previewable).map(\.binding), [old])
+        XCTAssertEqual(after.filter(\.previewable).map(\.binding), [new])
+        XCTAssertTrue(LineupCatalog.groups(query: "旧声音", language: "ja", favorites: [], entries: after).isEmpty)
+        XCTAssertEqual(LineupCatalog.groups(query: "新声音", language: "ja", favorites: [], entries: after).map(\.1).flatMap { $0 }.map(\.binding), [new])
+        XCTAssertThrowsError(try LineupCatalog.ensureAvailable([old], installedIDs: ["new"]))
+        XCTAssertNoThrow(try LineupCatalog.ensureAvailable([new], installedIDs: ["new"]))
+    }
     func testCatalogIdentitySearchGroupsAndPresetReferences() {
         let entries = LineupCatalog.entries
         XCTAssertEqual(Set(entries.map(\.id)).count, entries.count)
