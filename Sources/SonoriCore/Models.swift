@@ -85,6 +85,7 @@ public struct Report: Codable, Identifiable, Sendable {
     public let receivedAt: Date
     public let sourceStatus: String
     public var requirementContext: String?
+    public var isLiveReceipt: Bool?
     public var tier: ProgressTier?
     /// Nil preserves pre-policy snapshots; false prevents automatic speech, not manual replay.
     public var automaticEligible: Bool?
@@ -143,6 +144,7 @@ public struct SourceConnection: Codable, Identifiable, Sendable {
 }
 
 public struct InboxSnapshot: Codable, Sendable {
+    public var onboarding: OnboardingProgress?
     public var textService: TextServiceSettings?
     public var milestoneReading: ReadingSettings?
     public var sourcePreferences: SourcePreferences?

@@ -1,0 +1,15 @@
+Building for production...
+[4 / 18]
+[5 / 19] SonoriAudio
+[7 / 20] SonoriAudio
+[11 / 26] SonoriCore
+[14 / 28] SonoriUI
+[17 / 24] SonoriCore
+[20 / 22] Sonori-product
+[21 / 23] Sonori-product
+[23 / 23] Sonori-product
+[25 / 26] Sonori-product
+Build complete! (15.96 sec)
+/Users/xianweizhang/Projects/sonori/.worktrees/m6-cues-summary/dist/Sonori.app: replacing existing signature
+/Users/xianweizhang/Projects/sonori/.worktrees/m6-cues-summary/dist/Sonori.app
+/Users/xianweizhang/Projects/sonori/.worktrees/m6-cues-summary/dist/Sonori-0.2.0-arm64-preview.zip

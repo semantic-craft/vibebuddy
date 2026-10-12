@@ -14,7 +14,7 @@ import SonoriCore
             let directory = isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
-            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !isolated, voiceServices: isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices(), sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser)); startupError = nil
+            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview"), voiceServices: isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices(), sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser)); startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
         }
@@ -39,6 +39,9 @@ import SonoriCore
             if let model { PlaybackCommands(model: model, player: model.player) }
             ShellWindowCommands(delegate: delegate)
         }
+        Window("开始使用 Sonori", id: "onboarding") {
+            if let model { OnboardingView(model: model, store: model.store, flow: model.onboarding, player: model.player) }
+        }.windowResizability(.contentSize)
         Settings {
             if let model { ShellSettingsView(model: model).background(WindowLifecycle()) }
             else { Text(startupError ?? "启动失败").padding().background(WindowLifecycle()) }
