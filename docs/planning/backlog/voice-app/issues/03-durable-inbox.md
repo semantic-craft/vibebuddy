@@ -1,6 +1,6 @@
 # SON-03 回报收件箱与持久去重
 
-Status: ready-for-agent
+Status: done (PR #1)
 Execution: completed
 Blocked by: 02
 

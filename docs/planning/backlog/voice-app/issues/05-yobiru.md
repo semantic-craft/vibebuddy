@@ -1,6 +1,6 @@
 # SON-05 Yobiru 可选接入与配对
 
-Status: ready-for-agent
+Status: open → GitHub #9
 Execution: in-progress
 Blocked by: 03
 

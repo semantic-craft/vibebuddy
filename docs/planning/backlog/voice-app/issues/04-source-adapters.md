@@ -1,6 +1,6 @@
 # SON-04 Codex、Antigravity 与 Bot 回报接入
 
-Status: ready-for-agent
+Status: superseded by SPEC-ui-v1 M5 → GitHub #6
 Execution: in-progress
 Blocked by: 03
 

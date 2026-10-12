@@ -1,6 +1,6 @@
 # SON-09 免开发环境引导与独立分发
 
-Status: ready-for-agent
+Status: open → GitHub #8
 Execution: in-progress
 Blocked by: 04,06,07
 
