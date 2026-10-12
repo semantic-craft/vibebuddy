@@ -54,7 +54,7 @@ import OSLog
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
                   ShellPreferences.runtimeDefaults.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
             let voiceName = PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID
-            self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (job.preparedText ?? job.text))
+            self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (self.store.snapshot.reports.first(where: { $0.id == job.reportID })?.title ?? "新回报"))
         }
         if !store.snapshot.connections.isEmpty {
             notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按播报偏好处理。")
@@ -302,7 +302,14 @@ import OSLog
                 if added > 0 { notice = historical ? "离线补收 \(added) 条，未自动播报。" : "收到 \(added) 条新回报。" }
             } catch {
                 guard generation == sourceGeneration, sourceEnabled(connection.kind) else { continue }
-                clearBaseline(connection.path)
+                // Retain the successful baseline across transient parse/I/O failures.
+                if connection.kind != "codex" { clearBaseline(connection.path) }
+                else if case CodexSourceFailure.changedIdentity = error { clearBaseline(connection.path) }
+                else {
+                    let failure = error as NSError
+                    if (failure.domain == NSCocoaErrorDomain && [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(failure.code)) ||
+                        (failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOENT)) { clearBaseline(connection.path) }
+                }
                 sourceStates[connection.path] = .failed(Self.failureMessage(error))
             }
         }
@@ -324,7 +331,7 @@ enum SourceConnectionState: Equatable {
         case .waiting: "已连接 · 等待 assistant 结束且静止 30 秒"
         case .connected(let count): "已连接 · \(count) 条来源回报"
         case .disabled: "已暂停读取"
-        case .failed(let reason): "读取失败：\(reason)；恢复后静默补收"
+        case .failed(let reason): "读取失败：\(reason)；等待重试"
         }
     }
 }

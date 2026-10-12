@@ -5,12 +5,10 @@ import Foundation
 ///
 /// A spoken summary is up to 900 characters plus its title, but a single
 /// request has to stay short: Doubao took 39 s for 880 characters (past the
-/// 15 s request timeout) and Qwen stops after about two minutes of audio. A
-/// persona makes this common rather than rare — coquettish and sultry wording
-/// runs longer and reads slower.
+/// 15 s request timeout) and Qwen stops after about two minutes of audio.
 struct ChunkedSpeechSynthesizer: SpeechSynthesizer {
     static let pieceLimit = 180
-    /// Guards against runaway input, not a real summary.
+    /// Bounds the complete report before splitting requests.
     static let totalLimit = 12_000
     static let maximumBytes = 32_000_000
     /// Two at a time: enough to halve the wait without tripping a low

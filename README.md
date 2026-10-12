@@ -5,17 +5,17 @@
 为不同智能体指定声音，接收并播报回报。独立于 VibeBuddy，保留来源许可。
 
 - [安装、升级与卸载](docs/INSTALL.md)
-- [现在到哪 / 下一步](docs/STATUS.md)
+- [进度与交接](docs/HANDOFF.md)
 - [开发与代理约定](AGENTS.md)
 - [决策台账](docs/DECISIONS.md)
 - [Spec](docs/planning/backlog/voice-app/PRD.md)
 - [Tickets](docs/planning/backlog/README.md)
 - [代码移植记录](docs/PORTING.md)
-- [验证状态](docs/qa/audio-port.md)
+- [历史移植验收](docs/qa/audio-port.md)
 
 Sonori 现在常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳过、勿扰与最近进展；「阵容…」（⌘L）打开部门卡片墙，点卡片可在右侧选择声音、收藏或套用部门预设。「历史」标签保留收件箱、筛选、原文、摘要与重播。「设置…」（⌘,）提供通用、声音服务商、摘要与来源配置。关闭全部窗口后仍留在菜单栏；打开阵容或设置时临时显示 Dock 图标。顶部胶囊浮层可在通用设置关闭。
 
-当前已接入系统声音和 Edge、MiniMax、Gemini、OpenAI、千问、豆包、Grok 播放，支持中文、日语、韩语、英语音色（M4 已合并；Grok 与韩语的真机人耳试听待补）。M5 已实现来源设置页、候选发现和 Cursor 只读；真实来源验收尚未完成，见 [M5 验收](docs/qa/ui-v1-m5.md)。M6 已合并：普通回报播提示音，里程碑按原文或摘要朗读；文本服务位于「设置 › 摘要」。SON-09 已合并首次引导、登录项控制和独立 preview ZIP；本机安装与登录项启停已验证，注销后自启动和正式分发仍待验收。多来源、听音与发布边界统一见 [SON-10 验收矩阵](docs/qa/son10-release-acceptance.md)。交付进度、依赖和验收边界见 [项目状态](docs/STATUS.md)。
+当前进度与剩余工作只在 [HANDOFF](docs/HANDOFF.md) 维护；真实验收证据见 [SON-10 矩阵](docs/qa/son10-release-acceptance.md)。
 
 ```sh
 bash scripts/build-app.sh

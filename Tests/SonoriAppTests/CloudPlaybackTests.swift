@@ -49,9 +49,51 @@ private struct StubCloudSynth: SpeechSynthesizer {
     private func service(calls: SynthesisCalls, failures: Set<String> = [], delay: Bool = false) throws -> VoiceServices {
         let keys = MemoryVoiceCredentials()
         for provider in VoiceServices.providers where provider.requiresApiKey { try keys.save("stub-\(provider.rawValue)", for: provider) }
-        return VoiceServices(credentials: keys, makeSynthesizer: { configuration in
+        return VoiceServices(credentials: keys, confirmEdge: { true }, makeSynthesizer: { configuration in
             StubCloudSynth(provider: configuration.provider.rawValue, calls: calls, failures: failures, delay: delay)
         })
+    }
+    func testFinishWriteFailureCanRecoverWithoutReplayingOrBlockingNextReport() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        try store.receive(Report(nativeID: "next", agent: store.snapshot.agents[0].id, text: "★ next", occurredAt: .now), historical: false)
+        let audio = StubAudioPlayer(), calls = SynthesisCalls()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        let inbox = root.appendingPathComponent("inbox.json")
+        try FileManager.default.removeItem(at: inbox)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: false)
+        audio.isPlaying = false
+        try await wait { player.status.contains("播放结果无法保存") }
+        XCTAssertNil(player.current)
+        XCTAssertFalse(player.isSpeaking)
+        try FileManager.default.removeItem(at: inbox)
+        player.pump()
+        try await wait { audio.plays == 2 }
+        XCTAssertEqual(store.snapshot.reports[0].playback, .played)
+        XCTAssertEqual(player.current?.reportID, store.snapshot.reports[1].id)
+        let texts = await calls.texts
+        XCTAssertEqual(texts.count, 2)
+        player.skip()
+    }
+    func testEdgeCancellationSendsNothingAndConsentIsReused() async throws {
+        let calls = SynthesisCalls()
+        var prompts = 0
+        let services = VoiceServices(credentials: MemoryVoiceCredentials(), confirmEdge: { prompts += 1; return prompts > 1 }, makeSynthesizer: {
+            StubCloudSynth(provider: $0.provider.rawValue, calls: calls)
+        })
+        let voice = VoiceProfile(voiceID: "stub", language: "zh-CN", provider: "edgeTTS")
+        do {
+            _ = try await services.synthesize("private", voice: voice, settings: VoiceProviderSettings())
+            XCTFail("Consent required")
+        } catch is CancellationError {} catch { XCTFail("Unexpected error") }
+        let deniedCalls = await calls.texts
+        XCTAssertTrue(deniedCalls.isEmpty)
+        _ = try await services.synthesize("approved", voice: voice, settings: VoiceProviderSettings())
+        _ = try await services.synthesize("approved again", voice: voice, settings: VoiceProviderSettings())
+        XCTAssertEqual(prompts, 2)
+        let texts = await calls.texts
+        XCTAssertEqual(texts, ["approved", "approved again"])
     }
     func testNoFallbackOnFailureAndNoSystemSpeech() async throws {
         let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
@@ -261,7 +303,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
     }
     func testEachProviderUsesItsOwnMemoryCredentialAndQwenRegion() async throws {
         let keys = MemoryVoiceCredentials(), calls = SynthesisCalls()
-        let services = VoiceServices(credentials: keys, makeSynthesizer: { config in
+        let services = VoiceServices(credentials: keys, confirmEdge: { true }, makeSynthesizer: { config in
             if config.provider == .qwen { XCTAssertTrue(config.qwenUseIntl) }
             return StubCloudSynth(provider: config.provider.rawValue, calls: calls)
         })

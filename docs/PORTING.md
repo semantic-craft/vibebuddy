@@ -1,5 +1,7 @@
 # 声音代码移植
 
+> 历史移植记录；当前产品只保留 SonoriAudio、SonoriCore 和 SonoriApp。未使用的 SonoriUI 及风格/persona 路径已在审阅修复中删除；下文描述的是移植时状态，来源许可记录仍保留。当前进度见 [HANDOFF](HANDOFF.md)。
+
 来源版本和逐文件 SHA-256 见 [manifest](port-manifest.json)。源代码按 MIT 许可复制，原仓库不变。
 
 ## 已迁移

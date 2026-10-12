@@ -40,6 +40,7 @@ enum SpeechSynthesisHTTP {
             guard (200..<300).contains(http.statusCode) else {
                 throw switch http.statusCode {
                 case 401, 403: SpeechSynthesisFailure.rejected
+                case 402: SpeechSynthesisFailure.quotaExceeded
                 case 429: SpeechSynthesisFailure.rateLimited
                 default: SpeechSynthesisFailure.transport
                 }
@@ -77,6 +78,7 @@ enum SpeechSynthesisHTTP {
             guard (200..<300).contains(http.statusCode) else {
                 throw switch http.statusCode {
                 case 401, 403: SpeechSynthesisFailure.rejected
+                case 402: SpeechSynthesisFailure.quotaExceeded
                 case 404 where notFoundIsConfiguration: SpeechSynthesisFailure.configuration
                 case 429: SpeechSynthesisFailure.rateLimited
                 default: SpeechSynthesisFailure.transport

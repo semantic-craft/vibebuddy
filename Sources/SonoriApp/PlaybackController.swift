@@ -33,7 +33,7 @@ import SonoriAudio
          makeAudioPlayer: @escaping (Data) throws -> any SpeechAudioPlayer = { data in
              try NativeSpeechAudioPlayer(data: data)
          }, processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText = { text, reading, service, context in
-        guard let key = TextServiceCredentials.read(service.id) else { throw TextProcessingFailure.missingKey }
+        guard let key = TextServiceCredentials.shared.read(service.id) else { throw TextProcessingFailure.missingKey }
         return try await ReportTextService().generate(text: text, reading: reading, service: service, key: key, requirementContext: context)
     }) {
         self.services = services; self.makeAudioPlayer = makeAudioPlayer
@@ -53,7 +53,14 @@ import SonoriAudio
         guard let voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? voices.first else { return nil }
         return VoiceProfile(voiceID: voice.identifier, language: voice.language)
     }
+    private var pendingFinish: (job: SpeechJob, state: PlaybackState, failure: String?)?
     func pump() {
+        if let pending = pendingFinish {
+            do {
+                try store.finish(pending.job, state: pending.state, failure: pending.failure)
+                pendingFinish = nil
+            } catch { status = "播放结果无法保存；磁盘恢复后可暂停／继续重试"; return }
+        }
         // Scheduled quiet hours only suppress automatic receipt, as before M1;
         // explicitly queued history replays remain available.
         guard !doNotDisturb, !store.snapshot.paused else { return }
@@ -245,16 +252,19 @@ import SonoriAudio
         catch { status = "停止状态保存失败" }
     }
     private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil) {
+        cancelCloud()
+        fallbackNote = nil
+        preparation?.cancel(); preparation = nil
+        isSpeaking = false
+        current = nil; announcedJobID = nil; activeUtterance = nil; remaining = []
         do {
             try store.finish(job, state: state, failure: failure)
-            cancelCloud()
-            fallbackNote = nil
-            preparation?.cancel(); preparation = nil
-            isSpeaking = false
-            current = nil; announcedJobID = nil; activeUtterance = nil
             status = failure ?? (state == .played ? "播放结束" : "已跳过")
             pump()
-        } catch { status = "播放结果无法保存；请检查磁盘，重启后可手动恢复" }
+        } catch {
+            pendingFinish = (job, state, failure)
+            status = "播放结果无法保存；磁盘恢复后可暂停／继续重试"
+        }
     }
     private func cancelCloud() {
         cloudGeneration = UUID(); cloudQueue.cancel()

@@ -1,5 +1,7 @@
 # Sonori UI v1 实现规格（2026-10-12 用户已批准）
 
+> 历史设计规格；实现进度只见 [HANDOFF](../../../HANDOFF.md)。第 2 节旧“代码现状”及第 8 节建仓前置条件已作废；以下已按审阅修复校正。
+
 日期：2026-10-12　依据：`prototype/ui-directions/variant-a.html`（骨架）+ `variant-b.html`（阵容卡片墙；三方案入口 `prototype/ui-directions/index.html`），以及 Sonori 仓库现有代码（只读核对）。
 
 ## 1. 目标与不做
@@ -17,7 +19,7 @@
 
 ## 2. 四个界面
 
-代码现状：只有一个 `WindowGroup` 主窗口（`Sources/SonoriApp/SonoriApp.swift` 里的 `MainView`）；关掉窗口 App 就退出（`applicationShouldTerminateAfterLastWindowClosed` 返回 true）；播放只走系统声音（`PlaybackController` 的 `AVSpeechSynthesizer`）。
+原始代码快照已作废。现有入口为菜单栏、阵容和独立设置窗口；关窗不退出，支持系统与云端语音。
 
 1. **菜单栏面板**
    - 用 SwiftUI `MenuBarExtra`，样式 `.window`。
@@ -27,8 +29,8 @@
    - 应用形态：默认 `.accessory`，没有 Dock 图标；打开阵容或设置窗口时临时切到 `.regular`，所有窗口都关掉后切回去。`build-app.sh` 生成的 Info.plist 加 `LSUIElement=YES`。（已确认，见第 9 节）
 
 2. **顶部胶囊浮层**
-   - 屏幕顶部居中，用不抢焦点的 `NSPanel`（`.nonactivatingPanel`），4 秒后自动收起。
-   - 文案示例：「图灵 · 七海：论文_17 引文核完了」；里程碑额外显示「里程碑 · 全文朗读」。
+   - 屏幕顶部居中，用不抢焦点的 `NSPanel`（`.nonactivatingPanel`），4 秒后自动收起；有不抢焦点的关闭按钮，只在当前 Space 显示，不加入全屏辅助层。
+   - 文案示例：「图灵 · 七海：论文_17 引文核完了」；只显示昵称、音色与单行回报标题，不铺开正文。
    - 默认开启，在「设置 › 通用」里可以关；勿扰时段不弹。
 
 3. **阵容窗口（B 方案）**
@@ -38,13 +40,13 @@
    - 点卡片，从右侧滑出声音选择器：
      - 搜索框；标签依次为 全部 / 中文 / 日语 / 韩语 / 英语 / ★ 收藏 / 预设包；按语言分组列出，每行有试听按钮，并标「免 Key」或服务商名。
      - 未配置 Key 的服务商的音色置灰，点了直接跳到「设置 › 声音服务商」。
-     - 底层复用 `VoiceCatalog.search/grouped`；现有的 `SonoriUI/VoicePicker`（下拉加搜索面板）可作参考，但要改成侧栏列表形式。
+     - 底层复用 `VoiceCatalog.search/grouped`；产品侧栏由 `LineupVoiceDrawer` 实现，旧 `SonoriUI` 已删除。
    - 预设包（如「日语女声组」）一键套给一个部门，按顺序给每个 bot 分配不同音色，同一部门内不撞声。
    - 部门数据：`AgentProfile` 新增 `department`、`avatar`、`chime`、`milestoneRule` 字段。Grok Bot 来源默认用名册里的分组；没有分组的归入「未分组」，可以拖动调整。
 
 4. **设置窗口（仿 Grok 设置）**
    - 左侧四个标签，每页只放几行：
-     - **通用：** 登录时启动（`SMAppService.mainApp`）、显示菜单栏图标、勿扰时段、自动播报总开关、顶部浮层开关、进展分级（提示音 + 里程碑朗读 / 全部朗读 / 只放提示音）。
+     - **通用：** 登录时启动（`SMAppService.mainApp`）、显示菜单栏图标、勿扰时段、自动播报总开关、顶部浮层开关；进展分级按智能体的「每次全文朗读」和关键词配置，不实现全局「只放提示音」档。
      - **声音服务商：** 见第 3 节。
      - **摘要：** 见第 4 节。
      - **来源：** 见第 5 节。
@@ -52,7 +54,7 @@
 
 ## 3. 声音服务商与播放管线
 
-- **列表顺序：** Edge TTS（默认兜底，不需要 Key）、MiniMax、Gemini、OpenAI、Grok、千问、豆包。
+- **列表顺序：** Edge TTS（免 Key，首次发送前须确认；备用声音仅显式开启）、MiniMax、Gemini、OpenAI、Grok、千问、豆包。
 - **DeepSeek：** `VoiceProvider` 里保留，界面上隐藏（目前没有语音模型）。
 - **每行内容：** 显示状态（已连接 / 未连接 / 出错）。点「连接」后展开：API Key、区域（千问分国内 / 国际，MiniMax 分中国区）、「测试」按钮。
 - **Key 存放：** 钥匙串，每家一个条目，service 为 `com.sonori.agentvoice.voice.<provider>`；继续沿用现有的 `TextServiceCredentials` 写法。
@@ -62,7 +64,7 @@
   - 返回 MP3 原始字节；音色列表用 `GET /v1/tts/voices` 获取。所有音色都能说所有支持的语言。
   - 实现照着 `OpenAISpeechSynthesizer` 加 `SpeechSynthesisHTTP` 写。
 - **接入真实播放：**
-  - `PlaybackController` 改为按 `VoiceProfile.provider` 选合成器（`SpeechSynthesis.synthesizer`），队列复用 `CompletionSpeechQueue` 或 `ReadAloud`。
+  - `PlaybackController` 改为按 `VoiceProfile.provider` 选合成器（`SpeechSynthesis.synthesizer`），队列复用 `CompletionSpeechQueue`。
   - `VoiceProfile` 加 `provider`、`model` 两个字段；旧数据迁移成 `provider = system`。
   - 系统声音（AVSpeech）保留为离线兜底。
   - 兜底规则：云端失败时，只有用户在 bot 上开了「允许备用声音」才降级到 Edge TTS 或系统声音，并在历史里写明实际用了哪个声音。默认失败就是失败，不悄悄换声（PRD 原则）。
@@ -106,11 +108,7 @@
 
 ## 8. 分期交付
 
-- **前置：** 仓库现在**没有远端**（`git remote -v` 为空）。当前分支是 `codex/native-app-loop`，`main` 只有初始提交，工作区里还有未提交的 Edge TTS 相关改动。
-  1. 用户先在 GitHub 建私有仓库；
-  2. 把当前分支整理成 PR 并 squash 进 main；
-  3. 之后每个里程碑一个 PR，只用 squash 合并，禁止 force push；
-  4. 测试不读真实凭据，不调用真实服务；真实服务的验收单独记在 `docs/qa/`。
+- 原建仓前置条件已完成并作废；后续只走功能分支和 PR，不推送 main、不合并自己的 PR。
 - **各里程碑：**
 
 | PR | 内容 | 验收标准 |

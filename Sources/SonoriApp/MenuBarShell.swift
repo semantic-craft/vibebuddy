@@ -246,12 +246,12 @@ struct WindowLifecycle: NSViewRepresentable {
     init() {
         panel = CapsulePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenNone]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = false
     }
     func show(name: String, text: String) {
         dismissal?.cancel()
@@ -261,7 +261,9 @@ struct WindowLifecycle: NSViewRepresentable {
         panel.contentView = NSHostingView(rootView:
             HStack(spacing: 10) {
                 Image(systemName: "waveform")
-                Text("\(name)：\(text)").lineLimit(2)
+                Text("\(name)：\(text)").lineLimit(1)
+                Button { [weak self] in self?.hide() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).accessibilityLabel("关闭播报提示")
             }.padding(.horizontal, 18).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.regularMaterial, in: Capsule()))
         panel.orderFrontRegardless()

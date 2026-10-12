@@ -2,9 +2,9 @@ import Testing
 @testable import SonoriAudio
 
 struct ExplicitVoiceTests {
-    @Test func assignedVoiceSurvivesStyleAndLanguageSelection() {
+    @Test func assignedVoiceSurvivesLanguageSelection() {
         let config = SpeechSynthesisConfiguration(provider: .minimax, model: "test-model",
-            voice: "my-agent-voice", style: .sultry, language: .chinese)
+            voice: "my-agent-voice", language: .chinese)
         #expect(config.effectiveVoice == "my-agent-voice")
         #expect(config.effectiveModel == "test-model")
         let japanese = SpeechSynthesisConfiguration(provider: .qwen, model: "test-model",

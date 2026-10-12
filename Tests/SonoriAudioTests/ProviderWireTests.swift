@@ -94,7 +94,7 @@ struct ProviderWireTests {
             try await SpeechSynthesisHTTP.$sessionOverride.withValue(VoiceURLProtocol.session) { () async throws -> Void in
                 let config = SpeechSynthesisConfiguration(provider: provider, model: SpeechSynthesis.support(provider)!.defaultModel, voice: "explicit-voice")
                 #expect(!(try await SpeechSynthesis.synthesizer(config)!.synthesize("stub", apiKey: "stub-key")).isEmpty)
-                for (code, failure) in [(401, SpeechSynthesisFailure.rejected), (429, .rateLimited)] {
+                for (code, failure) in [(401, SpeechSynthesisFailure.rejected), (402, provider == .gemini ? .transport : .quotaExceeded), (429, .rateLimited)] {
                     VoiceURLProtocol.state.set { _ in (code, Data("never echo response".utf8)) }
                     await #expect(throws: failure) { try await SpeechSynthesis.synthesizer(config)!.synthesize("stub", apiKey: "stub-key") }
                 }
@@ -150,7 +150,7 @@ extension ProviderWireTests {
             #expect(voices.count == 1)
             #expect(voices.first?.voiceID == "eve")
             #expect(voices.first?.language == "multilingual")
-            for (status, failure) in [(401, SpeechSynthesisFailure.rejected), (404, .configuration), (429, .rateLimited), (500, .transport), (503, .transport)] {
+            for (status, failure) in [(401, SpeechSynthesisFailure.rejected), (402, .quotaExceeded), (404, .configuration), (429, .rateLimited), (500, .transport), (503, .transport)] {
                 VoiceURLProtocol.state.set { _ in (status, Data("redacted".utf8)) }
                 await #expect(throws: failure) { try await GrokSpeechSynthesizer().synthesize("test", apiKey: "stub-key") }
                 await #expect(throws: failure) { try await GrokSpeechSynthesizer.voices(apiKey: "stub-key") }

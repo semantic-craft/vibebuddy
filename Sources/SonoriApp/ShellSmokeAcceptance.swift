@@ -8,6 +8,7 @@ import SwiftUI
         guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), !started else { return }
         started = true
         var checks: [String: Bool] = [:]
+        var skipped: [String: String] = [:]
         var observations: [String: Any] = [:]
         func waitUntil(_ predicate: () -> Bool) async {
             for _ in 0..<100 {
@@ -15,6 +16,22 @@ import SwiftUI
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
+        func hasForegroundWindow(_ check: String) -> Bool {
+            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let key = NSApp.keyWindow
+            observations[check + "Environment"] = ["frontmostPID": pid ?? -1, "processID": ProcessInfo.processInfo.processIdentifier, "keyWindow": key?.identifier?.rawValue ?? "none"] as [String: Any]
+            guard pid == ProcessInfo.processInfo.processIdentifier, key != nil else {
+                skipped[check] = "宿主未授予前台或 keyWindow；无法验证键盘／焦点行为"
+                return false
+            }
+            return true
+        }
+        var observedKeys = Set<UInt16>()
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if Thread.isMainThread { MainActor.assumeIsolated { _ = observedKeys.insert(event.keyCode) } }
+            return event
+        }
+        defer { if let monitor { NSEvent.removeMonitor(monitor) } }
         func shellWindows() -> [NSWindow] { NSApp.windows.filter { ($0.identifier?.rawValue == "sonori-settings" || $0.identifier?.rawValue == "lineup") } }
         func statusWindows() -> [NSWindow] { NSApp.windows.filter { String(describing: type(of: $0)).contains("StatusBar") } }
         try? await Task.sleep(for: .seconds(1))
@@ -29,9 +46,12 @@ import SwiftUI
         checks["bothWindowsOpen"] = shellWindows().filter { $0.isVisible }.count == 2
         checks["windowsRegular"] = NSApp.activationPolicy() == .regular
         let shellKey = NSApp.keyWindow
-        checks["capsuleObservedActiveShellKey"] = shellKey != nil && shellWindows().contains { $0 === shellKey }
+        if hasForegroundWindow("capsuleObservedActiveShellKey") {
+            checks["capsuleObservedActiveShellKey"] = shellWindows().contains { $0 === shellKey }
+        }
         model.capsule.show(name: "Stub", text: "检查已聚焦窗口")
-        checks["capsulePreservesActiveShellKey"] = NSApp.keyWindow === shellKey
+        if skipped["capsuleObservedActiveShellKey"] == nil { checks["capsulePreservesActiveShellKey"] = NSApp.keyWindow === shellKey }
+        else { skipped["capsulePreservesActiveShellKey"] = "没有已聚焦的 shell 窗口可供比较" }
         model.capsule.hide()
         func command(_ menu: NSMenu?, title: String, key: String, modifiers: NSEvent.ModifierFlags = .command) -> Bool {
             guard let menu else { return false }
@@ -73,12 +93,19 @@ import SwiftUI
         }
         observations["spaceMenuItems"] = spaceItems(NSApp.mainMenu)
         let pausedBefore = model.player.isPaused
-        let pauseHandled = sendShortcut(" ", modifiers: [.command, .shift])
-        await waitUntil { model.player.isPaused != pausedBefore }
-        checks["pauseShortcutChangesState"] = pauseHandled && model.player.isPaused != pausedBefore
-        observations["pauseShortcut"] = ["handled": pauseHandled, "before": pausedBefore, "after": model.player.isPaused, "status": model.player.status]
-        _ = sendShortcut(" ", modifiers: [.command, .shift])
-        await waitUntil { model.player.isPaused == pausedBefore }
+        if hasForegroundWindow("pauseShortcutChangesState") {
+            observedKeys.remove(49)
+            let pauseHandled = sendShortcut(" ", modifiers: [.command, .shift])
+            await waitUntil { model.player.isPaused != pausedBefore }
+            if pauseHandled && model.player.isPaused == pausedBefore && !observedKeys.contains(49) {
+                skipped["pauseShortcutChangesState"] = "投递的快捷键未进入本进程事件队列"
+            } else { checks["pauseShortcutChangesState"] = pauseHandled && model.player.isPaused != pausedBefore }
+            observations["pauseShortcut"] = ["handled": pauseHandled, "before": pausedBefore, "after": model.player.isPaused, "status": model.player.status]
+            if model.player.isPaused != pausedBefore {
+                _ = sendShortcut(" ", modifiers: [.command, .shift])
+                await waitUntil { model.player.isPaused == pausedBefore }
+            }
+        }
         let quietBefore = model.manualDoNotDisturb
         let quietHandled = sendShortcut("d", modifiers: [.command, .shift])
         await waitUntil { model.manualDoNotDisturb != quietBefore }
@@ -94,10 +121,15 @@ import SwiftUI
             }
             await waitUntil { searchEnabled(NSApp.mainMenu) }
             observations["searchWindowBefore"] = NSApp.keyWindow?.identifier?.rawValue ?? "none"
-            let searchHandled = sendShortcut("f", modifiers: .command)
-            await waitUntil { NSApp.keyWindow?.firstResponder is NSTextView }
-            checks["searchShortcutFocusesText"] = searchHandled && NSApp.keyWindow?.firstResponder is NSTextView
-            observations["searchShortcut"] = ["handled": searchHandled, "window": NSApp.keyWindow?.identifier?.rawValue ?? "none", "responder": String(describing: NSApp.keyWindow?.firstResponder)]
+            if hasForegroundWindow("searchShortcutFocusesText") {
+                observedKeys.remove(3)
+                let searchHandled = sendShortcut("f", modifiers: .command)
+                await waitUntil { NSApp.keyWindow?.firstResponder is NSTextView }
+                if searchHandled && !(NSApp.keyWindow?.firstResponder is NSTextView) && !observedKeys.contains(3) {
+                    skipped["searchShortcutFocusesText"] = "投递的快捷键未进入本进程事件队列"
+                } else { checks["searchShortcutFocusesText"] = searchHandled && NSApp.keyWindow?.firstResponder is NSTextView }
+                observations["searchShortcut"] = ["handled": searchHandled, "window": NSApp.keyWindow?.identifier?.rawValue ?? "none", "responder": String(describing: NSApp.keyWindow?.firstResponder)]
+            }
             // Esc belongs to the responder chain / drawer's onExitCommand, not a menu.
             if let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
                 NSApp.sendEvent(escape)
@@ -153,7 +185,7 @@ import SwiftUI
         model.manualDoNotDisturb = true
         checks["doNotDisturbHidesCapsule"] = !model.capsule.panel.isVisible
         model.manualDoNotDisturb = false
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m1-smoke.json")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m1-smoke-\(ProcessInfo.processInfo.processIdentifier).json")
         if ProcessInfo.processInfo.arguments.contains("--lineup-preview") {
             ShellWindowOpener.open(id: "lineup", using: openWindow)
             await waitUntil { ShellWindowOpener.window(id: "lineup")?.isKeyWindow == true }
@@ -163,6 +195,8 @@ import SwiftUI
             try? await Task.sleep(for: .milliseconds(300))
             checks["previewReusesLineupWindow"] = preview != nil && preview === ShellWindowOpener.window(id: "lineup") && preview?.isVisible == true && NSApp.windows.filter { $0.identifier?.rawValue == "lineup" }.count == 1
         }
-        if let data = try? JSONSerialization.data(withJSONObject: ["processID": ProcessInfo.processInfo.processIdentifier, "checks": checks, "observations": observations], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
+        var results = checks.mapValues { $0 ? "passed" : "failed" }
+        for name in skipped.keys { results[name] = "skipped" }
+        if let data = try? JSONSerialization.data(withJSONObject: ["skipReasons": skipped, "processID": ProcessInfo.processInfo.processIdentifier, "checks": results, "observations": observations], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
     }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Combine
 import Security
@@ -53,10 +54,26 @@ import SonoriCore
     @Published private(set) var configured: Set<VoiceProvider> = []
     @Published private(set) var statuses: [VoiceProvider: String] = [:]
     private var configurationRevisions: [VoiceProvider: UUID] = [:]
+    static let edgeDisclosure = "朗读文本会发送到微软服务，不经 Sonori 账号；Edge 使用非官方接口，可能失效。"
+    private let confirmEdge: @MainActor () -> Bool
+    private var edgeConfirmed = false
+    private static func requestEdgeConsent() -> Bool {
+        if ShellPreferences.runtimeDefaults.bool(forKey: "edgeTextSendingAllowed") { return true }
+        let alert = NSAlert()
+        alert.messageText = "允许 Edge 发送朗读文本？"
+        alert.informativeText = edgeDisclosure
+        alert.addButton(withTitle: "允许发送")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        ShellPreferences.runtimeDefaults.set(true, forKey: "edgeTextSendingAllowed")
+        return true
+    }
     private let credentials: any VoiceCredentialStore
     private let makeSynthesizer: @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)?
     init(credentials: any VoiceCredentialStore = KeychainVoiceCredentials(),
+         confirmEdge: @escaping @MainActor () -> Bool = VoiceServices.requestEdgeConsent,
          makeSynthesizer: @escaping @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)? = SpeechSynthesis.synthesizer) {
+        self.confirmEdge = confirmEdge
         self.credentials = credentials; self.makeSynthesizer = makeSynthesizer
     }
     // Explicit UI refresh only; app construction and system speech never read keys.
@@ -96,6 +113,11 @@ import SonoriCore
     func synthesize(_ text: String, voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> Data {
         guard let provider = VoiceProvider(rawValue: voice.provider), let support = SpeechSynthesis.support(provider),
               let language = VoiceLanguage.allCases.first(where: { voice.language.hasPrefix($0.rawValue) }) else { throw SpeechSynthesisFailure.configuration }
+        if provider == .edgeTTS && !edgeConfirmed {
+            guard confirmEdge() else { throw CancellationError() }
+            edgeConfirmed = true
+        }
+        try Task.checkCancellation()
         let key = provider.requiresApiKey ? try credentials.read(provider) ?? "" : ""
         guard !provider.requiresApiKey || !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
         let config = SpeechSynthesisConfiguration(provider: provider, model: voice.model ?? support.defaultModel,
@@ -114,7 +136,8 @@ import SonoriCore
         }
     }
     static func message(_ error: Error) -> String {
-        switch error as? SpeechSynthesisFailure ?? .transport {
+        if error is CancellationError { return "已取消发送朗读文本" }
+        return switch error as? SpeechSynthesisFailure ?? .transport {
         case .configuration: "请检查 Key、模型和音色配置"
         case .rejected: "服务商拒绝请求，请检查 Key 与权限"
         case .rateLimited: "请求过于频繁，请稍后重试"

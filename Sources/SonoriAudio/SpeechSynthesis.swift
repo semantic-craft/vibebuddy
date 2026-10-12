@@ -8,28 +8,20 @@ public struct SpeechSynthesisConfiguration: Sendable, Equatable {
     public let voice: String
     public let qwenWorkspaceID: String?
     public let qwenUseIntl: Bool
-    /// The persona layered on the voice. `.standard` sends no instruction, so
-    /// the request is byte-for-byte what it was before styles existed.
-    public let style: VoiceStyle
-    /// Which language the style instruction is written in — the summary's own,
-    /// so the vendor reads it as a delivery note and not a language switch.
     public let language: VoiceLanguage
 
     public init(provider: VoiceProvider, model: String, voice: String,
                 qwenWorkspaceID: String? = nil, qwenUseIntl: Bool = false,
-                style: VoiceStyle = .standard, language: VoiceLanguage = .english) {
+                language: VoiceLanguage = .english) {
         self.provider = provider
         self.model = model
         self.voice = voice
         self.qwenWorkspaceID = qwenWorkspaceID
         self.qwenUseIntl = qwenUseIntl
-        self.style = style
         self.language = language
     }
 
-    /// The persona each synthesizer frames in its own vendor's words.
-    var persona: VoicePersona? { style.persona(language) }
-    /// Explicit agent voice always wins. Style is delivery metadata only.
+    /// Preserve the explicitly assigned agent voice.
     public var effectiveVoice: String { voice }
     public var effectiveModel: String {
         VoiceCatalog.voices(.readAloud, provider).first { $0.id == voice }?.requiredModel ?? model
@@ -54,21 +46,6 @@ public enum SpeechSynthesisFailure: String, Error, Sendable, Equatable {
     case emptyAudio
     case excessiveAudio
 
-    /// English source text; the app's string tables translate it. Never
-    /// includes anything the provider sent back.
-    public var message: String {
-        switch self {
-        case .configuration: "Check the read-aloud model and voice before speaking."
-        case .rejected: "The provider rejected this API key. Open its account and paste the key again."
-        case .quotaExceeded: "The provider’s plan quota or balance is exhausted. Check your account before retrying."
-        case .rateLimited: "The provider is rate-limiting this key. Try again in a moment."
-        case .unreachable: "Could not reach the provider. Check your connection."
-        case .timedOut: "The provider did not answer in time."
-        case .transport: "Speech generation failed. Check your read-aloud model, voice and connection."
-        case .emptyAudio: "The provider returned no audio for this text."
-        case .excessiveAudio: "The provider returned more audio than a summary should need."
-        }
-    }
 }
 
 /// Provider-agnostic text-to-speech, shaped like `RealtimeVoiceProvider`
@@ -85,17 +62,12 @@ public enum SpeechSynthesis {
     public struct Support: Sendable {
         public let defaultModel: String
         public let defaultVoice: String
-        /// Whether this vendor supports our delivery styles through voices or controls.
-        /// The UI offers the style control only where it changes the audio —
-        /// a picker that silently does nothing is worse than no picker.
-        public let supportsStyle: Bool
         let make: @Sendable (SpeechSynthesisConfiguration) -> any SpeechSynthesizer
 
-        init(defaultModel: String, defaultVoice: String, supportsStyle: Bool = false,
+        init(defaultModel: String, defaultVoice: String,
              make: @escaping @Sendable (SpeechSynthesisConfiguration) -> any SpeechSynthesizer) {
             self.defaultModel = defaultModel
             self.defaultVoice = defaultVoice
-            self.supportsStyle = supportsStyle
             self.make = make
         }
     }
@@ -108,34 +80,30 @@ public enum SpeechSynthesis {
         switch provider {
         case .qwen:
             return Support(defaultModel: QwenSpeechSynthesizer.defaultModel,
-                           defaultVoice: QwenSpeechSynthesizer.defaultVoice,
-                           supportsStyle: true) {
+                           defaultVoice: QwenSpeechSynthesizer.defaultVoice) {
                 QwenSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice,
                                       workspaceID: $0.qwenWorkspaceID, useIntl: $0.qwenUseIntl,
-                                      persona: $0.persona, language: $0.language)
+                                      language: $0.language)
             }
         case .openai:
-            // `/v1/audio/speech` does take an `instructions` field; it is left
-            // unwired because this ticket asked for the three vendors below.
             return Support(defaultModel: OpenAISpeechSynthesizer.defaultModel,
                            defaultVoice: OpenAISpeechSynthesizer.defaultVoice) {
                 OpenAISpeechSynthesizer(model: $0.model, voice: $0.voice)
             }
         case .doubao:
             return Support(defaultModel: DoubaoSpeechSynthesizer.defaultModel,
-                           defaultVoice: DoubaoSpeechSynthesizer.defaultVoice,
-                           supportsStyle: true) {
-                DoubaoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, persona: $0.persona, language: $0.language)
+                           defaultVoice: DoubaoSpeechSynthesizer.defaultVoice) {
+                DoubaoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, language: $0.language)
             }
         case .minimax:
             return Support(defaultModel: MiniMaxSpeechSynthesizer.defaultModel,
-                           defaultVoice: MiniMaxSpeechSynthesizer.defaultVoice, supportsStyle: true) {
-                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, style: $0.style, language: $0.language)
+                           defaultVoice: MiniMaxSpeechSynthesizer.defaultVoice) {
+                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, language: $0.language)
             }
         case .gemini:
             return Support(defaultModel: GeminiSpeechSynthesizer.defaultModel,
-                           defaultVoice: GeminiSpeechSynthesizer.defaultVoice, supportsStyle: true) {
-                GeminiSpeechSynthesizer(model: $0.model, voice: $0.voice, persona: $0.persona)
+                           defaultVoice: GeminiSpeechSynthesizer.defaultVoice) {
+                GeminiSpeechSynthesizer(model: $0.model, voice: $0.voice)
             }
         case .edgeTTS:
             return Support(defaultModel: EdgeTTSSpeechSynthesizer.defaultModel,
@@ -149,14 +117,6 @@ public enum SpeechSynthesis {
         case .deepseek:
             return nil
         }
-    }
-
-    /// Whether this vendor takes a delivery instruction, as one accessor
-    /// rather than four reads of `Support` — the UI, the stored setting and
-    /// their tests all ask the same question. A text-only vendor has no
-    /// request to carry one, so it does not take a style either.
-    public static func supportsStyle(_ provider: VoiceProvider) -> Bool {
-        support(provider)?.supportsStyle == true
     }
 
     /// Wrapped in `ChunkedSpeechSynthesizer`: a spoken summary runs to 900
