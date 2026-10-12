@@ -4,6 +4,8 @@
 
 ## 当前收尾结果
 
+交付：[PR #21](https://github.com/semantic-craft/sonori/pull/21)，实现提交 `1e24360`；后续仅同步 PR 链接，不改受验产品源码。
+
 - 原 M6 会话已明确停止操作，入口会话已收到不重复派发通知；在原工作区、原分支接续。
 - 当前宿主 `git fetch origin` 成功；`swift build`、`swift test`、`bash scripts/build-app.sh` 均 exit 0，无需 `--disable-sandbox`。旧 AppKit、音频与 LaunchServices 失败没有复现，不改断言、不增加跳过、不为环境问题修改产品实现。
 - XCTest：Core 56 项（3 跳过），App 67 项（5 跳过），共 123 项（8 项原有 opt-in 跳过）、0 失败；Swift Testing 46 项全部通过。见 [测试](m6-evidence/closeout-tests.log)、[构建](m6-evidence/closeout-build.log)、[打包](m6-evidence/closeout-package.log)。
