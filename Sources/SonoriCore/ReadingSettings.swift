@@ -1,8 +1,8 @@
 import Foundation
 
 public enum ReadingLanguage: String, Codable, CaseIterable, Sendable {
-    case original, zh, en, ja
-    public var label: String { switch self { case .original: "原语言"; case .zh: "中文"; case .en: "英文"; case .ja: "日文" } }
+    case original, zh, en, ja, ko
+    public var label: String { switch self { case .original: "原语言"; case .zh: "中文"; case .en: "英文"; case .ja: "日文"; case .ko: "韩语" } }
     public func accepts(_ voiceLanguage: String) -> Bool { self == .original || voiceLanguage.lowercased().hasPrefix(rawValue) }
 }
 public struct ReadingSettings: Codable, Equatable, Sendable {

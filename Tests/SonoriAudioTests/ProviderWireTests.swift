@@ -126,3 +126,37 @@ struct ProviderWireTests {
         }
     }
 }
+
+extension ProviderWireTests {
+    @Test func requestsAndVoices() async throws {
+        try await SpeechSynthesisHTTP.$sessionOverride.withValue(VoiceURLProtocol.session) {
+            VoiceURLProtocol.state.set { request in
+                #expect(request.url?.absoluteString == "https://api.x.ai/v1/tts")
+                #expect(request.httpMethod == "POST")
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer stub-key")
+                #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+                let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+                #expect(body == ["text": "한국어 테스트", "voice_id": "rex", "language": "ko"])
+                return (200, Data([1, 2]))
+            }
+            #expect(try await GrokSpeechSynthesizer(voice: "rex", language: .korean).synthesize("한국어 테스트", apiKey: "stub-key") == Data([1, 2]))
+            VoiceURLProtocol.state.set { request in
+                #expect(request.url?.absoluteString == "https://api.x.ai/v1/tts/voices")
+                #expect(request.httpMethod == "GET")
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer stub-key")
+                return (200, Data(#"{"voices":[{"voice_id":"eve","name":"Eve","language":"multilingual"}]}"#.utf8))
+            }
+            let voices = try await GrokSpeechSynthesizer.voices(apiKey: "stub-key")
+            #expect(voices.count == 1)
+            #expect(voices.first?.voiceID == "eve")
+            #expect(voices.first?.language == "multilingual")
+            for (status, failure) in [(401, SpeechSynthesisFailure.rejected), (404, .configuration), (429, .rateLimited), (500, .transport), (503, .transport)] {
+                VoiceURLProtocol.state.set { _ in (status, Data("redacted".utf8)) }
+                await #expect(throws: failure) { try await GrokSpeechSynthesizer().synthesize("test", apiKey: "stub-key") }
+                await #expect(throws: failure) { try await GrokSpeechSynthesizer.voices(apiKey: "stub-key") }
+            }
+            VoiceURLProtocol.state.set { _ in (200, Data(#"{"voices":[{"name":"Broken"}]}"#.utf8)) }
+            await #expect(throws: SpeechSynthesisFailure.transport) { try await GrokSpeechSynthesizer.voices(apiKey: "stub-key") }
+        }
+    }
+}

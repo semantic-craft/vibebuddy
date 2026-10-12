@@ -35,6 +35,8 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
     /// language reads to the vendor as a language switch. `nil` for `.standard`.
     public func persona(_ language: VoiceLanguage) -> VoicePersona? {
         switch (self, language) {
+        case (_, .korean):
+            return nil
         case (.standard, _):
             return nil
         case (.serious, .chinese):
@@ -93,6 +95,8 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
     /// prose, which is the lever the TTS models actually follow.
     public func wording(_ language: VoiceLanguage) -> String? {
         switch (self, language) {
+        case (_, .korean):
+            return nil
         case (.standard, _):
             return nil
         case (.serious, .chinese):
@@ -121,6 +125,7 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
     /// `nil` for `.standard`, whose callers keep their own line.
     public func previewLine(_ language: VoiceLanguage) -> String? {
         switch (self, language) {
+        case (_, .korean): return nil
         case (.standard, _): return nil
         case (.serious, .japanese): return "作業が完了し、テストはすべて通過しました。次は端末での確認です。"
         case (.coquettish, .japanese): return "作業が終わったよ。テストも全部通ったの。あとは端末で確認してね。"
@@ -166,6 +171,7 @@ public struct VoicePersona: Sendable, Equatable {
         case .chinese: "用\(tone)的语气演绎下面这句话："
         case .english: "Perform the next lines in a \(tone) voice:"
         case .japanese: "次の文章を、\(tone)口調で読んでください："
+        case .korean: "다음 문장을 \(tone) 목소리로 읽어 주세요:"
         }
     }
 }

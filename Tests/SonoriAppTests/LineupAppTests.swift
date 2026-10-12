@@ -23,7 +23,7 @@ import SonoriCore
         let japanese = LineupCatalog.groups(query: "", language: "ja", favorites: []).flatMap(\.1)
         XCTAssertTrue(japanese.contains { $0.binding.provider == "gemini" })
         XCTAssertTrue(japanese.allSatisfy { $0.binding.language.hasPrefix("ja") })
-        XCTAssertTrue(LineupCatalog.groups(query: "", language: "ko", favorites: []).isEmpty)
+        XCTAssertTrue(LineupCatalog.groups(query: "", language: "ko", favorites: []).flatMap(\.1).contains { $0.binding.voiceID == "ko-KR-SunHiNeural" })
         let favorite = entries[0]
         XCTAssertEqual(LineupCatalog.groups(query: "", language: "★ 收藏", favorites: [favorite.id]).flatMap(\.1).map(\.id), [favorite.id])
         XCTAssertTrue(entries.filter { !$0.selectable }.allSatisfy { !$0.previewable })

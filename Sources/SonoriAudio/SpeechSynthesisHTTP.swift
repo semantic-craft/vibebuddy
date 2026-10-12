@@ -61,9 +61,9 @@ enum SpeechSynthesisHTTP {
         } catch { throw SpeechSynthesisFailure.transport }
     }
 
-    static func postRaw(_ url: URL, headers: [String: String], body: Data) async throws -> Data {
+    static func postRaw(_ url: URL, headers: [String: String], body: Data, method: String = "POST", notFoundIsConfiguration: Bool = false) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
-        request.httpMethod = "POST"
+        request.httpMethod = method
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.httpBody = body
 
@@ -77,6 +77,7 @@ enum SpeechSynthesisHTTP {
             guard (200..<300).contains(http.statusCode) else {
                 throw switch http.statusCode {
                 case 401, 403: SpeechSynthesisFailure.rejected
+                case 404 where notFoundIsConfiguration: SpeechSynthesisFailure.configuration
                 case 429: SpeechSynthesisFailure.rateLimited
                 default: SpeechSynthesisFailure.transport
                 }

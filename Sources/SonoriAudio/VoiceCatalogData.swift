@@ -19,7 +19,12 @@ import Foundation
 /// cloned voices, newly released ones, and these.
 extension VoiceCatalog {
     static let catalog: [Key: [CatalogVoice]] = [
+        Key(.readAloud, .grok): ["ara", "eve", "leo", "rex", "sal"].map {
+            CatalogVoice($0, $0.capitalized, category: "多语言", core: $0 == "eve")
+        },
         Key(.readAloud, .edgeTTS): [
+            .init("ko-KR-SunHiNeural", "선히 (SunHi)", "韩语女声", language: .korean, category: "한국어", core: true),
+            .init("ko-KR-InJoonNeural", "인준 (InJoon)", "韩语男声", language: .korean, category: "한국어"),
             .init("zh-CN-XiaoxiaoNeural", "晓晓 (Xiaoxiao)", "温暖亲切、通用女声", language: .chinese, category: "中文 (普通话)", core: true),
             .init("zh-CN-YunxiNeural", "云希 (Yunxi)", "阳光沉稳、通用男声", language: .chinese, category: "中文 (普通话)", core: true),
             .init("zh-CN-YunjianNeural", "云健 (Yunjian)", "影视解说、浑厚男声", language: .chinese, category: "中文 (普通话)"),

@@ -155,6 +155,7 @@ import SonoriAudio
         let sample: String
         if profile.voice.language.hasPrefix("en") { sample = "This is a voice preview for \(profile.name). Receiving a report does not mean the task is complete." }
         else if profile.voice.language.hasPrefix("ja") { sample = "これは \(profile.name) の音声サンプルです。報告の受信はタスクの完了を意味しません。" }
+        else if profile.voice.language.hasPrefix("ko") { sample = VoiceLanguage.korean.readAloudPreview }
         else { sample = "这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。" }
         if profile.voice.provider != "system" {
             startCloud(text: sample, voice: profile.voice, job: nil); return

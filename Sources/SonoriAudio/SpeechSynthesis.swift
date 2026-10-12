@@ -142,6 +142,10 @@ public enum SpeechSynthesis {
                            defaultVoice: EdgeTTSSpeechSynthesizer.defaultVoice) {
                 EdgeTTSSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice)
             }
+        case .grok:
+            return Support(defaultModel: GrokSpeechSynthesizer.defaultModel, defaultVoice: GrokSpeechSynthesizer.defaultVoice) {
+                GrokSpeechSynthesizer(voice: $0.voice, language: $0.language)
+            }
         case .deepseek:
             return nil
         }

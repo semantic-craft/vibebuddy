@@ -7,7 +7,8 @@ import SonoriCore
 private actor SynthesisCalls {
     var providers: [String] = []
     var keys: [String] = []
-    func record(_ provider: String, _ key: String) { providers.append(provider); keys.append(key) }
+    var texts: [String] = []
+    func record(_ provider: String, _ key: String, _ text: String) { providers.append(provider); keys.append(key); texts.append(text) }
 }
 private struct StubCloudSynth: SpeechSynthesizer {
     let provider: String
@@ -15,7 +16,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
     var failures: Set<String> = []
     var delay = false
     func synthesize(_ text: String, apiKey: String) async throws -> Data {
-        await calls.record(provider, apiKey)
+        await calls.record(provider, apiKey, text)
         if delay { try? await Task.sleep(for: .milliseconds(150)) }
         if failures.contains(provider) { throw SpeechSynthesisFailure.rejected }
         return Data([1, 2, 3])
@@ -121,6 +122,25 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertNil(store.snapshot.reports[0].actualVoice)
         XCTAssertEqual(audio.plays, 1)
         let providers = await calls.providers; XCTAssertEqual(providers, ["openai"])
+    }
+    func testKoreanCatalogPreviewSendsKoreanToSynthesizer() async throws {
+        for (provider, voiceID) in [("edgeTTS", "ko-KR-SunHiNeural"), ("edgeTTS", "ko-KR-InJoonNeural"), ("grok", "eve")] {
+            let (store, root) = try fixture()
+            defer { try? FileManager.default.removeItem(at: root) }
+            try store.removePending(except: nil)
+            var profile = store.snapshot.agents[0]
+            // Match the drawer: the catalog binding overrides the old Chinese voice.
+            profile.catalogVoice = LineupVoice(provider: provider, voiceID: voiceID, name: voiceID, language: "ko-KR")
+            let calls = SynthesisCalls(), audio = StubAudioPlayer()
+            let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+            player.preview(profile)
+            try await wait { audio.isPlaying }
+            let texts = await calls.texts
+            let providers = await calls.providers
+            XCTAssertEqual(texts, [VoiceLanguage.korean.readAloudPreview], voiceID)
+            XCTAssertEqual(providers, [provider], voiceID)
+            player.skip()
+        }
     }
     func testPreviewCanPauseWhenTheReportQueueWasAlreadyPaused() async throws {
         let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
