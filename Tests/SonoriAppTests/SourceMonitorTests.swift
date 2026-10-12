@@ -20,6 +20,12 @@ import SonoriCore
         let store = try InboxStore(url: storeURL)
         let model = AppModel(store: store, startMonitoring: false)
         await model.attach(source); await model.poll()
+        let connectedProfile = try XCTUnwrap(store.snapshot.agents.first)
+        model.sourceStatus[source.path] = "显示文案可任意修改"
+        XCTAssertTrue(model.isConnected(connectedProfile))
+        var otherSource = connectedProfile
+        otherSource.id = AgentIdentity(source: "cursor", accountScope: connectedProfile.id.accountScope, stableAgentID: connectedProfile.id.stableAgentID)
+        XCTAssertFalse(model.isConnected(otherSource))
         XCTAssertEqual(store.snapshot.reports.count, 1); XCTAssertTrue(store.snapshot.queue.isEmpty)
         contents.append(try turn("live")); try contents.write(to: source)
         await model.poll(); await model.poll()
@@ -35,6 +41,7 @@ import SonoriCore
         XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
         // A disappeared connection also recovers as a quiet baseline.
         try FileManager.default.removeItem(at: source); await restarted.poll()
+        XCTAssertFalse(restarted.isConnected(connectedProfile))
         contents.append(try turn("recovered")); try contents.write(to: source)
         await restarted.poll()
         XCTAssertEqual(restored.snapshot.reports.count, 4); XCTAssertEqual(restored.snapshot.queue.count, 1)

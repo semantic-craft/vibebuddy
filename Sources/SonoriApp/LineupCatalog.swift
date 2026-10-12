@@ -2,6 +2,16 @@ import AVFoundation
 import SonoriAudio
 import SonoriCore
 
+enum VoiceFilter: String, CaseIterable {
+    case all, chinese, japanese, korean, english, favorites, presets
+    var language: VoiceLanguage? {
+        switch self { case .chinese: .chinese; case .japanese: .japanese; case .korean: .korean; case .english: .english; default: nil }
+    }
+    var title: String {
+        switch self { case .all: "全部"; case .chinese: "中文"; case .japanese: "日语"; case .korean: "韩语"; case .english: "英语"; case .favorites: "★ 收藏"; case .presets: "预设包" }
+    }
+}
+
 @MainActor enum LineupCatalog {
     struct Entry: Identifiable {
         let binding: LineupVoice
@@ -10,7 +20,7 @@ import SonoriCore
         var selectable: Bool { binding.provider == "system" || binding.provider == VoiceProvider.edgeTTS.rawValue }
         var previewable: Bool { binding.provider == "system" }
         var providerLabel: String {
-            binding.provider == "system" ? "系统 · 免 Key" : (VoiceProvider(rawValue: binding.provider)?.display ?? binding.provider) + (selectable ? " · 免 Key" : " · 需要 Key")
+            binding.provider == "system" ? "系统 · 免 Key" : (LineupCatalog.providerName(binding.provider)) + (selectable ? " · 免 Key" : " · 需要 Key")
         }
     }
     static var entries: [Entry] {
@@ -32,10 +42,12 @@ import SonoriCore
     static func ensureAvailable(_ voices: [LineupVoice], installedIDs: Set<String> = Set(PlaybackController.voices.map(\.identifier))) throws {
         guard voices.filter({ $0.provider == "system" }).allSatisfy({ installedIDs.contains($0.voiceID) }) else { throw LineupFailure.unavailableVoice }
     }
-    static func groups(query: String, language: String, favorites: [String], entries: [Entry] = Self.entries) -> [(String, [Entry])] {
-        let requestedLanguage = VoiceLanguage(rawValue: language)
+    static func groups(query: String, filter: VoiceFilter, favorites: [String], entries: [Entry] = Self.entries) -> [(String, [Entry])] {
+        guard filter != .presets else { return [] }
+        let requestedLanguage = filter.language
+        let language = requestedLanguage?.rawValue ?? ""
         let matched = entries.filter { entry in
-            let languageMatches = language == "全部" || (language == "★ 收藏" ? favorites.contains(entry.id) :
+            let languageMatches = filter == .all || (filter == .favorites ? favorites.contains(entry.id) :
                 entry.binding.provider == "system" ? entry.binding.language.hasPrefix(language) : requestedLanguage.map { entry.catalog.speaks($0) } ?? false)
             return languageMatches && !VoiceCatalog.search(query, in: [entry.catalog]).isEmpty
         }.map { entry in
@@ -49,14 +61,41 @@ import SonoriCore
             let providers = Array(Set(rows.map { $0.binding.provider })).sorted()
             return providers.flatMap { provider in
                 let providerRows = rows.filter { $0.binding.provider == provider }
-                return VoiceCatalog.grouped(providerRows.map(\.catalog)).map { group in
-                    ("\(languageLabel(language)) · \(provider) · \(group.category)", providerRows.filter { $0.catalog.category == group.category })
-                }
+                return [("\(languageLabel(language)) · \(providerName(provider))", providerRows)]
             }
         }
     }
+    nonisolated static func providerName(_ provider: String) -> String {
+        switch provider {
+        case "system": "系统声音"
+        case "doubao": "豆包"
+        case "qwen": "千问"
+        case "edgeTTS": "微软 Edge TTS"
+        default: VoiceProvider(rawValue: provider)?.display ?? provider
+        }
+    }
+    struct Presentation {
+        let available: [(String, [Entry])]
+        let locked: [(String, [Entry])]
+    }
+    static func presentation(query: String, filter: VoiceFilter, favorites: [String], configured: Set<String>, entries: [Entry]) -> Presentation {
+        let groups = groups(query: query, filter: filter, favorites: favorites, entries: entries)
+        let available = groups.compactMap { name, rows -> (String, [Entry])? in
+            let selectable = rows.filter { $0.selectable || configured.contains($0.binding.provider) }
+            return selectable.isEmpty ? nil : (name, selectable)
+        }
+        let lockedRows = groups.flatMap(\.1).filter { !$0.selectable && !configured.contains($0.binding.provider) }
+        let providers = Array(Set(lockedRows.map { $0.binding.provider })).sorted()
+        return Presentation(available: available, locked: providers.map { provider in (provider, lockedRows.filter { $0.binding.provider == provider }) })
+    }
     static func languageLabel(_ language: String) -> String {
         switch String(language.prefix(2)) { case "zh": "中文"; case "ja": "日语"; case "en": "英语"; case "ko": "韩语"; default: language }
+    }
+    static func currentEntry(of profile: AgentProfile, entries: [Entry]) -> Entry? {
+        let binding = voice(of: profile)
+        guard let entry = entries.first(where: { $0.id == binding.id }) else { return nil }
+        // Catalog identity does not include language; retain the agent's selected language.
+        return Entry(binding: binding, catalog: entry.catalog)
     }
     static func voice(of profile: AgentProfile) -> LineupVoice {
         profile.catalogVoice ?? LineupVoice(provider: profile.voice.provider, voiceID: profile.voice.voiceID, name: PlaybackController.voices.first { $0.identifier == profile.voice.voiceID }?.name ?? profile.voice.voiceID, language: profile.voice.language)

@@ -56,7 +56,7 @@ public struct VoicePicker<Trailing: View>: View {
                 HStack(spacing: 6) {
                     TextField("Voice ID", text: $voiceID, prompt: Text("voice ID from the provider’s docs"))
                         .labelsHidden().textFieldStyle(.roundedBorder)
-                        .font(.system(size: 11, design: .monospaced)).autocorrectionDisabled()
+                        .font(.caption.monospaced()).autocorrectionDisabled()
                         .accessibilityLabel(label)
                         .accessibilityIdentifier("customVoiceID")
                     trailing
@@ -64,7 +64,7 @@ public struct VoicePicker<Trailing: View>: View {
                 // The list keeps a row for an off-catalog value, so returning to
                 // it must not discard the ID the user just typed.
                 Button("Back to the list") { custom = false }
-                .buttonStyle(.link).font(.system(size: 11))
+                .buttonStyle(.link).font(.caption)
             } else {
                 HStack(spacing: 6) {
                     Picker(label, selection: selection) {
@@ -92,17 +92,17 @@ public struct VoicePicker<Trailing: View>: View {
                 if showsDetails || VoiceCatalog.isTiered(purpose, provider) {
                     HStack(spacing: 6) {
                         if showsDetails, let voice = all.first(where: { $0.id == effectiveID }), voice.name != voice.id {
-                            Text(verbatim: voice.id).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.secondary)
+                            Text(verbatim: voice.id).font(.caption.monospaced()).foregroundStyle(Color.secondary)
                                 .textSelection(.enabled)
-                            Text(verbatim: "·").font(.system(size: 11)).foregroundStyle(Color.secondary)
+                            Text(verbatim: "·").font(.caption).foregroundStyle(Color.secondary)
                         }
                         if VoiceCatalog.isTiered(purpose, provider) {
                             Button("Show all \(all.count) voices…") { query = ""; showingAll = true }
-                                .buttonStyle(.link).font(.system(size: 11))
+                                .buttonStyle(.link).font(.caption)
                                 .popover(isPresented: $showingAll, arrowEdge: .bottom) { fullList }
                         } else if showsDetails {
                             Text("\(shortlist.count) voices from \(provider.display)")
-                                .font(.system(size: 11)).foregroundStyle(Color.secondary)
+                                .font(.caption).foregroundStyle(Color.secondary)
                         }
                     }
                 }
@@ -126,7 +126,7 @@ public struct VoicePicker<Trailing: View>: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2, pinnedViews: .sectionHeaders) {
                     if matches.isEmpty {
-                        Text("No match").font(.system(size: 11)).foregroundStyle(Color.secondary).padding(.vertical, 6)
+                        Text("No match").font(.caption).foregroundStyle(Color.secondary).padding(.vertical, 6)
                     }
                     ForEach(VoiceCatalog.grouped(matches)) { group in
                         Section {
@@ -154,12 +154,12 @@ public struct VoicePicker<Trailing: View>: View {
                                 Spacer(minLength: 0)
                                 Text(verbatim: "\(group.voices.count)")
                             }
-                            .font(.system(size: 11, weight: .bold)).foregroundStyle(Color.secondary)
+                            .font(.caption.bold()).foregroundStyle(Color.secondary)
                             .padding(.vertical, 2).background(.background)
                         }
                     }
                 }
-                .font(.system(size: 12))
+                .font(.callout)
             }
             .frame(width: 320, height: 260)
         }

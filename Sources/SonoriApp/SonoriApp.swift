@@ -4,6 +4,7 @@ import SonoriCore
 
 @main struct SonoriApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var preferences = ShellPreferences.shared
     private let model: AppModel?
     private let startupError: String?
     private let lease: StoreLease?
@@ -19,7 +20,7 @@ import SonoriCore
         }
     }
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $preferences.showMenuBar) {
             if let model { MenuBarPanel(model: model, store: model.store, player: model.player) }
             else { Text(startupError ?? "启动失败").padding() }
         } label: {
@@ -33,20 +34,41 @@ import SonoriCore
         }
         .defaultSize(width: 1180, height: 740)
         .commands {
-            CommandGroup(replacing: .appSettings) { OpenShellWindowButton(title: "设置…", id: "preferences", key: ",") }
+            LineupCommands()
+            CommandGroup(replacing: .appSettings) { OpenSettingsButton() }
+            if let model { PlaybackCommands(model: model, player: model.player) }
             CommandGroup(after: .windowArrangement) { OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l") }
         }
-        Window("设置", id: "preferences") {
+        Settings {
             if let model { ShellSettingsView(model: model).background(WindowLifecycle()) }
             else { Text(startupError ?? "启动失败").padding().background(WindowLifecycle()) }
         }
-        .defaultSize(width: 560, height: 360)
+        .windowResizability(.contentSize)
     }
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        ShellPreferences.shared.refreshActivation()
+    }
+    var reopenLineup: () -> Void = {
+        func invoke(_ menu: NSMenu?) -> Bool {
+            guard let menu else { return false }
+            for (index, item) in menu.items.enumerated() {
+                if item.keyEquivalent == "l", item.keyEquivalentModifierMask == .command {
+                    menu.performActionForItem(at: index); return true
+                }
+                if invoke(item.submenu) { return true }
+            }
+            return false
+        }
+        NSApp.setActivationPolicy(.regular)
+        _ = invoke(NSApp.mainMenu)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        reopenLineup()
+        return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

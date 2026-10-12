@@ -1,0 +1,49 @@
+# UI v1 界面修整验收（issue #13）
+
+日期：2026-10-12。工作区：`.worktrees/ui-polish`；分支：`codex/ui-v1-polish`；基线：`bfaa573`。本记录对应本工作区未提交补丁。
+
+**状态：代码与逻辑测试已完成；完整测试、图形宿主冒烟和 PR 交付尚未通过门槛。不得据此合并。**
+
+## 修改与范围
+
+- P1-1：使用 SwiftUI `Settings` + `TabView`，只有通用、声音服务商两个面板。面板枚举写入 UI 偏好；窗口标题跟随选择；禁止缩放和调整大小。
+- P1-3：当前音色固定在筛选结果上方，保留已绑定的语言；结果先列免 Key／已配置服务商，再按服务商合并需要连接的音色数量。系统声音、豆包、千问使用显示名称；原生筛选菜单显示当前选项；星标仅收藏时填黄色。
+- P2-5：卡片标题区域用真正的 Button 打开侧栏，卡片另提供辅助功能动作；试听、收藏、当前音色和来源状态带辅助功能标签／值；VoicePicker 改用语义字号。
+- P2-6：新增播放菜单：⇧⌘Space 暂停／继续、⇧⌘→ 跳过、⇧⌘D 勿扰；编辑菜单提供 ⌘F 搜索和 Esc 关闭声音侧栏。焦点通过 FocusedValues / FocusState 路由到阵容或音色搜索。
+- P2-7：reopen 调用阵容命令；关闭菜单栏图标后始终保留 Dock 入口。开关与面板选择只属于界面偏好，不修改 inbox JSON。
+- 已触及的来源徽标复用 `readyPaths` 与完整来源身份判断，不再解析「已连接」文案。没有新增来源采集、摘要能力或变更持久数据结构。
+
+## 已执行验证
+
+1. `swift build --disable-sandbox`：通过。普通 `swift build` 在编译 Package manifest 时失败于 `sandbox-exec: sandbox_apply: Operation not permitted`；关闭的是 SwiftPM 嵌套沙箱，外层平台权限保持不变。
+2. `swift test --disable-sandbox --filter 'UIPolishTests|LineupAppTests|KoreanCatalogTests|SourceMonitorTests'`：通过，XCTest 9 项 + Swift Testing 2 项。
+   - 新增 6 项：可用／锁定分组与连接变化、搜索／收藏过滤与锁定数量、当前音色语言保留、面板／菜单栏偏好恢复、入口策略四种组合、两种窗口状态下的 reopen。
+   - 来源监控回归增加：任意修改显示文案不改变连接状态；不同来源身份不串联；文件丢失后连接状态关闭。
+3. `swift test --disable-sandbox`：已执行，**未通过**。窗口相关原有测试出现 9 个断言失败；原有本地 PCM 播放测试出现 4 个断言失败。未跳过或放宽这些断言。
+   - `MenuBarShellTests.testCapsuleDoesNotBecomeKeyAndRetriggerRestartsFourSeconds`：窗口无法显示。
+   - `testClosingShellWindowsRestoresAccessory`、`testReopenedNonMainWindowKeepsDockWhileOtherWindowCloses`：实际激活策略为 `NSApplicationActivationPolicy(rawValue: -1)`，不是 regular/accessory。
+   - `PlaybackIntegrationTests.queuedAgentsKeepDistinctVoicesThroughNativePlayback`：本地播放未到完成态，重播断言随之失败。
+4. 隔离启动已尝试：`.build/out/Products/Debug/Sonori --ui-smoke-test --lineup-preview`。日志显示 LaunchServices / `com.apple.hiservices-xpcservice` 连接无效；没有生成 `sonori-m1-smoke.json`，不能声称窗口、键盘、VoiceOver 或截图验收完成。该测试进程已通过所属执行会话 Ctrl-C 结束（退出码 130）。
+5. `git diff --check`：通过。`git add` 被平台拒绝：无法创建 `.git/worktrees/ui-polish/index.lock`（`Operation not permitted`）。因此未提交、未推送、未创建 PR。
+
+运行日志保留在 `/tmp/sonori-polish-build.log`、`/tmp/sonori-polish-tests.log`、`/tmp/sonori-polish-targeted-tests.log`、`/tmp/sonori-polish-smoke.log`。临时路径可能随宿主清理失效；上述关键结果已摘录于此。
+
+## 正常图形宿主上的剩余验收
+
+使用同一分支补丁、不加载开发凭据：
+
+```sh
+swift build
+swift test
+"$(swift build --show-bin-path)/Sonori" --ui-smoke-test --lineup-preview
+```
+
+检查 `$TMPDIR/sonori-m1-smoke.json` 的 processID 对应本次启动、全部 checks 为 true。冒烟已扩展覆盖：两个设置面板标题与记忆、放大按钮禁用、菜单栏开关后的 Dock 策略、reopen、播放菜单三个精确快捷键与动作、⌘F 文本焦点、Esc 命令。
+
+人工查看：设置工具栏选中态；当前音色置顶；已连接项排前；锁定服务商折叠行；收藏色彩；Tab／Space 打开卡片、VoiceOver 标签与状态。分别检查浅色和深色外观。本次无可用截图，以上人工步骤尚未执行。
+
+通过后更新本记录，再按 `docs/qa/ui-v1-polish-pr.md` 创建中文 PR（Closes #13）。不要合并、不要 force push。
+
+## 设计依据
+
+[Settings](https://developer.apple.com/design/human-interface-guidelines/settings)、[Layout](https://developer.apple.com/design/human-interface-guidelines/layout)、[Color](https://developer.apple.com/design/human-interface-guidelines/color)、[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)、[Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)、[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)。本次网页读取仅返回需要 JavaScript 的页面壳；具体要求采用 issue #13 与随信审查报告 H1–H9，不声称重新核实了网页正文。

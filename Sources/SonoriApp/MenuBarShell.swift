@@ -15,6 +15,7 @@ enum MenuBarState {
 }
 
 struct MenuBarIcon: View {
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
@@ -22,7 +23,7 @@ struct MenuBarIcon: View {
     var body: some View {
         let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
         Image(systemName: state.symbol).accessibilityLabel(state == .doNotDisturb ? "Sonori 勿扰" : state == .speaking ? "Sonori 播报中" : "Sonori 安静")
-            .task { await EdgeAudioAcceptance.run(model: model); await ShellSmokeAcceptance.run(model: model, openWindow: openWindow) }
+            .task { await EdgeAudioAcceptance.run(model: model); Task { await ShellSmokeAcceptance.run(model: model, openWindow: openWindow, openSettings: openSettings) } }
     }
 }
 
@@ -60,25 +61,19 @@ struct LineupView: View {
 struct ShellSettingsView: View {
     @ObservedObject var model: AppModel
     @AppStorage("showTopCapsule") private var showTopCapsule = true
+    @ObservedObject private var preferences = ShellPreferences.shared
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
-                Button("通用") { model.showVoiceProviders = false }
-                Button("声音服务商") { model.showVoiceProviders = true }
-                Text("摘要 · 后续开放").foregroundStyle(.secondary)
-                Text("来源 · 后续开放").foregroundStyle(.secondary)
-                Spacer()
-            }.padding().frame(width: 150)
-            Divider()
-            if model.showVoiceProviders {
-                VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
-            } else {
-                Form {
-                    Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
-                    Text("现有来源和摘要配置保留在阵容 › 历史。").foregroundStyle(.secondary)
-                }.padding(24).frame(maxWidth: .infinity)
-            }
-        }.frame(minWidth: 660, minHeight: 460)
+        TabView(selection: $preferences.panel) {
+            Form {
+                Toggle("显示菜单栏图标", isOn: $preferences.showMenuBar)
+                Text("关闭后保留 Dock 图标；再次打开 Sonori 会显示阵容。").font(.caption).foregroundStyle(.secondary)
+                Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
+            }.padding(24)
+                .tabItem { Label("通用", systemImage: "gearshape") }.tag(SettingsPanel.general)
+            VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
+                .tabItem { Label("声音服务商", systemImage: "waveform") }.tag(SettingsPanel.voices)
+        }.frame(width: 660, height: 460)
+            .background(SettingsWindowConfiguration(title: preferences.panel.title))
             .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }
     }
 }
@@ -115,19 +110,18 @@ struct MenuBarPanel: View {
             if !store.snapshot.agents.isEmpty {
                 HStack {
                     ForEach(Array(store.snapshot.agents.prefix(8))) { agent in
-                        let connected = store.snapshot.connections.contains { connection in
-                            connection.sessionID == agent.id.stableAgentID && connection.scope == agent.id.accountScope && model.sourceStatus[connection.path]?.hasPrefix("已连接") == true
-                        }
+                        let connected = model.isConnected(agent)
                         Text(String(agent.name.prefix(1)))
                             .frame(width: 26, height: 26).background(.quaternary, in: Circle())
                             .overlay(alignment: .bottomTrailing) { Circle().fill(connected ? Color.green : Color.gray).frame(width: 6, height: 6) }
                             .help("\(agent.name) · \(connected ? "来源已连接" : "来源未连接")")
+                            .accessibilityLabel(agent.name).accessibilityValue(connected ? "来源已连接" : "来源未连接")
                     }
                 }
             }
             Divider()
             OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l")
-            OpenShellWindowButton(title: "设置…", id: "preferences", key: ",")
+            OpenSettingsButton()
             Button("退出 Sonori") { NSApp.terminate(nil) }
         }.padding(18).frame(width: 340)
     }
@@ -141,6 +135,7 @@ struct WindowLifecycle: NSViewRepresentable {
 
 @MainActor final class ShellWindowObserver: NSView {
     private static var windows = NSHashTable<NSWindow>.weakObjects()
+    static var hasVisibleWindows: Bool { windows.allObjects.contains { $0.isVisible || $0.isMiniaturized } }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
@@ -158,7 +153,7 @@ struct WindowLifecycle: NSViewRepresentable {
         // reused window is counted even when reopening does not make it main.
         let closing = notification.object as? NSWindow
         if !Self.windows.allObjects.contains(where: { $0 !== closing && ($0.isVisible || $0.isMiniaturized) }) {
-            NSApp.setActivationPolicy(.accessory)
+            NSApp.setActivationPolicy(ShellPreferences.activationPolicy(showMenuBar: ShellPreferences.shared.showMenuBar, hasWindows: false))
         }
     }
 }

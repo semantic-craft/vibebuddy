@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-12 | UI 修整采用 Settings 工具栏双面板；面板与菜单栏开关存 UI 偏好，隐藏菜单栏时保留 Dock；筛选用枚举，可用音色与锁定服务商分开展示，当前音色保留绑定语言；来源徽标只复用既有 readyPaths | 优先保证可发现入口、键盘访问与可测展示逻辑，不变更 inbox 格式，不提前实施 M5/M6；当前宿主验收和 Git 写入受限，未宣告交付 | [#13](https://github.com/semantic-craft/sonori/issues/13)、[验收记录](qa/ui-v1-polish.md) |
 | 2026-10-12 | 并行的 Codex 会话改用 `~/Projects/sonori/.worktrees/<名称>` 下的**独立 git clone**（`.git` 在工作目录里），不再用 `git worktree` | `git worktree` 的元数据放在主仓库 `.git/worktrees/` 下，超出 Codex workspace-write 沙箱的可写范围，导致文档和界面修整两个会话都无法 `git add`、开 PR。用独立 clone 后，Codex 能自己提交、推送、开 PR；`.worktrees/` 已写进主仓库的 `.git/info/exclude`，不会被提交 | 会话 01a12e11、01a12e1a 的最终回复；L-0003 补充建议 |
 | 2026-10-12 | 用户把开发工作委托给 Bot：方向定下后不再逐项请用户确认，改为在本台账记录；每个 PR 都要同步更新 `docs/STATUS.md` 和本文件 | 减少打断用户；决定可追溯 | 图灵 t389u |
 | 2026-10-12 | M4（PR #11）不等用户真机试听，直接合并；韩语和 Grok 的人耳试听标为「待真机」，放到 SON-10 发布验收时补 | 构建和测试已全部通过，改动可回退；用户明确表示不必等确认 | [PR #11](https://github.com/semantic-craft/sonori/pull/11)、[docs/qa/ui-v1-m4.md](qa/ui-v1-m4.md)、[#9](https://github.com/semantic-craft/sonori/issues/9)、图灵 t388u |

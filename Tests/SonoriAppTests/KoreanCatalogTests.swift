@@ -6,7 +6,7 @@ import SonoriCore
 
 @MainActor struct KoreanCatalogTests {
     @Test func koreanGroupBindings() {
-        let groups = LineupCatalog.groups(query: "", language: "ko", favorites: [], entries: LineupCatalog.makeEntries(systemVoices: []))
+        let groups = LineupCatalog.groups(query: "", filter: .korean, favorites: [], entries: LineupCatalog.makeEntries(systemVoices: []))
         let voices = groups.flatMap(\.1).map(\.binding)
         #expect(voices.contains { $0.voiceID == "ko-KR-SunHiNeural" && $0.language == "ko-KR" })
         #expect(voices.contains { $0.voiceID == "ko-KR-InJoonNeural" && $0.language == "ko-KR" })
