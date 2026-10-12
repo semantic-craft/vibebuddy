@@ -46,6 +46,7 @@ import SonoriAudio
             Task { @MainActor [weak self] in self?.pump() }
         }
     }
+    var pendingCount: Int { store.snapshot.queue.filter { $0.id != current?.id }.count }
     var isPaused: Bool { previewing ? previewPaused : store.snapshot.paused }
     var isPlatformPaused: Bool { cloudActive ? isPaused : synthesizer.isPaused }
     static var voices: [AVSpeechSynthesisVoice] { AVSpeechSynthesisVoice.speechVoices().sorted { ($0.language, $0.name) < ($1.language, $1.name) } }

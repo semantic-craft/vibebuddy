@@ -88,33 +88,39 @@ enum HistoryFilter: String, CaseIterable {
 struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    @State private var selectedAgent: AgentIdentity?
+    @State private var selectedPlatform: String?
     @State private var selectedReport: String?
     @State private var search = ""
     @State private var filter: HistoryFilter = .all
     @State private var editing: AgentProfile?
     var reports: [Report] {
-        store.snapshot.reports.filter { report in
-            (selectedAgent == nil || report.agent == selectedAgent) &&
+        Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(50)).filter { report in
+            (selectedPlatform == nil || report.agent.source == selectedPlatform) &&
             (filter != .unread || !report.isRead) &&
             (filter != .unplayed || report.playback == .unplayed || report.playback == .skipped) &&
             (filter != .failed || report.playback == .failed) &&
             (search.isEmpty || report.text.localizedCaseInsensitiveContains(search) || name(report.agent).localizedCaseInsensitiveContains(search))
-        }.sorted { $0.receivedAt > $1.receivedAt }
+        }
     }
-    func name(_ identity: AgentIdentity) -> String { store.snapshot.agents.first { $0.id == identity }?.name ?? identity.stableAgentID }
+    func name(_ identity: AgentIdentity) -> String {
+        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return "#" + identity.stableAgentID.suffix(6) }
+        return LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+    }
     var body: some View {
         VStack(spacing: 0) {
             NavigationSplitView {
                 VStack {
-                    Picker("智能体", selection: $selectedAgent) {
-                        Text("全部智能体").tag(Optional<AgentIdentity>.none)
-                        ForEach(store.snapshot.agents) { profile in Text(profile.name).tag(Optional(profile.id)) }
-                    }.pickerStyle(.menu).padding(.horizontal).accessibilityIdentifier("history-agent-filter")
+                    TextField("搜索说话者与回报", text: $search).textFieldStyle(.roundedBorder).padding(.horizontal)
+                    Picker("平台", selection: $selectedPlatform) {
+                        Text("全部平台").tag(Optional<String>.none)
+                        ForEach(Array(Set(store.snapshot.reports.map { $0.agent.source })).sorted(), id: \.self) { source in
+                            Text(PlatformInfo.info(for: source).name).tag(Optional(source))
+                        }
+                    }.pickerStyle(.menu).padding(.horizontal).accessibilityIdentifier("history-platform-filter")
                     Picker("筛选", selection: $filter) { ForEach(HistoryFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal)
                     List(reports, selection: $selectedReport) { report in
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(name(report.agent)).font(.caption).foregroundStyle(.secondary)
+                            HStack { PlatformBadge(source: report.agent.source); Text(name(report.agent)).font(.caption) }
                             Text(report.title).lineLimit(2).fontWeight(report.isRead ? .regular : .semibold)
                             HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); Text(report.receivedAt, style: .time) }.font(.caption2).foregroundStyle(.secondary)
                         }.padding(.vertical, 10).tag(report.id)
@@ -127,12 +133,11 @@ struct MainView: View {
                         }
                     }
                 }
-                .searchable(text: $search, prompt: "搜索智能体与回报")
-                .onChange(of: selectedAgent) { _, _ in selectedReport = nil }
+                .onChange(of: selectedPlatform) { _, _ in selectedReport = nil }
                 .navigationTitle("回报收件箱")
                 .navigationSplitViewColumnWidth(min: 250, ideal: 330)
             } detail: {
-                if let report = store.snapshot.reports.first(where: { $0.id == selectedReport }) {
+                if let report = reports.first(where: { $0.id == selectedReport }) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack { Text(name(report.agent)).font(.title2); Spacer(); Button("声音设置") { editing = store.snapshot.agents.first { $0.id == report.agent } } }

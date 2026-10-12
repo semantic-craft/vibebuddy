@@ -97,23 +97,39 @@ struct OpenShellWindowButton: View {
     }
 }
 
-enum LineupTab: String, CaseIterable { case lineup, history }
 struct LineupView: View {
-    @State private var tab: LineupTab = .lineup
     @ObservedObject var model: AppModel
     var body: some View {
-        Group {
-            if tab == .lineup { LineupWall(model: model, store: model.store, player: model.player) }
-            else { MainView(model: model, store: model.store) }
-        }
-        .tint(.blue)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("页面", selection: $tab) {
-                    Text("阵容").tag(LineupTab.lineup)
-                    Text("历史").tag(LineupTab.history)
-                }.pickerStyle(.segmented).frame(width: 180).accessibilityIdentifier("lineup-tabs")
+        LineupWall(model: model, store: model.store, player: model.player)
+            .tint(.blue)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) { HistoryButton(model: model) }
             }
+    }
+}
+
+struct HistoryButton: View {
+    @ObservedObject var model: AppModel
+    @State private var showingHistory = false
+    var menuItem = false
+    var body: some View {
+        Group {
+            if menuItem {
+                ShellMenuItem(title: "历史…") { showingHistory = true }
+            } else {
+                Button("历史…", systemImage: "clock") { showingHistory = true }
+            }
+        }
+        .accessibilityIdentifier("history-open")
+        .popover(isPresented: $showingHistory, arrowEdge: .leading) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("最近 50 条").font(.headline)
+                    Spacer()
+                    Button("完成") { showingHistory = false }.keyboardShortcut(.cancelAction)
+                }.padding()
+                MainView(model: model, store: model.store)
+            }.frame(width: 800, height: 600)
         }
     }
 }
@@ -168,77 +184,121 @@ struct ShellSettingsView: View {
 }
 
 struct MenuBarPanel: View {
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
+    @State private var actionNotice = ""
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Sonori").font(.headline)
-                Spacer()
-                let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
-                Label(state == .doNotDisturb ? "勿扰" : state == .speaking ? "播报中" : "安静", systemImage: state.symbol)
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let job = player.current {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(job.name, systemImage: "waveform").font(.body.weight(.semibold))
-                    Text(job.tier == .cue ? "提示音 · " + (job.chime ?? .bell).label : "\(PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID) · \(job.voice.language)").font(.caption).foregroundStyle(.secondary)
-                    Text(job.preparedText ?? job.text).lineLimit(2)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                    .background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-            } else { Text(player.status).font(.callout).foregroundStyle(.secondary) }
-            HStack {
-                Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
-                    .accessibilityLabel(player.isPaused ? "继续" : "暂停").help(player.isPaused ? "继续" : "暂停")
-                    .accessibilityIdentifier("panel-pause")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if let job = player.current,
+                   let report = store.snapshot.reports.first(where: { $0.id == job.reportID }) {
+                    PlatformBadge(source: report.agent.source)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(speakerName(report.agent)).fontWeight(.medium)
+                        Text(report.title).font(.caption).foregroundStyle(.secondary)
+                    }.lineLimit(1)
+                    Spacer(minLength: 0)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        Text(model.manualDoNotDisturb ? "勿扰" : store.snapshot.isQuiet(at: context.date)
+                             ? String(format: "勿扰到 %02d:00", store.snapshot.quietEnd) : "安静")
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                Button { player.togglePause() } label: {
+                    Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
+                }.accessibilityLabel(player.isPaused ? "继续" : "暂停")
+                    .help(player.isPaused ? "继续" : "暂停").accessibilityIdentifier("panel-pause")
                 Button { player.skip() } label: { Image(systemName: "forward.end.fill") }
-                    .disabled(player.current == nil).accessibilityLabel("跳过").help("跳过").accessibilityIdentifier("panel-skip")
-                Button { model.manualDoNotDisturb.toggle() } label: { Image(systemName: model.manualDoNotDisturb ? "moon.fill" : "moon") }
-                    .accessibilityLabel("勿扰").accessibilityValue(model.manualDoNotDisturb ? "已开启" : "已关闭").help("勿扰").accessibilityIdentifier("panel-quiet")
-            }
+                    .disabled(player.current == nil).accessibilityLabel("跳过").help("跳过")
+                    .accessibilityIdentifier("panel-skip")
+            }.buttonStyle(.borderless).padding(.horizontal, 6)
             Divider()
-            if !store.snapshot.reports.isEmpty {
-                Text("最近进展").font(.caption).foregroundStyle(.secondary)
-            }
-            ForEach(Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(5))) { report in
-                HStack(alignment: .top) {
-                    Image(systemName: (report.tier ?? .milestone).symbol).accessibilityLabel((report.tier ?? .milestone).label)
-                    VStack(alignment: .leading) {
-                        Text(store.snapshot.agents.first { $0.id == report.agent }?.name ?? report.agent.stableAgentID).font(.callout.weight(.medium))
-                        Text(report.title).lineLimit(1)
-                        Text(report.receivedAt, style: .time).font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-            }
             if store.snapshot.reports.isEmpty {
-                PearlEmptyState(title: "等待第一条回报", symbol: "tray", detail: "在设置 › 来源中连接你选定的会话。\n普通完成响提示音，里程碑用声音朗读。")
-            }
-            if !store.snapshot.agents.isEmpty {
-                HStack {
-                    ForEach(Array(store.snapshot.agents.prefix(8))) { agent in
-                        let connected = model.isConnected(agent)
-                        Text(String(agent.name.prefix(1)))
-                            .font(.caption.weight(.medium)).frame(width: 26, height: 26)
-                            .background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
-                            .overlay(alignment: .bottomTrailing) { Circle().fill(connected ? Color.green : Color.gray).frame(width: 6, height: 6) }
-                            .help("\(agent.name) · \(connected ? "来源已连接" : "来源未连接")")
-                            .accessibilityLabel(agent.name).accessibilityValue(connected ? "来源已连接" : "来源未连接")
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("连接平台，接收第一条回报。").foregroundStyle(.secondary)
+                    Button("连接平台…", action: openSources)
+                }.padding(6)
+            } else {
+                ForEach(Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(6))) { report in
+                    Button { model.perform { try store.enqueue(report.id) } } label: {
+                        HStack(alignment: .top, spacing: 8) {
+                            PlatformBadge(source: report.agent.source)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(speakerName(report.agent)).fontWeight(.medium).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text(report.receivedAt, style: .relative).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Text(report.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(6).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .help("重播：" + report.title)
+                        .contextMenu {
+                            Button("复制原文") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(report.text, forType: .string)
+                            }
+                            Button("调整此说话者…") { ShellWindowOpener.open(id: "lineup", using: openWindow) }
+                            Button("调整 \(PlatformInfo.info(for: report.agent.source).name) 默认…", action: openSources)
+                        }
                 }
             }
+            if player.pendingCount > 1 {
+                HStack {
+                    Text("还有 \(player.pendingCount) 条 ·")
+                    Button("清空") { model.perform { try store.removePending(except: player.current?.id) } }
+                }.font(.caption).padding(.horizontal, 6)
+            }
+            if !actionNotice.isEmpty { Text(actionNotice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6) }
             Divider()
+            VStack(spacing: 0) {
+                ShellMenuItem(title: "勿扰", key: "d", modifiers: [.command, .shift], checked: model.manualDoNotDisturb, identifier: "panel-quiet") {
+                    model.manualDoNotDisturb.toggle()
+                }.accessibilityIdentifier("panel-quiet")
+                HistoryButton(model: model, menuItem: true)
+                ShellMenuItem(title: "阵容…", key: "l") { ShellWindowOpener.open(id: "lineup", using: openWindow) }
+                ShellMenuItem(title: "设置…", key: ",") { ShellWindowOpener.settings(using: openSettings) }
+                ShellMenuItem(title: "退出", key: "q", identifier: "panel-quit") { NSApp.terminate(nil) }.accessibilityIdentifier("panel-quit")
+            }
+        }.padding(10).frame(width: 300).tint(.blue)
+            .onChange(of: model.notice) { _, notice in actionNotice = notice }
+    }
+    private func speakerName(_ identity: AgentIdentity) -> String {
+        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return "#" + identity.stableAgentID.suffix(6) }
+        return LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+    }
+    private func openSources() {
+        ShellPreferences.shared.panel = .sources
+        ShellWindowOpener.settings(using: openSettings)
+    }
+}
+
+/// Native buttons register shortcuts with SwiftUI; the system menu owns their glyphs.
+struct ShellMenuItem: View {
+    let title: String
+    var key = ""
+    var modifiers: EventModifiers = .command
+    var checked = false
+    var identifier = ""
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
             HStack {
-                OpenShellWindowButton(title: "阵容…", id: "lineup", key: "l")
-                Text("⌘L").foregroundStyle(.secondary)
-                Divider().frame(height: 14)
-                OpenSettingsButton()
-                Text("⌘,").foregroundStyle(.secondary)
+                Image(systemName: "checkmark").opacity(checked ? 1 : 0).accessibilityHidden(true)
+                Text(title)
                 Spacer()
-                Menu { Button("退出 Sonori") { NSApp.terminate(nil) } } label: { Image(systemName: "ellipsis") }
-                    .menuStyle(.borderlessButton).frame(width: 24).accessibilityLabel("更多操作").accessibilityIdentifier("panel-more")
-            }.font(.caption)
-        }.padding(20).frame(width: 360).tint(.blue)
+            }.padding(.vertical, 5).padding(.horizontal, 6).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(key.first.map { KeyboardShortcut(KeyEquivalent($0), modifiers: modifiers) })
+        .accessibilityIdentifier(identifier)
+        .accessibilityValue(checked ? "已开启" : "")
     }
 }
 
