@@ -5,6 +5,12 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor struct KoreanCatalogTests {
+    @Test func helixAvailableInEverySupportedLanguage() {
+        for language in VoiceLanguage.allCases {
+            let groups = LineupCatalog.groups(query: "Helix", filter: VoiceFilter.allCases.first { $0.language == language }!, favorites: [], entries: LineupCatalog.makeEntries(systemVoices: []))
+            #expect(groups.flatMap(\.1).contains { $0.binding.provider == "grok" && $0.binding.voiceID == "helix" && $0.binding.language == language.bcp47 })
+        }
+    }
     @Test func koreanGroupBindings() {
         let groups = LineupCatalog.groups(query: "", filter: .korean, favorites: [], entries: LineupCatalog.makeEntries(systemVoices: []))
         let voices = groups.flatMap(\.1).map(\.binding)

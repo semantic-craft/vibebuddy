@@ -11,11 +11,15 @@ import SonoriCore
     init() {
         do {
             let installationCheck = ProcessInfo.processInfo.arguments.contains("--installation-check")
-            let isolated = installationCheck || ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke") || ProcessInfo.processInfo.arguments.contains("--korean-audio-smoke")
+            let grokAcceptance = ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke")
+            let isolated = grokAcceptance || installationCheck || ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke") || ProcessInfo.processInfo.arguments.contains("--korean-audio-smoke")
             let directory = isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
-            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices(), sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser)); startupError = nil
+            let voiceServices = grokAcceptance
+                ? VoiceServices(credentials: DevelopmentVoiceCredentials(environment: ProcessInfo.processInfo.environment, fallback: MemoryVoiceCredentials()))
+                : isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
+            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser)); startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
         }

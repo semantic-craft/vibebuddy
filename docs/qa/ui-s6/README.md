@@ -47,3 +47,5 @@ S6 的 LineupWall（含预设包）、LineupVoiceDrawer 全部禁用 caption/cap
 ![修订后阵容和检查器](revision-lineup.png)
 
 ![修订后音色列表](revision-voices.png)
+
+推送时 main 又合入 #34/#40，本轮继续以 merge 合入 `e2723e0`，保留新的 Grok 功能与 S5.5 规划。S5.5 的 Theme/AXID 尚未在 main 提供，本轮按用户明确的尺寸／token 修复范围交付，不代做该切片；后续接入统一 Theme 时替换 S6 局部样式。合并后的 build/test 另行复跑，前述 PID 69547 截图／冒烟是在合入 #34/#40 前的本轮 UI 版本。
