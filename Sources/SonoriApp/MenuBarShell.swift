@@ -119,7 +119,7 @@ struct LineupView: View {
 
 struct ShellSettingsView: View {
     @ObservedObject var model: AppModel
-    @AppStorage("showTopCapsule") private var showTopCapsule = true
+    @AppStorage("showTopCapsule", store: ShellPreferences.runtimeDefaults) private var showTopCapsule = true
     @ObservedObject private var preferences = ShellPreferences.shared
     var body: some View {
         TabView(selection: $preferences.panel) {

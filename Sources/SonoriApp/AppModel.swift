@@ -52,7 +52,7 @@ import OSLog
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
-                  UserDefaults.standard.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
+                  ShellPreferences.runtimeDefaults.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
             let voiceName = PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID
             self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (job.preparedText ?? job.text))
         }

@@ -9,14 +9,14 @@ enum TextServiceCredentials {
     }
     @MainActor private static var fixtureKeys: [UUID: String] = [:]
     @MainActor static func read(_ id: UUID) -> String? {
-        if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") { return fixtureKeys[id] }
+        if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check") { return fixtureKeys[id] }
         var q = query(id); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(data:data, encoding:.utf8)
     }
     @MainActor static func save(_ value: String, id: UUID) throws {
-        if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") { fixtureKeys[id] = value; return }
+        if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check") { fixtureKeys[id] = value; return }
         let q = query(id), data = Data(value.utf8)
         let update = SecItemUpdate(q as CFDictionary, [kSecValueData as String:data] as CFDictionary)
         if update == errSecSuccess { return }
