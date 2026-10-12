@@ -23,9 +23,9 @@ enum VoiceFilter: String, CaseIterable {
         return clean(String(identity.accountScope[range.upperBound...]))
     }
 
-    static func displayName(of profile: AgentProfile, agents: [AgentProfile], reports: [Report]) -> String {
-        let base = baseName(of: profile, reports: reports)
-        let peers = agents.filter { baseName(of: $0, reports: reports) == base }
+    static func displayName(of profile: AgentProfile, agents: [AgentProfile], reports: [Report], sourceNames: [AgentIdentity: String] = [:]) -> String {
+        let base = baseName(of: profile, reports: reports, sourceName: sourceNames[profile.id])
+        let peers = agents.filter { baseName(of: $0, reports: reports, sourceName: sourceNames[$0.id]) == base }
         guard peers.contains(where: { $0.id != profile.id }) else { return base }
         func scopeLabel(_ identity: AgentIdentity) -> String {
             if let workspace = workspace(of: identity) { return workspace }
@@ -42,13 +42,23 @@ enum VoiceFilter: String, CaseIterable {
         return "\(qualified) · \(PlatformInfo.info(for: profile.id.source).name) #\(profile.id.stableAgentID.suffix(length))"
     }
 
-    static func baseName(of profile: AgentProfile, reports: [Report]) -> String {
+    static func baseName(of profile: AgentProfile, reports: [Report], sourceName: String? = nil) -> String {
         let identity = profile.id
         let platform = PlatformInfo.info(for: identity.source)
         // Existing attachment/discovery placeholders are not source-provided display names.
         let legacyName = identity.source == "antigravity" ? "Antigravity" : identity.source == "yobiru" ? "Yobiru（可选）" : platform.name
         let prefixes = [platform.name, legacyName]
         let placeholders = prefixes.flatMap { ["\($0) · \(identity.stableAgentID)", "\($0) · \(identity.stableAgentID.suffix(6))"] }
+        if identity.source == "codex" {
+            if let name = CodexSessionName.userMessage(profile.name), !placeholders.contains(name),
+               name != identity.stableAgentID, !name.hasSuffix(" · 会话") { return name }
+            if profile.retainsSession == true, let name = CodexSessionName.userMessage(profile.name), !placeholders.contains(name) { return name }
+            if let sourceName { return sourceName }
+            let title = reports.filter { $0.agent == identity }.sorted { $0.occurredAt < $1.occurredAt }
+                .compactMap { CodexSessionName.userMessage($0.requirementContext) }.first
+            if title == nil, let name = clean(profile.name), name.hasSuffix(" · 会话") { return name }
+            return CodexSessionName.displayName(title: title)
+        }
         if let name = clean(profile.name), (platform.speakerKind == .bot || name != identity.stableAgentID), !placeholders.contains(name) { return name }
         if platform.speakerKind == .session {
             // First user requirement is the only existing title-like metadata; never use report body.

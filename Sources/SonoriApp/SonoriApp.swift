@@ -108,7 +108,7 @@ struct MainView: View {
     }
     func name(_ identity: AgentIdentity) -> String {
         guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return store.historicalName(for: identity) }
-        return LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+        return model.displayName(profile)
     }
     var body: some View {
         VStack(spacing: Theme.Space.none) {
@@ -126,7 +126,7 @@ struct MainView: View {
                         VStack(alignment: .leading, spacing: Theme.Space.xs) {
                             HStack { PlatformBadge(source: report.agent.source); Text(name(report.agent)).font(Theme.Font.body) }
                             Text(report.title).lineLimit(2).fontWeight(report.isRead ? .regular : .semibold)
-                            HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); Text(report.receivedAt, style: .time).font(Theme.Font.meta) }.font(Theme.Font.body).foregroundStyle(.secondary)
+                            HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); RelativeTimeLabel(date: report.receivedAt, identifier: AXID.child(AXID.history(report.id), "time")).font(Theme.Font.meta) }.font(Theme.Font.body).foregroundStyle(.secondary)
                         }.padding(.vertical, Theme.Space.md).tag(report.id)
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier(AXID.history(report.id))

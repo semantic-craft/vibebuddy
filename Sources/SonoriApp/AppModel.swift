@@ -16,6 +16,7 @@ import OSLog
     let player: PlaybackController
     @Published var notice = "连接一个 Codex 会话，开始接收回报。"
     @Published var sourceStates: [String: SourceConnectionState] = [:]
+    @Published private(set) var sessionDisplayNames: [AgentIdentity: String] = [:]
     @Published private(set) var candidates: [SourceCandidate] = []
     @Published private(set) var discoveryNotices: [String] = []
     @Published private(set) var discovering = false
@@ -236,6 +237,7 @@ import OSLog
             if source == "grok-bot-cache", let scope = effectiveGrokScope, scope != batch.identity.accountScope {
                 notice = "Grok 已固定另一账号范围。不会跨账号接入；请先断开原账号的全部连接并重置范围。"; return
             }
+            if source == "codex" { sessionDisplayNames[batch.identity] = batch.displayName }
             if source == "yobiru" {
                 let alert = NSAlert(); alert.messageText = "确认 Yobiru 声音身份"
                 alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此发送者。发送者自行填写的名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
@@ -303,7 +305,7 @@ import OSLog
     }
     func sourceLabel(_ source: String) -> String { PlatformInfo.info(for: source).name }
     func displayName(_ profile: AgentProfile) -> String {
-        LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
+        LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports, sourceNames: sessionDisplayNames)
     }
     func poll(now: Date = .now) async {
         guard !polling else { return }
@@ -329,6 +331,7 @@ import OSLog
                 let batch = try await Task.detached { try read(connection, now) }.value
                 guard generation == sourceGeneration, sourceEnabled(connection.kind), store.snapshot.connections.contains(where: { $0.path == connection.path && $0.identity == connection.identity }) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
+                if connection.kind == "codex" { sessionDisplayNames[batch.identity] = batch.displayName }
                 // A retained connection must not resurrect a removed profile for duplicate history.
                 if !store.snapshot.agents.contains(where: { $0.id == batch.identity }),
                    batch.reports.contains(where: { report in !store.snapshot.reports.contains(where: { $0.id == report.id }) }) {
