@@ -87,13 +87,15 @@ struct OpenShellWindowButton: View {
     }
 }
 
+enum LineupTab: String, CaseIterable { case lineup, history }
 struct LineupView: View {
+    @State private var tab: LineupTab = .lineup
     @ObservedObject var model: AppModel
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             LineupWall(model: model, store: model.store, player: model.player)
-                .tabItem { Text("阵容") }
-            MainView(model: model, store: model.store, player: model.player).tabItem { Text("历史") }
+                .tabItem { Text("阵容") }.tag(LineupTab.lineup)
+            MainView(model: model, store: model.store).tabItem { Text("历史") }.tag(LineupTab.history)
         }.padding(8)
     }
 }
@@ -102,17 +104,24 @@ struct ShellSettingsView: View {
     @ObservedObject var model: AppModel
     @AppStorage("showTopCapsule") private var showTopCapsule = true
     @ObservedObject private var preferences = ShellPreferences.shared
+    @State private var showTextService = false
     var body: some View {
         TabView(selection: $preferences.panel) {
             Form {
                 Toggle("显示菜单栏图标", isOn: $preferences.showMenuBar)
                 Text("关闭后保留 Dock 图标；再次打开 Sonori 会显示阵容。").font(.caption).foregroundStyle(.secondary)
                 Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
+                GeneralPlaybackSettings(model: model, store: model.store)
+                Button("摘要与翻译服务…") { showTextService = true }
+                Text("沿用现有配置；独立摘要面板将在 M6 提供。").font(.caption).foregroundStyle(.secondary)
             }.padding(24)
                 .tabItem { Label("通用", systemImage: "gearshape") }.tag(SettingsPanel.general)
             VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
                 .tabItem { Label("声音服务商", systemImage: "waveform") }.tag(SettingsPanel.voices)
-        }.frame(width: 660, height: 460)
+            SourceSettingsView(model: model, store: model.store)
+                .tabItem { Label("来源", systemImage: "tray.and.arrow.down") }.tag(SettingsPanel.sources)
+        }.frame(width: 700, height: 560)
+            .sheet(isPresented: $showTextService) { TextServiceEditor(model: model) }
             .background(SettingsWindowConfiguration(title: preferences.panel.title))
             .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }
     }

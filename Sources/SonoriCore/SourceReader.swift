@@ -18,8 +18,13 @@ public enum SourceReader {
         } else { paths = [url] }
         return paths.map { revision($0) ?? "missing" }.joined(separator: "|")
     }
-    public static func read(_ connection: SourceConnection) throws -> CodexBatch {
+    public static func read(_ connection: SourceConnection, now: Date = .now) throws -> CodexBatch {
         switch connection.kind {
+        case "cursor":
+            let url = URL(fileURLWithPath: connection.path)
+            let workspace = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            guard connection.scope.hasSuffix(":" + workspace) else { throw CursorSource.Failure.changedIdentity }
+            return try CursorSource.read(url: url, scope: String(connection.scope.dropLast(workspace.count + 1)), expectedIdentity: AgentIdentity(source: "cursor", accountScope: connection.scope, stableAgentID: connection.sessionID), now: now)
         case "yobiru": return try YobiruSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: "yobiru", accountScope: connection.scope, stableAgentID: connection.sessionID))
         case "codex": return try CodexSource.read(url: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)
         case "grok-bot-cache": return try BotCacheSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID))

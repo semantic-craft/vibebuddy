@@ -14,7 +14,7 @@ import SonoriCore
             let directory = isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true)
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
-            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !isolated, voiceServices: isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()); startupError = nil
+            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !isolated, voiceServices: isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices(), sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser)); startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
         }
@@ -48,8 +48,16 @@ import SonoriCore
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var shortcutMonitor: Any?
     func applicationDidFinishLaunching(_ notification: Notification) {
         ShellPreferences.shared.refreshActivation()
+        shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let handled = MainActor.assumeIsolated { ShellShortcutRouter.perform(event, menu: NSApp.mainMenu) }
+            return handled ? nil : event
+        }
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
     }
     private var reopenLineup: (() -> Void)?
     private var pendingReopen = false
@@ -71,22 +79,23 @@ import SonoriCore
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
+enum HistoryFilter: String, CaseIterable {
+    case all = "全部", unread = "未读", unplayed = "未播放", failed = "失败"
+}
 struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    @ObservedObject var player: PlaybackController
     @State private var selectedAgent: AgentIdentity?
     @State private var selectedReport: String?
     @State private var search = ""
-    @State private var filter = "全部"
+    @State private var filter: HistoryFilter = .all
     @State private var editing: AgentProfile?
-    @State private var showConnections = false
     var reports: [Report] {
         store.snapshot.reports.filter { report in
             (selectedAgent == nil || report.agent == selectedAgent) &&
-            (filter != "未读" || !report.isRead) &&
-            (filter != "未播放" || report.playback == .unplayed || report.playback == .skipped) &&
-            (filter != "失败" || report.playback == .failed) &&
+            (filter != .unread || !report.isRead) &&
+            (filter != .unplayed || report.playback == .unplayed || report.playback == .skipped) &&
+            (filter != .failed || report.playback == .failed) &&
             (search.isEmpty || report.text.localizedCaseInsensitiveContains(search) || name(report.agent).localizedCaseInsensitiveContains(search))
         }.sorted { $0.receivedAt > $1.receivedAt }
     }
@@ -106,16 +115,10 @@ struct MainView: View {
                     }
                 }
                 .navigationTitle("Sonori")
-                .safeAreaInset(edge: .bottom) {
-                    VStack(alignment: .leading) {
-                        Text("Voices for Your Agents").font(.caption).foregroundStyle(.secondary)
-                        Button("接入与设置", systemImage: "plus.circle") { showConnections = true }
-                    }.padding()
-                }
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210)
             } content: {
                 VStack {
-                    Picker("筛选", selection: $filter) { ForEach(["全部", "未读", "未播放", "失败"], id: \.self) { Text($0) } }.pickerStyle(.segmented).padding(.horizontal)
+                    Picker("筛选", selection: $filter) { ForEach(HistoryFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal)
                     List(reports, selection: $selectedReport) { report in
                         VStack(alignment: .leading, spacing: 5) {
                             Text(name(report.agent)).font(.caption).foregroundStyle(.secondary)
@@ -126,7 +129,7 @@ struct MainView: View {
                     if store.snapshot.reports.isEmpty {
                         ContentUnavailableView {
                             Label("连接一个智能体", systemImage: "tray")
-                        } description: { Text("从你选择的 Codex 会话接收真实回报。") } actions: { Button("连接 Codex") { model.connect() } }
+                        } description: { Text("请在设置 › 来源中发现并确认会话，或手动选择文件。") }
                     }
                 }
                 .searchable(text: $search, prompt: "搜索智能体与回报")
@@ -138,7 +141,7 @@ struct MainView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack { Text(name(report.agent)).font(.title2); Spacer(); Button("声音设置") { editing = store.snapshot.agents.first { $0.id == report.agent } } }
                             Text(report.sourceStatus).font(.caption).foregroundStyle(.secondary)
-                            Text("来源时间 \(report.occurredAt.formatted()) · 接收时间 \(report.receivedAt.formatted())").font(.caption)
+                            Text("来源时间 \(report.occurredAt == Date(timeIntervalSince1970: 0) ? "未提供" : report.occurredAt.formatted()) · 接收时间 \(report.receivedAt.formatted())").font(.caption)
                             HStack {
                                 Button(report.isRead ? "标为未读" : "标为已读") { model.perform { try store.markRead(report.id, !report.isRead) } }
                                 Button(report.playback == .played ? "重新排队朗读" : "加入播放队列") { model.perform { try store.enqueue(report.id) } }
@@ -159,27 +162,9 @@ struct MainView: View {
                     }
                 } else { ContentUnavailableView("选择一条回报", systemImage: "text.bubble", description: Text("已读与已播放分别记录。")) }
             }
-            Divider()
-            HStack(spacing: 14) {
-                Button(player.isPaused ? "继续" : "暂停", systemImage: player.isPaused ? "play.fill" : "pause.fill") { player.togglePause() }.keyboardShortcut(" ", modifiers: [.command])
-                Button("跳过", systemImage: "forward.end.fill") { player.skip() }.disabled(player.current == nil)
-                VStack(alignment: .leading) {
-                    Text(player.current?.name ?? "Sonori").font(.headline)
-                    Text(player.status).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Menu("待播 \(store.snapshot.queue.count)") {
-                    ForEach(store.snapshot.queue) { job in Text("\(job.name) · \(String(job.text.prefix(35)))") }
-                    Divider()
-                    Button("清空待播") { model.perform { try store.removePending(except: player.current?.id) } }
-                    Button("停止全部") { player.stopAll() }
-                }
-            }.padding()
-            Text(model.notice).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .bottom])
         }
         .frame(minWidth: 760, minHeight: 520)
         .sheet(item: $editing) { profile in VoiceEditor(profile: profile, model: model) }
-        .sheet(isPresented: $showConnections) { ConnectionsView(model: model, store: store) }
     }
     private func label(_ state: PlaybackState) -> String {
         switch state { case .unplayed: "未播"; case .queued: "排队"; case .playing: "播放中"; case .played: "已播"; case .skipped: "已跳过"; case .failed: "失败" }
@@ -231,40 +216,5 @@ struct VoiceEditor: View {
                 }.keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 580)
-    }
-}
-
-struct ConnectionsView: View {
-    @State private var showTextService = false
-    @ObservedObject var model: AppModel
-    @ObservedObject var store: InboxStore
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("接入与设置").font(.title2)
-            Text("Codex：检测本地会话目录，选择一个 JSONL 会话确认读取。声音绑定原生会话 ID；不同会话分别设置。首次和离线补收仅进入收件箱。")
-            Button("摘要与翻译服务…") { showTextService = true }
-            Text(store.snapshot.textService == nil ? "文本服务未配置：默认保留原文" : "文本服务已配置：按 agent 的摘要与语言设置发送回报").font(.caption)
-            Button("选择 Codex 会话…") { model.connect() }
-            Button("选择 Antigravity CLI 会话…") { model.connect(source: "antigravity") }
-            Button("选择 Yobiru 已认证回报…") { model.connect(source: "yobiru") }
-            Button("选择 Bot 直接会话缓存…") { model.connect(source: "grok-bot-cache") }
-            List(store.snapshot.connections) { connection in
-                VStack(alignment: .leading) {
-                    Text(connection.sessionID).font(.caption)
-                    Text(model.sourceStatus[connection.path] ?? "等待读取").font(.caption)
-                    HStack { Text(URL(fileURLWithPath: connection.path).lastPathComponent).lineLimit(1); Spacer(); Button("断开") { model.disconnect(connection) } }
-                }
-            }.frame(height: 150)
-            Toggle("自动播报总开关", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.update { $0.automatic = value } } }))
-            Toggle("勿扰时段", isOn: Binding(get: { store.snapshot.quietHoursEnabled }, set: { value in model.perform { try store.update { $0.quietHoursEnabled = value } } }))
-            HStack {
-                Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.update { $0.quietStart = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
-                Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.update { $0.quietEnd = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
-            }
-            Text("Antigravity 当前支持本地 CLI 会话；Bot 支持用户选定的 Grok 客户端直接会话缓存。Yobiru 可选只读接入现有收件记录，确认主机与发送 agent；不更改远端配对或 receiver 设置。数据仅保存在本机 Sonori 专属目录。全文朗读最多 11800 字符，超限不截断；摘要与译文保留原文供对照。").font(.caption).foregroundStyle(.secondary)
-            Button("完成") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
-        }.padding(24).frame(width: 640)
-        .sheet(isPresented: $showTextService) { TextServiceEditor(model: model) }
     }
 }

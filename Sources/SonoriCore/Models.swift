@@ -134,6 +134,7 @@ public struct SourceConnection: Codable, Identifiable, Sendable {
 
 public struct InboxSnapshot: Codable, Sendable {
     public var textService: TextServiceSettings?
+    public var sourcePreferences: SourcePreferences?
     public var favoriteVoices: [String]?
     public var lineupDepartments: [String]?
     public var voiceProviderSettings: [String: VoiceProviderSettings]?

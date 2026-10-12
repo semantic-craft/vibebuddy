@@ -26,6 +26,7 @@ public enum BotCacheSource {
         let scope = SHA256.hash(data: Data(accountKey.utf8)).map { String(format: "%02x", $0) }.joined()
         return ("selected-cache:\(scope)", bot, roster)
     }
+    public static func contextScope(_ url: URL) throws -> String { try context(url).scope }
     public static func fingerprint(_ url: URL) -> String {
         guard let context = try? context(url) else { return "unsupported:" + (SourceReader.revision(url) ?? "missing") }
         return [url, context.roster].map { SourceReader.revision($0) ?? "missing" }.joined(separator: "|")

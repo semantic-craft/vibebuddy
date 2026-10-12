@@ -58,29 +58,48 @@ import SwiftUI
             case String(UnicodeScalar(NSRightArrowFunctionKey)!): 124
             default: 0
             }
-            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return false }
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return false }
+            if characters == " " || characters == "f" {
+                // Exercise the real event loop for focus changes and exact-modifier local routing.
+                NSApp.postEvent(event, atStart: false)
+                return true
+            }
             return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
         }
+        func spaceItems(_ menu: NSMenu?) -> [[String: String]] {
+            (menu?.items ?? []).flatMap { item in
+                (item.keyEquivalent == " " ? [["title": item.title, "flags": String(item.keyEquivalentModifierMask.rawValue), "enabled": String(item.isEnabled), "action": String(describing: item.action)]] : []) + spaceItems(item.submenu)
+            }
+        }
+        observations["spaceMenuItems"] = spaceItems(NSApp.mainMenu)
         let pausedBefore = model.player.isPaused
         let pauseHandled = sendShortcut(" ", modifiers: [.command, .shift])
-        try? await Task.sleep(for: .milliseconds(100))
+        await waitUntil { model.player.isPaused != pausedBefore }
         checks["pauseShortcutChangesState"] = pauseHandled && model.player.isPaused != pausedBefore
-        observations["pauseShortcut"] = ["handled": pauseHandled, "before": pausedBefore, "after": model.player.isPaused]
+        observations["pauseShortcut"] = ["handled": pauseHandled, "before": pausedBefore, "after": model.player.isPaused, "status": model.player.status]
         _ = sendShortcut(" ", modifiers: [.command, .shift])
+        await waitUntil { model.player.isPaused == pausedBefore }
         let quietBefore = model.manualDoNotDisturb
         let quietHandled = sendShortcut("d", modifiers: [.command, .shift])
-        try? await Task.sleep(for: .milliseconds(100))
+        await waitUntil { model.manualDoNotDisturb != quietBefore }
         checks["quietShortcutChangesState"] = quietHandled && model.manualDoNotDisturb != quietBefore
         _ = sendShortcut("d", modifiers: [.command, .shift])
+        await waitUntil { model.manualDoNotDisturb == quietBefore }
         checks["skipShortcutHandled"] = sendShortcut(String(UnicodeScalar(NSRightArrowFunctionKey)!), modifiers: [.command, .shift])
         if ProcessInfo.processInfo.arguments.contains("--lineup-preview") {
             ShellWindowOpener.open(id: "lineup", using: openWindow)
-            try? await Task.sleep(for: .milliseconds(300))
+            await waitUntil { ShellWindowOpener.window(id: "lineup")?.isKeyWindow == true }
+            func searchEnabled(_ menu: NSMenu?) -> Bool {
+                menu?.items.contains { ($0.keyEquivalent == "f" && $0.keyEquivalentModifierMask == .command && $0.isEnabled) || searchEnabled($0.submenu) } ?? false
+            }
+            await waitUntil { searchEnabled(NSApp.mainMenu) }
+            observations["searchWindowBefore"] = NSApp.keyWindow?.identifier?.rawValue ?? "none"
             let searchHandled = sendShortcut("f", modifiers: .command)
-            try? await Task.sleep(for: .milliseconds(200))
+            await waitUntil { NSApp.keyWindow?.firstResponder is NSTextView }
             checks["searchShortcutFocusesText"] = searchHandled && NSApp.keyWindow?.firstResponder is NSTextView
+            observations["searchShortcut"] = ["handled": searchHandled, "window": NSApp.keyWindow?.identifier?.rawValue ?? "none", "responder": String(describing: NSApp.keyWindow?.firstResponder)]
             // Esc belongs to the responder chain / drawer's onExitCommand, not a menu.
-            if let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+            if let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
                 NSApp.sendEvent(escape)
             }
             ShellWindowOpener.settings(using: openSettings)
@@ -90,6 +109,12 @@ import SwiftUI
         ShellPreferences.shared.panel = .voices
         try? await Task.sleep(for: .milliseconds(300))
         checks["settingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.voices.title }
+        ShellPreferences.shared.panel = .sources
+        await waitUntil { shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.sources.title } }
+        checks["sourceSettingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.sources.title && $0.isVisible }
+        checks.merge(await SourceSmokeAcceptance.run(model: model)) { _, value in value }
+        ShellPreferences.shared.panel = .voices
+        await waitUntil { shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.voices.title } }
         for window in shellWindows() { window.performClose(nil) }
         try? await Task.sleep(for: .milliseconds(500))
         checks["closeAllAccessory"] = NSApp.activationPolicy() == .accessory

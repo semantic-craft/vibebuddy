@@ -1,0 +1,52 @@
+import XCTest
+@testable import SonoriCore
+
+final class CursorSourceTests: XCTestCase {
+    let identity = AgentIdentity(source: "cursor", accountScope: "fixture:workspace", stableAgentID: "a")
+    let modified = Date(timeIntervalSince1970: 1_700_000_000)
+    func row(_ role: String, text: String = "fixture answer") throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["role": role, "message": ["content": [["type": "text", "text": text]]]])
+    }
+    func testExactlyThirtySecondsAndCompleteLastLineWithoutLF() throws {
+        let data = try row("user") + Data([10]) + row("assistant")
+        XCTAssertTrue(try CursorSource.parse(data, identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(29.999)).reports.isEmpty)
+        let complete = try CursorSource.parse(data, identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(30))
+        XCTAssertEqual(complete.reports.map(\.text), ["fixture answer"])
+        let newline = try CursorSource.parse(data + Data([10]), identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(50))
+        XCTAssertEqual(complete.reports.map(\.id), newline.reports.map(\.id))
+        XCTAssertEqual(complete.reports.map(\.occurredAt), newline.reports.map(\.occurredAt))
+    }
+    func testUserToolAndPartialTailNeverComplete() throws {
+        for role in ["user", "tool", "system"] {
+            let data = try row("assistant") + Data([10]) + row(role)
+            XCTAssertTrue(try CursorSource.parse(data, identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(31)).reports.isEmpty)
+        }
+        let partial = try row("assistant") + Data("\n{\"role\":\"assistant\"".utf8)
+        XCTAssertTrue(try CursorSource.parse(partial, identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(31)).reports.isEmpty)
+        XCTAssertTrue(try CursorSource.parse(row("assistant"), identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(-1)).reports.isEmpty)
+    }
+    func testExactPathReadOnlyAndStableWorkspaceIdentity() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("CursorFixture-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let id = UUID().uuidString
+        let file = home.appendingPathComponent(".cursor/projects/workspace/agent-transcripts/\(id)/\(id).jsonl")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try row("assistant")
+        try data.write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
+        let before = SourceReader.revision(file)
+        let batch = try CursorSource.read(url: file, scope: "fixture", now: modified.addingTimeInterval(30))
+        XCTAssertEqual(batch.identity.stableAgentID, id)
+        XCTAssertEqual(batch.identity.accountScope, "fixture:workspace")
+        XCTAssertEqual(try Data(contentsOf: file), data)
+        XCTAssertEqual(SourceReader.revision(file), before)
+        let connection = SourceConnection(path: file.path, scope: batch.identity.accountScope, sessionID: id, source: "cursor")
+        XCTAssertEqual(try SourceReader.read(connection, now: modified.addingTimeInterval(30)).reports.first?.id, batch.reports.first?.id)
+        XCTAssertThrowsError(try CursorSource.read(url: file, scope: "fixture", expectedIdentity: AgentIdentity(source: "cursor", accountScope: "other", stableAgentID: id)))
+        let link = file.deletingLastPathComponent().appendingPathComponent("link.jsonl")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertThrowsError(try CursorSource.read(url: link, scope: "fixture"))
+        XCTAssertThrowsError(try CursorSource.read(url: home.appendingPathComponent(".cursor/chats/store.db"), scope: "fixture"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent(".cursor/hooks.json").path))
+    }
+}

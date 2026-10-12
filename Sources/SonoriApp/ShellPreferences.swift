@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 enum SettingsPanel: String, CaseIterable {
-    case general, voices
-    var title: String { self == .general ? "通用" : "声音服务商" }
+    case general, voices, sources
+    var title: String { switch self { case .general: "通用"; case .voices: "声音服务商"; case .sources: "来源" } }
 }
 
 @MainActor final class ShellPreferences: ObservableObject {
@@ -69,6 +69,9 @@ struct PlaybackCommands: Commands {
             Button(player.isPaused ? "继续" : "暂停") { player.togglePause() }.keyboardShortcut(" ", modifiers: [.command, .shift])
             Button("跳过") { player.skip() }.keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
             Toggle("勿扰", isOn: $model.manualDoNotDisturb).keyboardShortcut("d", modifiers: [.command, .shift])
+            Divider()
+            Button("清空待播") { model.perform { try model.store.removePending(except: player.current?.id) } }
+            Button("停止全部") { player.stopAll() }
         }
     }
 }
