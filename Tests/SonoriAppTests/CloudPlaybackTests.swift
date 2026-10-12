@@ -157,6 +157,27 @@ private struct StubCloudSynth: SpeechSynthesizer {
         player.skip(); XCTAssertFalse(audio.isPlaying)
         XCTAssertEqual(store.snapshot.reports[0].playback, .skipped)
     }
+    func testPendingCountExcludesActiveAndClearKeepsItPlaying() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        XCTAssertEqual(player.pendingCount, 1)
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        XCTAssertEqual(player.pendingCount, 0)
+        for index in 0..<2 {
+            try store.receive(Report(nativeID: "pending-\(index)", agent: store.snapshot.agents[0].id, text: "待播", occurredAt: .now), historical: true)
+            try store.enqueue(store.snapshot.reports.last!.id)
+        }
+        XCTAssertEqual(player.pendingCount, 2)
+        let active = try XCTUnwrap(player.current)
+        try store.removePending(except: active.id)
+        XCTAssertEqual(player.pendingCount, 0)
+        XCTAssertEqual(store.snapshot.queue.map(\.id), [active.id])
+        XCTAssertTrue(audio.isPlaying)
+        player.skip()
+    }
+
     func testDeviceRefusingPlayDoesNotRecordAnActualVoiceOrFallback() async throws {
         let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
         let calls = SynthesisCalls(), audio = StubAudioPlayer(); audio.acceptsPlay = false
