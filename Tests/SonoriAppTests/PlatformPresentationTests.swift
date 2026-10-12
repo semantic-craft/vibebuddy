@@ -1,0 +1,43 @@
+import XCTest
+import SonoriCore
+@testable import SonoriApp
+
+@MainActor final class PlatformPresentationTests: XCTestCase {
+    private func profile(_ source: String = "codex", _ scope: String = "fixture-account", _ id: String = "fixture-session-abcdef", name: String = "") -> AgentProfile {
+        AgentProfile(id: .init(source: source, accountScope: scope, stableAgentID: id), name: name, voice: .init(voiceID: "fixture-voice", language: "zh-CN"))
+    }
+
+    func testNamesUseSourceNameThenExistingSessionContextThenShortID() {
+        var speaker = profile("cursor", "local:fixture:cursor:demo-workspace", name: "Cursor · abcdef")
+        var report = Report(nativeID: "fixture-report", agent: speaker.id, text: "Not a session title", occurredAt: .distantPast)
+        report.requirementContext = "  修复搜索\n键盘焦点  "
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "demo-workspace · 修复搜索 键盘焦点")
+        speaker.name = " 来源名称 "
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "来源名称")
+        speaker.name = ""
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "#abcdef")
+        report.requirementContext = String(repeating: "文", count: 30)
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "demo-workspace · " + String(repeating: "文", count: 24) + "…")
+        XCTAssertEqual(LineupCatalog.baseName(of: profile(name: "Codex · abcdef"), reports: []), "#abcdef")
+    }
+
+    func testDuplicateNamesAreQualifiedWithoutChangingIdentityOrStoredName() {
+        let first = profile("grok-bot-cache", "账号A", "fixture-a", name: "图灵")
+        let second = profile("grok-bot-cache", "账号B", "fixture-b", name: "图灵")
+        XCTAssertEqual(LineupCatalog.displayName(of: first, agents: [first, second], reports: []), "图灵 · 账号A")
+        XCTAssertEqual(LineupCatalog.displayName(of: first, agents: [first], reports: []), "图灵")
+        XCTAssertEqual(first.name, "图灵")
+        let sessions = [profile("cursor", "local:fixture:cursor:demo", "fixture-a-abcdef", name: "修复"), profile("cursor", "local:fixture:cursor:demo", "fixture-b-abcdef", name: "修复")]
+        let names = sessions.map { LineupCatalog.displayName(of: $0, agents: sessions, reports: []) }
+        XCTAssertEqual(Set(names).count, 2)
+        XCTAssertTrue(names.allSatisfy { $0.hasPrefix("修复 · demo · Cursor #") })
+    }
+
+    func testRegistryCoversExistingSourcesWithDistinctSymbolsAndUnknownFallback() {
+        XCTAssertEqual(Set(PlatformInfo.all.map(\.source)), ["grok-bot-cache", "codex", "cursor", "antigravity", "yobiru"])
+        XCTAssertEqual(Set(PlatformInfo.all.map(\.symbol)).count, 5)
+        XCTAssertEqual(Set(PlatformInfo.all.filter(\.isShortLived).map(\.source)), ["codex", "cursor", "antigravity"])
+        XCTAssertEqual(PlatformInfo.info(for: "fixture-unknown").name, "fixture-unknown")
+        XCTAssertEqual(LineupCatalog.baseName(of: profile("grok-bot-cache", "fixture", "bot-name", name: "bot-name"), reports: []), "bot-name")
+    }
+}

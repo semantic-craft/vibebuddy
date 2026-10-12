@@ -25,7 +25,8 @@ struct LineupVoiceDrawer: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Text("\(profile.name) · 声音").font(.headline); Spacer(); Button("完成", action: close) }
+            HStack { PlatformBadge(source: profile.id.source); Text("\(model.displayName(profile)) · 声音").font(.headline); Spacer(); Button("完成", action: close) }
+                .help(LineupCatalog.identityTooltip(profile.id))
             HStack {
                 Text("朗读语言：\((profile.reading ?? store.snapshot.milestoneReading ?? ReadingSettings()).language.label)").font(.caption)
                 Spacer()

@@ -71,8 +71,10 @@ struct LineupWall: View {
             guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), ProcessInfo.processInfo.arguments.contains("--lineup-preview"), store.snapshot.agents.isEmpty else { return }
             model.perform {
                 let voices = Array(LineupCatalog.entries.filter { $0.previewable }.prefix(3))
-                for (index, entry) in voices.enumerated() {
-                    var profile = AgentProfile(id: AgentIdentity(source: "codex", accountScope: "stub-account-\(index)", stableAgentID: "stub-bot-\(index)"), name: index < 2 ? "同名 bot" : "测试助手", voice: VoiceProfile(voiceID: entry.binding.voiceID, language: entry.binding.language))
+                guard !voices.isEmpty else { return }
+                for (index, platform) in PlatformInfo.all.enumerated() {
+                    let entry = voices[index % voices.count]
+                    var profile = AgentProfile(id: AgentIdentity(source: platform.source, accountScope: "stub-account-\(index)", stableAgentID: "stub-bot-\(index)"), name: index < 2 ? "同名 bot" : "测试助手", voice: VoiceProfile(voiceID: entry.binding.voiceID, language: entry.binding.language))
                     profile.department = index < 2 ? "开发部" : "研究部"; profile.avatar = index < 2 ? "🧪" : "🦉"
                     try store.save(profile)
                     try store.receive(Report(nativeID: "stub-history", agent: profile.id, text: "隔离示例：原文和历史收件箱保留。", occurredAt: .now), historical: true)
@@ -93,7 +95,7 @@ struct LineupWall: View {
     }
     private func members(_ department: String) -> [AgentProfile] {
         store.snapshot.agents.filter {
-            $0.department == department && (query.isEmpty || "\($0.name) \($0.id.stableAgentID) \(LineupCatalog.voice(of: $0).name)".localizedCaseInsensitiveContains(query))
+            $0.department == department && (query.isEmpty || "\(model.displayName($0)) \(model.sourceLabel($0.id.source)) \($0.id.stableAgentID) \(LineupCatalog.voice(of: $0).name)".localizedCaseInsensitiveContains(query))
         }
     }
     private func departmentSection(_ department: String) -> some View {
@@ -142,20 +144,21 @@ private struct AgentLineupCard: View {
     }
     var body: some View {
         let voice = LineupCatalog.voice(of: profile)
+        let name = model.displayName(profile)
         VStack(alignment: .leading, spacing: 12) {
             Button(action: open) {
                 HStack {
-                    Text(profile.avatar.isEmpty ? String(profile.name.prefix(1)) : profile.avatar).font(.title2)
+                    Text(profile.avatar.isEmpty ? String(name.prefix(1)) : profile.avatar).font(.title2)
                         .frame(width: 36, height: 36).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading) {
-                        Text(profile.name).font(.headline)
-                        Text("\(sourceLabel(profile.id.source)) · \(profile.id.accountScope)").font(.caption).lineLimit(1).foregroundStyle(.secondary).help("\(profile.id.source) · \(profile.id.accountScope) · \(profile.id.stableAgentID)")
+                        HStack(spacing: 4) { PlatformBadge(source: profile.id.source); Text(name).font(.headline) }
+                        Text("\(model.sourceLabel(profile.id.source)) · \(PlatformInfo.info(for: profile.id.source).speakerKind.rawValue)").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if speaking { Image(systemName: "waveform").foregroundStyle(.tint) }
                 }
-            }.buttonStyle(.plain)
-                .accessibilityLabel("打开 \(profile.name) 的声音选择器")
+            }.buttonStyle(.plain).help(LineupCatalog.identityTooltip(profile.id))
+                .accessibilityLabel("\(model.sourceLabel(profile.id.source))，打开 \(name) 的声音选择器")
                 .accessibilityValue(speaking ? "正在播报" : connected ? "来源已连接" : "来源未连接")
             HStack {
                 VStack(alignment: .leading) {
@@ -164,7 +167,7 @@ private struct AgentLineupCard: View {
                 }
                 Spacer()
                 Button { player.preview(profile) } label: { Image(systemName: "play.circle") }
-                    .buttonStyle(.plain).help("试听此智能体的声音").accessibilityLabel("试听 \(profile.name) 的声音")
+                    .buttonStyle(.plain).help("试听此智能体的声音").accessibilityLabel("试听 \(name) 的声音")
             }
             if profile.voice.allowsFallback { Text("已允许备用声音").font(.caption2).foregroundStyle(.secondary) }
             Divider()
@@ -181,9 +184,7 @@ private struct AgentLineupCard: View {
             .accessibilityAction(named: "打开声音选择器", open)
             .shadow(color: speaking ? Color.accentColor.opacity(0.1) : .clear, radius: 4)
     }
-    private func sourceLabel(_ source: String) -> String {
-        switch source { case "grok-bot-cache": "Grok Bot"; case "codex": "Codex"; case "antigravity": "Antigravity"; case "cursor": "Cursor"; default: source }
-    }
+
 }
 
 private struct AgentMetadataEditor: View {
@@ -202,7 +203,7 @@ private struct AgentMetadataEditor: View {
             }))
             Text("★、[里程碑]、milestone 或自定义关键词触发朗读；其他回报只响提示音。同部门前 10 位自动错开，超过 10 位循环复用。").font(.caption)
             Picker("部门", selection: $profile.department) { ForEach(store.departments, id: \.self) { Text($0).tag($0) } }
-            Text("\(profile.id.source) · \(profile.id.stableAgentID) · \(profile.id.accountScope)").font(.caption).textSelection(.enabled)
+            DisclosureGroup("高级") { Text(LineupCatalog.identityTooltip(profile.id)).font(.caption).textSelection(.enabled) }
             HStack {
                 Button("取消") { dismiss() }
                 Spacer()
@@ -256,7 +257,7 @@ struct DepartmentPresets: View {
             if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
             ForEach(conflicts, id: \.self) { identity in
                 if let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
-                    Button("调整 \(profile.name) · \(identity.accountScope) · \(identity.stableAgentID) 的朗读设置…") { editingReading = profile }
+                    Button("调整 \(model.displayName(profile)) 的朗读设置…") { editingReading = profile }
                         .help("\(identity.source) · \(identity.accountScope) · \(identity.stableAgentID)")
                 }
             }
