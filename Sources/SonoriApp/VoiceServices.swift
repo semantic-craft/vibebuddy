@@ -11,6 +11,23 @@ import SonoriCore
     func remove(_ provider: VoiceProvider) throws
 }
 
+/// Explicit developer launch only: never persist or fall back for the managed provider.
+@MainActor struct DevelopmentVoiceCredentials: VoiceCredentialStore {
+    let environment: [String: String]
+    let fallback: any VoiceCredentialStore
+    func read(_ provider: VoiceProvider) throws -> String? {
+        provider == .grok ? environment["XAI_API_KEY"] : try fallback.read(provider)
+    }
+    func save(_ key: String, for provider: VoiceProvider) throws {
+        guard provider != .grok else { throw SpeechSynthesisFailure.configuration }
+        try fallback.save(key, for: provider)
+    }
+    func remove(_ provider: VoiceProvider) throws {
+        guard provider != .grok else { throw SpeechSynthesisFailure.configuration }
+        try fallback.remove(provider)
+    }
+}
+
 @MainActor final class MemoryVoiceCredentials: VoiceCredentialStore {
     private var keys: [VoiceProvider: String] = [:]
     func read(_ provider: VoiceProvider) throws -> String? { keys[provider] }
@@ -70,11 +87,18 @@ import SonoriCore
     }
     private let credentials: any VoiceCredentialStore
     private let makeSynthesizer: @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)?
-    init(credentials: any VoiceCredentialStore = KeychainVoiceCredentials(),
+    init(credentials: (any VoiceCredentialStore)? = nil,
          confirmEdge: @escaping @MainActor () -> Bool = VoiceServices.requestEdgeConsent,
          makeSynthesizer: @escaping @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)? = SpeechSynthesis.synthesizer) {
         self.confirmEdge = confirmEdge
-        self.credentials = credentials; self.makeSynthesizer = makeSynthesizer
+        let environment = ProcessInfo.processInfo.environment
+        self.credentials = credentials ?? (environment["SONORI_DEVELOPMENT_CREDENTIALS"] == "1"
+            ? DevelopmentVoiceCredentials(environment: environment, fallback: KeychainVoiceCredentials())
+            : KeychainVoiceCredentials())
+        self.makeSynthesizer = makeSynthesizer
+    }
+    func isEnvironmentManaged(_ provider: VoiceProvider) -> Bool {
+        provider == .grok && credentials is DevelopmentVoiceCredentials
     }
     // Explicit UI refresh only; app construction and system speech never read keys.
     func refresh() {

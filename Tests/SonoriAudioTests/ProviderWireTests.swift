@@ -150,6 +150,11 @@ extension ProviderWireTests {
             #expect(voices.count == 1)
             #expect(voices.first?.voiceID == "eve")
             #expect(voices.first?.language == "multilingual")
+            VoiceURLProtocol.state.set { _ in
+                (200, Data(#"{"voices":[{"voice_id":"helix","name":"Helix"}]}"#.utf8))
+            }
+            let multilingualVoices = try await GrokSpeechSynthesizer.voices(apiKey: "stub-key")
+            #expect(multilingualVoices.first?.voiceID == "helix")
             for (status, failure) in [(401, SpeechSynthesisFailure.rejected), (402, .quotaExceeded), (404, .configuration), (429, .rateLimited), (500, .transport), (503, .transport)] {
                 VoiceURLProtocol.state.set { _ in (status, Data("redacted".utf8)) }
                 await #expect(throws: failure) { try await GrokSpeechSynthesizer().synthesize("test", apiKey: "stub-key") }

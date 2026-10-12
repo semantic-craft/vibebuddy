@@ -1,0 +1,54 @@
+{
+  "availableVoices" : [
+    "altair",
+    "ara",
+    "atlas",
+    "aurora",
+    "carina",
+    "castor",
+    "celeste",
+    "cosmo",
+    "eve",
+    "helios",
+    "helix",
+    "iris",
+    "kepler",
+    "leo",
+    "liora",
+    "lumen",
+    "luna",
+    "lux",
+    "naksh",
+    "orion",
+    "perseus",
+    "rex",
+    "rigel",
+    "sal",
+    "sirius",
+    "ursa",
+    "zagan",
+    "zenith"
+  ],
+  "executableSHA256" : "9e9ad7c877e5de12f1cb407b645d8573c6d982fac9a026d6d32e77fea59b5042",
+  "keyStorage" : "environment-memory",
+  "playbackResults" : [
+    {
+      "actualProvider" : "grok",
+      "actualVoice" : "helix",
+      "playback" : "played",
+      "unreadPreserved" : true,
+      "voice" : "helix"
+    },
+    {
+      "actualProvider" : "grok",
+      "actualVoice" : "eve",
+      "playback" : "played",
+      "unreadPreserved" : true,
+      "voice" : "eve"
+    }
+  ],
+  "provider" : "grok",
+  "runID" : "164DC417-4CD6-4FA2-AEDB-3424A913868D",
+  "startedAt" : "2026-10-12T15:51:01Z",
+  "userListening" : "unverified"
+}

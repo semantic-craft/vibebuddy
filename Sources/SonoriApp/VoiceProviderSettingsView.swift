@@ -11,7 +11,7 @@ struct VoiceProviderSettingsView: View {
             ForEach(VoiceServices.providers, id: \.self) { provider in
                 VoiceProviderRow(provider: provider, services: services, store: store)
             }
-        } header: { Text("声音") } footer: { Text("Key 仅存于 Sonori 钥匙串；连接测试只发送固定示例。") }
+        } header: { Text("声音") } footer: { Text("手动 Key 存于 Sonori 钥匙串；开发环境 Key 不落盘。连接测试只发送固定示例。") }
             .onAppear { services.refresh() }
     }
 }
@@ -47,7 +47,9 @@ private struct VoiceConnectionSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    if provider.requiresApiKey {
+                    if services.isEnvironmentManaged(provider) {
+                        Text("由 1Password 开发环境提供 Key，更新后请重新启动。")
+                    } else if provider.requiresApiKey {
                         SecureField("API Key（留空保留现有 Key）", text: $key).onSubmit(connect)
                     }
                     LabeledContent("状态", value: services.statuses[provider] ?? "待连接")
@@ -66,7 +68,7 @@ private struct VoiceConnectionSheet: View {
                             })) { Text("国内").tag(false); Text("国际").tag(true) }
                         }
                         if provider == .minimax { LabeledContent("服务区域", value: "中国区") }
-                        if provider.requiresApiKey {
+                        if provider.requiresApiKey && !services.isEnvironmentManaged(provider) {
                             Button("断开并删除 Key", role: .destructive) {
                                 do { try services.disconnect(provider); key = ""; message = "已断开。" }
                                 catch { message = "无法删除 Key，请检查钥匙串权限。" }

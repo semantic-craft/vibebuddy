@@ -22,7 +22,7 @@ public struct GrokSpeechSynthesizer: SpeechSynthesizer {
     public struct Voice: Decodable, Sendable, Equatable {
         public let voiceID: String
         public let name: String
-        public let language: String
+        public let language: String?
         enum CodingKeys: String, CodingKey { case voiceID = "voice_id", name, language }
     }
     public static func voices(apiKey: String) async throws -> [Voice] {
