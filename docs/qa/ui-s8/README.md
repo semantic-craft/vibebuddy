@@ -1,6 +1,6 @@
 # S8 文案与辅助功能收尾
 
-2026-10-13；独立 clone `ui-s8`，分支 `codex/ui-s8-20261012`，基线含已合并 S1–S7。仅展示、文案和焦点；AppModel、PlaybackController、OnboardingController 的变化仅为用户可见字符串或胶囊显示名，不改变接收／播放或存储格式。
+2026-10-13；独立 clone `ui-s8`，分支 `codex/ui-s8-20261012`，基线 `d8955fe` 含已合并 S1–S7；实现提交 `248696f`，交付 [PR #47](https://github.com/semantic-craft/sonori/pull/47)。仅展示、文案和焦点；AppModel、PlaybackController、OnboardingController 的变化仅为用户可见字符串或胶囊显示名，不改变接收／播放或存储格式。
 
 ## 验证
 
