@@ -1,0 +1,129 @@
+Window: "阵容", App: Sonori Agent Voice.
+0 standard window 阵容, ID: lineup, Secondary Actions: Raise
+	1 container
+		2 text field (settable) 搜索 bot 或音色
+		3 text 拖动卡片调整部门 同名 bot · 声音
+		4 button 完成
+		5 scroll area
+			6 list Secondary Actions: AXScrollToTop, AXScrollToBottom
+				7 text 开发部 2 位
+				8 button 套用预设包
+				9 collection Secondary Actions: AXScrollToTop, AXScrollToBottom
+					10 button Description: 打开 同名 bot 的声音选择器, Help: codex · stub-account-0 · stub-bot-0, Value: 来源未连接, Secondary Actions: 打开声音选择器
+					11 text Value: Codex Karen 英语 · 系统声音, Secondary Actions: 打开声音选择器
+					12 button Description: 试听 同名 bot 的声音, Help: 试听此智能体的声音, ID: play.circle, Secondary Actions: 打开声音选择器
+					13 text Value: 钟声 未连接 里程碑朗读, Secondary Actions: 打开声音选择器
+					14 link Description: 编辑资料与提示规则, Secondary Actions: 打开声音选择器
+					15 button Description: 打开 同名 bot 的声音选择器, Help: codex · stub-account-1 · stub-bot-1, Value: 来源未连接, Secondary Actions: 打开声音选择器
+					16 text Value: Codex Daniel 英语 · 系统声音, Secondary Actions: 打开声音选择器
+					17 button Description: 试听 同名 bot 的声音, Help: 试听此智能体的声音, ID: play.circle, Secondary Actions: 打开声音选择器
+					18 text Value: 木鱼 未连接 里程碑朗读, Secondary Actions: 打开声音选择器
+					19 link Description: 编辑资料与提示规则, Secondary Actions: 打开声音选择器
+				20 text 未分组 1 位
+				21 button 套用预设包
+				22 collection Secondary Actions: AXScrollToTop, AXScrollToBottom
+					23 button Description: 打开 Codex · -smoke 的声音选择器, Help: codex · local:xianweizhang:codex-rollout · source-smoke, Value: 来源未连接, Secondary Actions: 打开声音选择器
+					24 text Value: Codex Tingting 中文 · 系统声音, Secondary Actions: 打开声音选择器
+					25 button Description: 试听 Codex · -smoke 的声音, Help: 试听此智能体的声音, ID: play.circle, Secondary Actions: 打开声音选择器
+					26 text Value: 钟声 未连接 里程碑朗读, Secondary Actions: 打开声音选择器
+					27 link Description: 编辑资料与提示规则, Secondary Actions: 打开声音选择器
+				28 text 研究部 1 位
+				29 button 套用预设包
+				30 collection Secondary Actions: AXScrollToTop, AXScrollToBottom
+					31 button Description: 打开 测试助手 的声音选择器, Help: codex · stub-account-2 · stub-bot-2, Value: 来源未连接, Secondary Actions: 打开声音选择器
+					32 text Value: Codex Eddy 英语 · 系统声音, Secondary Actions: 打开声音选择器
+					33 button Description: 试听 测试助手 的声音, Help: 试听此智能体的声音, ID: play.circle, Secondary Actions: 打开声音选择器
+					34 text Value: 钟声 未连接 里程碑朗读, Secondary Actions: 打开声音选择器
+					35 link Description: 编辑资料与提示规则, Secondary Actions: 打开声音选择器
+		36 text 朗读语言：原语言
+		37 button 调整朗读设置…
+		38 text field (settable) 搜索音色、名称或特征
+		39 pop up button 音色筛选, Value: 全部
+		40 text 当前音色
+		41 button Description: 收藏 Karen, Value: 未收藏, ID: star
+		42 button Description: Karen, 系统声音 · 免 Key, Value: 当前音色
+		43 button Description: 试听 Karen, Help: 试听, ID: play.circle
+		44 image (selected) Description: 当前音色, Value: Karen, ID: checkmark
+		45 scroll area Secondary Actions: Scroll Up, Scroll Down
+			46 list Secondary Actions: AXScrollToTop, AXScrollToBottom (showing 0-54 of 100 items)
+				47 text 英语 · 微软 Edge TTS
+				48 button Description: 收藏 Jenny, Value: 未收藏, ID: star
+				49 button Description: Jenny, 微软 Edge TTS · 免 Key, Value: 未选择
+				50 button Description: 试听 Jenny, Help: 试听, ID: play.circle
+				51 button Description: 收藏 Guy, Value: 未收藏, ID: star
+				52 button Description: Guy, 微软 Edge TTS · 免 Key, Value: 未选择
+				53 button Description: 试听 Guy, Help: 试听, ID: play.circle
+				54 text 英语 · 系统声音
+				55 button Description: 收藏 Karen, Value: 未收藏, ID: star
+				56 button Description: Karen, 系统声音 · 免 Key, Value: 当前音色
+				57 button Description: 试听 Karen, Help: 试听, ID: play.circle
+				58 image (selected) Description: 当前音色, Value: Karen, ID: checkmark
+				59 button Description: 收藏 Daniel, Value: 未收藏, ID: star
+				60 button Description: Daniel, 系统声音 · 免 Key, Value: 未选择
+				61 button Description: 试听 Daniel, Help: 试听, ID: play.circle
+				62 button Description: 收藏 Eddy, Value: 未收藏, ID: star
+				63 button Description: Eddy, 系统声音 · 免 Key, Value: 未选择
+				64 button Description: 试听 Eddy, Help: 试听, ID: play.circle
+				65 button Description: 收藏 Flo, Value: 未收藏, ID: star
+				66 button Description: Flo, 系统声音 · 免 Key, Value: 未选择
+				67 button Description: 试听 Flo, Help: 试听, ID: play.circle
+				68 button Description: 收藏 Grandma, Value: 未收藏, ID: star
+				69 button Description: Grandma, 系统声音 · 免 Key, Value: 未选择
+				70 button Description: 试听 Grandma, Help: 试听, ID: play.circle
+				71 button Description: 收藏 Grandpa, Value: 未收藏, ID: star
+				72 button Description: Grandpa, 系统声音 · 免 Key, Value: 未选择
+				73 button Description: 试听 Grandpa, Help: 试听, ID: play.circle
+				74 button Description: 收藏 Reed, Value: 未收藏, ID: star
+				75 button Description: Reed, 系统声音 · 免 Key, Value: 未选择
+				76 button Description: 试听 Reed, Help: 试听, ID: play.circle
+				77 button Description: 收藏 Rocko, Value: 未收藏, ID: star
+				78 button Description: Rocko, 系统声音 · 免 Key, Value: 未选择
+				79 button Description: 试听 Rocko, Help: 试听, ID: play.circle
+				80 button Description: 收藏 Sandy, Value: 未收藏, ID: star
+				81 button Description: Sandy, 系统声音 · 免 Key, Value: 未选择
+				82 button Description: 试听 Sandy, Help: 试听, ID: play.circle
+				83 button Description: 收藏 Shelley, Value: 未收藏, ID: star
+				84 button Description: Shelley, 系统声音 · 免 Key, Value: 未选择
+				85 button Description: 试听 Shelley, Help: 试听, ID: play.circle
+				86 button Description: 收藏 Moira, Value: 未收藏, ID: star
+				87 button Description: Moira, 系统声音 · 免 Key, Value: 未选择
+				88 button Description: 试听 Moira, Help: 试听, ID: play.circle
+				89 button Description: 收藏 Rishi, Value: 未收藏, ID: star
+				90 button Description: Rishi, 系统声音 · 免 Key, Value: 未选择
+				91 button Description: 试听 Rishi, Help: 试听, ID: play.circle
+				92 button Description: 收藏 Albert, Value: 未收藏, ID: star
+				93 button Description: Albert, 系统声音 · 免 Key, Value: 未选择
+				94 button Description: 试听 Albert, Help: 试听, ID: play.circle
+				95 button Description: 收藏 Bad News, Value: 未收藏, ID: star
+				96 button Description: Bad News, 系统声音 · 免 Key, Value: 未选择
+				97 button Description: 试听 Bad News, Help: 试听, ID: play.circle
+				98 button Description: 收藏 Bahh, Value: 未收藏, ID: star
+				99 button Description: Bahh, 系统声音 · 免 Key, Value: 未选择
+				100 button Description: 试听 Bahh, Help: 试听, ID: play.circle
+			101 scroll bar (settable, float) 0
+				102 value indicator (settable, float) 0
+				103 increment arrow button
+				104 decrement arrow button
+				105 increment page button
+				106 decrement page button
+		107 text 已停止试听
+		108 button 停止试听
+		109 text 音色绑定只影响后续任务。云端失败默认停止；可在朗读设置中允许备用声音。 离线补收 1 条，未自动播报。 已停止试听
+	110 toolbar
+		111 lineup-tabs
+			112 radio button Description: 阵容, Value: 1
+			113 radio button Description: 历史, Value: 0
+		114 button Description: 添加部门, ID: lineup-add-department, Secondary Actions: Increment, Decrement, Delete, Cancel, Move previous, Remove from toolbar
+	115 close button
+	116 zoom button
+	117 minimize button
+	118 text 阵容
+119 menu bar
+	120 Sonori
+	121 Edit
+	122 View
+	123 播放
+	124 Window
+	125 Help
+
+The focused UI element is 2 text field (settable) 搜索 bot 或音色
