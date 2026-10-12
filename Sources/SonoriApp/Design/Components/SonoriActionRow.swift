@@ -13,6 +13,7 @@ struct SonoriActionRow<Content: View>: View {
     let identifier: String
     let title: String
     var selected = false
+    var value = ""
     let activate: () -> Void
     var actions: [SonoriRowAction] = []
     @ViewBuilder var content: Content
@@ -25,7 +26,10 @@ struct SonoriActionRow<Content: View>: View {
     var body: some View {
         SonoriRow {
             Button(action: activate) {
-                HStack(spacing: Theme.Space.sm) { content }
+                HStack(spacing: Theme.Space.sm) {
+                    content
+                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                }
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.row, alignment: .leading)
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .combine)
@@ -33,6 +37,7 @@ struct SonoriActionRow<Content: View>: View {
             .buttonStyle(SonoriRowStyle(selected: selected))
             .focused($focused)
             .accessibilityLabel(title)
+            .accessibilityValue([selected ? "已选择" : "未选择", value].filter { !$0.isEmpty }.joined(separator: "，"))
             .accessibilityIdentifier(AXID.child(identifier, "select"))
             ForEach(actions) { action in
                 IconButton(title: action.title, symbol: action.symbol, identifier: action.id, onFocusChange: { value in
@@ -51,6 +56,7 @@ struct SonoriActionRow<Content: View>: View {
 }
 
 struct SonoriTextFieldStyle: TextFieldStyle {
+    @Environment(\.colorSchemeContrast) private var contrast
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration.textFieldStyle(.plain)
             .font(Theme.Font.body)
@@ -59,7 +65,7 @@ struct SonoriTextFieldStyle: TextFieldStyle {
             .background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke)
+                    .strokeBorder(Color.primary.opacity(contrast == .increased ? Theme.Opacity.contrastBorder : Theme.Opacity.border), lineWidth: Theme.Size.stroke)
                     .allowsHitTesting(false)
             }
     }

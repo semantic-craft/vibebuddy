@@ -14,8 +14,18 @@ struct DesignPreview: View {
                 }
             }.buttonStyle(SonoriRowStyle(selected: true))
                 .accessibilityLabel("重播示例回报").accessibilityIdentifier(AXID.previewReport)
+            TextField("搜索说话者", text: .constant(""))
+                .textFieldStyle(SonoriTextFieldStyle()).accessibilityIdentifier(AXID.preview("search"))
+            SonoriActionRow(identifier: AXID.preview("speaker"), title: "检查示例说话者", selected: true, value: "正在朗读", activate: {}, actions: [
+                SonoriRowAction(id: AXID.preview("speaker.preview"), title: "试听示例说话者", symbol: "play.fill", perform: {})
+            ]) {
+                Text("示例说话者")
+                Spacer()
+                Label("正在朗读", systemImage: "waveform")
+            }
+            AutoReceiveToggle(isOn: .constant(true))
             HStack {
-                IconButton(title: "暂停示例播报", symbol: "pause.fill", identifier: AXID.previewPause) {}
+                IconButton(title: "暂停示例朗读", symbol: "pause.fill", identifier: AXID.previewPause) {}
                 IconButton(title: "跳过示例回报", symbol: "forward.end.fill", identifier: AXID.previewSkip) {}.disabled(true)
                 ProgressView().controlSize(.regular).accessibilityLabel("正在加载示例")
             }
@@ -35,7 +45,7 @@ struct DesignPreviews: PreviewProvider {
         Group {
             DesignPreview().preferredColorScheme(.light).previewDisplayName("浅色")
             DesignPreview().preferredColorScheme(.dark).previewDisplayName("深色")
-            HighContrastDesignPreview().frame(width: Theme.Size.connectionWidth, height: Theme.Size.connectionHeight).previewDisplayName("增强对比度")
+            HighContrastDesignPreview().frame(width: Theme.Size.connectionWidth, height: Theme.Size.designPreviewHeight).previewDisplayName("增强对比度")
             DesignPreview().environment(\.dynamicTypeSize, .accessibility3).previewDisplayName("大字号")
         }
     }

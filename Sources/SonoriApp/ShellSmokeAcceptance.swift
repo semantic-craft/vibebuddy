@@ -143,6 +143,7 @@ import SwiftUI
         checks["settingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.voices.title }
         ShellPreferences.shared.panel = .sources
         await waitUntil { shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.sources.title } }
+        observations["sourceSettingsTitle"] = SettingsPanel.sources.title
         checks["sourceSettingsPanelTitle"] = shellWindows().contains { $0.identifier?.rawValue == AXID.settingsWindow && $0.title == SettingsPanel.sources.title && $0.isVisible }
         checks.merge(await SourceSmokeAcceptance.run(model: model)) { _, value in value }
         checks.merge(await M6SmokeAcceptance.run(model: model)) { _, value in value }

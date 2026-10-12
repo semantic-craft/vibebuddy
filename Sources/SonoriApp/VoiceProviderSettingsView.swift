@@ -11,7 +11,7 @@ struct VoiceProviderSettingsView: View {
             ForEach(VoiceServices.providers, id: \.self) { provider in
                 VoiceProviderRow(provider: provider, services: services, store: store)
             }
-        } header: { Text("声音") } footer: { Text("手动 Key 存于 Sonori 钥匙串；开发环境 Key 不落盘。连接测试只发送固定示例。") }
+        } header: { Text("声音") } footer: { Text("密钥安全保存在本机。连接测试只发送固定示例。") }
             .onAppear { services.refresh() }
     }
 }
@@ -23,11 +23,13 @@ private struct VoiceProviderRow: View {
     @State private var connecting = false
     var body: some View {
         HStack {
-            Text(provider.display)
+            Text(LineupCatalog.providerName(provider.rawValue))
             Spacer()
-            Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "免 Key · 待测试"))
+            Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "无需密钥 · 待测试"))
                 .font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
-            Button("连接…") { connecting = true }.accessibilityIdentifier(AXID.voiceConnect(provider.rawValue)).accessibilityLabel("连接 \(provider.display)")
+                .accessibilityLabel(LineupCatalog.providerName(provider.rawValue) + "连接状态")
+                .accessibilityValue(services.statuses[provider] ?? "待连接")
+            Button("连接…") { connecting = true }.accessibilityIdentifier(AXID.voiceConnect(provider.rawValue)).accessibilityLabel("连接 \(LineupCatalog.providerName(provider.rawValue))")
         }.sheet(isPresented: $connecting) {
             VoiceConnectionSheet(provider: provider, services: services, store: store)
         }
@@ -48,9 +50,9 @@ private struct VoiceConnectionSheet: View {
             Form {
                 Section {
                     if services.isEnvironmentManaged(provider) {
-                        Text("由 1Password 开发环境提供 Key，更新后请重新启动。")
+                        Text("由外部环境管理密钥，更新后请重新启动。")
                     } else if provider.requiresApiKey {
-                        SecureField("API Key（留空保留现有 Key）", text: $key).onSubmit(connect)
+                        SecureField("API 密钥（留空保留现有密钥）", text: $key).onSubmit(connect)
                     }
                     LabeledContent("状态", value: services.statuses[provider] ?? "待连接")
                     DisclosureGroup("高级") {
@@ -69,13 +71,13 @@ private struct VoiceConnectionSheet: View {
                         }
                         if provider == .minimax { LabeledContent("服务区域", value: "中国区") }
                         if provider.requiresApiKey && !services.isEnvironmentManaged(provider) {
-                            Button("断开并删除 Key", role: .destructive) {
+                            Button("断开并删除密钥", role: .destructive) {
                                 do { try services.disconnect(provider); key = ""; message = "已断开。" }
-                                catch { message = "无法删除 Key，请检查钥匙串权限。" }
+                                catch { message = "无法删除密钥，请检查钥匙串权限。" }
                             }.disabled(!services.configured.contains(provider))
                         }
                     }
-                } header: { Text(provider.display) } footer: {
+                } header: { Text(LineupCatalog.providerName(provider.rawValue)) } footer: {
                     Text(provider == .edgeTTS ? "文本发往微软非官方接口；首次发送需确认。" : "连接后自动测试；配置立即生效。")
                 }
                 if !message.isEmpty { Text(message).font(Theme.Font.body).accessibilityIdentifier(AXID.voiceConnectionResult) }
@@ -95,7 +97,7 @@ private struct VoiceConnectionSheet: View {
         guard !testing else { return }
         do {
             if !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { try services.save(key, provider: provider); key = "" }
-        } catch { message = "Key 未生效，请检查钥匙串权限。"; return }
+        } catch { message = "密钥未生效，请检查钥匙串权限。"; return }
         guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
             message = "隔离模式：配置已生效，未测试真实服务。"; return
         }

@@ -4,7 +4,7 @@ struct AutoReceivePreview: View {
     @State private var enabled = true
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
-            Text("Codex · 来源").font(Theme.Font.headline)
+            Text("Codex · 平台").font(Theme.Font.headline)
             AutoReceiveToggle(isOn: $enabled)
             AutoReceiveToggle(isOn: .constant(false))
             AutoReceiveToggle(isOn: .constant(true)).disabled(true)

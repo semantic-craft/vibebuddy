@@ -4,7 +4,7 @@ import SonoriCore
 
 enum SettingsPanel: String, CaseIterable {
     case general, sources, voices
-    var title: String { switch self { case .general: "通用"; case .voices: "声音与摘要"; case .sources: "来源" } }
+    var title: String { switch self { case .general: "通用"; case .voices: "声音与摘要"; case .sources: "平台" } }
 }
 
 @MainActor final class ShellPreferences: ObservableObject {

@@ -22,7 +22,9 @@ struct MenuBarIcon: View {
     @ObservedObject var player: PlaybackController
     var body: some View {
         let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
-        Image(systemName: state.symbol).accessibilityLabel(state == .doNotDisturb ? "Sonori 勿扰" : state == .speaking ? "Sonori 播报中" : "Sonori 安静")
+        Image(systemName: state.symbol).accessibilityLabel("打开 Sonori 菜单")
+            .accessibilityIdentifier(AXID.menuIcon)
+            .accessibilityValue(state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : "安静")
             .task {
                 if ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke") {
                     await GrokAudioAcceptance.run(model: model)
@@ -121,16 +123,18 @@ struct HistoryButton: View {
             if menuItem {
                 ShellMenuItem(title: "历史…", identifier: AXID.historyOpen) { showingHistory = true }
             } else {
-                Button { showingHistory = true } label: { Label("历史…", systemImage: "clock").hitArea() }
+                Button { showingHistory = true } label: { Label("打开历史回报", systemImage: "clock").hitArea() }
+                    .accessibilityLabel("打开历史回报")
             }
         }
-        .accessibilityIdentifier(AXID.historyOpen)
+        .accessibilityIdentifier(AXID.historyOpen).accessibilityLabel("打开历史回报")
         .popover(isPresented: $showingHistory, arrowEdge: .leading) {
             VStack(spacing: Theme.Space.none) {
                 HStack {
                     SectionHeader(title: "最近 50 条").accessibilityIdentifier(AXID.historyHeading)
                     Spacer()
-                    Button("完成") { showingHistory = false }.keyboardShortcut(.cancelAction)
+                    Button("完成") { showingHistory = false }.keyboardShortcut(.cancelAction).hitArea()
+                        .accessibilityLabel("关闭历史回报").accessibilityIdentifier(AXID.history("close"))
                 }.padding(Theme.Space.lg)
                 MainView(model: model, store: model.store)
             }.frame(width: Theme.Size.historyWidth, height: Theme.Size.historyHeight)
@@ -145,9 +149,9 @@ struct ShellSettingsView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $preferences.panel) {
-                Label("通用", systemImage: "gearshape").tag(SettingsPanel.general)
-                Label("来源", systemImage: "tray.and.arrow.down").tag(SettingsPanel.sources)
-                Label("声音与摘要", systemImage: "waveform").tag(SettingsPanel.voices)
+                SonoriRow { Label("通用", systemImage: "gearshape") }.accessibilityIdentifier(AXID.settings("general")).tag(SettingsPanel.general)
+                SonoriRow { Label("平台", systemImage: "tray.and.arrow.down") }.accessibilityIdentifier(AXID.settings("platforms")).tag(SettingsPanel.sources)
+                SonoriRow { Label("声音与摘要", systemImage: "waveform") }.accessibilityIdentifier(AXID.settings("voices")).tag(SettingsPanel.voices)
             }.listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(Theme.Size.sidebar)
         } detail: {
@@ -155,12 +159,12 @@ struct ShellSettingsView: View {
                 switch preferences.panel {
                 case .general:
                     Form {
-                        Section("播报") { GeneralPlaybackSettings(model: model, store: model.store) }
-                        Section("胶囊") { Toggle("显示顶部胶囊", isOn: $showTopCapsule) }
+                        Section("朗读") { GeneralPlaybackSettings(model: model, store: model.store) }
+                        Section("胶囊") { Toggle("显示顶部胶囊", isOn: $showTopCapsule).accessibilityIdentifier(AXID.settings("capsule")).accessibilityValue(showTopCapsule ? "已开启" : "已关闭").hitArea() }
                         LoginItemSettingsView(controller: model.loginItem)
                         Section {
                             DisclosureGroup("高级") {
-                                Toggle("隐藏菜单栏图标", isOn: Binding(get: { !preferences.showMenuBar }, set: { preferences.showMenuBar = !$0 }))
+                                Toggle("隐藏菜单栏图标", isOn: Binding(get: { !preferences.showMenuBar }, set: { preferences.showMenuBar = !$0 })).accessibilityIdentifier(AXID.settings("hideMenuBar")).accessibilityValue(preferences.showMenuBar ? "已关闭" : "已开启").hitArea()
                             }
                         } footer: { Text("隐藏菜单栏图标后，可从 Dock 打开 Sonori。") }
                     }.formStyle(.grouped)
@@ -177,7 +181,7 @@ struct ShellSettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationSplitViewStyle(.balanced)
-        .font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle())
+        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
         .frame(width: Theme.Size.settingsWidth, height: Theme.Size.settingsHeight).tint(.accentColor)
         // Page changes replace the form immediately, including keyboard navigation.
         .transaction { transaction in
@@ -215,7 +219,8 @@ struct MenuBarPanel: View {
                     }
                     Spacer()
                 }
-                IconButton(title: player.isPaused ? "继续播报" : "暂停播报", symbol: player.isPaused ? "play.fill" : "pause.fill", identifier: AXID.panelPause) { player.togglePause() }
+                IconButton(title: player.isPaused ? "继续朗读" : "暂停朗读", symbol: player.isPaused ? "play.fill" : "pause.fill", identifier: AXID.panelPause) { player.togglePause() }
+                    .accessibilityValue(player.isPaused ? "已暂停" : "未暂停")
                 IconButton(title: "跳过当前回报", symbol: "forward.end.fill", identifier: AXID.panelSkip) { player.skip() }
                     .disabled(player.current == nil)
             }.padding(.horizontal, Theme.Space.sm)
@@ -242,6 +247,7 @@ struct MenuBarPanel: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("重播 " + speakerName(report.agent) + "：" + report.title)
                         .accessibilityIdentifier(AXID.report(report.id))
+                        .accessibilityValue(report.isRead ? "已读" : "未读")
                         .help("重播：" + report.title)
                         .contextMenu {
                             Button("复制原文") {
@@ -267,13 +273,13 @@ struct MenuBarPanel: View {
             VStack(spacing: Theme.Space.none) {
                 ShellMenuItem(title: "勿扰", key: "d", modifiers: [.command, .shift], checked: model.manualDoNotDisturb, identifier: AXID.panelQuiet) {
                     model.manualDoNotDisturb.toggle()
-                }.accessibilityIdentifier(AXID.panelQuiet)
+                }.accessibilityIdentifier(AXID.panelQuiet).accessibilityValue(model.manualDoNotDisturb ? "已开启" : "已关闭")
                 HistoryButton(model: model, menuItem: true)
                 ShellMenuItem(title: "阵容…", key: "l", identifier: AXID.menuLineup) { ShellWindowOpener.open(id: "lineup", using: openWindow) }
                 ShellMenuItem(title: "设置…", key: ",", identifier: AXID.menuSettings) { ShellWindowOpener.settings(using: openSettings) }
                 ShellMenuItem(title: "退出", key: "q", identifier: AXID.panelQuit) { NSApp.terminate(nil) }.accessibilityIdentifier(AXID.panelQuit)
             }
-        }.font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle()).padding(Theme.Space.md).frame(width: Theme.Size.menuWidth).tint(.accentColor)
+        }.font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle()).padding(Theme.Space.md).frame(width: Theme.Size.menuWidth).tint(.accentColor)
             .onChange(of: model.notice) { _, notice in actionNotice = notice }
     }
     private func speakerName(_ identity: AgentIdentity) -> String {
@@ -387,7 +393,7 @@ private struct PlaybackCapsule: View {
             Image(systemName: "waveform").font(Theme.Font.section).foregroundStyle(.tint).accessibilityHidden(true)
             (Text(name).fontWeight(.semibold) + Text("  " + text))
                 .font(Theme.Font.body).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            IconButton(title: "关闭播报提示", symbol: "xmark", identifier: AXID.capsuleClose, action: close)
+            IconButton(title: "关闭朗读提示", symbol: "xmark", identifier: AXID.capsuleClose, action: close)
         }.padding(.leading, Theme.Space.lg).padding(.trailing, Theme.Space.md).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if reduceTransparency { Capsule().fill(Theme.Surface.card) }

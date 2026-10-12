@@ -53,11 +53,11 @@ import OSLog
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
                   ShellPreferences.runtimeDefaults.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
-            let voiceName = PlaybackController.voices.first { $0.identifier == job.voice.voiceID }?.name ?? job.voice.voiceID
+            let voiceName = job.catalogVoice?.name ?? LineupCatalog.voiceName(job.voice)
             self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (self.store.snapshot.reports.first(where: { $0.id == job.reportID })?.title ?? "新回报"))
         }
         if !store.snapshot.connections.isEmpty {
-            notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按播报偏好处理。")
+            notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按朗读偏好处理。")
         }
         guard startMonitoring else { return }
         task = Task { [weak self] in
@@ -208,12 +208,12 @@ import OSLog
     func makeSourcePanel(source: String) -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.title = "连接 \(sourceLabel(source))"
-        panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 仅接受 agent-transcripts 下同名 UUID 的 JSONL。"
+        panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 请选择会话记录文件夹中的记录。"
         panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" ? "jsonl" : source == "antigravity" ? "db" : source == "yobiru" ? "json" : "blob") ?? .data]
         panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         if let kind = SourceKind(rawValue: source) { panel.directoryURL = sourceRoots.directory(kind) }
         if source == "yobiru" {
-            panel.message = "选择现有 Yobiru inbox 中的一条已认证回报，下一步确认主机和 from_agent。只读接入，不更改接收器或回执；batch / none 保持静默。"
+            panel.message = "选择 Yobiru 收件箱中的已认证回报，再确认主机和发送者。只读取回报，不更改接收设置；批量和静默回报不自动出声。"
             panel.directoryURL = sourceRoots.home.appendingPathComponent(".tailmsg/inbox")
         }
         return panel
@@ -238,7 +238,7 @@ import OSLog
             }
             if source == "yobiru" {
                 let alert = NSAlert(); alert.messageText = "确认 Yobiru 声音身份"
-                alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此 from_agent。发送者自选的 agent 名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
+                alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此发送者。发送者自行填写的名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
                 alert.addButton(withTitle: "绑定并接入"); alert.addButton(withTitle: "取消")
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
             }
@@ -350,7 +350,7 @@ import OSLog
                 }
                 stamps[connection.path] = stamp
                 cursorRetryAfter[connection.path] = batch.retryAfter
-                if added > 0 { notice = historical ? "离线补收 \(added) 条，未自动播报。" : "收到 \(added) 条新回报。" }
+                if added > 0 { notice = historical ? "离线补收 \(added) 条，未自动朗读。" : "收到 \(added) 条新回报。" }
             } catch {
                 guard generation == sourceGeneration, sourceEnabled(connection.kind) else { continue }
                 // Retain the successful baseline across transient parse/I/O failures.

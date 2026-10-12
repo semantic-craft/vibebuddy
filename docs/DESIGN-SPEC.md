@@ -25,7 +25,7 @@
 结论：真实产品的正文是 13px、标准控件 28px，正好等于我们草案的下限，所以**下限保持 13pt / 28pt**。列表行取 32pt（= GB 的 lg），比 GB 的 28 略宽松，作为菜单栏弹窗的舒适档（推断）。
 
 ## UX：尺寸、密度、反馈、状态
-- **字号：** 正文 13pt（`.body`，行高约 18）。标题 13pt 半粗（`.headline`）。分区标题 15pt（`.title3`）。次要文字仍是 13pt，只是颜色变浅。11pt（`.caption`）只用于时间戳和角标，不承载可操作的信息。**禁止 12pt 以下的正文。**
+- **字号：** 正文 13pt（`.body`，行高约 18）。标题 13pt 半粗（`.headline`）。分区标题 15pt（`.title3`）。次要文字仍是 13pt，只是颜色变浅。11pt（`.subheadline`）只用于时间戳和角标，不承载可操作的信息。**禁止 12pt 以下的正文。**
 - **密度：**
   - 行高 ≥32pt，紧凑列表 ≥28pt。
   - 行内水平内边距 8，图标和文字之间 8。
@@ -43,7 +43,7 @@
   - 按下：14%。
   - 选中：强调色 15% 填充 + 强调色文字。
   - 焦点：系统焦点环，不自己画。
-- **状态：** 每个列表 / 区块都要设计 正常 / 悬停 / 选中 / 禁用（不透明度 0.4，推断）/ 加载（`ProgressView().controlSize(.small)` 只作指示器，不可点）/ 空 / 错误 七种状态。空状态和错误状态都要有一句说明加一个可执行按钮。
+- **状态：** 每个列表 / 区块都要设计 正常 / 悬停 / 选中 / 禁用（不透明度 0.4，推断）/ 加载（`ProgressView().controlSize(.regular)` 只作指示器，不可点）/ 空 / 错误 七种状态。空状态和错误状态都要有一句说明加一个可执行按钮。
 - **动效：** 悬停 0.10s、常规 0.15s、展开 0.20s、面板 0.30s，曲线 easeInOut。开启「减少动态效果」时一律不做动画。
 - **颜色：** 只用系统语义色和 `Color.accentColor`，不引入 Cursor 橙或 GB 蓝。原因：要尊重用户在系统里选的强调色（HIG）。
 
@@ -59,7 +59,7 @@ enum Theme {
         static let emphasis = SwiftUI.Font.body.weight(.medium)
         static let headline = SwiftUI.Font.headline             // 13pt semibold
         static let section  = SwiftUI.Font.title3               // 15pt
-        static let meta     = SwiftUI.Font.caption              // 11pt，仅限时间戳/角标
+        static let meta     = SwiftUI.Font.subheadline          // macOS 11pt，仅限时间戳/角标
         static let mono     = SwiftUI.Font.body.monospaced()
     }
     enum Space {                      // 4pt 栅格 [GB][CW]

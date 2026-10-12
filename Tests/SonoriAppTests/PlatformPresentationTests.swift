@@ -24,7 +24,7 @@ import SonoriCore
     func testDuplicateNamesAreQualifiedWithoutChangingIdentityOrStoredName() {
         let first = profile("grok-bot-cache", "账号A", "fixture-a", name: "图灵")
         let second = profile("grok-bot-cache", "账号B", "fixture-b", name: "图灵")
-        XCTAssertEqual(LineupCatalog.displayName(of: first, agents: [first, second], reports: []), "图灵 · 账号A")
+        XCTAssertEqual(LineupCatalog.displayName(of: first, agents: [first, second], reports: []), "图灵 · 账号1")
         XCTAssertEqual(LineupCatalog.displayName(of: first, agents: [first], reports: []), "图灵")
         XCTAssertEqual(first.name, "图灵")
         let sessions = [profile("cursor", "local:fixture:cursor:demo", "fixture-a-abcdef", name: "修复"), profile("cursor", "local:fixture:cursor:demo", "fixture-b-abcdef", name: "修复")]
@@ -33,11 +33,22 @@ import SonoriCore
         XCTAssertTrue(names.allSatisfy { $0.hasPrefix("修复 · demo · Cursor #") })
     }
 
+    func testOpaqueAccountAndUnavailableVoiceIDsStayOutOfVisibleNames() {
+        let first = profile("grok-bot-cache", "fixture-opaque-account-a", "fixture-a", name: "图灵")
+        let second = profile("grok-bot-cache", "fixture-opaque-account-b", "fixture-b", name: "图灵")
+        let name = LineupCatalog.displayName(of: first, agents: [second, first], reports: [])
+        XCTAssertEqual(name, "图灵 · 账号1")
+        XCTAssertFalse(name.contains(first.id.accountScope))
+        XCTAssertTrue(LineupCatalog.identityTooltip(first.id).contains(first.id.accountScope))
+        XCTAssertEqual(LineupCatalog.voiceName(first.voice), "系统声音（暂不可用）")
+        XCTAssertEqual(first.id.accountScope, "fixture-opaque-account-a")
+    }
+
     func testRegistryCoversExistingSourcesWithDistinctSymbolsAndUnknownFallback() {
         XCTAssertEqual(Set(PlatformInfo.all.map(\.source)), ["grok-bot-cache", "codex", "cursor", "antigravity", "yobiru"])
         XCTAssertEqual(Set(PlatformInfo.all.map(\.symbol)).count, 5)
         XCTAssertEqual(Set(PlatformInfo.all.filter(\.isShortLived).map(\.source)), ["codex", "cursor", "antigravity"])
-        XCTAssertEqual(PlatformInfo.info(for: "fixture-unknown").name, "fixture-unknown")
+        XCTAssertEqual(PlatformInfo.info(for: "fixture-unknown").name, "其他平台")
         XCTAssertEqual(LineupCatalog.baseName(of: profile("grok-bot-cache", "fixture", "bot-name", name: "bot-name"), reports: []), "bot-name")
     }
 }
