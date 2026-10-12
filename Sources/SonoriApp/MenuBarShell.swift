@@ -123,14 +123,15 @@ struct ShellSettingsView: View {
     @AppStorage("showTopCapsule", store: ShellPreferences.runtimeDefaults) private var showTopCapsule = true
     @ObservedObject private var preferences = ShellPreferences.shared
     var body: some View {
-        HStack(spacing: 0) {
+        NavigationSplitView {
             List(selection: $preferences.panel) {
                 Label("通用", systemImage: "gearshape").tag(SettingsPanel.general)
                 Label("声音服务商", systemImage: "waveform").tag(SettingsPanel.voices)
                 Label("摘要", systemImage: "text.alignleft").tag(SettingsPanel.summary)
                 Label("来源", systemImage: "tray.and.arrow.down").tag(SettingsPanel.sources)
-            }.listStyle(.sidebar).frame(width: 170)
-            Divider()
+            }.listStyle(.sidebar)
+                .navigationSplitViewColumnWidth(170)
+        } detail: {
             Group {
                 switch preferences.panel {
                 case .general:
@@ -150,11 +151,19 @@ struct ShellSettingsView: View {
                 case .sources:
                     SourceSettingsView(model: model, store: model.store)
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(PearlAppearance.canvas)
-        }.frame(width: 820, height: 620).tint(.blue)
-            .background(SettingsWindowConfiguration(title: preferences.panel.title))
-            .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }
+            }
+            .id(preferences.panel)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .frame(width: 820, height: 620).tint(.blue)
+        // Page changes replace the form immediately, including keyboard navigation.
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
+        .background(SettingsWindowConfiguration(title: preferences.panel.title))
+        .onChange(of: showTopCapsule) { _, enabled in if !enabled { model.capsule.hide() } }
     }
 }
 
