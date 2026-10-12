@@ -9,9 +9,12 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     private let url: URL
     public init(url: URL) throws {
         self.url = url
+        var needsMigration = false
         if FileManager.default.fileExists(atPath: url.path) {
             snapshot = try JSONDecoder().decode(InboxSnapshot.self, from: Data(contentsOf: url))
-            guard snapshot.version == 1 else { throw InboxFailure.unsupportedVersion }
+            guard [1, 2].contains(snapshot.version) else { throw InboxFailure.unsupportedVersion }
+            needsMigration = snapshot.version == 1
+            snapshot.version = 2
         } else { snapshot = InboxSnapshot() }
         // Interrupted speech is resumable only after explicit user action.
         if !snapshot.queue.isEmpty {
@@ -20,7 +23,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 snapshot.reports[i].playback = .queued
             }
             try persist(snapshot)
-        }
+        } else if needsMigration { try persist(snapshot) }
     }
     private func persist(_ value: InboxSnapshot) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

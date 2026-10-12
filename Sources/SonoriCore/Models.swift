@@ -25,6 +25,25 @@ public struct AgentProfile: Codable, Identifiable, Sendable {
     public var voice: VoiceProfile
     public var automatic = true
     public var reading: ReadingSettings?
+    public var department = "未分组"
+    public var avatar = ""
+    public var chime = "未设置"
+    public var milestoneRule = MilestoneRule()
+    public var catalogVoice: LineupVoice?
+    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(AgentIdentity.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        voice = try c.decode(VoiceProfile.self, forKey: .voice)
+        automatic = try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? true
+        reading = try c.decodeIfPresent(ReadingSettings.self, forKey: .reading)
+        department = try c.decodeIfPresent(String.self, forKey: .department) ?? "未分组"
+        avatar = try c.decodeIfPresent(String.self, forKey: .avatar) ?? ""
+        chime = try c.decodeIfPresent(String.self, forKey: .chime) ?? "未设置"
+        milestoneRule = try c.decodeIfPresent(MilestoneRule.self, forKey: .milestoneRule) ?? MilestoneRule()
+        catalogVoice = try c.decodeIfPresent(LineupVoice.self, forKey: .catalogVoice)
+    }
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
     }
@@ -69,7 +88,9 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
     public var reading: ReadingSettings?
     public var textService: TextServiceSettings?
     public var preparedText: String?
+    public var catalogVoice: LineupVoice?
     public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil) {
+        catalogVoice = profile.catalogVoice
         reading = profile.reading; self.textService = textService
         id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice
     }
@@ -89,7 +110,9 @@ public struct SourceConnection: Codable, Identifiable, Sendable {
 
 public struct InboxSnapshot: Codable, Sendable {
     public var textService: TextServiceSettings?
-    public var version = 1
+    public var favoriteVoices: [String]?
+    public var lineupDepartments: [String]?
+    public var version = 2
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []
     public var queue: [SpeechJob] = []

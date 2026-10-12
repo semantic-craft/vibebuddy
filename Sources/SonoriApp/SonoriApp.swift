@@ -174,10 +174,14 @@ struct VoiceEditor: View {
             Text("专属声音").font(.title2)
             TextField("昵称", text: $profile.name)
             Text("\(profile.id.source) · \(profile.id.stableAgentID)").font(.caption).textSelection(.enabled)
+            if let selected = profile.catalogVoice {
+                Text("阵容目录绑定：\(selected.name) · 播放待 M3。下方是原系统音色，不会自动替换目录绑定。").font(.caption).foregroundStyle(.orange)
+                Button("改用下方系统音色") { profile.catalogVoice = nil }
+            }
             Picker("系统音色", selection: $profile.voice.voiceID) {
                 ForEach(PlaybackController.voices, id: \.identifier) { voice in Text("\(voice.name) · \(voice.language)").tag(voice.identifier) }
             }.onChange(of: profile.voice.voiceID) { _, value in
-                if let voice = PlaybackController.voices.first(where: { $0.identifier == value }) { profile.voice.language = voice.language }
+                if let voice = PlaybackController.voices.first(where: { $0.identifier == value }) { profile.voice.language = voice.language; profile.catalogVoice = nil }
             }
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
             Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }

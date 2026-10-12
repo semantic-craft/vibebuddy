@@ -4,9 +4,10 @@ public enum CodexSourceFailure: Error { case tooLarge, malformed, missingIdentit
 public struct CodexBatch: Sendable {
     public let identity: AgentIdentity
     public let reports: [Report]
+    public let department: String?
     public let displayName: String?
-    public init(identity: AgentIdentity, reports: [Report], displayName: String? = nil) {
-        self.identity = identity; self.reports = reports; self.displayName = displayName
+    public init(identity: AgentIdentity, reports: [Report], displayName: String? = nil, department: String? = nil) {
+        self.identity = identity; self.reports = reports; self.displayName = displayName; self.department = department
     }
 }
 

@@ -59,6 +59,15 @@ final class BotCacheSourceTests: XCTestCase {
         try FileManager.default.removeItem(at: context.roster)
         XCTAssertThrowsError(try BotCacheSource.read(url: file))
     }
+    func testExplicitRosterDepartmentIsUsedWithoutDiscoveringNewBots() throws {
+        let file = try fixture(); defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let roster = try BotCacheSource.context(file).roster
+        try write(["rows": [["id": "bot-a", "name": "Same name", "isGroup": false, "groupId": "engineering"], ["id": "engineering", "name": "开发部", "isGroup": true]]], to: roster)
+        XCTAssertEqual(try BotCacheSource.read(url: file).department, "开发部")
+        XCTAssertEqual(try BotCacheSource.read(url: file).identity.stableAgentID, "bot-a")
+        try write(["rows": [["id": "bot-a", "isGroup": false], ["name": "未知组", "isGroup": true]]], to: roster)
+        XCTAssertNil(try BotCacheSource.read(url: file).department)
+    }
     func testRealBotCacheReadOnly() throws {
         guard let path = ProcessInfo.processInfo.environment["SONORI_BOT_ACCEPTANCE_PATH"] else { throw XCTSkip("Opt-in selected Bot cache") }
         let file = URL(fileURLWithPath: path)

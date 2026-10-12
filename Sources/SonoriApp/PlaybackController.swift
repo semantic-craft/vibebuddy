@@ -48,6 +48,9 @@ import SonoriCore
             return
         }
         guard !previewing, let job = store.snapshot.queue.first else { return }
+        guard job.catalogVoice == nil else {
+            finish(job, .failed, "所选目录音色尚待 M3 接入播放；未替换为系统声音。请在阵容选择系统音色。"); return
+        }
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID), voice.language == job.voice.language else {
             finish(job, .failed, "指定系统声音缺失或语言不匹配；请重新选择音色。"); return
         }
@@ -121,6 +124,7 @@ import SonoriCore
     }
     private var previewProfile: VoiceProfile?
     func preview(_ profile: AgentProfile) {
+        guard profile.catalogVoice == nil else { status = "此目录音色尚待 M3 接入试听，未替换为系统声音。"; return }
         guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return }
         guard let voice = AVSpeechSynthesisVoice(identifier: profile.voice.voiceID), voice.language == profile.voice.language else { status = "指定系统声音不可用"; return }
         previewing = true; previewProfile = profile.voice

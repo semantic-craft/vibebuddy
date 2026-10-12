@@ -46,6 +46,10 @@ public enum BotCacheSource {
         let before = fingerprint(url)
         let roster = try value(context.roster)
         guard let rows = roster["rows"] as? [[String: Any]], let botRow = rows.first(where: { $0["id"] as? String == context.bot && $0["isGroup"] as? Bool == false }) else { throw Failure.incompleteRoster }
+        // Consume only explicit metadata from the already selected account roster.
+        let groupID = botRow["groupId"] as? String
+        let group = groupID.flatMap { id in rows.first { $0["id"] as? String == id && $0["isGroup"] as? Bool == true } }
+        let department = (botRow["department"] as? String) ?? (group?["name"] as? String)
         let transcript = try value(url)
         guard let entries = transcript["entries"] as? [[String: Any]] else { throw Failure.unsupported }
         var reports: [Report] = []
@@ -68,6 +72,6 @@ public enum BotCacheSource {
             reports.append(Report(nativeID: id, agent: identity, text: text, occurredAt: Date(timeIntervalSince1970: seconds), sourceStatus: "Bot 消息回报 · 任务状态未知"))
         }
         guard before == fingerprint(url) else { throw Failure.concurrentWrite }
-        return CodexBatch(identity: identity, reports: reports.sorted { $0.occurredAt < $1.occurredAt }, displayName: (botRow["name"] as? String).map { String($0.prefix(120)) })
+        return CodexBatch(identity: identity, reports: reports.sorted { $0.occurredAt < $1.occurredAt }, displayName: (botRow["name"] as? String).map { String($0.prefix(120)) }, department: department.map { String($0.prefix(120)) })
     }
 }
