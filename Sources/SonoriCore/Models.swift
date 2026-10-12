@@ -53,7 +53,12 @@ public struct AgentProfile: Codable, Identifiable, Sendable {
     public var chime = "未设置"
     public var milestoneRule = MilestoneRule()
     public var catalogVoice: LineupVoice?
-    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice }
+    /// nil: legacy explicit binding; false: follow platform; true: user override.
+    public var overridesDefaults: Bool?
+    /// Stable automatic allocation, separate from a user override.
+    public var automaticVoice: VoiceProfile?
+    public var hasOverrides: Bool { overridesDefaults != false }
+    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(AgentIdentity.self, forKey: .id)
@@ -66,6 +71,8 @@ public struct AgentProfile: Codable, Identifiable, Sendable {
         chime = try c.decodeIfPresent(String.self, forKey: .chime) ?? "未设置"
         milestoneRule = try c.decodeIfPresent(MilestoneRule.self, forKey: .milestoneRule) ?? MilestoneRule()
         catalogVoice = try c.decodeIfPresent(LineupVoice.self, forKey: .catalogVoice)
+        overridesDefaults = try c.decodeIfPresent(Bool.self, forKey: .overridesDefaults)
+        automaticVoice = try c.decodeIfPresent(VoiceProfile.self, forKey: .automaticVoice)
     }
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
@@ -125,7 +132,7 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
         requirementContext = RequirementContext.bounded(report.requirementContext)
         catalogVoice = profile.catalogVoice
         reading = (profile.reading ?? defaultReading)?.resolved(for: profile.voice.binding(profile.catalogVoice).language)
-        if profile.milestoneRule.alwaysRead { reading = reading ?? ReadingSettings(); reading?.summary = false }
+        if profile.milestoneRule.announcement == nil && profile.milestoneRule.alwaysRead { reading = reading ?? ReadingSettings(); reading?.summary = false }
         self.textService = textService
         id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice.binding(profile.catalogVoice)
     }

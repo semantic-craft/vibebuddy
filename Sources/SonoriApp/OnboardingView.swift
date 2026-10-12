@@ -94,6 +94,8 @@ struct OnboardingView: View {
     private var selectedProfile: AgentProfile? {
         guard var profile = connectedAgents.first(where: { $0.id == selectedAgent }),
               let voice = PlaybackController.voices.first(where: { $0.identifier == voiceID }) else { return nil }
+        profile = store.resolvedProfile(profile)
+        profile.overridesDefaults = true
         profile.catalogVoice = nil
         profile.voice = VoiceProfile(voiceID: voice.identifier, language: voice.language)
         return profile

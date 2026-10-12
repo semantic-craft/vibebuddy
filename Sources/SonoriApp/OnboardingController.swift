@@ -20,6 +20,7 @@ import SonoriCore
         } catch { message = "引导状态未保存，请检查数据目录权限。" }
     }
     func isCompatible(_ profile: AgentProfile) -> Bool {
+        let profile = store.resolvedProfile(profile)
         let voice = profile.voice.binding(profile.catalogVoice)
         let reading = (profile.reading ?? store.snapshot.milestoneReading ?? ReadingSettings()).resolved(for: voice.language)
         return reading.language != .voice && reading.language.accepts(voice.language)

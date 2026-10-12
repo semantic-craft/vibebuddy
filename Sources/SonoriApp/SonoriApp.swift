@@ -166,7 +166,7 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 520)
-        .sheet(item: $editing) { profile in VoiceEditor(profile: profile, model: model) }
+        .sheet(item: $editing) { profile in VoiceEditor(profile: model.store.resolvedProfile(profile), model: model) }
     }
     private func label(_ state: PlaybackState) -> String {
         switch state { case .unplayed: "未播"; case .queued: "排队"; case .playing: "播放中"; case .played: "已播"; case .skipped: "已跳过"; case .failed: "失败" }
@@ -195,7 +195,7 @@ struct VoiceEditor: View {
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
             Slider(value: $profile.voice.volume, in: 0...1) { Text("音量") }
             Toggle("此 bot 使用独立朗读偏好", isOn: Binding(get: { profile.reading != nil }, set: { enabled in
-                profile.reading = enabled ? (model.store.snapshot.milestoneReading ?? ReadingSettings()) : nil
+                profile.reading = enabled ? (model.store.inheritedReading(for: profile.id.source)) : nil
             }))
             if profile.reading != nil {
                 Toggle("朗读摘要", isOn: Binding(get: { profile.reading?.summary ?? false }, set: { value in
@@ -207,21 +207,21 @@ struct VoiceEditor: View {
                     ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
             } else {
-                Text("跟随设置 › 摘要的默认朗读方案和语言。").font(.caption)
+                Text("跟随平台或全局的默认朗读方案和语言。").font(.caption)
             }
-            if !(profile.reading ?? model.store.snapshot.milestoneReading ?? ReadingSettings()).language.accepts(profile.voice.language) {
+            if !(profile.reading ?? model.store.inheritedReading(for: profile.id.source)).language.accepts(profile.voice.language) {
                 Text("目标语言与当前音色不兼容；请选择兼容音色，否则本次朗读会明确失败。").foregroundStyle(.orange)
             }
             Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言播报。已入队任务保留原设置。").font(.caption)
             Toggle("自动播报新回报", isOn: $profile.automatic)
             Text("系统语音可离线使用。云端 Key 在设置 › 声音服务商中配置。备用声音默认关闭；开启后历史会记录实际声音。").font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("试听示例") { model.player.preview(profile) }
+                Button("试听示例") { var preview = profile; preview.overridesDefaults = true; model.player.preview(preview) }
                 Button("停止试听") { if model.player.current == nil { model.player.skip() } }
                 Spacer()
                 Button("取消") { dismiss() }
                 Button("保存") {
-                    do { try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
+                    do { profile.overridesDefaults = true; try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
                 }.keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 580)

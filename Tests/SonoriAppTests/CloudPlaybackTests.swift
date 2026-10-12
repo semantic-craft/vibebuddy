@@ -220,6 +220,25 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertTrue(store.snapshot.paused)
         player.skip()
     }
+    func testPreviewUsesInheritedProviderAndLanguageInsteadOfStoredLegacyVoice() async throws {
+        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        try store.removePending(except: nil)
+        var defaults = PlatformDefaults()
+        defaults.voice = VoiceProfile(voiceID: "fixture-grok", language: "ko-KR", provider: "grok")
+        try store.update {
+            $0.agents[0].overridesDefaults = false
+            $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["stub": defaults]
+        }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        XCTAssertTrue(player.preview(store.snapshot.agents[0]))
+        try await wait { audio.isPlaying }
+        let providers = await calls.providers, texts = await calls.texts
+        XCTAssertEqual(providers, ["grok"])
+        XCTAssertEqual(texts, [VoiceLanguage.korean.readAloudPreview])
+        player.skip()
+    }
+
     func testCloudPreviewPauseRemainsPausedUntilExplicitResume() async throws {
         let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
         try store.removePending(except: nil)
