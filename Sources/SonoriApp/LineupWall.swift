@@ -33,8 +33,7 @@ struct LineupWall: View {
             case .group(let name): matches = profile.department == name
             default: matches = true
             }
-            // S6 supplies the filter surface. S7 owns lifecycle classification.
-            return matches && !showEnded && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
+            return matches && ((profile.sessionEnded == true && !preferences.isPinned(profile.id)) == showEnded) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
         }.sorted {
             let lhs = preferences.isPinned($0.id), rhs = preferences.isPinned($1.id)
             return lhs != rhs ? lhs : model.displayName($0).localizedStandardCompare(model.displayName($1)) == .orderedAscending
@@ -96,7 +95,7 @@ struct LineupWall: View {
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
                         if members.isEmpty {
-                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "会话自动归档将在后续版本提供。" : "在设置 › 来源接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
+                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，7 天无新回报后归入这里。" : "在设置 › 来源接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
                                 Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
                                     .accessibilityIdentifier(AXID.lineup("resetFilters"))
                                 Button("连接平台…") { preferences.panel = .sources; ShellWindowOpener.settings(using: openSettings) }
@@ -143,6 +142,12 @@ struct LineupWall: View {
         }
         .focusedSceneValue(\.lineupActions, LineupActions(search: { searchField = selected == nil ? .lineup : .voice }))
         .onChange(of: selection) { _, _ in selected = nil }
+        .onChange(of: selected) { _, identity in
+            guard let identity, store.snapshot.agents.first(where: { $0.id == identity })?.isNewSession == true else { return }
+            model.perform { try store.update { state in
+                if let index = state.agents.firstIndex(where: { $0.id == identity }) { state.agents[index].isNewSession = false }
+            } }
+        }
         .onChange(of: showEnded) { _, _ in selected = nil }
         .task { LineupPreviewFixture.seed(model: model, store: store) }
     }
@@ -161,6 +166,11 @@ struct LineupWall: View {
         ]) {
             PlatformBadge(source: profile.id.source)
             Text(model.displayName(profile)).font(Theme.Font.body)
+            if profile.isNewSession == true {
+                Text("新").font(Theme.Font.meta).foregroundStyle(.secondary)
+                    .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))
+                    .accessibilityLabel("新接收的会话")
+            }
             Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(Theme.Font.body).foregroundStyle(.secondary)
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
             Spacer(minLength: Theme.Space.xs)

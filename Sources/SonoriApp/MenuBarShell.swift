@@ -277,7 +277,7 @@ struct MenuBarPanel: View {
             .onChange(of: model.notice) { _, notice in actionNotice = notice }
     }
     private func speakerName(_ identity: AgentIdentity) -> String {
-        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return "#" + identity.stableAgentID.suffix(6) }
+        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return store.historicalName(for: identity) }
         return LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, reports: store.snapshot.reports)
     }
     private func openSources() {

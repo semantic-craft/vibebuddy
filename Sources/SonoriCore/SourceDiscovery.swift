@@ -2,6 +2,7 @@ import Foundation
 
 public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
     case codex, antigravity, grok = "grok-bot-cache", cursor
+    public var isShortLived: Bool { self != .grok }
     public var id: String { rawValue }
     public var title: String {
         switch self { case .codex: "Codex"; case .antigravity: "Antigravity CLI"; case .grok: "Grok Bot"; case .cursor: "Cursor" }
@@ -13,6 +14,16 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     public var defaults: [String: PlatformDefaults]?
     /// Absent in older inboxes: Yobiru remains enabled.
     public var yobiruEnabled: Bool?
+    /// Missing entries enable automatic reception for short-lived platforms only.
+    public var autoReceive: [String: Bool]?
+    /// Explicitly disconnected identities stay disconnected until manually reattached.
+    public var disconnectedSessions: [AgentIdentity]?
+    public func automaticallyReceives(_ kind: SourceKind) -> Bool {
+        kind.isShortLived && (autoReceive?[kind.rawValue] ?? true)
+    }
+    public var needsDiscovery: Bool {
+        automaticDiscovery || SourceKind.allCases.contains { isEnabled($0) && automaticallyReceives($0) }
+    }
     public var automaticDiscovery = false
     public var disabledSources: Set<SourceKind> = []
     /// A user-confirmed cache scope. Never switch it based on cache timestamps.
@@ -97,8 +108,7 @@ public enum SourceDiscovery {
     }
     public static func scan(roots: SourceRoots, preferences: SourcePreferences) -> SourceDiscoveryResult {
         var result = SourceDiscoveryResult()
-        guard preferences.automaticDiscovery else { return result }
-        for kind in SourceKind.allCases where preferences.isEnabled(kind) {
+        for kind in SourceKind.allCases where preferences.isEnabled(kind) && (preferences.automaticDiscovery || preferences.automaticallyReceives(kind)) {
             guard !Task.isCancelled else { return SourceDiscoveryResult() }
             let directory = roots.directory(kind)
             var parent = directory

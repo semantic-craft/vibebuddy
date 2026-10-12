@@ -77,6 +77,10 @@ private struct PlatformSettingsDetail: View {
             Form {
                 Section("连接") {
                     Toggle("接收\(platform.name)", isOn: Binding(get: { model.sourceEnabled(platform.source) }, set: { model.setPlatformEnabled(platform.source, $0) }))
+                    if let kind = SourceKind(rawValue: platform.source), kind.isShortLived {
+                        AutoReceiveToggle(isOn: Binding(get: { model.sourcePreferences.automaticallyReceives(kind) }, set: { model.setAutoReceive(kind, $0) }))
+                        .disabled(!model.sourceEnabled(platform.source))
+                    }
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
                     Button(platform.isShortLived ? "手动选择会话…" : "确认账号…") { selecting = true }
                         .disabled(!model.sourceEnabled(platform.source))
@@ -99,10 +103,10 @@ private struct PlatformSettingsDetail: View {
                             LabeledContent("固定账号", value: String(scope.suffix(12)))
                             Button("重置账号范围") { model.resetGrokScope() }.disabled(!connections.isEmpty)
                         }
-                        Toggle("发现本机候选（全局）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: { model.setAutomaticDiscovery($0) }))
+                        Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: { model.setAutomaticDiscovery($0) }))
                     }
                 } footer: {
-                    Text(platform.source == "cursor" ? "只读 agent-transcripts，不改 hooks。" : "只读已确认来源；首次与离线补收静默。")
+                    Text(platform.source == "cursor" ? "只读 agent-transcripts，不改 hooks。" : "只读来源文件；首次与离线补收静默。")
                 }
                 if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
             }.formStyle(.grouped)
@@ -128,7 +132,7 @@ private struct PlatformConnectionSheet: View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             Text(platform.isShortLived ? "选择 \(platform.name) 会话" : "确认 \(platform.name) 账号").font(Theme.Font.headline)
             if platform.source != "yobiru" {
-                Toggle("发现本机候选（全局）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: {
+                Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: {
                     model.setAutomaticDiscovery($0)
                     if $0 { Task { await model.refreshCandidates() } }
                 }))

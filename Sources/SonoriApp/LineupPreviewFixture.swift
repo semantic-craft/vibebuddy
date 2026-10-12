@@ -10,6 +10,7 @@ import SonoriCore
                     let scope = platform.source == "cursor" ? "local:fixture:cursor:sonori" : "fixture-account-\(index)"
                     var profile = AgentProfile(id: .init(source: platform.source, accountScope: scope, stableAgentID: "fixture-speaker-\(index)-\(session)"), name: platform.isShortLived ? "修复界面 \(session + 1)" : "测试助手", voice: store.defaultVoice)
                     profile.overridesDefaults = false
+                    profile.isNewSession = platform.isShortLived
                     try store.save(profile)
                     try store.receive(Report(nativeID: "fixture-history", agent: profile.id, text: "隔离示例回报。", occurredAt: .now), historical: true)
                 }

@@ -21,6 +21,7 @@ enum AXID {
     static let panelQuit = "sonori.menu.quit"
     static let historyPlatformFilter = "sonori.history.platformFilter"
     static let historyReportList = "sonori.history.reportList"
+    static let autoReceiveToggle = "sonori.autoReceive.toggle"
     static let sourceSettings = "sonori.sources.settings"
     static let summaryConnect = "sonori.summary.connect"
     static let summaryProvider = "sonori.summary.provider"
