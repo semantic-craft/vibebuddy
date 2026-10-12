@@ -21,8 +21,9 @@ enum Theme {
         static let sm: CGFloat = 4, base: CGFloat = 6, lg: CGFloat = 8, xl: CGFloat = 12
     }
     enum Size {
+        // S9 sidebar width reserves body text plus a 28pt action (inferred).
         // S6 existing split-view and picker geometry (product layout, inferred).
-        static let lineupSidebarMin: CGFloat = 200, lineupSidebarIdeal: CGFloat = 230, lineupSidebarMax: CGFloat = 300
+        static let lineupSidebarMin: CGFloat = 260, lineupSidebarIdeal: CGFloat = 280, lineupSidebarMax: CGFloat = 300
         static let lineupContentMin: CGFloat = 360, lineupFilterWidth: CGFloat = 160
         static let inspectorMin: CGFloat = 320, inspectorIdeal: CGFloat = 380, inspectorMax: CGFloat = 440
         static let voiceListHeight: CGFloat = 220, presetWidth: CGFloat = 520
@@ -45,6 +46,9 @@ enum Theme {
     enum Opacity {
         static let hover = 0.08, pressed = 0.14, selected = 0.15, disabled = 0.4
         static let border = 0.12, contrastBorder = 0.5, visible = 1.0, hidden = 0.0
+    }
+    enum Duration {
+        static let relativeTimeRefresh: TimeInterval = 1
     }
     enum Motion {
         static let fast = Animation.easeInOut(duration: 0.10)

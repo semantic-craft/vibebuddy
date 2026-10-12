@@ -47,6 +47,7 @@ import SonoriAudio
             Task { @MainActor [weak self] in self?.pump() }
         }
     }
+    var isPreviewing: Bool { previewing }
     var pendingCount: Int { store.snapshot.queue.filter { $0.id != current?.id }.count }
     var isPaused: Bool { previewing ? previewPaused : store.snapshot.paused }
     var isPlatformPaused: Bool { cloudActive ? isPaused : synthesizer.isPaused }

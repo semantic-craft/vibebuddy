@@ -100,7 +100,6 @@ struct LineupVoiceDrawer: View {
                     LabeledContent("原始身份") { Text(LineupCatalog.identityTooltip(profile.id)).font(Theme.Font.body).foregroundStyle(.secondary).textSelection(.enabled) }.accessibilityIdentifier(ax("identity"))
                 }.accessibilityIdentifier(ax("advanced"))
             }
-            Text(player.status).accessibilityIdentifier(ax("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.body).foregroundStyle(.secondary)
         }.formStyle(.grouped).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
             .buttonStyle(RegularButtonStyle()).textFieldStyle(SonoriTextFieldStyle()).accessibilityIdentifier(ax("form"))
             .onExitCommand(perform: close)

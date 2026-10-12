@@ -58,7 +58,7 @@ private struct PlatformConnectionStatus: View {
         HStack(spacing: Theme.Space.xs) {
             Label(status.text, systemImage: status.symbol)
             if let latest = store.snapshot.reports.filter({ $0.agent.source == platform.source }).map(\.receivedAt).max() {
-                Text(latest, style: .relative).font(Theme.Font.meta)
+                RelativeTimeLabel(date: latest, identifier: AXID.child(AXID.sourceDetail(platform.source), "time")).font(Theme.Font.meta)
             }
         }.accessibilityElement(children: .combine)
             .accessibilityLabel(platform.name + "连接状态").accessibilityValue(status.text)

@@ -119,6 +119,7 @@
 | S6 | 阵容改为平台侧栏、列表和检查器；会话折叠；「我的分组」 | `LineupWall.swift`、`LineupVoiceDrawer.swift`、`SonoriCore/Lineup.swift` | 大 |
 | S7 | 短期会话：自动接收、标「新」、7 天隐藏、30 天清理；更新 DECISIONS | `SonoriCore/SourceDiscovery.swift`、`AppModel.swift`、`InboxStore.swift`；`docs/DECISIONS.md` | 中 |
 | S8 | 文案和辅助功能收尾，同步 `ShellSmokeAcceptance` | 全部视图、`ShellSmokeAcceptance.swift` | 小 |
+| S9 | 阵容展示打磨：平台正文与长名称、中文相对时间、仅试听时的停止入口、历史工具栏、底部状态完整显示及 28pt 点击区；不改行为和数据 | `LineupWall.swift`、`MenuBarShell.swift`、`Design/` | 小 |
 
 顺序：S1 → S2 → S3 → S4 → S5 → S6 → S7 → S8。S1 到 S3 只改展示，可以先给用户看效果。S4 和 S7 涉及数据和行为，需要测试并写入决定。
 
