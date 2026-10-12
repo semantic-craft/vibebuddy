@@ -1,0 +1,38 @@
+{
+  "date": "2026-10-12",
+  "sourceCommit": "7462087af474b8550d6a5ab91de3bf57596d49e2",
+  "bundleVersion": "2",
+  "version": "0.2.0",
+  "bundleID": "com.sonori.agentvoice",
+  "installation": "~/Applications/Sonori.app",
+  "binarySHA256": "acbdcce02c5dee81440b7dbead461df56c0042b4c429cfe86feddc5a6812c38a",
+  "mode": "--installation-check",
+  "realService": "SMAppService.mainApp",
+  "processes": [
+    96063,
+    96961,
+    97592
+  ],
+  "observations": [
+    "96063: initial notFound; explicit register -> enabled",
+    "96961: relaunch reads enabled; toggle off -> notRegistered; toggle on -> enabled",
+    "96961: prepareForRemoval unregisters and exits",
+    "97592: relaunch reads notRegistered"
+  ],
+  "finalLoginItem": "off",
+  "logoutAutoLaunch": "not tested; user must save work and choose time",
+  "realSourceAcceptance": false,
+  "credentials": "in-memory",
+  "oldAppBackup": "dist/installation-backups/Sonori-before-20261012-1951.zip",
+  "dailyInboxMetadata": {
+    "before": {
+      "bytes": 466764,
+      "mtime": 1791803694
+    },
+    "after": {
+      "bytes": 466764,
+      "mtime": 1791803694
+    }
+  },
+  "temporaryStoresHaveNoConnectionsOrReports": true
+}

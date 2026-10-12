@@ -27,7 +27,7 @@ M4 与界面修整均已合并；PR #15 于 2026-10-12 squash 合并为 `c0a086a
 | 状态 | 工作项 | 依赖 |
 |---|---|---|
 | 已合并，真实服务待验 | M6 [PR #21](https://github.com/semantic-craft/sonori/pull/21)：123 XCTest（8 跳过）、46 Swift Testing，47/47 原生通过；真实模型质量与用户试听保留 [#7](https://github.com/semantic-craft/sonori/issues/7) | 工程复核通过 |
-| PR #22 已合并，安装验收推进中 | SON-09 引导与独立分发 [PR #22](https://github.com/semantic-craft/sonori/pull/22)：[issue #8](https://github.com/semantic-craft/sonori/issues/8)；首次引导、独立登录项、preview ZIP 与安装文档已实现，公证/全新账号/真实登录项待人工，见 [QA](qa/son09-onboarding-distribution.md) | M5、M6 已合并 |
+| #22、#23 已合并，本机安装/登录项通过 | SON-09 引导与独立分发 [PR #22](https://github.com/semantic-craft/sonori/pull/22)：[issue #8](https://github.com/semantic-craft/sonori/issues/8)；首次引导与分发准备已合并；0.2.0 (2) 已安装，本机登录项启停/重开/卸载前关闭通过。注销后启动、公证、全新账号待用户，见 [QA](qa/son09-onboarding-distribution.md) | M5、M6 已合并 |
 | 待做 | SON-10 发布验收：[issue #9](https://github.com/semantic-craft/sonori/issues/9) | M4–M6、SON-09 #8 |
 
 分批安排与理由记在 [决策台账](DECISIONS.md)。本页对应 UI 审查 P2-12；每个 PR 都要同步更新本页和决策台账。
