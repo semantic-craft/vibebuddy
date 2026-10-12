@@ -1,0 +1,65 @@
+# Sonori 代理指南
+
+Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
+
+开始规划或交付前读 [现在到哪 / 下一步](docs/STATUS.md) 和 [决策台账](docs/DECISIONS.md)，区分已合并功能、进行中里程碑和待验收能力。每个 PR 都要同步更新 STATUS（进度）和 DECISIONS（追加本次的决定与取舍）。
+
+## 目录与界面地图
+
+| 路径 | 职责 |
+|---|---|
+| `Sources/SonoriApp/` | 应用入口、菜单栏、窗口、阵容、设置与播放协调 |
+| `Sources/SonoriCore/` | 身份、持久收件箱、来源适配、摘要与朗读配置 |
+| `Sources/SonoriAudio/` | 音色目录、语音供应商、分块合成与播放队列 |
+| `Sources/SonoriUI/` | 共享声音选择与朗读组件 |
+| `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
+| `Tests/` | App、Core、Audio、UI 测试及迁移 fixtures |
+| `docs/planning/` | 产品需求、UI v1 规格和历史票据 |
+| `docs/qa/` | 各里程碑的验证证据、重放步骤与未验收边界 |
+| `scripts/` | 本地 App 打包与原型启动脚本 |
+| `prototype/` | HTML 界面原型；不代表已实现功能 |
+
+界面修改按入口定位：`SonoriApp.swift` 定义场景和历史页；`MenuBarShell.swift` 管理菜单栏、设置外壳、窗口生命周期与胶囊；`LineupWall.swift` 与 `LineupVoiceDrawer.swift` 管理阵容和声音侧栏；`VoiceProviderSettingsView.swift` 管理声音服务商页；`PlaybackController.swift` 管理播放状态。
+
+## 构建与验证
+
+在当前工作区根目录、非 login shell 中执行，不加载开发凭据：
+
+```sh
+swift build
+swift test
+bash scripts/build-app.sh
+```
+
+需要已有 macOS 14+ 与 Swift 6 工具链。打包产物为当前工作区 `dist/Sonori.app`，使用 ad-hoc 签名，不是公证发行版；不复制到 Applications。
+
+界面验收使用隔离实例：
+
+```sh
+open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
+```
+
+两项参数一起使用：`--ui-smoke-test` 使用进程独立临时收件箱、关闭来源监控并注入内存语音凭据；`--lineup-preview` 加入示例阵容并保留窗口供人工检查。不要单独用预览参数代替隔离参数。退出该隔离进程结束验收。
+
+原生检查写入系统临时目录的 `sonori-m1-smoke.json`；核对 `processID` 与所有 `checks`，该固定文件名可能被下次运行覆盖。此模式不等于偏好设置完全隔离（仍有标准 UserDefaults），人工预览不要保存真实服务配置或改动日常偏好。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。重放细节见 [M2 验收](docs/qa/ui-v1-m2.md)。
+
+默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收独立记在 `docs/qa/`，不得把历史验收结果当作新提交的验证证据。
+
+## 界面约定
+
+实现或审阅界面前读 [UI v1 规格](docs/planning/backlog/voice-app/SPEC-ui-v1.md)，结合 [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) 检查以下事项；规格中的“代码现状”和前置条件是制定时的快照，当前进度以 STATUS 和代码为准。
+
+- 菜单栏附加项：关窗不退出，三态含义清晰；打开阵容／设置时显示 Dock 图标，全部关窗后恢复菜单栏常驻。
+- 设置窗口：复用独立窗口，配置按通用、服务商、摘要、来源组织；未实现项不得伪装成可用功能。
+- 无障碍：图标和状态有可读标签，不只靠颜色传意；检查键盘焦点、可读性及辅助功能访问。
+- 快捷键：阵容 ⌘L、设置 ⌘,；检查菜单注册与实际开窗行为。顶部胶囊不抢焦点。
+- 状态判断使用模型中的类型、枚举与稳定身份；不得解析界面文案（如“已连接”前缀）来驱动业务或判断连接／播放状态。昵称不作身份键。
+
+## 分支、PR 与禁区
+
+- 一个里程碑一个 PR；正文写 `Closes #n` 关联其实际完成的 issue。没有对应 issue 的独立文档 PR 说明来源，不虚构编号或关闭仍进行中的里程碑。
+- 只用 squash 合并，禁止 force push；遵守任务明确保留的人工合并步骤。
+- 在指定的工作目录里工作（并行任务用 `.worktrees/<名称>` 下的独立 clone，自带 `.git`，可以自行提交、推送、开 PR）；保留已有改动，不进入其他正在开发的工作目录改文件。
+- 不读取、写入或试用真实凭据，不借用其他 App 的钥匙串；用 fixture 和内存凭据验证。
+- 代理不得读取或改动真实 `~/.codex`、`~/.cursor` 数据与配置；来源开发使用仓库 fixture。产品经用户选择读取来源的能力不等于代理验收授权。
+- 不安装任何软件、依赖、系统声音或 App；所需工具缺失时报告具体阻塞。
