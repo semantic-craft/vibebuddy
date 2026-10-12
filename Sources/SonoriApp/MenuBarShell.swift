@@ -123,8 +123,8 @@ struct HistoryButton: View {
             if menuItem {
                 ShellMenuItem(title: "历史…", identifier: AXID.historyOpen) { showingHistory = true }
             } else {
-                Button { showingHistory = true } label: { Label("打开历史回报", systemImage: "clock").hitArea() }
-                    .accessibilityLabel("打开历史回报")
+                Button { showingHistory = true } label: { Label("历史", systemImage: "clock").labelStyle(.titleAndIcon).foregroundStyle(.primary).hitArea() }
+                    .accessibilityLabel("打开历史回报").help("打开最近 50 条历史回报")
             }
         }
         .accessibilityIdentifier(AXID.historyOpen).accessibilityLabel("打开历史回报")
@@ -238,7 +238,7 @@ struct MenuBarPanel: View {
                                 HStack {
                                     Text(speakerName(report.agent)).fontWeight(.medium).lineLimit(1)
                                     Spacer(minLength: Theme.Space.xs)
-                                    Text(report.receivedAt, style: .relative).font(Theme.Font.meta).foregroundStyle(.secondary)
+                                    RelativeTimeLabel(date: report.receivedAt, identifier: AXID.child(AXID.report(report.id), "time")).font(Theme.Font.meta).foregroundStyle(.secondary)
                                 }
                                 Text(report.title).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
                             }

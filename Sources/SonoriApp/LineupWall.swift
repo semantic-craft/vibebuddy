@@ -52,9 +52,9 @@ struct LineupWall: View {
                     ]) {
                         PlatformBadge(source: platform.source)
                         VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                            Text(platform.name)
+                            Text(platform.name).font(Theme.Font.body)
                             platformStatus(platform).font(Theme.Font.body).foregroundStyle(.secondary)
-                        }
+                        }.fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Text("\(store.snapshot.agents.filter { $0.id.source == platform.source }.count)").monospacedDigit()
                             .accessibilityLabel("\(store.snapshot.agents.filter { $0.id.source == platform.source }.count) 位说话者")
@@ -109,10 +109,15 @@ struct LineupWall: View {
                         Text("活跃").tag(false); Text("已结束").tag(true)
                     }.accessibilityIdentifier(AXID.lineup("lifecycleFilter")).pickerStyle(.segmented).frame(width: Theme.Size.lineupFilterWidth)
                     Spacer()
-                    Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.body).foregroundStyle(.secondary)
-                    Button("停止试听") { if player.current == nil { player.skip() } }.disabled(player.current != nil).accessibilityIdentifier(AXID.lineup("stopPreview"))
+                    if player.isPreviewing {
+                        Button("停止试听") { if player.isPreviewing { player.skip() } }
+                            .accessibilityLabel("停止声音试听").accessibilityIdentifier(AXID.lineup("stopPreview"))
+                    } else if player.current != nil {
+                        Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.body).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } .padding(Theme.Space.md)
-                if !model.notice.isEmpty { Text(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.md) }
+                if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.md).padding(.bottom, Theme.Space.md) }
             }.frame(minWidth: Theme.Size.lineupContentMin)
         }
         .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
@@ -185,7 +190,7 @@ struct LineupWall: View {
             Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")
                 .help(rule.label).accessibilityLabel(rule.label)
             if let date = store.snapshot.reports.filter({ $0.agent == profile.id }).map(\.occurredAt).max() {
-                Text(date, style: .relative).font(Theme.Font.meta).foregroundStyle(.secondary).help("最近回报时间")
+                RelativeTimeLabel(date: date, identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "time")).font(Theme.Font.meta).foregroundStyle(.secondary).help("最近回报时间")
             } else { Text("暂无回报").font(Theme.Font.body).foregroundStyle(.secondary) }
         }.padding(.bottom, Theme.Space.xs)
             .listRowInsets(EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm))
