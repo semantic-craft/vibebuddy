@@ -26,8 +26,8 @@ private struct VoiceProviderRow: View {
             Text(provider.display)
             Spacer()
             Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "免 Key · 待测试"))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Button("连接…") { connecting = true }.accessibilityLabel("连接 \(provider.display)")
+                .font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
+            Button("连接…") { connecting = true }.accessibilityIdentifier(AXID.voiceConnect(provider.rawValue)).accessibilityLabel("连接 \(provider.display)")
         }.sheet(isPresented: $connecting) {
             VoiceConnectionSheet(provider: provider, services: services, store: store)
         }
@@ -44,7 +44,7 @@ private struct VoiceConnectionSheet: View {
     @State private var testing = false
     @State private var testTask: Task<Void, Never>?
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Theme.Space.none) {
             Form {
                 Section {
                     if services.isEnvironmentManaged(provider) {
@@ -78,17 +78,17 @@ private struct VoiceConnectionSheet: View {
                 } header: { Text(provider.display) } footer: {
                     Text(provider == .edgeTTS ? "文本发往微软非官方接口；首次发送需确认。" : "连接后自动测试；配置立即生效。")
                 }
-                if !message.isEmpty { Text(message).font(.caption).accessibilityIdentifier("voice-connection-result") }
+                if !message.isEmpty { Text(message).font(Theme.Font.body).accessibilityIdentifier(AXID.voiceConnectionResult) }
             }.formStyle(.grouped).disabled(testing)
             HStack {
                 Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                if testing { ProgressView().controlSize(.small) }
+                if testing { ProgressView().controlSize(.regular) }
                 Button(testing ? "测试中…" : "连接并测试", action: connect)
                     .keyboardShortcut(.defaultAction)
                     .disabled(testing || (provider.requiresApiKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !services.configured.contains(provider)))
-            }.padding()
-        }.frame(width: 490, height: 360)
+            }.padding(Theme.Space.lg)
+        }.font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle()).frame(width: Theme.Size.voiceWidth, height: Theme.Size.voiceHeight)
             .onDisappear { testTask?.cancel(); key = "" }
     }
     private func connect() {

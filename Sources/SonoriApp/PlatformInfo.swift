@@ -27,8 +27,8 @@ struct PlatformBadge: View {
     var body: some View {
         let platform = PlatformInfo.info(for: source)
         Image(systemName: platform.symbol)
-            .font(.system(size: 14)).foregroundStyle(platform.color)
-            .frame(width: 18, height: 18)
+            .font(Theme.Font.icon).foregroundStyle(platform.color)
+            .frame(width: Theme.Size.avatar, height: Theme.Size.avatar)
             .accessibilityLabel(platform.name)
             .help(platform.name)
     }
