@@ -50,3 +50,5 @@
 修补后完整测试仍为 129 XCTest（8 既有跳过）、46 Swift Testing，0 失败（[日志](son09-evidence/review-tests.log)）；[打包](son09-evidence/review-package.log)、[代码身份](son09-evidence/review-source-sha256.txt)、[新包校验](son09-evidence/review-package-sha256.txt)。[首次红灯日志](son09-evidence/review-refresh-before.log)中第 27 行断言复现旧提示；第 31 行最初误要求失败后也清提示，已修正为必须保留失败错误，最终两项均通过。
 
 修补后 PID 93683 的 47/47 原生检查通过（[JSON](son09-evidence/review-native-smoke.json)），实际窗口可见且已退出。
+
+并发状态核实：PR #22 在修补推送前已由另一执行端于 2026-10-12 19:48 squash 合并原 head `bb16425`，主线为 `acce4b9`。本轮不重复合并；修补在该主线上单独交付。上述测试所验源文件 SHA-256 保持相同。
