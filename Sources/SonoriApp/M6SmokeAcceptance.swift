@@ -15,11 +15,11 @@ import SwiftUI
     }
     static func run(model: AppModel) async -> [String: Bool] {
         var checks: [String: Bool] = [:]
-        ShellPreferences.shared.panel = .summary
+        ShellPreferences.shared.panel = .voices
         try? await Task.sleep(for: .milliseconds(400))
         let settings = ShellWindowOpener.window(id: "sonori-settings")
-        checks["summaryPanelTitle"] = settings?.title == SettingsPanel.summary.title
-        checks["summaryProviderControl"] = settings.map { identifiers($0).contains("summary-provider") } ?? false
+        checks["summaryPanelTitle"] = settings?.title == SettingsPanel.voices.title
+        checks["summaryConnectionControl"] = settings.map { identifiers($0).contains("summary-connect") } ?? false
         let lineup = ShellWindowOpener.window(id: "lineup")
         let lineupIDs = lineup.map(identifiers) ?? []
         checks["lineupHistoryToolbar"] = lineupIDs.contains("history-open")

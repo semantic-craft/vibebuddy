@@ -4,70 +4,139 @@ import SonoriCore
 struct TextServiceEditor: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
+    @State private var connecting = false
+    @State private var status = ""
+    var body: some View {
+        Section {
+            HStack {
+                Text("摘要服务")
+                Spacer()
+                Text(status.isEmpty ? store.snapshot.textService.map { "\(($0.provider ?? .custom).label) · 待测试" } ?? "未连接" : status)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Button("连接…") { connecting = true }.accessibilityLabel("连接摘要服务").accessibilityIdentifier("summary-connect")
+            }
+        } header: { Text("摘要与翻译") } footer: { Text("按需发送正文；摘要附首条需求，最多 2000 字。") }
+            .sheet(isPresented: $connecting) {
+                TextServiceConnectionSheet(model: model, store: store, status: $status)
+            }
+    }
+}
+
+private struct TextServiceConnectionSheet: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @Binding var status: String
+    @Environment(\.dismiss) private var dismiss
     @State private var settings = TextServiceSettings()
-    @State private var reading = ReadingSettings()
     @State private var key = ""
     @State private var message = ""
+    @State private var testing = false
+    @State private var testTask: Task<Void, Never>?
+    private enum Field: Hashable { case model, endpoint }
+    @FocusState private var editing: Field?
     var body: some View {
-        Form {
-            Section("摘要服务") {
-                Picker("服务商", selection: Binding(get: { settings.provider ?? .custom }, set: { provider in
-                    settings.provider = provider; settings.endpoint = provider.endpoint
-                    settings.model = provider.models.first ?? ""; key = ""
-                })) {
-                    ForEach(SummaryProvider.allCases, id: \.self) { Text($0.label).tag($0) }
-                }.accessibilityIdentifier("summary-provider")
-                HStack {
-                    TextField("模型 ID", text: $settings.model)
-                    Menu("推荐模型") {
-                        ForEach((settings.provider ?? .custom).models, id: \.self) { name in
-                            Button(name) { settings.model = name }
-                        }
-                    }.disabled((settings.provider ?? .custom).models.isEmpty)
-                }
-                if settings.provider == .doubao { Text("填写火山方舟已开通的模型 ID 或推理接入点 ID。").font(.caption) }
-                DisclosureGroup("服务地址") { TextField("HTTPS 请求地址", text: $settings.endpoint) }
-                SecureField("API Key（留空保留；更换服务商须填新 Key）", text: $key)
-            }
-            Section("朗读偏好") {
-                Picker("默认里程碑朗读", selection: $reading.summary) {
-                    Text("读原文").tag(false); Text("读摘要").tag(true)
-                }
-                Picker("默认朗读语言", selection: $reading.language) {
-                    ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                Text("仅在需要摘要或翻译时发送回报正文；摘要另附本会话第一条用户消息（最多 2000 字）。来源没有该消息时省略，不补猜。Yobiru 回执没有会话需求。").font(.caption).foregroundStyle(.secondary)
-                Text("摘要失败时保留原文并注明；需要翻译却失败时停止播报，避免用目标语言音色读错原文。bot 的独立朗读偏好优先于本页默认值；“每次全文朗读”优先于摘要。已入队任务保留原配置。").font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    Picker("服务商", selection: Binding(get: { settings.provider ?? .custom }, set: { provider in
+                        settings.provider = provider; settings.endpoint = provider.endpoint
+                        settings.model = provider.models.first ?? ""; key = ""
+                    })) {
+                        ForEach(SummaryProvider.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }.accessibilityIdentifier("summary-provider")
+                    HStack {
+                        TextField("模型 ID", text: $settings.model).focused($editing, equals: .model).onSubmit(applyExisting)
+                        Menu("推荐模型") {
+                            ForEach((settings.provider ?? .custom).models, id: \.self) { name in
+                                Button(name) { settings.model = name; applyExisting() }
+                            }
+                        }.disabled((settings.provider ?? .custom).models.isEmpty)
+                    }
+                    SecureField("API Key（留空保留现有 Key）", text: $key).onSubmit(connect)
+                    DisclosureGroup("高级") {
+                        TextField("HTTPS 服务地址", text: $settings.endpoint).focused($editing, equals: .endpoint).onSubmit(applyExisting)
+                        Button("断开并删除 Key", role: .destructive) {
+                            do {
+                                try TextServiceCredentials.shared.disable(store: store)
+                                model.player.cancelTextPreparation(); key = ""; status = "未连接"; message = "已断开。"
+                            } catch { message = "无法断开服务。" }
+                        }.disabled(store.snapshot.textService == nil)
+                    }
+                } header: { Text("摘要服务") } footer: { Text("连接后自动测试；豆包使用已开通的模型或接入点 ID。") }
                 if !message.isEmpty { Text(message).font(.caption).accessibilityIdentifier("summary-result") }
-                HStack {
-                    Button("关闭服务") {
-                        do {
-                            try TextServiceCredentials.shared.disable(store: store)
-                            model.player.cancelTextPreparation(); message = "服务已关闭，原文保留。"
-                        } catch { message = "关闭服务未保存。" }
-                    }
-                    Spacer()
-                    Button("保存朗读偏好") {
-                        do { try store.update { $0.milestoneReading = reading }; message = "朗读偏好已保存。" }
-                        catch { message = "朗读偏好未保存。" }
-                    }
-                    Button("保存服务并允许发送") { save() }
+            }.formStyle(.grouped).disabled(testing)
+            HStack {
+                Button("完成") {
+                    if let current = store.snapshot.textService, current != settings, current.provider == settings.provider { connect() }
+                    else { dismiss() }
+                }.disabled(testing)
+                Spacer()
+                if testing { ProgressView().controlSize(.small) }
+                Button(testing ? "测试中…" : "连接并测试", action: connect)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(testing || (try? settings.validatedURL()) == nil)
+            }.padding()
+        }.frame(width: 530, height: 420)
+            .onAppear {
+                settings = store.snapshot.textService ?? TextServiceSettings()
+                if store.snapshot.textService == nil {
+                    settings.provider = .deepseek; settings.endpoint = SummaryProvider.deepseek.endpoint
+                    settings.model = SummaryProvider.deepseek.models[0]
                 }
             }
-        }.formStyle(.grouped)
-        .onAppear {
-            settings = store.snapshot.textService ?? TextServiceSettings()
-            if store.snapshot.textService == nil { settings.provider = .deepseek; settings.endpoint = SummaryProvider.deepseek.endpoint; settings.model = SummaryProvider.deepseek.models[0] }
-            reading = store.snapshot.milestoneReading ?? ReadingSettings()
-        }
+            .onChange(of: editing) { previous, _ in
+                if previous != nil { applyExisting() }
+            }
+            .onExitCommand { dismiss() }
+            .onDisappear { testTask?.cancel(); key = "" }
     }
-    private func save() {
+    private func applyExisting() {
+        // Commit text fields when editing ends; never send a half-typed destination or model.
+        guard let current = store.snapshot.textService, current != settings,
+              current.provider == settings.provider, key.isEmpty else { return }
+        connect()
+    }
+    private func connect() {
+        guard !testing else { return }
+        guard (try? settings.validatedURL()) != nil else { message = "请填写有效的模型和 HTTPS 服务地址。"; return }
+        if key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           store.snapshot.textService == nil || store.snapshot.textService?.provider != settings.provider {
+            message = "请输入此服务商的 API Key。"; return
+        }
+        let consentKey = "summaryTextSendingAllowed:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
+        // The former explicit “allow sending” action is replaced by a one-time disclosure per destination.
+        if !ShellPreferences.runtimeDefaults.bool(forKey: consentKey) {
+            let alert = NSAlert()
+            alert.messageText = "允许向\((settings.provider ?? .custom).label)发送正文？"
+            alert.informativeText = "摘要与翻译按需发送回报正文；摘要另附首条用户需求（最多 2000 字）。连接测试只发送固定示例。服务地址：\(settings.endpoint)"
+            alert.addButton(withTitle: "允许发送"); alert.addButton(withTitle: "取消")
+            guard alert.runModal() == .alertFirstButtonReturn else { message = "尚未允许发送，原配置保留。"; return }
+            ShellPreferences.runtimeDefaults.set(true, forKey: consentKey)
+        }
         do {
-            try TextServiceCredentials.shared.configure(settings, key: key, reading: reading, store: store)
+            try TextServiceCredentials.shared.configure(settings, key: key.trimmingCharacters(in: .whitespacesAndNewlines),
+                reading: store.snapshot.milestoneReading ?? ReadingSettings(), store: store)
             settings = store.snapshot.textService ?? settings
-            key = ""; message = "服务和朗读偏好已保存。"
-        } catch { message = (error as? TextProcessingFailure)?.message ?? "设置未保存。" }
+            key = ""
+        } catch { message = (error as? TextProcessingFailure)?.message ?? "配置未生效。"; return }
+        guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
+            status = "已配置 · 隔离模式"; message = "配置已生效，未测试真实服务。"; return
+        }
+        let configured = settings
+        testing = true; status = "测试中…"; message = ""
+        testTask = Task {
+            defer { testing = false; testTask = nil }
+            do {
+                guard let key = TextServiceCredentials.shared.read(configured.id) else { throw TextProcessingFailure.missingKey }
+                var reading = ReadingSettings(); reading.summary = true
+                _ = try await ReportTextService().generate(text: "这是 Sonori 的固定连接测试。示例任务已经完成，等待检查。", reading: reading, service: configured, key: key)
+                try Task.checkCancellation()
+                status = "已连接 · \((configured.provider ?? .custom).label)"
+                message = "连接成功，已收到摘要。"
+            } catch {
+                if Task.isCancelled { status = "已配置 · 待测试" }
+                else { status = "连接出错"; message = (error as? TextProcessingFailure)?.message ?? "测试失败，请重试。" }
+            }
+        }
     }
 }

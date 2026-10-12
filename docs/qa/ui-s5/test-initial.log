@@ -1,0 +1,5 @@
+Test Case '-[SonoriAppTests.MenuBarShellTests testReopenedNonMainWindowKeepsDockWhileOtherWindowCloses]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/ui-s5/Tests/SonoriAppTests/MenuBarShellTests.swift:81: error: -[SonoriAppTests.MenuBarShellTests testReopenedNonMainWindowKeepsDockWhileOtherWindowCloses] : XCTAssertEqual failed: ("NSApplicationActivationPolicy(rawValue: 2)") is not equal to ("NSApplicationActivationPolicy(rawValue: 1)")
+Test Case '-[SonoriAppTests.MenuBarShellTests testReopenedNonMainWindowKeepsDockWhileOtherWindowCloses]' failed (0.154 seconds).
+	 Executed 84 tests, with 5 tests skipped and 1 failure (0 unexpected) in 12.929 (12.937) seconds
+	 Executed 84 tests, with 5 tests skipped and 1 failure (0 unexpected) in 12.929 (12.937) seconds

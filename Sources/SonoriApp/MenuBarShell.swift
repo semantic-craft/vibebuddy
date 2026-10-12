@@ -142,9 +142,8 @@ struct ShellSettingsView: View {
         NavigationSplitView {
             List(selection: $preferences.panel) {
                 Label("通用", systemImage: "gearshape").tag(SettingsPanel.general)
-                Label("声音服务商", systemImage: "waveform").tag(SettingsPanel.voices)
-                Label("摘要", systemImage: "text.alignleft").tag(SettingsPanel.summary)
                 Label("来源", systemImage: "tray.and.arrow.down").tag(SettingsPanel.sources)
+                Label("声音与摘要", systemImage: "waveform").tag(SettingsPanel.voices)
             }.listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(170)
         } detail: {
@@ -152,18 +151,20 @@ struct ShellSettingsView: View {
                 switch preferences.panel {
                 case .general:
                     Form {
+                        Section("播报") { GeneralPlaybackSettings(model: model, store: model.store) }
+                        Section("胶囊") { Toggle("显示顶部胶囊", isOn: $showTopCapsule) }
+                        LoginItemSettingsView(controller: model.loginItem)
                         Section {
-                            Toggle("显示菜单栏图标", isOn: $preferences.showMenuBar)
-                            Text("关闭后保留 Dock 图标；再次打开 Sonori 会显示阵容。").font(.caption).foregroundStyle(.secondary)
-                            Toggle("显示顶部胶囊浮层", isOn: $showTopCapsule)
-                        } header: { Text("外观") }
-                        Section("播放") { GeneralPlaybackSettings(model: model, store: model.store) }
-                        Section("启动") { LoginItemSettingsView(controller: model.loginItem) }
+                            DisclosureGroup("高级") {
+                                Toggle("隐藏菜单栏图标", isOn: Binding(get: { !preferences.showMenuBar }, set: { preferences.showMenuBar = !$0 }))
+                            }
+                        } footer: { Text("隐藏菜单栏图标后，可从 Dock 打开 Sonori。") }
                     }.formStyle(.grouped)
                 case .voices:
-                    VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
-                case .summary:
-                    TextServiceEditor(model: model, store: model.store)
+                    Form {
+                        VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
+                        TextServiceEditor(model: model, store: model.store)
+                    }.formStyle(.grouped)
                 case .sources:
                     SourceSettingsView(model: model, store: model.store)
                 }
@@ -245,7 +246,10 @@ struct MenuBarPanel: View {
                                 NSPasteboard.general.setString(report.text, forType: .string)
                             }
                             Button("调整此说话者…") { ShellWindowOpener.open(id: "lineup", using: openWindow) }
-                            Button("调整 \(PlatformInfo.info(for: report.agent.source).name) 默认…", action: openSources)
+                            Button("调整 \(PlatformInfo.info(for: report.agent.source).name) 默认…") {
+                                ShellPreferences.shared.sourceDetail = report.agent.source
+                                openSources()
+                            }
                         }
                 }
             }
