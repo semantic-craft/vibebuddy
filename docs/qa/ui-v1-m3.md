@@ -41,13 +41,13 @@ dist/Sonori.app/Contents/MacOS/Sonori --edge-audio-smoke
 
 此入口使用独立临时收件箱、空的 `MemoryVoiceCredentials`，关闭所有来源监控；只向 Edge 发送固定示例“这是免 Key 声音试听。阵容和历史收件箱已保留。”。不读取真实收件箱、Key 或其他 App 配置。完成后写临时目录的 `sonori-m3-edge-acceptance.json` 并退出。常规 `swift test` 不执行此真实服务验收。
 
-2026-10-12 在本机运行两次（第二次按用户“再来一次”重播），均记录：
+2026-10-12 在本机运行三次（第二、三次按用户要求重播），均记录：
 
 ```json
 {"actualProvider":"edgeTTS","keyStorage":"empty-memory","playback":"played","provider":"edgeTTS","unreadPreserved":true,"userListening":"unverified"}
 ```
 
-程序完成实际音频播放，历史记录 Edge、未读状态保留，未触发系统备用。人耳是否清晰完整：等待用户确认，不能用程序状态代替。两次隔离进程均自行退出。
+程序完成实际音频播放，历史记录 Edge、未读状态保留，未触发系统备用。第三次播放后，用户明确回复“听到了”，人耳可听验收已确认；未额外推断音质评分。程序 JSON 的 userListening 字段只反映自动化证据，用户确认记录在此。三次隔离进程均自行退出。
 
 ## 数据与回退边界
 
