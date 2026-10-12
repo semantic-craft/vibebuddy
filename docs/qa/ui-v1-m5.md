@@ -1,0 +1,108 @@
+# UI v1 M5 来源验收（issue #6）
+
+日期：2026-10-12。工作目录为独立 clone `.worktrees/m5-sources`，分支 `codex/ui-v1-m5-sources`，基线 main `6f682fe`。
+
+待审 [PR #17](https://github.com/semantic-craft/sonori/pull/17)；代码受验提交 `c038a03dc8c332fd3969997df65ad1d53f40fb3b`，后续仅补文档链接。
+
+**当前边界：实现与 fixture 验证；真实四来源和 Antigravity 实时新回报未验收。等待图灵审查及用户真实验收，不合并、不关闭 #6。**
+
+## 实现与取舍
+
+- 四类来源的固定目录只用于发现候选；自动发现默认关闭。勾选并按“确认接收所选会话”后才接收，手动文件入口位于来源页“高级”。Yobiru 既有可选手动接入保留。
+- Codex 按原生 session ID 去重并将最新文件列在前面；同一已确认身份的文件轮换自动跟进，新 session ID 始终等待再次确认，不能借“跟进最新”把新会话自动授权。
+- Antigravity 只发现 UUID 命名的 CLI 数据库，接收沿用既有终态 + idle + 完整 transcript 校验。不扫描或读取凭据。
+- Grok 从文件名识别缓存账号；只读取选定账号的名册和直接 bot transcript。单一缓存账号可列候选，首次确认后持久固定 scope；多账号无法可靠识别当前登录时不猜测，要求手动选择。其他账号即使随后成为唯一缓存也不会自动替换固定范围。重置范围前必须断开原账号所有连接。
+- Cursor 仅接受 `.cursor/projects/<workspace>/agent-transcripts/<uuid>/<uuid>.jsonl`；workspace 参与稳定身份。最后一条 assistant 且文件静止至少 30 秒才产生回报，完整最后一行无 LF 也可接收；部分 JSON、最后 user/tool、工具专用内容不当作完成。只推定当前最后一条，不推断遗漏的中间轮次；延迟至少 30 秒。未提供原生时间戳时保留稳定的“未知时间”哨兵，界面显示“未提供”。
+- 关闭来源停止后续轮询和候选扫描，取消进行中的扫描并丢弃过期结果；已经发起的单次只读 I/O 无法撤回，其结果也不能继续入箱。关闭自动发现只停止发现，已确认连接仍接收；重新启用、重启、读取失败恢复和睡眠后的补收均静默。
+- `SourceConnectionState` 统一 pending/waiting/connected/disabled/failed；阵容与菜单栏统一经完整稳定身份 + `isConnected` 判断，不解析文案。设置、阵容标签及历史筛选均使用枚举。
+- P1-2：来源配置移到设置 › 来源，删除历史页的接入 sheet 与播放条；清空待播/停止全部移到播放菜单。原有总开关、勿扰及摘要服务入口保留在通用页；未实施 M6 独立摘要面板或两档提示。
+- 来源偏好为 inbox v3 的可选字段，旧快照默认不自动发现。回退旧二进制前应先断开连接：旧版不认识本次来源开关。
+
+## 原生快捷键回归
+
+删除历史页播放条后，宿主菜单中已有的 Emoji `⌘Space` 会被 AppKit 的空格匹配提前处理，原先 `⇧⌘Space` 状态检查失败；增加等待并不能解决。记录的菜单修饰键为 Emoji command=1048576、Emoji control+command=1310720、播放 shift+command=1179648。
+
+App 本地事件监视器只对物理 Space + 精确 shift/command 路由到注册的菜单动作；其他快捷键继续走 AppKit，不改系统设置、不按菜单文案判断。单测覆盖较早出现的无 Shift 冲突项、精确项、其他修饰键和禁用菜单；冒烟通过事件队列验证实际状态变化，不能把“已投递事件”单独当作通过。
+
+## 自动验证
+
+本次标准命令全部完成，代码受验版本以本 PR 的实现提交为准；随后只补文档与 PR 链接。
+
+| 检查 | 本次结果 |
+|---|---|
+| `swift build` | 通过 |
+| `swift test` | XCTest Core 46 项（3 跳过）+ App 57 项（5 跳过），合计 103 项，0 失败；Swift Testing 46 项通过 |
+| `bash scripts/build-app.sh` | Release、ad-hoc 签名、严格签名校验通过；未安装 App |
+| 隔离冒烟 | `open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview`，PID **99623**，42/42 checks 全 true |
+| 新鲜度 | JSON 修改时间晚于本次启动；processID 与 `ps` 中本 clone 的打包路径及两项隔离参数一致；结果生成后进程继续存活，验收后退出 |
+| 原始 JSON | `/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/sonori-m1-smoke.json`（固定名称可能被覆盖） |
+| 固定副本 | `/tmp/sonori-m5-smoke-99623.json`；仓库[完整 JSON](ui-v1-m5-smoke.json) |
+| 原生控件操作 | 同一 PID 上实际打开设置 › 来源，核对四开关、自动发现和高级入口；开启自动发现后列出临时 fixture，勾选后确认按钮启用，确认后显示连接与“补收 1 条（不自动播放）”，点击断开后显示无连接 |
+
+日志：`/tmp/sonori-m5-final-build.log`、`/tmp/sonori-m5-final-tests.log`、`/tmp/sonori-m5-final-package.log`、`/tmp/sonori-m5-smoke-verification.log`。
+
+搜索复验保留 `searchShortcutFocusesText`：改为等待目标键窗口及菜单可用，将 ⌘F 投递到实际事件队列，仍必须观察到文本 firstResponder。先前实例记录过 `window: none`；期间宿主有其他窗口操作，不能仅据此归因为产品或外部焦点。最终实例该断言通过，JSON 记录目标为 lineup。暂停也保留 `pauseShortcutChangesState`，必须实际改变状态；队列投递成功本身不是通过。没有宣称完整 VoiceOver、所有外观或真机来源数据通过。
+
+### 本实例全部 checks
+
+- [x] `applicationReopenShowsLineup` = true
+- [x] `bothWindowsOpen` = true
+- [x] `capsuleCannotBecomeKey` = true
+- [x] `capsuleObservedActiveShellKey` = true
+- [x] `capsulePreservesActiveShellKey` = true
+- [x] `capsulePreservesForeground` = true
+- [x] `capsulePreservesKeyWindow` = true
+- [x] `closeAllAccessory` = true
+- [x] `closeAllMenuBarRetained` = true
+- [x] `doNotDisturbHidesCapsule` = true
+- [x] `hiddenMenuBarKeepsDock` = true
+- [x] `launchAccessory` = true
+- [x] `launchNoShellWindows` = true
+- [x] `lineupCommandL` = true
+- [x] `menuBarRegistered` = true
+- [x] `noGlobalDrawerEscapeCommand` = true
+- [x] `pauseShortcutChangesState` = true
+- [x] `playbackPauseShortcut` = true
+- [x] `playbackQuietShortcut` = true
+- [x] `playbackSkipShortcut` = true
+- [x] `previewReusesLineupWindow` = true
+- [x] `quietShortcutChangesState` = true
+- [x] `reopenAllClosedHidesDock` = true
+- [x] `reopenMenuBarRetained` = true
+- [x] `reopenOneClosedKeepsDock` = true
+- [x] `restoredMenuBarHidesDock` = true
+- [x] `searchCommandF` = true
+- [x] `searchShortcutFocusesText` = true
+- [x] `settingsCommandComma` = true
+- [x] `settingsPanelRemembered` = true
+- [x] `settingsPanelTitle` = true
+- [x] `settingsZoomDisabled` = true
+- [x] `skipShortcutHandled` = true
+- [x] `sourceConfirmedBaselineSilent` = true
+- [x] `sourceDisconnectStopsReceiving` = true
+- [x] `sourceDiscoveryDoesNotReceive` = true
+- [x] `sourceDiscoveryOffClearsCandidates` = true
+- [x] `sourceFixtureIsolation` = true
+- [x] `sourceResumeSilent` = true
+- [x] `sourceSettingsPanelTitle` = true
+- [x] `sourceSwitchStopsReceiving` = true
+- [x] `windowsRegular` = true
+
+新增测试：
+
+- `SourceDiscoveryTests`：固定目录、禁读目录排除、符号链接跳过、最新稳定身份去重、开关、Grok 多账号拒猜与固定范围、偏好持久化。
+- `CursorSourceTests`：29.999/30 秒边界、合法无末尾 LF、部分 JSON/user/tool 不完成、精确路径、身份不串、源文件内容与 revision 不变。
+- `SourceSettingsTests`：未确认不接收、首次静默、开关停止实际 reader/fingerprint 调用、恢复静默、自动发现关闭不影响已批准连接、断开停读、读取中禁用后丢弃结果、轮换不改声音身份、新 session 仍需确认、Cursor 首次未稳定回报静默而后续回报正常入队、Grok 首次确认固定 scope 且重启不换账号。
+- 原有 `SourceMonitorTests` 继续验证实时新增去重、离线/失败/睡眠静默恢复；改为直接核对状态枚举。
+- 原生冒烟新增来源面板标题与独立临时 fixture home；在该实例内走候选发现、确认、停读、恢复、断开和关闭自动发现，不读取真实来源。
+
+## issue #6 真实验收缺口
+
+| 来源 / 能力 | 结果 | 具体阻塞 |
+|---|---|---|
+| Codex 真实数据接入 | 待用户真实验收 | 仓库禁止代理读取真实 `~/.codex`；未取得限定例外，未枚举或读取 |
+| Cursor 真实数据接入 | 待用户真实验收 | 仓库禁止代理读取真实 `~/.cursor`；未取得限定例外，未枚举或读取 |
+| Antigravity 真实数据接入及实时新回报 | 待用户真实验收 | 本轮仅使用 fixture；没有用户选定并授权的真实隔离输入，不将旧 SON-04 证据挪用为通过 |
+| Grok Bot 真实账号缓存接入 | 待用户真实验收 | 本轮仅使用 fixture；没有用户选定并授权的真实账号缓存输入 |
+
+可由产品用户在隔离实例中选择授权数据，或提供保留格式与事件结构的脱敏导出。脱敏 fixture 只能证明对应格式路径，不能代替真正产品来源的实时验收。上述缺口未完成前不自动关闭 #6；本 PR 先供代码与 fixture 审查。

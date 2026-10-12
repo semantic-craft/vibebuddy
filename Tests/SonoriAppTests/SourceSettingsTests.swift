@@ -1,0 +1,158 @@
+import XCTest
+import SonoriCore
+@testable import SonoriApp
+
+private final class ReadCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+    func record() { lock.lock(); value += 1; lock.unlock() }
+}
+
+@MainActor final class SourceSettingsTests: XCTestCase {
+    func setup() throws -> (URL, SourceRoots, InboxStore) {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("SourceSettings-\(UUID())")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        return (home, SourceRoots(home: home, localScope: "fixture"), try InboxStore(url: home.appendingPathComponent("inbox.json")))
+    }
+    func codex(_ file: URL, session: String = "session", turns: [String]) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var text = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"\(session)\"}}\n"
+        for turn in turns {
+            for event in ["task_started", "task_complete"] {
+                let row: [String: Any] = ["type": "event_msg", "timestamp": "2026-10-12T00:00:00Z", "payload": ["type": event, "turn_id": turn, "last_agent_message": "Synthetic \(turn)"]]
+                text += String(decoding: try JSONSerialization.data(withJSONObject: row), as: UTF8.self) + "\n"
+            }
+        }
+        try Data(text.utf8).write(to: file)
+    }
+    func testDiscoveryNeedsConfirmationThenDisablingStopsAllReadsAndRestoresQuietly() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let counter = ReadCounter()
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+            sourceRead: { counter.record(); return try SourceReader.read($0, now: $1) }, sourceFingerprint: { counter.record(); return SourceReader.fingerprint($0) })
+        model.setAutomaticDiscovery(true); await model.refreshCandidates(); await model.poll()
+        XCTAssertEqual(model.candidates.count, 1)
+        XCTAssertTrue(store.snapshot.connections.isEmpty); XCTAssertTrue(store.snapshot.reports.isEmpty); XCTAssertEqual(counter.count, 0)
+        await model.confirmCandidates(Set(model.candidates.map(\.identity))); await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 1); XCTAssertTrue(store.snapshot.queue.isEmpty)
+        let profile = try XCTUnwrap(store.snapshot.agents.first)
+        XCTAssertTrue(model.isConnected(profile))
+        model.setSourceEnabled(.codex, false)
+        let reads = counter.count
+        try codex(file, turns: ["old", "while-disabled"])
+        await model.poll(); await model.refreshCandidates()
+        XCTAssertEqual(counter.count, reads); XCTAssertFalse(model.isConnected(profile))
+        XCTAssertEqual(store.snapshot.reports.count, 1)
+        model.setSourceEnabled(.codex, true); await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertTrue(store.snapshot.queue.isEmpty)
+        model.setAutomaticDiscovery(false)
+        try codex(file, turns: ["old", "while-disabled", "live"]); await model.poll()
+        XCTAssertEqual(store.snapshot.queue.count, 1, "Discovery off must not disable approved connections")
+        let connection = try XCTUnwrap(store.snapshot.connections.first)
+        model.disconnect(connection); let disconnectedReads = counter.count
+        await model.poll()
+        XCTAssertEqual(counter.count, disconnectedReads); XCTAssertFalse(model.isConnected(profile))
+        let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        XCTAssertFalse(restored.snapshot.sourcePreferences?.automaticDiscovery ?? true)
+    }
+    func testSameIdentityRotationPreservesVoiceButNewSessionNeedsApproval() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let old = roots.directory(.codex).appendingPathComponent("old.jsonl")
+        try codex(old, turns: ["old"])
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        await model.attach(old); await model.poll()
+        var profile = try XCTUnwrap(store.snapshot.agents.first); profile.name = "User nickname"; try store.save(profile)
+        let newer = roots.directory(.codex).appendingPathComponent("newer.jsonl")
+        try codex(newer, turns: ["old", "rotated"])
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: old.path)
+        let unapproved = roots.directory(.codex).appendingPathComponent("other.jsonl")
+        try codex(unapproved, session: "other-session", turns: ["other"])
+        model.setAutomaticDiscovery(true); await model.refreshCandidates(); await model.poll()
+        XCTAssertEqual(store.snapshot.connections.map { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath() }, [newer.resolvingSymlinksInPath()])
+        XCTAssertEqual(store.snapshot.agents.map(\.name), ["User nickname"])
+        XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertTrue(store.snapshot.queue.isEmpty)
+    }
+    func testCursorInitialUnsettledCompletionIsSilentAndLaterCompletionIsLive() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let id = UUID().uuidString
+        let file = roots.directory(.cursor).appendingPathComponent("workspace/agent-transcripts/\(id)/\(id).jsonl")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let first = Data("{\"role\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"first fixture\"}]}}".utf8)
+        try first.write(to: file)
+        let time = Date()
+        try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: file.path)
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        await model.attach(file, source: "cursor", now: time)
+        for second in stride(from: 0, through: 30, by: 3) { await model.poll(now: time.addingTimeInterval(Double(second))) }
+        XCTAssertEqual(store.snapshot.reports.count, 1); XCTAssertTrue(store.snapshot.queue.isEmpty)
+        let next = first + Data("\n{\"role\":\"user\",\"message\":{\"content\":[]}}\n{\"role\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"next fixture\"}]}}".utf8)
+        try next.write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: time.addingTimeInterval(31)], ofItemAtPath: file.path)
+        for second in stride(from: 33, through: 63, by: 3) { await model.poll(now: time.addingTimeInterval(Double(second))) }
+        XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertEqual(store.snapshot.queue.count, 1)
+        XCTAssertEqual(try Data(contentsOf: file), next)
+    }
+    func testConfirmingGrokPinsAccountAcrossRestartAndCacheReplacement() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let directory = roots.directory(.grok)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        func encode(_ text: String) -> String {
+            let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+            var result = "", bits = 0, buffer = 0
+            for byte in text.utf8 {
+                buffer = (buffer << 8) | Int(byte); bits += 8
+                while bits >= 5 { bits -= 5; result.append(alphabet[(buffer >> bits) & 31]); buffer &= (1 << bits) - 1 }
+            }
+            if bits > 0 { result.append(alphabet[(buffer << (5 - bits)) & 31]) }
+            return result
+        }
+        func account(_ name: String) throws -> URL {
+            let prefix = "sand.client.slice.account.\(name)"
+            let roster = directory.appendingPathComponent(encode(prefix + ".roster.last-roster") + ".blob")
+            let file = directory.appendingPathComponent(encode(prefix + ".transcript.replicas.bot") + ".blob")
+            try JSONSerialization.data(withJSONObject: ["value": ["rows": [["id": "bot", "name": "Same nickname", "isGroup": false]]]]).write(to: roster)
+            try JSONSerialization.data(withJSONObject: ["value": ["entries": []]]).write(to: file)
+            return file
+        }
+        let first = try account("first")
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        model.setAutomaticDiscovery(true); await model.refreshCandidates()
+        let candidate = try XCTUnwrap(model.candidates.first)
+        await model.confirmCandidates([candidate.id])
+        XCTAssertEqual(store.snapshot.sourcePreferences?.grokScope, candidate.identity.accountScope)
+        try FileManager.default.removeItem(at: first)
+        let other = try account("other")
+        let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let restarted = AppModel(store: restored, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        await restarted.refreshCandidates()
+        XCTAssertTrue(restarted.candidates.isEmpty)
+        await restarted.attach(other, source: "grok-bot-cache")
+        XCTAssertEqual(restored.snapshot.connections.count, 1)
+        XCTAssertEqual(restored.snapshot.agents.map(\.id), [candidate.id])
+        XCTAssertEqual(restored.snapshot.sourcePreferences?.grokScope, candidate.identity.accountScope)
+    }
+
+    func testDisableDuringReadDiscardsResultAndDoesNotReadAgain() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let entered = expectation(description: "read started")
+        let gate = DispatchSemaphore(value: 0)
+        let counter = ReadCounter()
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots, sourceRead: { connection, now in
+            counter.record(); entered.fulfill(); _ = gate.wait(timeout: .now() + 5)
+            return try SourceReader.read(connection, now: now)
+        })
+        await model.attach(file)
+        try codex(file, turns: ["old", "in-flight"])
+        let polling = Task { await model.poll() }
+        await fulfillment(of: [entered], timeout: 2)
+        model.setSourceEnabled(.codex, false); gate.signal(); await polling.value
+        XCTAssertEqual(store.snapshot.reports.count, 1)
+        await model.poll(); XCTAssertEqual(counter.count, 1)
+        XCTAssertEqual(model.connectionState(try XCTUnwrap(store.snapshot.connections.first)), .disabled)
+    }
+}

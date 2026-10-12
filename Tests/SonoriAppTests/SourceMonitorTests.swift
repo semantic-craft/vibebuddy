@@ -21,7 +21,7 @@ import SonoriCore
         let model = AppModel(store: store, startMonitoring: false)
         await model.attach(source); await model.poll()
         let connectedProfile = try XCTUnwrap(store.snapshot.agents.first)
-        model.sourceStatus[source.path] = "显示文案可任意修改"
+        XCTAssertEqual(model.connectionState(try XCTUnwrap(store.snapshot.connections.first)), .connected(1))
         XCTAssertTrue(model.isConnected(connectedProfile))
         var otherSource = connectedProfile
         otherSource.id = AgentIdentity(source: "cursor", accountScope: connectedProfile.id.accountScope, stableAgentID: connectedProfile.id.stableAgentID)
