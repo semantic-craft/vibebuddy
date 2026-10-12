@@ -26,7 +26,7 @@ struct VoiceProviderSettingsView: View {
                         if provider != VoiceServices.providers.last { Divider().padding(.horizontal, 16) }
                     }
                 }.pearlCard()
-                Text("Key 仅存入 Sonori 自己的钥匙串条目。测试会发送固定示例文本；摘要服务的 Key 独立配置。系统声音可离线播放。").font(.caption).foregroundStyle(.secondary)
+                Text("手动保存的 Key 仅存入 Sonori 自己的钥匙串；开发环境提供的 Key 不落盘。测试会发送固定示例文本；摘要服务的 Key 独立配置。系统声音可离线播放。").font(.caption).foregroundStyle(.secondary)
             }.padding(28)
         }.onAppear { services.refresh() }
     }
@@ -55,7 +55,9 @@ private struct VoiceProviderRow: View {
             }
             if provider == .edgeTTS { Text(VoiceServices.edgeDisclosure).font(.caption).foregroundStyle(.secondary) }
             if expanded {
-                if provider.requiresApiKey {
+                if services.isEnvironmentManaged(provider) {
+                    Text("由开发环境提供 Key；请在 1Password 中管理，更新后重新启动。").font(.caption)
+                } else if provider.requiresApiKey {
                     SecureField("粘贴 API Key（留空保留已保存的 Key）", text: $key)
                     HStack {
                         Button("保存 Key") {

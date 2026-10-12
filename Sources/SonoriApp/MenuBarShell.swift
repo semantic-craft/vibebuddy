@@ -24,6 +24,10 @@ struct MenuBarIcon: View {
         let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
         Image(systemName: state.symbol).accessibilityLabel(state == .doNotDisturb ? "Sonori 勿扰" : state == .speaking ? "Sonori 播报中" : "Sonori 安静")
             .task {
+                if ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke") {
+                    await GrokAudioAcceptance.run(model: model)
+                    return
+                }
                 if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), ProcessInfo.processInfo.arguments.contains("--onboarding-preview") {
                     ShellWindowOpener.open(id: "onboarding", using: openWindow)
                 } else if !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), model.onboarding.claimAutomaticPresentation() {

@@ -34,6 +34,27 @@ private struct StubCloudSynth: SpeechSynthesizer {
     func stop() { isPlaying = false }
 }
 @MainActor final class CloudPlaybackTests: XCTestCase {
+    func testDevelopmentGrokCredentialIsInjectedWithoutFallbackOrPersistence() async throws {
+        let fallback = MemoryVoiceCredentials()
+        try fallback.save("stub-personal", for: .grok)
+        let missing = DevelopmentVoiceCredentials(environment: [:], fallback: fallback)
+        XCTAssertNil(try missing.read(.grok))
+        let credentials = DevelopmentVoiceCredentials(environment: ["XAI_API_KEY": "stub-development"], fallback: fallback)
+        XCTAssertThrowsError(try credentials.save("replacement", for: .grok))
+        XCTAssertThrowsError(try credentials.remove(.grok))
+        XCTAssertEqual(try fallback.read(.grok), "stub-personal")
+        let calls = SynthesisCalls()
+        let services = VoiceServices(credentials: credentials, makeSynthesizer: { config in
+            XCTAssertEqual(config.voice, "helix")
+            return StubCloudSynth(provider: config.provider.rawValue, calls: calls)
+        })
+        services.refresh()
+        XCTAssertTrue(services.isEnvironmentManaged(.grok))
+        XCTAssertTrue(services.available("grok"))
+        _ = try await services.synthesize("测试", voice: VoiceProfile(voiceID: "helix", language: "zh-CN", provider: "grok"), settings: VoiceProviderSettings())
+        let keys = await calls.keys
+        XCTAssertEqual(keys, ["stub-development"])
+    }
     func fixture(fallback: Bool = false, provider: String = "openai") throws -> (InboxStore, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriM3-\(UUID())")
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))

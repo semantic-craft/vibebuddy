@@ -7,7 +7,7 @@ enum SettingsPanel: String, CaseIterable {
 }
 
 @MainActor final class ShellPreferences: ObservableObject {
-    static let runtimeDefaults: UserDefaults = (ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check")) ? UserDefaults(suiteName: "SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)")! : .standard
+    static let runtimeDefaults: UserDefaults = (ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check") || ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke")) ? UserDefaults(suiteName: "SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)")! : .standard
     static let shared = ShellPreferences(defaults: runtimeDefaults)
     private let defaults: UserDefaults
     private let currentActivationPolicy: () -> NSApplication.ActivationPolicy

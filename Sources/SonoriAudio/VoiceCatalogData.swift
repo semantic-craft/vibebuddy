@@ -19,7 +19,14 @@ import Foundation
 /// cloned voices, newly released ones, and these.
 extension VoiceCatalog {
     static let catalog: [Key: [CatalogVoice]] = [
-        Key(.readAloud, .grok): ["ara", "eve", "leo", "rex", "sal"].map {
+        // Official TTS catalog, checked 2026-10-12. All built-in voices are multilingual.
+        // https://docs.x.ai/developers/model-capabilities/audio/text-to-speech
+        Key(.readAloud, .grok): [
+            "ara", "eve", "leo", "rex", "sal", "carina", "zagan", "helix",
+            "orion", "luna", "iris", "altair", "zenith", "perseus", "helios",
+            "lux", "kepler", "rigel", "cosmo", "celeste", "ursa", "sirius",
+            "lumen", "castor", "naksh", "atlas", "aurora", "liora"
+        ].map {
             CatalogVoice($0, $0.capitalized, category: "多语言", core: $0 == "eve")
         },
         Key(.readAloud, .edgeTTS): [

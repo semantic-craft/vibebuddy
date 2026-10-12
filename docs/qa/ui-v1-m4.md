@@ -2,6 +2,10 @@
 
 日期：2026-10-12（Asia/Shanghai）。基线：`fc8b4c72cf3e4a15ffe5dcb4ed6c3c91f5313313`（M3 合并）。范围仅 issue #5 / SPEC §3、§7、§8 M4。
 
+## Grok 完整音色与真实服务续接（2026-10-12）
+
+本轮已补齐 28 个音色、显式 1Password 开发入口，并完成真实 TTS、ASR 与 Sonori Helix/Eve 播放。最新证据和重放入口见 [Grok 完整接入验收](grok-live-20261012.md)。以下是原 M4 的历史记录，其 5 个音色和 Grok 待测试状态不代表当前结果。
+
 ## 实现与来源
 
 - [x] Grok POST `/v1/tts`：Bearer 鉴权、JSON `text / voice_id / language`，接收原始 MP3。API 不接受 model 字段；本地 `tts` 仅用于路由元数据。单次文本上限 60000，应用队列沿用已有分块限制。
