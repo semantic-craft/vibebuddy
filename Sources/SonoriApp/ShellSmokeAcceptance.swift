@@ -8,15 +8,24 @@ import SwiftUI
         guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), !started else { return }
         started = true
         var checks: [String: Bool] = [:]
-        func shellWindows() -> [NSWindow] { NSApp.windows.filter { ($0.identifier?.rawValue == "sonori-settings" || $0.title == "阵容") } }
+        var observations: [String: Any] = [:]
+        func waitUntil(_ predicate: () -> Bool) async {
+            for _ in 0..<100 {
+                if predicate() { return }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        func shellWindows() -> [NSWindow] { NSApp.windows.filter { ($0.identifier?.rawValue == "sonori-settings" || $0.identifier?.rawValue == "lineup") } }
         func statusWindows() -> [NSWindow] { NSApp.windows.filter { String(describing: type(of: $0)).contains("StatusBar") } }
         try? await Task.sleep(for: .seconds(1))
         checks["launchAccessory"] = NSApp.activationPolicy() == .accessory
         checks["launchNoShellWindows"] = !shellWindows().contains { $0.isVisible }
         checks["menuBarRegistered"] = !statusWindows().isEmpty
         ShellWindowOpener.open(id: "lineup", using: openWindow)
-        openSettings()
-        try? await Task.sleep(for: .seconds(1))
+        await waitUntil { ShellWindowOpener.window(id: "lineup")?.isVisible == true }
+        ShellWindowOpener.settings(using: openSettings)
+        await waitUntil { ShellWindowOpener.window(id: "sonori-settings")?.isKeyWindow == true }
+        observations["initialWindows"] = shellWindows().map { ["id": $0.identifier?.rawValue ?? "", "visible": String($0.isVisible), "key": String($0.isKeyWindow)] }
         checks["bothWindowsOpen"] = shellWindows().filter { $0.isVisible }.count == 2
         checks["windowsRegular"] = NSApp.activationPolicy() == .regular
         let shellKey = NSApp.keyWindow
@@ -41,13 +50,22 @@ import SwiftUI
         checks["playbackSkipShortcut"] = command(NSApp.mainMenu, title: "跳过", key: String(UnicodeScalar(NSRightArrowFunctionKey)!), modifiers: [.command, .shift])
         checks["playbackQuietShortcut"] = command(NSApp.mainMenu, title: "勿扰", key: "d", modifiers: [.command, .shift])
         func sendShortcut(_ characters: String, modifiers: NSEvent.ModifierFlags) -> Bool {
-            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0) else { return false }
+            // AppKit uses the physical key code for Space; zero represents the A key.
+            let keyCode: UInt16 = switch characters {
+            case " ": 49
+            case "f": 3
+            case "d": 2
+            case String(UnicodeScalar(NSRightArrowFunctionKey)!): 124
+            default: 0
+            }
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return false }
             return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
         }
         let pausedBefore = model.player.isPaused
         let pauseHandled = sendShortcut(" ", modifiers: [.command, .shift])
         try? await Task.sleep(for: .milliseconds(100))
         checks["pauseShortcutChangesState"] = pauseHandled && model.player.isPaused != pausedBefore
+        observations["pauseShortcut"] = ["handled": pauseHandled, "before": pausedBefore, "after": model.player.isPaused]
         _ = sendShortcut(" ", modifiers: [.command, .shift])
         let quietBefore = model.manualDoNotDisturb
         let quietHandled = sendShortcut("d", modifiers: [.command, .shift])
@@ -65,7 +83,7 @@ import SwiftUI
             if let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
                 NSApp.sendEvent(escape)
             }
-            openSettings()
+            ShellWindowOpener.settings(using: openSettings)
             try? await Task.sleep(for: .milliseconds(200))
         }
         checks["settingsZoomDisabled"] = shellWindows().first { $0.identifier?.rawValue == "sonori-settings" }?.standardWindowButton(.zoomButton)?.isEnabled == false
@@ -78,9 +96,9 @@ import SwiftUI
         checks["closeAllMenuBarRetained"] = !statusWindows().isEmpty
         // Reopen real SwiftUI windows through the same action as menu/shortcuts.
         ShellWindowOpener.open(id: "lineup", using: openWindow)
-        openSettings()
+        ShellWindowOpener.settings(using: openSettings)
         try? await Task.sleep(for: .milliseconds(500))
-        shellWindows().first { $0.title == "阵容" }?.performClose(nil)
+        shellWindows().first { $0.identifier?.rawValue == "lineup" }?.performClose(nil)
         checks["reopenOneClosedKeepsDock"] = NSApp.activationPolicy() == .regular && shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.isVisible }
         shellWindows().first { $0.identifier?.rawValue == "sonori-settings" }?.performClose(nil)
         try? await Task.sleep(for: .milliseconds(500))
@@ -88,8 +106,8 @@ import SwiftUI
         checks["reopenMenuBarRetained"] = !statusWindows().isEmpty
         _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
         try? await Task.sleep(for: .milliseconds(500))
-        checks["applicationReopenShowsLineup"] = shellWindows().contains { $0.title == "阵容" && $0.isVisible }
-        openSettings()
+        checks["applicationReopenShowsLineup"] = shellWindows().contains { $0.identifier?.rawValue == "lineup" && $0.isVisible }
+        ShellWindowOpener.settings(using: openSettings)
         try? await Task.sleep(for: .milliseconds(500))
         checks["settingsPanelRemembered"] = shellWindows().contains { $0.identifier?.rawValue == "sonori-settings" && $0.title == SettingsPanel.voices.title }
         ShellPreferences.shared.showMenuBar = false
@@ -110,7 +128,15 @@ import SwiftUI
         checks["doNotDisturbHidesCapsule"] = !model.capsule.panel.isVisible
         model.manualDoNotDisturb = false
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m1-smoke.json")
-        if ProcessInfo.processInfo.arguments.contains("--lineup-preview") { ShellWindowOpener.open(id: "lineup", using: openWindow) }
-        if let data = try? JSONSerialization.data(withJSONObject: ["processID": ProcessInfo.processInfo.processIdentifier, "checks": checks], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
+        if ProcessInfo.processInfo.arguments.contains("--lineup-preview") {
+            ShellWindowOpener.open(id: "lineup", using: openWindow)
+            await waitUntil { ShellWindowOpener.window(id: "lineup")?.isKeyWindow == true }
+            let preview = ShellWindowOpener.window(id: "lineup")
+            ShellWindowOpener.open(id: "lineup", using: openWindow)
+            ShellWindowOpener.open(id: "lineup", using: openWindow)
+            try? await Task.sleep(for: .milliseconds(300))
+            checks["previewReusesLineupWindow"] = preview != nil && preview === ShellWindowOpener.window(id: "lineup") && preview?.isVisible == true && NSApp.windows.filter { $0.identifier?.rawValue == "lineup" }.count == 1
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: ["processID": ProcessInfo.processInfo.processIdentifier, "checks": checks, "observations": observations], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
     }
 }

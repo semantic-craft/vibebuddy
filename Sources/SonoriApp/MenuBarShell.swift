@@ -27,11 +27,51 @@ struct MenuBarIcon: View {
     }
 }
 
+// Serialize policy, window creation and activation across main-queue turns.
+// Keep the pending identity until activation completes, including synchronous callbacks.
+@MainActor final class ShellWindowOpeningCoordinator {
+    private var pending: Set<String> = []
+    private let schedule: (@escaping @MainActor () -> Void) -> Void
+    init(schedule: @escaping (@escaping @MainActor () -> Void) -> Void = { action in
+        DispatchQueue.main.async { action() }
+    }) { self.schedule = schedule }
+
+    func open(id: String, prepare: @escaping () -> Void, focusExisting: @escaping () -> Bool,
+              create: @escaping () -> Void, activate: @escaping () -> Void) {
+        guard pending.insert(id).inserted else { return }
+        schedule {
+            prepare()
+            self.schedule {
+                if !focusExisting() { create() }
+                self.schedule {
+                    activate()
+                    self.pending.remove(id)
+                }
+            }
+        }
+    }
+}
+
 @MainActor enum ShellWindowOpener {
+    private static let coordinator = ShellWindowOpeningCoordinator()
+    static func window(id: String) -> NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue == id || (id == "lineup" && $0.title == "阵容") }
+    }
     static func open(id: String, using openWindow: OpenWindowAction) {
-        NSApp.setActivationPolicy(.regular)
-        openWindow(id: id)
-        NSApp.activate(ignoringOtherApps: true)
+        request(id: id) { openWindow(id: id) }
+    }
+    static func settings(using openSettings: OpenSettingsAction) {
+        request(id: "sonori-settings") { openSettings() }
+    }
+    private static func request(id: String, create: @escaping () -> Void) {
+        coordinator.open(id: id, prepare: {
+            if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+        }, focusExisting: {
+            guard let window = window(id: id) else { return false }
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            return true
+        }, create: create, activate: { NSApp.activate(ignoringOtherApps: true) })
     }
 }
 
@@ -146,7 +186,7 @@ struct WindowLifecycle: NSViewRepresentable {
     }
     @objc private func windowShown(_ notification: Notification) {
         if let shown = notification.object as? NSWindow { Self.windows.add(shown) }
-        NSApp.setActivationPolicy(.regular)
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
     }
     @objc private func windowClosed(_ notification: Notification) {
         // willClose fires before isVisible becomes false. Keep weak membership so a

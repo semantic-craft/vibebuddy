@@ -12,17 +12,23 @@ enum SettingsPanel: String, CaseIterable {
     private let currentActivationPolicy: () -> NSApplication.ActivationPolicy
     private let setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
     private let hasVisibleWindows: () -> Bool
-    @Published var panel: SettingsPanel {
-        didSet {
-            guard oldValue != panel else { return }
-            defaults.set(panel.rawValue, forKey: "settingsPanel")
+    @Published private var storedPanel: SettingsPanel
+    @Published private var storedShowMenuBar: Bool
+    var panel: SettingsPanel {
+        get { storedPanel }
+        set {
+            guard storedPanel != newValue else { return }
+            storedPanel = newValue
+            defaults.set(newValue.rawValue, forKey: "settingsPanel")
         }
     }
-    @Published var showMenuBar: Bool {
-        didSet {
-            // MenuBarExtra echoes its insertion state during AppKit policy changes.
-            guard oldValue != showMenuBar else { return }
-            defaults.set(showMenuBar, forKey: "showMenuBar")
+    var showMenuBar: Bool {
+        get { storedShowMenuBar }
+        set {
+            // Reject AppKit's same-value echo BEFORE @Published invalidates the scene graph.
+            guard storedShowMenuBar != newValue else { return }
+            storedShowMenuBar = newValue
+            defaults.set(newValue, forKey: "showMenuBar")
             refreshActivation()
         }
     }
@@ -34,8 +40,8 @@ enum SettingsPanel: String, CaseIterable {
         self.currentActivationPolicy = currentActivationPolicy
         self.setActivationPolicy = setActivationPolicy
         self.hasVisibleWindows = hasVisibleWindows
-        panel = SettingsPanel(rawValue: defaults.string(forKey: "settingsPanel") ?? "") ?? .general
-        showMenuBar = defaults.object(forKey: "showMenuBar") as? Bool ?? true
+        storedPanel = SettingsPanel(rawValue: defaults.string(forKey: "settingsPanel") ?? "") ?? .general
+        storedShowMenuBar = defaults.object(forKey: "showMenuBar") as? Bool ?? true
     }
     func refreshActivation() {
         let target = Self.activationPolicy(showMenuBar: showMenuBar, hasWindows: hasVisibleWindows())
@@ -50,7 +56,7 @@ enum SettingsPanel: String, CaseIterable {
 struct OpenSettingsButton: View {
     @Environment(\.openSettings) private var openSettings
     var body: some View {
-        Button("设置…") { NSApp.setActivationPolicy(.regular); openSettings(); NSApp.activate(ignoringOtherApps: true) }
+        Button("设置…") { ShellWindowOpener.settings(using: openSettings) }
             .keyboardShortcut(",")
     }
 }
@@ -74,11 +80,18 @@ struct SettingsWindowConfiguration: NSViewRepresentable {
 }
 final class SettingsWindowView: NSView {
     var panelTitle = ""
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); configure() }
-    func configure() {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        if let window {
+            NotificationCenter.default.addObserver(self, selector: #selector(configure), name: NSWindow.didBecomeKeyNotification, object: window)
+        }
+        configure()
+    }
+    @objc func configure() {
         window?.title = panelTitle
         window?.identifier = NSUserInterfaceItemIdentifier("sonori-settings")
-        window?.styleMask.remove(.resizable)
+        if window?.styleMask.contains(.resizable) == true { window?.styleMask.remove(.resizable) }
         window?.standardWindowButton(.zoomButton)?.isEnabled = false
     }
 }

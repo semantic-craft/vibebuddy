@@ -54,6 +54,7 @@ import SonoriCore
     private var reopenLineup: (() -> Void)?
     private var pendingReopen = false
     func registerReopenAction(_ action: @escaping () -> Void) {
+        guard reopenLineup == nil else { return }
         reopenLineup = action
         if pendingReopen {
             pendingReopen = false
@@ -62,7 +63,9 @@ import SonoriCore
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if let reopenLineup { reopenLineup() } else { pendingReopen = true }
+        if let reopenLineup {
+            DispatchQueue.main.async { reopenLineup() }
+        } else { pendingReopen = true }
         return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

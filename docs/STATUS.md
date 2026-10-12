@@ -20,7 +20,7 @@ M4 已合并：Grok 与韩语可用，真机人耳试听待 SON-10 补齐。当�
 
 | 状态 | 工作项 | 依赖 |
 |---|---|---|
-| 阻塞 | 界面修整（HIG）：[issue #13](https://github.com/semantic-craft/sonori/issues/13)、[PR #15](https://github.com/semantic-craft/sonori/pull/15)。修复 `471a288` 已提交推送；正常宿主标准 build、全量 test、Release 打包通过，但 12:53 隔离冒烟打开阵容仍递归栈溢出（PID 48366），未生成 smoke JSON。按要求不合并，见 [验收记录](qa/ui-v1-polish.md) | M4 已合并 |
+| 待最终复验 | 界面修整（HIG）：[issue #13](https://github.com/semantic-craft/sonori/issues/13)、[PR #15](https://github.com/semantic-craft/sonori/pull/15)。已定位并修复同值 @Published 通知造成的场景图重入，开窗去重并分轮执行；隔离实例 62146 的 33 项检查通过。补充窗口复用断言后待最终 build/test/打包与 34 项冒烟验收，见 [记录](qa/ui-v1-polish.md) | M4 已合并 |
 | 待做 | M5 来源自动发现与 Cursor 只读：[issue #6](https://github.com/semantic-craft/sonori/issues/6)（并入审查 P1-2、P1-4） | M3 已合并；排在界面修整之后 |
 | 待做 | M6 两档提示与摘要：[issue #7](https://github.com/semantic-craft/sonori/issues/7)（并入审查 P2-8、P2-9） | M5 |
 | 待做 | SON-09 引导与独立分发：[issue #8](https://github.com/semantic-craft/sonori/issues/8) | M5、M6 |

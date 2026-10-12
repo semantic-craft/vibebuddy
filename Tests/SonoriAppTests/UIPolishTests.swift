@@ -60,12 +60,16 @@ import SonoriCore
         XCTAssertEqual(ShellPreferences.activationPolicy(showMenuBar: true, hasWindows: true), .regular)
     }
 
-    func testReopenAlwaysRequestsLineupIncludingWhenSettingsVisible() {
+    func testReopenAlwaysRequestsLineupIncludingWhenSettingsVisible() async {
         let delegate = AppDelegate()
         var opens = 0
-        delegate.registerReopenAction { opens += 1 }
+        let opened = expectation(description: "deferred reopen")
+        opened.expectedFulfillmentCount = 2
+        delegate.registerReopenAction { opens += 1; opened.fulfill() }
         XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false))
         XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true))
+        XCTAssertEqual(opens, 0)
+        await fulfillment(of: [opened], timeout: 2)
         XCTAssertEqual(opens, 2)
     }
 }
