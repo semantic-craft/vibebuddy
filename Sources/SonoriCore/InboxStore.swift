@@ -1,24 +1,27 @@
 import Foundation
-import CryptoKit
 import Combine
 
 public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, conflict, missingAgent, missingReport, queueFull }
 
-/// One writer per application. Every mutation writes a complete atomic snapshot before publishing it.
+/// One writer per application; an atomic manifest commits metadata and immutable report bodies.
 @MainActor public final class InboxStore: ObservableObject {
     @Published public private(set) var snapshot: InboxSnapshot
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     private let url: URL
+    let persistence: InboxPersistence
     /// Modification date of the store file when it was opened (nil for a new store).
     public private(set) var loadedFileDate: Date?
     public init(url: URL) throws {
         self.url = url
+        persistence = InboxPersistence(url: url)
         var needsMigration = false
         if FileManager.default.fileExists(atPath: url.path) {
             loadedFileDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-            snapshot = try JSONDecoder().decode(InboxSnapshot.self, from: Data(contentsOf: url))
+            let loaded = try persistence.load()
+            snapshot = loaded.0
+            needsMigration = loaded.1
             guard [1, 2, 3].contains(snapshot.version) else { throw InboxFailure.unsupportedVersion }
-            needsMigration = snapshot.version < 3
+            needsMigration = needsMigration || snapshot.version < 3
             snapshot.version = 3
             for i in snapshot.agents.indices {
                 snapshot.agents[i].voice = snapshot.agents[i].voice.binding(snapshot.agents[i].catalogVoice)
@@ -45,22 +48,11 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             try persist(snapshot)
         } else if needsMigration { try persist(snapshot) }
     }
-    /// Last bytes written; an unchanged update neither rewrites the file nor republishes
-    /// (polling hundreds of sources otherwise re-rendered the whole lineup continuously).
-    /// Digest of the last written bytes; keeping the multi-MB Data itself pinned memory.
-    private var lastPersisted: SHA256.Digest?
     @discardableResult private func persist(_ value: InboxSnapshot) throws -> Bool {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(value)
-        let digest = SHA256.hash(data: data)
-        guard digest != lastPersisted else { return false }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        lastPersisted = digest
-        return true
+        try persistence.save(value)
     }
+    /// Installed by the App after loading its isolated or user pin preferences.
+    public var retentionPins: (() -> Set<AgentIdentity>)?
     public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
         var next = snapshot
         try change(&next)
@@ -75,6 +67,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         }
         ProgressChime.assign(in: &next.agents, preferences: next.sourcePreferences)
+        if let retentionPins { Self.pruneHistory(&next, now: .now, pinned: retentionPins()) }
         guard persistDelay > 0 else {
             guard try persist(next) else { return }
             snapshot = next; return
@@ -109,6 +102,21 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     }
     /// Returns false for an exact retry. Conflicting native IDs never overwrite original evidence.
     @discardableResult public func receive(_ report: Report, historical: Bool) throws -> Bool {
+        if let target = snapshot.sourceReportAliases?[report.id], snapshot.reports.contains(where: { $0.id == target }) { return false }
+        // On the first silent baseline, bind legacy line-count IDs to the stable
+        // byte ID. Later identical text at a different position remains a new report.
+        if historical, report.nativeID.hasPrefix("byte:"),
+           let legacy = snapshot.reports.last(where: {
+               $0.agent == report.agent && $0.text == report.text &&
+               ($0.nativeID.hasPrefix("line:") || $0.nativeID.hasPrefix("msg:")) &&
+               !(snapshot.sourceReportAliases ?? [:]).values.contains($0.id)
+           }) {
+            try update { state in
+                if state.sourceReportAliases == nil { state.sourceReportAliases = [:] }
+                state.sourceReportAliases?[report.id] = legacy.id
+            }
+            return false
+        }
         if let existing = snapshot.reports.first(where: { $0.id == report.id }) {
             guard existing.text == report.text, existing.occurredAt == report.occurredAt, existing.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
             return false

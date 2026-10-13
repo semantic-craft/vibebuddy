@@ -33,7 +33,7 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.reports.count, 1)
         XCTAssertEqual(model.connectionState(connection), .disabled)
         XCTAssertEqual(store.snapshot.connections.count, 1)
-        let persisted = try JSONDecoder().decode(InboxSnapshot.self, from: Data(contentsOf: url))
+        let persisted = try InboxStore(url: url).snapshot
         XCTAssertEqual(persisted.sourcePreferences?.yobiruEnabled, false)
         model.setPlatformEnabled("yobiru", true)
         await model.poll(now: now.addingTimeInterval(6))

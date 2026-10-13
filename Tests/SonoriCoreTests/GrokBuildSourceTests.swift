@@ -29,7 +29,7 @@ final class GrokBuildSourceTests: XCTestCase {
         XCTAssertTrue(try GrokBuildSource.parse(transcript(final: ["type": "assistant", "content": "继续", "tool_calls": [["id": "c"]]]), identity: identity).reports.isEmpty)
         XCTAssertTrue(try GrokBuildSource.parse(transcript(final: ["type": "tool_result", "content": "x"]), identity: identity).reports.isEmpty)
         let partial = try transcript(final: ["type": "assistant", "content": "完成"]) + Data(#"{"type":"user","con"#.utf8)
-        XCTAssertEqual(try GrokBuildSource.parse(partial, identity: identity).reports.map(\.text), ["完成"])
+        XCTAssertTrue(try GrokBuildSource.parse(partial, identity: identity).reports.isEmpty)
         XCTAssertThrowsError(try GrokBuildSource.parse(Data("garbage\n".utf8), identity: identity))
     }
     func testExactPathDiscoveryAndRead() throws {

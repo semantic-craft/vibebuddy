@@ -121,7 +121,15 @@ import SwiftUI
             }
             await waitUntil { searchEnabled(NSApp.mainMenu) }
             observations["searchWindowBefore"] = NSApp.keyWindow?.identifier?.rawValue ?? "none"
+            observations["searchMainWindowBefore"] = NSApp.mainWindow?.identifier?.rawValue ?? "none"
             if hasForegroundWindow("searchShortcutFocusesText") {
+                // Register after the lineup's handler so an in-app consumed event is
+                // still observed. A focus regression must fail, not become a skip.
+                let searchMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    if Thread.isMainThread { MainActor.assumeIsolated { _ = observedKeys.insert(event.keyCode) } }
+                    return event
+                }
+                defer { if let searchMonitor { NSEvent.removeMonitor(searchMonitor) } }
                 observedKeys.remove(3)
                 let searchHandled = sendShortcut("f", modifiers: .command)
                 await waitUntil { NSApp.keyWindow?.firstResponder is NSTextView }
@@ -201,5 +209,25 @@ import SwiftUI
         var results = checks.mapValues { $0 ? "passed" : "failed" }
         for name in skipped.keys { results[name] = "skipped" }
         if let data = try? JSONSerialization.data(withJSONObject: ["skipReasons": skipped, "processID": ProcessInfo.processInfo.processIdentifier, "checks": results, "observations": observations], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
+        // Optional native-view evidence. Capture only our own status item, never
+        // the desktop or other apps. File names use application/system appearance;
+        // the menu bar can independently stay dark over a dark wallpaper.
+        if ProcessInfo.processInfo.arguments.contains("--menu-bar-capture") {
+            var captured = Set<String>()
+            for _ in 0..<180 where captured.count < 2 {
+                if let window = statusWindows().first, let view = window.contentView {
+                    let mode = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light"
+                    if !captured.contains(mode), let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: bitmap)
+                        if let png = bitmap.representation(using: .png, properties: [:]) {
+                            let image = url.deletingLastPathComponent().appendingPathComponent("sonori-menu-\(ProcessInfo.processInfo.processIdentifier)-\(mode).png")
+                            try? png.write(to: image)
+                            captured.insert(mode)
+                        }
+                    }
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }

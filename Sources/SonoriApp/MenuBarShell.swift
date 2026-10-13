@@ -5,12 +5,12 @@ import SonoriCore
 
 // Quiet mode takes precedence, including an in-flight report.
 enum MenuBarState {
-    case quiet, speaking, doNotDisturb
-    static func resolve(isQuiet: Bool, isSpeaking: Bool) -> Self {
-        isQuiet ? .doNotDisturb : isSpeaking ? .speaking : .quiet
+    case quiet, speaking, doNotDisturb, unread
+    static func resolve(isQuiet: Bool, isSpeaking: Bool, hasUnread: Bool = false) -> Self {
+        isQuiet ? .doNotDisturb : isSpeaking ? .speaking : hasUnread ? .unread : .quiet
     }
     var symbol: String {
-        switch self { case .quiet: "speaker.wave.2"; case .speaking: "waveform"; case .doNotDisturb: "moon.fill" }
+        switch self { case .quiet: "speaker.wave.2"; case .speaking: "waveform"; case .doNotDisturb: "moon.fill"; case .unread: "circle.fill" }
     }
 }
 
@@ -21,10 +21,23 @@ struct MenuBarIcon: View {
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
     var body: some View {
-        let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking)
-        Image(systemName: state.symbol).accessibilityLabel("打开 Sonori 菜单")
+        let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking, hasUnread: store.snapshot.reports.contains { !$0.isRead })
+        let pending = store.snapshot.reports.filter { !$0.isRead }.count
+        HStack(spacing: Theme.Size.menuStatusGap) {
+            Image(nsImage: CatGlyph.menu).resizable().renderingMode(.template)
+                .frame(width: Theme.Size.menuCat, height: Theme.Size.menuCat)
+                .overlay(alignment: .topTrailing) {
+                    if state != .quiet {
+                        Circle().fill(state == .doNotDisturb ? Color.orange : state == .speaking ? Color.blue : Color.purple)
+                            .frame(width: Theme.Size.statusDot, height: Theme.Size.statusDot).offset(x: 1.5, y: -0.5)
+                    }
+                }
+            if pending > 0 { Text("\(pending)").font(Theme.Font.menuCount) }
+        }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("打开 Sonori 菜单")
             .accessibilityIdentifier(AXID.menuIcon)
-            .accessibilityValue(state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : "安静")
+            .accessibilityValue((state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : state == .unread ? "有未读" : "安静") + (pending > 0 ? "，\(pending) 条未读回报" : ""))
             .task {
                 await SummaryAcceptance.run(model: model)
                 if ProcessInfo.processInfo.arguments.contains("--style-audio-acceptance") {

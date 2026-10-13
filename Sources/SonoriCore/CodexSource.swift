@@ -16,13 +16,16 @@ public struct CodexBatch: Sendable {
 /// Read-only, opt-in rollout adapter. No hooks, auth files, app-server or source mutation.
 public enum CodexSource {
     public static func read(url: URL, scope: String, expectedSession: String? = nil) throws -> CodexBatch {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let limit = 64 * 1024 * 1024
-        let data = try handle.read(upToCount: limit + 1) ?? Data()
-        guard data.count <= limit else { throw CodexSourceFailure.tooLarge }
-        return try parse(data, scope: scope, expectedSession: expectedSession)
+        // Identity metadata is a separate bounded discovery read; transcript
+        // history itself is restricted to the last 128 KiB.
+        let before = SourceReader.revision(url)
+        let session = try SourceDiscovery.readCodexSession(url)
+        if let expectedSession, session != expectedSession { throw CodexSourceFailure.changedIdentity }
+        let window = try TranscriptTail.read(url)
+        guard before == SourceReader.revision(url) else { throw CodexSourceFailure.malformed }
+        return try parse(window.data, scope: scope, expectedSession: session, tailIdentity: window.truncated ? session : nil)
     }
+
     private static let typeMarker = Array(#""type":""#.utf8)
     /// The top-level record type when it appears within the first 160 bytes, else nil.
     static func recordType(_ line: Data.SubSequence) -> String? {
@@ -40,13 +43,13 @@ public enum CodexSource {
     public static func displayName(url: URL, scope: String, expectedSession: String) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        guard let head = try? handle.read(upToCount: 512 * 1024) else { return nil }
+        guard let head = try? handle.read(upToCount: 128 * 1024) else { return nil }
         return (try? parse(head, scope: scope, expectedSession: expectedSession))?.displayName
     }
-    public static func parse(_ data: Data, scope: String, expectedSession: String? = nil) throws -> CodexBatch {
+    public static func parse(_ data: Data, scope: String, expectedSession: String? = nil, tailIdentity: String? = nil) throws -> CodexBatch {
         // An unterminated final record is an append in progress, never a completion.
         let lines = data.split(separator: 10, omittingEmptySubsequences: false).dropLast()
-        var identity: AgentIdentity?
+        var identity: AgentIdentity? = tailIdentity.map { AgentIdentity(source: "codex", accountScope: scope, stableAgentID: $0) }
         var starts: [String: Date] = [:]
         var aborted = Set<String>()
         var currentTurn: String?
@@ -101,15 +104,15 @@ public enum CodexSource {
             if event == "task_started", let turn, let date { starts[turn] = date; currentTurn = turn }
             if event == "turn_aborted", let abortedTurn = turn ?? currentTurn { aborted.insert(abortedTurn) }
             guard event == "task_complete" else { continue }
-            guard let identity, let turn, !turn.isEmpty, let start = starts[turn], let date, date >= start,
+            guard let identity, let turn, !turn.isEmpty, let date, (starts[turn].map { date >= $0 } ?? (tailIdentity != nil)),
                   let text = payload["last_agent_message"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             if aborted.contains(turn) { continue }
             var report = Report(nativeID: turn, agent: identity, text: text, occurredAt: date, sourceStatus: "来源报告本轮完成")
-            report.requirementContext = firstUser
+            report.requirementContext = tailIdentity == nil ? firstUser : nil
             reports.append(report)
         }
         guard let identity else { throw CodexSourceFailure.missingIdentity }
         return CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) },
-            displayName: SessionTitle.displayName(title: sessionTitle ?? firstUserTitle, project: project))
+            displayName: tailIdentity == nil ? SessionTitle.displayName(title: sessionTitle ?? firstUserTitle, project: project) : nil)
     }
 }

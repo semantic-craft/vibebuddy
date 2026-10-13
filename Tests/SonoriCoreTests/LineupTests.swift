@@ -32,7 +32,7 @@ import XCTest
         report.summary = "原摘要"; report.isRead = true; report.textFailure = "stub failure"
         try store.receive(report, historical: true); try store.enqueue(report.id)
         try store.update { $0.connections = [SourceConnection(path: "/stub/source", scope: "stub", sessionID: "a")]; $0.automatic = false; $0.quietHoursEnabled = true }
-        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(store.snapshot)) as? [String: Any])
         var agents = try XCTUnwrap(legacy["agents"] as? [[String: Any]])
         for key in ["department", "avatar", "chime", "milestoneRule", "catalogVoice"] { agents[0].removeValue(forKey: key) }
         legacy["agents"] = agents; legacy["version"] = 1
@@ -44,7 +44,7 @@ import XCTest
         XCTAssertEqual(migrated.snapshot.agents[0].chime, "bell")
         XCTAssertFalse(migrated.snapshot.agents[0].milestoneRule.alwaysRead)
         XCTAssertFalse(migrated.snapshot.agents[0].automatic)
-        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(migrated.snapshot)) as? [String: Any])
         legacy = folded(legacy)
         for key in legacy.keys where key != "agents" && key != "version" {
             XCTAssertEqual(NSDictionary(dictionary: [key: saved[key]!]), NSDictionary(dictionary: [key: legacy[key]!]), key)
@@ -98,7 +98,8 @@ import XCTest
         let old = folded(try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any]))
         XCTAssertEqual(old["version"] as? Int, 1)
         let store = try InboxStore(url: url)
-        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let reloaded = try InboxStore(url: url)
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reloaded.snapshot)) as? [String: Any])
         // Compare every pre-M3 field recursively; migration only adds routing/default policy.
         func oldFields(_ value: Any) -> Any {
             if var dict = value as? [String: Any] {

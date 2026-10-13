@@ -153,7 +153,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertEqual(reopened.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
         func persistedFallback() throws -> String? {
             let object = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("inbox.json"))) as! [String: Any]
-            return (object["reports"] as? [[String: Any]])?.first?["voiceFallback"] as? String
+            return ((object["snapshot"] as? [String: Any])?["reports"] as? [[String: Any]])?.first?["voiceFallback"] as? String
         }
         XCTAssertTrue(try persistedFallback()?.contains("openai") == true)
         audio.failed = true; audio.isPlaying = false

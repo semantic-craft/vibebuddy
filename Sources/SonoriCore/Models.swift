@@ -100,7 +100,7 @@ public struct Report: Codable, Identifiable, Sendable {
     public let id: String
     public let nativeID: String
     public let agent: AgentIdentity
-    public let text: String
+    public internal(set) var text: String
     public let occurredAt: Date
     public internal(set) var receivedAt: Date
     public let sourceStatus: String
@@ -159,8 +159,9 @@ public struct SourceConnection: Codable, Identifiable, Sendable {
     public var kind: String { source ?? "codex" }
     public let scope: String
     public let sessionID: String
+    public var createdAt: Date?
     public init(path: String, scope: String, sessionID: String, source: String = "codex") {
-        self.path = path; self.scope = scope; self.sessionID = sessionID; self.source = source
+        self.path = path; self.scope = scope; self.sessionID = sessionID; self.source = source; self.createdAt = .now
     }
 }
 
@@ -172,6 +173,7 @@ public struct InboxSnapshot: Codable, Sendable {
     public var favoriteVoices: [String]?
     public var lineupDepartments: [String]?
     public var voiceProviderSettings: [String: VoiceProviderSettings]?
+    public var sourceReportAliases: [String: String]?
     public var version = 3
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []

@@ -143,12 +143,12 @@ enum AntigravityNative {
     }
 
     static func rows(_ file: URL) -> [[String: Any]]? {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 32 * 1024 * 1024 + 1), data.count <= 32 * 1024 * 1024 else { return nil }
+        guard let window = try? TranscriptTail.read(file) else { return nil }
+        let data = window.data
         var rows: [[String: Any]] = []
         for line in data.split(separator: 10) {
             guard let row = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else { return nil }
+            if window.truncated, row["type"] as? String == "USER_INPUT" { continue }
             rows.append(row)
         }
         return rows
