@@ -17,10 +17,24 @@ public enum SessionTitle {
                 text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
                 continue
             }
+            // Codex app-connector context blocks (e.g. <external_codex_apps_open_page>).
+            if text.range(of: "<external_codex_apps", options: [.anchored, .caseInsensitive]) != nil,
+               let close = text.range(of: ">", options: [], range: text.startIndex..<text.endIndex) {
+                let tag = String(text[text.index(after: text.startIndex)..<close.lowerBound])
+                guard let end = text.range(of: "</\(tag)>", options: .caseInsensitive) else { return nil }
+                text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                continue
+            }
             let tags = ["INSTRUCTIONS", "environment_context", "permissions instructions", "collaboration_mode", "system-reminder", "developer_instructions"]
             guard let tag = tags.first(where: { text.range(of: "<\($0)>", options: [.anchored, .caseInsensitive]) != nil }) else { break }
             guard let end = text.range(of: "</\(tag)>", options: .caseInsensitive) else { return nil }
             text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        // Codex /review prompts are generated boilerplate; name them by their base branch.
+        if text.hasPrefix("Review the code change") {
+            let branch = text.range(of: #"base branch '([^']+)'"#, options: .regularExpression)
+                .map { String(text[$0].dropFirst("base branch '".count).dropLast()) }
+            return branch.map { "代码审查 · \($0)" } ?? "代码审查"
         }
         // Titles are short; never normalise a whole long message (lineup sorting calls this often).
         let result = text.prefix(200).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")

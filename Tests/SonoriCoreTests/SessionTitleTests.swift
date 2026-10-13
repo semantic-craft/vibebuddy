@@ -30,4 +30,9 @@ final class SessionTitleTests: XCTestCase {
         XCTAssertEqual(title?.hasPrefix("修复 很长的报告内容"), true)
         XCTAssertLessThanOrEqual(title?.count ?? 0, 200)
     }
+
+    func testCodexAppBlocksAndReviewPromptsGetReadableTitles() {
+        XCTAssertEqual(SessionTitle.userMessage("<external_codex_apps_open_page>\n{\"url\":\"x\"}\n</external_codex_apps_open_page>\n安装 Magpie"), "安装 Magpie")
+        XCTAssertEqual(SessionTitle.userMessage("Review the code changes against the base branch 'origin/main'. The merge base commit is abc."), "代码审查 · origin/main")
+    }
 }

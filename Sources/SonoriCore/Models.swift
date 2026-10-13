@@ -98,7 +98,7 @@ public struct Report: Codable, Identifiable, Sendable {
     public let agent: AgentIdentity
     public let text: String
     public let occurredAt: Date
-    public let receivedAt: Date
+    public internal(set) var receivedAt: Date
     public let sourceStatus: String
     public var speakerName: String?
     public var requirementContext: String?

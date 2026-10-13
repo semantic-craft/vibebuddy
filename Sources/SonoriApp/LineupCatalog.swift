@@ -37,7 +37,10 @@ enum VoiceFilter: String, CaseIterable {
     }
     static func displayName(of profile: AgentProfile, agents: [AgentProfile], bases: [AgentIdentity: String]) -> String {
         let base = bases[profile.id] ?? baseName(of: profile, reports: [])
-        let peers = agents.filter { bases[$0.id] == base }
+        return displayName(of: profile, base: base, peers: agents.filter { bases[$0.id] == base })
+    }
+    /// `peers` are all speakers sharing `base` (callers group once instead of filtering per row).
+    static func displayName(of profile: AgentProfile, base: String, peers: [AgentProfile]) -> String {
         guard peers.contains(where: { $0.id != profile.id }) else { return base }
         func scopeLabel(_ identity: AgentIdentity) -> String {
             if let workspace = workspace(of: identity) { return workspace }

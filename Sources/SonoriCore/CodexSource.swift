@@ -23,6 +23,18 @@ public enum CodexSource {
         guard data.count <= limit else { throw CodexSourceFailure.tooLarge }
         return try parse(data, scope: scope, expectedSession: expectedSession)
     }
+    private static let typeMarker = Array(#""type":""#.utf8)
+    /// The top-level record type when it appears within the first 160 bytes, else nil.
+    static func recordType(_ line: Data.SubSequence) -> String? {
+        let head = line.prefix(160)
+        guard head.first == UInt8(ascii: "{"), let range = head.firstRange(of: typeMarker) else { return nil }
+        // Only a top-level key: nothing but the timestamp may precede it.
+        let before = head[head.startIndex..<range.lowerBound]
+        guard !before.contains(UInt8(ascii: "[")), before.filter({ $0 == UInt8(ascii: "{") }).count == 1 else { return nil }
+        let rest = head[range.upperBound...]
+        guard let end = rest.firstIndex(of: UInt8(ascii: "\"")) else { return nil }
+        return String(decoding: rest[rest.startIndex..<end], as: UTF8.self)
+    }
     public static func parse(_ data: Data, scope: String, expectedSession: String? = nil) throws -> CodexBatch {
         // An unterminated final record is an append in progress, never a completion.
         let lines = data.split(separator: 10, omittingEmptySubsequences: false).dropLast()
@@ -39,6 +51,10 @@ public enum CodexSource {
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let plain = ISO8601DateFormatter()
         for line in lines where !line.isEmpty {
+            // Tool output and reasoning lines are most of a transcript's bytes and never
+            // matter here; skip their JSON decode when the record type is visible up front.
+            if let kind = recordType(line), kind != "session_meta", kind != "event_msg",
+               !(kind == "response_item" && (!sawUser || firstUserTitle == nil)) { continue }
             guard let root = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
                   let type = root["type"] as? String, let payload = root["payload"] as? [String: Any] else { continue }
             if type == "session_meta" {

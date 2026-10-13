@@ -33,7 +33,7 @@ struct LineupWall: View {
             case .group(let name): matches = profile.department == name
             default: matches = true
             }
-            return matches && ((profile.sessionEnded == true && !preferences.isPinned(profile.id)) == showEnded) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
+            return matches && (model.isActive(profile, pinned: preferences.isPinned(profile.id)) != showEnded) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
         }
         // Resolve each name once; comparing inside sort recomputed titles O(n log n) times.
         .map { (profile: $0, pinned: preferences.isPinned($0.id), name: model.displayName($0)) }
@@ -41,6 +41,8 @@ struct LineupWall: View {
         .map(\.profile)
     }
     var body: some View {
+        // Filter and sort once per render; it was evaluated twice.
+        let visible = members
         NavigationSplitView {
             List(selection: $selection) {
                 SonoriRow { Label("全部", systemImage: "person.2") }.accessibilityIdentifier(AXID.lineup("all")).tag(LineupSelection.all)
@@ -82,7 +84,7 @@ struct LineupWall: View {
                 TextField("搜索说话者或音色", text: $query).textFieldStyle(SonoriTextFieldStyle())
                     .focused($searchField, equals: .lineup).accessibilityIdentifier(AXID.lineup("search")) .padding(Theme.Space.md)
                 List(selection: $selected) {
-                    ForEach(LineupSessionGroup.groups(members), id: \.id) { group in
+                    ForEach(LineupSessionGroup.groups(visible), id: \.id) { group in
                         if let title = group.title {
                             DisclosureGroup {
                                 ForEach(group.members) { profile in row(profile) }
@@ -95,8 +97,8 @@ struct LineupWall: View {
                     }
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
-                        if members.isEmpty {
-                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，7 天无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
+                        if visible.isEmpty {
+                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，6 小时无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
                                 Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
                                     .accessibilityIdentifier(AXID.lineup("resetFilters"))
                                 Button("连接平台…") { preferences.panel = .sources; ShellWindowOpener.settings(using: openSettings) }
@@ -221,11 +223,12 @@ struct LineupSessionGroup: Identifiable {
     var members: [AgentProfile]
     @MainActor static func groups(_ profiles: [AgentProfile]) -> [Self] {
         var result: [Self] = []
+        var indexByKey: [String: Int] = [:]
         for profile in profiles {
             let workspace = PlatformInfo.info(for: profile.id.source).isShortLived ? LineupCatalog.workspace(of: profile.id) : nil
             let key = workspace == nil ? profile.id.dragToken : AgentIdentity(source: profile.id.source, accountScope: profile.id.accountScope, stableAgentID: "").dragToken
-            if let index = result.firstIndex(where: { $0.id == key }) { result[index].members.append(profile) }
-            else { result.append(Self(id: key, title: workspace, members: [profile])) }
+            if let index = indexByKey[key] { result[index].members.append(profile) }
+            else { indexByKey[key] = result.count; result.append(Self(id: key, title: workspace, members: [profile])) }
         }
         return result
     }
