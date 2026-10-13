@@ -84,7 +84,13 @@ struct LineupWall: View {
                             DisclosureGroup {
                                 ForEach(group.members) { profile in row(profile) }
                             } label: {
-                                SonoriRow { Label("\(title) · \(group.members.count) 个会话", systemImage: "folder") }.accessibilityIdentifier(AXID.lineupGroup(group.id))
+                                // Same icon column and insets as member rows so the tree lines up.
+                                SonoriRow {
+                                    Image(systemName: "folder").frame(width: Theme.Size.tileInline, height: Theme.Size.tileInline).accessibilityHidden(true)
+                                    Text("\(title) · \(group.members.count) 个会话").font(Theme.Font.rowTitle).lineLimit(1).truncationMode(.middle)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineupGroup(group.id))
+                                    .listRowInsets(Self.rowInsets)
                             }
                         } else {
                             ForEach(group.members) { profile in row(profile) }
@@ -158,11 +164,14 @@ struct LineupWall: View {
         .onChange(of: showEnded) { _, _ in selected = nil }
         .task { LineupPreviewFixture.seed(model: model, store: store) }
     }
+    static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
     private func platformState(_ platform: PlatformInfo) -> (label: String, symbol: String) {
         let states = store.snapshot.connections.filter { $0.kind == platform.source }.map { model.connectionState($0) }
         if !model.sourceEnabled(platform.source) { return ("已停用", "pause.circle") }
-        if states.contains(where: { if case .failed = $0 { return true }; return false }) { return ("出错", "exclamationmark.triangle") }
-        if states.contains(where: \.isConnected) { return ("已连接", "checkmark.circle") }
+        let health = PlatformHealth(states)
+        if health.isFailing { return ("出错", "exclamationmark.triangle") }
+        if health.connected > 0 { return (health.failed > 0 ? "已连接 · \(health.failed) 条异常" : "已连接", "checkmark.circle") }
+        if health.pending > 0 { return ("等待连接", "clock") }
         return ("未连接", "minus.circle")
     }
     private func platformStatus(_ platform: PlatformInfo) -> some View {
@@ -178,8 +187,9 @@ struct LineupWall: View {
         return SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
-            PlatformBadge(source: profile.id.source)
-            Text(model.displayName(profile)).font(Theme.Font.rowTitle)
+            PlatformBadge(source: profile.id.source, size: Theme.Size.tileInline)
+            Text(model.displayName(profile)).font(Theme.Font.rowTitle).lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if profile.isNewSession == true {
                 Text("新").font(Theme.Font.meta).foregroundStyle(.secondary)
                     .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))
@@ -191,14 +201,18 @@ struct LineupWall: View {
             if isCurrent { Label(playback, systemImage: player.isPaused ? "pause.circle" : "waveform").font(Theme.Font.body) }
             if !profile.automatic { Label("已静音", systemImage: "speaker.slash").font(Theme.Font.body) }
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
-            Spacer(minLength: Theme.Space.xs)
+            // Fixed trailing columns keep rule icons and times aligned across rows.
             Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")
+                .frame(width: Theme.Size.tileInline)
                 .help(rule.label).accessibilityLabel(rule.label)
-            if let date = model.latestReportDate(profile.id) {
-                RelativeTimeLabel(date: date, identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "time")).font(Theme.Font.meta).foregroundStyle(.secondary).help("最近回报时间")
-            } else { Text("暂无回报").font(Theme.Font.body).foregroundStyle(.secondary) }
-        }.padding(.bottom, Theme.Space.xs)
-            .listRowInsets(EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm))
+            Group {
+                if let date = model.latestReportDate(profile.id) {
+                    RelativeTimeLabel(date: date, identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "time")).help("最近回报时间")
+                } else { Text("暂无回报") }
+            }.font(Theme.Font.meta).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                .frame(width: Theme.Size.lineupTimeColumn, alignment: .trailing)
+        }
+            .listRowInsets(Self.rowInsets)
             .listRowSeparator(.hidden).tag(profile.id).help(LineupCatalog.identityTooltip(profile.id))
             .draggable(profile.id.dragToken)
             .contextMenu {

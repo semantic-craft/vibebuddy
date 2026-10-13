@@ -39,6 +39,8 @@ enum Theme {
         // Direction A: 28pt brand tile column, 20pt inline provider tile, 52pt two-line sidebar row.
         static let tile: CGFloat = 28, tileInline: CGFloat = 20, markRatio: CGFloat = 0.62
         static let sidebarRow: CGFloat = 52, statusDot: CGFloat = 6
+        // Lineup trailing time column fits "暂无回报" and "12 分钟前" at meta size.
+        static let lineupTimeColumn: CGFloat = 64
         // Existing window geometry, preserved during S5.5 (product layout, inferred).
         static let lineupWidth: CGFloat = 1180, lineupHeight: CGFloat = 740, historySidebarMin: CGFloat = 250, historySidebarIdeal: CGFloat = 330
         static let menuWidth: CGFloat = 300, sidebar: CGFloat = 170
