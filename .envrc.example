@@ -1,3 +1,3 @@
 # Copy to .envrc on Helios, then review and run direnv allow.
-use secrets XAI_API_KEY
+use secrets XAI_API_KEY GEMINI_API_KEY MINIMAX_API_KEY DASHSCOPE_API_KEY DOUBAO_API_KEY OPENAI_API_KEY MIMO_API_KEY
 export SONORI_DEVELOPMENT_CREDENTIALS=1

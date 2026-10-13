@@ -130,6 +130,10 @@ public enum SpeechSynthesis {
             return Support(defaultModel: GrokSpeechSynthesizer.defaultModel, defaultVoice: GrokSpeechSynthesizer.defaultVoice) {
                 GrokSpeechSynthesizer(voice: $0.voice, language: $0.language, speed: $0.style.prosody.speed)
             }
+        case .mimo:
+            return Support(defaultModel: MiMoSpeechSynthesizer.defaultModel, defaultVoice: MiMoSpeechSynthesizer.defaultVoice) {
+                MiMoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice)
+            }
         case .deepseek:
             return nil
         }

@@ -64,13 +64,20 @@ private actor StubQwenSocket: QwenSpeechSocket {
 @Suite("M3 provider wire contracts", .serialized)
 struct ProviderWireTests {
     @Test func httpProvidersUseStubURLProtocol() async throws {
-        for provider in [VoiceProvider.openai, .minimax, .doubao, .gemini] {
+        for provider in [VoiceProvider.openai, .minimax, .doubao, .gemini, .mimo] {
             VoiceURLProtocol.state.set { request in
                 #expect(request.httpMethod == "POST")
-                let keyHeader = provider == .gemini ? "x-goog-api-key" : provider == .doubao ? "X-Api-Key" : "Authorization"
+                let keyHeader = provider == .gemini ? "x-goog-api-key" : provider == .doubao ? "X-Api-Key" : provider == .mimo ? "api-key" : "Authorization"
                 #expect(request.value(forHTTPHeaderField: keyHeader) == (keyHeader == "Authorization" ? "Bearer stub-key" : "stub-key"))
                 let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as! [String: Any]
                 switch provider {
+                case .mimo:
+                    #expect(request.url?.host == "api.xiaomimimo.com")
+                    #expect(body["model"] as? String == MiMoSpeechSynthesizer.defaultModel)
+                    #expect(body["stream"] as? Bool == false)
+                    #expect((body["messages"] as? [[String: String]]) == [["role": "assistant", "content": "stub"]])
+                    #expect((body["audio"] as? [String: String]) == ["format": "mp3", "voice": "explicit-voice"])
+                    return (200, Data("{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"audio\":{\"data\":\"AQI=\"}}}]}".utf8))
                 case .openai:
                     #expect(request.url?.host == "api.openai.com")
                     #expect(body["voice"] as? String == "explicit-voice")

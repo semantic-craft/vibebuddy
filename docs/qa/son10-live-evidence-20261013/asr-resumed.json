@@ -1,0 +1,30 @@
+[
+  {
+    "provider": "grok",
+    "kind": "asr",
+    "model": "grok-voice-transcribe-2.0",
+    "language": "ja",
+    "status": "passed",
+    "httpStatus": 200,
+    "text": "こんにちは。ソノリの音声テストが完了しました。",
+    "matched": true
+  },
+  {
+    "provider": "openai",
+    "kind": "asr",
+    "model": "gpt-4o-transcribe",
+    "language": "ja",
+    "status": "passed",
+    "httpStatus": 200,
+    "text": "こんにちは、ソノリの音声テストが完了しました。",
+    "matched": true
+  },
+  {
+    "provider": "mimo",
+    "kind": "asr",
+    "model": "mimo-v2.5-asr",
+    "language": "zh",
+    "status": "failed",
+    "httpStatus": 402
+  }
+]

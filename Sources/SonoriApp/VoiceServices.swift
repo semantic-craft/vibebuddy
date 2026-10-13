@@ -81,7 +81,7 @@ import SonoriCore
 }
 
 @MainActor final class VoiceServices: ObservableObject {
-    static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao]
+    static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao, .mimo]
     @Published private(set) var configured: Set<VoiceProvider> = []
     @Published private(set) var statuses: [VoiceProvider: String] = [:]
     private var configurationRevisions: [VoiceProvider: UUID] = [:]

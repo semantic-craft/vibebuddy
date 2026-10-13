@@ -11,8 +11,9 @@ enum DevelopmentEnvironment {
     static let variables: [VoiceProvider: String] = [
         .grok: "XAI_API_KEY", .gemini: "GEMINI_API_KEY", .minimax: "MINIMAX_API_KEY",
         .qwen: "DASHSCOPE_API_KEY", .doubao: "DOUBAO_API_KEY",
+        .openai: "OPENAI_API_KEY", .mimo: "MIMO_API_KEY",
     ]
-    static let managedKeys = ["XAI_API_KEY", "GEMINI_API_KEY", "MINIMAX_API_KEY", "DASHSCOPE_API_KEY", "DOUBAO_API_KEY"]
+    static let managedKeys = ["XAI_API_KEY", "GEMINI_API_KEY", "MINIMAX_API_KEY", "DASHSCOPE_API_KEY", "DOUBAO_API_KEY", "OPENAI_API_KEY", "MIMO_API_KEY"]
     static let shared: [String: String] = overlay(configuration: Bundle.main.url(forResource: "DevelopmentEnvironment", withExtension: "plist"))
 
     /// Empty for normal bundles. For a development bundle the managed keys are

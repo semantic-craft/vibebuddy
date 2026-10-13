@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-13 用户要求合并全部未合并 PR：草稿 PR #64（MiMo TTS 与 SON-10 实机验收记录）并入 main；下面 #64 条目里的「不合并」是当时的约束，已由用户解除。
+
 2026-10-13 摘要服务新增「千问 Qwen 3.8（中国区）」：走 DashScope 兼容接口，模型 qwen3.8-flash，关闭 thinking，可沿用千问语音的密钥；已做一次真实摘要验收，见 [QA](qa/summary-qwen38-cn-20261013.md)。
 
 2026-10-13 来源默认关闭：新增平台（目前为 Grok Build）需用户在设置里主动启用才扫描、接收与播报；老平台白名单保持原状，升级不改变；已有 Grok Build 连接保留但停用。见 DECISIONS「新增来源默认关闭」。
@@ -9,6 +11,12 @@
 2026-10-13 PR #65 自动评审 P2 收尾：进程检查拒绝或 LaunchServices 注销失败时，两个构建脚本的注册收尾仅告警，不再把已经成功的编译/签名误报为构建失败。独立清理命令仍保留非零错误码，进程状态不明时不注销；真实编译/签名/验签错误保持失败。13 项脚本测试通过，AGY 只读复核无发现；见 [验证记录](qa/app-entry-dedup-20261013.md#pr-65-p2-清理错误不应导致构建失败)。
 
 2026-10-13 启动入口去重（[PR #65](https://github.com/semantic-craft/sonori/pull/65)，检查与 AGY 复评完成）：构建收尾仅注销本工作区输出；新增安装/验收收尾命令，保留指定日常安装、跳过运行中的验收包。保持 PR #63 的签名、bundle ID 与所有 App/证据文件不变；不动权限或钥匙串。用法见 [安装收尾](INSTALL.md#安装与验收后的启动入口收尾)。Swift 源码不变；9 项离线脚本回归、bash 语法与差异检查通过，真实安装路径 dry-run 通过，不启动真实 App。AGY 只读评审返回三项发现：已修复构建退出状态、主目录软链规范化；ps comm 短名判断被本机 comm/ucomm 对照证据否定，修订经 AGY 复评无剩余发现，见 [验证记录](qa/app-entry-dedup-20261013.md)。
+
+2026-10-13 PR #64 重播补证：Mac 已解锁，按用户要求依次重播 Ara/Aoede，保持绑定和暂停队列；用户实际听到一段中文、一段日文，先前双日语标记已纠正，专属声音接受尚未确认。[重播证据](qa/son10-acceptance-live-20261013.md#用户要求重播)。
+
+2026-10-13 [PR #64](https://github.com/semantic-craft/sonori/pull/64) 续接：用户完成 Touch ID 后，OpenAI/MiMo/普通 Grok/Gemini 摘要已保存，本轮正常 dist 八个声音供应商连接通过；生产 MiMo TTS、Grok/OpenAI ASR、Gemini 音频转写通过，MiMo ASR HTTP 402 未通过。中文摘要事实保留，日语摘要有“真实来源→音源”的范围偏差。签名匹配后当前声音设置可打开；未改 ACL、未换安装包。**Mac 随后锁屏，剩余 GUI 补验需用户解锁；两种日语声音的人耳确认仍待回复，#9 和草稿 PR 继续开放，不合并。** 详见 [当前验收](qa/son10-acceptance-live-20261013.md)、[服务商结果](qa/providers-live-20261013.md)。首轮情况保留在下文。
+
+2026-10-13 SON-10 本机验收与服务商增量（[PR #64](https://github.com/semantic-craft/sonori/pull/64)，`codex/son10-live-qa-20261013`）：新增 MiMo TTS 适配器、8 个中英预设与 OpenAI/MiMo 开发变量；六家/Edge 中六个日语合成请求通过（Gemini、Grok、MiniMax、豆包、OpenAI、Edge），MiMo 中文请求通过，千问所取 CLI key 被拒，但原 App 的既有 key 连接成功并完成 3.1 日语试听；Gemini/MiniMax/豆包/Grok 的原 App 连接测试亦通过。真实界面已检查深色、系统字号及辅助功能开关，Edge 首次确认通过；Codex/Cursor 来源错误和 dist 声音设置的钥匙串读取阻塞只记录。**全服务商 App 配置、ASR、摘要和完整 SON-10 尚未完成，1Password 正需用户 Touch ID；#9 保持开放，不合并 PR。** 见 [真实矩阵](qa/son10-acceptance-live-20261013.md)、[逐家结果与接续](qa/providers-live-20261013.md)。
 
 2026-10-13 性能与声音：[#56](https://github.com/semantic-craft/sonori/pull/56) 修复真实数据（500+ 说话者）下阵容卡顿与空闲高 CPU（85% → 约 2%，打开阵容约 0.4 秒），旧积压按来源时间折叠进 7/30 天清理；[#58](https://github.com/semantic-craft/sonori/pull/58) 修复启动时沿用的 Codex 会话标题退回「项目 · 会话」、`<user_action>` 标题、平台详情页只列最近 30 个连接（数百行曾拖慢界面与自动化操作），并降低写盘/扫描时的瞬时内存。日语声音分配见 [VOICE-CAST](VOICE-CAST.md)。测量用 `--data-directory`（真实数据副本）与 `--open-lineup` / `--open-lineup-after`（只用于 QA）。
 
