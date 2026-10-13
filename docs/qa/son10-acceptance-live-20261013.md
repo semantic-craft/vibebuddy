@@ -14,7 +14,7 @@
 
 ## 用户要求重播
 
-Mac 已解锁，按用户“再来一次”依次重播亚里士多德 Ara 与图灵 Aoede；两段均实际点击 App 试听并观察到停止按钮，第一段结束后才播放第二段。没有更改音色绑定，队列保持暂停十条；人耳确认重新提问，尚未收到接受答复。[Ara 重播](son10-live-evidence-20261013/ara-replay.png)、[Aoede 重播](son10-live-evidence-20261013/aoede-replay.png)。此项只更新锁屏现状和试听证据，不代表剩余 GUI 流程完成。
+Mac 已解锁，按用户“再来一次”依次重播亚里士多德 Ara 与图灵 Aoede；两段均实际点击 App 试听并观察到停止按钮，第一段结束后才播放第二段。没有更改音色绑定，队列保持暂停十条；用户确认“听到了，不过是一段中文一段日文”；因此只确认两段有声，不确认双日语或接受专属声音。先前将两段都标为日语不准确，以本条用户观察纠正。[Ara 重播](son10-live-evidence-20261013/ara-replay.png)、[Aoede 重播](son10-live-evidence-20261013/aoede-replay.png)。代码线索：`PlaybackController.preview` 按绑定 language 选样句；`LineupVoiceDrawer` 动态 Grok 目录使用 `zh-CN`。这与语言差异相符，但没有读取真实持久数据核定绑定；API 日语成功不代替 App 日语试听。只记录，不改功能代码。此项只更新锁屏现状和试听证据，不代表剩余 GUI 流程完成。
 
 ## 首轮受验身份
 

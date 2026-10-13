@@ -1,6 +1,6 @@
 # Sonori 交接
 
-2026-10-13 PR #64 重播补证：Mac 已解锁，按用户要求依次播放 Ara/Aoede 日语试听，保持绑定和暂停队列；人耳接受仍待回复。[重播证据](qa/son10-acceptance-live-20261013.md#用户要求重播)。
+2026-10-13 PR #64 重播补证：Mac 已解锁，按用户要求依次重播 Ara/Aoede，保持绑定和暂停队列；用户实际听到一段中文、一段日文，先前双日语标记已纠正，专属声音接受尚未确认。[重播证据](qa/son10-acceptance-live-20261013.md#用户要求重播)。
 
 2026-10-13 [PR #64](https://github.com/semantic-craft/sonori/pull/64) 续接：用户完成 Touch ID 后，OpenAI/MiMo/普通 Grok/Gemini 摘要已保存，本轮正常 dist 八个声音供应商连接通过；生产 MiMo TTS、Grok/OpenAI ASR、Gemini 音频转写通过，MiMo ASR HTTP 402 未通过。中文摘要事实保留，日语摘要有“真实来源→音源”的范围偏差。签名匹配后当前声音设置可打开；未改 ACL、未换安装包。**Mac 随后锁屏，剩余 GUI 补验需用户解锁；两种日语声音的人耳确认仍待回复，#9 和草稿 PR 继续开放，不合并。** 详见 [当前验收](qa/son10-acceptance-live-20261013.md)、[服务商结果](qa/providers-live-20261013.md)。首轮情况保留在下文。
 
