@@ -1,6 +1,6 @@
 # Sonori 交接
 
-2026-10-13 SON-10 本机验收与服务商增量（`codex/son10-live-qa-20261013`）：新增 MiMo TTS 适配器、8 个中英预设与 OpenAI/MiMo 开发变量；六家/Edge 中六个日语合成请求通过（Gemini、Grok、MiniMax、豆包、OpenAI、Edge），MiMo 中文请求通过，千问所取 CLI key 被拒。真实界面已检查深色、系统字号及辅助功能开关，Edge 首次确认通过；Codex/Cursor 来源错误和 dist 声音设置的钥匙串读取阻塞只记录。**全服务商 App 配置、ASR、摘要和完整 SON-10 尚未完成，1Password 正需用户 Touch ID；#9 保持开放，不合并 PR。** 见 [真实矩阵](qa/son10-acceptance-live-20261013.md)、[逐家结果与接续](qa/providers-live-20261013.md)。
+2026-10-13 SON-10 本机验收与服务商增量（`codex/son10-live-qa-20261013`）：新增 MiMo TTS 适配器、8 个中英预设与 OpenAI/MiMo 开发变量；六家/Edge 中六个日语合成请求通过（Gemini、Grok、MiniMax、豆包、OpenAI、Edge），MiMo 中文请求通过，千问所取 CLI key 被拒，但原 App 的既有 key 连接成功并完成 3.1 日语试听；Gemini/MiniMax/豆包/Grok 的原 App 连接测试亦通过。真实界面已检查深色、系统字号及辅助功能开关，Edge 首次确认通过；Codex/Cursor 来源错误和 dist 声音设置的钥匙串读取阻塞只记录。**全服务商 App 配置、ASR、摘要和完整 SON-10 尚未完成，1Password 正需用户 Touch ID；#9 保持开放，不合并 PR。** 见 [真实矩阵](qa/son10-acceptance-live-20261013.md)、[逐家结果与接续](qa/providers-live-20261013.md)。
 
 2026-10-13 性能与声音：[#56](https://github.com/semantic-craft/sonori/pull/56) 修复真实数据（500+ 说话者）下阵容卡顿与空闲高 CPU（85% → 约 2%，打开阵容约 0.4 秒），旧积压按来源时间折叠进 7/30 天清理；[#58](https://github.com/semantic-craft/sonori/pull/58) 修复启动时沿用的 Codex 会话标题退回「项目 · 会话」、`<user_action>` 标题、平台详情页只列最近 30 个连接（数百行曾拖慢界面与自动化操作），并降低写盘/扫描时的瞬时内存。日语声音分配见 [VOICE-CAST](VOICE-CAST.md)。测量用 `--data-directory`（真实数据副本）与 `--open-lineup` / `--open-lineup-after`（只用于 QA）。
 

@@ -39,6 +39,10 @@
 3. **系统大字号未明显作用于 Sonori：** OS 支持清单不含该 App，本轮仅确认布局在这项设置下仍可操作；产品字号适配需另作判断。
 4. **人工确认缺口：** VO 全程/分组、人耳日语与韩语、跨 Space 胶囊、摘要质量、全来源新终态及断网恢复仍需补实测。没有把“点击过”、AX 标签、API 返回或自动化检查当作听感通过。
 
+服务商补验：原 App 的 Gemini、MiniMax、豆包、千问和 Grok 连接测试均通过；千问「龙安风悦 3.1」日语试听完成，随后恢复 Ara。详见 [服务商报告](providers-live-20261013.md)。
+
+隔离进程已退出，原安装包重新打开为 PID 28872；阵容与声音设置可见，队列仍暂停。新 dist 普通启动的设置阻塞仍保持记录。
+
 本轮对系统外观、VoiceOver、Full Keyboard Access、Increase contrast、Reduce motion、Preferred reading size 的临时改动均恢复原值；日语 Ara 恢复。Edge 发送同意保留为本轮服务商配置。原队列保持暂停，没有恢复播放十条积压。
 
 ## 工程验证
