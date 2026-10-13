@@ -97,7 +97,18 @@ public enum SourceDiscovery {
         }
         return files
     }
+    /// A transcript's first record never changes, so its session id is cached per file
+    /// (path + inode); every scan used to reopen and decode every transcript header.
+    nonisolated(unsafe) private static let sessionCache = NSCache<NSString, NSString>()
     static func codexSession(_ url: URL) throws -> String {
+        let inode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber
+        let key = "\(url.path)#\(inode?.stringValue ?? "-")" as NSString
+        if inode != nil, let cached = sessionCache.object(forKey: key) { return cached as String }
+        let id = try readCodexSession(url)
+        if inode != nil { sessionCache.setObject(id as NSString, forKey: key) }
+        return id
+    }
+    private static func readCodexSession(_ url: URL) throws -> String {
         // Discovery reads only the metadata record, never accepts report bodies.
         let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
         let data = try handle.read(upToCount: 64 * 1024) ?? Data()

@@ -41,6 +41,8 @@ struct LineupWall: View {
         .map(\.profile)
     }
     var body: some View {
+        // Filter and sort once per render; it was evaluated twice.
+        let visible = members
         NavigationSplitView {
             List(selection: $selection) {
                 SonoriRow { Label("全部", systemImage: "person.2") }.accessibilityIdentifier(AXID.lineup("all")).tag(LineupSelection.all)
@@ -82,7 +84,7 @@ struct LineupWall: View {
                 TextField("搜索说话者或音色", text: $query).textFieldStyle(SonoriTextFieldStyle())
                     .focused($searchField, equals: .lineup).accessibilityIdentifier(AXID.lineup("search")) .padding(Theme.Space.md)
                 List(selection: $selected) {
-                    ForEach(LineupSessionGroup.groups(members), id: \.id) { group in
+                    ForEach(LineupSessionGroup.groups(visible), id: \.id) { group in
                         if let title = group.title {
                             DisclosureGroup {
                                 ForEach(group.members) { profile in row(profile) }
@@ -95,7 +97,7 @@ struct LineupWall: View {
                     }
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
-                        if members.isEmpty {
+                        if visible.isEmpty {
                             EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，6 小时无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
                                 Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
                                     .accessibilityIdentifier(AXID.lineup("resetFilters"))
