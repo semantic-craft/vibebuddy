@@ -2,6 +2,18 @@ import XCTest
 @testable import SonoriCore
 
 @MainActor final class LineupTests: XCTestCase {
+    /// #56's intended one-time backlog fold: a non-live report keeps occurredAt as receivedAt.
+    func folded(_ snapshot: [String: Any]) -> [String: Any] {
+        guard let reports = snapshot["reports"] as? [[String: Any]] else { return snapshot }
+        var result = snapshot
+        result["reports"] = reports.map { report -> [String: Any] in
+            var report = report
+            if report["isLiveReceipt"] as? Bool != true, let occurred = report["occurredAt"] as? Double,
+               let received = report["receivedAt"] as? Double, occurred < received { report["receivedAt"] = occurred }
+            return report
+        }
+        return result
+    }
     func fixture() throws -> (InboxStore, URL) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriLineup-\(UUID())/inbox-v1.json")
         return (try InboxStore(url: url), url)
@@ -33,6 +45,7 @@ import XCTest
         XCTAssertFalse(migrated.snapshot.agents[0].milestoneRule.alwaysRead)
         XCTAssertFalse(migrated.snapshot.agents[0].automatic)
         let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        legacy = folded(legacy)
         for key in legacy.keys where key != "agents" && key != "version" {
             XCTAssertEqual(NSDictionary(dictionary: [key: saved[key]!]), NSDictionary(dictionary: [key: legacy[key]!]), key)
         }
@@ -82,7 +95,7 @@ import XCTest
         let original = try Data(contentsOf: fixtureURL)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try original.write(to: url)
-        let old = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        let old = folded(try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any]))
         XCTAssertEqual(old["version"] as? Int, 1)
         let store = try InboxStore(url: url)
         let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
