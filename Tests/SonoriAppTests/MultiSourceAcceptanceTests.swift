@@ -58,6 +58,12 @@ import SonoriCore
             try store.update { $0.connections.append(SourceConnection(path:paths[i].path,scope:batches[i].identity.accountScope,sessionID:batches[i].identity.stableAgentID,source:batches[i].identity.source)) }
         }
         let model = AppModel(store:store,startMonitoring:false)
+        // Migration made one speaker per platform; the speaker now carries voice and rule.
+        for session in store.snapshot.agents where session.id.usesPlatformSpeaker {
+            var speaker = try XCTUnwrap(store.snapshot.agents.first { $0.id == session.id.speaker })
+            speaker.voice = session.voice; speaker.overridesDefaults = true; speaker.milestoneRule.alwaysRead = true
+            try store.save(speaker)
+        }
         await model.poll()
         XCTAssertEqual(store.snapshot.reports.count,3); XCTAssertTrue(store.snapshot.queue.isEmpty)
         try write(2); await model.poll()

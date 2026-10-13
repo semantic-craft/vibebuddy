@@ -8,8 +8,10 @@ public struct OpenAISpeechSynthesizer: SpeechSynthesizer {
 
     let model: String
     let voice: String
+    let persona: VoicePersona?
 
-    public init(model: String = defaultModel, voice: String = defaultVoice) {
+    public init(model: String = defaultModel, voice: String = defaultVoice, persona: VoicePersona? = nil) {
+        self.persona = persona
         self.model = model.isEmpty ? Self.defaultModel : model
         self.voice = voice.isEmpty ? Self.defaultVoice : voice
     }
@@ -21,6 +23,13 @@ public struct OpenAISpeechSynthesizer: SpeechSynthesizer {
         }
         return try await SpeechSynthesisHTTP.post(url,
             headers: ["Authorization": "Bearer \(apiKey)", "Accept": "audio/mpeg"],
-            body: ["model": model, "voice": voice, "input": text, "response_format": "mp3"])
+            body: requestBody(text))
+    }
+
+    /// `instructions` steers delivery on gpt-4o-mini-tts; sent only when styled.
+    func requestBody(_ text: String) -> [String: Any] {
+        var body: [String: Any] = ["model": model, "voice": voice, "input": text, "response_format": "mp3"]
+        if let persona { body["instructions"] = persona.speaker }
+        return body
     }
 }

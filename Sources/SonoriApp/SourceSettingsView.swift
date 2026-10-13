@@ -44,15 +44,19 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
         let connections = store.snapshot.connections.filter { $0.kind == platform.source }
-        if !model.sourceEnabled(platform.source) { return ("已停用", "pause.circle") }
+        if !model.sourceEnabled(platform.source) { return (model.awaitsOptIn(platform.source) ? "未启用 · 打开后才扫描和接收" : "已停用", "pause.circle") }
         if connections.isEmpty {
             return (model.candidates.contains { $0.identity.source == platform.source } ? "发现待确认的说话者" : "未找到已接入的说话者", "minus.circle")
         }
         let states = connections.map { model.connectionState($0) }
-        if states.contains(where: { if case .failed = $0 { return true }; return false }) { return ("连接出错", "exclamationmark.triangle") }
-        if states.contains(.pending) { return ("等待连接", "clock") }
-        if states.contains(where: { !$0.isConnected }) { return ("平台不可用", "exclamationmark.triangle") }
-        return ("已连接 · \(connections.count) 位说话者", "checkmark.circle")
+        let health = PlatformHealth(states)
+        if health.isFailing { return ("连接出错", "exclamationmark.triangle") }
+        if health.connected > 0 {
+            return (health.failed > 0 ? "已连接 · \(health.connected) 位说话者 · \(health.failed) 条异常" : "已连接 · \(health.connected) 位说话者", "checkmark.circle")
+        }
+        if health.pending > 0 { return ("等待连接", "clock") }
+        if health.ended == health.total { return ("会话均已结束", "minus.circle") }
+        return ("平台不可用", "exclamationmark.triangle")
     }
     var body: some View {
         HStack(spacing: Theme.Space.xs) {
@@ -129,7 +133,7 @@ private struct PlatformSettingsDetail: View {
                         Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: { model.setAutomaticDiscovery($0) }))
                     }
                 } footer: {
-                    Text(platform.source == "cursor" ? "只读取会话记录，不修改平台设置。" : "只读取回报；首次与离线补收不自动出声。")
+                    Text(["cursor", "grok-build"].contains(platform.source) ? "只读取会话记录，不修改平台设置。" : "只读取回报；首次与离线补收不自动出声。")
                 }
                 if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
             }.formStyle(.grouped)

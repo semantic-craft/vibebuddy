@@ -9,6 +9,79 @@ import SonoriCore
     func turn(_ id: String) throws -> Data {
         try record("event_msg", ["type": "task_started", "turn_id": id]) + record("event_msg", ["type": "task_complete", "turn_id": id, "last_agent_message": "Synthetic monitor fixture \(id)"])
     }
+    /// Codex moves finished rollouts into `~/.codex/archived_sessions/`. The stored path then
+    /// vanished and the connection stayed `.failed` forever, turning the platform into "出错".
+    func testCodexTranscriptMovedToArchiveIsFollowedAndMissingOneEnds() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriArchive-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let name = "rollout-2026-10-12T01-37-28-fixture.jsonl"
+        let live = home.appendingPathComponent(".codex/sessions/2026/10/12/\(name)")
+        let archive = home.appendingPathComponent(".codex/archived_sessions")
+        try FileManager.default.createDirectory(at: live.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: archive, withIntermediateDirectories: true)
+        try (try record("session_meta", ["id": "archived-session"]) + turn("first")).write(to: live)
+        let other = home.appendingPathComponent(".codex/sessions/2026/10/12/rollout-gone.jsonl")
+        try (try record("session_meta", ["id": "gone-session"]) + turn("first")).write(to: other)
+        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let model = AppModel(store: store, startMonitoring: false, sourceRoots: SourceRoots(home: home, localScope: "fixture"))
+        await model.attach(live); await model.attach(other); await model.poll()
+        XCTAssertEqual(store.snapshot.connections.map { model.connectionState($0) }, [.connected(1), .connected(1)])
+        try FileManager.default.moveItem(at: live, to: archive.appendingPathComponent(name))
+        try FileManager.default.removeItem(at: other)
+        await model.poll(); await model.poll()
+        let archived = try XCTUnwrap(store.snapshot.connections.first { $0.sessionID == "archived-session" })
+        XCTAssertEqual(URL(fileURLWithPath: archived.path).resolvingSymlinksInPath(), archive.appendingPathComponent(name).resolvingSymlinksInPath())
+        XCTAssertTrue(model.connectionState(archived).isConnected)
+        let gone = try XCTUnwrap(store.snapshot.connections.first { $0.sessionID == "gone-session" })
+        XCTAssertEqual(model.connectionState(gone), .ended)
+        let health = PlatformHealth(store.snapshot.connections.map { model.connectionState($0) })
+        XCTAssertFalse(health.isFailing); XCTAssertEqual(health.failed, 0)
+        XCTAssertEqual(store.snapshot.reports.count, 2, "following the archive must not duplicate reports")
+    }
+    func testPlatformHealthToleratesSingleFailure() {
+        XCTAssertFalse(PlatformHealth([.connected(1), .failed("x")]).isFailing)
+        XCTAssertEqual(PlatformHealth([.connected(1), .failed("x")]).failed, 1)
+        XCTAssertTrue(PlatformHealth([.failed("x"), .ended]).isFailing)
+        XCTAssertFalse(PlatformHealth([.ended]).isFailing)
+        XCTAssertTrue(AppModel.failureMessage(CursorSource.Failure.malformed).contains("CursorSource.Failure.malformed"))
+    }
+    func testOptInPlatformIsNotPolledUntilEnabled() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriOptIn-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let connection = SourceConnection(path: root.appendingPathComponent("chat_history.jsonl").path, scope: "fixture:grok-build:ws", sessionID: "s", source: "grok-build")
+        try store.update { $0.connections = [connection] }
+        let reads = Counter()
+        let model = AppModel(store: store, startMonitoring: false, sourceRoots: SourceRoots(home: root, localScope: "fixture"),
+                             sourceRead: { connection, _ in reads.add(); return CodexBatch(identity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID), reports: []) },
+                             sourceFingerprint: { _ in UUID().uuidString })
+        await model.poll()
+        XCTAssertEqual(reads.value, 0); XCTAssertEqual(model.connectionState(connection), .disabled)
+        XCTAssertTrue(model.awaitsOptIn("grok-build"))
+        model.setPlatformEnabled("grok-build", true); await model.poll()
+        XCTAssertEqual(reads.value, 1); XCTAssertTrue(model.connectionState(connection).isConnected)
+        model.setPlatformEnabled("grok-build", false); await model.poll()
+        XCTAssertEqual(reads.value, 1); XCTAssertFalse(model.awaitsOptIn("grok-build"))
+    }
+    func testDisabledPlatformMembersAreHiddenAndNotCounted() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHidden-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let codex = AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "c")
+        let build = AgentIdentity(source: "grok-build", accountScope: "fixture:grok-build:ws", stableAgentID: "g")
+        try store.save(AgentProfile(id: codex, name: "C", voice: store.defaultVoice))
+        try store.save(AgentProfile(id: build, name: "G", voice: store.defaultVoice))
+        let model = AppModel(store: store, startMonitoring: false)
+        let codexSpeaker = AgentIdentity.platformSpeaker("codex"), buildSpeaker = AgentIdentity.platformSpeaker("grok-build")
+        XCTAssertEqual(model.lineupAgents().map(\.id), [codexSpeaker], "never-enabled Grok Build is hidden from 全部 and its count")
+        model.setPlatformEnabled("grok-build", true)
+        XCTAssertEqual(Set(model.lineupAgents().map(\.id)), [codexSpeaker, buildSpeaker])
+        model.setPlatformEnabled("codex", false)
+        XCTAssertEqual(model.lineupAgents().map(\.id), [buildSpeaker], "a paused legacy platform is hidden too")
+        XCTAssertEqual(store.snapshot.agents.count, 4, "hiding never deletes speakers; sessions are kept under their speaker")
+    }
     func testLiveAppendRetryAndOfflineRecovery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMonitor-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -58,4 +131,10 @@ import SonoriCore
         XCTAssertEqual(restored.snapshot.queue.count, 1)
         XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
     }
+}
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock(); private var count = 0
+    var value: Int { lock.withLock { count } }
+    func add() { lock.withLock { count += 1 } }
 }

@@ -7,18 +7,20 @@ public struct GeminiSpeechSynthesizer: SpeechSynthesizer {
     public static let defaultVoice = "Kore"
     private let model: String
     private let voice: String
+    private let persona: VoicePersona?
     private let transport: @Sendable (URLRequest) async throws -> (Int, Data)
     // Base64 plus the response envelope, bounded before collecting the full body.
     private static let maximumResponseBytes = 3_000_000
 
-    public init(model: String = defaultModel, voice: String = defaultVoice) {
-        self.init(model: model, voice: voice, transport: Self.send)
+    public init(model: String = defaultModel, voice: String = defaultVoice, persona: VoicePersona? = nil) {
+        self.init(model: model, voice: voice, persona: persona, transport: Self.send)
     }
 
-    init(model: String = defaultModel, voice: String = defaultVoice,
+    init(model: String = defaultModel, voice: String = defaultVoice, persona: VoicePersona? = nil,
          transport: @escaping @Sendable (URLRequest) async throws -> (Int, Data)) {
         self.model = model
         self.voice = voice
+        self.persona = persona
         self.transport = transport
     }
 
@@ -29,7 +31,11 @@ public struct GeminiSpeechSynthesizer: SpeechSynthesizer {
               !voice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw SpeechSynthesisFailure.configuration
         }
-        let content: [String: Any] = ["type": "text", "text": text]
+        var content: [String: Any] = ["type": "text", "text": text]
+        // Delivery metadata stays out of the transcript (speech-generation guide).
+        if let persona {
+            content["annotations"] = [["type": "speech_metadata", "style": persona.speaker]]
+        }
         var request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions")!,
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: SpeechSynthesisHTTP.timeout)
         request.httpMethod = "POST"

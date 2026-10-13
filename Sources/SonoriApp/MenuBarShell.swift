@@ -26,6 +26,11 @@ struct MenuBarIcon: View {
             .accessibilityIdentifier(AXID.menuIcon)
             .accessibilityValue(state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : "安静")
             .task {
+                await SummaryAcceptance.run(model: model)
+                if ProcessInfo.processInfo.arguments.contains("--style-audio-acceptance") {
+                    await StyleAudioAcceptance.run(model: model)
+                    return
+                }
                 if ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke") {
                     await GrokAudioAcceptance.run(model: model)
                     return
@@ -152,7 +157,7 @@ struct ShellSettingsView: View {
                 SonoriRow { Label("通用", systemImage: "gearshape") }.accessibilityIdentifier(AXID.settings("general")).tag(SettingsPanel.general)
                 SonoriRow { Label("平台", systemImage: "tray.and.arrow.down") }.accessibilityIdentifier(AXID.settings("platforms")).tag(SettingsPanel.sources)
                 SonoriRow { Label("声音与摘要", systemImage: "waveform") }.accessibilityIdentifier(AXID.settings("voices")).tag(SettingsPanel.voices)
-            }.listStyle(.sidebar)
+            }.buttonStyle(RegularButtonStyle()).listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(Theme.Size.sidebar)
         } detail: {
             Group {
@@ -178,10 +183,13 @@ struct ShellSettingsView: View {
                 }
             }
             .id(preferences.panel)
+            .buttonStyle(RegularButtonStyle())
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle(preferences.panel.title)
         }
         .navigationSplitViewStyle(.balanced)
-        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
+        // Bordered style stays on the columns so the system sidebar toggle keeps its toolbar look.
+        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
         .frame(width: Theme.Size.settingsWidth, height: Theme.Size.settingsHeight).tint(.accentColor)
         // Page changes replace the form immediately, including keyboard navigation.
         .transaction { transaction in

@@ -14,6 +14,7 @@ struct PlatformInfo {
         .init(source: "grok-bot-cache", name: "Grok Bot", symbol: "sparkles", color: .purple, speakerKind: .bot, isShortLived: false),
         .init(source: "codex", name: "Codex", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),
         .init(source: "cursor", name: "Cursor", symbol: "cursorarrow", color: .orange, speakerKind: .session, isShortLived: true),
+        .init(source: "grok-build", name: "Grok Build", symbol: "hammer", color: .indigo, speakerKind: .session, isShortLived: true),
         .init(source: "antigravity", name: "Antigravity CLI", symbol: "paperplane", color: .teal, speakerKind: .session, isShortLived: true),
         .init(source: "yobiru", name: "Yobiru", symbol: "antenna.radiowaves.left.and.right", color: .green, speakerKind: .bot, isShortLived: false)
     ]
@@ -24,9 +25,10 @@ struct PlatformInfo {
 
 struct PlatformBadge: View {
     let source: String
+    var size: CGFloat = Theme.Size.tile
     var body: some View {
         let platform = PlatformInfo.info(for: source)
-        BrandTile(mark: .platform(source))
+        BrandTile(mark: .platform(source), size: size)
             .accessibilityElement().accessibilityLabel(platform.name)
             .help(platform.name)
     }
@@ -44,7 +46,7 @@ struct SidebarEntry<Status: View>: View {
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text(title).font(Theme.Font.rowTitle).lineLimit(1)
                 status.font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1)
-            }
+            }.layoutPriority(1) // the name must never give way to the count
             Spacer(minLength: Theme.Space.sm)
             if let count {
                 Text("\(count)").font(Theme.Font.meta).monospacedDigit().foregroundStyle(.secondary)

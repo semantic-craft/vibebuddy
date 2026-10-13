@@ -42,6 +42,7 @@ struct LineupVoiceDrawer: View {
                     model.perform { try store.setOverrides(!profile.hasOverrides, for: profile.id) }
                 }.accessibilityIdentifier(ax("inheritance"))
                 LabeledContent("当前音色", value: LineupCatalog.voice(of: effectiveProfile).name).accessibilityIdentifier(ax("currentVoice"))
+                styleControls
                 TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 Picker("音色筛选", selection: $tab) {
                     ForEach(VoiceFilter.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -71,6 +72,24 @@ struct LineupVoiceDrawer: View {
                 if let errorMessage {
                     EmptyState(title: "声音设置未完成", symbol: "exclamationmark.triangle", detail: errorMessage, identifier: ax("error")) {
                         Button("检查声音服务") { connectProvider() }.accessibilityIdentifier(ax("resolveError"))
+                    }
+                }
+            }
+            if profile.id.isPlatformSpeaker {
+                let sessions = store.mergedSessions(of: profile.id)
+                Section("会话 · \(sessions.count)") {
+                    Text("\(model.sourceLabel(profile.id.source)) 只有这一位说话者；下面的会话都用它的音色和风格朗读。").font(Theme.Font.body).foregroundStyle(.secondary)
+                    // Shown inline, newest first: the list is the point of this section.
+                    let recent = sessions.sorted { (model.latestReportDate($0.id) ?? $0.joinedAt ?? .distantPast) > (model.latestReportDate($1.id) ?? $1.joinedAt ?? .distantPast) }
+                    ForEach(recent.prefix(8), id: \.id) { session in
+                        Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
+                    }
+                    if sessions.count > 8 {
+                        DisclosureGroup("其余 \(sessions.count - 8) 个会话") {
+                            ForEach(recent.dropFirst(8).prefix(200), id: \.id) { session in
+                                Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
+                            }
+                        }.accessibilityIdentifier(ax("sessions"))
                     }
                 }
             }
@@ -117,6 +136,33 @@ struct LineupVoiceDrawer: View {
                 } catch is CancellationError {} catch { errorMessage = "Grok 音色刷新失败 · " + VoiceServices.message(error) }
             }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in catalogEntries = LineupCatalog.entries }
+    }
+    /// VibeBuddy parity: presenter style (voice + delivery note + summary wording),
+    /// plus the speed and volume the player already applies.
+    @ViewBuilder private var styleControls: some View {
+        let voice = effectiveProfile.voice.binding(effectiveProfile.catalogVoice)
+        let provider = VoiceProvider(rawValue: voice.provider)
+        if let provider, SpeechSynthesis.supportsStyle(provider) {
+            Picker("播报风格", selection: Binding(get: { VoiceStyle(stored: voice.style) }, set: { value in
+                update { $0.voice.style = value == .standard ? nil : value.rawValue }
+            })) {
+                ForEach(VoiceStyle.allCases, id: \.self) { Text($0.display).tag($0) }
+            }.accessibilityIdentifier(ax("style"))
+            if let language = PlaybackController.voiceLanguage(voice.language) {
+                let style = VoiceStyle(stored: voice.style)
+                if let styled = style.voice(for: provider, language: language) {
+                    Text("此风格使用专属音色 \(styled.voice)，并改写摘要语气；标准风格仍用上面的音色。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
+                } else if style != .standard && style.persona(language) == nil {
+                    Text("该语言暂无此风格的发音指令，仅按标准朗读。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
+                }
+            }
+        } else if voice.provider != "system" {
+            Text("此声音服务不支持播报风格。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
+        }
+        Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in update { $0.voice.rate = value } }), in: 0.25...0.75) { Text("语速") }
+            .accessibilityIdentifier(ax("rate"))
+        Slider(value: Binding(get: { effectiveProfile.voice.volume }, set: { value in update { $0.voice.volume = value } }), in: 0...1) { Text("音量") }
+            .accessibilityIdentifier(ax("volume"))
     }
     private func update(_ change: (inout AgentProfile) -> Void) {
         model.perform {

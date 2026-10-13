@@ -83,3 +83,73 @@ exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创�
   - 连续两次构建，指定要求完全相同。
   - 条目迁移后，又重建、重装并重启，打开“声音与摘要”，屏幕上没有出现 SecurityAgent 窗口。
   - Gemini、MiniMax、千问、豆包都显示“已保存”。
+
+## 2026-10-13 安装与验收收尾定向注销构建入口
+
+用户要求解决多个同名 App。普通构建、开发复制、安装与历史回滚复用同一 ID，LaunchServices 可保留多个入口。新增精确路径收尾脚本并接入两个构建脚本；不删除 App、不批量扫描历史工作区、不重置 LaunchServices/TCC、不改签名或凭据。安装和验收结束显式指定日常路径，正在运行的测试包保留；安装收尾返回待处理状态，构建钩子仅提示而不把构建标为失败。主目录先规范化，仍拒绝指向其他位置的输出或安装包软链。PR #63 的 Apple Development 为预期设置，不因去重更换。依据：本轮应用清理授权、现有 build-development-app.sh 的双输出流程及 INSTALL 的单一日常安装约定。
+
+本次 PR #65 收尾按用户明确的项目正常提交、推送、检查通过后合并授权执行 squash 合并；该次授权优先于一般“不合并自己的 PR”约定，不改变仓库常规规则。不部署、不重建当前 App、不更改权限，活跃验收入口等待自然退出。
+
+## 2026-10-13 PR #65 P2：收尾失败仅告警
+
+[自动评审](https://github.com/semantic-craft/sonori/pull/65#discussion_r4256601765)指出注册收尾失败会经 `set -e` 污染构建结果。本次仅在两个构建脚本的 cleanup 调用处添加告警条件；不把整个构建放入忽略错误的条件，不改变 cleanup 脚本的失败关闭策略或非零错误状态，不吞真正编译/签名/验签失败。用户已授权此原范围回归修复、AGY只读评审、正常PR合并与回复原评论；不重建/部署当前App，不改权限，不新建监控。
+
+## 2026-10-13 外部来源格式变化要容忍、文件移动要追踪；新增 Grok Build
+
+- **原因**：Cursor 在 transcript 里加了无 `role` 的 `turn_ended` 行，Codex 会把结束的 rollout 移到 `~/.codex/archived_sessions/`。旧实现把两者都当永久失败，且「任一连接失败 → 平台出错」放大了影响。
+- **决定**：解析器跳过未知记录类型（仅无法解析的完整行仍算坏数据）；Cursor `turn_ended` 作为本轮结束信号，报告 ID 只计消息行以免重复。Codex 文件消失时按同名查归档目录并改写连接路径，找不到则 `.ended`。平台汇总只在没有任何可用连接时才「出错」。新增 Grok Build 来源，只读 `chat_history.jsonl` 与 `summary.json`，不读 auth/配置/搜索库；行内无时间戳，用 UUIDv7 会话 id 的时间作稳定 `occurredAt`。
+- **代价**：Grok Build 的 `occurredAt` 是会话开始时间而非回报时间；`.ended` 连接保留在收件箱，由用户在设置里断开。
+- **授权**：用户本轮明确授权读取本机 `~/.codex`、`~/.cursor`、`~/.grok` 会话数据做诊断（不读凭据），并授权检查通过后 squash 合并本 PR、重建并重启 dist/Sonori.app；该授权仅限本次，不改变常规规则。
+
+## 2026-10-13 新增来源默认关闭，迁移不得偷偷开启
+
+- **用户规则**：「新增来源默认关闭，旧配置升级时也保持关闭；只有你主动启用 Grok Build 后，才扫描、接收和播报。」
+- **原因**：PR #67 新增的 Grok Build 沿用「未停用即启用」，升级后立即自动接入了 94 个会话。
+- **决定（迁移策略：老平台白名单）**：`SourceKind.legacy = [codex, antigravity, grok-bot-cache, cursor]`（Yobiru 走原有 `yobiruEnabled`，不变）。白名单内平台照旧「不在 `disabledSources` 即启用」；白名单外（Grok Build 及以后新增）必须出现在新字段 `enabledSources` 才启用。`enabledSources` 为可选字段，旧 inbox 缺失即视为空，所以升级后 Grok Build 关闭、老平台不变。白名单写死、只减不加。
+- **为什么不用「已有连接即启用」**：本机升级时 Grok Build 已有 94 条自动接入的连接，按此规则会把它判为启用，正好违反用户规则；白名单不依赖数据状态，可测且确定。
+- **既有 94 条连接**：保留不删。平台关闭即为 `.disabled`：不轮询、不扫描、不手动接入；`InboxStore.receive` 另加一道闸，关闭平台的回报不进朗读队列。用户在设置里打开即恢复，完全可逆。
+- **界面**：设置页沿用每平台的「接收」开关（即总闸），从未启用的新平台显示「未启用 · 打开后才扫描和接收」；阵容侧栏显示「未启用」，用户主动关过的显示「已停用」。
+- **授权**：用户授权本 PR 检查通过后 squash 合并、用固定开发者证书重建并重启 dist/Sonori.app；仅限本次。
+
+## 2026-10-13 关闭平台的说话者不进阵容
+
+用户要求：未启用或已停用平台的说话者不出现在「全部」和任何成员列表，「全部」计数不含它们；侧栏平台行照旧显示状态与数量，点进去只给空状态提示（「未启用 · 在设置里打开」）。实现为 `AppModel.lineupAgents()` 统一过滤（数据不删，打开即恢复）。用户授权本 PR 检查通过后 squash 合并并重建重启 dist/Sonori.app；仅限本次。
+
+## 2026-10-13 两个窗口统一用系统 toolbar
+
+阵容的标题和人数改用 `navigationTitle`/`navigationSubtitle`，搜索框移进 toolbar，去掉了自绘的灰色搜索带；设置窗口也改成 unified toolbar 样式（Settings 场景默认的偏好设置样式是两行）；两个窗口都在侧栏列上隐藏侧栏切换按钮。新增 `--open-settings` 参数，只用于 QA 截取窗口外观。用户授权本 PR 检查通过后 squash 合并，并重建、重启 dist/Sonori.app；仅限本次。
+
+## 2026-10-13 摘要服务加千问 Qwen 3.8（中国区），做法对齐 VibeBuddy
+
+用 DashScope 中国区的 OpenAI 兼容接口，模型 `qwen3.8-flash`，并按 VibeBuddy 显式发送 `enable_thinking:false`。这些专有字段只发给千问自己的地址。千问摘要可以沿用千问语音保存在钥匙串里的同一把密钥。另加 `--summary-acceptance <provider>` 参数，只用于 QA，一次性做真实验收，不写收件箱，也不改用户的摘要设置。用户授权本 PR squash 合并、重建、重启，以及读取 Sonori 自己钥匙串里的千问密钥做一次真实调用；仅限本次。
+
+
+## 2026-10-13 恢复两个窗口的侧栏切换按钮
+
+PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSplitView 自带的 sidebar toggle。灰底的根因是整窗套了 `RegularButtonStyle`（`.bordered`），它连带改了 toolbar 里的系统按钮；改为只套在侧栏和详情列上。另比较过自绘 `.navigation` 按钮，外观和位置不如系统自带的一致，没有采用。PR #70 的对齐结果保留。用户授权本 PR squash 合并、重建、重启；仅限本次。
+
+## 2026-10-13 摘要朗读加播报风格，对齐 VibeBuddy
+
+照搬 VibeBuddy 的 `VoiceStyle`：人设音色、各厂商的发音指令和摘要语气改写这三项一起用。OpenAI 加了 `instructions`，Grok 用官方 `speed`，Edge 用 SSML prosody，这三项比 VibeBuddy 多。风格按说话者保存，存在 `VoiceProfile.style` 里（可选字段，旧数据不受影响）。摘要的人设措辞只临时加进 prompt，不写盘。另加 `--style-audio-acceptance`，只用于 QA。用户授权本 PR squash 合并、重建、重启，以及用 Sonori 钥匙串里已保存的语音密钥做一次真实试听；仅限本次。
+
+## 2026-10-13 · 说话者按平台合并（PR feat/platform-speakers）
+- Codex、Cursor、Grok Build、Antigravity CLI、Yobiru 各只有一位固定说话者（`AgentIdentity.platformSpeaker(source)`，scope `platform`）；只有 Grok Bot（`grok-bot-cache`）按 Bot 分说话者。
+- 说话者一层同时持有音色和风格（`VoiceProfile.style`），以及里程碑规则、朗读设置、提示音；会话朗读时经 `resolvedProfile` 从所属说话者取这些，名字仍是会话自己的。
+- 迁移 `ensurePlatformSpeakers()` 在 AppModel 启动时运行，只追加说话者，不删除、不改写会话级数据；会话在抽屉「会话 · N」下列出。计数按说话者算（Codex 显示 1 位）。
+- 未迁移的存储（只在测试里出现）保持旧的按会话行为，所以迁移是显式开关。
+- 本轮授权：合并、重建、重启（用户 2026-10-13 指示）。
+
+## 2026-10-13 · 平台说话者显示最新回报
+- 平台说话者那一行的时间取它名下所有会话里最新的一条回报（悬停显示标题）；会话自身的最新时间不变，Grok Bot 不合并。本轮授权合并、重建、重启。
+
+## 2026-10-13 · 抽屉直接列出会话
+- 平台说话者抽屉直接列出最近 8 个会话（按最新回报排序），其余收在「其余 N 个会话」里；原先整个列表折叠，辅助功能无法展开，用户也看不到。
+
+## 2026-10-13 · 阵容窗口侧栏与标题区
+- 计数没对齐的根因：平台行右侧有一个只在悬停时出现的 ⓘ 按钮，透明时仍占布局宽度，把数字往左挤；「全部」行没有这个按钮，所以数字靠右。跟是否选中无关。现在侧栏行的悬停按钮浮在行上（overlay），不占布局宽度，所有行的数字落在同一条右边线上。
+- 标题区：窗口工具栏底板设为隐藏（`.toolbarBackground(.hidden, for: .windowToolbar)`）。窗口变成当前窗口时，不透明的底板会越过侧栏分隔线、盖住侧栏名字。
+- 阵容行在名字下面加一行副标题，内容是最新回报的摘要或首行；平台说话者取它名下所有会话里最新的一条。
+- 本轮授权：合并、重建、签名，并替换 `~/Applications/Sonori.app`。
+
+## 2026-10-13 · 合并草稿 PR #64
+- 用户要求把所有未合并的 PR 都用 squash 合并。#64（MiMo TTS 与 SON-10 实机验收记录）合并前先并入 main 解决冲突；之前「#64 不合并」的约束由用户解除。

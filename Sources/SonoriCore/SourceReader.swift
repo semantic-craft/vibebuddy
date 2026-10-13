@@ -11,6 +11,7 @@ public enum SourceReader {
         case "antigravity": return try AntigravitySource.read(database: url, scope: roots.scope(.antigravity), expectedSession: expectedIdentity?.stableAgentID)
         case "cursor": return try CursorSource.read(url: url, scope: roots.scope(.cursor), expectedIdentity: expectedIdentity, now: now)
         case "codex": return try CodexSource.read(url: url, scope: roots.scope(.codex), expectedSession: expectedIdentity?.stableAgentID)
+        case "grok-build": return try GrokBuildSource.read(url: url, scope: roots.scope(.grokBuild), expectedIdentity: expectedIdentity)
         default: throw CodexSourceFailure.malformed
         }
     }
@@ -42,7 +43,16 @@ public enum SourceReader {
         case "codex": return try CodexSource.read(url: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)
         case "grok-bot-cache": return try BotCacheSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID))
         case "antigravity": return try AntigravitySource.read(database: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)
+        case "grok-build":
+            let url = URL(fileURLWithPath: connection.path)
+            let workspace = url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            guard connection.scope.hasSuffix(":" + workspace) else { throw GrokBuildSource.Failure.changedIdentity }
+            return try GrokBuildSource.read(url: url, scope: String(connection.scope.dropLast(workspace.count + 1)), expectedIdentity: connection.identityValue)
         default: throw AntigravitySource.Failure.unsupported
         }
     }
+}
+
+extension SourceConnection {
+    var identityValue: AgentIdentity { AgentIdentity(source: kind, accountScope: scope, stableAgentID: sessionID) }
 }

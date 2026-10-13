@@ -384,3 +384,24 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertEqual(Set(names).count, VoiceServices.providers.count)
     }
 }
+
+@MainActor final class VoiceStylePlaybackTests: XCTestCase {
+    func testStyleWordingFollowsSpokenLanguageAndProvider() {
+        var voice = VoiceProfile(voiceID: "Leda", language: "ja-JP", provider: "gemini")
+        voice.style = "coquettish"
+        var reading = ReadingSettings(); reading.summary = true
+        XCTAssertEqual(PlaybackController.styleWording(for: voice, reading: reading), VoiceStyle.coquettish.wording(.japanese))
+        reading.language = .en
+        XCTAssertEqual(PlaybackController.styleWording(for: voice, reading: reading), VoiceStyle.coquettish.wording(.english))
+        reading.summary = false
+        XCTAssertNil(PlaybackController.styleWording(for: voice, reading: reading))
+        XCTAssertEqual(PlaybackController.styledPreview(voice), VoiceStyle.coquettish.previewLine(.japanese))
+        let system = VoiceProfile(voiceID: "x", language: "zh-CN")
+        var styledSystem = system; styledSystem.style = "sultry"
+        XCTAssertNil(PlaybackController.styledPreview(styledSystem), "System speech takes no persona")
+    }
+    func testEdgeFallbackKeepsStyle() {
+        var voice = VoiceProfile(voiceID: "Kore", language: "ja-JP", provider: "gemini"); voice.style = "sultry"
+        XCTAssertEqual(VoiceServices.edgeFallback(for: voice)?.style, "sultry")
+    }
+}

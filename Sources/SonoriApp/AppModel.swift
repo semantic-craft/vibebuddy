@@ -60,6 +60,8 @@ import OSLog
             try SourceReader.readSelected(url, source: source, roots: sourceRoots, expectedIdentity: expected, now: now, allowedGrokScope: scope)
         }
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
+        // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
+        try? store.ensurePlatformSpeakers()
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
                   ShellPreferences.runtimeDefaults.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
@@ -104,8 +106,14 @@ import OSLog
         switch error {
         case CodexSourceFailure.changedIdentity, CursorSource.Failure.changedIdentity, BotCacheSource.Failure.changedIdentity:
             return "来源身份已变化，请重新确认"
-        default: return "来源暂不可用或无法保存，请检查文件及访问权限"
+        default: return "来源暂不可用或无法保存，请检查文件及访问权限（\(errorKind(error))）"
         }
+    }
+    /// A short, non-sensitive error type (no paths or contents) so failures are diagnosable from the UI.
+    static func errorKind(_ error: Error) -> String {
+        let failure = error as NSError
+        if [NSCocoaErrorDomain, NSPOSIXErrorDomain, NSOSStatusErrorDomain].contains(failure.domain) { return "\(failure.domain) \(failure.code)" }
+        return String(reflecting: error).replacingOccurrences(of: "SonoriCore.", with: "")
     }
     func perform(_ action: () throws -> Void) {
         do { try action() } catch { notice = "操作未保存：\(Self.failureMessage(error))" }
@@ -113,6 +121,17 @@ import OSLog
     var sourcePreferences: SourcePreferences { store.snapshot.sourcePreferences ?? SourcePreferences() }
     func sourceEnabled(_ source: String) -> Bool {
         SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (source == "yobiru" && sourcePreferences.yobiruEnabled != false)
+    }
+    /// Speakers shown in the lineup: members of disabled or never-enabled platforms are hidden
+    /// everywhere (「全部」, groups, search) and not counted. Their data is kept.
+    /// Speakers only: merged sessions appear under their platform speaker.
+    func lineupAgents() -> [AgentProfile] {
+        store.snapshot.agents.filter { sourceEnabled($0.id.source) && !$0.id.usesPlatformSpeaker }
+    }
+    /// A new platform the user has never enabled (as opposed to one they paused).
+    func awaitsOptIn(_ source: String) -> Bool {
+        guard let kind = SourceKind(rawValue: source), kind.requiresOptIn else { return false }
+        return sourcePreferences.enabledSources?.contains(kind) != true && !sourcePreferences.disabledSources.contains(kind)
     }
     func connectionState(_ connection: SourceConnection) -> SourceConnectionState {
         guard sourceEnabled(connection.kind) else { return .disabled }
@@ -126,7 +145,7 @@ import OSLog
         do {
             var prefs = sourcePreferences
             if let kind = SourceKind(rawValue: source) {
-                if enabled { prefs.disabledSources.remove(kind) } else { prefs.disabledSources.insert(kind) }
+                prefs.setEnabled(kind, enabled)
             } else { prefs.yobiruEnabled = enabled }
             try store.update { $0.sourcePreferences = prefs }
             sourceGeneration += 1; discoveryTask?.cancel()
@@ -229,7 +248,7 @@ import OSLog
         let panel = NSOpenPanel()
         panel.title = "连接 \(sourceLabel(source))"
         panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 请选择会话记录文件夹中的记录。"
-        panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" ? "jsonl" : source == "antigravity" ? "db" : source == "yobiru" ? "json" : "blob") ?? .data]
+        panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" || source == "grok-build" ? "jsonl" : source == "antigravity" ? "db" : source == "yobiru" ? "json" : "blob") ?? .data]
         panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         if let kind = SourceKind(rawValue: source) { panel.directoryURL = sourceRoots.directory(kind) }
         if source == "yobiru" {
@@ -302,6 +321,22 @@ import OSLog
             sourceGeneration += 1; discoveryTask?.cancel(); candidates.removeAll { $0.identity.source == "grok-bot-cache" }
         }
     }
+    static func isMissingFile(_ error: Error) -> Bool {
+        let failure = error as NSError
+        return (failure.domain == NSCocoaErrorDomain && [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(failure.code)) ||
+            (failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOENT))
+    }
+    /// Rewrites a connection's path in place (same identity); the next poll reads the new file.
+    private func relocate(_ connection: SourceConnection, to path: String) {
+        do {
+            try store.update { state in
+                guard let index = state.connections.firstIndex(where: { $0.path == connection.path }),
+                      !state.connections.contains(where: { $0.path == path }) else { return }
+                state.connections[index] = SourceConnection(path: path, scope: connection.scope, sessionID: connection.sessionID, source: connection.kind)
+            }
+            setSourceState(connection.path, .ended)
+        } catch { setSourceState(connection.path, .failed(Self.failureMessage(error))) }
+    }
     private func clearBaseline(_ path: String) {
         baselinedPaths.remove(path); stamps.removeValue(forKey: path); lastPoll.removeValue(forKey: path); cursorRetryAfter.removeValue(forKey: path)
     }
@@ -350,7 +385,7 @@ import OSLog
     /// long-lived bots, pinned and customised sessions always stay visible.
     static let activeSessionWindow: TimeInterval = 6 * 60 * 60
     func isActive(_ profile: AgentProfile, pinned: Bool, now: Date = .now) -> Bool {
-        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true else { return true }
+        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker else { return true }
         if pinned || profile.hasOverrides || profile.retainsSession == true { return true }
         guard profile.sessionEnded != true else { return false }
         let activity = latestReportDate(profile.id) ?? profile.joinedAt ?? .distantPast
@@ -387,7 +422,27 @@ import OSLog
         displayNameBases = bases
         let groups = Dictionary(grouping: snapshot.agents) { bases[$0.id] ?? "" }
         displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, base: bases[$0.id] ?? "", peers: groups[bases[$0.id] ?? ""] ?? [$0])) }, uniquingKeysWith: { first, _ in first })
-        latestReportDates = byAgent.compactMapValues { $0.map(\.occurredAt).max() }
+        var latest = byAgent.compactMapValues { $0.max { $0.occurredAt < $1.occurredAt } }
+        // A platform speaker shows the newest report of all sessions merged under it.
+        let speakers = Set(snapshot.agents.map(\.id).filter(\.isPlatformSpeaker))
+        for (agent, report) in latest where agent.usesPlatformSpeaker && speakers.contains(agent.speaker) {
+            if let current = latest[agent.speaker], current.occurredAt >= report.occurredAt { continue }
+            latest[agent.speaker] = report
+        }
+        latestReports = latest
+        latestReportDates = latest.mapValues(\.occurredAt)
+    }
+    /// Newest report for a speaker; a platform speaker includes its merged sessions.
+    func latestReport(_ identity: AgentIdentity) -> Report? {
+        refreshLineupCache()
+        return latestReports[identity]
+    }
+    private var latestReports: [AgentIdentity: Report] = [:]
+    /// Row subtitle: the newest report's summary or first line (a platform speaker spans its sessions).
+    func latestReportSubtitle(_ identity: AgentIdentity) -> String? {
+        guard let report = latestReport(identity) else { return nil }
+        let text = (report.summary?.isEmpty == false ? report.summary! : report.title).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
     private var baseEntries: [AgentIdentity: (key: Int, base: String)] = [:]
     private var lineupCacheValid = false
@@ -547,10 +602,13 @@ import OSLog
                 // Retain the successful baseline across transient parse/I/O failures.
                 if connection.kind != "codex" { clearBaseline(connection.path) }
                 else if case CodexSourceFailure.changedIdentity = error { clearBaseline(connection.path) }
-                else {
-                    let failure = error as NSError
-                    if (failure.domain == NSCocoaErrorDomain && [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(failure.code)) ||
-                        (failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOENT)) { clearBaseline(connection.path) }
+                else if Self.isMissingFile(error) {
+                    clearBaseline(connection.path)
+                    // Codex archives finished rollouts; follow the file instead of failing forever.
+                    if let archived = sourceRoots.archivedCodexTranscript(for: connection.path) {
+                        relocate(connection, to: archived.path); continue
+                    }
+                    setSourceState(connection.path, .ended); continue
                 }
                 setSourceState(connection.path, .failed(Self.failureMessage(error)))
             }
@@ -563,17 +621,35 @@ extension SourceConnection {
 }
 
 enum SourceConnectionState: Equatable {
-    case pending, waiting, connected(Int), disabled, failed(String)
+    /// `ended`: the source file is gone (session finished); not an error.
+    case pending, waiting, connected(Int), disabled, ended, failed(String)
     var isConnected: Bool {
-        switch self { case .waiting, .connected: true; case .pending, .disabled, .failed: false }
+        switch self { case .waiting, .connected: true; case .pending, .disabled, .ended, .failed: false }
     }
+    var isFailed: Bool { if case .failed = self { return true }; return false }
     var label: String {
         switch self {
         case .pending: "等待读取（首次静默）"
         case .waiting: "已连接 · 等待 assistant 结束且静止 30 秒"
         case .connected(let count): "已连接 · \(count) 条来源回报"
         case .disabled: "已暂停读取"
+        case .ended: "会话已结束（来源文件已移走）"
         case .failed(let reason): "读取失败：\(reason)；等待重试"
         }
     }
+}
+
+/// One platform's connections reduced to a status. A single failing session no longer
+/// turns the whole platform into an error while others are still connected.
+struct PlatformHealth: Equatable {
+    var connected = 0, failed = 0, pending = 0, ended = 0, total = 0
+    init(_ states: [SourceConnectionState]) {
+        total = states.count
+        for state in states {
+            if state.isConnected { connected += 1 } else if state.isFailed { failed += 1 }
+            else if state == .pending { pending += 1 } else if state == .ended { ended += 1 }
+        }
+    }
+    /// Every live (non-ended) connection failed.
+    var isFailing: Bool { failed > 0 && connected == 0 && pending == 0 }
 }

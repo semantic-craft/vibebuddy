@@ -17,11 +17,14 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
     public var language: String
     public var rate: Float
     public var volume: Float
+    /// Delivery style (`VoiceStyle` raw value); nil reads as standard. Optional so
+    /// stored profiles from before styles decode unchanged.
+    public var style: String?
     public init(voiceID: String, language: String, rate: Float = 0.5, volume: Float = 1, provider: String = "system", model: String? = nil, allowsFallback: Bool = false) {
         self.provider = provider; self.model = model; self.allowsFallback = allowsFallback
         self.voiceID = voiceID; self.language = language; self.rate = rate; self.volume = volume
     }
-    enum CodingKeys: String, CodingKey { case provider, model, allowsFallback, voiceID, language, rate, volume }
+    enum CodingKeys: String, CodingKey { case provider, model, allowsFallback, voiceID, language, rate, volume, style }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? "system"
@@ -31,6 +34,7 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
         language = try c.decode(String.self, forKey: .language)
         rate = try c.decode(Float.self, forKey: .rate)
         volume = try c.decode(Float.self, forKey: .volume)
+        style = try c.decodeIfPresent(String.self, forKey: .style)
     }
     public func binding(_ catalog: LineupVoice?) -> Self {
         guard let catalog else { return self }

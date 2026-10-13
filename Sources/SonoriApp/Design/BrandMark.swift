@@ -15,6 +15,7 @@ struct BrandMark: Equatable {
         case "grok-bot-cache": return .init(path: Paths.grokBot, symbol: "sparkles", tint: .brand(0x397B84))
         case "codex": return .init(path: Paths.openai, symbol: "terminal", tint: .brand(0x1D1D1F))
         case "cursor": return .init(path: Paths.cursor, symbol: "cursorarrow", tint: .brand(0x1D1D1F))
+        case "grok-build": return .init(path: Paths.grok, symbol: "hammer", tint: .brand(0x1D1D1F))
         case "antigravity": return .init(path: Paths.antigravity, symbol: "paperplane", tint: .brand(0x4285F4))
         case "yobiru": return .init(path: nil, symbol: "antenna.radiowaves.left.and.right", tint: .brand(0xFF6B35))
         default: return .init(path: nil, symbol: "app.dashed", tint: .gray)

@@ -140,6 +140,10 @@ extension VoiceCatalog {
             .init("longanlingxin_v3.1", "龙安灵心 3.1", "日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel, gender: .female),
             .init("longanhuan_v3.1", "龙安欢 3.1", "日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel, gender: .female),
             .init("xunanchuan_v3.1", "许南川 3.1", "男性・日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel, gender: .male),
+            // Persona voices VibeBuddy's styles switch to (Beijing endpoint, 3.1 only).
+            .init("xiaoxingzhi_v3.1", "严肃播报 3.1", "风格音色 · 严肃", language: .chinese, category: "风格音色", requiredModel: QwenSpeechSynthesizer.styledModel),
+            .init("anyuqing_v3.1", "撒娇 3.1", "风格音色 · 撒娇", language: .chinese, category: "风格音色", requiredModel: QwenSpeechSynthesizer.styledModel, gender: .female),
+            .init("anruorou_v3.1", "慵懒 3.1", "风格音色 · 慵懒", language: .chinese, category: "风格音色", requiredModel: QwenSpeechSynthesizer.styledModel, gender: .female),
         ],
 
         // MARK: OpenAI — realtime is ten, speech is thirteen.
@@ -189,6 +193,7 @@ extension VoiceCatalog {
             .init("zh_female_sajiaoxuemei_uranus_bigtts", "撒娇学妹 2.0", "Coy", language: .chinese, category: "角色扮演", additionalLanguages: [.japanese]),
             .init("zh_female_kefunvsheng_uranus_bigtts", "暖阳女声 2.0", "Customer service", language: .chinese, category: "客服场景", additionalLanguages: [.japanese]),
             .init("zh_female_xiaoxue_uranus_bigtts", "儿童绘本 2.0", "Picture books", language: .chinese, category: "有声阅读", additionalLanguages: [.japanese]),
+            .init("zh_female_zhixingnv_uranus_bigtts", "知性女声 2.0", "风格音色 · 严肃", language: .chinese, category: "风格音色", additionalLanguages: [.japanese], gender: .female),
             .init("zh_female_jitangnv_uranus_bigtts", "鸡汤女 2.0", "Inspirational narration", language: .chinese, category: "视频配音", additionalLanguages: [.japanese]),
         ],
     ]

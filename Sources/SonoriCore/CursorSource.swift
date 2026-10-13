@@ -25,7 +25,6 @@ public enum CursorSource {
         }
         let before = SourceReader.revision(url)
         let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? now
-        guard now.timeIntervalSince(modified) >= 30 else { return CodexBatch(identity: resolved, reports: [], retryAfter: modified.addingTimeInterval(30)) }
         let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
         let limit = 64 * 1024 * 1024
         let data = try handle.read(upToCount: limit + 1) ?? Data()
@@ -33,23 +32,35 @@ public enum CursorSource {
         guard before == SourceReader.revision(url) else { throw Failure.concurrentWrite }
         return try parse(data, identity: resolved, modifiedAt: modified, now: now)
     }
+    /// Rows without `role` are Cursor bookkeeping (e.g. `{"type":"turn_ended"}`, added in 2026-10).
+    /// They are skipped rather than rejected; a trailing `turn_ended` is an explicit end-of-turn
+    /// signal that replaces the 30-second quiet heuristic.
     public static func parse(_ data: Data, identity: AgentIdentity, modifiedAt: Date, now: Date) throws -> CodexBatch {
-        guard now.timeIntervalSince(modifiedAt) >= 30 else { return CodexBatch(identity: identity, reports: [], retryAfter: modifiedAt.addingTimeInterval(30)) }
         let lines = data.split(separator: 10).filter { !$0.allSatisfy { $0 == 32 || $0 == 13 || $0 == 9 } }
         var firstUser: String?
         var sawUser = false
         var last: [String: Any]?
+        var turnEnded = false
+        // Native IDs count message rows only, so a later `turn_ended` marker keeps the same report ID.
+        var messages = 0
         for (index, line) in lines.enumerated() {
-            guard let row = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any], row["role"] is String else {
+            guard let row = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else {
                 if index == lines.count - 1, data.last != 10 { return CodexBatch(identity: identity, reports: []) }
                 throw Failure.malformed
             }
+            guard row["role"] is String else {
+                // Unknown record types are tolerated; only a role-less marker after the last message ends a turn.
+                turnEnded = row["type"] as? String == "turn_ended"
+                continue
+            }
+            turnEnded = false; messages += 1
             if !sawUser, row["role"] as? String == "user" {
                 sawUser = true
                 firstUser = RequirementContext.text((row["message"] as? [String: Any])?["content"])
             }
             last = row
         }
+        guard turnEnded || now.timeIntervalSince(modifiedAt) >= 30 else { return CodexBatch(identity: identity, reports: [], retryAfter: modifiedAt.addingTimeInterval(30)) }
         guard let last, last["role"] as? String == "assistant", let message = last["message"] as? [String: Any],
               let content = message["content"] as? [[String: Any]] else { return CodexBatch(identity: identity, reports: []) }
         // Tool-only rows are not narrated as completions.
@@ -59,7 +70,7 @@ public enum CursorSource {
         // File mtime changes on subsequent appends; preserve a stable source timestamp per report.
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let date = (last["timestamp"] as? String).flatMap { fractional.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) } ?? Date(timeIntervalSince1970: 0)
-        var report = Report(nativeID: "line:\(lines.count):\(hash)", agent: identity, text: text, occurredAt: date, sourceStatus: "Cursor 最后一条 assistant 且文件静止 30 秒（推定本轮结束）")
+        var report = Report(nativeID: "line:\(messages):\(hash)", agent: identity, text: text, occurredAt: date, sourceStatus: "Cursor 最后一条 assistant 且文件静止 30 秒（推定本轮结束）")
         report.requirementContext = firstUser
         return CodexBatch(identity: identity, reports: [report])
     }

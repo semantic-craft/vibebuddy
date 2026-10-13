@@ -101,6 +101,10 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         try update { state in
             if let i = state.agents.firstIndex(where: { $0.id == profile.id }) { state.agents[i] = profile }
             else { state.agents.append(profile) }
+            if profile.id.usesPlatformSpeaker, state.agents.contains(where: \.id.isPlatformSpeaker),
+               !state.agents.contains(where: { $0.id == profile.id.speaker }) {
+                state.agents.append(Self.platformSpeakerProfile(profile.id.source, voice: defaultVoice))
+            }
         }
     }
     /// Returns false for an exact retry. Conflicting native IDs never overwrite original evidence.
@@ -118,7 +122,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 state.agents[index].sessionEnded = false
             }
             value.tier = resolvedProfile(profile).milestoneRule.tier(for: report.text)
-            if !historical && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
+            // A disabled (or never enabled) platform never speaks, even if a read slipped through.
+            let platformEnabled = SourceKind(rawValue: report.agent.source).map { (state.sourcePreferences ?? SourcePreferences()).isEnabled($0) } ?? true
+            if !historical && platformEnabled && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
                 state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
             }
             state.reports.append(value)

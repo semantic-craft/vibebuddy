@@ -1,5 +1,17 @@
 # Sonori 交接
 
+2026-10-13 用户要求合并全部未合并 PR：草稿 PR #64（MiMo TTS 与 SON-10 实机验收记录）并入 main；下面 #64 条目里的「不合并」是当时的约束，已由用户解除。
+
+2026-10-13 摘要服务新增「千问 Qwen 3.8（中国区）」：走 DashScope 兼容接口，模型 qwen3.8-flash，关闭 thinking，可沿用千问语音的密钥；已做一次真实摘要验收，见 [QA](qa/summary-qwen38-cn-20261013.md)。
+
+2026-10-13 来源默认关闭：新增平台（目前为 Grok Build）需用户在设置里主动启用才扫描、接收与播报；老平台白名单保持原状，升级不改变；已有 Grok Build 连接保留但停用。见 DECISIONS「新增来源默认关闭」。
+
+2026-10-13 来源失败与对齐：Cursor 新增无 `role` 的 `turn_ended` 尾行、Codex 把结束的会话挪进 `archived_sessions/`，两者让平台显示「出错」，现已容忍/追踪；单条失败不再让整个平台「出错」。阵容文件夹行与成员行图标格、inset、尾列统一。新增平台 Grok Build（`grok-build`，只读 `~/.grok/sessions/*/*/chat_history.jsonl`）。见 [QA](qa/source-failures-alignment-grokbuild-20261013.md)。
+
+2026-10-13 PR #65 自动评审 P2 收尾：进程检查拒绝或 LaunchServices 注销失败时，两个构建脚本的注册收尾仅告警，不再把已经成功的编译/签名误报为构建失败。独立清理命令仍保留非零错误码，进程状态不明时不注销；真实编译/签名/验签错误保持失败。13 项脚本测试通过，AGY 只读复核无发现；见 [验证记录](qa/app-entry-dedup-20261013.md#pr-65-p2-清理错误不应导致构建失败)。
+
+2026-10-13 启动入口去重（[PR #65](https://github.com/semantic-craft/sonori/pull/65)，检查与 AGY 复评完成）：构建收尾仅注销本工作区输出；新增安装/验收收尾命令，保留指定日常安装、跳过运行中的验收包。保持 PR #63 的签名、bundle ID 与所有 App/证据文件不变；不动权限或钥匙串。用法见 [安装收尾](INSTALL.md#安装与验收后的启动入口收尾)。Swift 源码不变；9 项离线脚本回归、bash 语法与差异检查通过，真实安装路径 dry-run 通过，不启动真实 App。AGY 只读评审返回三项发现：已修复构建退出状态、主目录软链规范化；ps comm 短名判断被本机 comm/ucomm 对照证据否定，修订经 AGY 复评无剩余发现，见 [验证记录](qa/app-entry-dedup-20261013.md)。
+
 2026-10-13 PR #64 重播补证：Mac 已解锁，按用户要求依次重播 Ara/Aoede，保持绑定和暂停队列；用户实际听到一段中文、一段日文，先前双日语标记已纠正，专属声音接受尚未确认。[重播证据](qa/son10-acceptance-live-20261013.md#用户要求重播)。
 
 2026-10-13 [PR #64](https://github.com/semantic-craft/sonori/pull/64) 续接：用户完成 Touch ID 后，OpenAI/MiMo/普通 Grok/Gemini 摘要已保存，本轮正常 dist 八个声音供应商连接通过；生产 MiMo TTS、Grok/OpenAI ASR、Gemini 音频转写通过，MiMo ASR HTTP 402 未通过。中文摘要事实保留，日语摘要有“真实来源→音源”的范围偏差。签名匹配后当前声音设置可打开；未改 ACL、未换安装包。**Mac 随后锁屏，剩余 GUI 补验需用户解锁；两种日语声音的人耳确认仍待回复，#9 和草稿 PR 继续开放，不合并。** 详见 [当前验收](qa/son10-acceptance-live-20261013.md)、[服务商结果](qa/providers-live-20261013.md)。首轮情况保留在下文。
@@ -46,6 +58,10 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 以上运行隔离实例；普通使用为 `open dist/Sonori.app`。产物仅 ad-hoc 签名，不复制到 Applications。冒烟结果在系统临时目录 `sonori-m1-smoke-<PID>.json`，核对 PID、三态结果与跳过原因。
 
+- 2026-10-13：两个窗口恢复系统侧栏切换按钮（bordered 按钮样式只作用于列内，不再影响 toolbar）。
+
+- 2026-10-13：摘要朗读加播报风格（标准/严肃/撒娇/慵懒），发音功能不少于 VibeBuddy；说话者抽屉加风格、语速、音量。对照表见 docs/qa/tts-style-parity-20261013.md。
+
 ## 剩余工作（按优先级）
 
 0. **界面重做 S1–S8 已完成实现**（[UI-PLAN](UI-PLAN.md)）：S1 [#31](https://github.com/semantic-craft/sonori/pull/31)、S2 [#32](https://github.com/semantic-craft/sonori/pull/32)、S3 [#33](https://github.com/semantic-craft/sonori/pull/33)、S4 [#35](https://github.com/semantic-craft/sonori/pull/35)、S5 [#36](https://github.com/semantic-craft/sonori/pull/36)、S5.5 [#41](https://github.com/semantic-craft/sonori/pull/41)、S6 [#39](https://github.com/semantic-craft/sonori/pull/39)、S7 [#45](https://github.com/semantic-craft/sonori/pull/45) 已合并。S8 已开 [PR #47](https://github.com/semantic-craft/sonori/pull/47)（`codex/ui-s8-20261012`，待复核、未合并）：统一平台／说话者／我的分组／提示音／朗读文案，补齐状态值、选中提示、选行焦点与组件 Preview，删除 Pearl 和死代码，设计检查零排除；[本轮验证与截图](qa/ui-s8/README.md)。S8 不自行合并，#9 保持开放。**待用户真机检查：VoiceOver 完整操作、深色模式、真实多平台来源、自动接收行为、系统字号与可点区域**；另需在系统完整键盘导航、增强对比度和减弱动态效果下走完整流程。实现完成不等于这些项目已验收。 **S8 已合并** [#47](https://github.com/semantic-craft/sonori/pull/47)（`ff6bdf2`）。**S9 已开 PR**（`codex/ui-s9-20261012`，待复核、未合并）：修正平台长名称、中文相对时间、试听停止入口、历史工具栏与底部状态布局；[验证与截图](qa/ui-s9/README.md)。**S10 已开 [PR #50](https://github.com/semantic-craft/sonori/pull/50)**（`codex/ui-s10-20261012`，待复核、未合并）：Codex 名称跳过系统前导；未来时间与 5 秒以内显示「刚刚」，菜单栏、阵容、历史共用实现；[验证与截图](qa/ui-s10/README.md)。 **S11 已开 [PR #51](https://github.com/semantic-craft/sonori/pull/51)**（`codex/ui-s11-20261012`，待复核、未合并）：三平台共用 `SessionTitle` 清理会话标题，保留真实用户文本，空值回退「项目 · 会话」；[本轮验证](qa/ui-s11/README.md)。
@@ -57,3 +73,17 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ## 工作规则
 
 分支 + PR；只用 squash 合并；绝不推送 main，绝不合并自己的 PR。本轮小修复分支为 `codex/ui-s11-20261012`，推送明确指定该分支，不沿用历史分支命令。不放任何密钥/机密，不读真实来源配置或试用真实凭据；只用现有 fixture 和内存凭据。只为真实修复的 bug 加必要测试。保留他人改动，决定追加到 [DECISIONS.md](DECISIONS.md)；项目约束见 [AGENTS.md](../AGENTS.md)。
+
+## 2026-10-13 · 平台说话者
+- 新文件 `Sources/SonoriCore/PlatformSpeaker.swift`；`resolvedProfile`、`assignVoice` 会把合并会话导向平台说话者。阵容墙只列说话者；抽屉对平台说话者显示合并的会话列表。
+- 测试：`Tests/SonoriCoreTests/PlatformSpeakerTests.swift`；SourceMonitor/MultiSource 测试已按说话者计数更新。
+
+## 2026-10-13 · 说话者最新回报
+- `AppModel.latestReport(_:)` / `latestReportDate(_:)` 对平台说话者汇总其会话；测试 `Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift`。
+
+## 2026-10-13 · 抽屉会话列表
+- `LineupVoiceDrawer` 平台说话者的「会话 · N」区直接显示最近 8 个会话。
+
+## 2026-10-13 · 侧栏计数/标题区/行副标题
+- `SonoriActionRow` 在 listSelection 下把动作浮在行上；`SidebarEntry` 标题 layoutPriority；`AppModel.latestReportSubtitle`；测试 `LineupSidebarLayoutTests`（像素级右边线比对 + 副标题）。
+- 安装位置：用户实际运行 `~/Applications/Sonori.app`，与 `dist/` 同步替换。
