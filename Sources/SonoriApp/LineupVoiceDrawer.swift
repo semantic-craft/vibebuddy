@@ -75,6 +75,18 @@ struct LineupVoiceDrawer: View {
                     }
                 }
             }
+            if profile.id.isPlatformSpeaker {
+                let sessions = store.mergedSessions(of: profile.id)
+                Section("会话 · \(sessions.count)") {
+                    Text("\(model.sourceLabel(profile.id.source)) 只有这一位说话者；下面的会话都用它的音色和风格朗读。").font(Theme.Font.body).foregroundStyle(.secondary)
+                    DisclosureGroup("查看会话") {
+                        ForEach(sessions.prefix(50), id: \.id) { session in
+                            Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
+                        }
+                        if sessions.count > 50 { Text("另有 \(sessions.count - 50) 个会话").font(Theme.Font.body).foregroundStyle(.secondary) }
+                    }.accessibilityIdentifier(ax("sessions"))
+                }
+            }
             Section("什么时候出声") {
                 Picker("提示规则", selection: Binding(get: { effectiveProfile.milestoneRule.effectiveAnnouncement }, set: { value in update { $0.milestoneRule.announcement = value } })) {
                     ForEach(AnnouncementRule.allCases, id: \.self) { Text($0.label).tag($0) }

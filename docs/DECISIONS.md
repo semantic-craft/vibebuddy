@@ -128,3 +128,10 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 ## 2026-10-13 摘要朗读加播报风格，对齐 VibeBuddy
 
 照搬 VibeBuddy 的 `VoiceStyle`：人设音色、各厂商的发音指令和摘要语气改写这三项一起用。OpenAI 加了 `instructions`，Grok 用官方 `speed`，Edge 用 SSML prosody，这三项比 VibeBuddy 多。风格按说话者保存，存在 `VoiceProfile.style` 里（可选字段，旧数据不受影响）。摘要的人设措辞只临时加进 prompt，不写盘。另加 `--style-audio-acceptance`，只用于 QA。用户授权本 PR squash 合并、重建、重启，以及用 Sonori 钥匙串里已保存的语音密钥做一次真实试听；仅限本次。
+
+## 2026-10-13 · 说话者按平台合并（PR feat/platform-speakers）
+- Codex、Cursor、Grok Build、Antigravity CLI、Yobiru 各只有一位固定说话者（`AgentIdentity.platformSpeaker(source)`，scope `platform`）；只有 Grok Bot（`grok-bot-cache`）按 Bot 分说话者。
+- 说话者一层同时持有音色和风格（`VoiceProfile.style`），以及里程碑规则、朗读设置、提示音；会话朗读时经 `resolvedProfile` 从所属说话者取这些，名字仍是会话自己的。
+- 迁移 `ensurePlatformSpeakers()` 在 AppModel 启动时运行，只追加说话者，不删除、不改写会话级数据；会话在抽屉「会话 · N」下列出。计数按说话者算（Codex 显示 1 位）。
+- 未迁移的存储（只在测试里出现）保持旧的按会话行为，所以迁移是显式开关。
+- 本轮授权：合并、重建、重启（用户 2026-10-13 指示）。

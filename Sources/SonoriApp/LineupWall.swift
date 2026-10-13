@@ -55,7 +55,7 @@ struct LineupWall: View {
                             ShellWindowOpener.settings(using: openSettings)
                         }
                     ], listSelection: true) {
-                        SidebarEntry(mark: .platform(platform.source), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.source }.count) { platformStatus(platform) }
+                        SidebarEntry(mark: .platform(platform.source), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.source && !$0.id.usesPlatformSpeaker }.count) { platformStatus(platform) }
                     }.tag(LineupSelection.platform(platform.source))
                 }
                 if !store.lineupGroups.isEmpty {
