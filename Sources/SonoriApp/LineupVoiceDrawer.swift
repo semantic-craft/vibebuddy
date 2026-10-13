@@ -79,12 +79,18 @@ struct LineupVoiceDrawer: View {
                 let sessions = store.mergedSessions(of: profile.id)
                 Section("会话 · \(sessions.count)") {
                     Text("\(model.sourceLabel(profile.id.source)) 只有这一位说话者；下面的会话都用它的音色和风格朗读。").font(Theme.Font.body).foregroundStyle(.secondary)
-                    DisclosureGroup("查看会话") {
-                        ForEach(sessions.prefix(50), id: \.id) { session in
-                            Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
-                        }
-                        if sessions.count > 50 { Text("另有 \(sessions.count - 50) 个会话").font(Theme.Font.body).foregroundStyle(.secondary) }
-                    }.accessibilityIdentifier(ax("sessions"))
+                    // Shown inline, newest first: the list is the point of this section.
+                    let recent = sessions.sorted { (model.latestReportDate($0.id) ?? $0.joinedAt ?? .distantPast) > (model.latestReportDate($1.id) ?? $1.joinedAt ?? .distantPast) }
+                    ForEach(recent.prefix(8), id: \.id) { session in
+                        Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
+                    }
+                    if sessions.count > 8 {
+                        DisclosureGroup("其余 \(sessions.count - 8) 个会话") {
+                            ForEach(recent.dropFirst(8).prefix(200), id: \.id) { session in
+                                Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
+                            }
+                        }.accessibilityIdentifier(ax("sessions"))
+                    }
                 }
             }
             Section("什么时候出声") {
