@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-13 性能与声音：[#56](https://github.com/semantic-craft/sonori/pull/56) 修复真实数据（500+ 说话者）下阵容卡顿与空闲高 CPU（85% → 约 2%，打开阵容约 0.4 秒），旧积压按来源时间折叠进 7/30 天清理；[#58](https://github.com/semantic-craft/sonori/pull/58) 修复启动时沿用的 Codex 会话标题退回「项目 · 会话」、`<user_action>` 标题、平台详情页只列最近 30 个连接（数百行曾拖慢界面与自动化操作），并降低写盘/扫描时的瞬时内存。日语声音分配见 [VOICE-CAST](VOICE-CAST.md)。测量用 `--data-directory`（真实数据副本）与 `--open-lineup` / `--open-lineup-after`（只用于 QA）。
+
 2026-10-13 Grok 普通启动增量：可选本机打包入口把 1Password 加载放进 App 内，直接打开即可使用 Grok；保留普通发行包凭据行为。LaunchServices 启动及 Helix/Eve 实播通过，见 [QA](qa/grok-direct-launch-20261013.md) 与 [安装入口](INSTALL.md#helios-的本机-1password-版本)。
 
 Grok 完整接入增量（[PR #34](https://github.com/semantic-craft/sonori/pull/34)，双轴审阅与最新 S5 主线复验通过）：28 音色含 Helix；1Password 显式开发入口；真实 28 音色 TTS、ASR 转写和 release 包 Helix/Eve 原生播放通过。人耳听感待用户确认，不新增录音功能，本轮用户追加授权合并并更新本机，安装结果附 PR。见 [验收与启动入口](qa/grok-live-20261012.md)。

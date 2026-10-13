@@ -19,6 +19,15 @@ Refs #9。长期说话者与会话平台默认各用一个互不重复的日语�
 
 Grok Bot 平台默认（Kyoko）保留原值；默认模板不计作独立说话者。
 
+当前数据里的长期说话者只有上表两位。其他 Grok Bot 队友（塞涅卡、苏格拉底等）在名册中可被发现，但 Grok 来源需要用户在「平台 › Grok Bot」逐个确认接入，尚未接入，因此未分配；接入后建议依次使用 Grok 其余女声，再用 Apple Shelley、Grandma，Edge Nanami 需先完成首次发送同意。
+
+## 2026-10-13 补充核对
+
+- 设置 › 平台 › Codex › 平台默认显示「当前：Eve」（截图核对）。
+- Eve：App 自带 `--grok-audio-smoke` 隔离验收实际合成并播放成功（helix、eve 均为 played），密钥只在进程内存。
+- Kyoko、Flo、Sandy、Shelley：AVSpeechSynthesizer 按 identifier 朗读日语样句均完成。
+- 仍未人耳听辨性别与音质。
+
 ## 过程与限制
 
 - #56 合并后重装，阵容只显示活跃会话。Codex computer use 读回两位长期说话者无误，但设置 Cursor 默认后再次出现 `-10005 noWindowsAvailable`，按约定停止 GUI。
