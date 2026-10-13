@@ -16,7 +16,7 @@ private struct BotSynth: SpeechSynthesizer {
 @MainActor private final class BotAudio: SpeechAudioPlayer {
     var isPlaying = false; var volume: Float = 1; var rate: Float = 1; var failed = false
     func play() -> Bool { true }
-    func pause() {} 
+    func pause() {}
     func stop() {}
 }
 @MainActor final class BotPipelineTests: XCTestCase {
