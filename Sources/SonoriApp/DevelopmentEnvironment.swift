@@ -1,6 +1,11 @@
 import Foundation
 import SonoriAudio
 
+// Compiled only into debug builds (tests) and the local development bundle
+// (`scripts/build-development-app.sh` passes -DSONORI_DEVELOPMENT). Release
+// bundles carry no 1Password/direnv code path at all.
+#if DEBUG || SONORI_DEVELOPMENT
+
 /// Local development bundles only. The App evaluates the approved direnv project
 /// itself, so LaunchServices starts the real executable (an exec'ing launcher
 /// changes the pid version and macOS then refuses the status item). The key is
@@ -50,3 +55,4 @@ enum DevelopmentEnvironment {
         return json.compactMapValues { $0 as? String }.filter { managedKeys.contains($0.key) && !$0.value.isEmpty }
     }
 }
+#endif

@@ -21,9 +21,13 @@ import SonoriCore
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
             store.persistDelay = 2
             AppDelegate.storeToFlush = store
+            #if DEBUG || SONORI_DEVELOPMENT
             let voiceServices = grokAcceptance
                 ? VoiceServices(credentials: DevelopmentVoiceCredentials(environment: ProcessInfo.processInfo.environment, fallback: MemoryVoiceCredentials()))
                 : isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
+            #else
+            let voiceServices = isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
+            #endif
             lease = acquiredLease; model = AppModel(store: store, startMonitoring: !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser)); startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"

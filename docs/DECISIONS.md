@@ -159,3 +159,11 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 
 ## 2026-10-13 · 补合 SON-09 遗留推送
 - PR #24 合并后又推了一条文档提交（用户选择稍后再验注销后自动启动），当时没有合并。现补进 main。
+
+## 2026-10-13 · 陌生用户可用性（P1/P2）
+- 首次引导：第一步列出每个平台的会话目录和「未检测到会话」状态；没有任何来源也能进入第二步、试听系统声音，再「稍后接入平台」。试听用临时说话者，不写入阵容。
+- 开发版隔离：1Password/direnv 凭据、Grok 只认 `XAI_API_KEY` 的逻辑与文案只在 `DEBUG || SONORI_DEVELOPMENT` 下编译。开发版脚本用 `-DSONORI_DEVELOPMENT` 在 `.build/development` 单独构建，不再覆盖 `dist/Sonori.app`。选编译条件而不是单独 target：改动小、测试（debug）仍能覆盖开发逻辑。
+- 发布检查：`package-distribution.sh` 除拒绝 `DevelopmentEnvironment.plist` 外，还拒绝可执行文件里含 1Password/开发凭据字样的包；`scripts/test-package-distribution.sh` 覆盖两条。
+- Edge TTS 失败时，即使该声音未开启「允许备用声音」，也改用同语言系统声音，并在阵容状态栏显示橙色提示、在历史记录备用原因。理由：Edge 是无密钥的非官方兜底，失败时静默等于无 key 用户完全听不到。
+- 签名与公证（P0）本轮不碰，需要用户的 Developer ID。
+- 本轮授权：开 PR、测试通过后 squash 合并；重建开发版、用 LQAVR62TK2 签名并替换 `~/Applications/Sonori.app`。

@@ -162,6 +162,34 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertTrue(store.snapshot.reports[0].failure?.contains("解码失败") == true)
         XCTAssertTrue(try persistedFallback()?.contains("openai") == true)
     }
+    func testEdgeFailureAlwaysSwitchesToSystemVoiceAndTellsTheUser() async throws {
+        // Edge is the keyless tier: even without the per-voice fallback opt-in, a failure
+        // must reach the built-in system voice so a user with no API key still hears it.
+        let (store, root) = try fixture(fallback: false, provider: "edgeTTS"); defer { try? FileManager.default.removeItem(at: root) }
+        try XCTSkipIf(PlaybackController.systemFallbackVoice(language: "zh-CN") == nil, "No zh system voice on this Mac")
+        let calls = SynthesisCalls(), speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: try service(calls: calls, failures: ["edgeTTS"]))
+        player.togglePause()
+        try await wait { !speech.submitted.isEmpty }
+        let providers = await calls.providers; XCTAssertEqual(providers, ["edgeTTS"])
+        XCTAssertTrue(player.fallbackNotice?.contains("Edge TTS 暂不可用，已改用系统声音") == true)
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "system")
+        XCTAssertTrue(store.snapshot.reports[0].voiceFallback?.contains("Edge TTS") == true)
+        XCTAssertEqual(store.snapshot.agents[0].voice.provider, "edgeTTS", "The chosen voice binding is kept")
+        player.skip()
+    }
+    func testSystemFallbackPolicy() {
+        XCTAssertTrue(PlaybackController.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "edgeTTS", allowsFallback: false)))
+        XCTAssertFalse(PlaybackController.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "openai", allowsFallback: false)))
+        XCTAssertTrue(PlaybackController.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "openai", allowsFallback: true)))
+        let edge = PlaybackController.systemFallbackNote(voice: VoiceProfile(voiceID: "v", language: "zh-CN", provider: "edgeTTS"), failures: ["edgeTTS：网络"])
+        XCTAssertEqual(edge, "Edge TTS 暂不可用，已改用系统声音朗读（edgeTTS：网络）")
+    }
+    func testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle() {
+        // No DevelopmentEnvironment.plist in the test bundle: keys come only from Keychain.
+        XCTAssertTrue(VoiceServices.defaultCredentials() is KeychainVoiceCredentials)
+        XCTAssertFalse(VoiceServices(credentials: MemoryVoiceCredentials()).isEnvironmentManaged(.grok))
+    }
     func testEdgeKeylessPauseDNDAndResumeDoNotLoseAudio() async throws {
         let (store, root) = try fixture(provider: "edgeTTS"); defer { try? FileManager.default.removeItem(at: root) }
         let calls = SynthesisCalls(), audio = StubAudioPlayer()

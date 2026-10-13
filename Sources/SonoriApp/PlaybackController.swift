@@ -18,6 +18,8 @@ import SonoriAudio
     var doNotDisturb = false { didSet { if !doNotDisturb { pump() } } }
     @Published private(set) var current: SpeechJob?
     @Published private(set) var status = "等待朗读"
+    /// User-visible notice when Sonori switched voices on its own (e.g. Edge TTS → system).
+    @Published private(set) var fallbackNotice: String?
     private let store: InboxStore
     private let synthesizer: AVSpeechSynthesizer
     private var activeUtterance: ObjectIdentifier?
@@ -75,7 +77,7 @@ import SonoriAudio
         }
         guard !previewing, var job = store.snapshot.queue.first else { return }
         job.voice = job.voice.binding(job.catalogVoice)
-        fallbackNote = nil
+        fallbackNote = nil; fallbackNotice = nil
         if job.tier == .cue {
             current = job; startChime(job); return
         }
@@ -220,7 +222,7 @@ import SonoriAudio
     @discardableResult func preview(_ selected: AgentProfile) -> Bool {
         var profile = store.resolvedProfile(selected); profile.voice = profile.voice.binding(profile.catalogVoice)
         guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return false }
-        previewing = true; previewPaused = false; previewProfile = profile.voice
+        previewing = true; previewPaused = false; previewProfile = profile.voice; fallbackNotice = nil
         var sample: String
         if profile.voice.language.hasPrefix("en") { sample = "This is a voice preview for \(profile.name). Receiving a report does not mean the task is complete." }
         else if profile.voice.language.hasPrefix("ja") { sample = "これは \(profile.name) の音声サンプルです。報告の受信はタスクの完了を意味しません。" }
@@ -368,10 +370,13 @@ import SonoriAudio
                 }
             }
             guard !Task.isCancelled, self.cloudGeneration == generation else { return }
-            if voice.allowsFallback, let system = AVSpeechSynthesisVoice(language: voice.language), system.language.prefix(2) == voice.language.prefix(2) {
+            // Edge TTS is the keyless, unofficial tier: when it fails, always switch to the
+            // built-in system voice so a user without any API key still hears the report.
+            if Self.usesSystemFallback(voice), let system = Self.systemFallbackVoice(language: voice.language) {
                 let fallback = VoiceProfile(voiceID: system.identifier, language: system.language, rate: voice.rate, volume: voice.volume)
                 self.cloudActive = false
-                self.fallbackNote = "已使用系统备用声音：" + failures.joined(separator: "；")
+                self.fallbackNote = Self.systemFallbackNote(voice: voice, failures: failures)
+                self.fallbackNotice = self.fallbackNote
                 if var actual = job {
                     actual.voice = fallback; actual.catalogVoice = nil
                     self.begin(actual)
@@ -380,11 +385,25 @@ import SonoriAudio
                     self.speakNext(voice: system, profile: fallback)
                 }
             } else {
-                let message = failures.joined(separator: "；") + (voice.allowsFallback ? "；没有可用的同语言备用声音。" : "；未开启备用声音，未换声。")
+                let message = failures.joined(separator: "；") + (Self.usesSystemFallback(voice) ? "；没有可用的同语言备用声音。" : "；未开启备用声音，未换声。")
                 if let job { self.finish(job, .failed, message) }
                 else { self.endCloudPreview(message) }
             }
         }
+    }
+    static func usesSystemFallback(_ voice: VoiceProfile) -> Bool {
+        voice.allowsFallback || voice.provider == VoiceProvider.edgeTTS.rawValue
+    }
+    static func systemFallbackVoice(language: String) -> AVSpeechSynthesisVoice? {
+        guard let system = AVSpeechSynthesisVoice(language: language), system.language.prefix(2) == language.prefix(2) else { return nil }
+        return system
+    }
+    static func systemFallbackNote(voice: VoiceProfile, failures: [String]) -> String {
+        let reason = failures.joined(separator: "；")
+        if voice.provider == VoiceProvider.edgeTTS.rawValue {
+            return "Edge TTS 暂不可用，已改用系统声音朗读" + (reason.isEmpty ? "" : "（" + reason + "）")
+        }
+        return "已使用系统备用声音：" + reason
     }
     private func endCloudPreview(_ message: String) {
         cancelCloud(); previewing = false; previewProfile = nil; fallbackNote = nil

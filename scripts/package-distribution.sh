@@ -19,6 +19,11 @@ fi
   echo 'Local development bundle cannot be distributed. Build the normal App first.' >&2
   exit 2
 }
+# Development code (1Password/direnv credentials) must not be compiled in.
+if /usr/bin/strings "$app/Contents/MacOS/Sonori" | /usr/bin/grep -Eq '1Password|DevelopmentEnvironment|SONORI_DEVELOPMENT_CREDENTIALS'; then
+  echo 'Bundle executable contains development credential code. Build with scripts/build-app.sh.' >&2
+  exit 2
+fi
 plist="$app/Contents/Info.plist"
 identity=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")

@@ -6,7 +6,9 @@ build="${SONORI_BUILD:-3}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]] || { echo "Invalid version or build" >&2; exit 2; }
 swift build -c release "$@"
 bin_dir="$(swift build -c release "$@" --show-bin-path)"
-app_dir="$PWD/dist/Sonori.app"
+# SONORI_APP_DIR lets the development script stage its own bundle without
+# overwriting the release output in dist/Sonori.app.
+app_dir="${SONORI_APP_DIR:-$PWD/dist/Sonori.app}"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
 cp "$bin_dir/Sonori" "$app_dir/Contents/MacOS/Sonori"
 cat > "$app_dir/Contents/Info.plist" <<PLIST
@@ -31,7 +33,7 @@ cp LICENSE "$app_dir/Contents/Resources/LICENSE"
 if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
 codesign --force --sign - "$app_dir"
 codesign --verify --strict "$app_dir"
-if ! python3 scripts/finish-app-registration.py --generated standard; then
+if [[ -z "${SONORI_APP_DIR:-}" ]] && ! python3 scripts/finish-app-registration.py --generated standard; then
   echo "warning: App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation." >&2
 fi
 echo "$app_dir"

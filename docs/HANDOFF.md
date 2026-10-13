@@ -93,3 +93,7 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 ## 2026-10-13 · SON-09 遗留推送
 - 补合 `codex/son09-installation-evidence` 上 PR #24 之后的那条文档提交：注销后自动启动的验收由用户延后。
+
+## 2026-10-13 · 陌生用户可用性（P1/P2）
+- 已做：首次引导列出平台路径与检测状态、无来源可试听并继续；开发版凭据代码与正式版隔离（编译条件 + 发布检查）；Edge 失败改用系统声音并提示；README 写明 macOS 14+。
+- 仍待：P0 Developer ID 签名与公证、公开下载渠道（需要用户账号）。

@@ -173,9 +173,13 @@ os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
                 result = self.build(development)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("launch-entry cleanup incomplete", result.stderr)
-                expected = ["standard", "development"] if development else ["standard"]
+                # The development bundle is staged on its own and never rebuilds dist/Sonori.app.
+                expected = ["development"] if development else ["standard"]
                 self.assertEqual((self.root / "hooks").read_text().splitlines(), expected)
                 self.assertTrue(result.stdout.rstrip().endswith("/Sonori.app"))
+                if development:
+                    self.assertTrue((self.root / "dist/development/Sonori.app/Contents/Resources/DevelopmentEnvironment.plist").exists())
+                    self.assertFalse((self.root / "dist/Sonori.app/Contents/Resources/DevelopmentEnvironment.plist").exists())
 
     def test_real_build_sign_and_verify_failures_remain_fatal(self):
         for development in (False, True):
