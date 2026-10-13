@@ -1,11 +1,11 @@
 import Foundation
 
 public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
-    case codex, antigravity, grok = "grok-bot-cache", cursor
+    case codex, antigravity, grok = "grok-bot-cache", cursor, grokBuild = "grok-build"
     public var isShortLived: Bool { self != .grok }
     public var id: String { rawValue }
     public var title: String {
-        switch self { case .codex: "Codex"; case .antigravity: "Antigravity CLI"; case .grok: "Grok Bot"; case .cursor: "Cursor" }
+        switch self { case .codex: "Codex"; case .antigravity: "Antigravity CLI"; case .grok: "Grok Bot"; case .cursor: "Cursor"; case .grokBuild: "Grok Build" }
     }
 }
 
@@ -54,14 +54,24 @@ public struct SourceRoots: Sendable {
         case .antigravity: ".gemini/antigravity-cli/conversations"
         case .grok: "Library/Application Support/Grok Bot/sand-client-persistence"
         case .cursor: ".cursor/projects"
+        case .grokBuild: ".grok/sessions"
         }
         return home.appendingPathComponent(path)
+    }
+    /// Codex moves finished rollouts from `sessions/YYYY/MM/DD/` into a flat `archived_sessions/`
+    /// keeping the file name. Returns the archived copy of a vanished transcript, if any.
+    public func archivedCodexTranscript(for path: String) -> URL? {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        guard name.hasSuffix(".jsonl"), !name.hasPrefix(".") else { return nil }
+        let url = home.appendingPathComponent(".codex/archived_sessions").appendingPathComponent(name)
+        return url.path != path && SourceDiscovery.isRegularFile(url) ? url : nil
     }
     public func scope(_ kind: SourceKind) -> String {
         switch kind {
         case .codex: localScope + ":codex-rollout"
         case .antigravity: localScope + ":antigravity-cli"
         case .cursor: localScope + ":cursor"
+        case .grokBuild: localScope + ":grok-build"
         case .grok: localScope + ":grok-bot-cache" // Real Grok identities use selected-cache scope from cache keys.
         }
     }
@@ -142,6 +152,11 @@ public enum SourceDiscovery {
                 files = children(directory).filter(isDirectory).flatMap { workspace in
                     children(workspace.appendingPathComponent("agent-transcripts")).filter(isDirectory).flatMap { children($0) }
                 }.filter { $0.pathExtension == "jsonl" }
+            case .grokBuild:
+                // Exactly sessions/<workspace>/<session>/chat_history.jsonl; never the search DB or auth.
+                files = children(directory).filter(isDirectory).flatMap { workspace in
+                    children(workspace).filter(isDirectory).map { $0.appendingPathComponent(GrokBuildSource.transcriptName) }
+                }
             }
             files = files.filter(isRegularFile)
             var grokScope = preferences.grokScope
@@ -196,6 +211,9 @@ public enum SourceDiscovery {
                     case .cursor:
                         identity = try CursorSource.identity(url: url, scope: roots.scope(kind))
                         name = "Cursor · \(identity.stableAgentID)"
+                    case .grokBuild:
+                        identity = try GrokBuildSource.identity(url: url, scope: roots.scope(kind))
+                        name = GrokBuildSource.displayName(session: url.deletingLastPathComponent()).map { "Grok Build · \($0)" } ?? "Grok Build · \(identity.stableAgentID)"
                     }
                     let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast
                     result.candidates.append(SourceCandidate(identity: identity, url: url, name: name, modifiedAt: modified))

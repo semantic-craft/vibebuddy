@@ -104,8 +104,14 @@ import OSLog
         switch error {
         case CodexSourceFailure.changedIdentity, CursorSource.Failure.changedIdentity, BotCacheSource.Failure.changedIdentity:
             return "来源身份已变化，请重新确认"
-        default: return "来源暂不可用或无法保存，请检查文件及访问权限"
+        default: return "来源暂不可用或无法保存，请检查文件及访问权限（\(errorKind(error))）"
         }
+    }
+    /// A short, non-sensitive error type (no paths or contents) so failures are diagnosable from the UI.
+    static func errorKind(_ error: Error) -> String {
+        let failure = error as NSError
+        if [NSCocoaErrorDomain, NSPOSIXErrorDomain, NSOSStatusErrorDomain].contains(failure.domain) { return "\(failure.domain) \(failure.code)" }
+        return String(reflecting: error).replacingOccurrences(of: "SonoriCore.", with: "")
     }
     func perform(_ action: () throws -> Void) {
         do { try action() } catch { notice = "操作未保存：\(Self.failureMessage(error))" }
@@ -229,7 +235,7 @@ import OSLog
         let panel = NSOpenPanel()
         panel.title = "连接 \(sourceLabel(source))"
         panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 请选择会话记录文件夹中的记录。"
-        panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" ? "jsonl" : source == "antigravity" ? "db" : source == "yobiru" ? "json" : "blob") ?? .data]
+        panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" || source == "grok-build" ? "jsonl" : source == "antigravity" ? "db" : source == "yobiru" ? "json" : "blob") ?? .data]
         panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         if let kind = SourceKind(rawValue: source) { panel.directoryURL = sourceRoots.directory(kind) }
         if source == "yobiru" {
@@ -301,6 +307,22 @@ import OSLog
             try store.update { $0.sourcePreferences = prefs }
             sourceGeneration += 1; discoveryTask?.cancel(); candidates.removeAll { $0.identity.source == "grok-bot-cache" }
         }
+    }
+    static func isMissingFile(_ error: Error) -> Bool {
+        let failure = error as NSError
+        return (failure.domain == NSCocoaErrorDomain && [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(failure.code)) ||
+            (failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOENT))
+    }
+    /// Rewrites a connection's path in place (same identity); the next poll reads the new file.
+    private func relocate(_ connection: SourceConnection, to path: String) {
+        do {
+            try store.update { state in
+                guard let index = state.connections.firstIndex(where: { $0.path == connection.path }),
+                      !state.connections.contains(where: { $0.path == path }) else { return }
+                state.connections[index] = SourceConnection(path: path, scope: connection.scope, sessionID: connection.sessionID, source: connection.kind)
+            }
+            setSourceState(connection.path, .ended)
+        } catch { setSourceState(connection.path, .failed(Self.failureMessage(error))) }
     }
     private func clearBaseline(_ path: String) {
         baselinedPaths.remove(path); stamps.removeValue(forKey: path); lastPoll.removeValue(forKey: path); cursorRetryAfter.removeValue(forKey: path)
@@ -547,10 +569,13 @@ import OSLog
                 // Retain the successful baseline across transient parse/I/O failures.
                 if connection.kind != "codex" { clearBaseline(connection.path) }
                 else if case CodexSourceFailure.changedIdentity = error { clearBaseline(connection.path) }
-                else {
-                    let failure = error as NSError
-                    if (failure.domain == NSCocoaErrorDomain && [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(failure.code)) ||
-                        (failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOENT)) { clearBaseline(connection.path) }
+                else if Self.isMissingFile(error) {
+                    clearBaseline(connection.path)
+                    // Codex archives finished rollouts; follow the file instead of failing forever.
+                    if let archived = sourceRoots.archivedCodexTranscript(for: connection.path) {
+                        relocate(connection, to: archived.path); continue
+                    }
+                    setSourceState(connection.path, .ended); continue
                 }
                 setSourceState(connection.path, .failed(Self.failureMessage(error)))
             }
@@ -563,17 +588,35 @@ extension SourceConnection {
 }
 
 enum SourceConnectionState: Equatable {
-    case pending, waiting, connected(Int), disabled, failed(String)
+    /// `ended`: the source file is gone (session finished); not an error.
+    case pending, waiting, connected(Int), disabled, ended, failed(String)
     var isConnected: Bool {
-        switch self { case .waiting, .connected: true; case .pending, .disabled, .failed: false }
+        switch self { case .waiting, .connected: true; case .pending, .disabled, .ended, .failed: false }
     }
+    var isFailed: Bool { if case .failed = self { return true }; return false }
     var label: String {
         switch self {
         case .pending: "等待读取（首次静默）"
         case .waiting: "已连接 · 等待 assistant 结束且静止 30 秒"
         case .connected(let count): "已连接 · \(count) 条来源回报"
         case .disabled: "已暂停读取"
+        case .ended: "会话已结束（来源文件已移走）"
         case .failed(let reason): "读取失败：\(reason)；等待重试"
         }
     }
+}
+
+/// One platform's connections reduced to a status. A single failing session no longer
+/// turns the whole platform into an error while others are still connected.
+struct PlatformHealth: Equatable {
+    var connected = 0, failed = 0, pending = 0, ended = 0, total = 0
+    init(_ states: [SourceConnectionState]) {
+        total = states.count
+        for state in states {
+            if state.isConnected { connected += 1 } else if state.isFailed { failed += 1 }
+            else if state == .pending { pending += 1 } else if state == .ended { ended += 1 }
+        }
+    }
+    /// Every live (non-ended) connection failed.
+    var isFailing: Bool { failed > 0 && connected == 0 && pending == 0 }
 }

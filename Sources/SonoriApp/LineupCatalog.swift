@@ -19,6 +19,11 @@ enum VoiceFilter: String, CaseIterable {
 
     // Cursor's existing scope carries the workspace. Other adapters do not persist a project.
     static func workspace(of identity: AgentIdentity) -> String? {
+        if identity.source == "grok-build", let range = identity.accountScope.range(of: ":grok-build:") {
+            // Grok Build names workspaces by the percent-encoded cwd; show its last component.
+            let raw = String(identity.accountScope[range.upperBound...])
+            return clean(URL(fileURLWithPath: raw.removingPercentEncoding ?? raw).lastPathComponent)
+        }
         guard identity.source == "cursor", let range = identity.accountScope.range(of: ":cursor:") else { return nil }
         return clean(String(identity.accountScope[range.upperBound...]))
     }

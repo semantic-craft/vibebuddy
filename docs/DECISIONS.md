@@ -90,3 +90,11 @@ exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创�
 ## 2026-10-13 PR #65 P2：收尾失败仅告警
 
 [自动评审](https://github.com/semantic-craft/sonori/pull/65#discussion_r4256601765)指出注册收尾失败会经 `set -e` 污染构建结果。本次仅在两个构建脚本的 cleanup 调用处添加告警条件；不把整个构建放入忽略错误的条件，不改变 cleanup 脚本的失败关闭策略或非零错误状态，不吞真正编译/签名/验签失败。用户已授权此原范围回归修复、AGY只读评审、正常PR合并与回复原评论；不重建/部署当前App，不改权限，不新建监控。
+
+## 2026-10-13 外部来源格式变化要容忍、文件移动要追踪；新增 Grok Build
+
+- **原因**：Cursor 在 transcript 里加了无 `role` 的 `turn_ended` 行，Codex 会把结束的 rollout 移到 `~/.codex/archived_sessions/`。旧实现把两者都当永久失败，且「任一连接失败 → 平台出错」放大了影响。
+- **决定**：解析器跳过未知记录类型（仅无法解析的完整行仍算坏数据）；Cursor `turn_ended` 作为本轮结束信号，报告 ID 只计消息行以免重复。Codex 文件消失时按同名查归档目录并改写连接路径，找不到则 `.ended`。平台汇总只在没有任何可用连接时才「出错」。新增 Grok Build 来源，只读 `chat_history.jsonl` 与 `summary.json`，不读 auth/配置/搜索库；行内无时间戳，用 UUIDv7 会话 id 的时间作稳定 `occurredAt`。
+- **代价**：Grok Build 的 `occurredAt` 是会话开始时间而非回报时间；`.ended` 连接保留在收件箱，由用户在设置里断开。
+- **授权**：用户本轮明确授权读取本机 `~/.codex`、`~/.cursor`、`~/.grok` 会话数据做诊断（不读凭据），并授权检查通过后 squash 合并本 PR、重建并重启 dist/Sonori.app；该授权仅限本次，不改变常规规则。
+

@@ -49,4 +49,34 @@ final class CursorSourceTests: XCTestCase {
         XCTAssertThrowsError(try CursorSource.read(url: home.appendingPathComponent(".cursor/chats/store.db"), scope: "fixture"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent(".cursor/hooks.json").path))
     }
+    /// Real Cursor transcripts (2026-10) end each turn with `{"type":"turn_ended","status":"success"}`,
+    /// a row without `role`. It used to throw `.malformed` and mark the whole platform as failed.
+    func testTurnEndedTailIsToleratedAndEndsTurn() throws {
+        let marker = Data(#"{"type":"turn_ended","status":"success"}"#.utf8)
+        let data = try row("user") + Data([10]) + row("assistant") + Data([10]) + marker + Data([10])
+        let quiet = try CursorSource.parse(data, identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(31))
+        XCTAssertEqual(quiet.reports.map(\.text), ["fixture answer"])
+        // The explicit marker ends the turn without waiting for the 30-second quiet period.
+        let immediate = try CursorSource.parse(data, identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(1))
+        XCTAssertEqual(immediate.reports.map(\.id), quiet.reports.map(\.id))
+        // Adding the marker later keeps the report ID stable (no duplicate narration).
+        let before = try CursorSource.parse(try row("user") + Data([10]) + row("assistant") + Data([10]), identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(31))
+        XCTAssertEqual(before.reports.map(\.id), quiet.reports.map(\.id))
+        // Unknown role-less records mid-transcript are skipped; a trailing message re-opens the turn.
+        let reopened = try row("assistant") + Data([10]) + marker + Data([10]) + Data(#"{"type":"future_kind"}"#.utf8) + Data([10]) + row("user") + Data([10])
+        XCTAssertTrue(try CursorSource.parse(reopened, identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(1)).reports.isEmpty)
+        // Unparseable complete lines are still rejected.
+        XCTAssertThrowsError(try CursorSource.parse(Data("not json\n".utf8) + row("assistant"), identity: identity, modifiedAt: modified, now: modified.addingTimeInterval(31)))
+    }
+    func testReadAcceptsTranscriptEndingWithTurnEnded() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("CursorTurnEnded-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let id = UUID().uuidString
+        let file = home.appendingPathComponent(".cursor/projects/workspace/agent-transcripts/\(id)/\(id).jsonl")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try (try row("user") + Data([10]) + row("assistant") + Data([10]) + Data(#"{"type":"turn_ended","status":"success"}"#.utf8) + Data([10])).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
+        let connection = SourceConnection(path: file.path, scope: "fixture:workspace", sessionID: id, source: "cursor")
+        XCTAssertEqual(try SourceReader.read(connection, now: modified.addingTimeInterval(60)).reports.map(\.text), ["fixture answer"])
+    }
 }

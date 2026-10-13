@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-13 来源失败与对齐：Cursor 新增无 `role` 的 `turn_ended` 尾行、Codex 把结束的会话挪进 `archived_sessions/`，两者让平台显示「出错」，现已容忍/追踪；单条失败不再让整个平台「出错」。阵容文件夹行与成员行图标格、inset、尾列统一。新增平台 Grok Build（`grok-build`，只读 `~/.grok/sessions/*/*/chat_history.jsonl`）。见 [QA](qa/source-failures-alignment-grokbuild-20261013.md)。
+
 2026-10-13 PR #65 自动评审 P2 收尾：进程检查拒绝或 LaunchServices 注销失败时，两个构建脚本的注册收尾仅告警，不再把已经成功的编译/签名误报为构建失败。独立清理命令仍保留非零错误码，进程状态不明时不注销；真实编译/签名/验签错误保持失败。13 项脚本测试通过，AGY 只读复核无发现；见 [验证记录](qa/app-entry-dedup-20261013.md#pr-65-p2-清理错误不应导致构建失败)。
 
 2026-10-13 启动入口去重（[PR #65](https://github.com/semantic-craft/sonori/pull/65)，检查与 AGY 复评完成）：构建收尾仅注销本工作区输出；新增安装/验收收尾命令，保留指定日常安装、跳过运行中的验收包。保持 PR #63 的签名、bundle ID 与所有 App/证据文件不变；不动权限或钥匙串。用法见 [安装收尾](INSTALL.md#安装与验收后的启动入口收尾)。Swift 源码不变；9 项离线脚本回归、bash 语法与差异检查通过，真实安装路径 dry-run 通过，不启动真实 App。AGY 只读评审返回三项发现：已修复构建退出状态、主目录软链规范化；ps comm 短名判断被本机 comm/ucomm 对照证据否定，修订经 AGY 复评无剩余发现，见 [验证记录](qa/app-entry-dedup-20261013.md)。
