@@ -20,3 +20,7 @@
 当前交付为 Codex + 系统语音的本机闭环，未等同多来源发行完成。详见 [验证记录](../../qa/native-app-loop.md)。
 
 续接进展：Codex 真实新回报播放与重启已验；Antigravity CLI/Bot 缓存已接入并验证真实历史入箱，SON-04 仍待实时新事件与桌面覆盖。见[续接验收](../../qa/source-app-continuation.md)。
+
+## 2026-10-14 工作状态面板 v1
+
+新增已确认的[工作状态规格与 WS-01–WS-07 工单](work-status/README.md)。本主题以本地文档为当前入口；仅完成规划，所有工单 `Execution: awaiting-explicit-execute`，不改变旧 SON 工单状态或既有功能的实施授权。
