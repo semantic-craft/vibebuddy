@@ -5,10 +5,19 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class MenuBarShellTests: XCTestCase {
-    func testCatTemplateAndUnreadStatusPriority() {
-        XCTAssertTrue(CatGlyph.menu.isTemplate)
-        XCTAssertEqual(CatGlyph.menu.size, NSSize(width: 17, height: 17))
-        XCTAssertNotNil(CatGlyph.menu.tiffRepresentation)
+    func testAvatarTemplateAndUnreadStatusPriority() {
+        XCTAssertTrue(AvatarGlyph.menu.isTemplate)
+        XCTAssertEqual(AvatarGlyph.menu.size, NSSize(width: 17, height: 17))
+        XCTAssertNotNil(AvatarGlyph.menu.tiffRepresentation)
+        let rasters = AvatarGlyph.menu.representations.compactMap { $0 as? NSBitmapImageRep }
+        XCTAssertEqual(rasters.map(\.pixelsWide).sorted(), [17, 34])
+        for raster in rasters {
+            let alphas = (0..<raster.pixelsHigh).flatMap { y in
+                (0..<raster.pixelsWide).compactMap { x in raster.colorAt(x: x, y: y)?.alphaComponent }
+            }
+            XCTAssertTrue(alphas.contains { $0 < 0.05 }, "Template must have transparent negative space")
+            XCTAssertTrue(alphas.contains { $0 > 0.95 }, "Template must contain a visible silhouette")
+        }
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasUnread: true), .unread)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true, hasUnread: true), .speaking)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true, hasUnread: true), .doNotDisturb)
