@@ -45,6 +45,25 @@ import SonoriCore
         XCTAssertFalse(PlatformHealth([.ended]).isFailing)
         XCTAssertTrue(AppModel.failureMessage(CursorSource.Failure.malformed).contains("CursorSource.Failure.malformed"))
     }
+    func testOptInPlatformIsNotPolledUntilEnabled() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriOptIn-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let connection = SourceConnection(path: root.appendingPathComponent("chat_history.jsonl").path, scope: "fixture:grok-build:ws", sessionID: "s", source: "grok-build")
+        try store.update { $0.connections = [connection] }
+        let reads = Counter()
+        let model = AppModel(store: store, startMonitoring: false, sourceRoots: SourceRoots(home: root, localScope: "fixture"),
+                             sourceRead: { connection, _ in reads.add(); return CodexBatch(identity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID), reports: []) },
+                             sourceFingerprint: { _ in UUID().uuidString })
+        await model.poll()
+        XCTAssertEqual(reads.value, 0); XCTAssertEqual(model.connectionState(connection), .disabled)
+        XCTAssertTrue(model.awaitsOptIn("grok-build"))
+        model.setPlatformEnabled("grok-build", true); await model.poll()
+        XCTAssertEqual(reads.value, 1); XCTAssertTrue(model.connectionState(connection).isConnected)
+        model.setPlatformEnabled("grok-build", false); await model.poll()
+        XCTAssertEqual(reads.value, 1); XCTAssertFalse(model.awaitsOptIn("grok-build"))
+    }
     func testLiveAppendRetryAndOfflineRecovery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMonitor-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -94,4 +113,10 @@ import SonoriCore
         XCTAssertEqual(restored.snapshot.queue.count, 1)
         XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
     }
+}
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock(); private var count = 0
+    var value: Int { lock.withLock { count } }
+    func add() { lock.withLock { count += 1 } }
 }

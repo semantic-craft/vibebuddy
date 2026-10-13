@@ -167,7 +167,7 @@ struct LineupWall: View {
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
     private func platformState(_ platform: PlatformInfo) -> (label: String, symbol: String) {
         let states = store.snapshot.connections.filter { $0.kind == platform.source }.map { model.connectionState($0) }
-        if !model.sourceEnabled(platform.source) { return ("已停用", "pause.circle") }
+        if !model.sourceEnabled(platform.source) { return (model.awaitsOptIn(platform.source) ? "未启用" : "已停用", "pause.circle") }
         let health = PlatformHealth(states)
         if health.isFailing { return ("出错", "exclamationmark.triangle") }
         if health.connected > 0 { return (health.failed > 0 ? "已连接 · \(health.failed) 条异常" : "已连接", "checkmark.circle") }

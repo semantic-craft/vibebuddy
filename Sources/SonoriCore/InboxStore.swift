@@ -118,7 +118,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 state.agents[index].sessionEnded = false
             }
             value.tier = resolvedProfile(profile).milestoneRule.tier(for: report.text)
-            if !historical && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
+            // A disabled (or never enabled) platform never speaks, even if a read slipped through.
+            let platformEnabled = SourceKind(rawValue: report.agent.source).map { (state.sourcePreferences ?? SourcePreferences()).isEnabled($0) } ?? true
+            if !historical && platformEnabled && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
                 state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
             }
             state.reports.append(value)

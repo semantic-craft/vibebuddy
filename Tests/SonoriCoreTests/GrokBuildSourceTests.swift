@@ -43,7 +43,7 @@ final class GrokBuildSourceTests: XCTestCase {
         try Data(#"{"info":{"cwd":"/Users/fixture/sonori"},"session_summary":""}"#.utf8).write(to: dir.appendingPathComponent("summary.json"))
         try Data("must not be read".utf8).write(to: roots.directory(.grokBuild).appendingPathComponent("session_search.sqlite"))
         try Data("{}".utf8).write(to: home.appendingPathComponent(".grok/auth.json"))
-        var prefs = SourcePreferences(); prefs.automaticDiscovery = true
+        var prefs = SourcePreferences(); prefs.automaticDiscovery = true; prefs.setEnabled(.grokBuild, true)
         let candidates = SourceDiscovery.scan(roots: roots, preferences: prefs).candidates
         XCTAssertEqual(candidates.map(\.identity.source), ["grok-build"])
         let candidate = try XCTUnwrap(candidates.first)
