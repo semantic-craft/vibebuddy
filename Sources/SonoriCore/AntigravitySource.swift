@@ -1,6 +1,6 @@
 import Foundation
 
-/// CLI source only. Reads copied native databases and the full transcript; never launches agy.
+/// CLI source only. Reads copied native databases and a bounded transcript tail; never launches agy.
 public enum AntigravitySource {
     public enum Failure: Error { case unsupported, unreadable, incomplete, conflictingRevision }
     public static func read(database: URL, scope: String, expectedSession: String? = nil) throws -> CodexBatch {

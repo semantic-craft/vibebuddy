@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-14 **SONORI-LITE-1**（`codex/sonori-lite-1`，待 PR 评审，不合并、不安装）：回报 30 天/2000 条保留（置顶说话者例外）、孤立旧连接/零时间戳清理；v4 manifest + 正文分离，旧格式自动迁移；JSONL 首次 128 KiB 尾读、后续重叠增量与稳定 ID；17pt 猫头/6pt 状态点/未读数，石板蓝白猫 App 图标。268 项测试 260 通过、8 跳过；隔离 UI 47/48，`searchShortcutFocusesText` 失败。fixture 大小 6.05→4.46 MB，20 次更新写入 120.97→9.34 MB；CPU/内存未验证。v4 不支持旧 App 直接回读，裁剪不可恢复。详见 [本轮证据与边界](qa/sonori-lite-1/README.md)。
+
 2026-10-13 用户要求合并全部未合并 PR：草稿 PR #64（MiMo TTS 与 SON-10 实机验收记录）并入 main；下面 #64 条目里的「不合并」是当时的约束，已由用户解除。
 
 2026-10-13 摘要服务新增「千问 Qwen 3.8（中国区）」：走 DashScope 兼容接口，模型 qwen3.8-flash，关闭 thinking，可沿用千问语音的密钥；已做一次真实摘要验收，见 [QA](qa/summary-qwen38-cn-20261013.md)。

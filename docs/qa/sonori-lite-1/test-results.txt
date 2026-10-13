@@ -1,0 +1,23 @@
+2026-10-14 | base d2e90d1 | codex/sonori-lite-1
+Command: swift test
+Full run: 268 cases, 260 passed, 8 skipped, 0 failures
+-[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly] : Test skipped - Opt-in real CLI source
+-[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly] : Test skipped - Opt-in selected Bot cache
+-[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly] : Test skipped - Opt-in local receiver receipt, no network send
+	 Executed 97 tests, with 3 tests skipped and 0 failures (0 unexpected) in 1.303 (1.309) seconds
+	 Executed 97 tests, with 3 tests skipped and 0 failures (0 unexpected) in 1.303 (1.310) seconds
+LITE_FIXTURE baselineBytes=6048650 retainedReports=1729 manifestBytes=466971 bodyBytes=3992871 baseline20Writes=20 baseline20WriteBytes=120972790 split20ManifestWrites=20 split20BodyWrites=0 split20WriteBytes=9339210 coalesced20ManifestWrites=1
+-[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart] : Test skipped - Opt-in selected Bot cache re-read
+-[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech] : Test skipped - Opt-in synthetic source native audio
+-[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+-[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+-[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback] : Test skipped - Opt-in audible simulated model output
+	 Executed 113 tests, with 5 tests skipped and 0 failures (0 unexpected) in 14.150 (14.158) seconds
+	 Executed 113 tests, with 5 tests skipped and 0 failures (0 unexpected) in 14.150 (14.159) seconds
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+✔ Test run with 55 tests in 15 suites passed after 0.055 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.004 seconds.
+
+After the final Codex identity-header validation adjustment:
+Command: swift test --filter TranscriptTailTests
+5 passed, 0 skipped, 0 failed

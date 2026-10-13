@@ -27,12 +27,10 @@ public enum GrokBuildSource {
         let identity = try identity(url: url, scope: scope)
         if let expectedIdentity, expectedIdentity != identity { throw Failure.changedIdentity }
         let before = SourceReader.revision(url)
-        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
-        let limit = 64 * 1024 * 1024
-        let data = try handle.read(upToCount: limit + 1) ?? Data()
-        guard data.count <= limit else { throw Failure.tooLarge }
+        let window = try TranscriptTail.read(url)
+        let data = window.data
         guard before == SourceReader.revision(url) else { throw Failure.concurrentWrite }
-        return try parse(data, identity: identity, displayName: displayName(session: url.deletingLastPathComponent()))
+        return try parse(data, identity: identity, displayName: displayName(session: url.deletingLastPathComponent()), byteOffset: window.offset)
     }
 
     /// Display title from `summary.json` (`session_summary`, else the cwd's last component).
@@ -55,26 +53,27 @@ public enum GrokBuildSource {
         return Date(timeIntervalSince1970: Double(ms) / 1000)
     }
 
-    public static func parse(_ data: Data, identity: AgentIdentity, displayName: String? = nil) throws -> CodexBatch {
+    public static func parse(_ data: Data, identity: AgentIdentity, displayName: String? = nil, byteOffset: UInt64? = nil) throws -> CodexBatch {
         let lines = data.split(separator: 10).filter { !$0.allSatisfy { $0 == 32 || $0 == 13 || $0 == 9 } }
         var firstUser: String?
         var last: [String: Any]?
         var messages = 0
+        var lastOffset: UInt64 = 0
         for (index, line) in lines.enumerated() {
             guard let row = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else {
                 // A partially written final line is retried on the next poll.
-                if index == lines.count - 1, data.last != 10 { break }
+                if index == lines.count - 1, data.last != 10 { return CodexBatch(identity: identity, reports: [], displayName: displayName) }
                 throw Failure.malformed
             }
             switch row["type"] as? String {
             case "user":
-                messages += 1; last = row
+                messages += 1; last = row; lastOffset = (byteOffset ?? 0) + UInt64(line.startIndex)
                 // Synthetic reminders are injected context, not the user's request.
                 if firstUser == nil, row["synthetic_reason"] == nil, row["prompt_index"] != nil {
                     firstUser = RequirementContext.text(row["content"])
                 }
             case "assistant", "tool_result":
-                messages += 1; last = row
+                messages += 1; last = row; lastOffset = (byteOffset ?? 0) + UInt64(line.startIndex)
             default: continue // system, reasoning and future record types
             }
         }
@@ -86,9 +85,10 @@ public enum GrokBuildSource {
         else { text = ((last["content"] as? [[String: Any]]) ?? []).filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n") }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return CodexBatch(identity: identity, reports: [], displayName: displayName) }
         let hash = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
-        var report = Report(nativeID: "msg:\(messages):\(hash)", agent: identity, text: text, occurredAt: sessionStart(identity.stableAgentID),
+        let nativeID = byteOffset.map { _ in "byte:\(lastOffset):\(hash)" } ?? "msg:\(messages):\(hash)"
+        var report = Report(nativeID: nativeID, agent: identity, text: text, occurredAt: sessionStart(identity.stableAgentID),
                             sourceStatus: "Grok Build 最后一条 assistant 无工具调用（本轮结束）")
-        report.requirementContext = firstUser
+        report.requirementContext = (byteOffset ?? 0) == 0 ? firstUser : nil
         return CodexBatch(identity: identity, reports: [report], displayName: displayName)
     }
 }

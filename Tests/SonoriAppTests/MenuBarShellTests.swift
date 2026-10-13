@@ -5,6 +5,15 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class MenuBarShellTests: XCTestCase {
+    func testCatTemplateAndUnreadStatusPriority() {
+        XCTAssertTrue(CatGlyph.menu.isTemplate)
+        XCTAssertEqual(CatGlyph.menu.size, NSSize(width: 17, height: 17))
+        XCTAssertNotNil(CatGlyph.menu.tiffRepresentation)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasUnread: true), .unread)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true, hasUnread: true), .speaking)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true, hasUnread: true), .doNotDisturb)
+    }
+
     func testThreeStatesAndQuietPrecedence() {
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false).symbol, "speaker.wave.2")
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true).symbol, "waveform")

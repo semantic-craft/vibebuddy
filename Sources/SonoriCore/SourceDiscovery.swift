@@ -136,7 +136,7 @@ public enum SourceDiscovery {
         if inode != nil { sessionCache.setObject(id as NSString, forKey: key) }
         return id
     }
-    private static func readCodexSession(_ url: URL) throws -> String {
+    static func readCodexSession(_ url: URL) throws -> String {
         // Discovery reads only the metadata record, never accepts report bodies.
         let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
         let data = try handle.read(upToCount: 64 * 1024) ?? Data()

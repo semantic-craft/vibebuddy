@@ -3,6 +3,7 @@ import SwiftUI
 /// DESIGN-SPEC: GB spacing, radii and feedback; system typography and semantic colors.
 enum Theme {
     enum Font {
+        static let menuCount = SwiftUI.Font.system(size: Size.menuCount, weight: .semibold).monospacedDigit()
         static let body = SwiftUI.Font.body
         static let emphasis = SwiftUI.Font.body.weight(.medium)
         static let headline = SwiftUI.Font.headline
@@ -45,6 +46,7 @@ enum Theme {
         static let toolbarSearchWidth: CGFloat = 220
         // Existing window geometry, preserved during S5.5 (product layout, inferred).
         static let lineupWidth: CGFloat = 1180, lineupHeight: CGFloat = 740, historySidebarMin: CGFloat = 250, historySidebarIdeal: CGFloat = 330
+        static let menuCat: CGFloat = 17, menuStatusGap: CGFloat = 3, menuCount: CGFloat = 12
         static let menuWidth: CGFloat = 300, sidebar: CGFloat = 170
         static let historyWidth: CGFloat = 800, historyHeight: CGFloat = 600
         static let settingsWidth: CGFloat = 820, settingsHeight: CGFloat = 620

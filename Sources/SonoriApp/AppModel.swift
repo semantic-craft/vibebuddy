@@ -60,6 +60,10 @@ import OSLog
             try SourceReader.readSelected(url, source: source, roots: sourceRoots, expectedIdentity: expected, now: now, allowedGrokScope: scope)
         }
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
+        store.retentionPins = { [weak store] in
+            Set((store?.snapshot.agents ?? []).filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))
+        }
+        perform { try store.cleanUpHistory(pinned: store.retentionPins?() ?? []) }
         // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
         try? store.ensurePlatformSpeakers()
         player.onReportPlayback = { [weak self] job in
@@ -90,7 +94,11 @@ import OSLog
         // Day-scale lifecycle: once a minute is plenty.
         if lastCleanup.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
             lastCleanup = now
-            perform { try store.cleanUpSessions(now: now, pinned: Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))) }
+            perform {
+                let pinned = store.retentionPins?() ?? []
+                try store.cleanUpSessions(now: now, pinned: pinned)
+                try store.cleanUpHistory(now: now, pinned: pinned)
+            }
         }
         // A directory scan of every source root; new sessions are rare enough for 60 s.
         guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil,
@@ -375,6 +383,7 @@ import OSLog
         if next != sourceStates { sourceStates = next }
     }
     private func setSessionDisplayName(_ identity: AgentIdentity, _ name: String?) {
+        guard let name else { return } // A bounded tail cannot replace a known title with missing head metadata.
         if sessionDisplayNames[identity] != name { sessionDisplayNames[identity] = name }
     }
     func displayName(_ profile: AgentProfile) -> String {
