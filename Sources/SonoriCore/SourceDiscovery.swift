@@ -3,6 +3,11 @@ import Foundation
 public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
     case codex, antigravity, grok = "grok-bot-cache", cursor, grokBuild = "grok-build"
     public var isShortLived: Bool { self != .grok }
+    /// Platforms that shipped before the opt-in rule (2026-10-13). They stay enabled unless the
+    /// user turned them off. Every platform added later is off until the user enables it, and
+    /// migration never turns one on. Do not add new kinds to this list.
+    public static let legacy: Set<SourceKind> = [.codex, .antigravity, .grok, .cursor]
+    public var requiresOptIn: Bool { !Self.legacy.contains(self) }
     public var id: String { rawValue }
     public var title: String {
         switch self { case .codex: "Codex"; case .antigravity: "Antigravity CLI"; case .grok: "Grok Bot"; case .cursor: "Cursor"; case .grokBuild: "Grok Build" }
@@ -26,10 +31,23 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     }
     public var automaticDiscovery = false
     public var disabledSources: Set<SourceKind> = []
+    /// Opt-in platforms the user explicitly enabled. Optional so older inboxes decode; absent = none.
+    public var enabledSources: Set<SourceKind>?
     /// A user-confirmed cache scope. Never switch it based on cache timestamps.
     public var grokScope: String?
     public init() {}
-    public func isEnabled(_ kind: SourceKind) -> Bool { !disabledSources.contains(kind) }
+    public func isEnabled(_ kind: SourceKind) -> Bool {
+        !disabledSources.contains(kind) && (!kind.requiresOptIn || enabledSources?.contains(kind) == true)
+    }
+    /// The platform-level master switch; above automatic reception.
+    public mutating func setEnabled(_ kind: SourceKind, _ enabled: Bool) {
+        if enabled { disabledSources.remove(kind) } else { disabledSources.insert(kind) }
+        if kind.requiresOptIn {
+            var opted = enabledSources ?? []
+            if enabled { opted.insert(kind) } else { opted.remove(kind) }
+            enabledSources = opted
+        }
+    }
 }
 
 public struct SourceCandidate: Identifiable, Hashable, Sendable {

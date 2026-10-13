@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-13 来源默认关闭：新增平台（目前为 Grok Build）需用户在设置里主动启用才扫描、接收与播报；老平台白名单保持原状，升级不改变；已有 Grok Build 连接保留但停用。见 DECISIONS「新增来源默认关闭」。
+
 2026-10-13 来源失败与对齐：Cursor 新增无 `role` 的 `turn_ended` 尾行、Codex 把结束的会话挪进 `archived_sessions/`，两者让平台显示「出错」，现已容忍/追踪；单条失败不再让整个平台「出错」。阵容文件夹行与成员行图标格、inset、尾列统一。新增平台 Grok Build（`grok-build`，只读 `~/.grok/sessions/*/*/chat_history.jsonl`）。见 [QA](qa/source-failures-alignment-grokbuild-20261013.md)。
 
 2026-10-13 PR #65 自动评审 P2 收尾：进程检查拒绝或 LaunchServices 注销失败时，两个构建脚本的注册收尾仅告警，不再把已经成功的编译/签名误报为构建失败。独立清理命令仍保留非零错误码，进程状态不明时不注销；真实编译/签名/验签错误保持失败。13 项脚本测试通过，AGY 只读复核无发现；见 [验证记录](qa/app-entry-dedup-20261013.md#pr-65-p2-清理错误不应导致构建失败)。

@@ -120,6 +120,11 @@ import OSLog
     func sourceEnabled(_ source: String) -> Bool {
         SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (source == "yobiru" && sourcePreferences.yobiruEnabled != false)
     }
+    /// A new platform the user has never enabled (as opposed to one they paused).
+    func awaitsOptIn(_ source: String) -> Bool {
+        guard let kind = SourceKind(rawValue: source), kind.requiresOptIn else { return false }
+        return sourcePreferences.enabledSources?.contains(kind) != true && !sourcePreferences.disabledSources.contains(kind)
+    }
     func connectionState(_ connection: SourceConnection) -> SourceConnectionState {
         guard sourceEnabled(connection.kind) else { return .disabled }
         return pendingSourceStates?[connection.path] ?? sourceStates[connection.path] ?? .pending
@@ -132,7 +137,7 @@ import OSLog
         do {
             var prefs = sourcePreferences
             if let kind = SourceKind(rawValue: source) {
-                if enabled { prefs.disabledSources.remove(kind) } else { prefs.disabledSources.insert(kind) }
+                prefs.setEnabled(kind, enabled)
             } else { prefs.yobiruEnabled = enabled }
             try store.update { $0.sourcePreferences = prefs }
             sourceGeneration += 1; discoveryTask?.cancel()

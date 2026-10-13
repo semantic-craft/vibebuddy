@@ -44,7 +44,7 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
         let connections = store.snapshot.connections.filter { $0.kind == platform.source }
-        if !model.sourceEnabled(platform.source) { return ("已停用", "pause.circle") }
+        if !model.sourceEnabled(platform.source) { return (model.awaitsOptIn(platform.source) ? "未启用 · 打开后才扫描和接收" : "已停用", "pause.circle") }
         if connections.isEmpty {
             return (model.candidates.contains { $0.identity.source == platform.source } ? "发现待确认的说话者" : "未找到已接入的说话者", "minus.circle")
         }
