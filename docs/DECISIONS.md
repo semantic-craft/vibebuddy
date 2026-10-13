@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-14 | 状态按 actual/expected/fixHint/evidence 分层；未知不推断健康。配置只读白名单，JSON 变化才写，提示防抖限频。保活默认关闭，只持有自己的系统断言，结束 120 秒释放 | Amphetamine 5.3.2 start/end 无归属保证，不能安全接管；采用无 Apple Events 的独立断言。外部任务需明确手动确认，不推断真实会话活动 | tracked request 5f1824bc748d5462；[QA](qa/status-panel-1/README.md) |
 | 2026-10-14 | 保留轮询，将已基线连接指纹合并为一个后台任务；每批回报一次原子事务，冲突整批回滚；补缓存硬上限、失效路径清理及日志限流 | 合成 CPU 改善有实测，唤醒无明确改善，不切换 FSEvents；不加账本、不改来源格式及保存的选择 | tracked request 2cdcd261694b55ad；[QA](qa/perf-compat-1/README.md) |
 | 2026-10-14 | 汇报编辑只以 finalText 为事实；表达偏好独立 JSON 字段；日语生成及 TTS 前两道语言检查。风格写独立小文件；共享内存缓存 900/15 秒、64 条、3 个在途。仅新来源选择 Gemini Aoede / Grok Eve，未配置不宣称连接可用，已有选择不迁移 | 保持来源与 grab 接入契约，避免中文回退进入日语音色；不移植自动摘要定时器或 notice ledger，不读真实 inbox 或凭据，不合并/安装 | tracked request 99445bb05308388b；[QA](qa/summary-voice-1/README.md) |
 | 2026-10-14 | PR #82 追加：菜单状态点固定橙/蓝/紫；首次引导宽度进入 Theme；阵容窗口内精确处理 ⌘F，工具栏使用 NSSearchField，声音侧栏保留原有焦点行为 | 排除系统 accent 变绿；修复程序切窗后命令未执行及工具栏文本焦点失败，保留原冒烟断言并防止事件消费被误记为跳过。真实收件箱副本和 5 分钟性能比较待用户明确授权 | [追加 QA](qa/sonori-lite-1/README.md#pr-82-追加修复与复验2026-10-14) |
