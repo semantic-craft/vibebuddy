@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-13 PR #64 重播补证：Mac 已解锁，按用户要求依次播放 Ara/Aoede 日语试听，保持绑定和暂停队列；人耳接受仍待回复。[重播证据](qa/son10-acceptance-live-20261013.md#用户要求重播)。
+
 2026-10-13 [PR #64](https://github.com/semantic-craft/sonori/pull/64) 续接：用户完成 Touch ID 后，OpenAI/MiMo/普通 Grok/Gemini 摘要已保存，本轮正常 dist 八个声音供应商连接通过；生产 MiMo TTS、Grok/OpenAI ASR、Gemini 音频转写通过，MiMo ASR HTTP 402 未通过。中文摘要事实保留，日语摘要有“真实来源→音源”的范围偏差。签名匹配后当前声音设置可打开；未改 ACL、未换安装包。**Mac 随后锁屏，剩余 GUI 补验需用户解锁；两种日语声音的人耳确认仍待回复，#9 和草稿 PR 继续开放，不合并。** 详见 [当前验收](qa/son10-acceptance-live-20261013.md)、[服务商结果](qa/providers-live-20261013.md)。首轮情况保留在下文。
 
 2026-10-13 SON-10 本机验收与服务商增量（[PR #64](https://github.com/semantic-craft/sonori/pull/64)，`codex/son10-live-qa-20261013`）：新增 MiMo TTS 适配器、8 个中英预设与 OpenAI/MiMo 开发变量；六家/Edge 中六个日语合成请求通过（Gemini、Grok、MiniMax、豆包、OpenAI、Edge），MiMo 中文请求通过，千问所取 CLI key 被拒，但原 App 的既有 key 连接成功并完成 3.1 日语试听；Gemini/MiniMax/豆包/Grok 的原 App 连接测试亦通过。真实界面已检查深色、系统字号及辅助功能开关，Edge 首次确认通过；Codex/Cursor 来源错误和 dist 声音设置的钥匙串读取阻塞只记录。**全服务商 App 配置、ASR、摘要和完整 SON-10 尚未完成，1Password 正需用户 Touch ID；#9 保持开放，不合并 PR。** 见 [真实矩阵](qa/son10-acceptance-live-20261013.md)、[逐家结果与接续](qa/providers-live-20261013.md)。

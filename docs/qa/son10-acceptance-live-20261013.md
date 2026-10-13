@@ -12,6 +12,10 @@
 
 续接受验源码为 `a4cd074185cede901475e031599fd3803cbcaa4f`，App 为当前工作区 `dist/Sonori.app`；签名后二进制摘要、配置和 API 结果见 [resumed-validation.json](son10-live-evidence-20261013/resumed-validation.json)。续接没有修改功能源码。
 
+## 用户要求重播
+
+Mac 已解锁，按用户“再来一次”依次重播亚里士多德 Ara 与图灵 Aoede；两段均实际点击 App 试听并观察到停止按钮，第一段结束后才播放第二段。没有更改音色绑定，队列保持暂停十条；人耳确认重新提问，尚未收到接受答复。[Ara 重播](son10-live-evidence-20261013/ara-replay.png)、[Aoede 重播](son10-live-evidence-20261013/aoede-replay.png)。此项只更新锁屏现状和试听证据，不代表剩余 GUI 流程完成。
+
 ## 首轮受验身份
 
 - macOS 27.0.1 (26A434)，arm64；源代码基线 `582cbe63c23910e679502fc036c3deb740c30b7c`，分支 `codex/son10-live-qa-20261013`，包含本轮 MiMo 增量。
