@@ -11,10 +11,12 @@ public struct QwenSpeechSynthesizer: SpeechSynthesizer {
     let voice: String
     let workspaceID: String?
     let useIntl: Bool
+    let persona: VoicePersona?
     let language: VoiceLanguage?
 
     public init(model: String = defaultModel, voice: String = defaultVoice,
-                workspaceID: String?, useIntl: Bool, language: VoiceLanguage? = nil) {
+                workspaceID: String?, useIntl: Bool, persona: VoicePersona? = nil, language: VoiceLanguage? = nil) {
+        self.persona = persona
         self.model = model.isEmpty ? Self.defaultModel : model
         self.voice = voice.isEmpty ? Self.defaultVoice : voice
         self.workspaceID = workspaceID
@@ -26,6 +28,8 @@ public struct QwenSpeechSynthesizer: SpeechSynthesizer {
         var parameters: [String: Any] = ["text_type": "PlainText", "voice": voice, "format": "mp3",
                                          "sample_rate": 22050, "volume": 50, "rate": 1, "pitch": 1,
                                          "enable_ssml": false]
+        // 指令控制: Qwen-Audio-TTS spells it `instruction` (≤100 units, Han = 2).
+        if let persona { parameters["instruction"] = persona.speaker }
         if language == .japanese { parameters["language_hints"] = ["ja"] }
         return parameters
     }

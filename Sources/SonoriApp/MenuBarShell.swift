@@ -27,6 +27,10 @@ struct MenuBarIcon: View {
             .accessibilityValue(state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : "安静")
             .task {
                 await SummaryAcceptance.run(model: model)
+                if ProcessInfo.processInfo.arguments.contains("--style-audio-acceptance") {
+                    await StyleAudioAcceptance.run(model: model)
+                    return
+                }
                 if ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke") {
                     await GrokAudioAcceptance.run(model: model)
                     return

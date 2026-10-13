@@ -7,14 +7,22 @@ public struct GrokSpeechSynthesizer: SpeechSynthesizer {
     public static let defaultVoice = "eve"
     private let voice: String
     private let language: VoiceLanguage
-    public init(voice: String = defaultVoice, language: VoiceLanguage = .english) {
+    private let speed: Double
+    public init(voice: String = defaultVoice, language: VoiceLanguage = .english, speed: Double = 1) {
         self.voice = voice.isEmpty ? Self.defaultVoice : voice
         self.language = language
+        // Documented range 0.7…1.5.
+        self.speed = min(1.5, max(0.7, speed))
+    }
+    func requestBody(_ text: String) -> [String: Any] {
+        var body: [String: Any] = ["text": text, "voice_id": voice, "language": language.rawValue]
+        if speed != 1 { body["speed"] = speed }
+        return body
     }
     public func synthesize(_ text: String, apiKey: String) async throws -> Data {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !apiKey.isEmpty, !text.isEmpty, text.count <= 60_000 else { throw SpeechSynthesisFailure.configuration }
-        let body = try JSONSerialization.data(withJSONObject: ["text": text, "voice_id": voice, "language": language.rawValue])
+        let body = try JSONSerialization.data(withJSONObject: requestBody(text))
         return try await SpeechSynthesisHTTP.postRaw(URL(string: "https://api.x.ai/v1/tts")!,
             headers: ["Authorization": "Bearer \(apiKey)", "Content-Type": "application/json", "Accept": "audio/mpeg"],
             body: body, notFoundIsConfiguration: true)

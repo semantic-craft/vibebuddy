@@ -9,22 +9,33 @@ public struct SpeechSynthesisConfiguration: Sendable, Equatable {
     public let qwenWorkspaceID: String?
     public let qwenUseIntl: Bool
     public let language: VoiceLanguage
+    /// The persona layered on the voice. `.standard` sends no instruction, so
+    /// the request is byte-for-byte what it was before styles existed.
+    public let style: VoiceStyle
 
     public init(provider: VoiceProvider, model: String, voice: String,
                 qwenWorkspaceID: String? = nil, qwenUseIntl: Bool = false,
-                language: VoiceLanguage = .english) {
+                language: VoiceLanguage = .english, style: VoiceStyle = .standard) {
         self.provider = provider
         self.model = model
         self.voice = voice
         self.qwenWorkspaceID = qwenWorkspaceID
         self.qwenUseIntl = qwenUseIntl
         self.language = language
+        self.style = style
     }
 
-    /// Preserve the explicitly assigned agent voice.
-    public var effectiveVoice: String { voice }
+    /// The persona each synthesizer frames in its own vendor's words.
+    var persona: VoicePersona? { style.persona(language) }
+    /// The style's own voice when it has one (VibeBuddy parity): the persona
+    /// lives mostly in the voice, so it outranks the assigned voice. Standard
+    /// keeps the explicitly assigned agent voice.
+    public var styledVoice: StyledVoice? { style.voice(for: provider, language: language, qwenUseIntl: qwenUseIntl) }
+    public var effectiveVoice: String { styledVoice?.voice ?? voice }
     public var effectiveModel: String {
-        VoiceCatalog.voices(.readAloud, provider).first { $0.id == voice }?.requiredModel ?? model
+        styledVoice?.model
+            ?? VoiceCatalog.voices(.readAloud, provider).first { $0.id == voice }?.requiredModel
+            ?? model
     }
 
 }
@@ -62,12 +73,16 @@ public enum SpeechSynthesis {
     public struct Support: Sendable {
         public let defaultModel: String
         public let defaultVoice: String
+        /// Whether a delivery style changes this vendor's audio. The UI offers
+        /// the style control only where it does.
+        public let supportsStyle: Bool
         let make: @Sendable (SpeechSynthesisConfiguration) -> any SpeechSynthesizer
 
-        init(defaultModel: String, defaultVoice: String,
+        init(defaultModel: String, defaultVoice: String, supportsStyle: Bool = true,
              make: @escaping @Sendable (SpeechSynthesisConfiguration) -> any SpeechSynthesizer) {
             self.defaultModel = defaultModel
             self.defaultVoice = defaultVoice
+            self.supportsStyle = supportsStyle
             self.make = make
         }
     }
@@ -83,40 +98,45 @@ public enum SpeechSynthesis {
                            defaultVoice: QwenSpeechSynthesizer.defaultVoice) {
                 QwenSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice,
                                       workspaceID: $0.qwenWorkspaceID, useIntl: $0.qwenUseIntl,
-                                      language: $0.language)
+                                      persona: $0.persona, language: $0.language)
             }
         case .openai:
             return Support(defaultModel: OpenAISpeechSynthesizer.defaultModel,
                            defaultVoice: OpenAISpeechSynthesizer.defaultVoice) {
-                OpenAISpeechSynthesizer(model: $0.model, voice: $0.voice)
+                OpenAISpeechSynthesizer(model: $0.model, voice: $0.voice, persona: $0.persona)
             }
         case .doubao:
             return Support(defaultModel: DoubaoSpeechSynthesizer.defaultModel,
                            defaultVoice: DoubaoSpeechSynthesizer.defaultVoice) {
-                DoubaoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, language: $0.language)
+                DoubaoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, persona: $0.persona, language: $0.language)
             }
         case .minimax:
             return Support(defaultModel: MiniMaxSpeechSynthesizer.defaultModel,
                            defaultVoice: MiniMaxSpeechSynthesizer.defaultVoice) {
-                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, language: $0.language)
+                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, style: $0.style, language: $0.language)
             }
         case .gemini:
             return Support(defaultModel: GeminiSpeechSynthesizer.defaultModel,
                            defaultVoice: GeminiSpeechSynthesizer.defaultVoice) {
-                GeminiSpeechSynthesizer(model: $0.model, voice: $0.voice)
+                GeminiSpeechSynthesizer(model: $0.model, voice: $0.voice, persona: $0.persona)
             }
         case .edgeTTS:
             return Support(defaultModel: EdgeTTSSpeechSynthesizer.defaultModel,
                            defaultVoice: EdgeTTSSpeechSynthesizer.defaultVoice) {
-                EdgeTTSSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice)
+                let prosody = $0.style.prosody
+                return EdgeTTSSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, rate: prosody.edgeRate, pitch: prosody.edgePitch)
             }
         case .grok:
             return Support(defaultModel: GrokSpeechSynthesizer.defaultModel, defaultVoice: GrokSpeechSynthesizer.defaultVoice) {
-                GrokSpeechSynthesizer(voice: $0.voice, language: $0.language)
+                GrokSpeechSynthesizer(voice: $0.voice, language: $0.language, speed: $0.style.prosody.speed)
             }
         case .deepseek:
             return nil
         }
+    }
+
+    public static func supportsStyle(_ provider: VoiceProvider) -> Bool {
+        support(provider)?.supportsStyle == true
     }
 
     /// Wrapped in `ChunkedSpeechSynthesizer`: a spoken summary runs to 900
