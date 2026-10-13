@@ -143,6 +143,9 @@ struct LineupWall: View {
             }
         }
         .navigationTitle("阵容")
+        // Pin the title area to the detail column: an opaque window-toolbar plate drawn while
+        // the window is key reached left across the column divider and covered the sidebar.
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 TextField("搜索说话者或音色", text: $query).textFieldStyle(.roundedBorder)
@@ -201,8 +204,13 @@ struct LineupWall: View {
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
             PlatformBadge(source: profile.id.source, size: Theme.Size.tileInline)
-            Text(model.displayName(profile)).font(Theme.Font.rowTitle).lineLimit(1).truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+                Text(model.displayName(profile)).font(Theme.Font.rowTitle).lineLimit(1).truncationMode(.tail)
+                if let subtitle = model.latestReportSubtitle(profile.id) {
+                    Text(subtitle).font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "subtitle"))
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
             if profile.isNewSession == true {
                 Text("新").font(Theme.Font.meta).foregroundStyle(.secondary)
                     .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))

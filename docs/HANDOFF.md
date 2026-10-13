@@ -75,3 +75,7 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 ## 2026-10-13 · 抽屉会话列表
 - `LineupVoiceDrawer` 平台说话者的「会话 · N」区直接显示最近 8 个会话。
+
+## 2026-10-13 · 侧栏计数/标题区/行副标题
+- `SonoriActionRow` 在 listSelection 下把动作浮在行上；`SidebarEntry` 标题 layoutPriority；`AppModel.latestReportSubtitle`；测试 `LineupSidebarLayoutTests`（像素级右边线比对 + 副标题）。
+- 安装位置：用户实际运行 `~/Applications/Sonori.app`，与 `dist/` 同步替换。

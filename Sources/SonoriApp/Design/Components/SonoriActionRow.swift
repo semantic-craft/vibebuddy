@@ -41,6 +41,18 @@ struct SonoriActionRow<Content: View>: View {
             .accessibilityLabel(title)
             .accessibilityValue([selected ? "已选择" : "未选择", value].filter { !$0.isEmpty }.joined(separator: "，"))
             .accessibilityIdentifier(AXID.child(identifier, "select"))
+            if !listSelection { actionButtons }
+        }
+        // Sidebar rows: hover actions float over the trailing edge instead of reserving
+        // width, so counts line up whether or not a row has actions.
+        .overlay(alignment: .trailing) { if listSelection && !actions.isEmpty { actionButtons.background(.regularMaterial.opacity(showsActions ? Theme.Opacity.visible : Theme.Opacity.hidden), in: Capsule()) } }
+        .font(Theme.Font.body).controlSize(.regular)
+        .onHover { hovered = $0 }
+        .animation(Theme.Motion.or(Theme.Motion.fast, reduce: reduceMotion), value: showsActions)
+        .accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
+    }
+    @ViewBuilder private var actionButtons: some View {
+        HStack(spacing: Theme.Space.xs) {
             ForEach(actions) { action in
                 IconButton(title: action.title, symbol: action.symbol, identifier: action.id, onFocusChange: { value in
                     if value { focusedActions.insert(action.id) } else { focusedActions.remove(action.id) }
@@ -49,11 +61,7 @@ struct SonoriActionRow<Content: View>: View {
                     .opacity(showsActions ? Theme.Opacity.visible : Theme.Opacity.hidden)
                     .allowsHitTesting(showsActions)
             }
-        }
-        .font(Theme.Font.body).controlSize(.regular)
-        .onHover { hovered = $0 }
-        .animation(Theme.Motion.or(Theme.Motion.fast, reduce: reduceMotion), value: showsActions)
-        .accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
+        }.opacity(showsActions ? Theme.Opacity.visible : Theme.Opacity.hidden)
     }
 }
 

@@ -1,0 +1,43 @@
+import XCTest
+import SwiftUI
+@testable import SonoriApp
+@testable import SonoriCore
+
+@MainActor final class LineupSidebarLayoutTests: XCTestCase {
+    /// Rightmost column holding visible ink, so we can compare where the count ends.
+    private func inkRightEdge<V: View>(_ view: V, width: CGFloat) throws -> Int {
+        let renderer = ImageRenderer(content: view.frame(width: width).environment(\.colorScheme, .light))
+        renderer.scale = 1
+        let image = try XCTUnwrap(renderer.cgImage)
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let px = try XCTUnwrap(ctx.data).assumingMemoryBound(to: UInt8.self)
+        var edge = -1
+        for y in 0..<image.height { for x in 0..<image.width where px[(y * image.width + x) * 4 + 3] > 40 { edge = max(edge, x) } }
+        return edge
+    }
+    func testSidebarCountsShareOneRightEdgeWithOrWithoutRowActions() throws {
+        func row(actions: [SonoriRowAction]) -> some View {
+            SonoriActionRow(identifier: "t", title: "t", activate: {}, actions: actions, listSelection: true) {
+                SidebarEntry(mark: BrandMark(path: nil, symbol: "person.2.fill", tint: .accentColor), title: "全部", count: 19) { Text("所有平台") }
+            }
+        }
+        let plain = try inkRightEdge(row(actions: []), width: 268)
+        let withAction = try inkRightEdge(row(actions: [SonoriRowAction(id: "s", title: "设置", symbol: "info.circle") {}]), width: 268)
+        XCTAssertGreaterThan(plain, 200, "count sits at the trailing edge")
+        XCTAssertEqual(plain, withAction, accuracy: 1, "hidden hover actions must not push the count inward")
+    }
+    func testRowSubtitleIsNewestReportOfSpeaker() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriSubtitle-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let a = AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "a")
+        try store.save(AgentProfile(id: a, name: "a", voice: store.defaultVoice))
+        let model = AppModel(store: store, startMonitoring: false)
+        XCTAssertNil(model.latestReportSubtitle(.platformSpeaker("codex")))
+        try store.receive(Report(nativeID: "r", agent: a, text: "修好了侧栏\n细节", occurredAt: .now), historical: true)
+        XCTAssertEqual(model.latestReportSubtitle(.platformSpeaker("codex")), "修好了侧栏")
+        XCTAssertEqual(model.latestReportSubtitle(a), "修好了侧栏")
+    }
+}
