@@ -26,7 +26,7 @@ struct LineupWall: View {
         return PlatformInfo.all.filter { sources.contains($0.source) }
     }
     private var members: [AgentProfile] {
-        store.snapshot.agents.filter { profile in
+        model.lineupAgents().filter { profile in
             let matches: Bool
             switch selection {
             case .platform(let source): matches = profile.id.source == source
@@ -46,7 +46,7 @@ struct LineupWall: View {
         NavigationSplitView {
             List(selection: $selection) {
                 SonoriActionRow(identifier: AXID.lineup("all"), title: "全部", selected: selection == .all, activate: { selection = .all }, listSelection: true) {
-                    SidebarEntry(mark: BrandMark(path: nil, symbol: "person.2.fill", tint: .accentColor), title: "全部", count: store.snapshot.agents.count) { Text("所有平台") }
+                    SidebarEntry(mark: BrandMark(path: nil, symbol: "person.2.fill", tint: .accentColor), title: "全部", count: model.lineupAgents().count) { Text("所有平台") }
                 }.tag(LineupSelection.all)
                 ForEach(platforms, id: \.source) { platform in
                     SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformState(platform).label, activate: { selection = .platform(platform.source) }, actions: [
@@ -98,7 +98,13 @@ struct LineupWall: View {
                     }
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
-                        if visible.isEmpty {
+                        if case .platform(let source) = selection, !model.sourceEnabled(source) {
+                            let platform = PlatformInfo.info(for: source)
+                            EmptyState(title: model.awaitsOptIn(source) ? "未启用 · 在设置里打开" : "已停用 · 在设置里打开", symbol: "pause.circle", detail: "\(platform.name) 关闭时不扫描、不接收、不播报，成员不在阵容中显示。", identifier: AXID.lineup("platformDisabled")) {
+                                Button("打开 \(platform.name) 设置") { preferences.panel = .sources; preferences.sourceDetail = source; ShellWindowOpener.settings(using: openSettings) }
+                                    .accessibilityIdentifier(AXID.lineup("enablePlatform"))
+                            }
+                        } else if visible.isEmpty {
                             EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，6 小时无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
                                 Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
                                     .accessibilityIdentifier(AXID.lineup("resetFilters"))

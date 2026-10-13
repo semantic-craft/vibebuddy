@@ -120,6 +120,11 @@ import OSLog
     func sourceEnabled(_ source: String) -> Bool {
         SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (source == "yobiru" && sourcePreferences.yobiruEnabled != false)
     }
+    /// Speakers shown in the lineup: members of disabled or never-enabled platforms are hidden
+    /// everywhere (「全部」, groups, search) and not counted. Their data is kept.
+    func lineupAgents() -> [AgentProfile] {
+        store.snapshot.agents.filter { sourceEnabled($0.id.source) }
+    }
     /// A new platform the user has never enabled (as opposed to one they paused).
     func awaitsOptIn(_ source: String) -> Bool {
         guard let kind = SourceKind(rawValue: source), kind.requiresOptIn else { return false }

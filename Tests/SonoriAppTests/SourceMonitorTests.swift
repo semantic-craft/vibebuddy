@@ -64,6 +64,23 @@ import SonoriCore
         model.setPlatformEnabled("grok-build", false); await model.poll()
         XCTAssertEqual(reads.value, 1); XCTAssertFalse(model.awaitsOptIn("grok-build"))
     }
+    func testDisabledPlatformMembersAreHiddenAndNotCounted() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHidden-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let codex = AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "c")
+        let build = AgentIdentity(source: "grok-build", accountScope: "fixture:grok-build:ws", stableAgentID: "g")
+        try store.save(AgentProfile(id: codex, name: "C", voice: store.defaultVoice))
+        try store.save(AgentProfile(id: build, name: "G", voice: store.defaultVoice))
+        let model = AppModel(store: store, startMonitoring: false)
+        XCTAssertEqual(model.lineupAgents().map(\.id), [codex], "never-enabled Grok Build is hidden from 全部 and its count")
+        model.setPlatformEnabled("grok-build", true)
+        XCTAssertEqual(Set(model.lineupAgents().map(\.id)), [codex, build])
+        model.setPlatformEnabled("codex", false)
+        XCTAssertEqual(model.lineupAgents().map(\.id), [build], "a paused legacy platform is hidden too")
+        XCTAssertEqual(store.snapshot.agents.count, 2, "hiding never deletes speakers")
+    }
     func testLiveAppendRetryAndOfflineRecovery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMonitor-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
