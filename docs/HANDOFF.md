@@ -87,3 +87,6 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ## 2026-10-13 · 侧栏计数/标题区/行副标题
 - `SonoriActionRow` 在 listSelection 下把动作浮在行上；`SidebarEntry` 标题 layoutPriority；`AppModel.latestReportSubtitle`；测试 `LineupSidebarLayoutTests`（像素级右边线比对 + 副标题）。
 - 安装位置：用户实际运行 `~/Applications/Sonori.app`，与 `dist/` 同步替换。
+
+## 2026-10-13 · 发布 0.3.0
+- 发布说明在 `docs/releases/v0.3.0.md`。安装版 `~/Applications/Sonori.app` 就是这一版。
