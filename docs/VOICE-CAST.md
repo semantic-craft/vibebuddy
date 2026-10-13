@@ -1,38 +1,45 @@
-# 日语声音分配（2026-10-13）
+# 日语声音分配（2026-10-13，Gemini 重排）
 
-Refs #9。长期说话者与会话平台默认各用一个互不重复的日语女声。
+原则：优先 Gemini 与 Grok 的日语女声，避免 Apple 系统声音；每位长期说话者、每个平台默认的音色互不重复。
+下表中的每个音色都已用真实密钥合成过一段日语样句（约 3 秒），音频生成且可正常播放。
+密钥只存在 Keychain（`com.sonori.agentvoice.voice.<provider>`），从 1Password 一次性读入，从未打印或提交。
 
 ## 长期说话者
 
-| 说话者 | 平台 | 服务商 | 声音 | 语言 | 确认方式 |
-|---|---|---|---|---|---|
-| 亚里士多德 | Grok Bot | Grok | Ara | ja-JP | 阵容抽屉读回（Codex computer use）+ 数据文件读回 |
-| grok @ grok-bot-box.tail.xwzhang.com | Yobiru | Apple 系统声音 | Kyoko | ja-JP | 阵容抽屉读回 + 数据文件读回 |
+| 说话者 | 平台 | 提供方 | 音色 |
+|---|---|---|---|
+| 亚里士多德 | Grok Bot | Grok | ara |
+| Yobiru grok@grok-bot-box | Yobiru | Gemini | Leda |
+| 图灵 | Grok Bot | Gemini | Aoede |
+| 代达罗斯 | Grok Bot | Gemini | Despina |
+| 培根 | Grok Bot | Gemini | Sulafat |
+| 塞涅卡 | Grok Bot | Gemini | Achernar |
+| 卡利马科斯 | Grok Bot | Gemini | Callirrhoe |
+| 苏格拉底 | Grok Bot | Gemini | Vindemiatrix |
+| 伊里斯 | Grok Bot | Gemini | Zephyr |
+| 谟涅摩叙涅 | Grok Bot | Gemini | Autonoe |
+| 黑格尔 | Grok Bot | Gemini | Erinome |
+| 克利奥 | Grok Bot | Gemini | Laomedeia |
+| 阿里阿德涅 | Grok Bot | Gemini | Gacrux |
+| 赫斯提亚 | Grok Bot | Gemini | Pulcherrima |
+| 西塞罗 | Grok Bot | MiniMax | Japanese_DependableWoman |
+| 维特根斯坦 | Grok Bot | Doubao | zh_female_linjianvhai_uranus_bigtts（日语） |
+
+Grok Bot 的 14 位队友通过 平台 › Grok Bot › 确认账号… 逐个接收，之后已重新关闭手动发现。
 
 ## 会话平台默认
 
-| 平台 | 服务商 | 声音 | 语言 | 写入方式 |
-|---|---|---|---|---|
-| Codex | Grok | Eve | ja-JP | 数据文件（GUI 菜单只提供 zh-CN 的 Grok 绑定） |
-| Cursor | Apple 系统声音 | Flo | ja-JP | GUI 设置后超时；数据文件读回确认已保存 |
-| Antigravity CLI | Apple 系统声音 | Sandy | ja-JP | 数据文件 |
+| 平台 | 提供方 | 音色 |
+|---|---|---|
+| Codex | Grok | eve |
+| Grok Bot | Gemini | Kore |
+| Cursor | MiniMax | Japanese_KindLady |
+| Antigravity | MiniMax | Japanese_CalmLady |
 
-Grok Bot 平台默认（Kyoko）保留原值；默认模板不计作独立说话者。
+Gemini 一共只有 14 个女声，全部已经用上，所以剩下的位置分给 MiniMax 和 Doubao。现在没有任何 Apple 声音。
 
-当前数据里的长期说话者只有上表两位。其他 Grok Bot 队友（塞涅卡、苏格拉底等）在名册中可被发现，但 Grok 来源需要用户在「平台 › Grok Bot」逐个确认接入，尚未接入，因此未分配；接入后建议依次使用 Grok 其余女声，再用 Apple Shelley、Grandma，Edge Nanami 需先完成首次发送同意。
+## 限制
 
-## 2026-10-13 补充核对
-
-- 设置 › 平台 › Codex › 平台默认显示「当前：Eve」（截图核对）。
-- Eve：App 自带 `--grok-audio-smoke` 隔离验收实际合成并播放成功（helix、eve 均为 played），密钥只在进程内存。
-- Kyoko、Flo、Sandy、Shelley：AVSpeechSynthesizer 按 identifier 朗读日语样句均完成。
-- 仍未人耳听辨性别与音质。
-
-## 过程与限制
-
-- #56 合并后重装，阵容只显示活跃会话。Codex computer use 读回两位长期说话者无误，但设置 Cursor 默认后再次出现 `-10005 noWindowsAvailable`，按约定停止 GUI。
-- 回退：正常退出 Sonori → 备份 `inbox-v1.json`（`.git/data-backup-20261013-pre-cast/`）→ 按 `PlatformDefaults.voice`（`sourcePreferences.defaults[平台].voice`，与 GUI 写入格式相同）写入 Codex、Antigravity → 重新启动。应用运行后数据文件保留这些值。
-- 性别依据：Apple 声音清单（Kyoko、Flo、Sandy、Shelley 为女声）；Grok Ara、Eve 按 xAI 音色目录为女声，尚未人耳听辨。
-- Edge（Nanami）仍为「待连接」，未使用；其他服务商未连接。
-- 未读取或打印密钥，未下载系统声音，未改代码。
-- 试听：Ara、Kyoko、Flo、Sandy 曾在上一轮 GUI 中触发试听；Eve 的平台默认尚未在界面试听。
+- Qwen 的密钥已经放进 Keychain，但还没有真正合成验证过（它走 WebSocket，探测脚本没覆盖），所以本轮没有分配 Qwen 音色。
+- MiMo 没有日语音色，没有接入（见 VOICE-CATALOG.md）。
+- 开发版每次重建后签名会变，Keychain 可能需要重新点一次“允许”。
