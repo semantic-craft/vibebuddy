@@ -1,6 +1,8 @@
 # Sonori 交接
 
-2026-10-14 **SONORI-STATUS-PANEL-1**（`codex/sonori-status-panel-1`，交付 PR，不合并/安装）：原生状态面板，明确本机/远端/未知与不一致；白名单只读配置变化、5 秒防抖与可关提示音、有界 JSON 和 Seen 台账导出；默认关闭的自有 IOPMAssertion 保活，活动结束 120 秒释放。Amphetamine 5.3.2 无归属 API，故不调用 start/end。见 [QA](qa/status-panel-1/README.md)。
+2026-10-14 **SONORI-SETTINGS-TITLEBAR-1**（`codex/sonori-settings-titlebar-1`，交付 PR，不合并/安装）：四个设置页共用原生全尺寸内容与透明统一标题栏，去掉右侧独有分隔线与底板台阶；只改窗口布局。测试 289 项中 281 通过、8 跳过；隔离烟测 48/48，真实浅深截图见 [QA](qa/settings-titlebar-1/README.md)。
+
+2026-10-14 **SONORI-STATUS-PANEL-1**（PR #85 已合并为 `0d89da0`，未由本工作区安装）：原生状态面板，明确本机/远端/未知与不一致；白名单只读配置变化、5 秒防抖与可关提示音、有界 JSON 和 Seen 台账导出；默认关闭的自有 IOPMAssertion 保活，活动结束 120 秒释放。Amphetamine 5.3.2 无归属 API，故不调用 start/end。见 [QA](qa/status-panel-1/README.md)。
 
 2026-10-14 **SONORI-PERF-COMPAT-1**（PR #84 已合并为 `9b3a614`，未由本工作区安装）：批量指纹轮询、原子批量收件、硬上限缓存与监控状态清理、来源日志限流；2 万条收件及双来源物理追加压力门禁、双 Bot 按音色完整 fixture 链路。合成微基准 CPU 0.509→0.155 秒，中断唤醒 30→30 未改善，保留轮询。见 [QA](qa/perf-compat-1/README.md)。
 

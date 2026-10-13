@@ -110,6 +110,11 @@ final class SettingsWindowView: NSView {
         // The Settings scene defaults to the preference toolbar style (title row + separate
         // toolbar row), which misaligns with the sidebar. Use the lineup's unified style.
         if window?.toolbarStyle != .unified { window?.toolbarStyle = .unified }
+        // Extend the native split view behind the unified titlebar while preserving
+        // its safe area. Avoid a separate titlebar plate and detail-only separator.
+        window?.styleMask.insert(.fullSizeContentView)
+        window?.titlebarAppearsTransparent = true
+        window?.titlebarSeparatorStyle = .none
     }
 }
 

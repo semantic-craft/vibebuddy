@@ -1,0 +1,22 @@
+swift test: exit 0
+Base: 0d89da0 + final titlebar layout patch
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriCoreTests/AntigravitySourceTests.swift:69: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly] : Test skipped - Opt-in real CLI source
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriCoreTests/BotCacheSourceTests.swift:73: -[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly] : Test skipped - Opt-in selected Bot cache
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriCoreTests/YobiruSourceTests.swift:40: -[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly] : Test skipped - Opt-in local receiver receipt, no network send
+	 Executed 110 tests, with 3 tests skipped and 0 failures (0 unexpected) in 6.107 (6.115) seconds
+	 Executed 110 tests, with 3 tests skipped and 0 failures (0 unexpected) in 6.107 (6.116) seconds
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:101: -[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart] : Test skipped - Opt-in selected Bot cache re-read
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:117: -[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech] : Test skipped - Opt-in synthetic source native audio
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/NativeAcceptanceTests.swift:33: -[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/NativeAcceptanceTests.swift:15: -[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/ReadingPlaybackTests.swift:116: -[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback] : Test skipped - Opt-in audible simulated model output
+	 Executed 121 tests, with 5 tests skipped and 0 failures (0 unexpected) in 17.739 (17.748) seconds
+	 Executed 121 tests, with 5 tests skipped and 0 failures (0 unexpected) in 17.739 (17.749) seconds
+✔ Test run with 55 tests in 15 suites passed after 0.056 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.004 seconds.
+Total: 289; passed: 281; skipped: 8; failures: 0.
+bash scripts/check-design.sh: passed
+bash scripts/build-app.sh: exit 0
+codesign --verify --deep --strict dist/Sonori.app: exit 0
+UI smoke final PID 86010: 48 passed; 0 failed; 0 skipped.
+Isolated process exited; generated app registration cleanup: exit 0.
