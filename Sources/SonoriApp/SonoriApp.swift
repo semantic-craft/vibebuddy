@@ -28,7 +28,17 @@ import SonoriCore
             #else
             let voiceServices = isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
             #endif
-            lease = acquiredLease; model = AppModel(store: store, startMonitoring: !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser)); startupError = nil
+            lease = acquiredLease
+            let createdModel = AppModel(store: store, startMonitoring: !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser))
+            let dashboard = StatusDashboard(directory: directory, isolated: isolated, defaults: ShellPreferences.runtimeDefaults, writerOwned: true, localYobiru: { [weak createdModel] in
+                guard let model = createdModel else { return (0,0,0) }
+                let connections = model.store.snapshot.connections.filter { $0.kind == "yobiru" }
+                return (connections.count, connections.filter { model.connectionState($0).isConnected }.count, connections.filter { model.connectionState($0).isFailed }.count)
+            }) { [weak createdModel] in
+                (createdModel?.store.snapshot.queue.count ?? 0, createdModel?.player.current != nil, createdModel?.manualDoNotDisturb == true || createdModel?.scheduledDoNotDisturb == true)
+            }
+            createdModel.statusDashboard = dashboard; dashboard.start(); AppDelegate.statusToStop = dashboard
+            model = createdModel; startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
         }
@@ -75,7 +85,9 @@ import SonoriCore
         }
     }
     static weak var storeToFlush: InboxStore?
+    static weak var statusToStop: StatusDashboard?
     func applicationWillTerminate(_ notification: Notification) {
+        Self.statusToStop?.stop()
         Self.storeToFlush?.flush()
         if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
     }

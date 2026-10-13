@@ -170,6 +170,7 @@ struct ShellSettingsView: View {
                 SonoriRow { Label("通用", systemImage: "gearshape") }.accessibilityIdentifier(AXID.settings("general")).tag(SettingsPanel.general)
                 SonoriRow { Label("平台", systemImage: "tray.and.arrow.down") }.accessibilityIdentifier(AXID.settings("platforms")).tag(SettingsPanel.sources)
                 SonoriRow { Label("声音与摘要", systemImage: "waveform") }.accessibilityIdentifier(AXID.settings("voices")).tag(SettingsPanel.voices)
+                SonoriRow { Label("状态", systemImage: "waveform.path.ecg") }.accessibilityIdentifier(AXID.settings("status")).tag(SettingsPanel.status)
             }.buttonStyle(RegularButtonStyle()).listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(Theme.Size.sidebar)
         } detail: {
@@ -193,6 +194,9 @@ struct ShellSettingsView: View {
                     }.formStyle(.grouped)
                 case .sources:
                     SourceSettingsView(model: model, store: model.store)
+                case .status:
+                    if let dashboard = model.statusDashboard { StatusPanel(dashboard: dashboard) }
+                    else { Text("状态观察未初始化") }
                 }
             }
             .id(preferences.panel)

@@ -6,3 +6,7 @@
 ## 性能与播报夹具（2026-10-14）
 - CPU 秒使用 `getrusage` 的 timeval；不要把 Apple Silicon 的 Mach 时间 tick 直接除以十亿。唤醒单独读取内核计数，循环数不是唤醒数。
 - AppModel 自带订阅收件箱的播放器。测试注入第二个播放器时，先禁用默认播放所有者，避免重复消费队列；当前摘要流程使用 announcement `.all`，legacy `alwaysRead` 会保留旧的关闭摘要语义。
+
+## 状态与保活边界（2026-10-14）
+- Amphetamine 5.3.2 的 start 会结束既有会话，end 也影响 Trigger；没有归属 token 时，“先检查无会话”仍有竞争窗口，不能证明可安全释放。用自己持有的系统 assertion ID，不接管外部会话。
+- Yobiru `wake_rate` 是每发送者/agent 每小时允许的 now 次数，不是秒数；状态面板必须对照实际实现解释字段。配置、文件存在和 UUID 形状均不证明运行健康。

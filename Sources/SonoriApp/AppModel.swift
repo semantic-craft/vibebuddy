@@ -10,6 +10,7 @@ import OSLog
         didSet { player.doNotDisturb = manualDoNotDisturb; if manualDoNotDisturb { capsule.hide() } }
     }
     let store: InboxStore
+    var statusDashboard: StatusDashboard?
     let onboarding: OnboardingController
     let loginItem: LoginItemController
     let voiceServices: VoiceServices
