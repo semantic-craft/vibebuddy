@@ -61,6 +61,6 @@ python3 scripts/finish-app-registration.py --installed ~/Applications/Sonori.app
 
 此命令只登记指定的日常安装并注销本工作区 `dist/Sonori.app`、`dist/development/Sonori.app`。系统级安装可指定 `/Applications/Sonori.app`。不会扫描其他工作区或清理全库，不改变 TCC、钥匙串或登录项。
 
-已经明确退休的回滚包可逐个追加 `--retired-app ~/Applications/.Sonori-backups/<日期>/Sonori.app`；未明确归属的备份不要传入。运行中的验收包保持注册，命令返回 2 提示稍后收尾；进程检查失败则不修改注册。没有安装脚本自动替换 App，此命令应在现有手动安装或验收流程的末尾运行，不负责复制或安装。
+已经明确退休的回滚包可逐个追加 `--retired-app ~/Applications/.Sonori-backups/<日期>/Sonori.app`；未明确归属的备份不要传入。运行中的验收包保持注册：显式安装收尾返回 2 提示稍后重试；构建钩子只提示，不把成功构建标为失败。进程检查失败则不修改注册。没有安装脚本自动替换 App，此命令应在现有手动安装或验收流程的末尾运行，不负责复制或安装。
 
 本机开发安装继续沿用 PR #63 的固定 Apple Development 身份，普通 preview 构建仍为 ad hoc。不要为去重修改现有安装的 bundle ID 或重签；测试与回滚证据仍保留。脚本离线回归：`python3 scripts/test-app-registration.py`。

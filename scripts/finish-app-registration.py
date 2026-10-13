@@ -29,11 +29,11 @@ def finish(generated=None, installed=None, retired=(), dry_run=False):
     installed_path = None
     if installed:
         installed_path = Path(installed).expanduser().resolve()
-        allowed = [Path("/Applications/Sonori.app"), Path.home() / "Applications/Sonori.app"]
+        allowed = [Path("/Applications/Sonori.app"), Path.home().resolve() / "Applications/Sonori.app"]
         if installed_path not in allowed:
             raise ValueError("Installed path must be /Applications/Sonori.app or ~/Applications/Sonori.app")
         require_sonori(installed_path)
-    backup_root = Path.home() / "Applications/.Sonori-backups"
+    backup_root = Path.home().resolve() / "Applications/.Sonori-backups"
     for value in retired:
         path = Path(value).expanduser().resolve()
         if path.name != "Sonori.app" or backup_root not in path.parents:
@@ -56,7 +56,8 @@ def finish(generated=None, installed=None, retired=(), dry_run=False):
             subprocess.run(command, check=True)
     for path in sorted(busy):
         print(f"Kept running acceptance entry: {path}", file=sys.stderr)
-    return 2 if busy else 0
+    # A retained running entry is normal for a build hook, not a build failure.
+    return 2 if busy and installed_path else 0
 
 
 def main():

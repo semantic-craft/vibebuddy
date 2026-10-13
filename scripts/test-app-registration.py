@@ -50,6 +50,22 @@ class RegistrationTests(unittest.TestCase):
         self.assertNotIn([registration.LSREGISTER, "-u", str(self.standard)], [call.args[0] for call in run.call_args_list])
 
     @patch.object(registration.subprocess, "run")
+    @patch.object(registration.subprocess, "check_output")
+    def test_running_build_output_is_kept_without_failing_build(self, processes, run):
+        processes.return_value = str(self.standard / "Contents/MacOS/Sonori") + "\n"
+        self.assertEqual(registration.finish(generated="standard"), 0)
+        run.assert_not_called()
+
+    @patch.object(registration.subprocess, "run")
+    @patch.object(registration.subprocess, "check_output", return_value="")
+    def test_symlinked_home_is_normalized(self, processes, run):
+        alias = self.home / "home-alias"
+        alias.symlink_to(self.home, target_is_directory=True)
+        with patch.object(Path, "home", return_value=alias):
+            self.assertEqual(registration.finish(installed=str(alias / "Applications/Sonori.app")), 0)
+        self.assertEqual(run.call_args_list[0].args[0], [registration.LSREGISTER, "-f", str(self.installed)])
+
+    @patch.object(registration.subprocess, "run")
     @patch.object(registration.subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "ps"))
     def test_denied_process_inspection_does_not_mutate(self, processes, run):
         with self.assertRaises(subprocess.CalledProcessError):
