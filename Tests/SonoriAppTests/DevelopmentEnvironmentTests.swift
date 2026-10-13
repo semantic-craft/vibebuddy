@@ -17,14 +17,23 @@ final class DevelopmentEnvironmentTests: XCTestCase {
         return DevelopmentEnvironment.overlay(configuration: config, base: ["XAI_API_KEY": "stale-inherited"])
     }
 
+    private let empty = Dictionary(uniqueKeysWithValues: DevelopmentEnvironment.managedKeys.map { ($0, "") })
+        .merging(["SONORI_DEVELOPMENT_CREDENTIALS": "1"]) { $1 }
+
+    func testOtherProvidersPreferEnvironmentThenKeychain() throws {
+        let result = try overlay(direnv: #"printf '{"GEMINI_API_KEY":"stub-g","MINIMAX_API_KEY":""}'"#)
+        XCTAssertEqual(result["GEMINI_API_KEY"], "stub-g")
+        XCTAssertEqual(result["MINIMAX_API_KEY"], "")
+    }
+
     func testLoadsOnlyWhitelistedKeyFromDirenv() throws {
         let result = try overlay(direnv: #"[[ -z ${XAI_API_KEY:-} ]] || exit 9; printf '{"XAI_API_KEY":"stub-fresh","OTHER":"x"}'"#)
-        XCTAssertEqual(result, ["SONORI_DEVELOPMENT_CREDENTIALS": "1", "XAI_API_KEY": "stub-fresh"])
+        XCTAssertEqual(result, empty.merging(["XAI_API_KEY": "stub-fresh"]) { $1 })
     }
 
     func testLockedOrMissingNeverFallsBackToInherited() throws {
         for script in ["exit 1", "printf '{}'", nil] as [String?] {
-            XCTAssertEqual(try overlay(direnv: script), ["SONORI_DEVELOPMENT_CREDENTIALS": "1", "XAI_API_KEY": ""])
+            XCTAssertEqual(try overlay(direnv: script), empty)
         }
     }
 

@@ -47,15 +47,40 @@ extension VoiceCatalog {
         Key(.conversation, .gemini): [
             .init("Kore", "Kore", category: "Live voices"),
         ],
-        // Gemini prebuilt studio voices: official speech-generation guide, 2026-10-04.
-        // The initial preset list is intentionally short; custom voice IDs remain editable.
+        // All 30 Gemini prebuilt studio voices, multilingual (Japanese included).
+        // Traits: https://ai.google.dev/gemini-api/docs/speech-generation (2026-10-13)
+        // Genders: https://cloud.google.com/text-to-speech/docs/chirp3-hd (same voice names)
         Key(.readAloud, .gemini): [
-            .init("Kore", "Kore", "Firm", category: "Studio voices"),
-            .init("Puck", "Puck", "Upbeat", category: "Studio voices"),
-            .init("Charon", "Charon", "Informative", category: "Studio voices"),
-            .init("Aoede", "Aoede", "Breezy", category: "Studio voices"),
-            .init("Leda", "Leda", "Youthful", category: "Studio voices"),
-            .init("Enceladus", "Enceladus", "Breathy", category: "Studio voices"),
+            .init("Zephyr", "Zephyr", "Bright", category: "Studio voices", core: false, gender: .female),
+            .init("Puck", "Puck", "Upbeat", category: "Studio voices", core: false, gender: .male),
+            .init("Charon", "Charon", "Informative", category: "Studio voices", core: false, gender: .male),
+            .init("Kore", "Kore", "Firm", category: "Studio voices", core: true, gender: .female),
+            .init("Fenrir", "Fenrir", "Excitable", category: "Studio voices", core: false, gender: .male),
+            .init("Leda", "Leda", "Youthful", category: "Studio voices", core: false, gender: .female),
+            .init("Orus", "Orus", "Firm", category: "Studio voices", core: false, gender: .male),
+            .init("Aoede", "Aoede", "Breezy", category: "Studio voices", core: false, gender: .female),
+            .init("Callirrhoe", "Callirrhoe", "Easy-going", category: "Studio voices", core: false, gender: .female),
+            .init("Autonoe", "Autonoe", "Bright", category: "Studio voices", core: false, gender: .female),
+            .init("Enceladus", "Enceladus", "Breathy", category: "Studio voices", core: false, gender: .male),
+            .init("Iapetus", "Iapetus", "Clear", category: "Studio voices", core: false, gender: .male),
+            .init("Umbriel", "Umbriel", "Easy-going", category: "Studio voices", core: false, gender: .male),
+            .init("Algieba", "Algieba", "Smooth", category: "Studio voices", core: false, gender: .male),
+            .init("Despina", "Despina", "Smooth", category: "Studio voices", core: false, gender: .female),
+            .init("Erinome", "Erinome", "Clear", category: "Studio voices", core: false, gender: .female),
+            .init("Algenib", "Algenib", "Gravelly", category: "Studio voices", core: false, gender: .male),
+            .init("Rasalgethi", "Rasalgethi", "Informative", category: "Studio voices", core: false, gender: .male),
+            .init("Laomedeia", "Laomedeia", "Upbeat", category: "Studio voices", core: false, gender: .female),
+            .init("Achernar", "Achernar", "Soft", category: "Studio voices", core: false, gender: .female),
+            .init("Alnilam", "Alnilam", "Firm", category: "Studio voices", core: false, gender: .male),
+            .init("Schedar", "Schedar", "Even", category: "Studio voices", core: false, gender: .male),
+            .init("Gacrux", "Gacrux", "Mature", category: "Studio voices", core: false, gender: .female),
+            .init("Pulcherrima", "Pulcherrima", "Forward", category: "Studio voices", core: false, gender: .female),
+            .init("Achird", "Achird", "Friendly", category: "Studio voices", core: false, gender: .male),
+            .init("Zubenelgenubi", "Zubenelgenubi", "Casual", category: "Studio voices", core: false, gender: .male),
+            .init("Vindemiatrix", "Vindemiatrix", "Gentle", category: "Studio voices", core: false, gender: .female),
+            .init("Sadachbia", "Sadachbia", "Lively", category: "Studio voices", core: false, gender: .male),
+            .init("Sadaltager", "Sadaltager", "Knowledgeable", category: "Studio voices", core: false, gender: .male),
+            .init("Sulafat", "Sulafat", "Warm", category: "Studio voices", core: false, gender: .female),
         ],
         // MiniMax official system voices; Japanese presets checked 2026-10-10.
         // https://platform.minimax.cn/docs/faq/system-voice-id
