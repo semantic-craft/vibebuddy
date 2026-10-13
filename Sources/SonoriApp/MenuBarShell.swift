@@ -365,12 +365,12 @@ struct WindowLifecycle: NSViewRepresentable {
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = false
     }
-    func show(name: String, text: String) {
+    func show(name: String, text: String, source: String? = nil) {
         dismissal?.cancel()
         guard let screen = NSScreen.main else { return }
         let width = min(Theme.Size.capsuleWidth, screen.visibleFrame.width - Theme.Size.row)
         panel.setFrame(NSRect(x: screen.visibleFrame.midX - width / 2, y: screen.visibleFrame.maxY - Theme.Size.capsuleTop, width: width, height: Theme.Size.capsuleHeight), display: false)
-        panel.contentView = NSHostingView(rootView: PlaybackCapsule(name: name, text: text, close: { [weak self] in self?.hide() }))
+        panel.contentView = NSHostingView(rootView: PlaybackCapsule(name: name, text: text, source: source, close: { [weak self] in self?.hide() }))
         panel.orderFrontRegardless()
         dismissal = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -385,20 +385,21 @@ struct WindowLifecycle: NSViewRepresentable {
 private struct PlaybackCapsule: View {
     let name: String
     let text: String
+    var source: String?
     let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         HStack(spacing: Theme.Space.md) {
-            Image(systemName: "waveform").font(Theme.Font.section).foregroundStyle(.tint).accessibilityHidden(true)
+            BrandTile(mark: source.map(BrandMark.platform) ?? BrandMark(path: nil, symbol: "waveform", tint: .accentColor), size: Theme.Size.tileInline)
             (Text(name).fontWeight(.semibold) + Text("  " + text))
                 .font(Theme.Font.body).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             IconButton(title: "关闭朗读提示", symbol: "xmark", identifier: AXID.capsuleClose, action: close)
-        }.padding(.leading, Theme.Space.lg).padding(.trailing, Theme.Space.md).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.padding(.leading, Theme.Space.md).padding(.trailing, Theme.Space.md).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                if reduceTransparency { Capsule().fill(Theme.Surface.card) }
-                else { Capsule().fill(.regularMaterial) }
+                if reduceTransparency { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).fill(Theme.Surface.card) }
+                else { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).fill(.regularMaterial) }
             }
-            .overlay { Capsule().strokeBorder(Color.primary.opacity(contrast == .increased ? Theme.Opacity.contrastBorder : Theme.Opacity.border)) }
+            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).strokeBorder(Color.primary.opacity(contrast == .increased ? Theme.Opacity.contrastBorder : Theme.Opacity.border)) }
     }
 }

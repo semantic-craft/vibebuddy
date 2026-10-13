@@ -106,19 +106,23 @@ struct LineupWall: View {
                     Picker("会话状态", selection: $showEnded) {
                         Text("活跃").tag(false); Text("已结束").tag(true)
                     }.accessibilityIdentifier(AXID.lineup("lifecycleFilter")).pickerStyle(.segmented).frame(width: Theme.Size.lineupFilterWidth)
+                    StatusDot(color: store.snapshot.paused ? .orange : .green)
+                    Text(store.snapshot.paused ? "队列已暂停 · \(store.snapshot.queue.count)" : "队列 \(store.snapshot.queue.count)").font(Theme.Font.meta).foregroundStyle(.secondary)
+                        .accessibilityIdentifier(AXID.lineup("queueStatus"))
                     Spacer()
                     if player.isPreviewing {
                         Button("停止试听") { if player.isPreviewing { player.skip() } }
                             .accessibilityLabel("停止声音试听").accessibilityIdentifier(AXID.lineup("stopPreview"))
                     } else if player.current != nil {
-                        Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.body).foregroundStyle(.secondary)
+                        Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.meta).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                } .padding(Theme.Space.md)
-                if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.md).padding(.bottom, Theme.Space.md) }
+                }.padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
+                if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.bottom, Theme.Space.md) }
             }.frame(minWidth: Theme.Size.lineupContentMin)
         }
         .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
+        .navigationSubtitle(player.current == nil ? "\(visible.count) 位" : "\(visible.count) 位 · 正在朗读")
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                 LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { selected = nil })
@@ -181,7 +185,9 @@ struct LineupWall: View {
                     .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))
                     .accessibilityLabel("新接收的会话")
             }
-            Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(Theme.Font.body).foregroundStyle(.secondary)
+            Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(Theme.Font.meta).foregroundStyle(.secondary)
+                .padding(.horizontal, Theme.Space.sm).padding(.vertical, Theme.Space.xxs)
+                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous).strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke) }
             if isCurrent { Label(playback, systemImage: player.isPaused ? "pause.circle" : "waveform").font(Theme.Font.body) }
             if !profile.automatic { Label("已静音", systemImage: "speaker.slash").font(Theme.Font.body) }
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }

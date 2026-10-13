@@ -126,9 +126,10 @@ extension VoiceCatalog {
             .init("longchuanshu_v3.6", "龙川叔", "Sichuan-accented uncle", language: .chinese, category: "角色音"),
             // Japanese shortlist uses the documented 3.1 multilingual family.
             // https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list (2026-10-10)
-            .init("longanfengyue_v3.1", "龙安风悦 3.1", "日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel),
-            .init("longanlingxin_v3.1", "龙安灵心 3.1", "日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel),
-            .init("xunanchuan_v3.1", "许南川 3.1", "男性・日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel),
+            .init("longanfengyue_v3.1", "龙安风悦 3.1", "日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel, gender: .female),
+            .init("longanlingxin_v3.1", "龙安灵心 3.1", "日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel, gender: .female),
+            .init("longanhuan_v3.1", "龙安欢 3.1", "日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel, gender: .female),
+            .init("xunanchuan_v3.1", "许南川 3.1", "男性・日本語・多語種", language: .japanese, category: "日本語", core: true, requiredModel: QwenSpeechSynthesizer.styledModel, gender: .male),
         ],
 
         // MARK: OpenAI — realtime is ten, speech is thirteen.

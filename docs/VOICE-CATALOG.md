@@ -9,7 +9,7 @@ Checked 2026-10-13.
 | Grok (xAI) | 28 built-in | all multilingual (20 listed languages incl. ja) | not documented | https://docs.x.ai/developers/model-capabilities/audio/text-to-speech |
 | Gemini | all 30 prebuilt studio voices | multilingual (130+ incl. Japanese) | from Chirp 3 HD table (same names) | https://ai.google.dev/gemini-api/docs/speech-generation · https://cloud.google.com/text-to-speech/docs/chirp3-hd |
 | MiniMax | curated system voices incl. Japanese_* | per voice | from voice ID | https://platform.minimax.cn/docs/faq/system-voice-id |
-| Qwen (DashScope) | curated, incl. ja female v3.1 | per voice | per list | https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list |
+| Qwen (DashScope) | curated; ja (qwen-audio-3.1-tts-flash multilingual): longanhuan / longanlingxin / longanfengyue (F), xunanchuan (M) — all three F verified with a ja sample 2026-10-13 | per voice | documented | https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list |
 | Doubao (Volcengine) | 2.0 (uranus) voices, ja via additionalLanguages | per voice | from voice ID | Volcengine 豆包语音 voice list |
 | Xiaomi MiMo | not yet a provider; 8 built-ins: 冰糖/茉莉 (zh F), 苏打/白桦 (zh M), Mia/Chloe (en F), Milo/Dean (en M). No Japanese voice | — | documented | https://mimo.mi.com/docs/en-US/quick-start/usage-guide/audio/speech-synthesis-v2.5 · https://mimo.mi.com/docs/en-US/api/audio/tts |
 
