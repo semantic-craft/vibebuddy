@@ -19,7 +19,7 @@ import XCTest
             let body = try JSONSerialization.jsonObject(with: ReportTextService.request(text: "x", reading: r, service: service, key: "k").httpBody!) as! [String: Any]
             return ((body["messages"] as! [[String: String]]).first!["content"])!
         }
-        XCTAssertTrue(try prompt(reading).hasSuffix("播报人设：测试"))
+        XCTAssertTrue(try prompt(reading).contains("播报人设：测试"))
         reading.summary = false
         XCTAssertFalse(try prompt(reading).contains("播报人设"))
         let stored = String(decoding: try JSONEncoder().encode(reading), as: UTF8.self)
@@ -87,7 +87,9 @@ import XCTest
         let body = try JSONSerialization.jsonObject(with:XCTUnwrap(request.httpBody)) as! [String:Any]
         XCTAssertEqual(Set(body.keys),Set(["model","stream","messages"]))
         let messages = try XCTUnwrap(body["messages"] as? [[String:String]])
-        XCTAssertEqual(messages.count,2); XCTAssertEqual(messages[1]["content"],"Synthetic report")
+        XCTAssertEqual(messages.count,2)
+        let material = try JSONSerialization.jsonObject(with: Data(try XCTUnwrap(messages.last?["content"]).utf8)) as! [String: String]
+        XCTAssertEqual(material, ["finalText": "Synthetic report"])
         XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"),"Bearer fixture-key")
         service.endpoint = "http://example.invalid/"
         XCTAssertThrowsError(try service.validatedURL())
@@ -121,9 +123,10 @@ private final class SummaryMockProtocol: URLProtocol, @unchecked Sendable {
         }
         let object = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let messages = object?["messages"] as? [[String: String]]
-        XCTAssertEqual(messages?.count, 3)
-        XCTAssertEqual(messages?[1]["content"], "Task requirement (context only, not evidence of completion):\n" + String(repeating:"需", count:2000))
-        XCTAssertEqual(messages?.last?["content"], "Synthetic input")
+        XCTAssertEqual(messages?.count, 2)
+        let material = messages?.last?["content"].flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+        XCTAssertEqual(material?["taskContext"], String(repeating: "需", count: 2000))
+        XCTAssertEqual(material?["finalText"], "Synthetic input")
         let response = HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:"HTTP/1.1",headerFields:["Content-Type":"application/json"])!
         let data = Data(#"{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"The simulated report is ready, but real service quality is unverified."}}]}"#.utf8)
         client?.urlProtocol(self,didReceive:response,cacheStoragePolicy:.notAllowed)

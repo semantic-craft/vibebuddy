@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import NaturalLanguage
 import SonoriCore
 import SonoriAudio
 
@@ -36,7 +37,7 @@ import SonoriAudio
              try NativeSpeechAudioPlayer(data: data)
          }, processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText = { text, reading, service, context in
         guard let key = TextServiceCredentials.shared.read(service.id) else { throw TextProcessingFailure.missingKey }
-        return try await ReportTextService().generate(text: text, reading: reading, service: service, key: key, requirementContext: context)
+        return try await ReportTextService.shared.generate(text: text, reading: reading, service: service, key: key, requirementContext: context)
     }) {
         self.services = services; self.makeAudioPlayer = makeAudioPlayer
         self.synthesizer = synthesizer
@@ -44,6 +45,16 @@ import SonoriAudio
         self.store = store
         if let voice = Self.defaultVoice { store.defaultVoice = voice }
         super.init()
+        store.preferredNewSourceVoice = { [weak services] in
+            if services?.available("gemini") == true {
+                return VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini", model: GeminiSpeechSynthesizer.defaultModel)
+            }
+            if services?.available("grok") == true {
+                return VoiceProfile(voiceID: "eve", language: "ja-JP", provider: "grok")
+            }
+            // A catalog default is not a connection claim; missing credentials still fail normally.
+            return VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini", model: GeminiSpeechSynthesizer.defaultModel)
+        }
         synthesizer.delegate = self
         subscription = store.$snapshot.sink { [weak self] _ in
             Task { @MainActor [weak self] in self?.pump() }
@@ -103,6 +114,7 @@ import SonoriAudio
             do {
                 guard let service = job.textService else { throw TextProcessingFailure.configuration }
                 var styled = reading
+                styled.contentStyle = self.store.contentStyle.configuration
                 styled.styleWording = Self.styleWording(for: job.voice, reading: reading)
                 let result = try await self.processText(job.text, styled, service, job.requirementContext)
                 try Task.checkCancellation()
@@ -162,16 +174,31 @@ import SonoriAudio
         var job = queuedJob; job.voice = job.voice.binding(job.catalogVoice)
         let text = job.preparedText ?? job.text
         guard text.count <= 11800 else { finish(job, .failed, "朗读文本超过 11800 字符；原文已保留，未截断朗读。"); return }
+        // Guard the final payload, including original-language and persisted prepared jobs.
+        guard !job.voice.language.hasPrefix("ja") || NLLanguageRecognizer.dominantLanguage(for: text) == .japanese else {
+            finish(job, .failed, "原文已保留；非日语文本不会发送给日语音色。"); return
+        }
+        let spoken = Self.spokenText(text, job: job)
+        guard job.reading?.summary != true || spoken.count <= 900 else {
+            finish(job, .failed, "摘要加来源前缀超过 900 字；原文已保留，未截断播报。"); return
+        }
         current = job
         if job.voice.provider != "system" {
-            startCloud(text: job.name + "。" + text, voice: job.voice, job: job)
+            startCloud(text: spoken, voice: job.voice, job: job)
             return
         }
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else {
             finish(job, .failed, "指定系统声音不可用"); return
         }
-        remaining = Self.chunks(job.name + "。" + text)
+        remaining = Self.chunks(spoken)
         speakNext(voice: voice, profile: job.voice)
+    }
+    static func spokenText(_ text: String, job: SpeechJob) -> String {
+        let knownSources = ["codex", "cursor", "grok-build", "grok-bot-cache", "yobiru", "antigravity"]
+        let source = job.source.flatMap { knownSources.contains($0) ? PlatformSpeakerNames.name($0) : nil }
+        let origin = source.map { $0 == job.name ? job.name : "\(job.name)、\($0)" } ?? job.name
+        if job.voice.language.hasPrefix("ja") { return "\(origin)から、\(text)との通知です。" }
+        return "\(origin)。\(text)"
     }
     static func chunks(_ text: String) -> [String] {
         var result: [String] = []; var rest = text[...]

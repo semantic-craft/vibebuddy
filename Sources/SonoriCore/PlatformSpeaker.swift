@@ -23,6 +23,7 @@ public enum PlatformSpeakerNames {
         case "codex": "Codex"
         case "cursor": "Cursor"
         case "grok-build": "Grok Build"
+        case "grok-bot-cache": "Grok Bot"
         case "antigravity": "Antigravity CLI"
         case "yobiru": "Yobiru"
         default: source

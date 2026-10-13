@@ -1,0 +1,26 @@
+Command: swift test
+Exit: 0
+Final source validation: 2026-10-14
+
+Tests/SonoriCoreTests/AntigravitySourceTests.swift:69: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly] : Test skipped - Opt-in real CLI source
+Tests/SonoriCoreTests/BotCacheSourceTests.swift:73: -[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly] : Test skipped - Opt-in selected Bot cache
+Tests/SonoriCoreTests/YobiruSourceTests.swift:40: -[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly] : Test skipped - Opt-in local receiver receipt, no network send
+Test Suite 'All tests' passed at 2026-10-14 03:33:15.386.
+	 Executed 101 tests, with 3 tests skipped and 0 failures (0 unexpected) in 1.753 (1.765) seconds
+SUMMARY_CACHE_FIXTURE requests=20 generations=1 successTTL=900 failureTTL=15 retainedCap=64 inFlightCap=3 realService=false
+Test Suite 'All tests' passed at 2026-10-14 03:33:15.504.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:101: -[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart] : Test skipped - Opt-in selected Bot cache re-read
+Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:117: -[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech] : Test skipped - Opt-in synthetic source native audio
+Tests/SonoriAppTests/NativeAcceptanceTests.swift:33: -[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+Tests/SonoriAppTests/NativeAcceptanceTests.swift:15: -[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+Tests/SonoriAppTests/ReadingPlaybackTests.swift:116: -[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback] : Test skipped - Opt-in audible simulated model output
+Test Suite 'All tests' passed at 2026-10-14 03:33:30.991.
+	 Executed 117 tests, with 5 tests skipped and 0 failures (0 unexpected) in 15.353 (15.366) seconds
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+✔ Test run with 55 tests in 15 suites passed after 0.058 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.008 seconds.
+
+Total: 276; passed: 268; skipped: 8; failed: 0.
+Design check: passed. git diff --check: passed.
+No real services, credentials, inbox reads, or listening acceptance.

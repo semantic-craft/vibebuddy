@@ -14,6 +14,7 @@ public struct ReadingSettings: Codable, Equatable, Sendable {
     public var summary = false
     public var language: ReadingLanguage = .original
     /// Transient persona wording for a styled voice's summary; never stored.
+    public var contentStyle = ContentStyleConfiguration()
     public var styleWording: String?
     enum CodingKeys: String, CodingKey { case summary, language }
     public init() {}
