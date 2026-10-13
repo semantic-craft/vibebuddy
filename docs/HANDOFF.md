@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-13 摘要服务新增「千问 Qwen 3.8（中国区）」：走 DashScope 兼容接口，模型 qwen3.8-flash，关闭 thinking，可沿用千问语音的密钥；已做一次真实摘要验收，见 [QA](qa/summary-qwen38-cn-20261013.md)。
+
 2026-10-13 来源默认关闭：新增平台（目前为 Grok Build）需用户在设置里主动启用才扫描、接收与播报；老平台白名单保持原状，升级不改变；已有 Grok Build 连接保留但停用。见 DECISIONS「新增来源默认关闭」。
 
 2026-10-13 来源失败与对齐：Cursor 新增无 `role` 的 `turn_ended` 尾行、Codex 把结束的会话挪进 `archived_sessions/`，两者让平台显示「出错」，现已容忍/追踪；单条失败不再让整个平台「出错」。阵容文件夹行与成员行图标格、inset、尾列统一。新增平台 Grok Build（`grok-build`，只读 `~/.grok/sessions/*/*/chat_history.jsonl`）。见 [QA](qa/source-failures-alignment-grokbuild-20261013.md)。

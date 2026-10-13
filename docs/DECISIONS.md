@@ -116,3 +116,7 @@ exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创�
 
 阵容的标题和人数改用 `navigationTitle`/`navigationSubtitle`，搜索框移进 toolbar，去掉了自绘的灰色搜索带；设置窗口也改成 unified toolbar 样式（Settings 场景默认的偏好设置样式是两行）；两个窗口都在侧栏列上隐藏侧栏切换按钮。新增 `--open-settings` 参数，只用于 QA 截取窗口外观。用户授权本 PR 检查通过后 squash 合并，并重建、重启 dist/Sonori.app；仅限本次。
 
+## 2026-10-13 摘要服务加千问 Qwen 3.8（中国区），做法对齐 VibeBuddy
+
+用 DashScope 中国区的 OpenAI 兼容接口，模型 `qwen3.8-flash`，并按 VibeBuddy 显式发送 `enable_thinking:false`。这些专有字段只发给千问自己的地址。千问摘要可以沿用千问语音保存在钥匙串里的同一把密钥。另加 `--summary-acceptance <provider>` 参数，只用于 QA，一次性做真实验收，不写收件箱，也不改用户的摘要设置。用户授权本 PR squash 合并、重建、重启，以及读取 Sonori 自己钥匙串里的千问密钥做一次真实调用；仅限本次。
+
