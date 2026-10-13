@@ -79,6 +79,14 @@ import SonoriCore
     func registerReopenAction(_ action: @escaping () -> Void) {
         guard reopenLineup == nil else { return }
         reopenLineup = action
+        // QA/profiling: open the lineup in an already-settled app and log when it was asked for.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "--open-lineup-after"), arguments.indices.contains(index + 1), let delay = Double(arguments[index + 1]) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                FileHandle.standardError.write(Data("open_lineup_requested \(Date().timeIntervalSince1970)\n".utf8))
+                action()
+            }
+        }
         if pendingReopen {
             pendingReopen = false
             // Avoid opening a window while SwiftUI is evaluating Commands.body.
