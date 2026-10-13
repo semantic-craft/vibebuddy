@@ -19,6 +19,16 @@ import Foundation
 /// cloned voices, newly released ones, and these.
 extension VoiceCatalog {
     static let catalog: [Key: [CatalogVoice]] = [
+        Key(.readAloud, .mimo): [
+            .init("茉莉", "茉莉", language: .chinese, category: "中文", core: true, gender: .female),
+            .init("冰糖", "冰糖", language: .chinese, category: "中文", gender: .female),
+            .init("苏打", "苏打", language: .chinese, category: "中文", gender: .male),
+            .init("白桦", "白桦", language: .chinese, category: "中文", gender: .male),
+            .init("Mia", "Mia", language: .english, category: "English", gender: .female),
+            .init("Chloe", "Chloe", language: .english, category: "English", gender: .female),
+            .init("Milo", "Milo", language: .english, category: "English", gender: .male),
+            .init("Dean", "Dean", language: .english, category: "English", gender: .male),
+        ],
         // Official TTS catalog, checked 2026-10-12. All built-in voices are multilingual.
         // https://docs.x.ai/developers/model-capabilities/audio/text-to-speech
         Key(.readAloud, .grok): [

@@ -17,7 +17,7 @@ import SonoriCore
         #expect(voices.contains { $0.voiceID == "ko-KR-SunHiNeural" && $0.language == "ko-KR" })
         #expect(voices.contains { $0.voiceID == "ko-KR-InJoonNeural" && $0.language == "ko-KR" })
         #expect(voices.contains { $0.provider == "grok" && $0.voiceID == "eve" && $0.language == "ko-KR" })
-        #expect(VoiceServices.providers == [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao])
+        #expect(VoiceServices.providers == [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao, .mimo])
         #expect(ReadingLanguage.ko.label == "韩语")
         #expect(ReadingLanguage.ko.accepts("ko-KR"))
         #expect(VoiceLanguage.korean.bcp47 == "ko-KR")

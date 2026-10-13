@@ -1,0 +1,48 @@
+# SON-10 本机验收（2026-10-13）
+
+**真实验收部分通过，#9 保持开放。** 通过 computer use 操作本机 Sonori 和系统设置，留存本轮截图；发现 Codex/Cursor 来源错误，以及新 dist 普通启动打开声音设置时的钥匙串读取阻塞。没有修复这些非服务商功能问题。完整 VoiceOver、人耳听感、全部来源新回报、摘要质量及胶囊跨 Space 仍未通过。
+
+## 受验身份
+
+- macOS 27.0.1 (26A434)，arm64；源代码基线 `582cbe63c23910e679502fc036c3deb740c30b7c`，分支 `codex/son10-live-qa-20261013`，包含本轮 MiMo 增量。
+- `/Applications/Sonori.app` 不存在。开工时正在运行的是 `/Users/xianweizhang/Applications/Sonori.app`，PID 63667；主要真实界面、辅助功能、Edge/Grok/韩语交互在这份已运行 App 上检查，**不推断它与源码基线为同一提交**。
+- 随后退出旧 App，启动按用户备用路径新构建的 `dist/Sonori.app`。普通实例 PID 10858/14901 可打开真实阵容，但声音设置阻塞。最初打包为 ad hoc，随后只给当前 dist 使用本机现有 Developer ID 签名（与原 App 同一 team）重试，仍阻塞。没有替换 Applications 内的 App，没有做公证或发布。
+- 隔离实例 PID 18752 使用 `--ui-smoke-test --lineup-preview`，只验证本轮构建的原生检查和 MiMo 入口；不把隔离数据算真实来源。
+- 两份二进制 SHA-256、测试结果与 PID 见 [validation.json](son10-live-evidence-20261013/validation.json)。截图目录为 `docs/qa/son10-live-evidence-20261013/`；每个链接均为本轮证据。
+
+## 逐项结果
+
+| 验收项 | 状态 | 实测现象与截图 |
+|---|---|---|
+| 打开阵容／设置／菜单栏常驻 | 部分通过 | ⌘L、⌘, 打开真实窗口，关窗/菜单栏注册在本轮隔离检查通过；未取得真实状态项点击的独立截图。[真实阵容](son10-live-evidence-20261013/lineup.png)、[原生检查](son10-live-evidence-20261013/native-smoke.json) |
+| VoiceOver 全程：平台、说话者、我的分组与朗读标签 | 部分，未通过完整标准 | 尝试 ⌘F5 后系统开关仍为 off；随后在系统设置开启并回读 on，发送 VO→ 导航。AX 可读「筛选 Grok Bot」「检查 亚里士多德」「当前音色」「提示规则」「朗读方式」；没有读屏音频或可核验的 VO 光标推进证据，也未走完我的分组流程。[系统开启](son10-live-evidence-20261013/voiceover-setting.png)、[窗口](son10-live-evidence-20261013/voiceover-on.png) |
+| 深色模式 | 可见区域通过 | 从系统 Light 切 Dark，检查平台侧栏、说话者列表、检查器：未见黑底黑字；历史筛选也可辨。未测全部滚动内容的量化对比度。[深色](son10-live-evidence-20261013/dark.png)、[历史最小样例](son10-live-evidence-20261013/contrast-history.png) |
+| 真实多平台阵容 | 显示通过，来源健康失败 | Grok Bot、Codex、Cursor、Antigravity、Yobiru 都实际显示；侧栏数量随自然接收变化。Codex 始终「出错」，Cursor 从「已连接」变为「出错」，底部显示来源暂不可用/无权限/身份变化的通用提示。[阵容](son10-live-evidence-20261013/lineup.png)、[Cursor](son10-live-evidence-20261013/cursor-motion.png)、[后续错误](son10-live-evidence-20261013/keyboard.png) |
+| 自动接收真实新回报 | 部分通过 | 观察到本轮会话自动列为「新」，Grok 图灵的自然新回报及 Codex「回复一个字：好」进入历史，队列保持暂停。AG 有真实已有 Review Result 回报，Cursor 有真实项目行，Yobiru 有已有说话者；没有各来源受控新回报闭环、原生 ID/去重核对及 Cursor 新终态证据。[最小 Codex 历史](son10-live-evidence-20261013/contrast-history.png) |
+| 系统字号调大与点击区域 | 部分，字号适配未通过 | Preferred reading size 从 Default（slider=4）改成 15pt（slider=7），阵容仍可选择、窗口无明显截断。系统支持应用清单不含 Sonori，未观察到 Sonori 字号放大，不能认定大字号适配完成；未量测所有操作区。[设置](son10-live-evidence-20261013/large-text-setting.png)、[布局](son10-live-evidence-20261013/large-text.png) |
+| 完整键盘访问 | 部分，未走完纯键盘主流程 | 系统 Full Keyboard Access 从 off 改 on，执行 ⌘L、Tab×3、⌘,，窗口与焦点入口可用；平台、检查器、连接及历史仍有鼠标操作，不能算全程纯键盘通过。[设置](son10-live-evidence-20261013/keyboard-setting.png)、[阵容](son10-live-evidence-20261013/keyboard.png) |
+| 增强对比度 | 走过主要入口，未覆盖全流程 | 从 off 改 on，检查 Grok 列表、检查器与历史入口，未见不可读文本；随后恢复 off。历史最小样例截图是在恢复后保存，不作为增强对比度启用证据。[启用时阵容](son10-live-evidence-20261013/contrast.png) |
+| 减弱动态效果 | 走过主要入口，未覆盖全流程 | Reduce motion 从 off 改 on，关闭检查器、切 Cursor 平台、进入设置；界面可操作。未录屏测量动画是否全部关闭，随后恢复 off。[系统设置](son10-live-evidence-20261013/motion-setting.png)、[Cursor](son10-live-evidence-20261013/cursor-motion.png) |
+| Grok 试听 | 真实 UI/服务通过，听感未确认 | 亚里士多德 Ara 点击试听后出现「停止声音试听」，设置状态变为「Grok 已连接」；另有本轮生产合成器日语可解码音频。[试听](son10-live-evidence-20261013/grok-preview.png)、[服务结果](providers-live-20261013.md) |
+| 韩语试听 | UI 进入播放状态，听感未确认 | 临时选 SunHi 并点「试听当前声音」，出现停止按钮，之后恢复日语 Ara。没有录制实际输出或人耳确认，不勾韩语听感。[韩语](son10-live-evidence-20261013/korean-preview.png)、[恢复](son10-live-evidence-20261013/ara-restored.png) |
+| 真实模型摘要质量 | 未验证／认证阻塞 | 界面摘要服务「未连接」；未发送真实回报，后续配置受 1Password Touch ID 阻塞。未评价忠实度、译文或音质 |
+| Edge 首次确认 | 通过 | 显示具体发送披露；取消后返回「已取消发送朗读文本」，再次允许后「连接成功，已收到音频」。[首次确认](son10-live-evidence-20261013/edge-consent.png)、[成功](son10-live-evidence-20261013/edge-connected.png) |
+| 胶囊关闭与切换 Space | 未完成真实场景 | 本轮自然回报未取得可操作的胶囊；没有实际切换 Space 并核对胶囊。隔离检查只证明不抢焦点、勿扰隐藏等边界，不代替这两项 |
+| 重启、断网、离线补收不误播 | 仅重启暂停及隔离补收已观察 | 普通 dist 重开时队列仍「已暂停 · 10」；新隔离实例有「离线补收 1 条，未自动朗读」。未物理断网、未比较真实入箱 ID/队列快照，所以完整标准仍未通过 |
+| 首次安装／登录项／注销／升级／卸载／Intel | 本轮未做 | 未创建新 macOS 账号、未切换登录项、未注销、未替换用户安装包；沿用原 SON-10 矩阵的未验边界，不用历史结果填本轮通过 |
+| 商标与公开分发另行决定 | 通过范围约束 | 本轮未公开发布；本地签名用于重试启动，不代表公证/Gatekeeper 发行验收 |
+
+## 发现与接续
+
+1. **来源错误：** Codex/后续 Cursor 显示出错。仅能确认界面状态与通用错误提示，不能据此断言具体文件权限或身份是根因；不在此 PR 改来源代码。
+2. **声音设置阻塞：** 新 dist 普通进程主线程停在 `VoiceServices.refresh → KeychainVoiceCredentials.read → SecItemCopyMatching`，computer use 超时；同 team 本地签名重试也未解决。[采样栈](son10-live-evidence-20261013/keychain-stack.txt)。未改钥匙串 ACL、未索要或输入用户密码。
+3. **系统大字号未明显作用于 Sonori：** OS 支持清单不含该 App，本轮仅确认布局在这项设置下仍可操作；产品字号适配需另作判断。
+4. **人工确认缺口：** VO 全程/分组、人耳日语与韩语、跨 Space 胶囊、摘要质量、全来源新终态及断网恢复仍需补实测。没有把“点击过”、AX 标签、API 返回或自动化检查当作听感通过。
+
+本轮对系统外观、VoiceOver、Full Keyboard Access、Increase contrast、Reduce motion、Preferred reading size 的临时改动均恢复原值；日语 Ara 恢复。Edge 发送同意保留为本轮服务商配置。原队列保持暂停，没有恢复播放十条积压。
+
+## 工程验证
+
+`swift build`、`swift test`、`bash scripts/build-app.sh`、`bash scripts/check-design.sh` 通过。170 XCTest，8 个既有 opt-in 跳过，0 失败；48 Swift Testing，0 失败。新增 MiMo 请求/响应和目录边界测试；一处旧测试固定七家供应商，增加第八家后同步更新。
+
+PID 18752 的原生隔离检查 47 passed / 0 failed / 0 skipped：[完整 JSON](son10-live-evidence-20261013/native-smoke.json)。这些结果对应本轮 dist，不能覆盖上方普通启动与真实来源失败。

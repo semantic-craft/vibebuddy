@@ -1,0 +1,30 @@
+{
+  "baseCommit": "582cbe63c23910e679502fc036c3deb740c30b7c",
+  "platform": "macOS 27.0.1 (26A434), arm64",
+  "build": "passed",
+  "testExit": 0,
+  "XCTest": {
+    "executed": 170,
+    "skipped": 8,
+    "failures": 0
+  },
+  "SwiftTesting": {
+    "executed": 48,
+    "failures": 0
+  },
+  "design": "passed",
+  "nativeSmoke": {
+    "processID": 18752,
+    "passed": 47,
+    "failed": 0,
+    "skipped": 0
+  },
+  "installed": {
+    "path": "/Users/xianweizhang/Applications/Sonori.app/Contents/MacOS/Sonori",
+    "sha256": "47c22897f48674848a995edc79247a0228d7a46730e6c3f25a989d91e7d205a1"
+  },
+  "dist": {
+    "path": "dist/Sonori.app/Contents/MacOS/Sonori",
+    "sha256": "65ca56921e2e32af7b750323b81381f5becd1b8c55bbd94f1884aaf63a16d156"
+  }
+}

@@ -1,0 +1,14 @@
+Building for production...
+[Planning deferred tasks]
+[7 / 18]
+[8 / 19] SonoriAudio
+[10 / 20] SonoriAudio
+[17 / 25] SonoriCore
+[20 / 27] SonoriCore
+[24 / 27] Sonori-product
+[26 / 28] Sonori-product
+[28 / 30] Sonori-product
+[29 / 30] Sonori-product
+Build complete! (29.71 sec)
+/Users/xianweizhang/Projects/sonori/dist/Sonori.app: replacing existing signature
+/Users/xianweizhang/Projects/sonori/dist/Sonori.app
