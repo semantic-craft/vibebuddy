@@ -120,3 +120,7 @@ exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创�
 
 用 DashScope 中国区的 OpenAI 兼容接口，模型 `qwen3.8-flash`，并按 VibeBuddy 显式发送 `enable_thinking:false`。这些专有字段只发给千问自己的地址。千问摘要可以沿用千问语音保存在钥匙串里的同一把密钥。另加 `--summary-acceptance <provider>` 参数，只用于 QA，一次性做真实验收，不写收件箱，也不改用户的摘要设置。用户授权本 PR squash 合并、重建、重启，以及读取 Sonori 自己钥匙串里的千问密钥做一次真实调用；仅限本次。
 
+
+## 2026-10-13 恢复两个窗口的侧栏切换按钮
+
+PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSplitView 自带的 sidebar toggle。灰底的根因是整窗套了 `RegularButtonStyle`（`.bordered`），它连带改了 toolbar 里的系统按钮；改为只套在侧栏和详情列上。另比较过自绘 `.navigation` 按钮，外观和位置不如系统自带的一致，没有采用。PR #70 的对齐结果保留。用户授权本 PR squash 合并、重建、重启；仅限本次。

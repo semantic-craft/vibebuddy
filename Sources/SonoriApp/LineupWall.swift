@@ -72,10 +72,8 @@ struct LineupWall: View {
                         }
                     }
                 }
-            }.accessibilityIdentifier(AXID.lineup("sidebar")).listStyle(.sidebar).environment(\.defaultMinListRowHeight, Theme.Size.row)
+            }.buttonStyle(RegularButtonStyle()).accessibilityIdentifier(AXID.lineup("sidebar")).listStyle(.sidebar).environment(\.defaultMinListRowHeight, Theme.Size.row)
                 .navigationSplitViewColumnWidth(min: Theme.Size.lineupSidebarMin, ideal: Theme.Size.lineupSidebarIdeal, max: Theme.Size.lineupSidebarMax)
-                // Must sit on the sidebar column to take effect; both windows hide the toggle.
-                .toolbar(removing: .sidebarToggle)
         } detail: {
             // Title, subtitle and search live in the window toolbar; no self-drawn header band.
             VStack(spacing: Theme.Space.none) {
@@ -132,9 +130,11 @@ struct LineupWall: View {
                     }
                 }.padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
                 if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.bottom, Theme.Space.md) }
-            }.frame(minWidth: Theme.Size.lineupContentMin)
+            }.buttonStyle(RegularButtonStyle()).frame(minWidth: Theme.Size.lineupContentMin)
         }
-        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
+        // Bordered style is scoped to the columns: on the root it also restyles the
+        // system sidebar toggle in the toolbar (the grey plate PR70 tried to hide).
+        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
         .navigationSubtitle(player.current == nil ? "\(visible.count) 位" : "\(visible.count) 位 · 正在朗读")
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
