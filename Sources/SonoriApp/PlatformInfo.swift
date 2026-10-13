@@ -46,7 +46,7 @@ struct SidebarEntry<Status: View>: View {
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text(title).font(Theme.Font.rowTitle).lineLimit(1)
                 status.font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1)
-            }
+            }.layoutPriority(1) // the name must never give way to the count
             Spacer(minLength: Theme.Space.sm)
             if let count {
                 Text("\(count)").font(Theme.Font.meta).monospacedDigit().foregroundStyle(.secondary)

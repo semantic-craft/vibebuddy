@@ -438,6 +438,12 @@ import OSLog
         return latestReports[identity]
     }
     private var latestReports: [AgentIdentity: Report] = [:]
+    /// Row subtitle: the newest report's summary or first line (a platform speaker spans its sessions).
+    func latestReportSubtitle(_ identity: AgentIdentity) -> String? {
+        guard let report = latestReport(identity) else { return nil }
+        let text = (report.summary?.isEmpty == false ? report.summary! : report.title).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
     private var baseEntries: [AgentIdentity: (key: Int, base: String)] = [:]
     private var lineupCacheValid = false
     private var lineupCacheObserver: AnyCancellable?
