@@ -154,6 +154,7 @@ struct ShellSettingsView: View {
                 SonoriRow { Label("声音与摘要", systemImage: "waveform") }.accessibilityIdentifier(AXID.settings("voices")).tag(SettingsPanel.voices)
             }.listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(Theme.Size.sidebar)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
                 switch preferences.panel {
@@ -179,6 +180,7 @@ struct ShellSettingsView: View {
             }
             .id(preferences.panel)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle(preferences.panel.title)
         }
         .navigationSplitViewStyle(.balanced)
         .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())

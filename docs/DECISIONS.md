@@ -112,3 +112,7 @@ exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创�
 
 用户要求：未启用或已停用平台的说话者不出现在「全部」和任何成员列表，「全部」计数不含它们；侧栏平台行照旧显示状态与数量，点进去只给空状态提示（「未启用 · 在设置里打开」）。实现为 `AppModel.lineupAgents()` 统一过滤（数据不删，打开即恢复）。用户授权本 PR 检查通过后 squash 合并并重建重启 dist/Sonori.app；仅限本次。
 
+## 2026-10-13 两个窗口统一用系统 toolbar
+
+阵容的标题和人数改用 `navigationTitle`/`navigationSubtitle`，搜索框移进 toolbar，去掉了自绘的灰色搜索带；设置窗口也改成 unified toolbar 样式（Settings 场景默认的偏好设置样式是两行）；两个窗口都在侧栏列上隐藏侧栏切换按钮。新增 `--open-settings` 参数，只用于 QA 截取窗口外观。用户授权本 PR 检查通过后 squash 合并，并重建、重启 dist/Sonori.app；仅限本次。
+
