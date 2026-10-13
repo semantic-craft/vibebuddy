@@ -220,7 +220,7 @@ struct LineupWall: View {
                 .help(rule.label).accessibilityLabel(rule.label)
             Group {
                 if let date = model.latestReportDate(profile.id) {
-                    RelativeTimeLabel(date: date, identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "time")).help("最近回报时间")
+                    RelativeTimeLabel(date: date, identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "time")).help(model.latestReport(profile.id).map { "最近回报：\($0.title)" } ?? "最近回报时间")
                 } else { Text("暂无回报") }
             }.font(Theme.Font.meta).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: Theme.Size.lineupTimeColumn, alignment: .trailing)

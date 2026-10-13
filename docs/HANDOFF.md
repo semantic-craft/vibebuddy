@@ -69,3 +69,6 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ## 2026-10-13 · 平台说话者
 - 新文件 `Sources/SonoriCore/PlatformSpeaker.swift`；`resolvedProfile`、`assignVoice` 会把合并会话导向平台说话者。阵容墙只列说话者；抽屉对平台说话者显示合并的会话列表。
 - 测试：`Tests/SonoriCoreTests/PlatformSpeakerTests.swift`；SourceMonitor/MultiSource 测试已按说话者计数更新。
+
+## 2026-10-13 · 说话者最新回报
+- `AppModel.latestReport(_:)` / `latestReportDate(_:)` 对平台说话者汇总其会话；测试 `Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift`。

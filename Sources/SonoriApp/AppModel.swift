@@ -422,8 +422,22 @@ import OSLog
         displayNameBases = bases
         let groups = Dictionary(grouping: snapshot.agents) { bases[$0.id] ?? "" }
         displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, base: bases[$0.id] ?? "", peers: groups[bases[$0.id] ?? ""] ?? [$0])) }, uniquingKeysWith: { first, _ in first })
-        latestReportDates = byAgent.compactMapValues { $0.map(\.occurredAt).max() }
+        var latest = byAgent.compactMapValues { $0.max { $0.occurredAt < $1.occurredAt } }
+        // A platform speaker shows the newest report of all sessions merged under it.
+        let speakers = Set(snapshot.agents.map(\.id).filter(\.isPlatformSpeaker))
+        for (agent, report) in latest where agent.usesPlatformSpeaker && speakers.contains(agent.speaker) {
+            if let current = latest[agent.speaker], current.occurredAt >= report.occurredAt { continue }
+            latest[agent.speaker] = report
+        }
+        latestReports = latest
+        latestReportDates = latest.mapValues(\.occurredAt)
     }
+    /// Newest report for a speaker; a platform speaker includes its merged sessions.
+    func latestReport(_ identity: AgentIdentity) -> Report? {
+        refreshLineupCache()
+        return latestReports[identity]
+    }
+    private var latestReports: [AgentIdentity: Report] = [:]
     private var baseEntries: [AgentIdentity: (key: Int, base: String)] = [:]
     private var lineupCacheValid = false
     private var lineupCacheObserver: AnyCancellable?
