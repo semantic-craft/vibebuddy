@@ -155,6 +155,7 @@ struct LineupVoiceDrawer: View {
                 player.preview(preview)
             }
         ]) {
+            BrandTile(mark: .provider(entry.binding.provider), size: Theme.Size.tileInline)
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 Text(entry.binding.name).font(Theme.Font.body)
                 Text(LineupCatalog.providerName(entry.binding.provider)).font(Theme.Font.body).foregroundStyle(.secondary)

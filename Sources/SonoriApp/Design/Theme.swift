@@ -12,6 +12,9 @@ enum Theme {
         static let meta = SwiftUI.Font.subheadline
         static let mono = SwiftUI.Font.body.monospaced()
         static let icon = SwiftUI.Font.system(size: Size.icon)
+        // Direction A (Calm Native): semibold row titles and tile glyphs.
+        static let rowTitle = SwiftUI.Font.body.weight(.semibold)
+        static let tileSymbol = SwiftUI.Font.system(size: Size.icon, weight: .semibold)
     }
     enum Space {
         static let none: CGFloat = 0, xxs: CGFloat = 2, xs: CGFloat = 4, sm: CGFloat = 8
@@ -19,6 +22,8 @@ enum Theme {
     }
     enum Radius {
         static let sm: CGFloat = 4, base: CGFloat = 6, lg: CGFloat = 8, xl: CGFloat = 12
+        /// Brand tiles round at a quarter of their side, like the macOS app-icon grid.
+        static let tileRatio: CGFloat = 0.25
     }
     enum Size {
         // S9 sidebar width reserves body text plus a 28pt action (inferred).
@@ -31,6 +36,9 @@ enum Theme {
         static let designPreviewHeight: CGFloat = 560
         static let hitMin: CGFloat = 28, row: CGFloat = 32, rowCompact: CGFloat = 28
         static let icon: CGFloat = 16, avatar: CGFloat = 24
+        // Direction A: 28pt brand tile column, 20pt inline provider tile, 52pt two-line sidebar row.
+        static let tile: CGFloat = 28, tileInline: CGFloat = 20, markRatio: CGFloat = 0.62
+        static let sidebarRow: CGFloat = 52, statusDot: CGFloat = 6
         // Existing window geometry, preserved during S5.5 (product layout, inferred).
         static let lineupWidth: CGFloat = 1180, lineupHeight: CGFloat = 740, historySidebarMin: CGFloat = 250, historySidebarIdeal: CGFloat = 330
         static let menuWidth: CGFloat = 300, sidebar: CGFloat = 170

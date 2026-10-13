@@ -26,10 +26,37 @@ struct PlatformBadge: View {
     let source: String
     var body: some View {
         let platform = PlatformInfo.info(for: source)
-        Image(systemName: platform.symbol)
-            .font(Theme.Font.icon).foregroundStyle(platform.color)
-            .frame(width: Theme.Size.avatar, height: Theme.Size.avatar)
-            .accessibilityLabel(platform.name)
+        BrandTile(mark: .platform(source))
+            .accessibilityElement().accessibilityLabel(platform.name)
             .help(platform.name)
+    }
+}
+
+/// Sidebar two-line row: fixed tile column, name over status, count centred on the block.
+struct SidebarEntry<Status: View>: View {
+    let mark: BrandMark
+    let title: String
+    let count: Int?
+    @ViewBuilder var status: Status
+    var body: some View {
+        HStack(alignment: .center, spacing: Theme.Space.md) {
+            BrandTile(mark: mark)
+            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+                Text(title).font(Theme.Font.rowTitle).lineLimit(1)
+                status.font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: Theme.Space.sm)
+            if let count {
+                Text("\(count)").font(Theme.Font.meta).monospacedDigit().foregroundStyle(.secondary)
+                    .accessibilityLabel("\(count) 位说话者")
+            }
+        }.frame(minHeight: Theme.Size.sidebarRow)
+    }
+}
+
+struct StatusDot: View {
+    let color: Color
+    var body: some View {
+        Circle().fill(color).frame(width: Theme.Size.statusDot, height: Theme.Size.statusDot).accessibilityHidden(true)
     }
 }

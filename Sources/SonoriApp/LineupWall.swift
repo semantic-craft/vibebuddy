@@ -45,22 +45,17 @@ struct LineupWall: View {
         let visible = members
         NavigationSplitView {
             List(selection: $selection) {
-                SonoriRow { Label("全部", systemImage: "person.2") }.accessibilityIdentifier(AXID.lineup("all")).tag(LineupSelection.all)
+                SonoriActionRow(identifier: AXID.lineup("all"), title: "全部", selected: selection == .all, activate: { selection = .all }, listSelection: true) {
+                    SidebarEntry(mark: BrandMark(path: nil, symbol: "person.2.fill", tint: .accentColor), title: "全部", count: store.snapshot.agents.count) { Text("所有平台") }
+                }.tag(LineupSelection.all)
                 ForEach(platforms, id: \.source) { platform in
                     SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformState(platform).label, activate: { selection = .platform(platform.source) }, actions: [
                         SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.source), "settings"), title: "打开 \(platform.name) 平台设置", symbol: "info.circle") {
                             preferences.panel = .sources; preferences.sourceDetail = platform.source
                             ShellWindowOpener.settings(using: openSettings)
                         }
-                    ]) {
-                        PlatformBadge(source: platform.source)
-                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                            Text(platform.name).font(Theme.Font.body)
-                            platformStatus(platform).font(Theme.Font.body).foregroundStyle(.secondary)
-                        }.fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Text("\(store.snapshot.agents.filter { $0.id.source == platform.source }.count)").monospacedDigit()
-                            .accessibilityLabel("\(store.snapshot.agents.filter { $0.id.source == platform.source }.count) 位说话者")
+                    ], listSelection: true) {
+                        SidebarEntry(mark: .platform(platform.source), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.source }.count) { platformStatus(platform) }
                     }.tag(LineupSelection.platform(platform.source))
                 }
                 if !store.lineupGroups.isEmpty {
@@ -168,7 +163,8 @@ struct LineupWall: View {
     }
     private func platformStatus(_ platform: PlatformInfo) -> some View {
         let state = platformState(platform)
-        return Label(state.label, systemImage: state.symbol)
+        let color: Color = state.symbol == "exclamationmark.triangle" ? .orange : state.symbol == "checkmark.circle" ? .green : .secondary
+        return HStack(spacing: Theme.Space.xs) { StatusDot(color: color); Text(state.label) }
     }
     private func row(_ profile: AgentProfile) -> some View {
         let effective = store.resolvedProfile(profile)
@@ -179,7 +175,7 @@ struct LineupWall: View {
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
             PlatformBadge(source: profile.id.source)
-            Text(model.displayName(profile)).font(Theme.Font.body)
+            Text(model.displayName(profile)).font(Theme.Font.rowTitle)
             if profile.isNewSession == true {
                 Text("新").font(Theme.Font.meta).foregroundStyle(.secondary)
                     .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))
