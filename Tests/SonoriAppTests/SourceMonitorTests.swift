@@ -3,6 +3,24 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class SourceMonitorTests: XCTestCase {
+    func testRepeatedErrorsAreRateLimitedAndDetachedStateIsPruned() async throws {
+        var limiter = SourceLogLimiter(); let now = Date()
+        XCTAssertTrue(limiter.shouldLog("failure", now: now))
+        for _ in 0..<20_000 { XCTAssertFalse(limiter.shouldLog("failure", now: now)) }
+        XCTAssertTrue(limiter.shouldLog("failure", now: now.addingTimeInterval(60)))
+        for i in 0..<31 { XCTAssertTrue(limiter.shouldLog("category-\(i)", now: now.addingTimeInterval(60))) }
+        XCTAssertFalse(limiter.shouldLog("overflow", now: now.addingTimeInterval(60)))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriDetached-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let connection = SourceConnection(path: root.appendingPathComponent("source").path, scope: "fixture", sessionID: "s", source: "codex")
+        try store.update { $0.connections = [connection] }
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: SourceRoots(home: root),
+            sourceRead: { c, _ in CodexBatch(identity: c.identity, reports: []) }, sourceFingerprint: { _ in "fixed" })
+        await model.poll(); XCTAssertEqual(model.sourceStates.count, 1)
+        try store.update { $0.connections = [] }
+        model.pruneMonitorState(); XCTAssertTrue(model.sourceStates.isEmpty)
+    }
     func record(_ type: String, _ payload: [String: Any]) throws -> Data {
         var data = try JSONSerialization.data(withJSONObject: ["type": type, "timestamp": "2026-10-12T00:00:00Z", "payload": payload]); data.append(10); return data
     }

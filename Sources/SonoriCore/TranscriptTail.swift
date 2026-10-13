@@ -4,15 +4,9 @@ import Foundation
 /// are absolute, so moving the tail window cannot change an existing report ID.
 enum TranscriptTail {
     static let limit = 128 * 1024
-    private final class Observation: NSObject {
-        let size: UInt64
-        let inode: UInt64
-        init(size: UInt64, inode: UInt64) { self.size = size; self.inode = inode }
-    }
-    // Bounded per-process cursor cache; replacement/truncation starts a new tail.
-    nonisolated(unsafe) private static let observations: NSCache<NSString, Observation> = {
-        let cache = NSCache<NSString, Observation>(); cache.countLimit = 1024; return cache
-    }()
+    private struct Observation: Sendable { let size: UInt64; let inode: UInt64 }
+    // Hard bounded, process-local cursor memoization; replacement/truncation resets it.
+    private static let observations = BoundedCache<String, Observation>(capacity: 1024)
     struct Window {
         var data: Data
         var offset: UInt64
@@ -23,7 +17,7 @@ enum TranscriptTail {
         defer { try? handle.close() }
         let size = try handle.seekToEnd()
         let inode = ((try FileManager.default.attributesOfItem(atPath: url.path))[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
-        let previous = observations.object(forKey: url.path as NSString)
+        let previous = observations.value(for: url.path)
         let anchor = previous.flatMap { $0.inode == inode && $0.size <= size ? $0.size : nil } ?? size
         let start = anchor > UInt64(limit) ? anchor - UInt64(limit) : 0
         // Keep a 128 KiB overlap plus ALL new bytes, so a busy source cannot hide
@@ -33,7 +27,7 @@ enum TranscriptTail {
         try handle.seek(toOffset: start)
         var data = try handle.read(upToCount: Int(size - start)) ?? Data()
         guard data.count == Int(size - start) else { throw CodexSourceFailure.malformed }
-        observations.setObject(Observation(size: size, inode: inode), forKey: url.path as NSString)
+        observations.insert(Observation(size: size, inode: inode), for: url.path)
         var offset = start
         if start > 0 {
             // Conservatively discard the first line even when the cut happens to

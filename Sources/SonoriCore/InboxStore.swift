@@ -113,44 +113,54 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         }
     }
-    /// Returns false for an exact retry. Conflicting native IDs never overwrite original evidence.
+    /// Returns false for an exact retry. Conflicting native IDs never overwrite evidence.
     @discardableResult public func receive(_ report: Report, historical: Bool) throws -> Bool {
-        if let target = snapshot.sourceReportAliases?[report.id], snapshot.reports.contains(where: { $0.id == target }) { return false }
-        // On the first silent baseline, bind legacy line-count IDs to the stable
-        // byte ID. Later identical text at a different position remains a new report.
-        if historical, report.nativeID.hasPrefix("byte:"),
-           let legacy = snapshot.reports.last(where: {
-               $0.agent == report.agent && $0.text == report.text &&
-               ($0.nativeID.hasPrefix("line:") || $0.nativeID.hasPrefix("msg:")) &&
-               !(snapshot.sourceReportAliases ?? [:]).values.contains($0.id)
-           }) {
-            try update { state in
-                if state.sourceReportAliases == nil { state.sourceReportAliases = [:] }
-                state.sourceReportAliases?[report.id] = legacy.id
+        try receive([report], historical: { _ in historical }) > 0
+    }
+    /// One source read is one atomic receipt transaction. Index once, publish and persist
+    /// once, including retention; a conflicting batch leaves the previous snapshot intact.
+    @discardableResult public func receive(_ reports: [Report], historical: (Report) -> Bool) throws -> Int {
+        guard !reports.isEmpty else { return 0 }
+        var existing = Dictionary(uniqueKeysWithValues: snapshot.reports.map { ($0.id, $0) })
+        let profiles = Dictionary(uniqueKeysWithValues: snapshot.agents.map { ($0.id, $0) })
+        let legacy = Dictionary(grouping: snapshot.reports.filter { $0.nativeID.hasPrefix("line:") || $0.nativeID.hasPrefix("msg:") }, by: \.agent)
+        var aliases = snapshot.sourceReportAliases ?? [:]
+        var aliased = Set(aliases.values)
+        var additions: [(Report, Bool)] = []
+        for report in reports {
+            if let target = aliases[report.id], existing[target] != nil { continue }
+            let isHistorical = historical(report)
+            if isHistorical, report.nativeID.hasPrefix("byte:"),
+               let old = legacy[report.agent]?.last(where: { $0.text == report.text && !aliased.contains($0.id) }) {
+                aliases[report.id] = old.id; aliased.insert(old.id); continue
             }
-            return false
+            if let old = existing[report.id] {
+                guard old.text == report.text, old.occurredAt == report.occurredAt, old.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
+                continue
+            }
+            guard profiles[report.agent] != nil else { throw InboxFailure.missingAgent }
+            existing[report.id] = report; additions.append((report, isHistorical))
         }
-        if let existing = snapshot.reports.first(where: { $0.id == report.id }) {
-            guard existing.text == report.text, existing.occurredAt == report.occurredAt, existing.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
-            return false
-        }
-        guard let profile = snapshot.agents.first(where: { $0.id == report.agent }) else { throw InboxFailure.missingAgent }
+        guard !additions.isEmpty || aliases != (snapshot.sourceReportAliases ?? [:]) else { return 0 }
+        var resolved: [AgentIdentity: AgentProfile] = [:]
+        for id in Set(additions.map { $0.0.agent }) { resolved[id] = profiles[id].map { resolvedProfile($0) } }
         try update { state in
-            var value = report
-            value.speakerName = profile.name
-            value.isLiveReceipt = !historical
-            if let index = state.agents.firstIndex(where: { $0.id == report.agent }) {
-                state.agents[index].sessionEnded = false
+            if !aliases.isEmpty { state.sourceReportAliases = aliases }
+            let active = Set(additions.map { $0.0.agent })
+            for index in state.agents.indices where active.contains(state.agents[index].id) { state.agents[index].sessionEnded = false }
+            for (report, isHistorical) in additions {
+                guard let profile = profiles[report.agent], let effective = resolved[report.agent] else { throw InboxFailure.missingAgent }
+                var value = report
+                value.speakerName = profile.name; value.isLiveReceipt = !isHistorical
+                value.tier = effective.milestoneRule.tier(for: report.text)
+                let platformEnabled = SourceKind(rawValue: report.agent.source).map { (state.sourcePreferences ?? SourcePreferences()).isEnabled($0) } ?? true
+                if !isHistorical && platformEnabled && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
+                    state.queue.append(SpeechJob(report: report, profile: effective, textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
+                }
+                state.reports.append(value)
             }
-            value.tier = resolvedProfile(profile).milestoneRule.tier(for: report.text)
-            // A disabled (or never enabled) platform never speaks, even if a read slipped through.
-            let platformEnabled = SourceKind(rawValue: report.agent.source).map { (state.sourcePreferences ?? SourcePreferences()).isEnabled($0) } ?? true
-            if !historical && platformEnabled && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
-                state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
-            }
-            state.reports.append(value)
         }
-        return true
+        return additions.count
     }
     /// Only profiles/display metadata change. Connections and source files remain untouched.
     public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = []) throws {

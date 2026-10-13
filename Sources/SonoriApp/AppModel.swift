@@ -99,6 +99,7 @@ import OSLog
                 try store.cleanUpSessions(now: now, pinned: pinned)
                 try store.cleanUpHistory(now: now, pinned: pinned)
             }
+            pruneMonitorState()
         }
         // A directory scan of every source root; new sessions are rare enough for 60 s.
         guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil,
@@ -109,8 +110,11 @@ import OSLog
             self?.discoveryRefreshTask = nil
         }
     }
+    private static var logLimiter = SourceLogLimiter()
     static func failureMessage(_ error: Error) -> String {
-        Logger(subsystem: "Sonori", category: "Sources").error("Source operation failed: \(String(describing: error), privacy: .private)")
+        if logLimiter.shouldLog(String(reflecting: type(of: error)), now: .now) {
+            Logger(subsystem: "Sonori", category: "Sources").error("Source operation failed: \(String(describing: error), privacy: .private)")
+        }
         switch error {
         case CodexSourceFailure.changedIdentity, CursorSource.Failure.changedIdentity, BotCacheSource.Failure.changedIdentity:
             return "来源身份已变化，请重新确认"
@@ -197,6 +201,8 @@ import OSLog
         guard generation == sourceGeneration, sourcePreferences.needsDiscovery else { return }
         lastDiscovery = .now
         candidates = result.candidates
+        let liveCandidates = Set(candidates.map { $0.url.path })
+        attachAttempts = attachAttempts.filter { liveCandidates.contains($0.key) }
         discoveryNotices = result.notices
         // Short-lived platforms opt in by default; Grok/Yobiru still require confirmation.
         for candidate in result.candidates {
@@ -301,8 +307,7 @@ import OSLog
             }
             let connection = SourceConnection(path: url.path, scope: batch.identity.accountScope, sessionID: batch.identity.stableAgentID, source: source)
             if let existing = store.snapshot.connections.first(where: { $0.path == url.path }), existing.identity != connection.identity { throw CodexSourceFailure.changedIdentity }
-            var count = 0
-            for report in batch.reports { if try store.receive(report, historical: true) { count += 1 } }
+            let count = try store.receive(batch.reports, historical: { _ in true })
             try store.update { state in
                 state.connections.removeAll { $0.identity == connection.identity }
                 state.connections.append(connection)
@@ -347,6 +352,23 @@ import OSLog
     }
     private func clearBaseline(_ path: String) {
         baselinedPaths.remove(path); stamps.removeValue(forKey: path); lastPoll.removeValue(forKey: path); cursorRetryAfter.removeValue(forKey: path)
+    }
+    /// Lifecycle cleanup removes only ephemeral observations for detached paths.
+    /// Saved disconnections and per-Bot choices remain in the store.
+    func pruneMonitorState() {
+        let paths = Set(store.snapshot.connections.map(\.path))
+        baselinedPaths.formIntersection(paths)
+        stamps = stamps.filter { paths.contains($0.key) }
+        lastPoll = lastPoll.filter { paths.contains($0.key) }
+        lastCheck = lastCheck.filter { paths.contains($0.key) }
+        lastChange = lastChange.filter { paths.contains($0.key) }
+        codexSizes = codexSizes.filter { paths.contains($0.key) }
+        cursorRetryAfter = cursorRetryAfter.filter { paths.contains($0.key) }
+        antigravityOwnStamps = antigravityOwnStamps.filter { paths.contains($0.key) }
+        antigravityWatchUntil = antigravityWatchUntil.filter { paths.contains($0.key) }
+        sourceStates = sourceStates.filter { paths.contains($0.key) }
+        let identities = Set(store.snapshot.agents.map(\.id))
+        sessionDisplayNames = sessionDisplayNames.filter { identities.contains($0.key) }
     }
     func disconnect(_ connection: SourceConnection) {
         do {
@@ -533,6 +555,24 @@ import OSLog
         guard !polling else { return }
         polling = true; pendingSourceStates = [:]
         defer { polling = false; flushSourceStates() }
+        // One worker hop per established batch, instead of one hop per file. Initial
+        // baselines keep their existing recovery path. Recheck generation after I/O.
+        let scanGeneration = sourceGeneration
+        let fingerprint = sourceFingerprint
+        let due = store.snapshot.connections.filter { c in
+            sourceEnabled(c.kind) && baselinedPaths.contains(c.path)
+                && (c.kind != "grok-bot-cache" || effectiveGrokScope == c.scope)
+                && (pollsFrequently(c, now: now) || lastCheck[c.path].map { now.timeIntervalSince($0) >= Self.idlePollInterval } != false)
+        }
+        let fingerprints: [String: String] = due.isEmpty ? [:] : await Task.detached {
+            var result: [String: String] = [:]
+            for connection in due {
+                guard !Task.isCancelled else { break }
+                result[connection.path] = fingerprint(connection)
+            }
+            return result
+        }.value
+        guard scanGeneration == sourceGeneration else { return }
         for connection in store.snapshot.connections {
             guard sourceEnabled(connection.kind), isConnected(connection) else { continue }
             if connection.kind == "grok-bot-cache", effectiveGrokScope != connection.scope {
@@ -561,7 +601,9 @@ import OSLog
                 let oldStamp = stamps[connection.path]
                 let retryDue = cursorRetryAfter[connection.path].map { now >= $0 } ?? false
                 let canSkip = !resumed && (connection.kind == "cursor" ? oldStamp != nil && !retryDue : baselinedPaths.contains(connection.path))
-                var stamp = await Task.detached { fingerprint(connection) }.value
+                var stamp: String
+                if let cached = fingerprints[connection.path] { stamp = cached }
+                else { stamp = await Task.detached { fingerprint(connection) }.value }
                 if connection.kind == "antigravity" { stamp = antigravityPollStamp(connection.path, stamp, now: now, watchInitially: pollsFrequently(connection, now: now)) }
                 // Re-check after each I/O stage: switching off during metadata reads must
                 // not start a subsequent transcript read from the stale poll snapshot.
@@ -590,8 +632,9 @@ import OSLog
                     try store.save(profile)
                 }
                 let historical = resumed || !baselinedPaths.contains(connection.path)
-                var added = 0
-                for report in batch.reports { if try store.receive(report, historical: historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)) { added += 1 } }
+                let added = try store.receive(batch.reports) { report in
+                    historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)
+                }
                 if connection.kind == "cursor", batch.reports.isEmpty {
                     // Do not turn an unsettled initial attachment into a live completion at t+30.
                     if resumed { baselinedPaths.remove(connection.path) }

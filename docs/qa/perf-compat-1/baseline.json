@@ -1,0 +1,14 @@
+{
+  "cpuPercentOfOneCore": 14.090352046694113,
+  "cpuSeconds": 0.508961,
+  "fixture": "300 files, 30 polls, 100ms sleep; priming excluded",
+  "interruptWakeups": 30,
+  "packageIdleWakeups": 0,
+  "pollP95Seconds": 0.019721031188964844,
+  "readCalls": 300,
+  "residentBytes": 51642368,
+  "wallSeconds": 3.6121240854263306,
+  "sourceRevision": "51ad6dee7a535ca49d17d8221a876a44c44db18c",
+  "cpuMeasurement": "getrusage(RUSAGE_SELF) user+system timeval seconds; not Mach absolute ticks",
+  "wakeMeasurement": "proc_pid_rusage(RUSAGE_INFO_V4) interrupt/package-idle counter deltas"
+}
