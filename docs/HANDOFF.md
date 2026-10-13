@@ -52,6 +52,8 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 - 2026-10-13：两个窗口恢复系统侧栏切换按钮（bordered 按钮样式只作用于列内，不再影响 toolbar）。
 
+- 2026-10-13：摘要朗读加播报风格（标准/严肃/撒娇/慵懒），发音功能不少于 VibeBuddy；说话者抽屉加风格、语速、音量。对照表见 docs/qa/tts-style-parity-20261013.md。
+
 ## 剩余工作（按优先级）
 
 0. **界面重做 S1–S8 已完成实现**（[UI-PLAN](UI-PLAN.md)）：S1 [#31](https://github.com/semantic-craft/sonori/pull/31)、S2 [#32](https://github.com/semantic-craft/sonori/pull/32)、S3 [#33](https://github.com/semantic-craft/sonori/pull/33)、S4 [#35](https://github.com/semantic-craft/sonori/pull/35)、S5 [#36](https://github.com/semantic-craft/sonori/pull/36)、S5.5 [#41](https://github.com/semantic-craft/sonori/pull/41)、S6 [#39](https://github.com/semantic-craft/sonori/pull/39)、S7 [#45](https://github.com/semantic-craft/sonori/pull/45) 已合并。S8 已开 [PR #47](https://github.com/semantic-craft/sonori/pull/47)（`codex/ui-s8-20261012`，待复核、未合并）：统一平台／说话者／我的分组／提示音／朗读文案，补齐状态值、选中提示、选行焦点与组件 Preview，删除 Pearl 和死代码，设计检查零排除；[本轮验证与截图](qa/ui-s8/README.md)。S8 不自行合并，#9 保持开放。**待用户真机检查：VoiceOver 完整操作、深色模式、真实多平台来源、自动接收行为、系统字号与可点区域**；另需在系统完整键盘导航、增强对比度和减弱动态效果下走完整流程。实现完成不等于这些项目已验收。 **S8 已合并** [#47](https://github.com/semantic-craft/sonori/pull/47)（`ff6bdf2`）。**S9 已开 PR**（`codex/ui-s9-20261012`，待复核、未合并）：修正平台长名称、中文相对时间、试听停止入口、历史工具栏与底部状态布局；[验证与截图](qa/ui-s9/README.md)。**S10 已开 [PR #50](https://github.com/semantic-craft/sonori/pull/50)**（`codex/ui-s10-20261012`，待复核、未合并）：Codex 名称跳过系统前导；未来时间与 5 秒以内显示「刚刚」，菜单栏、阵容、历史共用实现；[验证与截图](qa/ui-s10/README.md)。 **S11 已开 [PR #51](https://github.com/semantic-craft/sonori/pull/51)**（`codex/ui-s11-20261012`，待复核、未合并）：三平台共用 `SessionTitle` 清理会话标题，保留真实用户文本，空值回退「项目 · 会话」；[本轮验证](qa/ui-s11/README.md)。

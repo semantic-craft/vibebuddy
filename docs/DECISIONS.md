@@ -124,3 +124,7 @@ exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创�
 ## 2026-10-13 恢复两个窗口的侧栏切换按钮
 
 PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSplitView 自带的 sidebar toggle。灰底的根因是整窗套了 `RegularButtonStyle`（`.bordered`），它连带改了 toolbar 里的系统按钮；改为只套在侧栏和详情列上。另比较过自绘 `.navigation` 按钮，外观和位置不如系统自带的一致，没有采用。PR #70 的对齐结果保留。用户授权本 PR squash 合并、重建、重启；仅限本次。
+
+## 2026-10-13 摘要朗读加播报风格，对齐 VibeBuddy
+
+照搬 VibeBuddy 的 `VoiceStyle`：人设音色、各厂商的发音指令和摘要语气改写这三项一起用。OpenAI 加了 `instructions`，Grok 用官方 `speed`，Edge 用 SSML prosody，这三项比 VibeBuddy 多。风格按说话者保存，存在 `VoiceProfile.style` 里（可选字段，旧数据不受影响）。摘要的人设措辞只临时加进 prompt，不写盘。另加 `--style-audio-acceptance`，只用于 QA。用户授权本 PR squash 合并、重建、重启，以及用 Sonori 钥匙串里已保存的语音密钥做一次真实试听；仅限本次。

@@ -167,7 +167,8 @@ import SonoriCore
         let key = provider.requiresApiKey ? try credentials.read(provider) ?? "" : ""
         guard !provider.requiresApiKey || !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
         let config = SpeechSynthesisConfiguration(provider: provider, model: voice.model ?? support.defaultModel,
-            voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language)
+            voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language,
+            style: SpeechSynthesis.supportsStyle(provider) ? VoiceStyle(stored: voice.style) : .standard)
         guard let synth = makeSynthesizer(config) else { throw SpeechSynthesisFailure.configuration }
         let revision = configurationRevisions[provider]
         do {
@@ -204,7 +205,9 @@ import SonoriCore
         case "en": id = "en-US-JennyNeural"; language = "en-US"
         default: return nil
         }
-        return VoiceProfile(voiceID: id, language: language, rate: voice.rate, volume: voice.volume, provider: "edgeTTS")
+        var fallback = VoiceProfile(voiceID: id, language: language, rate: voice.rate, volume: voice.volume, provider: "edgeTTS")
+        fallback.style = voice.style
+        return fallback
     }
 }
 

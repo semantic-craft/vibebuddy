@@ -10,6 +10,23 @@ import XCTest
         let result = try await ReportTextService(session:session).generate(text:"Synthetic input",reading:reading,service:service,key:"fixture-key",requirementContext:String(repeating:"需", count:2100))
         XCTAssertEqual(result.text,"The simulated report is ready, but real service quality is unverified.")
     }
+    /// A styled voice rewords the summary (VibeBuddy parity); translation and storage stay plain.
+    func testStyleWordingOnlyInSummaryPromptAndNeverStored() throws {
+        var service = TextServiceSettings(); service.endpoint = "https://example.invalid/summary"; service.model = "mock"
+        var reading = ReadingSettings(); reading.summary = true; reading.language = .zh
+        reading.styleWording = "播报人设：测试"
+        func prompt(_ r: ReadingSettings) throws -> String {
+            let body = try JSONSerialization.jsonObject(with: ReportTextService.request(text: "x", reading: r, service: service, key: "k").httpBody!) as! [String: Any]
+            return ((body["messages"] as! [[String: String]]).first!["content"])!
+        }
+        XCTAssertTrue(try prompt(reading).hasSuffix("播报人设：测试"))
+        reading.summary = false
+        XCTAssertFalse(try prompt(reading).contains("播报人设"))
+        let stored = String(decoding: try JSONEncoder().encode(reading), as: UTF8.self)
+        XCTAssertFalse(stored.contains("styleWording"))
+        let legacy = try JSONDecoder().decode(VoiceProfile.self, from: Data(#"{"voiceID":"v","language":"zh-CN","rate":0.5,"volume":1}"#.utf8))
+        XCTAssertNil(legacy.style)
+    }
     /// Qwen 3.8 (China) summary mirrors VibeBuddy: DashScope compatible-mode, qwen3.8-flash, thinking off.
     func testQwen38ChinaRequestMatchesVibeBuddy() throws {
         let provider = SummaryProvider.qwen

@@ -7,18 +7,23 @@ public struct MiniMaxSpeechSynthesizer: SpeechSynthesizer {
     public static let defaultVoice = "Chinese (Mandarin)_News_Anchor"
     let model: String
     let voice: String
+    let style: VoiceStyle
     let language: VoiceLanguage?
 
-    public init(model: String = defaultModel, voice: String = defaultVoice,
+    public init(model: String = defaultModel, voice: String = defaultVoice, style: VoiceStyle = .standard,
                 language: VoiceLanguage? = nil) {
+        self.style = style
         self.model = model.isEmpty ? Self.defaultModel : model
         self.voice = voice.isEmpty ? Self.defaultVoice : voice
         self.language = language
     }
 
     func requestBody(_ text: String) -> [String: Any] {
+        // No free-form instruction channel: voice and the styled summary carry
+        // the persona; speed/pitch are VibeBuddy's modest product choices.
+        let prosody = style.prosody
         var body: [String: Any] = ["model": model, "text": text, "stream": false, "output_format": "hex",
-                "voice_setting": ["voice_id": voice, "speed": 1, "vol": 1, "pitch": 0],
+                "voice_setting": ["voice_id": voice, "speed": prosody.speed, "vol": 1, "pitch": prosody.pitchSteps],
                 "audio_setting": ["sample_rate": 32000, "bitrate": 128000, "format": "mp3", "channel": 1]]
         if language == .japanese { body["language_boost"] = "Japanese" }
         return body

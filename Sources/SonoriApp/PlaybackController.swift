@@ -100,7 +100,9 @@ import SonoriAudio
             guard let self else { return }
             do {
                 guard let service = job.textService else { throw TextProcessingFailure.configuration }
-                let result = try await self.processText(job.text, reading, service, job.requirementContext)
+                var styled = reading
+                styled.styleWording = Self.styleWording(for: job.voice, reading: reading)
+                let result = try await self.processText(job.text, styled, service, job.requirementContext)
                 try Task.checkCancellation()
                 guard self.current?.id == job.id else { return }
                 try self.store.prepared(job, result: result, text: result.text)
@@ -199,15 +201,33 @@ import SonoriAudio
         synthesizer.speak(utterance)
     }
     private var previewProfile: VoiceProfile?
+    static func voiceStyle(_ voice: VoiceProfile) -> VoiceStyle {
+        guard let provider = VoiceProvider(rawValue: voice.provider), SpeechSynthesis.supportsStyle(provider) else { return .standard }
+        return VoiceStyle(stored: voice.style)
+    }
+    static func voiceLanguage(_ code: String) -> VoiceLanguage? {
+        VoiceLanguage.allCases.first { code.lowercased().hasPrefix($0.rawValue) }
+    }
+    /// Summary wording follows the spoken language: the target, or the voice's when reading the original language.
+    static func styleWording(for voice: VoiceProfile, reading: ReadingSettings) -> String? {
+        guard reading.summary else { return nil }
+        let code = [.zh, .en, .ja, .ko].contains(reading.language) ? reading.language.rawValue : voice.language
+        return voiceLanguage(code).flatMap { voiceStyle(voice).wording($0) }
+    }
+    static func styledPreview(_ voice: VoiceProfile) -> String? {
+        voiceLanguage(voice.language).flatMap { voiceStyle(voice).previewLine($0) }
+    }
     @discardableResult func preview(_ selected: AgentProfile) -> Bool {
         var profile = store.resolvedProfile(selected); profile.voice = profile.voice.binding(profile.catalogVoice)
         guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return false }
         previewing = true; previewPaused = false; previewProfile = profile.voice
-        let sample: String
+        var sample: String
         if profile.voice.language.hasPrefix("en") { sample = "This is a voice preview for \(profile.name). Receiving a report does not mean the task is complete." }
         else if profile.voice.language.hasPrefix("ja") { sample = "これは \(profile.name) の音声サンプルです。報告の受信はタスクの完了を意味しません。" }
         else if profile.voice.language.hasPrefix("ko") { sample = VoiceLanguage.korean.readAloudPreview }
         else { sample = "这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。" }
+        // A neutral line cannot demonstrate a persona (VibeBuddy parity).
+        if let styled = Self.styledPreview(profile.voice) { sample = styled }
         if profile.voice.provider != "system" {
             startCloud(text: sample, voice: profile.voice, job: nil); return true
         }
