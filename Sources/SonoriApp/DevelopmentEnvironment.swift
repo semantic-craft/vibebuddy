@@ -1,11 +1,18 @@
 import Foundation
+import SonoriAudio
 
 /// Local development bundles only. The App evaluates the approved direnv project
 /// itself, so LaunchServices starts the real executable (an exec'ing launcher
 /// changes the pid version and macOS then refuses the status item). The key is
 /// read from a pipe into memory; it is never written, logged or put in Keychain.
 enum DevelopmentEnvironment {
-    static let managedKeys = ["XAI_API_KEY"]
+    /// Provider → variable. Grok is strict (no Keychain fallback); the others
+    /// prefer the environment and fall back to Keychain when it is empty.
+    static let variables: [VoiceProvider: String] = [
+        .grok: "XAI_API_KEY", .gemini: "GEMINI_API_KEY", .minimax: "MINIMAX_API_KEY",
+        .qwen: "DASHSCOPE_API_KEY", .doubao: "DOUBAO_API_KEY",
+    ]
+    static let managedKeys = ["XAI_API_KEY", "GEMINI_API_KEY", "MINIMAX_API_KEY", "DASHSCOPE_API_KEY", "DOUBAO_API_KEY"]
     static let shared: [String: String] = overlay(configuration: Bundle.main.url(forResource: "DevelopmentEnvironment", withExtension: "plist"))
 
     /// Empty for normal bundles. For a development bundle the managed keys are

@@ -16,7 +16,9 @@ import SonoriCore
     let environment: [String: String]
     let fallback: any VoiceCredentialStore
     func read(_ provider: VoiceProvider) throws -> String? {
-        provider == .grok ? environment["XAI_API_KEY"] : try fallback.read(provider)
+        if provider == .grok { return environment["XAI_API_KEY"] }
+        if let name = DevelopmentEnvironment.variables[provider], let key = environment[name], !key.isEmpty { return key }
+        return try fallback.read(provider)
     }
     func save(_ key: String, for provider: VoiceProvider) throws {
         guard provider != .grok else { throw SpeechSynthesisFailure.configuration }
@@ -98,7 +100,10 @@ import SonoriCore
         self.makeSynthesizer = makeSynthesizer
     }
     func isEnvironmentManaged(_ provider: VoiceProvider) -> Bool {
-        provider == .grok && credentials is DevelopmentVoiceCredentials
+        guard let development = credentials as? DevelopmentVoiceCredentials else { return false }
+        if provider == .grok { return true }
+        guard let name = DevelopmentEnvironment.variables[provider] else { return false }
+        return !(development.environment[name] ?? "").isEmpty
     }
     // Explicit UI refresh only; app construction and system speech never read keys.
     func refresh() {

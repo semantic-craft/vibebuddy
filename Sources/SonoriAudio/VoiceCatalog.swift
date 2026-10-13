@@ -7,6 +7,9 @@ public enum VoicePurpose: String, Sendable, CaseIterable {
     case conversation, readAloud
 }
 
+/// Gender as the vendor documents it; nil when the vendor does not say.
+public enum VoiceGender: String, Sendable { case female, male }
+
 /// One voice as its vendor documents it.
 public struct CatalogVoice: Sendable, Equatable, Identifiable {
     /// The vendor's own voice ID — what goes on the wire.
@@ -24,10 +27,13 @@ public struct CatalogVoice: Sendable, Equatable, Identifiable {
     public let category: String
     /// In the vendor's own recommended tier — their signal, not our taste.
     public let isCore: Bool
+    public let gender: VoiceGender?
 
     public init(_ id: String, _ name: String, _ trait: String = "",
                 language: VoiceLanguage? = nil, category: String, core: Bool = false,
-                additionalLanguages: [VoiceLanguage] = [], requiredModel: String? = nil) {
+                additionalLanguages: [VoiceLanguage] = [], requiredModel: String? = nil,
+                gender: VoiceGender? = nil) {
+        self.gender = gender
         self.id = id
         self.name = name
         self.trait = trait
