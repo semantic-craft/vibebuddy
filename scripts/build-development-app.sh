@@ -42,5 +42,7 @@ codesign --verify --strict "$stage/Sonori.app"
 # Only replace the generated development output, never an installed App.
 if [[ -d "$app" ]]; then rm -rf "$app"; fi
 mv "$stage/Sonori.app" "$app"
-python3 scripts/finish-app-registration.py --generated development
+if ! python3 scripts/finish-app-registration.py --generated development; then
+  echo "warning: Development App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation." >&2
+fi
 printf '%s\n' "$app"

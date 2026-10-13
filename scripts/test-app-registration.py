@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Offline regression checks: no real LaunchServices, processes or user data."""
 import importlib.util
+import os
 from pathlib import Path
 import plistlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -73,6 +75,20 @@ class RegistrationTests(unittest.TestCase):
         run.assert_not_called()
 
     @patch.object(registration.subprocess, "run")
+    @patch.object(registration.subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "ps"))
+    def test_cli_reports_denied_inspection_and_does_not_mutate(self, processes, run):
+        with patch.object(sys, "argv", ["cleanup", "--generated", "standard"]):
+            self.assertEqual(registration.main(), 1)
+        run.assert_not_called()
+
+    @patch.object(registration.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "lsregister"))
+    @patch.object(registration.subprocess, "check_output", return_value="")
+    def test_cli_reports_registration_failure(self, processes, run):
+        with patch.object(sys, "argv", ["cleanup", "--generated", "standard"]):
+            self.assertEqual(registration.main(), 1)
+        run.assert_called_once()
+
+    @patch.object(registration.subprocess, "run")
     @patch.object(registration.subprocess, "check_output", return_value="")
     def test_build_hook_does_not_register_or_touch_other_output(self, processes, run):
         registration.finish(generated="development")
@@ -104,6 +120,71 @@ class RegistrationTests(unittest.TestCase):
         run.assert_not_called()
         registration.finish(installed=str(self.installed), retired=[str(backup)])
         self.assertEqual(run.call_args.args[0], [registration.LSREGISTER, "-u", str(backup)])
+
+
+class BuildHookTests(unittest.TestCase):
+    """Run the real shell scripts against disposable compiler/signing stubs."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        (self.root / "scripts").mkdir()
+        scripts = Path(__file__).resolve().parent
+        for name in ("build-app.sh", "build-development-app.sh"):
+            shutil.copyfile(scripts / name, self.root / "scripts" / name)
+        (self.root / "LICENSE").write_text("fixture")
+        (self.root / ".envrc").write_text("# fixture; never executed\n")
+        self.bin = self.root / "fake-tools"
+        self.bin.mkdir()
+        products = self.root / "products"
+        products.mkdir()
+        (products / "Sonori").write_text("fixture executable; never launched")
+        self.tool("swift", '#!/bin/bash\ncase "$*" in *--show-bin-path*) echo "$FIXTURE_PRODUCTS";; *) exit "${FIXTURE_BUILD_EXIT:-0}";; esac\n')
+        self.tool("codesign", '#!/bin/bash\nif [[ "$1" == --verify ]]; then exit "${FIXTURE_VERIFY_EXIT:-0}"; fi\nexit "${FIXTURE_SIGN_EXIT:-0}"\n')
+        self.tool("direnv", "#!/bin/bash\nexit 0\n")
+        self.tool("ditto", '#!/bin/bash\nexec /bin/cp -R "$1" "$2"\n')
+        self.tool("python3", "#!" + sys.executable + '''
+import os, sys
+if sys.argv[1:2] == ['scripts/finish-app-registration.py']:
+    with open(os.environ['FIXTURE_HOOK_LOG'], 'a') as out:
+        out.write(sys.argv[-1] + '\\n')
+    print('Registration cleanup incomplete: fixture failure', file=sys.stderr)
+    sys.exit(int(os.environ.get('FIXTURE_CLEANUP_EXIT', '1')))
+os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
+''')
+        self.environment = dict(os.environ, PATH=str(self.bin) + ":" + os.environ["PATH"],
+                                FIXTURE_PRODUCTS=str(products), FIXTURE_HOOK_LOG=str(self.root / "hooks"),
+                                SONORI_DEV_SIGN_IDENTITY="fixture-identity")
+
+    def tool(self, name, source):
+        path = self.bin / name
+        path.write_text(source)
+        path.chmod(0o755)
+
+    def build(self, development=False, **environment):
+        command = ["/bin/bash", "scripts/build-development-app.sh", str(self.root)] if development else ["/bin/bash", "scripts/build-app.sh"]
+        return subprocess.run(command, cwd=self.root, env=dict(self.environment, **environment), capture_output=True, text=True)
+
+    def test_cleanup_error_warns_but_both_builds_succeed(self):
+        for development in (False, True):
+            with self.subTest(development=development):
+                (self.root / "hooks").unlink(missing_ok=True)
+                result = self.build(development)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("launch-entry cleanup incomplete", result.stderr)
+                expected = ["standard", "development"] if development else ["standard"]
+                self.assertEqual((self.root / "hooks").read_text().splitlines(), expected)
+                self.assertTrue(result.stdout.rstrip().endswith("/Sonori.app"))
+
+    def test_real_build_sign_and_verify_failures_remain_fatal(self):
+        for development in (False, True):
+            for variable, status in (("FIXTURE_BUILD_EXIT", 42), ("FIXTURE_SIGN_EXIT", 43), ("FIXTURE_VERIFY_EXIT", 44)):
+                with self.subTest(development=development, failure=variable):
+                    (self.root / "hooks").unlink(missing_ok=True)
+                    result = self.build(development, **{variable: str(status)})
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertFalse((self.root / "hooks").exists())
 
 
 if __name__ == "__main__":
