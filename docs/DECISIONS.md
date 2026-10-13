@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-14 | 以 VibeBuddy 白猫轮廓为参照生成猫耳耳机小女孩；石板蓝底、无绿色，菜单栏使用同造型黑色 alpha template，保留状态点逻辑；先交图与 PR，不合并安装 | 用户明确头像方向且继续 Sonori 名称；原生状态栏两种系统外观同为白色前景，按实际视图证据报告，不伪造浅底截图 | tracked request 782ee38b23822e9f；[QA](qa/icon-girl-1/README.md) |
 | 2026-10-14 | 设置四页保留共用 NavigationSplitView，宿主启用 fullSizeContentView/透明统一标题栏并去掉自动横线；不改内容或业务 | 仅去线仍留下底板台阶；完整原生宿主配置让侧边分界连续到顶，避免自定义坐标与补偿 padding | tracked request 42ee3fbab99bd298；[QA](qa/settings-titlebar-1/README.md) |
 | 2026-10-14 | 状态按 actual/expected/fixHint/evidence 分层；未知不推断健康。配置只读白名单，JSON 变化才写，提示防抖限频。保活默认关闭，只持有自己的系统断言，结束 120 秒释放 | Amphetamine 5.3.2 start/end 无归属保证，不能安全接管；采用无 Apple Events 的独立断言。外部任务需明确手动确认，不推断真实会话活动 | tracked request 5f1824bc748d5462；[QA](qa/status-panel-1/README.md) |
 | 2026-10-14 | 保留轮询，将已基线连接指纹合并为一个后台任务；每批回报一次原子事务，冲突整批回滚；补缓存硬上限、失效路径清理及日志限流 | 合成 CPU 改善有实测，唤醒无明确改善，不切换 FSEvents；不加账本、不改来源格式及保存的选择 | tracked request 2cdcd261694b55ad；[QA](qa/perf-compat-1/README.md) |

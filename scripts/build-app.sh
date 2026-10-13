@@ -29,6 +29,7 @@ cat > "$app_dir/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Contents/Resources/AppIcon.icns"; fi
+cp -R "$bin_dir/Sonori_SonoriApp.bundle" "$app_dir/Contents/Resources/"
 cp LICENSE "$app_dir/Contents/Resources/LICENSE"
 if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
 codesign --force --sign - "$app_dir"

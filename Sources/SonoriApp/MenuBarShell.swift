@@ -24,8 +24,8 @@ struct MenuBarIcon: View {
         let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking, hasUnread: store.snapshot.reports.contains { !$0.isRead })
         let pending = store.snapshot.reports.filter { !$0.isRead }.count
         HStack(spacing: Theme.Size.menuStatusGap) {
-            Image(nsImage: CatGlyph.menu).resizable().renderingMode(.template)
-                .frame(width: Theme.Size.menuCat, height: Theme.Size.menuCat)
+            Image(nsImage: AvatarGlyph.menu).resizable().renderingMode(.template)
+                .frame(width: Theme.Size.menuAvatar, height: Theme.Size.menuAvatar)
                 .overlay(alignment: .topTrailing) {
                     if state != .quiet {
                         Circle().fill(state == .doNotDisturb ? Color.orange : state == .speaking ? Color.blue : Color.purple)

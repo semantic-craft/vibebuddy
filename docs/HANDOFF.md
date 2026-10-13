@@ -1,6 +1,8 @@
 # Sonori 交接
 
-2026-10-14 **SONORI-SETTINGS-TITLEBAR-1**（`codex/sonori-settings-titlebar-1`，交付 PR，不合并/安装）：四个设置页共用原生全尺寸内容与透明统一标题栏，去掉右侧独有分隔线与底板台阶；只改窗口布局。测试 289 项中 281 通过、8 跳过；隔离烟测 48/48，真实浅深截图见 [QA](qa/settings-titlebar-1/README.md)。
+2026-10-14 **SONORI-ICON-GIRL-1**（`codex/sonori-icon-girl-1`，先看图，PR 不合并/安装）：imagegen 生成石板蓝底猫耳耳机小女孩及同造型单色 template，完整 AppIcon 尺寸集；状态点逻辑不变。289 项测试中 281 通过、8 跳过；两轮 UI 48/48。原生状态栏 Light/Dark 视图相同，不宣称黑白前景均已视觉验证。见 [图片与 QA](qa/icon-girl-1/README.md)。
+
+2026-10-14 **SONORI-SETTINGS-TITLEBAR-1**（PR #86 已合并为 `a73c08a`，未由本工作区安装）：四个设置页共用原生全尺寸内容与透明统一标题栏，去掉右侧独有分隔线与底板台阶；只改窗口布局。测试 289 项中 281 通过、8 跳过；隔离烟测 48/48，真实浅深截图见 [QA](qa/settings-titlebar-1/README.md)。
 
 2026-10-14 **SONORI-STATUS-PANEL-1**（PR #85 已合并为 `0d89da0`，未由本工作区安装）：原生状态面板，明确本机/远端/未知与不一致；白名单只读配置变化、5 秒防抖与可关提示音、有界 JSON 和 Seen 台账导出；默认关闭的自有 IOPMAssertion 保活，活动结束 120 秒释放。Amphetamine 5.3.2 无归属 API，故不调用 start/end。见 [QA](qa/status-panel-1/README.md)。
 

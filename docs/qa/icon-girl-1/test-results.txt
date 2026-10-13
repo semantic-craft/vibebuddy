@@ -1,0 +1,27 @@
+Base: a73c08a7a40d7eb1c97c4b2c85927b5289d0e21b + icon-girl-1 patch
+swift test: exit 0
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriCoreTests/AntigravitySourceTests.swift:69: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly] : Test skipped - Opt-in real CLI source
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriCoreTests/BotCacheSourceTests.swift:73: -[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly] : Test skipped - Opt-in selected Bot cache
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriCoreTests/YobiruSourceTests.swift:40: -[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly] : Test skipped - Opt-in local receiver receipt, no network send
+	 Executed 110 tests, with 3 tests skipped and 0 failures (0 unexpected) in 5.908 (5.915) seconds
+	 Executed 110 tests, with 3 tests skipped and 0 failures (0 unexpected) in 5.908 (5.915) seconds
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:101: -[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart] : Test skipped - Opt-in selected Bot cache re-read
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:117: -[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech] : Test skipped - Opt-in synthetic source native audio
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/NativeAcceptanceTests.swift:33: -[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/NativeAcceptanceTests.swift:15: -[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+/Users/xianweizhang/.codex/worktrees/0da1/sonori/Tests/SonoriAppTests/ReadingPlaybackTests.swift:116: -[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback] : Test skipped - Opt-in audible simulated model output
+	 Executed 121 tests, with 5 tests skipped and 0 failures (0 unexpected) in 17.700 (17.710) seconds
+	 Executed 121 tests, with 5 tests skipped and 0 failures (0 unexpected) in 17.700 (17.711) seconds
+✔ Test run with 55 tests in 15 suites passed after 0.056 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.003 seconds.
+Total: 289; passed: 281; skipped: 8; failures: 0.
+swift test --filter MenuBarShellTests: 9 passed, 0 failures (includes added 17/34 px and alpha assertions).
+bash scripts/check-design.sh: passed
+bash scripts/build-app.sh: build/sign succeeded; registration warning -10814, retry after exit.
+codesign --verify --deep --strict dist/Sonori.app: passed
+iconset: 10 dimensions verified; main: 1024x1024; green-dominant visible pixels: 0.
+Template original: 1254x1254; visible pixels 609257; clear pixels 963259; nonblack visible pixels 0.
+UI PID 94707 system Light: 48 passed, 0 failed, 0 skipped.
+UI PID 95717 system Dark: 48 passed, 0 failed, 0 skipped.
+System appearance restored to Light; both isolated processes exited.
+Post-exit generated app registration cleanup: exit 0.
