@@ -128,6 +128,11 @@ import SonoriCore
             } catch { statuses[provider] = "出错 · 无法读取钥匙串"; configured.remove(provider) }
         }
     }
+    /// The stored voice key for a provider, for reuse by the matching summary provider (Qwen).
+    func storedKey(_ provider: VoiceProvider) -> String? {
+        guard provider.requiresApiKey, let key = try? credentials.read(provider), !key.isEmpty else { return nil }
+        return key
+    }
     func grokVoices() async throws -> [GrokSpeechSynthesizer.Voice] {
         let key = try credentials.read(.grok) ?? ""
         return try await GrokSpeechSynthesizer.voices(apiKey: key)

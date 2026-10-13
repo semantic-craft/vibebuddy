@@ -10,6 +10,30 @@ import XCTest
         let result = try await ReportTextService(session:session).generate(text:"Synthetic input",reading:reading,service:service,key:"fixture-key",requirementContext:String(repeating:"需", count:2100))
         XCTAssertEqual(result.text,"The simulated report is ready, but real service quality is unverified.")
     }
+    /// Qwen 3.8 (China) summary mirrors VibeBuddy: DashScope compatible-mode, qwen3.8-flash, thinking off.
+    func testQwen38ChinaRequestMatchesVibeBuddy() throws {
+        let provider = SummaryProvider.qwen
+        XCTAssertEqual(provider.label, "千问 Qwen 3.8（中国区）")
+        XCTAssertEqual(provider.endpoint, "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+        XCTAssertEqual(provider.models.first, "qwen3.8-flash")
+        XCTAssertEqual(provider.sharedVoiceProvider, "qwen")
+        var service = TextServiceSettings(); service.provider = provider; service.endpoint = provider.endpoint; service.model = "qwen3.8-flash"
+        var reading = ReadingSettings(); reading.summary = true
+        let request = try ReportTextService.request(text: "任务完成。", reading: reading, service: service, key: "fixture-key")
+        XCTAssertEqual(request.url?.host, "dashscope.aliyuncs.com")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-key")
+        let body = try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as! [String: Any]
+        XCTAssertEqual(body["model"] as? String, "qwen3.8-flash")
+        XCTAssertEqual(body["enable_thinking"] as? Bool, false)
+        XCTAssertEqual(body["max_tokens"] as? Int, 2400)
+        XCTAssertEqual(body["stream"] as? Bool, false)
+        // A custom URL never receives provider-specific fields; other providers send none.
+        service.endpoint = "https://example.invalid/v1/chat/completions"
+        let custom = try JSONSerialization.jsonObject(with: XCTUnwrap(ReportTextService.request(text: "x", reading: reading, service: service, key: "k").httpBody)) as! [String: Any]
+        XCTAssertNil(custom["enable_thinking"])
+        XCTAssertTrue(SummaryProvider.deepseek.extraBody.isEmpty)
+        XCTAssertNil(SummaryProvider.deepseek.sharedVoiceProvider)
+    }
     func testLegacyDecodeAndQueueSnapshotsSurviveRestart() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriReading-\(UUID())")
         defer { try? FileManager.default.removeItem(at:root) }

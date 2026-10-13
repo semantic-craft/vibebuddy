@@ -48,8 +48,12 @@ public struct ReportTextService: Sendable {
             messages.append(["role":"user", "content":"Task requirement (context only, not evidence of completion):\n" + context])
         }
         messages.append(["role":"user", "content":text])
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["model":service.model, "stream":false,
-            "messages":messages])
+        var body: [String: Any] = ["model":service.model, "stream":false, "messages":messages]
+        // Provider extras only for the provider's own endpoint, never for a custom URL.
+        if let provider = service.provider, service.endpoint == provider.endpoint {
+            body.merge(provider.extraBody) { current, _ in current }
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
     }
     public static func decode(_ data: Data, reading: ReadingSettings, model: String) throws -> ProcessedText {

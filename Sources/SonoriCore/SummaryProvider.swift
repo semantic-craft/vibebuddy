@@ -6,7 +6,7 @@ public enum SummaryProvider: String, Codable, CaseIterable, Sendable {
     case deepseek, qwen, openai, gemini, minimax, doubao, grok, custom
     public var label: String {
         switch self {
-        case .deepseek: "DeepSeek"; case .qwen: "千问"; case .openai: "OpenAI"; case .gemini: "Gemini"
+        case .deepseek: "DeepSeek"; case .qwen: "千问 Qwen 3.8（中国区）"; case .openai: "OpenAI"; case .gemini: "Gemini"
         case .minimax: "MiniMax"; case .doubao: "豆包"; case .grok: "Grok"; case .custom: "自定义兼容服务"
         }
     }
@@ -22,6 +22,17 @@ public enum SummaryProvider: String, Codable, CaseIterable, Sendable {
         case .custom: ""
         }
     }
+    /// Provider-specific request fields, following VibeBuddy's CompletionSummaryHTTP.
+    /// Qwen 3.x models think by default on DashScope's OpenAI-compatible endpoint; summaries
+    /// must not wait for or pay for hidden reasoning, so thinking is turned off explicitly.
+    public var extraBody: [String: Any] {
+        switch self {
+        case .qwen: ["enable_thinking": false, "max_tokens": 2400]
+        default: [:]
+        }
+    }
+    /// The voice provider whose stored key this summary provider can reuse (same DashScope key).
+    public var sharedVoiceProvider: String? { self == .qwen ? "qwen" : nil }
     public var models: [String] {
         switch self {
         case .deepseek: ["deepseek-flash"]

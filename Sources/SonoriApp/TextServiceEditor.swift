@@ -1,5 +1,6 @@
 import SwiftUI
 import SonoriCore
+import SonoriAudio
 
 struct TextServiceEditor: View {
     @ObservedObject var model: AppModel
@@ -62,7 +63,7 @@ private struct TextServiceConnectionSheet: View {
                             } catch { message = "无法断开服务。" }
                         }.disabled(store.snapshot.textService == nil)
                     }
-                } header: { Text("摘要服务") } footer: { Text("连接后自动测试；豆包使用已开通的模型或接入点 ID。") }
+                } header: { Text("摘要服务") } footer: { Text("连接后自动测试；豆包使用已开通的模型或接入点 ID；千问留空密钥时沿用千问语音的密钥。") }
                 if !message.isEmpty { Text(message).font(Theme.Font.body).accessibilityIdentifier(AXID.summaryResult) }
             }.formStyle(.grouped).disabled(testing)
             HStack {
@@ -101,7 +102,10 @@ private struct TextServiceConnectionSheet: View {
         guard (try? settings.validatedURL()) != nil else { message = "请填写有效的模型和 HTTPS 服务地址。"; return }
         if key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            store.snapshot.textService == nil || store.snapshot.textService?.provider != settings.provider {
-            message = "请输入此服务商的 API 密钥。"; return
+            // Qwen summary and Qwen TTS use the same DashScope key (as in VibeBuddy).
+            if let shared = settings.provider?.sharedVoiceProvider.flatMap { VoiceProvider(rawValue: $0) },
+               let stored = model.voiceServices.storedKey(shared) { key = stored }
+            else { message = "请输入此服务商的 API 密钥。"; return }
         }
         let consentKey = "summaryTextSendingAllowed:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
         // The former explicit “allow sending” action is replaced by a one-time disclosure per destination.
