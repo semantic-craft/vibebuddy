@@ -22,7 +22,8 @@ private struct VoiceProviderRow: View {
     @ObservedObject var store: InboxStore
     @State private var connecting = false
     var body: some View {
-        HStack {
+        HStack(spacing: Theme.Space.sm) {
+            BrandTile(mark: .provider(provider.rawValue), size: Theme.Size.tileInline)
             Text(LineupCatalog.providerName(provider.rawValue))
             Spacer()
             Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "无需密钥 · 待测试"))

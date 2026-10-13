@@ -16,6 +16,8 @@ struct SonoriActionRow<Content: View>: View {
     var value = ""
     let activate: () -> Void
     var actions: [SonoriRowAction] = []
+    /// The enclosing List draws selection (sidebar); skip our checkmark and fill.
+    var listSelection = false
     @ViewBuilder var content: Content
     @State private var hovered = false
     @State private var focusedActions: Set<String> = []
@@ -28,13 +30,13 @@ struct SonoriActionRow<Content: View>: View {
             Button(action: activate) {
                 HStack(spacing: Theme.Space.sm) {
                     content
-                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    if selected && !listSelection { Image(systemName: "checkmark").accessibilityHidden(true) }
                 }
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.row, alignment: .leading)
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .combine)
             }
-            .buttonStyle(SonoriRowStyle(selected: selected))
+            .buttonStyle(SonoriRowStyle(selected: selected && !listSelection))
             .focused($focused)
             .accessibilityLabel(title)
             .accessibilityValue([selected ? "已选择" : "未选择", value].filter { !$0.isEmpty }.joined(separator: "，"))
