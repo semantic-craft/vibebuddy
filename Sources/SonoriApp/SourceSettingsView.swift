@@ -70,7 +70,11 @@ private struct PlatformSettingsDetail: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @State private var selecting = false
+    @State private var showAllConnections = false
     private var connections: [SourceConnection] { store.snapshot.connections.filter { $0.kind == platform.source } }
+    /// Shown by default: the 30 most recent. Hundreds of rows (each also exposed to
+    /// accessibility) made this page slow to render and to drive.
+    private static let visibleConnectionLimit = 30
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.none) {
             HStack {
@@ -92,10 +96,13 @@ private struct PlatformSettingsDetail: View {
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
                     Button(platform.isShortLived ? "手动选择会话…" : "确认账号…") { selecting = true }
                         .disabled(!model.sourceEnabled(platform.source))
-                    ForEach(connections) { connection in
+                    let agents = Dictionary(store.snapshot.agents.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                    let all = connections.sorted { (model.latestReportDate($0.identity) ?? .distantPast) > (model.latestReportDate($1.identity) ?? .distantPast) }
+                    let shown = showAllConnections ? all : Array(all.prefix(Self.visibleConnectionLimit))
+                    ForEach(shown) { connection in
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(store.snapshot.agents.first(where: { $0.id == connection.identity }).map { model.displayName($0) } ?? "#\(connection.sessionID.suffix(6))")
+                                Text(agents[connection.identity].map { model.displayName($0) } ?? "#\(connection.sessionID.suffix(6))")
                                     .lineLimit(1)
                                 Text(model.connectionState(connection).label).font(Theme.Font.body).foregroundStyle(.secondary)
                             }
@@ -103,9 +110,13 @@ private struct PlatformSettingsDetail: View {
                             .accessibilityValue(model.connectionState(connection).label)
                             Spacer()
                             Button("断开") { model.disconnect(connection) }
-                                .accessibilityLabel("断开 " + (store.snapshot.agents.first { $0.id == connection.identity }.map { model.displayName($0) } ?? platform.name + "会话"))
+                                .accessibilityLabel("断开 " + (agents[connection.identity].map { model.displayName($0) } ?? platform.name + "会话"))
                                 .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.source), "disconnect." + connection.identity.dragToken))
                         }
+                    }
+                    if all.count > Self.visibleConnectionLimit {
+                        Button(showAllConnections ? "只显示最近 \(Self.visibleConnectionLimit) 个" : "显示全部 \(all.count) 个会话") { showAllConnections.toggle() }
+                            .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.source), "showAll"))
                     }
                 }
                 PlatformDefaultSettings(source: platform.source, model: model, store: store, services: model.voiceServices)

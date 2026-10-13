@@ -30,6 +30,12 @@ public enum SessionTitle {
             guard let end = text.range(of: "</\(tag)>", options: .caseInsensitive) else { return nil }
             text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        // Codex app actions (e.g. "resolve review comments") wrap generated context.
+        if text.range(of: "<user_action>", options: [.anchored, .caseInsensitive]) != nil {
+            let action = text.range(of: #"<action>[^<]{1,40}</action>"#, options: .regularExpression)
+                .map { String(text[$0].dropFirst("<action>".count).dropLast("</action>".count)).trimmingCharacters(in: .whitespaces) }
+            return action == "review" ? "处理审查意见" : action.map { "操作 · \($0)" } ?? "操作"
+        }
         // Codex /review prompts are generated boilerplate; name them by their base branch.
         if text.hasPrefix("Review the code change") {
             let branch = text.range(of: #"base branch '([^']+)'"#, options: .regularExpression)

@@ -35,6 +35,14 @@ public enum CodexSource {
         guard let end = rest.firstIndex(of: UInt8(ascii: "\"")) else { return nil }
         return String(decoding: rest[rest.startIndex..<end], as: UTF8.self)
     }
+    /// Display name from the head of a transcript only (session meta and first user
+    /// message), for sessions adopted at launch without a full read.
+    public static func displayName(url: URL, scope: String, expectedSession: String) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 512 * 1024) else { return nil }
+        return (try? parse(head, scope: scope, expectedSession: expectedSession))?.displayName
+    }
     public static func parse(_ data: Data, scope: String, expectedSession: String? = nil) throws -> CodexBatch {
         // An unterminated final record is an append in progress, never a completion.
         let lines = data.split(separator: 10, omittingEmptySubsequences: false).dropLast()
