@@ -80,3 +80,7 @@ exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创�
   - 连续两次构建，指定要求完全相同。
   - 条目迁移后，又重建、重装并重启，打开“声音与摘要”，屏幕上没有出现 SecurityAgent 窗口。
   - Gemini、MiniMax、千问、豆包都显示“已保存”。
+
+## 2026-10-13 安装与验收收尾定向注销构建入口
+
+用户要求解决多个同名 App。普通构建、开发复制、安装与历史回滚复用同一 ID，LaunchServices 可保留多个入口。新增精确路径收尾脚本并接入两个构建脚本；不删除 App、不批量扫描历史工作区、不重置 LaunchServices/TCC、不改签名或凭据。安装和验收结束显式指定日常路径，正在运行的测试包保留并返回待收尾状态。PR #63 的 Apple Development 为预期设置，不因去重更换。依据：本轮应用清理授权、现有 build-development-app.sh 的双输出流程及 INSTALL 的单一日常安装约定。
