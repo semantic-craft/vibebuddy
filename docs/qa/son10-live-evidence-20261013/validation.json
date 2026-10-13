@@ -26,5 +26,7 @@
   "dist": {
     "path": "dist/Sonori.app/Contents/MacOS/Sonori",
     "sha256": "65ca56921e2e32af7b750323b81381f5becd1b8c55bbd94f1884aaf63a16d156"
-  }
+  },
+  "testedSourceCommit": "14c5c628891aec6858fb5b197237ab0b31d556e9",
+  "sourceUnchangedAfterTestedCommit": true
 }
