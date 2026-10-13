@@ -74,12 +74,13 @@ import SonoriCore
         try store.save(AgentProfile(id: codex, name: "C", voice: store.defaultVoice))
         try store.save(AgentProfile(id: build, name: "G", voice: store.defaultVoice))
         let model = AppModel(store: store, startMonitoring: false)
-        XCTAssertEqual(model.lineupAgents().map(\.id), [codex], "never-enabled Grok Build is hidden from 全部 and its count")
+        let codexSpeaker = AgentIdentity.platformSpeaker("codex"), buildSpeaker = AgentIdentity.platformSpeaker("grok-build")
+        XCTAssertEqual(model.lineupAgents().map(\.id), [codexSpeaker], "never-enabled Grok Build is hidden from 全部 and its count")
         model.setPlatformEnabled("grok-build", true)
-        XCTAssertEqual(Set(model.lineupAgents().map(\.id)), [codex, build])
+        XCTAssertEqual(Set(model.lineupAgents().map(\.id)), [codexSpeaker, buildSpeaker])
         model.setPlatformEnabled("codex", false)
-        XCTAssertEqual(model.lineupAgents().map(\.id), [build], "a paused legacy platform is hidden too")
-        XCTAssertEqual(store.snapshot.agents.count, 2, "hiding never deletes speakers")
+        XCTAssertEqual(model.lineupAgents().map(\.id), [buildSpeaker], "a paused legacy platform is hidden too")
+        XCTAssertEqual(store.snapshot.agents.count, 4, "hiding never deletes speakers; sessions are kept under their speaker")
     }
     func testLiveAppendRetryAndOfflineRecovery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMonitor-\(UUID())")

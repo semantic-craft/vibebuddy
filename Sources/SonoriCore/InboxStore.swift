@@ -101,6 +101,10 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         try update { state in
             if let i = state.agents.firstIndex(where: { $0.id == profile.id }) { state.agents[i] = profile }
             else { state.agents.append(profile) }
+            if profile.id.usesPlatformSpeaker, state.agents.contains(where: \.id.isPlatformSpeaker),
+               !state.agents.contains(where: { $0.id == profile.id.speaker }) {
+                state.agents.append(Self.platformSpeakerProfile(profile.id.source, voice: defaultVoice))
+            }
         }
     }
     /// Returns false for an exact retry. Conflicting native IDs never overwrite original evidence.

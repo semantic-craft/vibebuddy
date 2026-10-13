@@ -11,6 +11,16 @@ public struct PlatformDefaults: Codable, Equatable, Sendable {
 @MainActor extension InboxStore {
     /// One resolution point for enqueue, preview and presentation. Queued jobs remain frozen.
     public func resolvedProfile(_ profile: AgentProfile) -> AgentProfile {
+        // Merged sessions speak with their platform speaker's voice, style, rule and reading.
+        // Only after migration (ensurePlatformSpeakers) has created the speaker.
+        if profile.id.usesPlatformSpeaker, let speaker = snapshot.agents.first(where: { $0.id == profile.id.speaker }) {
+            let voiced = resolvedProfile(speaker)
+            var result = profile
+            result.voice = voiced.voice; result.catalogVoice = voiced.catalogVoice
+            result.milestoneRule = voiced.milestoneRule; result.reading = voiced.reading
+            result.chime = voiced.chime
+            return result
+        }
         let defaults = snapshot.sourcePreferences?.defaults?[profile.id.source]
         var result = profile
         if !profile.hasOverrides {

@@ -60,6 +60,8 @@ import OSLog
             try SourceReader.readSelected(url, source: source, roots: sourceRoots, expectedIdentity: expected, now: now, allowedGrokScope: scope)
         }
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
+        // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
+        try? store.ensurePlatformSpeakers()
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
                   ShellPreferences.runtimeDefaults.object(forKey: "showTopCapsule") as? Bool ?? true else { return }
@@ -122,8 +124,9 @@ import OSLog
     }
     /// Speakers shown in the lineup: members of disabled or never-enabled platforms are hidden
     /// everywhere (「全部」, groups, search) and not counted. Their data is kept.
+    /// Speakers only: merged sessions appear under their platform speaker.
     func lineupAgents() -> [AgentProfile] {
-        store.snapshot.agents.filter { sourceEnabled($0.id.source) }
+        store.snapshot.agents.filter { sourceEnabled($0.id.source) && !$0.id.usesPlatformSpeaker }
     }
     /// A new platform the user has never enabled (as opposed to one they paused).
     func awaitsOptIn(_ source: String) -> Bool {
@@ -382,7 +385,7 @@ import OSLog
     /// long-lived bots, pinned and customised sessions always stay visible.
     static let activeSessionWindow: TimeInterval = 6 * 60 * 60
     func isActive(_ profile: AgentProfile, pinned: Bool, now: Date = .now) -> Bool {
-        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true else { return true }
+        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker else { return true }
         if pinned || profile.hasOverrides || profile.retainsSession == true { return true }
         guard profile.sessionEnded != true else { return false }
         let activity = latestReportDate(profile.id) ?? profile.joinedAt ?? .distantPast

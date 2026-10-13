@@ -100,6 +100,8 @@ extension AgentIdentity {
         }
     }
     public func assignVoice(_ voice: LineupVoice, to identity: AgentIdentity) throws {
+        // A merged session's voice lives on its platform speaker.
+        let identity = snapshot.agents.contains(where: { $0.id == identity.speaker }) ? identity.speaker : identity
         try update { state in
             guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw LineupFailure.missingAgent }
             guard (resolvedProfile(state.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language) else { throw LineupFailure.languageConflict([identity]) }

@@ -65,3 +65,7 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ## 工作规则
 
 分支 + PR；只用 squash 合并；绝不推送 main，绝不合并自己的 PR。本轮小修复分支为 `codex/ui-s11-20261012`，推送明确指定该分支，不沿用历史分支命令。不放任何密钥/机密，不读真实来源配置或试用真实凭据；只用现有 fixture 和内存凭据。只为真实修复的 bug 加必要测试。保留他人改动，决定追加到 [DECISIONS.md](DECISIONS.md)；项目约束见 [AGENTS.md](../AGENTS.md)。
+
+## 2026-10-13 · 平台说话者
+- 新文件 `Sources/SonoriCore/PlatformSpeaker.swift`；`resolvedProfile`、`assignVoice` 会把合并会话导向平台说话者。阵容墙只列说话者；抽屉对平台说话者显示合并的会话列表。
+- 测试：`Tests/SonoriCoreTests/PlatformSpeakerTests.swift`；SourceMonitor/MultiSource 测试已按说话者计数更新。
