@@ -49,3 +49,18 @@ bash scripts/build-development-app.sh /absolute/approved/project
 项目 `.envrc` 使用 `.envrc.example` 的 XAI_API_KEY 白名单。构建不读取密钥，产物为 `dist/development/Sonori.app`；经授权安装此包后，Finder、Dock 可直接启动并从 1Password Environment 取得 Grok key，不需要单独 `.command`。依赖本机 direnv、项目 `.envrc` 和 1Password Environment；启动时若要求解锁，由用户在 1Password 完成。
 
 App 内由 Sonori 自己在启动时运行 `direnv export json` 读取白名单 key（不再用 exec 启动器，否则 macOS 不显示菜单栏图标）。密钥仅进入 Sonori 进程内存；加载失败仍进入开发模式，Grok 设置提示解锁后重开，不使用钥匙串备用凭据。App 内仅保存非机密项目路径与 direnv 路径，不包含密钥。更新本机 App 时沿用此构建入口。普通构建仍生成不依赖这些工具的发行包，打包脚本拒绝分发本机专用包。
+
+## 安装与验收后的启动入口收尾
+
+构建脚本在完成后仅注销本工作区新产物的 LaunchServices 入口，保留 App 文件、签名及数据。日常启动请使用已安装路径。直接打开测试包可能再次注册；退出验收实例后运行：
+
+```sh
+python3 scripts/finish-app-registration.py --installed ~/Applications/Sonori.app --dry-run
+python3 scripts/finish-app-registration.py --installed ~/Applications/Sonori.app
+```
+
+此命令只登记指定的日常安装并注销本工作区 `dist/Sonori.app`、`dist/development/Sonori.app`。系统级安装可指定 `/Applications/Sonori.app`。不会扫描其他工作区或清理全库，不改变 TCC、钥匙串或登录项。
+
+已经明确退休的回滚包可逐个追加 `--retired-app ~/Applications/.Sonori-backups/<日期>/Sonori.app`；未明确归属的备份不要传入。运行中的验收包保持注册：显式安装收尾返回 2 提示稍后重试；构建钩子只提示，不把成功构建标为失败。进程检查失败则不修改注册。没有安装脚本自动替换 App，此命令应在现有手动安装或验收流程的末尾运行，不负责复制或安装。
+
+本机开发安装继续沿用 PR #63 的固定 Apple Development 身份，普通 preview 构建仍为 ad hoc。不要为去重修改现有安装的 bundle ID 或重签；测试与回滚证据仍保留。脚本离线回归：`python3 scripts/test-app-registration.py`。

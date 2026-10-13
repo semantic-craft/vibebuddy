@@ -42,4 +42,5 @@ codesign --verify --strict "$stage/Sonori.app"
 # Only replace the generated development output, never an installed App.
 if [[ -d "$app" ]]; then rm -rf "$app"; fi
 mv "$stage/Sonori.app" "$app"
+python3 scripts/finish-app-registration.py --generated development
 printf '%s\n' "$app"
