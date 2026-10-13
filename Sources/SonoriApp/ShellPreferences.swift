@@ -107,6 +107,9 @@ final class SettingsWindowView: NSView {
         window?.identifier = NSUserInterfaceItemIdentifier(AXID.settingsWindow)
         if window?.styleMask.contains(.resizable) == true { window?.styleMask.remove(.resizable) }
         window?.standardWindowButton(.zoomButton)?.isEnabled = false
+        // The Settings scene defaults to the preference toolbar style (title row + separate
+        // toolbar row), which misaligns with the sidebar. Use the lineup's unified style.
+        if window?.toolbarStyle != .unified { window?.toolbarStyle = .unified }
     }
 }
 

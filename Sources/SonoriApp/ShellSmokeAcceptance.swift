@@ -137,6 +137,8 @@ import SwiftUI
             ShellWindowOpener.settings(using: openSettings)
             try? await Task.sleep(for: .milliseconds(200))
         }
+        // Both shell windows share the unified toolbar so sidebar and detail chrome line up.
+        checks["shellToolbarsUnified"] = shellWindows().allSatisfy { $0.toolbarStyle == .unified }
         checks["settingsZoomDisabled"] = shellWindows().first { $0.identifier?.rawValue == AXID.settingsWindow }?.standardWindowButton(.zoomButton)?.isEnabled == false
         ShellPreferences.shared.panel = .voices
         try? await Task.sleep(for: .milliseconds(300))

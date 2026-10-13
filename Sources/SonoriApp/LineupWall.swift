@@ -74,10 +74,11 @@ struct LineupWall: View {
                 }
             }.accessibilityIdentifier(AXID.lineup("sidebar")).listStyle(.sidebar).environment(\.defaultMinListRowHeight, Theme.Size.row)
                 .navigationSplitViewColumnWidth(min: Theme.Size.lineupSidebarMin, ideal: Theme.Size.lineupSidebarIdeal, max: Theme.Size.lineupSidebarMax)
+                // Must sit on the sidebar column to take effect; both windows hide the toggle.
+                .toolbar(removing: .sidebarToggle)
         } detail: {
-            VStack(spacing: Theme.Space.xs) {
-                TextField("搜索说话者或音色", text: $query).textFieldStyle(SonoriTextFieldStyle())
-                    .focused($searchField, equals: .lineup).accessibilityIdentifier(AXID.lineup("search")) .padding(Theme.Space.md)
+            // Title, subtitle and search live in the window toolbar; no self-drawn header band.
+            VStack(spacing: Theme.Space.none) {
                 List(selection: $selected) {
                     ForEach(LineupSessionGroup.groups(visible), id: \.id) { group in
                         if let title = group.title {
@@ -141,7 +142,13 @@ struct LineupWall: View {
                     .id(identity).inspectorColumnWidth(min: Theme.Size.inspectorMin, ideal: Theme.Size.inspectorIdeal, max: Theme.Size.inspectorMax)
             }
         }
+        .navigationTitle("阵容")
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                TextField("搜索说话者或音色", text: $query).textFieldStyle(.roundedBorder)
+                    .frame(width: Theme.Size.toolbarSearchWidth)
+                    .focused($searchField, equals: .lineup).accessibilityIdentifier(AXID.lineup("search"))
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("新建分组…") { addingGroup = true }.accessibilityIdentifier(AXID.lineup("newGroup"))

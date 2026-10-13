@@ -43,6 +43,7 @@ import SonoriCore
             else { Text(startupError ?? "启动失败").padding(Theme.Space.lg).background(WindowLifecycle()) }
         }
         .defaultSize(width: Theme.Size.lineupWidth, height: Theme.Size.lineupHeight)
+        .windowToolbarStyle(.unified)
         .commands {
             LineupCommands()
             CommandGroup(replacing: .appSettings) { OpenSettingsButton() }
@@ -57,6 +58,7 @@ import SonoriCore
             else { Text(startupError ?? "启动失败").padding(Theme.Space.lg).background(WindowLifecycle()) }
         }
         .windowResizability(.contentSize)
+        .windowToolbarStyle(.unified)
     }
 }
 
@@ -86,6 +88,10 @@ import SonoriCore
                 FileHandle.standardError.write(Data("open_lineup_requested \(Date().timeIntervalSince1970)\n".utf8))
                 action()
             }
+        }
+        // QA only: also open Settings so both window chromes can be captured.
+        if arguments.contains("--open-settings") {
+            Task { @MainActor in NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
         }
         if pendingReopen {
             pendingReopen = false
