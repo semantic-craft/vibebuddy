@@ -15,6 +15,7 @@ struct LineupWall: View {
     @State private var selection: LineupSelection? = .all
     @State private var selected: AgentIdentity?
     @State private var query = ""
+    @State private var searchRequest = 0
     @FocusState private var searchField: LineupSearchField?
     @State private var groupName = ""
     @State private var addingGroup = false
@@ -152,9 +153,8 @@ struct LineupWall: View {
         .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                TextField("搜索说话者或音色", text: $query).textFieldStyle(.roundedBorder)
+                ToolbarSearchField(text: $query, focusRequest: searchRequest)
                     .frame(width: Theme.Size.toolbarSearchWidth)
-                    .focused($searchField, equals: .lineup).accessibilityIdentifier(AXID.lineup("search"))
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -173,7 +173,8 @@ struct LineupWall: View {
         .sheet(isPresented: Binding(get: { presetDepartment != nil }, set: { if !$0 { presetDepartment = nil } })) {
             if let department = presetDepartment { DepartmentPresets(department: department, model: model, store: store) }
         }
-        .focusedSceneValue(\.lineupActions, LineupActions(search: { searchField = selected == nil ? .lineup : .voice }))
+        .background(LineupSearchShortcut(search: focusSearch))
+        .focusedSceneValue(\.lineupActions, LineupActions(search: focusSearch))
         .onChange(of: selection) { _, _ in selected = nil }
         .onChange(of: selected) { _, identity in
             guard let identity, store.snapshot.agents.first(where: { $0.id == identity })?.isNewSession == true else { return }
@@ -183,6 +184,9 @@ struct LineupWall: View {
         }
         .onChange(of: showEnded) { _, _ in selected = nil }
         .task { LineupPreviewFixture.seed(model: model, store: store) }
+    }
+    private func focusSearch() {
+        if selected == nil { searchRequest += 1 } else { searchField = .voice }
     }
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
     private func platformState(_ platform: PlatformInfo) -> (label: String, symbol: String) {

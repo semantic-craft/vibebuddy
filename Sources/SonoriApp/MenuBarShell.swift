@@ -28,7 +28,7 @@ struct MenuBarIcon: View {
                 .frame(width: Theme.Size.menuCat, height: Theme.Size.menuCat)
                 .overlay(alignment: .topTrailing) {
                     if state != .quiet {
-                        Circle().fill(state == .doNotDisturb ? Color.orange : state == .speaking ? Color.green : Color.accentColor)
+                        Circle().fill(state == .doNotDisturb ? Color.orange : state == .speaking ? Color.blue : Color.purple)
                             .frame(width: Theme.Size.statusDot, height: Theme.Size.statusDot).offset(x: 1.5, y: -0.5)
                     }
                 }

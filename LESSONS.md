@@ -15,3 +15,5 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 
 - **When introducing a storage envelope, migration tests must compare the reopened domain snapshot as well as the disk commit, not assume report arrays remain at the JSON root.** — The first SONORI-LITE-1 test run crashed on the old top-level `agents`/`reports` assumption after v4 added a manifest; reopening now verifies bodies and state together, with explicit missing-body and failed-commit tests. — `LineupTests`, `LiteStorageTests`, [QA](docs/qa/sonori-lite-1/README.md), 2026-10-14. — Seen 1×.
+
+- **For toolbar search failures, trace event delivery, command invocation and native field-editor focus separately; assert the real first responder after a programmatic window switch.** — In PR #82, replacing only the toolbar field or only routing the menu did not pass; a window-scoped action plus native search field did. A later local event consumer also hid delivery from the earlier smoke observer, so observation order must preserve failure classification. — [QA](docs/qa/sonori-lite-1/README.md), smoke PID 44788 48/48 and CUA input/clear/inspector checks. — Seen 1×.
