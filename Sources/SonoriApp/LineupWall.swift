@@ -128,6 +128,10 @@ struct LineupWall: View {
                         Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.meta).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if let notice = player.fallbackNotice {
+                        Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(Theme.Font.meta).lineLimit(2).help(notice)
+                            .accessibilityLabel("备用声音提示").accessibilityValue(notice).accessibilityIdentifier(AXID.lineup("fallbackNotice"))
+                    }
                 }.padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
                 if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.bottom, Theme.Space.md) }
             }.buttonStyle(RegularButtonStyle()).frame(minWidth: Theme.Size.lineupContentMin)

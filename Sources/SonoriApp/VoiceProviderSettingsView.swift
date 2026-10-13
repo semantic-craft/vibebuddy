@@ -50,13 +50,19 @@ private struct VoiceConnectionSheet: View {
         VStack(spacing: Theme.Space.none) {
             Form {
                 Section {
+                    #if DEBUG || SONORI_DEVELOPMENT
                     if services.isEnvironmentManaged(provider) {
                         Text(services.configured.contains(provider)
-                            ? "由 1Password 提供密钥，更新后请重新启动。"
-                            : "未取得 1Password 凭据。请解锁 1Password 后重新打开 Sonori。")
+                            ? "开发版：由 1Password 提供密钥，更新后请重新启动。"
+                            : "开发版：未取得 1Password 凭据。请解锁 1Password 后重新打开 Sonori。")
                     } else if provider.requiresApiKey {
                         SecureField("API 密钥（留空保留现有密钥）", text: $key).onSubmit(connect)
                     }
+                    #else
+                    if provider.requiresApiKey {
+                        SecureField("API 密钥（留空保留现有密钥）", text: $key).onSubmit(connect)
+                    }
+                    #endif
                     LabeledContent("状态", value: services.statuses[provider] ?? "待连接")
                     DisclosureGroup("高级") {
                         if provider == .qwen {

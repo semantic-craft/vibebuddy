@@ -11,6 +11,7 @@ import SonoriCore
     func remove(_ provider: VoiceProvider) throws
 }
 
+#if DEBUG || SONORI_DEVELOPMENT
 /// Explicit developer launch only: never persist or fall back for the managed provider.
 @MainActor struct DevelopmentVoiceCredentials: VoiceCredentialStore {
     let environment: [String: String]
@@ -29,6 +30,7 @@ import SonoriCore
         try fallback.remove(provider)
     }
 }
+#endif
 
 @MainActor final class MemoryVoiceCredentials: VoiceCredentialStore {
     private var keys: [VoiceProvider: String] = [:]
@@ -105,17 +107,28 @@ import SonoriCore
          confirmEdge: @escaping @MainActor () -> Bool = VoiceServices.requestEdgeConsent,
          makeSynthesizer: @escaping @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)? = SpeechSynthesis.synthesizer) {
         self.confirmEdge = confirmEdge
-        let environment = ProcessInfo.processInfo.environment.merging(DevelopmentEnvironment.shared) { $1 }
-        self.credentials = credentials ?? (environment["SONORI_DEVELOPMENT_CREDENTIALS"] == "1"
-            ? DevelopmentVoiceCredentials(environment: environment, fallback: KeychainVoiceCredentials())
-            : KeychainVoiceCredentials())
+        self.credentials = credentials ?? Self.defaultCredentials()
         self.makeSynthesizer = makeSynthesizer
     }
+    /// Release: always the user's own Keychain entries, entered in Settings.
+    static func defaultCredentials() -> any VoiceCredentialStore {
+        #if DEBUG || SONORI_DEVELOPMENT
+        let environment = ProcessInfo.processInfo.environment.merging(DevelopmentEnvironment.shared) { $1 }
+        if environment["SONORI_DEVELOPMENT_CREDENTIALS"] == "1" {
+            return DevelopmentVoiceCredentials(environment: environment, fallback: KeychainVoiceCredentials())
+        }
+        #endif
+        return KeychainVoiceCredentials()
+    }
     func isEnvironmentManaged(_ provider: VoiceProvider) -> Bool {
+        #if DEBUG || SONORI_DEVELOPMENT
         guard let development = credentials as? DevelopmentVoiceCredentials else { return false }
         if provider == .grok { return true }
         guard let name = DevelopmentEnvironment.variables[provider] else { return false }
         return !(development.environment[name] ?? "").isEmpty
+        #else
+        return false
+        #endif
     }
     // Explicit UI refresh only; app construction and system speech never read keys.
     func refresh() {

@@ -111,3 +111,41 @@ import SonoriCore
         XCTAssertFalse(old.shouldOfferOnboarding)
     }
 }
+
+final class OnboardingSourceStatusTests: XCTestCase {
+    func testListsEveryPlatformPathWithDetectionState() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-onboard-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let roots = SourceRoots(home: home, localScope: "local:test")
+        try FileManager.default.createDirectory(at: roots.directory(.codex), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: roots.directory(.cursor), withIntermediateDirectories: true)
+        let statuses = OnboardingSourceStatus.scan(roots: roots, sessionCounts: ["cursor": 3])
+        XCTAssertEqual(statuses.map(\.kind), SourceKind.allCases)
+        let byKind = Dictionary(uniqueKeysWithValues: statuses.map { ($0.kind, $0) })
+        XCTAssertEqual(byKind[.codex]?.state, .empty)
+        XCTAssertEqual(byKind[.codex]?.label, "未检测到会话")
+        XCTAssertEqual(byKind[.codex]?.path, "~/.codex/sessions")
+        XCTAssertEqual(byKind[.cursor]?.state, .detected(3))
+        XCTAssertEqual(byKind[.antigravity]?.state, .missing)
+        XCTAssertTrue(byKind[.antigravity]?.label.hasPrefix("未检测到会话") == true)
+        XCTAssertEqual(byKind[.grokBuild]?.path, "~/.grok/sessions")
+    }
+
+    @MainActor func testNoSourceUserCanAuditionSystemVoiceAndDefer() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        guard let voice = AVSpeechSynthesisVoice.speechVoices().first else { throw XCTSkip("No system voice") }
+        let speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: VoiceServices(credentials: MemoryVoiceCredentials()))
+        let profile = AgentProfile(id: OnboardingSourceStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.identifier, language: voice.language))
+        XCTAssertTrue(store.snapshot.connections.isEmpty)
+        XCTAssertTrue(player.preview(profile))
+        XCTAssertEqual(speech.submitted.count, 1)
+        XCTAssertTrue(store.snapshot.agents.isEmpty, "Audition must not create a speaker")
+        let flow = OnboardingController(store: store)
+        flow.begin()
+        XCTAssertTrue(flow.deferSetup())
+        XCTAssertEqual(store.snapshot.onboarding?.deferred, true)
+    }
+}
