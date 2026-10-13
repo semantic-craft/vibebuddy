@@ -45,22 +45,34 @@ import SonoriCore
     }
     func read(_ provider: VoiceProvider) throws -> String? {
         var query = Self.query(provider)
-        query[kSecReturnData as String] = true; query[kSecMatchLimit as String] = kSecMatchLimitOne
+        query[kSecReturnData as String] = true; query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data,
+        guard status == errSecSuccess, let item = result as? [String: Any], let data = item[kSecValueData as String] as? Data,
               let key = String(data: data, encoding: .utf8) else { throw SpeechSynthesisFailure.configuration }
+        // An item written by another tool keeps that tool's ACL/partition, so every
+        // read prompts. Re-create it once as our own (team-signed) item.
+        if item[kSecAttrLabel as String] as? String != Self.ownerLabel {
+            _ = SecItemDelete(Self.query(provider) as CFDictionary)
+            try add(data, for: provider)
+        }
         return key
+    }
+    static let ownerLabel = "Sonori"
+    private func add(_ data: Data, for provider: VoiceProvider) throws {
+        var insert = Self.query(provider); insert[kSecValueData as String] = data
+        insert[kSecAttrLabel as String] = Self.ownerLabel
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { throw SpeechSynthesisFailure.configuration }
     }
     func save(_ key: String, for provider: VoiceProvider) throws {
         let query = Self.query(provider), data = Data(key.utf8)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecSuccess { return }
         guard status == errSecItemNotFound else { throw SpeechSynthesisFailure.configuration }
-        var insert = query; insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { throw SpeechSynthesisFailure.configuration }
+        try add(data, for: provider)
     }
     func remove(_ provider: VoiceProvider) throws {
         let status = SecItemDelete(Self.query(provider) as CFDictionary)
