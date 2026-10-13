@@ -1,8 +1,18 @@
 # SON-10 本机验收（2026-10-13）
 
-**真实验收部分通过，#9 保持开放。** 通过 computer use 操作本机 Sonori 和系统设置，留存本轮截图；发现 Codex/Cursor 来源错误，以及新 dist 普通启动打开声音设置时的钥匙串读取阻塞。没有修复这些非服务商功能问题。完整 VoiceOver、人耳听感、全部来源新回报、摘要质量及胶囊跨 Space 仍未通过。
+**真实验收部分通过，#9 保持开放。** 通过 computer use 操作本机 Sonori 和系统设置，留存截图。续接后八家声音服务连接成功，首轮 dist 声音设置阻塞未再出现；Codex/Cursor 来源错误仍保留。没有修复这些非服务商功能问题。完整 VoiceOver、人耳听感、全部来源新回报、完整摘要质量及胶囊跨 Space 仍未通过。
 
-## 受验身份
+## 续接状态（用户完成 Touch ID 后）
+
+- OpenAI、MiMo、普通构建的 Grok 及 Gemini 摘要已通过 App 安全字段保存；本轮普通 dist 八个声音服务商的连接测试全部通过，见 [总览](son10-live-evidence-20261013/all-providers-normal-connected.png)。当前 dist 与安装包签名匹配后声音设置可打开；首轮阻塞作为历史观察保留，不扩展成通用根因结论。
+- Grok/OpenAI 专用 ASR、Gemini 音频理解转写均 HTTP 200 且匹配固定日语样句；MiMo 中文 ASR HTTP 402，仍未通过。摘要中文事实保留良好，日语“真实来源”被收窄为“音源”，保留质量风险。[服务商报告](providers-live-20261013.md)
+- 正常 App 已依次触发亚里士多德 Ara 与图灵 Aoede 的日语试听，第二段结束后未见新增错误；人耳确认通过异步问题等待用户回答，未勾选通过。[Ara](son10-live-evidence-20261013/ara-listening-resumed.png)、[Aoede](son10-live-evidence-20261013/aoede-listening-resumed.png)
+- 准备重新播 SunHi 时，computer use 返回「The Mac is locked and automatic unlock could not unlock it」。没有开始本轮韩语重播，也没有改图灵的 Aoede 绑定；已要求用户手动解锁。完整 VoiceOver、全程键盘及胶囊跨 Space 仍保留未通过。
+- 本节更新以下首轮矩阵中的 OpenAI/MiMo 配置、ASR、摘要连接和 dist 阻塞现状；首轮操作与未验边界保留，不把新服务商成功填成整个 SON-10 通过。没有改来源或其它功能代码，没有恢复十条积压队列。
+
+续接受验源码为 `a4cd074185cede901475e031599fd3803cbcaa4f`，App 为当前工作区 `dist/Sonori.app`；签名后二进制摘要、配置和 API 结果见 [resumed-validation.json](son10-live-evidence-20261013/resumed-validation.json)。续接没有修改功能源码。
+
+## 首轮受验身份
 
 - macOS 27.0.1 (26A434)，arm64；源代码基线 `582cbe63c23910e679502fc036c3deb740c30b7c`，分支 `codex/son10-live-qa-20261013`，包含本轮 MiMo 增量。
 - `/Applications/Sonori.app` 不存在。开工时正在运行的是 `/Users/xianweizhang/Applications/Sonori.app`，PID 63667；主要真实界面、辅助功能、Edge/Grok/韩语交互在这份已运行 App 上检查，**不推断它与源码基线为同一提交**。
@@ -10,7 +20,7 @@
 - 隔离实例 PID 18752 使用 `--ui-smoke-test --lineup-preview`，只验证本轮构建的原生检查和 MiMo 入口；不把隔离数据算真实来源。
 - 两份二进制 SHA-256、测试结果与 PID 见 [validation.json](son10-live-evidence-20261013/validation.json)。截图目录为 `docs/qa/son10-live-evidence-20261013/`；每个链接均为本轮证据。
 
-## 逐项结果
+## 首轮逐项结果（续接变化见上节）
 
 | 验收项 | 状态 | 实测现象与截图 |
 |---|---|---|

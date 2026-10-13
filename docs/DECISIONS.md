@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-13 | PR #64 续接按用户“配进 App”明确授权，将 op 取得的 OpenAI/MiMo/普通 Grok 与 Gemini 摘要 key 通过 App 安全字段保存到 Sonori 专属钥匙串；仅固定合成音频/文本做真实 API 自检，保留原默认朗读和声音分配。当前 dist 重签为与安装包相同的 Apple Development 身份，仅修改生成产物，不替换安装包。MiMo ASR 402 不充值，日语摘要范围偏差只记质量风险；Mac 锁屏后停止 GUI 操作并要求用户手动解锁 | 普通 App 持久配置与开发环境内存加载分开；不输出凭据、不进代码/日志/Git、不改 ACL，不把签名/认证同时改变后的成功认定为单一根因。来源和其它 UI 功能仍只验收；完整 SON-10 与用户听感未确认，不关闭 #9、不合并 PR | 用户本轮 Touch ID 已完成并要求续接、[服务商结果](qa/providers-live-20261013.md)、[当前验收](qa/son10-acceptance-live-20261013.md) |
 | 2026-10-13 | 按本轮用户明确授权通过 op 读取服务商 API key 并做固定样句真实自检；新增最小 MiMo TTS 适配器及中英目录，补 OpenAI/MiMo 开发白名单。保留日语声音分配，不新增 ASR/麦克风产品界面；来源、字号与钥匙串阻塞只记验收，不顺手修复。1Password Touch ID 阻塞下保留部分结果，PR 不关闭 #9、不自行合并 | 凭据只在内存传递；API 成功、App 保存、GUI 播放、人耳及完整流程分别计证。MiMo 没有日语预设，不能充当日语分配；千问 CLI key 被拒不推断所有 key 不可用。未完成 App 配置及 ASR/摘要自检不能写成全配齐 | 用户本轮 SON-10 与全服务商任务、[本机验收](qa/son10-acceptance-live-20261013.md)、[服务商结果](qa/providers-live-20261013.md) |
 | 2026-10-13 | 为 Helios 提供本机专用 App 包，内置启动器加载项目白名单后 exec 原生 Sonori；直接 Finder/Dock 打开即可使用 Grok，旧外部 .command 入口退役 | 复用 1Password Environment 规范且 key 仅在内存，不回写 Keychain、不设置全局环境；普通发行包不依赖开发工具，本机包禁止分发 | [启动 QA](qa/grok-direct-launch-20261013.md)、用户“直接打开 Sonori 就能用 Grok，不用专门的启动脚本” |
 | 2026-10-13 | S11 将 CodexSessionName 提升为共享 SessionTitle，三个会话平台统一清理显示名：用户包裹标签取内容，已知系统前导整体跳过，去掉开头的斜杠命令；空值用已有项目／工作区名加「会话」，无元数据则「项目 · 会话」。未知标签及正文中的命令保留 | 只处理展示推导，保留自定义名优先级、Cursor 工作区前缀及重名区分；不改身份、需求原文、接收、播放或存储格式。当前计划只到 S10，按本轮用户授权补 S11 行；#9 保持开放，不合并 PR | 用户本轮 S11 范围、[S11 QA](qa/ui-s11/README.md)、[UI-PLAN](UI-PLAN.md) |
