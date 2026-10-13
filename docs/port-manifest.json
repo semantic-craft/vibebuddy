@@ -201,6 +201,30 @@
       "destination": "Sources/SonoriApp/CatGlyph.swift",
       "destination_sha256": "e9fd48c254f97241607456882a6151c375ecbe0c30608b97cadfa541b0cb0437",
       "adaptation": "Calm monochrome head geometry only; AppKit template image and slate blue app icon, no pet state or motion."
+    },
+    {
+      "source": "VibeBuddyMac/Sources/VibeBuddyMacCore/CompletionSummaryHTTP.swift",
+      "source_commit": "2c2972d79be1f76926891f24c1e0ce5c1dca0841",
+      "destination": "Sources/SonoriCore/ReportEditorPrompt.swift",
+      "source_sha256": "8f466ac133fcbb582d70b5c212ee21521d204104502f033ef3256bdc8f695da3",
+      "destination_sha256": "6c48f8e5514a1787129cd0136d0e36934f69e179e08f782fc3dd86d7c26e8bb8",
+      "adaptation": "Adapt evidence-only project editing and fully Japanese speech instructions; local prefix, no notice generation"
+    },
+    {
+      "source": "VibeBuddyMac/Sources/VibeBuddyMacCore/ContentPresentationService.swift",
+      "source_commit": "2c2972d79be1f76926891f24c1e0ce5c1dca0841",
+      "destination": "Sources/SonoriCore/ReportTextCache.swift",
+      "source_sha256": "aa902e71e0b4c6888efbed163a3726834b211b6133a0c9d043fa6c32728856c6",
+      "destination_sha256": "b35d41cb8f3e450007abe45c0460f4bfbe3e72e76f0ce9898cdba129d49d78ea",
+      "adaptation": "Adapt bounded memory cache, expiry and in-flight sharing; no notice ledger or disk cache"
+    },
+    {
+      "source": "VibeBuddyKit/Sources/VibeBuddyKit/ContentStyle.swift",
+      "source_commit": "2c2972d79be1f76926891f24c1e0ce5c1dca0841",
+      "destination": "Sources/SonoriCore/ContentStyle.swift",
+      "source_sha256": "a5bd164f8858b3988a38be40564ad51026d92602c34d9264aee7408275f6108c",
+      "destination_sha256": "14b63c54cebfef89f1091930823b0cfc62eee7e8286565cbcf6b5db60ae3c1b6",
+      "adaptation": "Adapt concise/decision/custom styles and 2000-character boundary; independent small atomic settings file"
     }
   ],
   "note": "Historical import provenance and hashes; removed destinations are marked retired. Current progress is in HANDOFF.md."

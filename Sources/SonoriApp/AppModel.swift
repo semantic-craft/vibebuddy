@@ -291,7 +291,7 @@ import OSLog
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
             }
             if !store.snapshot.agents.contains(where: { $0.id == batch.identity }) {
-                guard PlaybackController.defaultVoice != nil else { notice = "未检测到系统声音，请先配置可用声音。"; return }
+                guard PlaybackController.defaultVoice != nil || store.preferredNewSourceVoice?() != nil else { notice = "未检测到系统声音，请先配置可用声音。"; return }
                 var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))",
                     availableVoices: LineupCatalog.entries.map { store.defaultVoice.binding($0.binding) })
                 profile.joinedAt = now

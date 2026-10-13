@@ -56,13 +56,18 @@ import XCTest
         let request = try ReportTextService.request(text: "report", reading: reading, service: service, key: "fixture", requirementContext: context)
         let object = try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as! [String: Any]
         let messages = object["messages"] as! [[String: String]]
-        XCTAssertEqual(messages.count, 3)
-        XCTAssertEqual(messages[1]["content"], "Task requirement (context only, not evidence of completion):\n" + String(context.prefix(2000)))
-        XCTAssertEqual(messages[2]["content"], "report")
+        XCTAssertEqual(messages.count, 2)
+        let material = try JSONSerialization.jsonObject(with: Data(try XCTUnwrap(messages.last?["content"]).utf8)) as! [String: String]
+        XCTAssertEqual(material["taskContext"], String(context.prefix(2000)))
+        XCTAssertEqual(material["finalText"], "report")
         reading.summary = false
         let translate = try ReportTextService.request(text: "report", reading: reading, service: service, key: "fixture", requirementContext: context)
         let translated = try JSONSerialization.jsonObject(with: XCTUnwrap(translate.httpBody)) as! [String: Any]
-        XCTAssertEqual((translated["messages"] as! [[String: String]]).count, 2)
+        let translatedMessages = translated["messages"] as! [[String: String]]
+        XCTAssertEqual(translatedMessages.count, 2)
+        let translatedMaterial = try JSONSerialization.jsonObject(with: Data(try XCTUnwrap(translatedMessages.last?["content"]).utf8)) as! [String: String]
+        XCTAssertNil(translatedMaterial["taskContext"])
+        XCTAssertEqual(translatedMaterial["finalText"], "report")
     }
     func testExplicitAgentReadingOverridesGlobalAndUnknownFollowVoiceFailsExplicitly() {
         var agent = AgentProfile(id: .init(source: "fixture", accountScope: "local", stableAgentID: "a"), name: "Same", voice: .init(voiceID: "fixture", language: "fr-FR"))

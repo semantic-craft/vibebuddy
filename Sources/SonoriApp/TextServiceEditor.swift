@@ -8,6 +8,7 @@ struct TextServiceEditor: View {
     @State private var connecting = false
     @State private var status = ""
     var body: some View {
+        ContentStyleEditor(store: store.contentStyle)
         Section {
             HStack {
                 Text("摘要服务")
@@ -81,8 +82,8 @@ private struct TextServiceConnectionSheet: View {
             .onAppear {
                 settings = store.snapshot.textService ?? TextServiceSettings()
                 if store.snapshot.textService == nil {
-                    settings.provider = .deepseek; settings.endpoint = SummaryProvider.deepseek.endpoint
-                    settings.model = SummaryProvider.deepseek.models[0]
+                    settings.provider = .qwen; settings.endpoint = SummaryProvider.qwen.endpoint
+                    settings.model = SummaryProvider.qwen.models[0]
                 }
             }
             .onChange(of: editing) { previous, _ in

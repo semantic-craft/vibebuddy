@@ -130,6 +130,7 @@ public struct Report: Codable, Identifiable, Sendable {
 public struct SpeechJob: Codable, Identifiable, Sendable {
     public let id: UUID
     public let reportID: String
+    public var source: String?
     public let name: String
     public let text: String
     public var voice: VoiceProfile
@@ -141,6 +142,7 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
     public var preparedText: String?
     public var catalogVoice: LineupVoice?
     public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil, automatic: Bool = false, defaultReading: ReadingSettings? = nil) {
+        source = report.agent.source
         tier = automatic ? profile.milestoneRule.tier(for: report.text) : .milestone
         chime = ProgressChime(rawValue: profile.chime) ?? .bell
         requirementContext = RequirementContext.bounded(report.requirementContext)

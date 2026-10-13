@@ -25,7 +25,10 @@ import SonoriCore
     }
     func testFailurePreservesOriginalWithoutCreatingSummary() async throws {
         let (store,root) = try fixture(); defer { try? FileManager.default.removeItem(at:root) }
-        let player = PlaybackController(store:store,processText: { _,_,_,context in
+        var style = ContentStyleConfiguration(); style.style = .decision
+        try store.contentStyle.save(style)
+        let player = PlaybackController(store:store,processText: { _,reading,_,context in
+            XCTAssertEqual(reading.contentStyle.style, .decision)
             XCTAssertEqual(context, "First requirement from fixture")
             try await Task.sleep(for:.milliseconds(150)); throw TextProcessingFailure.network
         })
@@ -65,6 +68,49 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.reports.first?.playback,.failed)
         XCTAssertEqual(store.snapshot.agents.first?.voice,voice)
         XCTAssertNil(store.snapshot.reports.first?.actualVoice)
+    }
+    func testSourcePrefixUsesRecordedNameAndLegacyJobsHaveNoEmptySource() throws {
+        let identity = AgentIdentity(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "bot")
+        let profile = AgentProfile(id: identity, name: "Sonori", voice: VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini"))
+        var job = SpeechJob(report: Report(nativeID: "one", agent: identity, text: "変更しました。", occurredAt: .now), profile: profile)
+        XCTAssertEqual(PlaybackController.spokenText("変更しました。", job: job), "Sonori、Grok Botから、変更しました。との通知です。")
+        job.source = nil
+        XCTAssertEqual(PlaybackController.spokenText("変更しました。", job: job), "Sonoriから、変更しました。との通知です。")
+    }
+    func testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService() throws {
+        let (store, root) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let services = VoiceServices(credentials: MemoryVoiceCredentials())
+        let player = PlaybackController(store: store, services: services)
+        XCTAssertTrue(services.configured.isEmpty)
+        XCTAssertEqual(store.preferredNewSourceVoice?()?.voiceID, "Aoede")
+        try services.save("fixture", provider: .grok)
+        XCTAssertEqual(store.preferredNewSourceVoice?()?.voiceID, "eve")
+        try services.save("fixture", provider: .gemini)
+        XCTAssertEqual(store.preferredNewSourceVoice?()?.voiceID, "Aoede")
+        XCTAssertEqual(store.preferredNewSourceVoice?()?.language, "ja-JP")
+        withExtendedLifetime(player) {}
+    }
+    func testChinesePreparedAndOriginalNeverReachJapaneseTTS() throws {
+        for prepared in [false, true] {
+            let (store, root) = try fixture()
+            defer { try? FileManager.default.removeItem(at: root) }
+            try store.update { state in
+                state.queue[0].voice = VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini")
+                state.queue[0].reading = ReadingSettings()
+                if prepared { state.queue[0].preparedText = "这是错误的中文译文。" }
+            }
+            let services = VoiceServices(credentials: MemoryVoiceCredentials(), makeSynthesizer: { _ in
+                XCTFail("Chinese must be rejected before Japanese synthesis"); return nil
+            })
+            let player = PlaybackController(store: store, services: services, processText: { _, _, _, _ in
+                XCTFail("Original/prepared payload should be checked directly"); throw TextProcessingFailure.network
+            })
+            player.togglePause()
+            XCTAssertEqual(store.snapshot.reports.first?.playback, .failed)
+            XCTAssertTrue(store.snapshot.reports.first?.failure?.contains("非日语") == true)
+            XCTAssertNil(store.snapshot.reports.first?.actualVoice)
+        }
     }
     func testSimulatedSummaryNativePlayback() async throws {
         guard ProcessInfo.processInfo.environment["SONORI_SUMMARY_AUDIO"] == "1" else { throw XCTSkip("Opt-in audible simulated model output") }

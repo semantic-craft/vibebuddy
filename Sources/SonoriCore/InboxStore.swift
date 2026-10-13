@@ -6,13 +6,16 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
 /// One writer per application; an atomic manifest commits metadata and immutable report bodies.
 @MainActor public final class InboxStore: ObservableObject {
     @Published public private(set) var snapshot: InboxSnapshot
+    public var preferredNewSourceVoice: (() -> VoiceProfile?)?
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
+    public let contentStyle: ContentStyleStore
     private let url: URL
     let persistence: InboxPersistence
     /// Modification date of the store file when it was opened (nil for a new store).
     public private(set) var loadedFileDate: Date?
     public init(url: URL) throws {
         self.url = url
+        contentStyle = ContentStyleStore(url: url.deletingLastPathComponent().appendingPathComponent("content-style.json"))
         persistence = InboxPersistence(url: url)
         var needsMigration = false
         if FileManager.default.fileExists(atPath: url.path) {
@@ -91,7 +94,17 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public func save(_ profile: AgentProfile) throws {
         guard !profile.id.source.isEmpty, !profile.id.accountScope.isEmpty, !profile.id.stableAgentID.isEmpty,
               !profile.voice.voiceID.isEmpty, (0...1).contains(profile.voice.rate), (0...1).contains(profile.voice.volume) else { throw InboxFailure.invalidProfile }
+        let suggested = !snapshot.agents.contains(where: { $0.id.source == profile.id.source })
+            && snapshot.sourcePreferences?.defaults?[profile.id.source] == nil ? preferredNewSourceVoice?() : nil
         try update { state in
+            if let suggested {
+                var defaults = PlatformDefaults(); defaults.voice = suggested
+                var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
+                defaults.reading = state.milestoneReading ?? reading
+                if state.sourcePreferences == nil { state.sourcePreferences = SourcePreferences() }
+                if state.sourcePreferences?.defaults == nil { state.sourcePreferences?.defaults = [:] }
+                state.sourcePreferences?.defaults?[profile.id.source] = defaults
+            }
             if let i = state.agents.firstIndex(where: { $0.id == profile.id }) { state.agents[i] = profile }
             else { state.agents.append(profile) }
             if profile.id.usesPlatformSpeaker, state.agents.contains(where: \.id.isPlatformSpeaker),
