@@ -43,16 +43,16 @@ public enum LineupFailure: Error, LocalizedError {
 }
 
 extension AgentIdentity {
-    nonisolated(unsafe) private static let tokenCache = NSCache<NSString, NSString>()
+    private static let tokenCache = BoundedCache<AgentIdentity, String>(capacity: 2048)
     /// Row identifiers use this on every lineup render; JSON-encoding it each time dominated
     /// rendering hundreds of rows, so the stable result is memoised.
     public var dragToken: String {
-        let key = "\(source)\u{1}\(accountScope)\u{1}\(stableAgentID)" as NSString
-        if let cached = Self.tokenCache.object(forKey: key) { return cached as String }
+        let key = self
+        if let cached = Self.tokenCache.value(for: key) { return cached }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let token = (try? encoder.encode(self).base64EncodedString()) ?? ""
-        Self.tokenCache.setObject(token as NSString, forKey: key)
+        Self.tokenCache.insert(token, for: key)
         return token
     }
     public static func fromDragToken(_ token: String) -> Self? {
