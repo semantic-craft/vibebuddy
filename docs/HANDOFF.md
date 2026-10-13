@@ -72,3 +72,6 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 ## 2026-10-13 · 说话者最新回报
 - `AppModel.latestReport(_:)` / `latestReportDate(_:)` 对平台说话者汇总其会话；测试 `Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift`。
+
+## 2026-10-13 · 抽屉会话列表
+- `LineupVoiceDrawer` 平台说话者的「会话 · N」区直接显示最近 8 个会话。
