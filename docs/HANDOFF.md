@@ -90,3 +90,6 @@ open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 
 ## 2026-10-13 · 发布 0.3.0
 - 发布说明在 `docs/releases/v0.3.0.md`。安装版 `~/Applications/Sonori.app` 就是这一版。
+
+## 2026-10-13 · SON-09 遗留推送
+- 补合 `codex/son09-installation-evidence` 上 PR #24 之后的那条文档提交：注销后自动启动的验收由用户延后。
