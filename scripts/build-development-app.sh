@@ -29,7 +29,15 @@ with (contents / 'Resources/DevelopmentEnvironment.plist').open('wb') as f:
 PY
 # Sonori stays the bundle executable (no exec launcher): macOS ties the status
 # item to the process LaunchServices started. The App reads this config itself.
-codesign --force --sign - "$stage/Sonori.app"
+# Sign with a stable identity so the designated requirement survives rebuilds
+# and Keychain "Always Allow" keeps working. Ad hoc (cdhash) changes every build.
+identity="${SONORI_DEV_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -nE 's/.*"(Apple Development: [^"]+)".*/\1/p' | head -1)}"
+if [[ -n "$identity" ]]; then
+  codesign --force --sign "$identity" "$stage/Sonori.app"
+else
+  echo "warning: no Apple Development identity; ad hoc signing (Keychain will re-prompt)" >&2
+  codesign --force --sign - "$stage/Sonori.app"
+fi
 codesign --verify --strict "$stage/Sonori.app"
 # Only replace the generated development output, never an installed App.
 if [[ -d "$app" ]]; then rm -rf "$app"; fi

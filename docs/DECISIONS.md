@@ -68,3 +68,15 @@ SON-09 本轮交付：[PR #22](https://github.com/semantic-craft/sonori/pull/22)
 ## 2026-10-13 开发版改为进程内读取 Grok key
 
 exec 启动器会改变 pid 版本，macOS 27 的 MenuBarAgent 因此拒绝创建状态栏项（菜单栏无图标）。开发包不再替换 CFBundleExecutable；Sonori 读取 DevelopmentEnvironment.plist，自行运行 `direnv export json`，只取 XAI_API_KEY 放入内存，失败时为空且不回退钥匙串。
+
+## 2026-10-13 开发版用固定身份签名，钥匙串条目归 App 所有
+
+- **原因**：开发版每次重建都用 ad hoc 签名。ad hoc 的指定要求就是 cdhash，每次构建都会变。另外，供应商密钥条目是用 `security` 命令行写入的，访问控制和分区归 `security` 工具。两者叠加，钥匙串每次读取都弹出“Sonori Agent Voice wants to access … com.sonori.agentvoice.voice.*”，点了“始终允许”到下次重建也会失效。
+- **决定**：
+  - `scripts/build-development-app.sh` 改用钥匙串里第一个 “Apple Development” 身份签名（可用 `SONORI_DEV_SIGN_IDENTITY` 覆盖），找不到身份时退回 ad hoc 并给出警告。指定要求从此固定为 `identifier "com.sonori.agentvoice" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: …"`。
+  - `KeychainVoiceCredentials.read` 第一次读到别的工具写入的条目（标签不是 `Sonori`）时，会删除后以 App 自己的名义重建：标签为 `Sonori`，可访问性为 `WhenUnlockedThisDeviceOnly`。重建后条目归团队签名的 App 所有，以后重建也不再弹窗。没有放宽任何访问限制。
+- **代价**：每个旧条目在迁移那一次仍可能弹一次窗。重建条目要先删后加；万一加失败，密钥要从 1Password 重新导入。
+- **验证**（2026-10-13）：
+  - 连续两次构建，指定要求完全相同。
+  - 条目迁移后，又重建、重装并重启，打开“声音与摘要”，屏幕上没有出现 SecurityAgent 窗口。
+  - Gemini、MiniMax、千问、豆包都显示“已保存”。
