@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-13 PR #65 自动评审 P2 收尾：进程检查拒绝或 LaunchServices 注销失败时，两个构建脚本的注册收尾仅告警，不再把已经成功的编译/签名误报为构建失败。独立清理命令仍保留非零错误码，进程状态不明时不注销；真实编译/签名/验签错误保持失败。13 项脚本测试通过，AGY 只读复核无发现；见 [验证记录](qa/app-entry-dedup-20261013.md#pr-65-p2-清理错误不应导致构建失败)。
+
 2026-10-13 启动入口去重（[PR #65](https://github.com/semantic-craft/sonori/pull/65)，检查与 AGY 复评完成）：构建收尾仅注销本工作区输出；新增安装/验收收尾命令，保留指定日常安装、跳过运行中的验收包。保持 PR #63 的签名、bundle ID 与所有 App/证据文件不变；不动权限或钥匙串。用法见 [安装收尾](INSTALL.md#安装与验收后的启动入口收尾)。Swift 源码不变；9 项离线脚本回归、bash 语法与差异检查通过，真实安装路径 dry-run 通过，不启动真实 App。AGY 只读评审返回三项发现：已修复构建退出状态、主目录软链规范化；ps comm 短名判断被本机 comm/ucomm 对照证据否定，修订经 AGY 复评无剩余发现，见 [验证记录](qa/app-entry-dedup-20261013.md)。
 
 2026-10-13 性能与声音：[#56](https://github.com/semantic-craft/sonori/pull/56) 修复真实数据（500+ 说话者）下阵容卡顿与空闲高 CPU（85% → 约 2%，打开阵容约 0.4 秒），旧积压按来源时间折叠进 7/30 天清理；[#58](https://github.com/semantic-craft/sonori/pull/58) 修复启动时沿用的 Codex 会话标题退回「项目 · 会话」、`<user_action>` 标题、平台详情页只列最近 30 个连接（数百行曾拖慢界面与自动化操作），并降低写盘/扫描时的瞬时内存。日语声音分配见 [VOICE-CAST](VOICE-CAST.md)。测量用 `--data-directory`（真实数据副本）与 `--open-lineup` / `--open-lineup-after`（只用于 QA）。

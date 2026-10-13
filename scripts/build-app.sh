@@ -31,5 +31,7 @@ cp LICENSE "$app_dir/Contents/Resources/LICENSE"
 if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
 codesign --force --sign - "$app_dir"
 codesign --verify --strict "$app_dir"
-python3 scripts/finish-app-registration.py --generated standard
+if ! python3 scripts/finish-app-registration.py --generated standard; then
+  echo "warning: App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation." >&2
+fi
 echo "$app_dir"
