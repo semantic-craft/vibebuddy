@@ -443,7 +443,7 @@ import OSLog
         guard ["codex", "antigravity"].contains(connection.kind), let saved = store.loadedFileDate,
               store.snapshot.agents.contains(where: { $0.id == connection.identity }) else { return nil }
         let fingerprint = sourceFingerprint
-        let result: (String, Date?, UInt64?) = await Task.detached {
+        let result: (String, Date?, UInt64?, String?) = await Task.detached {
             let url = URL(fileURLWithPath: connection.path)
             var own = [url]
             if connection.kind == "antigravity" {
@@ -452,11 +452,16 @@ import OSLog
             }
             let dates = own.compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(UInt64.init)
-            return (fingerprint(connection), dates.isEmpty ? nil : dates.max(), size)
+            let title = connection.kind == "codex" ? CodexSource.displayName(url: url, scope: connection.scope, expectedSession: connection.sessionID) : nil
+            return (fingerprint(connection), dates.isEmpty ? nil : dates.max(), size, title)
         }.value
         guard let latest = result.1, latest < saved.addingTimeInterval(-30) else { return nil }
         var stamp = result.0
-        if connection.kind == "codex" { codexSizes[connection.path] = result.2 }
+        if connection.kind == "codex" {
+            codexSizes[connection.path] = result.2
+            // Adopted sessions still need their readable title (otherwise 项目 · 会话).
+            setSessionDisplayName(connection.identity, result.3)
+        }
         if connection.kind == "antigravity" { stamp = antigravityPollStamp(connection.path, stamp, now: .distantPast) }
         return stamp
     }

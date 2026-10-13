@@ -35,4 +35,8 @@ final class SessionTitleTests: XCTestCase {
         XCTAssertEqual(SessionTitle.userMessage("<external_codex_apps_open_page>\n{\"url\":\"x\"}\n</external_codex_apps_open_page>\n安装 Magpie"), "安装 Magpie")
         XCTAssertEqual(SessionTitle.userMessage("Review the code changes against the base branch 'origin/main'. The merge base commit is abc."), "代码审查 · origin/main")
     }
+    func testCodexUserActionWrappersGetReadableTitles() {
+        XCTAssertEqual(SessionTitle.userMessage("<user_action>\n <context>User initiated a review task.</context>\n <action>review</action>\n <results>long</results></user_action>"), "处理审查意见")
+        XCTAssertEqual(SessionTitle.userMessage("<user_action><action>fix</action></user_action>"), "操作 · fix")
+    }
 }
