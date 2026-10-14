@@ -1,3 +1,5 @@
+2026-10-15 **额度提醒 + 看板不做 + 0.4.0**（`codex/quota-alert-1`）：Codex 额度低于 10% 系统语音提醒一次（Cursor/Qwen/Gemini 无本机数据源，记未知）；mac-board.md 未做部分标「不做」；构建默认版本 0.4.0。`swift test` 124 项 0 失败、5 跳过（含新增 QuotaAlertTests 9 项）。真实低额度播报未触发验证。
+
 # Sonori 交接
 
 2026-10-14 **验收记录硬规则与错题本格式 / [PR #93](https://github.com/semantic-craft/sonori/pull/93)**（已合并；本 PR 补记）：AGENTS.md 增加硬规则——每个 commit 正文和 PR 评论须写清回退测试、真实使用情况、没跑到的项目；动手前读 LESSONS.md，同一教训在 3 个不同日子出现则升为硬规则。LESSONS.md 自 2026-10-14 起新条目改用 magpie 四行格式；当日无新增教训条目。#93 当时未同步更新 HANDOFF/DECISIONS，本 PR 补齐进度与台账。

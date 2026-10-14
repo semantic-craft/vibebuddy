@@ -17,6 +17,7 @@ import OSLog
     let loginItem: LoginItemController
     let voiceServices: VoiceServices
     let player: PlaybackController
+    private(set) lazy var quota = QuotaMonitor(home: sourceRoots.home)
     @Published var notice = "连接一个 Codex 会话，开始接收回报。"
     @Published var sourceStates: [String: SourceConnectionState] = [:]
     @Published private(set) var sessionDisplayNames: [AgentIdentity: String] = [:] { didSet { lineupCacheValid = false } }
@@ -86,6 +87,7 @@ import OSLog
                     if self.scheduledDoNotDisturb != quiet { self.scheduledDoNotDisturb = quiet }
                     if quiet { self.capsule.hide() }
                     self.player.pump()
+                    self.quota.tick(now: .now, quiet: quiet || self.manualDoNotDisturb)
                     await self.monitorSources()
                 }
                 try? await Task.sleep(for: .seconds(3))
