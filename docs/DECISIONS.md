@@ -174,3 +174,13 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 - Edge TTS 失败时，即使该声音未开启「允许备用声音」，也改用同语言系统声音，并在阵容状态栏显示橙色提示、在历史记录备用原因。理由：Edge 是无密钥的非官方兜底，失败时静默等于无 key 用户完全听不到。
 - 签名与公证（P0）本轮不碰，需要用户的 Developer ID。
 - 本轮授权：开 PR、测试通过后 squash 合并；重建开发版、用 LQAVR62TK2 签名并替换 `~/Applications/Sonori.app`。
+
+## 2026-10-14 · 关闭 PR #81，拆成 Mac 单页和手机两份规格
+- 07:50 方向：Sonori = VibeBuddy 桌面版去掉会话面板；接收、hooks、摘要全部保留。
+- Mac 只放一屏：各来源接收状态、最近播报、错误一行原因；不放会话列表。见 [mac-board.md](specs/mac-board.md)。
+- 会话进度按「事」卡片放到手机，手机只看、没有声音，由 Google agy 开发。见 [phone.md](specs/phone.md)。
+- 额度在 Mac 收集（Codex、Cursor、Qwen、Gemini），只在手机显示；Mac 隐藏开关默认开，低于 10% 语音提醒一次。
+- 诊断文件给其他 agent 读：固定路径、版本化、只读、两边视角、不写死主机名。
+- 摘要 Qwen 为主，出错才用 Gemini，不并行。每个 bot 固定一个声音；人设清甜、微醺，含蓄。
+- Sonori 只接收和播报，不给 agent 下命令；不支持 Claude。
+- PR #81 不合并，有用部分搬进上面两份文档；分支保留。本轮授权：开 PR、squash 合并、关闭 #81。
