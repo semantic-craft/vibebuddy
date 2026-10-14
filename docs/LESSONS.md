@@ -15,3 +15,6 @@
 - 规则：NavigationSplitView 设置窗口的接缝要核对整个原生宿主；统一工具栏配合 fullSizeContentView、透明标题栏和明确分隔线样式，保留安全区。
 - 原因：只有 `.unified` 时右侧仍有独立底板与横线；只去横线仍留下侧边栏边缘台阶。
 - 证据：[本轮基线与浅深色真实窗口](qa/settings-titlebar-1/README.md)，最终隔离 PID 86010 烟测 48/48。Seen **1×**：本轮独立定位到这一类布局问题；四页和多次截图不重复计数。
+
+- **先核对已安装 CLI 主版本，再用当前原生事件验证插件；不能把旧版本的加载失败当成当前根因。** — OpenCode 已从上轮 1.18.34 变为 2.0.28，先发现 managed service 端口冲突，再确认 V1 入口不兼容；V2 完成事件闭环通过，旧版本超时仍明确未复验。 — [本轮证据](qa/mac-milestone-1/README.md)。 — Seen 1×。
+- **把取消与错误分开，备用只在主服务失败后串行启动；手动重试不能命中失败缓存。** — Qwen/Gemini 路由同时约束费用、手选服务与取消语义；测试核对最大并发为 1 和重试顺序。 — SummaryRoutingTests、[QA](qa/mac-milestone-1/README.md)。 — Seen 1×。

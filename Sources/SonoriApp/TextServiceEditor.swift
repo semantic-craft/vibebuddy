@@ -31,6 +31,7 @@ private struct TextServiceConnectionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var settings = TextServiceSettings()
     @State private var key = ""
+    @State private var fallbackKey = ""
     @State private var message = ""
     @State private var testing = false
     @State private var testTask: Task<Void, Never>?
@@ -55,6 +56,12 @@ private struct TextServiceConnectionSheet: View {
                         }.disabled((settings.provider ?? .custom).models.isEmpty)
                     }
                     SecureField("API 密钥（留空保留现有密钥）", text: $key).onSubmit(connect)
+                    if settings.provider == .qwen {
+                        Toggle("千问失败时使用 Gemini", isOn: Binding(get: { settings.geminiFallback != false }, set: { settings.geminiFallback = $0 }))
+                        SecureField("Gemini 备用密钥（留空保留）", text: $fallbackKey)
+                        Text("仅千问出错后向 Gemini 发送同一正文；取消不切换。手选其他服务时不切换。")
+                            .foregroundStyle(.secondary)
+                    }
                     DisclosureGroup("高级") {
                         TextField("HTTPS 服务地址", text: $settings.endpoint).focused($editing, equals: .endpoint).onSubmit(applyExisting)
                         Button("断开并删除密钥", role: .destructive) {
@@ -78,7 +85,7 @@ private struct TextServiceConnectionSheet: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(testing || (try? settings.validatedURL()) == nil)
             }.padding(Theme.Space.lg)
-        }.font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle()).frame(width: Theme.Size.connectionWidth, height: Theme.Size.connectionHeight)
+        }.font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle()).frame(width: Theme.Size.connectionWidth, height: settings.provider == .qwen ? Theme.Size.fallbackConnectionHeight : Theme.Size.connectionHeight)
             .onAppear {
                 settings = store.snapshot.textService ?? TextServiceSettings()
                 if store.snapshot.textService == nil {
@@ -90,7 +97,7 @@ private struct TextServiceConnectionSheet: View {
                 if previous != nil { applyExisting() }
             }
             .onExitCommand { dismiss() }
-            .onDisappear { testTask?.cancel(); key = "" }
+            .onDisappear { testTask?.cancel(); key = ""; fallbackKey = "" }
     }
     private func applyExisting() {
         // Commit text fields when editing ends; never send a half-typed destination or model.
@@ -108,21 +115,22 @@ private struct TextServiceConnectionSheet: View {
                let stored = model.voiceServices.storedKey(shared) { key = stored }
             else { message = "请输入此服务商的 API 密钥。"; return }
         }
-        let consentKey = "summaryTextSendingAllowed:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
+        let consentKey = "summaryTextSendingAllowed:v2:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
         // The former explicit “allow sending” action is replaced by a one-time disclosure per destination.
         if !ShellPreferences.runtimeDefaults.bool(forKey: consentKey) {
             let alert = NSAlert()
             alert.messageText = "允许向\((settings.provider ?? .custom).label)发送正文？"
-            alert.informativeText = "摘要与翻译按需发送回报正文；摘要另附首条用户需求（最多 2000 字）。连接测试只发送固定示例。服务地址：\(settings.endpoint)"
+            alert.informativeText = "摘要与翻译按需发送回报正文；摘要另附首条用户需求（最多 2000 字）。连接测试只发送固定示例。千问开启备用时，错误后会向 Gemini 发送同一正文与需求，取消不会切换。服务地址：\(settings.endpoint)"
             alert.addButton(withTitle: "允许发送"); alert.addButton(withTitle: "取消")
             guard alert.runModal() == .alertFirstButtonReturn else { message = "尚未允许发送，原配置保留。"; return }
             ShellPreferences.runtimeDefaults.set(true, forKey: consentKey)
         }
         do {
             try TextServiceCredentials.shared.configure(settings, key: key.trimmingCharacters(in: .whitespacesAndNewlines),
-                reading: store.snapshot.milestoneReading ?? ReadingSettings(), store: store)
+                reading: store.snapshot.milestoneReading ?? ReadingSettings(), store: store,
+                fallbackKey: settings.provider == .qwen && !fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
             settings = store.snapshot.textService ?? settings
-            key = ""
+            key = ""; fallbackKey = ""
         } catch { message = (error as? TextProcessingFailure)?.message ?? "配置未生效。"; return }
         guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
             status = "已配置 · 隔离模式"; message = "配置已生效，未测试真实服务。"; return

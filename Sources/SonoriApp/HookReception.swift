@@ -4,7 +4,7 @@ import SonoriCore
 @MainActor extension AppModel {
     func startHooks(directory: URL, preview: Bool, port: UInt16, tokenFile: URL?) {
         do {
-            let summaryPreview = preview && ProcessInfo.processInfo.arguments.contains("--hook-summary-preview")
+            let summaryPreview = preview && (ProcessInfo.processInfo.arguments.contains("--hook-summary-preview") || HookPipelineFixture.enabled)
             if summaryPreview {
                 // Only the isolated store: normal automatic queue/preparation, no fake summary.
                 // Every job requests translation and fails at the empty in-memory key store,
@@ -13,7 +13,7 @@ import SonoriCore
                 var service = TextServiceSettings(); service.endpoint = "https://example.invalid/"; service.model = "credential-free-probe"
                 var defaults = PlatformDefaults(); defaults.reading = reading
                 defaults.voice = VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini")
-                var rule = MilestoneRule(); rule.alwaysRead = true; defaults.milestoneRule = rule
+                var rule = MilestoneRule(); rule.announcement = .all; defaults.milestoneRule = rule
                 try store.update { state in
                     state.automatic = true; state.paused = false; state.textService = service
                     state.sourcePreferences = SourcePreferences()

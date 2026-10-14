@@ -1,0 +1,59 @@
+Building for debugging...
+[Provisioning 3 / 13]
+[Pre-planning 1 / 329]
+[Planning deferred tasks]
+[11 / 43] SonoriAudio
+[13 / 44] SonoriAudio
+[19 / 43] SonoriCore
+[21 / 44] SonoriCore
+[27 / 40] Sonori-product
+[35 / 48] Sonori-product
+[41 / 55] SonoriApp
+[45 / 55] Sonori-product
+[49 / 55] SonoriAppTests-product
+[68 / 74] SonoriAppTests-product
+[70 / 74] SonoriAppTests-product
+[72 / 74] SonoriAppTests-product
+Build complete! (5.18 sec)
+Test Suite 'Selected tests' started at 2026-10-14 10:23:44.363.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-14 10:23:44.363.
+Test Suite 'LongRunningTests' started at 2026-10-14 10:23:44.363.
+Test Case '-[SonoriCoreTests.LongRunningTests testBatchConflictIsAtomicAndDuplicatesDoNotRewrite]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testBatchConflictIsAtomicAndDuplicatesDoNotRewrite]' passed (0.009 seconds).
+Test Case '-[SonoriCoreTests.LongRunningTests testCacheHardBoundAndIdentityAfterEviction]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testCacheHardBoundAndIdentityAfterEviction]' passed (0.024 seconds).
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandFileAppendsAcrossCodexAndBotAdapters]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandFileAppendsAcrossCodexAndBotAdapters]' passed (3.109 seconds).
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandReceiptsRetainNewestAndRotateBodies]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandReceiptsRetainNewestAndRotateBodies]' passed (1.787 seconds).
+Test Suite 'LongRunningTests' passed at 2026-10-14 10:23:49.292.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 4.929 (4.929) seconds
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-14 10:23:49.292.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 4.929 (4.929) seconds
+Test Suite 'Selected tests' passed at 2026-10-14 10:23:49.293.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 4.929 (4.930) seconds
+APPEND_STRESS completions=20000 sources=2 waves=10 missing=0 seconds=3.0844110250473022
+RECEIPT_STRESS reports=20000 sources=4 waves=20 retained=2000 bodyCommits=20 seconds=1.7781399488449097 bytesWritten=24229554
+Test Suite 'Selected tests' started at 2026-10-14 10:23:49.372.
+Test Suite 'SonoriAudioTests.xctest' started at 2026-10-14 10:23:49.373.
+Test Suite 'SonoriAudioTests.xctest' passed at 2026-10-14 10:23:49.373.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-14 10:23:49.373.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-14 10:23:49.449.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-14 10:23:49.449.
+Test Suite 'BotPipelineTests' started at 2026-10-14 10:23:49.449.
+Test Case '-[SonoriAppTests.BotPipelineTests testTwoBotsRetainIdentityAndVoiceThroughReceiptSummaryAndPlayback]' started.
+Test Case '-[SonoriAppTests.BotPipelineTests testTwoBotsRetainIdentityAndVoiceThroughReceiptSummaryAndPlayback]' passed (0.318 seconds).
+Test Suite 'BotPipelineTests' passed at 2026-10-14 10:23:49.768.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.318 (0.319) seconds
+Test Suite 'SourcePerformanceTests' started at 2026-10-14 10:23:49.768.
+Test Case '-[SonoriAppTests.SourcePerformanceTests testSyntheticPollingBudget]' started.
+Test Case '-[SonoriAppTests.SourcePerformanceTests testSyntheticPollingBudget]' passed (3.357 seconds).
+Test Suite 'SourcePerformanceTests' passed at 2026-10-14 10:23:53.125.
+	 Executed 1 test, with 0 failures (0 unexpected) in 3.357 (3.357) seconds
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-14 10:23:53.125.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.675 (3.676) seconds
+Test Suite 'Selected tests' passed at 2026-10-14 10:23:53.125.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.675 (3.677) seconds
+SOURCE_PERF {"cpuPercentOfOneCore":5.8325042424323552,"cpuSeconds":0.19112999999999997,"fixture":"300 files, 30 polls, 100ms sleep; priming excluded","interruptWakeups":30,"packageIdleWakeups":0,"pollP95Seconds":0.0089709758758544922,"readCalls":300,"residentBytes":103301120,"wallSeconds":3.2769800424575806}

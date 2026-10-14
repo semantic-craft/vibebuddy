@@ -18,7 +18,7 @@ public struct ReportTextService: Sendable {
         let id = ReportTextCache.fingerprint(["report-editor-v1", service.provider?.rawValue ?? "custom", text, reading.summary ? "summary" : "translation", reading.language.rawValue,
             service.id.uuidString, service.endpoint, service.model, key, requirementContext ?? "",
             reading.contentStyle.style.rawValue, reading.contentStyle.customPrompt, reading.styleWording ?? ""])
-        return try await ReportTextCache.shared.value(for: id) {
+        return try await ReportTextCache.shared.value(for: id, cacheFailures: false) {
             try await self.fetch(request, reading: reading, service: service)
         }
     }
@@ -35,7 +35,11 @@ public struct ReportTextService: Sendable {
             return try Self.decode(data, reading: reading, model: service.model)
         } catch let failure as TextProcessingFailure { throw failure }
         catch is CancellationError { throw CancellationError() }
-        catch { throw TextProcessingFailure.network }
+        catch {
+            try Task.checkCancellation()
+            if (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw TextProcessingFailure.network
+        }
     }
     public static func request(text: String, reading: ReadingSettings, service: TextServiceSettings, key: String, requirementContext: String? = nil) throws -> URLRequest {
         let url = try service.validatedURL()

@@ -1,0 +1,2 @@
+ok   DevelopmentEnvironment.plist is rejected
+ok   development credential code is rejected

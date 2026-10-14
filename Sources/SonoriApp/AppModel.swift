@@ -56,7 +56,7 @@ import OSLog
          sourceAttach: (@Sendable (URL, String, AgentIdentity?, Date, String?) throws -> CodexBatch)? = nil) {
         self.onboarding = OnboardingController(store: store)
         self.loginItem = LoginItemController.live()
-        self.store = store; self.voiceServices = voiceServices; player = PlaybackController(store: store, services: voiceServices)
+        self.store = store; self.voiceServices = voiceServices; player = HookPipelineFixture.enabled ? HookPipelineFixture.player(store: store) : PlaybackController(store: store, services: voiceServices)
         self.sourceRoots = sourceRoots; self.sourceRead = sourceRead; self.sourceFingerprint = sourceFingerprint
         self.sourceScan = sourceScan
         self.sourceAttach = sourceAttach ?? { url, source, expected, now, scope in

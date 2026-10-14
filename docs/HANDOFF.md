@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-14 **Mac 里程碑 1**（`codex/sonori-mac-milestone-1`，新 PR，不合并/安装）：基于已合并 PR #90，新增 OpenCode 2.x 原生完成插件并跑通真实 CLI → 插件 → App 去重 → 本地摘要/静音播放替身闭环；千问错误后串行 Gemini 备用，手选服务和取消保持原义；显示改为简短/详细、清甜/微醺并保留存储值；新增 [手机 API v1 文档契约](specs/phone-api-v1.md)。307 项 Swift 检查中 299 通过、8 跳过；在线模型、真实音频和旧 OpenCode 1.18.34 超时复验未完成。见 [本轮 QA](qa/mac-milestone-1/README.md)。
+
 2026-10-14 **SONORI-HOOK-INGEST-1 / PR #90**（`codex/sonori-hook-ingest-1`，只交 PR，不合并/安装）：按用户决定移除 Claude 安装目标、接收适配、转录读取和平台入口；保留 Codex/Cursor/OpenCode/Gemini hooks 与 Antigravity 原有文件来源。四平台合成回报在原生隔离 App 重试去重；真实 Codex CLI 的 Stop 事件只存一条并触发摘要准备，在空的内存凭据处明确失败。OpenCode 无插件的真实 CLI 合成响应通过，本地插件加载在禁止外网的隔离环境中超时，端到端仍未验收。真实模型成功、生产配置和本机卸载不在本轮结果内。详见 [本轮验收与限制](qa/hooks-1/README.md)。
 
 2026-10-14 **SONORI-ICON-GIRL-1**（`codex/sonori-icon-girl-1`，先看图，PR 不合并/安装）：imagegen 生成石板蓝底猫耳耳机小女孩及同造型单色 template，完整 AppIcon 尺寸集；状态点逻辑不变。289 项测试中 281 通过、8 跳过；两轮 UI 48/48。原生状态栏 Light/Dark 视图相同，不宣称黑白前景均已视觉验证。见 [图片与 QA](qa/icon-girl-1/README.md)。

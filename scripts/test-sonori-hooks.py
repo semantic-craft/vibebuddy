@@ -45,6 +45,20 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(legacy.read_text(), "// preserved legacy")
             self.assertFalse((legacy.parent/"sonori.js").exists())
 
+    def test_owned_v1_upgrade_is_backed_up_and_custom_edits_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            installer.configure(home, "install", ["opencode"], 1)
+            plugin = home / ".config/opencode/plugins/sonori.js"
+            old = plugin.read_bytes()
+            changes = installer.configure(home, "install", ["opencode"], 2)
+            saved = next(item["backup"] for item in changes if item.get("agent") == "opencode")
+            self.assertEqual(Path(saved).read_bytes(), old)
+            self.assertIn(b"Plugin.define", plugin.read_bytes())
+            plugin.write_text("// custom edit")
+            with self.assertRaises(ValueError): installer.configure(home, "install", ["opencode"], 2)
+            self.assertEqual(plugin.read_text(), "// custom edit")
+
     def test_edited_owned_hook_and_plugin_are_not_removed(self):
         with tempfile.TemporaryDirectory() as root:
             home=Path(root); installer.configure(home,"install",["codex","opencode"])

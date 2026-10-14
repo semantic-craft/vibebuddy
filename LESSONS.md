@@ -23,3 +23,6 @@ Format: one-line rule — reason — evidence — Seen N×.
 - **Retiring a source requires removing its installer target, decoder, fallback identity and platform presentation together; retain a negative regression that rejects retired IDs.** — Claude removal in PR #90 also removed the implicit source fallback. A payload cannot revive the retired source by carrying another platform’s fields. Existing user data and real hook configuration remain outside this code-only retirement. — tracked request `e5a99881a4b3b21f`; [QA](docs/qa/hooks-1/README.md). — Seen 1×.
 
 - **A real CLI event with a synthetic local model proves the event contract, not model quality; a missing-key failure in the actual preparation path proves summary triggering, not summary success.** — PR #90 validates each boundary separately and reports the blocked OpenCode plugin startup instead of counting its standalone CLI response as plugin acceptance. — [QA](docs/qa/hooks-1/README.md). — Seen 1×.
+
+- **先核对已安装 CLI 主版本，再用当前原生事件验证插件；不能把旧版本的加载失败当成当前根因。** — OpenCode 已从上轮 1.18.34 变为 2.0.28，先发现 managed service 端口冲突，再确认 V1 入口不兼容；V2 完成事件闭环通过，旧版本超时仍明确未复验。 — [本轮证据](docs/qa/mac-milestone-1/README.md)。 — Seen 1×。
+- **把取消与错误分开，备用只在主服务失败后串行启动；手动重试不能命中失败缓存。** — Qwen/Gemini 路由同时约束费用、手选服务与取消语义；测试核对最大并发为 1 和重试顺序。 — SummaryRoutingTests、[QA](docs/qa/mac-milestone-1/README.md)。 — Seen 1×。

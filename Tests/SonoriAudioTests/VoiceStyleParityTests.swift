@@ -19,7 +19,7 @@ struct VoiceStyleParityTests {
         #expect(VoiceStyle(stored: nil) == .standard)
         #expect(VoiceStyle(stored: " sultry ") == .sultry)
         #expect(VoiceStyle(stored: "girlNextDoor") == .standard)
-        #expect(VoiceStyle.allCases.map(\.display) == ["标准", "严肃播报", "撒娇", "慵懒"])
+        #expect(VoiceStyle.allCases.map(\.display) == ["标准", "严肃播报", "清甜", "微醺"])
     }
 
     @Test func personasExistForZhJaEnOnly() {

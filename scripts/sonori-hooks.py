@@ -45,7 +45,7 @@ def write_checked(path, old, data, mode=0o600):
             os.unlink(tmp)
     return saved
 
-def configure(home, action, agents):
+def configure(home, action, agents, opencode_major=2):
     home = Path(home).expanduser().resolve()
     support = home / "Library/Application Support/Sonori"
     support.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -67,12 +67,12 @@ def configure(home, action, agents):
         for agent in agents:
             if agent == "opencode":
                 path = home / ".config/opencode/plugins/sonori.js"
-                data = (Path(__file__).parent / "hooks/sonori.js").read_bytes()
+                data = (Path(__file__).parent / ("hooks/sonori-v2.js" if opencode_major == 2 else "hooks/sonori.js")).read_bytes()
                 if action == "install":
                     path.parent.mkdir(parents=True, exist_ok=True)
                     if path.parent.resolve() != path.parent: raise ValueError("refusing symlink plugin directory")
                     old = path.read_bytes() if path.exists() else None
-                    if old is not None and old != data:
+                    if old is not None and old != data and not (opencode_major == 2 and old == (Path(__file__).parent / "hooks/sonori.js").read_bytes()):
                         raise ValueError("existing sonori.js differs; preserve it for review")
                     saved = write_checked(path, old, data, 0o600)
                     result.append({"agent": agent, "path": str(path), "backup": saved, "status": "installed"})
@@ -127,8 +127,9 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["install", "uninstall"])
     parser.add_argument("--home", type=Path, default=Path.home(), help="explicit test home for isolated validation")
     parser.add_argument("--agents", nargs="+", choices=[*AGENTS, "opencode"], default=[*AGENTS, "opencode"])
+    parser.add_argument("--opencode-major", type=int, choices=[1, 2], default=2)
     args = parser.parse_args()
     try:
-        print(json.dumps(configure(args.home, args.action, args.agents), indent=2))
+        print(json.dumps(configure(args.home, args.action, args.agents, args.opencode_major), indent=2))
     except (ValueError, OSError, json.JSONDecodeError):
         parser.exit(1, "Hook configuration failed; existing edits retained. Check paths and configuration syntax.\n")

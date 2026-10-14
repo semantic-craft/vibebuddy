@@ -23,6 +23,8 @@ public struct ReadingSettings: Codable, Equatable, Sendable {
 public struct TextServiceSettings: Codable, Equatable, Sendable {
     public var id = UUID()
     public var provider: SummaryProvider?
+    /// nil preserves the Qwen-first policy for old configurations.
+    public var geminiFallback: Bool?
     public var endpoint = ""
     public var model = ""
     public init() {}
@@ -38,15 +40,17 @@ public struct ProcessedText: Codable, Equatable, Sendable {
     public let settings: ReadingSettings
     public let model: String
     public let createdAt: Date
+    public var fallbackReason: String?
     public init(text: String, settings: ReadingSettings, model: String, createdAt: Date = .now) {
         self.text = text; self.settings = settings; self.model = model; self.createdAt = createdAt
     }
 }
 public enum TextProcessingFailure: String, Error, Sendable {
-    case configuration, missingKey, inputTooLong, network, rejected, invalidOutput, languageMismatch
+    case configuration, missingKey, inputTooLong, network, rejected, invalidOutput, languageMismatch, fallbackFailed
     public var message: String {
         switch self {
         case .configuration: "请先配置摘要与翻译服务。"
+        case .fallbackFailed: "千问与 Gemini 备用均失败；原文已保留，可手动重试。"
         case .missingKey: "摘要服务缺少 Sonori 专用凭据。"
         case .inputTooLong: "原文超过 12000 字符；未截断发送。"
         case .network: "文本处理请求失败；原文已保留。"

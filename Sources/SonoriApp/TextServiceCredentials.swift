@@ -33,7 +33,7 @@ import SonoriCore
         let status = SecItemDelete(Self.query(id) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw TextProcessingFailure.configuration }
     }
-    func configure(_ proposed: TextServiceSettings, key: String, reading: ReadingSettings, store: InboxStore) throws {
+    func configure(_ proposed: TextServiceSettings, key: String, reading: ReadingSettings, store: InboxStore, fallbackKey: String? = nil) throws {
         _ = try proposed.validatedURL()
         let old = store.snapshot.textService
         var settings = proposed
@@ -42,8 +42,10 @@ import SonoriCore
         let previousKey = read(settings.id)
         let changedProvider = old != nil && old?.provider != settings.provider
         guard !key.isEmpty || (!changedProvider && previousKey != nil) else { throw TextProcessingFailure.missingKey }
+        let oldFallback = fallbackKey == nil ? nil : read(SummaryRouting.geminiCredentialID)
         if !key.isEmpty { try save(key, id: settings.id) }
         do {
+            if let fallbackKey { try save(fallbackKey, id: SummaryRouting.geminiCredentialID) }
             try store.update { state in
                 state.textService = settings; state.milestoneReading = reading
                 if changedProvider {
@@ -51,6 +53,10 @@ import SonoriCore
                 }
             }
         } catch {
+            if fallbackKey != nil {
+                if let oldFallback { try save(oldFallback, id: SummaryRouting.geminiCredentialID) }
+                else { try remove(SummaryRouting.geminiCredentialID) }
+            }
             if let previousKey { try save(previousKey, id: settings.id) }
             else { try remove(settings.id) }
             throw error
@@ -60,6 +66,7 @@ import SonoriCore
         // Delete first: a failed inbox write leaves a retryable configuration without a usable key.
         let ids = Set(([store.snapshot.textService] + store.snapshot.queue.map(\.textService)).compactMap { $0?.id })
         for id in ids { try remove(id) }
+        try remove(SummaryRouting.geminiCredentialID)
         try store.update { state in
             state.textService = nil
             for i in state.queue.indices { state.queue[i].textService = nil }
