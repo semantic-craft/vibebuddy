@@ -25,6 +25,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--app', type=Path, required=True)
 parser.add_argument('--codex', type=Path, required=True)
 parser.add_argument('--opencode', type=Path)
+parser.add_argument('--pipeline-fixture', action='store_true')
 args = parser.parse_args()
 repo = Path(__file__).resolve().parent.parent
 root = Path(tempfile.mkdtemp(prefix='SonoriRealCLI-')).resolve()
@@ -128,7 +129,7 @@ def run_cli(source, command):
 
 try:
     subprocess.run(['open','-n',str(args.app.resolve()),'--args','--ui-smoke-test','--hook-preview',
-                    '--hook-summary-preview','--data-directory',str(appdata),'--hook-token-file',str(tokenfile)],check=True)
+                    *(['--hook-pipeline-fixture'] if args.pipeline_fixture else ['--hook-summary-preview']),'--data-directory',str(appdata),'--hook-token-file',str(tokenfile)],check=True)
     statuspath = appdata/'hook-preview-status.json'
     wait_until(statuspath.exists)
     status = json.loads(statuspath.read_text()); owned_pid = status['processID']
@@ -144,27 +145,27 @@ try:
     wait_until(lambda: any(r['source']=='codex' for r in receipts))
     if args.opencode:
         config = home/'.config/opencode'; config.mkdir(parents=True)
-        plugin = root/'sonori.js'; shutil.copyfile(repo/'scripts/hooks/sonori.js',plugin)
+        plugin = config/'plugins/sonori.js'; plugin.parent.mkdir(); shutil.copyfile(repo/'scripts/hooks/sonori-v2.js',plugin)
         (config/'opencode.json').write_text(json.dumps({'model':'fixture/synthetic','small_model':'fixture/synthetic',
-            'plugin':[plugin.as_uri()],'share':'disabled','autoupdate':False,'permission':{'*':'deny'},'provider':{'fixture':{
+            'share':'disabled','autoupdate':False,'permission':{'*':'deny'},'provider':{'fixture':{
                 'npm':'@ai-sdk/openai-compatible','name':'Local fixture','options':{'baseURL':base},
                 'models':{'synthetic':{'name':'Synthetic fixture','limit':{'context':32000,'output':512}}}}}}))
-        run_cli('opencode',[str(args.opencode.resolve()),'run','--format','json','Return the synthetic completion; use no tools.'])
+        run_cli('opencode',[str(args.opencode.resolve()),'run','--standalone','--print-logs','--format','json','Return the synthetic completion; use no tools.'])
         wait_until(lambda: any(r['source']=='opencode' for r in receipts))
     expected = 2 if args.opencode else 1
     def prepared():
         p = appdata/'inbox-v1.json'
         if not p.exists(): return False
         snap = json.loads(p.read_text())['snapshot']
-        return len(snap['reports']) == expected and all(r.get('failure')=='摘要服务缺少 Sonori 专用凭据。' for r in snap['reports'])
+        return len(snap['reports']) == expected and all((r['playback']=='played' and r.get('summary')) if args.pipeline_fixture else r.get('failure')=='摘要服务缺少 Sonori 专用凭据。' for r in snap['reports'])
     wait_until(prepared)
     manifest = json.loads((appdata/'inbox-v1.json').read_text()); snap = manifest['snapshot']
     assert len(receipts)==expected and all(r['codes']==[201,200] for r in receipts), receipts
-    assert not snap['queue'] and all(r['playback']=='failed' and not r.get('summary') for r in snap['reports'])
+    assert not snap['queue'] and all((r['playback']=='played' and r.get('summary')) if args.pipeline_fixture else (r['playback']=='failed' and not r.get('summary')) for r in snap['reports'])
     bodies = json.loads((appdata/manifest['bodies']).read_text())
     assert len(bodies)==expected and all('local response fixture' in r['text'] for r in bodies)
     evidence = {'root':str(root),'processID':owned_pid,'versions':versions,'receipts':receipts,
-                'reports':len(snap['reports']),'summaryPreparation':'real PlaybackController reached missingKey for every report',
+                'reports':len(snap['reports']),'summaryPreparation':('real PlaybackController persisted summary and completed silent playback sink' if args.pipeline_fixture else 'real PlaybackController reached missingKey for every report'), 'pipelineFixture':args.pipeline_fixture,
                 'summaryModelSuccess':False,'modelResponses':'local synthetic SSE fixtures; no external model',
                 'modelRequests':model_requests,'sourceMonitoring':False,'realConfigurationChanged':False,
                 'providerCredentialsLoaded':False,'audioPlayed':False}

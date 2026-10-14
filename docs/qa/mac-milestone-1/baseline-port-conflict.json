@@ -1,0 +1,24 @@
+{
+  "root": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/SonoriRealCLI-rxvzv4ww",
+  "processID": 93862,
+  "versions": {
+    "codex": "codex-cli 0.162.1",
+    "opencode": "opencode v2.0.28"
+  },
+  "receipts": [
+    {
+      "source": "codex",
+      "session": "01a1382f-f915-7741-86ea-c418fcef52ff",
+      "nativeID": "01a1382f-f945-7541-b3c1-004fdfac739b",
+      "codes": [
+        201,
+        200
+      ]
+    }
+  ],
+  "state": "failed",
+  "errorType": "AssertionError",
+  "externalNetwork": "denied",
+  "providerCredentialsLoaded": false,
+  "realConfigurationChanged": false
+}

@@ -27,8 +27,8 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
         switch self {
         case .standard: "标准"
         case .serious: "严肃播报"
-        case .coquettish: "撒娇"
-        case .sultry: "慵懒"
+        case .coquettish: "清甜"
+        case .sultry: "微醺"
         }
     }
 
@@ -47,21 +47,21 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
             return .init(tone: "serious, calm, matter-of-fact newsreader",
                          speaker: "A serious news anchor: steady, restrained, crisp diction, no smile in the voice.", language)
         case (.coquettish, .chinese):
-            return .init(tone: "撒娇卖萌、嗲嗲的夹子音",
-                         speaker: "撒娇卖萌的年轻女生，声音甜嗲，语调上扬，尾音拖长，像在邀功求夸奖。", language)
+            return .init(tone: "清甜轻快、带一点俏皮",
+                         speaker: "清甜明亮的声音，语调轻快自然，带一点俏皮，吐字清楚。", language)
         case (.coquettish, .japanese):
-            return .init(tone: "甘く可愛らしい", speaker: "可愛らしい大人の女性。明るく甘い声で、語尾を柔らかく伸ばす。", language)
+            return .init(tone: "甘く可愛らしい", speaker: "明るく柔らかな声。軽やかで、少し茶目っ気のある自然な口調。", language)
         case (.coquettish, .english):
-            return .init(tone: "cutesy, pouty, sing-song",
-                         speaker: "A cutesy young woman, sugary and pouty, rising pitch, drawn-out endings.", language)
+            return .init(tone: "sweet, bright and lightly playful",
+                         speaker: "A warm, clear voice with a light rhythm and a gently playful smile.", language)
         case (.sultry, .chinese):
-            return .init(tone: "慵懒暧昧、压低声音、气声很重、带点撩人",
-                         speaker: "慵懒性感的成熟女性，压低嗓音，气声很重，语速缓慢，像在耳边低语。", language)
+            return .init(tone: "慵懒温柔、略带俏皮暧昧",
+                         speaker: "温柔松弛的声音，语速舒缓，略带俏皮暧昧，表达含蓄自然。", language)
         case (.sultry, .japanese):
-            return .init(tone: "低く息混じりで、ゆったりとした", speaker: "落ち着いた大人の女性。低い息混じりの声で、ゆっくり囁く。", language)
+            return .init(tone: "低く息混じりで、ゆったりとした", speaker: "穏やかで柔らかな声。ゆったりと、少し親しげな遊び心を添える。", language)
         case (.sultry, .english):
-            return .init(tone: "lazy, husky, breathy and flirtatious",
-                         speaker: "A sultry woman, low and breathy, slow and lazy, as if whispering close by.", language)
+            return .init(tone: "relaxed, tender and subtly playful",
+                         speaker: "A relaxed, gentle voice with unhurried pauses and a subtle, affectionate playfulness.", language)
         }
     }
 
@@ -103,17 +103,17 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
         case (.serious, .english):
             return "Persona: a serious newsreader. Formal, restrained sentences; no interjections, exclamation marks or tildes."
         case (.coquettish, .chinese):
-            return "播报人设：爱撒娇的小女生在向对方邀功。可以自称“人家”，句尾多用“啦、哦、嘛、呢”和“～”，偶尔用“好不好嘛”“快夸夸我”这类撒娇的话；这些只改语气，不增删事实。说失败原因的那一句和最后一句不撒娇、不加语气词，最后一句仍是记录里等你做的事或最终结果。"
+            return "播报语气：清甜轻快，带一点小俏皮，措辞自然委婉，不撒娇求夸、不设定年龄。非露骨，只改语气，不增删事实。失败原因和最后一句保持明确，结尾只说记录里等待的行动或结果。"
         case (.coquettish, .japanese):
-            return "語り手は明るく甘えた口調の大人の女性。柔らかい語尾を使うが、事実を追加・省略しない。失敗原因と最後の文は平易に述べ、最後は記録上の次の行動または結果で締める。"
+            return "明るく甘く、少し茶目っ気のある口調。年齢設定や露骨な表現は避け、事実を追加・省略しない。失敗原因と最後の行動は明確に伝える。"
         case (.coquettish, .english):
-            return "Persona: a cutesy, pouty girl showing off her work. Playful sing-song phrasing, soft interjections like \"hehe\" and \"pretty please\"; tone only — never add or drop facts. The sentence giving a failure's cause and the final sentence stay plain, and the final sentence is still what the record waits on you for, or the end result."
+            return "Tone: sweet, bright and lightly playful; tactful, without age or explicit framing. Never add or drop facts. Keep failures and the final required action plain."
         case (.sultry, .chinese):
-            return "播报人设：慵懒暧昧的成熟女性在耳边低语。多用短句和“嗯……”“呢”，用省略号制造停顿，语气放慢、带点撩人；这些只改语气，不增删事实。说失败原因的那一句和最后一句不加语气词，最后一句仍是记录里等你做的事或最终结果。"
+            return "播报语气：微醺般慵懒温柔，略带俏皮暧昧，停顿自然，措辞含蓄，不设定年龄、不暗示饮酒或露骨内容。只改语气，不增删事实。失败原因和最后一句保持明确，结尾只说记录里等待的行动或结果。"
         case (.sultry, .japanese):
-            return "語り手は落ち着いた大人の女性。短い文と自然な間で、ゆったり語る。事実を追加・省略しない。失敗原因と最後の文は平易に述べ、最後は記録上の次の行動または結果で締める。"
+            return "ゆったりと優しく、少し親しげな遊び心を添える。年齢や飲酒の設定、露骨な表現は避け、事実を追加・省略しない。失敗原因と最後の行動は明確に伝える。"
         case (.sultry, .english):
-            return "Persona: a lazy, flirtatious woman murmuring close by. Short sentences, soft \"mm…\" and ellipsis pauses; tone only — never add or drop facts. The sentence giving a failure's cause and the final sentence stay plain, and the final sentence is still what the record waits on you for, or the end result."
+            return "Tone: relaxed, tender and subtly flirtatious; tactful, without age, alcohol or explicit framing. Never add or drop facts. Keep failures and the final required action plain."
         }
     }
 
@@ -128,8 +128,8 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
         case (.sultry, .japanese): return "作業は……完了しました。テストも通っています。あとは、端末での確認です。"
         case (.serious, .chinese): return "任务已经完成，测试全部通过。下一步是在手机上验收。"
         case (.serious, .english): return "The task is complete and all checks passed. Next, confirm it on your phone."
-        case (.coquettish, .chinese): return "人家把任务做完啦～测试全都通过了哦。就等你在手机上看一眼嘛，快夸夸我！"
-        case (.coquettish, .english): return "Hehe, I finished the task, and every check passed! Just take a peek on your phone, pretty please?"
+        case (.coquettish, .chinese): return "任务做好啦，测试也都通过了。接下来请在手机上检查。"
+        case (.coquettish, .english): return "All done, and every check passed. Next, please check it on your phone."
         case (.sultry, .chinese): return "嗯……任务，我已经做完了。测试也都通过了呢。接下来……就等你，在手机上慢慢看。"
         case (.sultry, .english): return "Mm… the task is done. Every check passed. Now… it's just waiting for you, on your phone."
         }
@@ -157,7 +157,7 @@ public enum VoiceStyle: String, Sendable, CaseIterable, Equatable, Hashable {
 
 /// One persona's delivery note, in the two shapes the vendors document.
 public struct VoicePersona: Sendable, Equatable {
-    /// The tone, as a noun phrase ("撒娇卖萌、嗲嗲的夹子音").
+    /// The tone, as a noun phrase ("清甜轻快、带一点俏皮").
     public let tone: String
     /// A description of the speaker, for a vendor whose instruction describes
     /// who is talking ("年轻活泼的女性声音，语速较快…"). Alibaba caps

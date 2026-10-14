@@ -35,13 +35,19 @@ import SonoriAudio
          services: VoiceServices = VoiceServices(),
          makeAudioPlayer: @escaping (Data) throws -> any SpeechAudioPlayer = { data in
              try NativeSpeechAudioPlayer(data: data)
-         }, processText: @escaping @Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText = { text, reading, service, context in
-        guard let key = TextServiceCredentials.shared.read(service.id) else { throw TextProcessingFailure.missingKey }
-        return try await ReportTextService.shared.generate(text: text, reading: reading, service: service, key: key, requirementContext: context)
-    }) {
+         }, processText: (@Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText)? = nil) {
         self.services = services; self.makeAudioPlayer = makeAudioPlayer
         self.synthesizer = synthesizer
-        self.processText = processText
+        self.processText = processText ?? { text, reading, service, context in
+            try await SummaryRouting.generate(service: service) { selected in
+                let key = await MainActor.run {
+                    TextServiceCredentials.shared.read(selected.id)
+                        ?? (selected.id == SummaryRouting.geminiCredentialID ? services.storedKey(.gemini) : nil)
+                }
+                guard let key else { throw TextProcessingFailure.missingKey }
+                return try await ReportTextService.shared.generate(text: text, reading: reading, service: selected, key: key, requirementContext: context)
+            }
+        }
         self.store = store
         if let voice = Self.defaultVoice { store.defaultVoice = voice }
         super.init()
@@ -119,7 +125,7 @@ import SonoriAudio
                 let result = try await self.processText(job.text, styled, service, job.requirementContext)
                 try Task.checkCancellation()
                 guard self.current?.id == job.id else { return }
-                try self.store.prepared(job, result: result, text: result.text)
+                try self.store.prepared(job, result: result, text: result.text, failure: result.fallbackReason)
             } catch {
                 guard !Task.isCancelled, self.current?.id == job.id else { return }
                 let message = (error as? TextProcessingFailure)?.message ?? "文本处理失败；原文已保留。"

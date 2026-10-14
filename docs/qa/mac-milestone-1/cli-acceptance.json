@@ -1,0 +1,42 @@
+{
+  "root": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/SonoriRealCLI-w6zqsc72",
+  "processID": 6831,
+  "versions": {
+    "codex": "codex-cli 0.162.1",
+    "opencode": "opencode v2.0.28"
+  },
+  "receipts": [
+    {
+      "source": "codex",
+      "session": "01a1383c-6212-7392-be3f-d202c4ab541d",
+      "nativeID": "01a1383c-621a-7032-931d-6448867d68da",
+      "codes": [
+        201,
+        200
+      ]
+    },
+    {
+      "source": "opencode",
+      "session": "ses_ec7c39c97ffeYQ5v124lNKm6Vl",
+      "nativeID": "msg_1383c63ee001F7zVMInVz46jKh",
+      "codes": [
+        201,
+        200
+      ]
+    }
+  ],
+  "reports": 2,
+  "summaryPreparation": "real PlaybackController persisted summary and completed silent playback sink",
+  "pipelineFixture": true,
+  "summaryModelSuccess": false,
+  "modelResponses": "local synthetic SSE fixtures; no external model",
+  "modelRequests": [
+    "/v1/responses",
+    "/v1/chat/completions",
+    "/v1/chat/completions"
+  ],
+  "sourceMonitoring": false,
+  "realConfigurationChanged": false,
+  "providerCredentialsLoaded": false,
+  "audioPlayed": false
+}

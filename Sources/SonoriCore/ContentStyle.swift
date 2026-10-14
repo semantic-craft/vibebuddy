@@ -3,7 +3,7 @@ import Combine
 
 public enum ContentStyle: String, Codable, CaseIterable, Sendable {
     case concise, decision, custom
-    public var label: String { switch self { case .concise: "简洁"; case .decision: "决策汇报"; case .custom: "自定义" } }
+    public var label: String { switch self { case .concise: "简短"; case .decision: "详细"; case .custom: "自定义" } }
 }
 public struct ContentStyleConfiguration: Codable, Equatable, Sendable {
     public var style: ContentStyle = .concise
