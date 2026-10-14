@@ -14,12 +14,20 @@ import SonoriCore
             let grokAcceptance = ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke")
             let isolated = grokAcceptance || installationCheck || ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke") || ProcessInfo.processInfo.arguments.contains("--korean-audio-smoke")
             let arguments = ProcessInfo.processInfo.arguments
+            let hookPreview = arguments.contains("--hook-preview")
+            // Hook preview must opt into all existing credential/preferences isolation.
+            guard !hookPreview || arguments.contains("--ui-smoke-test") else { throw HookFailure.invalid }
             // QA/profiling only: run against a copy of real data without touching the live store.
             let dataOverride = arguments.firstIndex(of: "--data-directory").flatMap { arguments.indices.contains($0 + 1) ? URL(fileURLWithPath: arguments[$0 + 1], isDirectory: true) : nil }
             let directory = dataOverride ?? (isolated ? FileManager.default.temporaryDirectory.appendingPathComponent("SonoriUISmoke-\(ProcessInfo.processInfo.processIdentifier)") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonori", isDirectory: true))
+            if hookPreview {
+                let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/"
+                guard dataOverride != nil, directory.resolvingSymlinksInPath().path.hasPrefix(temporary) else { throw HookFailure.invalid }
+            }
             let acquiredLease = try StoreLease(directory: directory)
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
             store.persistDelay = 2
+            if hookPreview { try store.update { $0.automatic = false; $0.paused = true } }
             AppDelegate.storeToFlush = store
             #if DEBUG || SONORI_DEVELOPMENT
             let voiceServices = grokAcceptance
@@ -29,7 +37,7 @@ import SonoriCore
             let voiceServices = isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
             #endif
             lease = acquiredLease
-            let createdModel = AppModel(store: store, startMonitoring: !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser))
+            let createdModel = AppModel(store: store, startMonitoring: !hookPreview && !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser))
             let dashboard = StatusDashboard(directory: directory, isolated: isolated, defaults: ShellPreferences.runtimeDefaults, writerOwned: true, localYobiru: { [weak createdModel] in
                 guard let model = createdModel else { return (0,0,0) }
                 let connections = model.store.snapshot.connections.filter { $0.kind == "yobiru" }
@@ -38,6 +46,11 @@ import SonoriCore
                 (createdModel?.store.snapshot.queue.count ?? 0, createdModel?.player.current != nil, createdModel?.manualDoNotDisturb == true || createdModel?.scheduledDoNotDisturb == true)
             }
             createdModel.statusDashboard = dashboard; dashboard.start(); AppDelegate.statusToStop = dashboard
+            if !isolated || hookPreview {
+                let port = arguments.firstIndex(of: "--hook-port").flatMap { arguments.indices.contains($0 + 1) ? UInt16(arguments[$0 + 1]) : nil } ?? 9876
+                let token = arguments.firstIndex(of: "--hook-token-file").flatMap { arguments.indices.contains($0 + 1) ? URL(fileURLWithPath: arguments[$0 + 1]) : nil }
+                createdModel.startHooks(directory: directory, preview: hookPreview, port: port, tokenFile: token)
+            }
             model = createdModel; startupError = nil
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
@@ -86,7 +99,9 @@ import SonoriCore
     }
     static weak var storeToFlush: InboxStore?
     static weak var statusToStop: StatusDashboard?
+    static var hooksToStop: HookListener?
     func applicationWillTerminate(_ notification: Notification) {
+        Self.hooksToStop?.stop()
         Self.statusToStop?.stop()
         Self.storeToFlush?.flush()
         if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }

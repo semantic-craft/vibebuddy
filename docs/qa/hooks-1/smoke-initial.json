@@ -1,0 +1,114 @@
+{
+  "checks" : {
+    "applicationReopenShowsLineup" : "passed",
+    "bothWindowsOpen" : "passed",
+    "capsuleCannotBecomeKey" : "passed",
+    "capsuleObservedActiveShellKey" : "passed",
+    "capsulePreservesActiveShellKey" : "passed",
+    "capsulePreservesForeground" : "passed",
+    "capsulePreservesKeyWindow" : "passed",
+    "closeAllAccessory" : "passed",
+    "closeAllMenuBarRetained" : "passed",
+    "doNotDisturbHidesCapsule" : "passed",
+    "hiddenMenuBarKeepsDock" : "passed",
+    "launchAccessory" : "passed",
+    "launchNoShellWindows" : "passed",
+    "lineupActionsToolbar" : "passed",
+    "lineupCommandL" : "passed",
+    "lineupHistoryToolbar" : "passed",
+    "menuBarRegistered" : "passed",
+    "menuPanelPlaybackControls" : "passed",
+    "noGlobalDrawerEscapeCommand" : "passed",
+    "pauseShortcutChangesState" : "passed",
+    "playbackPauseShortcut" : "passed",
+    "playbackQuietShortcut" : "passed",
+    "playbackSkipShortcut" : "passed",
+    "previewReusesLineupWindow" : "passed",
+    "quietShortcutChangesState" : "passed",
+    "reopenAllClosedHidesDock" : "passed",
+    "reopenMenuBarRetained" : "passed",
+    "reopenOneClosedKeepsDock" : "passed",
+    "restoredMenuBarHidesDock" : "passed",
+    "searchCommandF" : "passed",
+    "searchShortcutFocusesText" : "skipped",
+    "settingsCommandComma" : "passed",
+    "settingsPanelRemembered" : "passed",
+    "settingsPanelTitle" : "passed",
+    "settingsZoomDisabled" : "passed",
+    "shellToolbarsUnified" : "passed",
+    "skipShortcutHandled" : "passed",
+    "sourceAutomaticBaselineSilent" : "passed",
+    "sourceDisconnectStopsReceiving" : "passed",
+    "sourceDiscoveryAutoReceives" : "passed",
+    "sourceDiscoveryOffClearsCandidates" : "passed",
+    "sourceFixtureIsolation" : "passed",
+    "sourceResumeSilent" : "passed",
+    "sourceSettingsPanelTitle" : "passed",
+    "sourceSwitchStopsReceiving" : "passed",
+    "summaryConnectionControl" : "passed",
+    "summaryPanelTitle" : "passed",
+    "windowsRegular" : "passed"
+  },
+  "observations" : {
+    "capsuleObservedActiveShellKeyEnvironment" : {
+      "frontmostPID" : 19201,
+      "keyWindow" : "sonori.settings.window",
+      "processID" : 19201
+    },
+    "initialWindows" : [
+      {
+        "id" : "lineup",
+        "key" : "false",
+        "visible" : "true"
+      },
+      {
+        "id" : "sonori.settings.window",
+        "key" : "true",
+        "visible" : "true"
+      }
+    ],
+    "pauseShortcut" : {
+      "after" : false,
+      "before" : true,
+      "handled" : true,
+      "status" : "继续播放"
+    },
+    "pauseShortcutChangesStateEnvironment" : {
+      "frontmostPID" : 19201,
+      "keyWindow" : "sonori.settings.window",
+      "processID" : 19201
+    },
+    "searchMainWindowBefore" : "none",
+    "searchShortcutFocusesTextEnvironment" : {
+      "frontmostPID" : 1561,
+      "keyWindow" : "none",
+      "processID" : 19201
+    },
+    "searchWindowBefore" : "none",
+    "sourceSettingsTitle" : "平台",
+    "spaceMenuItems" : [
+      {
+        "action" : "Optional(orderFrontCharacterPalette:)",
+        "enabled" : "true",
+        "flags" : "1048576",
+        "title" : "Emoji & Symbols"
+      },
+      {
+        "action" : "Optional(orderFrontCharacterPalette:)",
+        "enabled" : "true",
+        "flags" : "1310720",
+        "title" : "Emoji & Symbols"
+      },
+      {
+        "action" : "Optional(menuAction:)",
+        "enabled" : "true",
+        "flags" : "1179648",
+        "title" : "继续"
+      }
+    ]
+  },
+  "processID" : 19201,
+  "skipReasons" : {
+    "searchShortcutFocusesText" : "宿主未授予前台或 keyWindow；无法验证键盘／焦点行为"
+  }
+}

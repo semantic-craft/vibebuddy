@@ -1,0 +1,24 @@
+{
+  "root": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/SonoriRealCLI-r2sp_cs6",
+  "processID": 25199,
+  "versions": {
+    "codex": "codex-cli 0.162.1",
+    "opencode": "1.18.34"
+  },
+  "receipts": [
+    {
+      "source": "codex",
+      "session": "01a13804-4368-7e90-915b-2d350d5a118b",
+      "nativeID": "01a13804-4371-7ac2-89f2-9c65e606b728",
+      "codes": [
+        201,
+        200
+      ]
+    }
+  ],
+  "state": "failed",
+  "errorType": "RuntimeError",
+  "externalNetwork": "denied",
+  "providerCredentialsLoaded": false,
+  "realConfigurationChanged": false
+}

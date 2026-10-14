@@ -11,6 +11,11 @@ struct SourceSettingsView: View {
                 PlatformSettingsDetail(platform: PlatformInfo.info(for: source), model: model, store: store)
             } else {
                 List {
+                    Section("本机 Hook 接收") {
+                        Text(model.hookStatus).accessibilityIdentifier("sonori.hooks.status")
+                        Text("安装命令见 scripts/sonori-hooks.py；安装不代表已收到回报。")
+                            .font(Theme.Font.meta).foregroundStyle(.secondary)
+                    }
                     ForEach(PlatformInfo.all, id: \.source) { platform in
                         HStack {
                             Button { preferences.sourceDetail = platform.source } label: {
@@ -43,6 +48,11 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
+        if ["opencode", "gemini"].contains(platform.source) {
+            guard model.sourceEnabled(platform.source) else { return ("已停用", "pause.circle") }
+            let count = store.snapshot.reports.filter { $0.agent.source == platform.source && $0.hookReceipt != nil }.count
+            return (count == 0 ? "等待首条 Hook 回报" : "已收到 \(count) 条 Hook 回报", "antenna.radiowaves.left.and.right")
+        }
         let connections = store.snapshot.connections.filter { $0.kind == platform.source }
         if !model.sourceEnabled(platform.source) { return (model.awaitsOptIn(platform.source) ? "未启用 · 打开后才扫描和接收" : "已停用", "pause.circle") }
         if connections.isEmpty {
@@ -98,8 +108,10 @@ private struct PlatformSettingsDetail: View {
                         .disabled(!model.sourceEnabled(platform.source))
                     }
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
-                    Button(platform.isShortLived ? "手动选择会话…" : "确认账号…") { selecting = true }
-                        .disabled(!model.sourceEnabled(platform.source))
+                    if SourceKind(rawValue: platform.source) != nil || platform.source == "yobiru" {
+                        Button(platform.isShortLived ? "手动选择会话…" : "确认账号…") { selecting = true }
+                            .disabled(!model.sourceEnabled(platform.source))
+                    }
                     let agents = Dictionary(store.snapshot.agents.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     let all = connections.sorted { (model.latestReportDate($0.identity) ?? .distantPast) > (model.latestReportDate($1.identity) ?? .distantPast) }
                     let shown = showAllConnections ? all : Array(all.prefix(Self.visibleConnectionLimit))

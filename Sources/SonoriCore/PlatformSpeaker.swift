@@ -20,6 +20,8 @@ extension AgentIdentity {
 public enum PlatformSpeakerNames {
     public static func name(_ source: String) -> String {
         switch source {
+        case "opencode": "OpenCode"
+        case "gemini": "Gemini CLI"
         case "codex": "Codex"
         case "cursor": "Cursor"
         case "grok-build": "Grok Build"

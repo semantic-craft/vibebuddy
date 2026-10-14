@@ -1,0 +1,10 @@
+{
+  "version": "1.18.34",
+  "standaloneCLI": "completed with local synthetic SSE model under loopback-only networking",
+  "nativePlugin": "startup timeout with directory discovery and explicit file URL; no session.idle received",
+  "nativePluginEndToEnd": "not verified",
+  "cause": "not established; external network was denied",
+  "providerCredentialsLoaded": false,
+  "dependenciesInstalled": false,
+  "realConfigChanged": false
+}

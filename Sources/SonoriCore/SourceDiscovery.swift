@@ -17,6 +17,7 @@ public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
 public struct SourcePreferences: Codable, Equatable, Sendable {
     /// Platform keys include SourceKind.rawValue and "yobiru". Absent entries inherit globally.
     public var defaults: [String: PlatformDefaults]?
+    public var hookDisabledSources: Set<String>?
     /// Absent in older inboxes: Yobiru remains enabled.
     public var yobiruEnabled: Bool?
     /// Missing entries enable automatic reception for short-lived platforms only.

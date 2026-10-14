@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-14 **SONORI-HOOK-INGEST-1 / PR #90**（`codex/sonori-hook-ingest-1`，只交 PR，不合并/安装）：按用户决定移除 Claude 安装目标、接收适配、转录读取和平台入口；保留 Codex/Cursor/OpenCode/Gemini hooks 与 Antigravity 原有文件来源。四平台合成回报在原生隔离 App 重试去重；真实 Codex CLI 的 Stop 事件只存一条并触发摘要准备，在空的内存凭据处明确失败。OpenCode 无插件的真实 CLI 合成响应通过，本地插件加载在禁止外网的隔离环境中超时，端到端仍未验收。真实模型成功、生产配置和本机卸载不在本轮结果内。详见 [本轮验收与限制](qa/hooks-1/README.md)。
+
 2026-10-14 **SONORI-ICON-GIRL-1**（`codex/sonori-icon-girl-1`，先看图，PR 不合并/安装）：imagegen 生成石板蓝底猫耳耳机小女孩及同造型单色 template，完整 AppIcon 尺寸集；状态点逻辑不变。289 项测试中 281 通过、8 跳过；两轮 UI 48/48。原生状态栏 Light/Dark 视图相同，不宣称黑白前景均已视觉验证。见 [图片与 QA](qa/icon-girl-1/README.md)。
 
 2026-10-14 **SONORI-SETTINGS-TITLEBAR-1**（PR #86 已合并为 `a73c08a`，未由本工作区安装）：四个设置页共用原生全尺寸内容与透明统一标题栏，去掉右侧独有分隔线与底板台阶；只改窗口布局。测试 289 项中 281 通过、8 跳过；隔离烟测 48/48，真实浅深截图见 [QA](qa/settings-titlebar-1/README.md)。
