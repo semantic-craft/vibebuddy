@@ -197,3 +197,7 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 - 简短/详细和清甜/微醺是显示与提示词调整，保留 rawValue 做无损兼容；中英日措辞不年龄化、不露骨，风格不改变事实。
 - 手机 API 本轮仅契约与 mock：LAN HTTPS + 二维码 TLS 指纹 + 一次性码换设备 token；Mac 可撤销，APNs 明确依赖 Apple 网络服务，无自建云中转。恒推是待决/阻塞候选策略，不承诺绕过 iOS 通知权限。不实现任何端口或实际 APNs。
 - 证据与限制：[QA](qa/mac-milestone-1/README.md)。真实 CLI 与插件已测，模型/音频替身结果和在线/人耳验收分开。
+
+## 2026-10-15 不接入 Fish Audio，改用已接好的 Grok TTS
+
+#95 方案获批后，又比较了价格和改动量，最后决定不接 Fish Audio Drama 3。云端朗读用 Sonori 已经接好的 Grok TTS（$15/百万字符，支持 `zh`），Edge 继续作免 key 兜底，兜底链路不变。理由：用 Grok 不用新增服务商；中文按字计费比 Fish drama-3 便宜约一半（Fish 按 UTF-8 字节计费，$10/百万字节）。另外补了试听样句和命令：[grok-edge-listening](qa/grok-edge-listening.md)，尚未运行，中文听感未确认。来源：[#95](https://github.com/semantic-craft/sonori/issues/95) 和[定价对比评论](https://github.com/semantic-craft/sonori/issues/95#issuecomment-6173926255)；用户本轮授权本 PR squash 合并。
