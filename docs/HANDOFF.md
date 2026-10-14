@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-14 **验收记录硬规则与错题本格式 / [PR #93](https://github.com/semantic-craft/sonori/pull/93)**（已合并；本 PR 补记）：AGENTS.md 增加硬规则——每个 commit 正文和 PR 评论须写清回退测试、真实使用情况、没跑到的项目；动手前读 LESSONS.md，同一教训在 3 个不同日子出现则升为硬规则。LESSONS.md 自 2026-10-14 起新条目改用 magpie 四行格式；当日无新增教训条目。#93 当时未同步更新 HANDOFF/DECISIONS，本 PR 补齐进度与台账。
+
 2026-10-14 **Mac 里程碑 1**（`codex/sonori-mac-milestone-1`，新 PR，不合并/安装）：基于已合并 PR #90，新增 OpenCode 2.x 原生完成插件并跑通真实 CLI → 插件 → App 去重 → 本地摘要/静音播放替身闭环；千问错误后串行 Gemini 备用，手选服务和取消保持原义；显示改为简短/详细、清甜/微醺并保留存储值；新增 [手机 API v1 文档契约](specs/phone-api-v1.md)。307 项 Swift 检查中 299 通过、8 跳过；在线模型、真实音频和旧 OpenCode 1.18.34 超时复验未完成。见 [本轮 QA](qa/mac-milestone-1/README.md)。
 
 2026-10-14 **SONORI-HOOK-INGEST-1 / PR #90**（`codex/sonori-hook-ingest-1`，只交 PR，不合并/安装）：按用户决定移除 Claude 安装目标、接收适配、转录读取和平台入口；保留 Codex/Cursor/OpenCode/Gemini hooks 与 Antigravity 原有文件来源。四平台合成回报在原生隔离 App 重试去重；真实 Codex CLI 的 Stop 事件只存一条并触发摘要准备，在空的内存凭据处明确失败。OpenCode 无插件的真实 CLI 合成响应通过，本地插件加载在禁止外网的隔离环境中超时，端到端仍未验收。真实模型成功、生产配置和本机卸载不在本轮结果内。详见 [本轮验收与限制](qa/hooks-1/README.md)。
