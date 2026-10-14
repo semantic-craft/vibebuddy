@@ -12,7 +12,7 @@ import SonoriCore
         do {
             let installationCheck = ProcessInfo.processInfo.arguments.contains("--installation-check")
             let grokAcceptance = ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke")
-            let isolated = grokAcceptance || installationCheck || ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke") || ProcessInfo.processInfo.arguments.contains("--korean-audio-smoke")
+            let isolated = grokAcceptance || installationCheck || ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--edge-audio-smoke") || ProcessInfo.processInfo.arguments.contains("--korean-audio-smoke") || ProcessInfo.processInfo.arguments.contains(ListenSamples.flag)
             let arguments = ProcessInfo.processInfo.arguments
             let hookPreview = arguments.contains("--hook-preview")
             // Hook preview must opt into all existing credential/preferences isolation.
