@@ -2,6 +2,18 @@
 
 Format: one-line rule — reason — evidence — Seen N×.
 
+2026-10-14 起新条目改用四行格式（照 [magpie 错题本](https://github.com/yetone/magpie/blob/2fbbd1694598b9ecde15df2b03ec73fabcff37a1/LESSONS.md)），旧条目保留原样：
+
+```
+### 一句话规则
+- 出事的 commit/issue 和后果
+- 修复的 commit
+- Done right: 做对的例子
+- Seen Nx (YYYY-MM-DD, ...)
+```
+
+同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
+
 - **Parsers of third-party tool data must skip unknown record types; only an unparseable complete line is bad data.** — Cursor added a role-less `{"type":"turn_ended"}` tail to every transcript; requiring `role` on every row threw `malformed` and marked the whole Cursor platform 「出错」. — commit b728390 (`CursorSource.parse`, `testTurnEndedTailIsToleratedAndEndsTurn`); Helios 2026-10-13, 13/13 transcripts affected. — Seen 1×.
 - **When a watched external file vanishes, look where the tool moves it (archive dir, same name) before failing, and treat "gone" as ended, not error.** — Codex moves finished rollouts into `~/.codex/archived_sessions/`; Sonori kept 5 connections permanently `.failed`. — commit b728390 (`SourceRoots.archivedCodexTranscript`, `testCodexTranscriptMovedToArchiveIsFollowedAndMissingOneEnds`). — Seen 1×.
 - **Aggregate status must not let one failing item paint the whole group as failed; show "connected · N issues".** — 1 bad file among 208 Codex connections turned the platform red and hid the real cause. — commit b728390 (`PlatformHealth`). — Seen 1×.
