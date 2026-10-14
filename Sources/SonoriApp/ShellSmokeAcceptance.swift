@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor enum ShellSmokeAcceptance {
     static var started = false
     static func run(model: AppModel, openWindow: OpenWindowAction, openSettings: OpenSettingsAction) async {
-        guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), !started else { return }
+        guard ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), !ProcessInfo.processInfo.arguments.contains("--hook-preview"), !started else { return }
         started = true
         var checks: [String: Bool] = [:]
         var skipped: [String: String] = [:]

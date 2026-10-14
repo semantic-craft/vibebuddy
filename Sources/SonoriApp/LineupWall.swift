@@ -196,6 +196,9 @@ struct LineupWall: View {
         if health.isFailing { return ("出错", "exclamationmark.triangle") }
         if health.connected > 0 { return (health.failed > 0 ? "已连接 · \(health.failed) 条异常" : "已连接", "checkmark.circle") }
         if health.pending > 0 { return ("等待连接", "clock") }
+        if store.snapshot.reports.contains(where: { $0.agent.source == platform.source && $0.hookReceipt != nil }) {
+            return ("已收到 Hook 回报", "antenna.radiowaves.left.and.right")
+        }
         return ("未连接", "minus.circle")
     }
     private func platformStatus(_ platform: PlatformInfo) -> some View {

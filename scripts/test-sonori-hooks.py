@@ -1,0 +1,64 @@
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import os
+
+spec = importlib.util.spec_from_file_location("installer", Path(__file__).with_name("sonori-hooks.py"))
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
+
+class InstallerTests(unittest.TestCase):
+    def test_all_agents_idempotent_and_uninstall_preserves_other_hooks(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            for agent, (relative, _) in installer.AGENTS.items():
+                p = home / relative; p.parent.mkdir(parents=True, exist_ok=True)
+                other = {"command": "other-command"} if agent == "cursor" else {"hooks": [{"type":"command", "command":"other-command"}]}
+                p.write_text(json.dumps({"unrelated":{"setting":42},"hooks":{"Stop":[other],"Empty":[{"hooks":[]}]}}))
+            legacy = home / ".config/opencode/plugins/vibebuddy.js"
+            legacy.parent.mkdir(parents=True); legacy.write_text("// preserved legacy")
+            agents = [*installer.AGENTS, "opencode"]
+            result = installer.configure(home, "install", agents)
+            for item in result:
+                if item.get("backup"): self.assertEqual(os.stat(item["backup"]).st_mode & 0o777, 0o600)
+            files = [home / spec[0] for spec in installer.AGENTS.values()]
+            installed = [p.read_bytes() for p in files]
+            backups = list(home.rglob("*.bak.*"))
+            installer.configure(home, "install", agents)
+            self.assertEqual(installed, [p.read_bytes() for p in files])
+            self.assertEqual(len(backups), len(list(home.rglob("*.bak.*"))))
+            # Concurrent unrelated edits after install must survive uninstall.
+            for p in files:
+                value = json.loads(p.read_text()); value["concurrent"] = "keep"; p.write_text(json.dumps(value))
+            installer.configure(home, "uninstall", agents)
+            for p in files:
+                value = json.loads(p.read_text())
+                self.assertEqual(value["unrelated"], {"setting":42})
+                self.assertEqual(value["concurrent"], "keep")
+                self.assertEqual(value["hooks"]["Empty"], [{"hooks":[]}])
+                self.assertIn("other-command", p.read_text())
+                self.assertNotIn("sonori-hook.sh", p.read_text())
+            self.assertEqual(legacy.read_text(), "// preserved legacy")
+            self.assertFalse((legacy.parent/"sonori.js").exists())
+
+    def test_edited_owned_hook_and_plugin_are_not_removed(self):
+        with tempfile.TemporaryDirectory() as root:
+            home=Path(root); installer.configure(home,"install",["claude","opencode"])
+            p=home/".claude/settings.json"; d=json.loads(p.read_text()); d["hooks"]["Stop"][0]["hooks"][0]["timeout"]=77; p.write_text(json.dumps(d))
+            installer.configure(home,"uninstall",["claude"])
+            self.assertIn('77',p.read_text())
+            plugin=home/".config/opencode/plugins/sonori.js"; plugin.write_text("// edited")
+            with self.assertRaises(ValueError): installer.configure(home,"uninstall",["opencode"])
+            self.assertEqual(plugin.read_text(),"// edited")
+
+    def test_changed_file_and_symlink_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)/"config.json"; p.write_bytes(b'new')
+            with self.assertRaises(ValueError): installer.write_checked(p,b'old',b'overwrite')
+            self.assertEqual(p.read_bytes(),b'new')
+            link=Path(root)/"link"; link.symlink_to(p)
+            with self.assertRaises(ValueError): installer.write_checked(link,b'new',b'overwrite')
+
+if __name__ == '__main__': unittest.main()

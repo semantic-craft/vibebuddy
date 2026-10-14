@@ -1,5 +1,7 @@
 # Sonori 交接
 
+2026-10-14 **SONORI-HOOK-INGEST-1**（`codex/sonori-hook-ingest-1`，只交 PR，不合并/安装）：新增 127.0.0.1:9876 有界鉴权接收器，兼容旧命令 hook，复用收件/摘要/朗读；五平台 CLI 安装/卸载，保留第三方条目。原生隔离 App 已经由现有 Claude 脚本收到一条合成回报，重试去重；五平台共五条、零队列，端口冲突未接管。真实配置与 Applications App 未改。产品方向是保留接收/hook/摘要，去掉额外会话仪表盘；详见 [验收、限制与复现](qa/hooks-1/README.md)。
+
 2026-10-14 **SONORI-ICON-GIRL-1**（`codex/sonori-icon-girl-1`，先看图，PR 不合并/安装）：imagegen 生成石板蓝底猫耳耳机小女孩及同造型单色 template，完整 AppIcon 尺寸集；状态点逻辑不变。289 项测试中 281 通过、8 跳过；两轮 UI 48/48。原生状态栏 Light/Dark 视图相同，不宣称黑白前景均已视觉验证。见 [图片与 QA](qa/icon-girl-1/README.md)。
 
 2026-10-14 **SONORI-SETTINGS-TITLEBAR-1**（PR #86 已合并为 `a73c08a`，未由本工作区安装）：四个设置页共用原生全尺寸内容与透明统一标题栏，去掉右侧独有分隔线与底板台阶；只改窗口布局。测试 289 项中 281 通过、8 跳过；隔离烟测 48/48，真实浅深截图见 [QA](qa/settings-titlebar-1/README.md)。

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Bounded fail-open transport; token is never placed in argv or logs.
+set -u
+TOKEN_FILE="${SONORI_HOOK_TOKEN_FILE:-$HOME/Library/Application Support/Sonori/hook-token}"
+TOKEN=$(head -c 257 "$TOKEN_FILE" 2>/dev/null) || exit 0
+[ "${#TOKEN}" -ge 32 ] && [ "${#TOKEN}" -le 256 ] || exit 0
+curl --silent --connect-timeout 0.25 --max-time 2 -o /dev/null \
+  -H @/dev/fd/3 -X POST --data-binary @- \
+  "http://127.0.0.1:${SONORI_HOOK_PORT:-9876}/hook?agent=${1:-claude}" 3<<AUTH || true
+Authorization: Bearer $TOKEN
+AUTH
+exit 0

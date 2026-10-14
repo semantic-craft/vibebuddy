@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Install/uninstall only Sonori-owned hooks. No daemon launch or source scanning."""
+import argparse
+import copy
+import datetime
+import fcntl
+import json
+import os
+from pathlib import Path
+import secrets
+import shlex
+import tempfile
+
+AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"]),"claude": (".claude/settings.json", ["Stop"]),
+          "codex": (".codex/hooks.json", ["Stop"]),
+          "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
+
+def backup(path, raw):
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    dest = Path(str(path) + ".bak." + stamp)
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(raw)
+    return str(dest)
+
+def write_checked(path, old, data, mode=0o600):
+    if path.is_symlink():
+        raise ValueError("refusing symlink configuration")
+    current = path.read_bytes() if path.exists() else None
+    if current != old:
+        raise ValueError("configuration changed concurrently; retry")
+    if current == data:
+        return None
+    saved = backup(path, old) if old is not None else None
+    fd, tmp = tempfile.mkstemp(prefix=".sonori-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.chmod(tmp, mode)
+        if (path.read_bytes() if path.exists() else None) != old:
+            raise ValueError("configuration changed concurrently; retry")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return saved
+
+def configure(home, action, agents):
+    home = Path(home).expanduser().resolve()
+    support = home / "Library/Application Support/Sonori"
+    support.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if support.resolve() != support:
+        raise ValueError("refusing symlink support directory")
+    result = []
+    with (support / "hooks-install.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        token = support / "hook-token"
+        if action == "install" and not token.exists():
+            write_checked(token, None, secrets.token_hex(32).encode())
+        script = support / "bin/sonori-hook.sh"
+        if action == "install":
+            script.parent.mkdir(exist_ok=True, mode=0o700)
+            if script.parent.resolve() != script.parent: raise ValueError("refusing symlink script directory")
+            raw = script.read_bytes() if script.exists() else None
+            saved = write_checked(script, raw, (Path(__file__).parent / "hooks/sonori-hook.sh").read_bytes(), 0o700)
+            if saved: result.append({"path": str(script), "backup": saved})
+        for agent in agents:
+            if agent == "opencode":
+                path = home / ".config/opencode/plugins/sonori.js"
+                data = (Path(__file__).parent / "hooks/sonori.js").read_bytes()
+                if action == "install":
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    if path.parent.resolve() != path.parent: raise ValueError("refusing symlink plugin directory")
+                    old = path.read_bytes() if path.exists() else None
+                    if old is not None and old != data:
+                        raise ValueError("existing sonori.js differs; preserve it for review")
+                    saved = write_checked(path, old, data, 0o600)
+                    result.append({"agent": agent, "path": str(path), "backup": saved, "status": "installed"})
+                elif path.exists():
+                    if path.is_symlink() or path.read_bytes() != data:
+                        raise ValueError("edited sonori.js retained")
+                    saved = backup(path, data)
+                    if path.read_bytes() != data: raise ValueError("plugin changed concurrently")
+                    path.unlink()
+                    result.append({"agent": agent, "path": str(path), "backup": saved, "status": "uninstalled"})
+                continue
+            relative, events = AGENTS[agent]
+            path = home / relative
+            if action == "uninstall" and not path.exists(): continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.parent.resolve() != path.parent or path.is_symlink(): raise ValueError("refusing symlink configuration")
+            old = path.read_bytes() if path.exists() else None
+            before = json.loads(old) if old is not None else {}
+            after = copy.deepcopy(before)
+            if action == "uninstall" and "hooks" not in after: continue
+            if agent == "cursor" and action == "install": after.setdefault("version", 1)
+            hooks = after.setdefault("hooks", {})
+            command = shlex.quote(str(script)) + " " + agent
+            own = {"command": command} if agent == "cursor" else {"type": "command", "command": command}
+            for event in events:
+                if action == "uninstall" and event not in hooks: continue
+                entries = hooks.setdefault(event, [])
+                if agent == "cursor":
+                    if action == "install" and not any(e.get("command") == command for e in entries): entries.append(own.copy())
+                    if action == "uninstall": hooks[event] = [e for e in entries if e != own]
+                else:
+                    if action == "install" and not any(h.get("command") == command for e in entries for h in e.get("hooks", [])):
+                        entries.append({"hooks": [own.copy()]})
+                    if action == "uninstall":
+                        kept = []
+                        for entry in entries:
+                            if own not in entry.get("hooks", []):
+                                kept.append(entry)
+                                continue
+                            value = copy.deepcopy(entry)
+                            value["hooks"] = [h for h in value.get("hooks", []) if h != own]
+                            if value["hooks"] or set(value) - {"hooks", "matcher"}: kept.append(value)
+                        hooks[event] = kept
+            encoded = (json.dumps(after, ensure_ascii=False, indent=2) + "\n").encode()
+            assert json.loads(encoded) == after
+            saved = write_checked(path, old, encoded)
+            result.append({"agent": agent, "path": str(path), "backup": saved, "status": action})
+    return result
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["install", "uninstall"])
+    parser.add_argument("--home", type=Path, default=Path.home(), help="explicit test home for isolated validation")
+    parser.add_argument("--agents", nargs="+", choices=[*AGENTS, "opencode"], default=[*AGENTS, "opencode"])
+    args = parser.parse_args()
+    try:
+        print(json.dumps(configure(args.home, args.action, args.agents), indent=2))
+    except (ValueError, OSError, json.JSONDecodeError):
+        parser.exit(1, "Hook configuration failed; existing edits retained. Check paths and configuration syntax.\n")

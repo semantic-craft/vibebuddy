@@ -104,6 +104,7 @@ public struct Report: Codable, Identifiable, Sendable {
     public let occurredAt: Date
     public internal(set) var receivedAt: Date
     public let sourceStatus: String
+    public var hookReceipt: HookReceipt?
     public var speakerName: String?
     public var requirementContext: String?
     public var isLiveReceipt: Bool?

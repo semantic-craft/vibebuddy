@@ -127,19 +127,48 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         var aliases = snapshot.sourceReportAliases ?? [:]
         var aliased = Set(aliases.values)
         var additions: [(Report, Bool)] = []
+        func hookSession(_ report: Report) -> String { report.agent.source + "\u{0}" + report.agent.stableAgentID }
+        let needsHookIndex = snapshot.reports.contains { $0.hookReceipt != nil } || reports.contains { $0.hookReceipt != nil }
+        var hookCandidates = needsHookIndex ? Dictionary(grouping: snapshot.reports, by: hookSession) : [:]
         for report in reports {
-            if let target = aliases[report.id], existing[target] != nil { continue }
+            if let target = aliases[report.id], let old = existing[target] {
+                if old.hookReceipt != nil || report.hookReceipt != nil {
+                    guard old.text == report.text else { throw InboxFailure.conflict }
+                }
+                continue
+            }
             let isHistorical = historical(report)
             if isHistorical, report.nativeID.hasPrefix("byte:"),
                let old = legacy[report.agent]?.last(where: { $0.text == report.text && !aliased.contains($0.id) }) {
                 aliases[report.id] = old.id; aliased.insert(old.id); continue
             }
             if let old = existing[report.id] {
+                if old.hookReceipt != nil || report.hookReceipt != nil {
+                    guard old.text == report.text else { throw InboxFailure.conflict }
+                    continue
+                }
                 guard old.text == report.text, old.occurredAt == report.occurredAt, old.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
                 continue
             }
+            // Cross-transport aliases are one-to-one. Native Codex turns are exact;
+            // Cursor uses a verified transcript byte-offset ID. Equal text across two file turns
+            // or two hook generations is never sufficient.
+            if let old = hookCandidates[hookSession(report)]?.first(where: { old in
+                guard (old.hookReceipt != nil) != (report.hookReceipt != nil),
+                      old.agent.source == report.agent.source, old.agent.stableAgentID == report.agent.stableAgentID,
+                      old.agent.accountScope.components(separatedBy: ":").prefix(3) == report.agent.accountScope.components(separatedBy: ":").prefix(3),
+                      old.text == report.text, !aliased.contains(old.id) else { return false }
+                if report.agent.source == "codex" { return old.nativeID == report.nativeID }
+                if report.agent.source == "cursor", let native = (old.hookReceipt ?? report.hookReceipt)?.fileNativeID {
+                    return native == (old.hookReceipt == nil ? old.nativeID : report.nativeID)
+                }
+                return false
+            }) {
+                aliases[report.id] = old.id; aliased.insert(old.id); continue
+            }
             guard profiles[report.agent] != nil else { throw InboxFailure.missingAgent }
             existing[report.id] = report; additions.append((report, isHistorical))
+            if needsHookIndex { hookCandidates[hookSession(report), default: []].append(report) }
         }
         guard !additions.isEmpty || aliases != (snapshot.sourceReportAliases ?? [:]) else { return 0 }
         var resolved: [AgentIdentity: AgentProfile] = [:]
