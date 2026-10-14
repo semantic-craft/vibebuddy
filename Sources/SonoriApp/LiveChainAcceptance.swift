@@ -9,6 +9,28 @@ import SonoriCore
 /// Keys are never logged; results go to `$TMPDIR/sonori-live-chain-<run>/result.json`.
 @MainActor enum LiveChainAcceptance {
     static let flag = "--live-chain-acceptance"
+    /// Test-only switch for this run: the Qwen attempt fails with `rejected` before any request,
+    /// so the real Gemini fallback path is exercised. Keychain and settings are untouched.
+    static let injectQwenFailureFlag = "--inject-qwen-failure"
+
+    /// Chain summary through the production router (Qwen first, Gemini only after a Qwen error).
+    /// Returns the text and which provider actually produced it.
+    static func routedSummary(_ text: String, qwenKey: String?, geminiKey: String?, injectQwenFailure: Bool,
+                              generate: @escaping @Sendable (String, TextServiceSettings, String) async throws -> String = { text, service, key in
+                                  var reading = ReadingSettings(); reading.summary = true
+                                  return try await ReportTextService().generate(text: text, reading: reading, service: service, key: key).text
+                              }) async throws -> (text: String, provider: String, fallbackReason: String?) {
+        var service = TextServiceSettings(); service.provider = .qwen; service.endpoint = SummaryProvider.qwen.endpoint
+        service.model = SummaryProvider.qwen.models[0]
+        let result = try await SummaryRouting.generate(service: service) { selected in
+            let isQwen = selected.provider == .qwen
+            if isQwen, injectQwenFailure { throw TextProcessingFailure.rejected }
+            guard let key = isQwen ? qwenKey : geminiKey else { throw TextProcessingFailure.missingKey }
+            let text = try await generate(text, selected, key)
+            return ProcessedText(text: text, settings: ReadingSettings(), model: selected.provider?.rawValue ?? "custom")
+        }
+        return (result.text, result.model, result.fallbackReason)
+    }
 
     static func reportPath(_ arguments: [String]) -> String? {
         guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
@@ -59,9 +81,13 @@ import SonoriCore
         do {
             guard let report = try? String(contentsOfFile: path, encoding: .utf8), !report.isEmpty else { throw TextProcessingFailure.configuration }
             chain["reportChars"] = report.count
-            guard let qwen else { throw TextProcessingFailure.missingKey }
             let t0 = Date()
-            let summary = try await summarize(report, provider: .qwen, key: qwen)
+            let routed = try await routedSummary(report, qwenKey: qwen, geminiKey: gemini,
+                injectQwenFailure: ProcessInfo.processInfo.arguments.contains(injectQwenFailureFlag))
+            let summary = routed.text
+            chain["summaryProvider"] = routed.provider; chain["fallbackReason"] = routed.fallbackReason ?? NSNull()
+            chain["injectedQwenFailure"] = ProcessInfo.processInfo.arguments.contains(injectQwenFailureFlag)
+            chain["summaryChars"] = summary.count
             chain["summary"] = summary; chain["summarySeconds"] = (Date().timeIntervalSince(t0) * 10).rounded() / 10
             guard let grokKey else { throw SpeechSynthesisFailure.configuration }
             let t1 = Date()

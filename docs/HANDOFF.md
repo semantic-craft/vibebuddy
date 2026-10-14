@@ -2,6 +2,8 @@
 
 # Sonori 交接
 
+2026-10-15 **Gemini 兜底实测与短摘要样例**：`--live-chain-acceptance` 新增仅本次运行生效的 `--inject-qwen-failure`（千问尝试在发请求前按 rejected 失败，不动钥匙串和设置），整链摘要改走生产路由 `SummaryRouting`。Helios 实跑（同一条 678 字真实 Codex 回报）：正常运行千问 83 字、Grok 16.1 秒；注入后 Gemini 接手 122 字、Grok 25.3 秒，均已播放。人耳听感未确认。
+
 2026-10-15 **整链真实验收入口 `--live-chain-acceptance <回报文件>`**（`codex/live-chain-acceptance-1`）：隔离收件箱与偏好，只读 Sonori 钥匙串；先对千问、Gemini、Grok 各发一个最小请求，再把文件里的回报经千问摘要、Grok eve 合成并播放一次，结果写 `$TMPDIR/sonori-live-chain-<run>/result.json`，不记录 key。Helios 首跑（03:52 UTC+8，用最近一条真实 Codex 完成消息 678 字）：三家均可用；千问摘要 3.1 秒、Grok 合成 2.8 秒、音频 57.7 秒已播放，无钥匙串弹窗；人耳听感未确认。摘要偏长（约 300 字），未加长度约束。
 
 2026-10-14 **验收记录硬规则与错题本格式 / [PR #93](https://github.com/semantic-craft/sonori/pull/93)**（已合并；本 PR 补记）：AGENTS.md 增加硬规则——每个 commit 正文和 PR 评论须写清回退测试、真实使用情况、没跑到的项目；动手前读 LESSONS.md，同一教训在 3 个不同日子出现则升为硬规则。LESSONS.md 自 2026-10-14 起新条目改用 magpie 四行格式；当日无新增教训条目。#93 当时未同步更新 HANDOFF/DECISIONS，本 PR 补齐进度与台账。
