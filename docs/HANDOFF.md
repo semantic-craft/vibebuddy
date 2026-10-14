@@ -1,6 +1,6 @@
 # Sonori 交接
 
-2026-10-14 **SONORI-HOOK-INGEST-1**（`codex/sonori-hook-ingest-1`，只交 PR，不合并/安装）：新增 127.0.0.1:9876 有界鉴权接收器，兼容旧命令 hook，复用收件/摘要/朗读；五平台 CLI 安装/卸载，保留第三方条目。原生隔离 App 已经由现有 Claude 脚本收到一条合成回报，重试去重；五平台共五条、零队列，端口冲突未接管。真实配置与 Applications App 未改。产品方向是保留接收/hook/摘要，去掉额外会话仪表盘；详见 [验收、限制与复现](qa/hooks-1/README.md)。
+2026-10-14 **SONORI-HOOK-INGEST-1 / PR #90**（`codex/sonori-hook-ingest-1`，只交 PR，不合并/安装）：按用户决定移除 Claude 安装目标、接收适配、转录读取和平台入口；保留 Codex/Cursor/OpenCode/Gemini hooks 与 Antigravity 原有文件来源。四平台合成回报在原生隔离 App 重试去重；真实 Codex CLI 的 Stop 事件只存一条并触发摘要准备，在空的内存凭据处明确失败。OpenCode 无插件的真实 CLI 合成响应通过，本地插件加载在禁止外网的隔离环境中超时，端到端仍未验收。真实模型成功、生产配置和本机卸载不在本轮结果内。详见 [本轮验收与限制](qa/hooks-1/README.md)。
 
 2026-10-14 **SONORI-ICON-GIRL-1**（`codex/sonori-icon-girl-1`，先看图，PR 不合并/安装）：imagegen 生成石板蓝底猫耳耳机小女孩及同造型单色 template，完整 AppIcon 尺寸集；状态点逻辑不变。289 项测试中 281 通过、8 跳过；两轮 UI 48/48。原生状态栏 Light/Dark 视图相同，不宣称黑白前景均已视觉验证。见 [图片与 QA](qa/icon-girl-1/README.md)。
 

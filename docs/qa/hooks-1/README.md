@@ -1,65 +1,62 @@
-# SONORI-HOOK-INGEST-1
+# SONORI-HOOK-INGEST-1 / PR #90
 
-2026-10-14；tracked request `efe103d29e705b7e`，基于 main `7ee1f2a`。只交 PR，不合并、不安装，不改已恢复的真实 CLI 配置。
+2026-10-14；初始请求 `efe103d29e705b7e`，本次源退役请求 `e5a99881a4b3b21f`，在 `7a13e86` 上继续。只交同一 PR，不合并、不安装生产包、不改真实 CLI 配置、不处理本机应用卸载。
 
-## 产品取舍
+## 当前支持与边界
 
-Sonori 继续承担「接收完成回报 → 保留需求上下文与最终正文 → 既有摘要/朗读管线」。VibeBuddy 会话监控、终端跟随和任务仪表盘不迁入。删掉多余 App 不等于删掉用户依赖的接收功能；旧命令 hook 可继续向同一端口发送。
+- 保留 Codex、Cursor、OpenCode、Gemini 的 hook 接收与安装器，以及 Antigravity 原有文件来源。移除退役来源的安装目标、适配、专属转录读取、平台入口及正向测试；仅保留拒绝旧来源的负向回归。旧用户收件数据不迁移、不删除。
+- Sonori 负责接收完成回报、保留正文和需求上下文、复用摘要/朗读管线。会话仪表盘、终端跟随不迁入。
+- 仅 `127.0.0.1:9876`，Bearer 鉴权。正常 App 兼容自身及旧 VibeBuddy 本机传输 token，不迁移模型凭据、偏好或收件箱；隔离 App 只读显式临时 token。
+- 16 个在途、5 秒连接上限、8 KiB 头、512 KiB 请求体、256 KiB 正文；拒绝 Origin、分块、流水线、重复头、错误鉴权。端口冲突不接管服务。
+- `/hook` 必须显式指定受支持的 `agent`；不再默认猜来源，也不允许载荷把不支持的来源重新标成 Cursor。生命周期及无正文 idle 返回 202；辅助旧路径仅返回空对象。
+- Codex 使用真实 turn ID，与文件来源完成记录去重。Cursor 以 generation ID 识别重试，并校验受限转录正文、会话和字节位置；没有可靠转录时 422，保留原有文件轮询。
+- OpenCode 插件使用本地 SDK 最近 20 条消息中的已完成 assistant 正文/ID，最多 4 个在途、SDK 3 秒、发送 2 秒。Gemini AfterAgent 用 session、timestamp、prompt_response 建立稳定 ID。
+- 安装器写前备份、原子替换、幂等，卸载仅移除内容未改动的自有条目。退役目标在参数解析时拒绝，不写任何路径。命令转发器在成功或 fail-open 时均输出合法 JSON，满足 Codex Stop 契约。
 
-## 接收契约与边界
+## 重放
 
-- 仅 `127.0.0.1:9876`，Bearer 鉴权。正常 App 使用自身 `hook-token`，存在旧 VibeBuddy 本机传输 token 时兼容它；不迁移旧偏好、收件箱、模型凭据或钥匙串。隔离 App 只读取显式指定的临时 token，绝不读取旧 token。
-- 16 个在途连接、5 秒连接上限、8 KiB 请求头、512 KiB 请求体、256 KiB 最终正文；拒绝 Origin、分块传输、流水线、重复头和错误鉴权。端口冲突显示不可用，不接管其他服务。
-- 生命周期/工具事件和旧 OpenCode 无正文的 idle 仅返回 202；辅助 `/terminal`、`/statusline`、`/cursor-followup` 返回空对象，不触发会话仪表盘或伪造 followup。
-- Claude Stop 支持直接正文与稳定 ID；旧载荷只有 transcript_path 时，仅尾读该 session 在 `.claude/projects` 下的常规 JSONL，最多 256 KiB，拒绝软链接和越界。
-- Codex 复用 turn_id，与文件来源完成记录去重。Cursor 用 generation_id 识别重试，并核对 `.cursor/projects/.../agent-transcripts/<UUID>/<UUID>.jsonl` 的正文、session 和字节位置 ID；无有效转录路径或转录未同步时返回 422，保留现有文件轮询作为后续接收路径。不会仅凭相同文本或相近时间合并不同完成事件。
-- OpenCode 新插件从本地 SDK 读取最近 20 条消息中的已完成 assistant 正文/ID，上下文取 user 文本；最多 4 个在途、SDK 3 秒、发送 2 秒。旧插件保留，但其无正文 idle 不构成完成回报。
-- Gemini AfterAgent 使用 prompt_response、prompt、session 与 timestamp，建立稳定 ID。支持已实现，证据是官方契约 fixture，未启动真实 Gemini CLI。
-- 新 hook 平台不会扫描目录；仅接受有本机传输 token 的主动推送，平台停用/已断开身份仍拒绝接收。摘要和语音复用已有 Report 管线；本次没有调用真实模型或播放真实音频。
-
-## 安装与卸载
-
-从仓库根目录运行（本轮**仅在临时 home 验证**）：
+所有安装器测试仅使用临时 HOME。不要把下面命令当作改写真实配置的授权。
 
 ```sh
-python3 scripts/sonori-hooks.py install --agents claude codex cursor opencode gemini
-python3 scripts/sonori-hooks.py uninstall --agents claude codex cursor opencode gemini
-```
-
-`--home <临时目录>` 用于隔离验收。CLI 不启动 App/CLI。写前检查现有内容、0600 备份、原子替换；重复安装不追加 hook/备份，卸载只移除内容仍与本版本完全一致的 Sonori 条目，保留用户改过的条目、第三方 hook 与 VibeBuddy 插件。token 与转发脚本留存，卸载不触碰用户历史。OpenCode 已修改的 sonori.js 保留并报告失败。不要把安装成功当作接收已验收。
-
-## 验证
-
-```sh
+python3 scripts/sonori-hooks.py install --home <临时HOME> --agents codex cursor opencode gemini
+python3 scripts/sonori-hooks.py uninstall --home <临时HOME> --agents codex cursor opencode gemini
 swift test
 python3 scripts/test-sonori-hooks.py
 node scripts/test-sonori-plugin.mjs
+python3 scripts/test-app-registration.py
+bash scripts/test-package-distribution.sh
 bash scripts/check-design.sh
 bash scripts/check-performance.sh
 bash scripts/build-app.sh
-python3 scripts/test-hook-app.py --app dist/Sonori.app \
-  --legacy-forwarder "$HOME/Library/Application Support/vibebuddy/bin/vibebuddy-forward.sh"
+python3 scripts/test-hook-app.py --app dist/Sonori.app
+python3 scripts/test-hook-cli.py --app dist/Sonori.app --codex <已安装Codex绝对路径>
+# OpenCode 插件实测目前阻塞；下面命令会尝试并以非零状态报告超时。
+python3 scripts/test-hook-cli.py --app dist/Sonori.app --codex <Codex绝对路径> --opencode <OpenCode绝对路径>
 open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
 ```
 
-原生验收脚本先确认端口空闲，自动创建私有临时目录；只向隔离 App 发送合成数据。`--keep-open` 留下该实例供 GUI 检查，之后必须按记录 PID 退出。
+CLI 验收脚本使用新临时 HOME、CODEX_HOME 和 XDG 目录，干净环境以及仅允许回环 IP 的子进程网络限制。本地 SSE 服务提供固定合成文本，不访问真实模型、不加载凭据、不安装依赖。Codex 仅对脚本自己创建并检查的临时 hook 使用一次性 `--dangerously-bypass-hook-trust`，模型工具仍为 read-only；不保存或改写用户的信任设置。脚本结束仅退出其拥有的隔离 App。
 
-- 全量 Swift 测试 300 项：292 通过、8 项真实来源/服务测试按默认跳过，0 失败；跳过不当作通过。
-- 安装器 3 项通过（五平台、幂等、保留修改/第三方、并发变化检测、软链接拒绝），OpenCode 离线契约通过，设计检查通过。
-- 原生 App：现有 Claude bash 脚本以干净环境和临时 token 发送两次，收件箱仅一条；其余四平台分别 201/200。最终五条正文在 v4 manifest 引用的正文文件中，队列为零；来源监控关闭、自动播放关闭。401/403/409/422 拒绝分别验证。第二个隔离 App 遇到端口冲突失败，首个继续返回去重成功。实际 PID 和结果见 [原生接收记录](acceptance.json)。
-- [GUI 历史截图](history.png) 与 [AX 文本](history-ax.txt) 来自当前工作区隔离 App，展示五条 synthetic 回报、未读/未播；不是 Core harness 截图。
-- 性能门禁：300 文件、30 次轮询 CPU 0.349 秒（<1 秒），p95 13.9 ms（<100 ms）；2 万条双来源追加 2.802 秒、缺失 0；2 万条收件 1.623 秒、写入 24,229,554 bytes（<40 MB），保留最新 2000 条。均为合成负载，不代表真实 inbox 长时性能。
-- 独立 UI 冒烟 PID 87990：48/48 passed，0 failed/0 skipped；[原始检查](smoke.json)。Hook 原生验收 PID 87051 与此进程分开。两者及冲突实例均已结束；9876 无监听，原有 Applications 进程 PID 87900 仍在运行。
-- 发布构建与 ad-hoc 签名验证成功；现有构建脚本的 LaunchServices 清理返回 `-10814`，属于注册清理警告，未宣称注册验收通过；App 实际隔离启动成功。
+`--hook-summary-preview` 只能在既有 `--ui-smoke-test --hook-preview` 隔离边界内生效：给临时收件箱设置自动入队、日语摘要和不存在凭据的测试服务。完成事件走真实接收、自动入队、PlaybackController 准备流程，在空内存凭据处失败；请求翻译使失败后不回退播原文。没有伪造摘要结果，没有另写一条模拟队列绕过接收。
 
-原生测试捕获了单元测试原先未覆盖的 `/private/var` 与 `/var` 根路径差异：来源目录创建前保留 private 前缀，文件路径随后被 Foundation 标准化。先新增能失败的回归用例，再统一根和文件的标准化，保留软链接/边界检查；原生五平台链路复验通过。
+## 本轮证据
 
-## 未做的验收
+- **Swift**：299 项（241 XCTest + 58 Swift Testing），291 通过、8 项真实来源/服务测试跳过、0 失败。跳过不当作通过。见 [完整输出](test-results.txt)。
+- **脚本门禁**：安装器 4 项；OpenCode 离线插件契约；注册脚本 13 项；发布拒绝检查 2 项；设计检查、Shell/Python 语法和差异检查通过。注册测试首次失败是旧编译替身未创建资源 bundle，补齐 fixture 后通过，不改生产构建脚本。见 [脚本原始输出](script-gates.json)。
+- **原生合成接收**：四平台分别 201/200；仓库转发器再重试仍共四条；401/403/409/422、旧来源/空来源拒绝及端口冲突均检查。来源监控关闭、自动播放关闭。见 [原生接收记录](acceptance.json)。这组是 fixture，不是真实 CLI 事件。
+- **真实 Codex CLI**：已安装 0.162.1 完成独立临时会话，CLI 自行产生 Stop 事件和 turn ID，经仓库转发器进入原生 App，重试返回 201/200且仅持久化一条。正常摘要准备路径到达缺凭据错误，保留原文、无摘要、未播音频。见 [CLI 验收](cli-acceptance.json)。模型响应是本地合成 SSE，不是真实模型成功。
+- **真实 OpenCode CLI**：已安装 1.18.34 在无插件、仅回环网络环境中实际完成合成响应，见 [CLI 原始事件](opencode-cli-events.jsonl)。本地插件的目录发现和显式 file URL 两种加载方式均在启动阶段超时，未获得 session.idle→插件→App 证据；根因未确认，不能以基础 CLI 成功替代插件验收。见 [边界记录](opencode-runtime.json)、[最后一次实测](opencode-plugin-attempt.json) 与 [45 秒超时](opencode-plugin-timeout.json)。没有下载依赖或放开外网重试。
+- **原生 UI**：首轮 47 通过、1 跳过（宿主前台/keyWindow 不满足）；置前后独立进程 48/48 通过，0 失败/跳过。保留 [首轮](smoke-initial.json) 和 [最终检查](smoke.json)。原生阵容观察到受支持平台，退役平台已移除。
+- **性能**：合成轮询、2 万条接收、双来源追加门禁通过。见 [完整输出](performance.txt)，不代表真实收件箱长期性能。
+- **构建**：release 打包和 ad-hoc 验签通过，见 [构建日志](build.txt)。本轮不复制到 Applications、不重启日常实例。
 
-真实 Claude/Codex/Cursor/OpenCode/Gemini 会话与真实用户 hook 配置未运行/改写；现有 Claude 脚本只接收合成 stdin。未读取真实来源、旧传输 token、模型凭据或正式收件箱。未验证真实模型摘要质量或人耳听感。没有替换 Applications 中的 App，也没有新增会话仪表盘。
+## 尚未验收
 
-## 契约来源
+OpenCode 原生插件加载及端到端；Cursor/Gemini/Antigravity 本轮真实会话；真实摘要模型成功及质量、人耳听感；生产 hook 安装、模型凭据和本机应用卸载。不存在“测试通过即已部署”的结论。
 
-- [Cursor 官方 Hooks](https://cursor.com/docs/hooks)：公共载荷 transcript_path、conversation_id/generation_id 与 afterAgentResponse。
-- [OpenCode 官方 SDK](https://docs.opencode.ai/docs/sdk/)：session.messages 的 Message/Part 返回结构。
-- [Gemini CLI 官方 Hooks](https://geminicli.com/docs/hooks/reference/)：AfterAgent prompt/prompt_response。
+## 原始契约
+
+- [Codex Hooks](https://learn.chatgpt.com/docs/hooks)：Stop 的 turn_id、last_assistant_message、JSON stdout 与单次 hook 信任开关。
+- [Cursor Hooks](https://cursor.com/docs/hooks)：transcript_path、conversation_id/generation_id、afterAgentResponse。
+- [OpenCode SDK](https://docs.opencode.ai/docs/sdk/) 与 [Providers](https://opencode.ai/docs/providers/)：完成消息和本地模型提供商。
+- [Gemini Hooks](https://geminicli.com/docs/hooks/reference/)：AfterAgent prompt/prompt_response。

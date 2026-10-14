@@ -4,6 +4,8 @@ from pathlib import Path
 import tempfile
 import unittest
 import os
+import subprocess
+import sys
 
 spec = importlib.util.spec_from_file_location("installer", Path(__file__).with_name("sonori-hooks.py"))
 installer = importlib.util.module_from_spec(spec)
@@ -45,13 +47,20 @@ class InstallerTests(unittest.TestCase):
 
     def test_edited_owned_hook_and_plugin_are_not_removed(self):
         with tempfile.TemporaryDirectory() as root:
-            home=Path(root); installer.configure(home,"install",["claude","opencode"])
-            p=home/".claude/settings.json"; d=json.loads(p.read_text()); d["hooks"]["Stop"][0]["hooks"][0]["timeout"]=77; p.write_text(json.dumps(d))
-            installer.configure(home,"uninstall",["claude"])
+            home=Path(root); installer.configure(home,"install",["codex","opencode"])
+            p=home/".codex/hooks.json"; d=json.loads(p.read_text()); d["hooks"]["Stop"][0]["hooks"][0]["timeout"]=77; p.write_text(json.dumps(d))
+            installer.configure(home,"uninstall",["codex"])
             self.assertIn('77',p.read_text())
             plugin=home/".config/opencode/plugins/sonori.js"; plugin.write_text("// edited")
             with self.assertRaises(ValueError): installer.configure(home,"uninstall",["opencode"])
             self.assertEqual(plugin.read_text(),"// edited")
+
+    def test_retired_target_rejected_before_any_write(self):
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run([sys.executable, str(Path(__file__).with_name("sonori-hooks.py")),
+                                     "install", "--home", root, "--agents", "claude"], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(list(Path(root).iterdir()), [])
 
     def test_changed_file_and_symlink_refused(self):
         with tempfile.TemporaryDirectory() as root:

@@ -1,7 +1,7 @@
 {
-  "root": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/SonoriHookApp-71dt3ke5",
-  "processID": 87051,
-  "reports": 5,
+  "root": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/SonoriHookApp-h40rd1e9",
+  "processID": 24244,
+  "reports": 4,
   "queue": 0,
   "codes": {
     "codex": [
@@ -21,7 +21,7 @@
       200
     ]
   },
-  "legacyClaudeScript": "two invocations; one persisted completion",
+  "repositoryForwarder": "all four sources retried; no extra persisted completion",
   "rejections": [
     401,
     403,

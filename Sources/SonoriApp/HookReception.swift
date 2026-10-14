@@ -4,6 +4,22 @@ import SonoriCore
 @MainActor extension AppModel {
     func startHooks(directory: URL, preview: Bool, port: UInt16, tokenFile: URL?) {
         do {
+            let summaryPreview = preview && ProcessInfo.processInfo.arguments.contains("--hook-summary-preview")
+            if summaryPreview {
+                // Only the isolated store: normal automatic queue/preparation, no fake summary.
+                // Every job requests translation and fails at the empty in-memory key store,
+                // before network/audio; never fall back to speaking the original text.
+                var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
+                var service = TextServiceSettings(); service.endpoint = "https://example.invalid/"; service.model = "credential-free-probe"
+                var defaults = PlatformDefaults(); defaults.reading = reading
+                defaults.voice = VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini")
+                var rule = MilestoneRule(); rule.alwaysRead = true; defaults.milestoneRule = rule
+                try store.update { state in
+                    state.automatic = true; state.paused = false; state.textService = service
+                    state.sourcePreferences = SourcePreferences()
+                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "gemini"].map { ($0, defaults) })
+                }
+            }
             var tokens: [String]
             if preview {
                 guard let tokenFile, tokenFile.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path + "/") else { throw HookFailure.invalid }
@@ -24,7 +40,7 @@ import SonoriCore
                         self.writeHookPreview(directory, preview: preview, result: "lifecycle")
                         return 202
                     }
-                    let inserted = try HookIngest.receive(completion, in: self.store, roots: self.sourceRoots, silent: preview)
+                    let inserted = try HookIngest.receive(completion, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
                     if inserted { self.notice = "已收到 Hook 回报，可在历史中查看。" }
                     self.hookStatus = inserted ? "Hook 回报已保存" : "Hook 重试已去重"
                     self.writeHookPreview(directory, preview: preview, result: inserted ? "received" : "duplicate")
@@ -49,7 +65,7 @@ import SonoriCore
         guard preview else { return }
         let evidence: [String: Any] = ["processID": ProcessInfo.processInfo.processIdentifier, "status": hookStatus,
                                       "result": result, "reports": store.snapshot.reports.count, "queue": store.snapshot.queue.count,
-                                      "sourceMonitoring": false, "automaticPlayback": false]
+                                      "sourceMonitoring": false, "automaticPlayback": store.snapshot.automatic]
         if let data = try? JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys]) {
             try? data.write(to: directory.appendingPathComponent("hook-preview-status.json"), options: .atomic)
         }

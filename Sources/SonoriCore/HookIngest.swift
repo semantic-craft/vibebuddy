@@ -28,9 +28,8 @@ public enum HookPayload {
     public static func decode(_ data: Data, agent: String, home: URL? = nil) throws -> HookCompletion? {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
-        var source = agent == "claude-code" ? "claude" : agent
-        if object["cursor_version"] != nil || object["conversation_id"] != nil { source = "cursor" }
-        guard ["claude", "codex", "cursor", "opencode", "gemini"].contains(source) else { throw HookFailure.unsupported }
+        let source = agent
+        guard ["codex", "cursor", "opencode", "gemini"].contains(source) else { throw HookFailure.unsupported }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
         guard ["Stop", "stop", "afterAgentResponse", "task_complete", "session.idle", "AfterAgent"].contains(event) else { return nil }
         guard let session = object["session_id"] as? String ?? object["conversation_id"] as? String,
@@ -40,16 +39,8 @@ public enum HookPayload {
         if event == "afterAgentResponse" { text = object["text"] as? String ?? text }
         var native = object["turn_id"] as? String ?? object["generation_id"] as? String
             ?? object["completion_id"] as? String ?? object["event_id"] as? String
-        var date = date(object["timestamp"])
-        var context = object["requirement_context"] as? String ?? object["prompt"] as? String
-        // Claude's legacy Stop may only carry transcript_path. Only its own regular
-        // project transcript is eligible; no arbitrary paths, symlinks or recursion.
-        if source == "claude", (text == nil || native == nil), let home,
-           let path = object["transcript_path"] as? String {
-            let result = try claudeTail(path: path, home: home, session: session)
-            text = text ?? result.0; native = native ?? result.1; date = date ?? result.2
-            context = context ?? result.3
-        }
+        let date = date(object["timestamp"])
+        let context = object["requirement_context"] as? String ?? object["prompt"] as? String
         if source == "gemini", let timestamp = object["timestamp"] as? String, date != nil, let text {
             native = SHA256.hash(data: Data((session + "\u{0}" + timestamp + "\u{0}" + text).utf8)).map { String(format: "%02x", $0) }.joined()
         }
@@ -65,33 +56,6 @@ public enum HookPayload {
         guard let value = value as? String else { return nil }
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
-    }
-    private static func claudeTail(path: String, home: URL, session: String) throws -> (String?, String?, Date?, String?) {
-        let root = home.appendingPathComponent(".claude/projects").standardizedFileURL
-        let url = URL(fileURLWithPath: path).standardizedFileURL
-        guard url.path.hasPrefix(root.path + "/"), url.pathExtension == "jsonl",
-              url.deletingPathExtension().lastPathComponent == session,
-              url.resolvingSymlinksInPath() == url, root.resolvingSymlinksInPath() == root,
-              SourceDiscovery.isRegularFile(url) else { throw HookFailure.invalid }
-        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
-        let size = try handle.seekToEnd(); let offset = size > 256 * 1024 ? size - 256 * 1024 : 0
-        try handle.seek(toOffset: offset)
-        let data = try handle.read(upToCount: 256 * 1024) ?? Data()
-        var lines = data.split(separator: 10, omittingEmptySubsequences: false)
-        if offset > 0 { lines.removeFirst() }
-        if data.last != 10 { lines.removeLast() }
-        var text: String?, id: String?, timestamp: Date?, context: String?
-        for line in lines {
-            guard let row = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
-                  row["sessionId"] as? String == session,
-                  let message = row["message"] as? [String: Any] else { continue }
-            if row["type"] as? String == "user" { context = RequirementContext.text(message["content"]); text = nil; id = nil }
-            if row["type"] as? String == "assistant", let parts = message["content"] as? [[String: Any]] {
-                let value = parts.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
-                if !value.isEmpty { text = value; id = message["id"] as? String ?? row["uuid"] as? String; timestamp = date(row["timestamp"]) }
-            }
-        }
-        return (text, id, timestamp, context)
     }
 }
 

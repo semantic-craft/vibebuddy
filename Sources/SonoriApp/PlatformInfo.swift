@@ -12,7 +12,6 @@ struct PlatformInfo {
 
     static let all: [PlatformInfo] = [
         .init(source: "grok-bot-cache", name: "Grok Bot", symbol: "sparkles", color: .purple, speakerKind: .bot, isShortLived: false),
-        .init(source: "claude", name: "Claude", symbol: "terminal", color: .orange, speakerKind: .session, isShortLived: true),
         .init(source: "gemini", name: "Gemini CLI", symbol: "sparkles", color: .blue, speakerKind: .session, isShortLived: true),
         .init(source: "opencode", name: "OpenCode", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),
         .init(source: "codex", name: "Codex", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),

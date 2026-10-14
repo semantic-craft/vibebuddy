@@ -37,7 +37,7 @@ public enum HookHTTP {
         guard ["/hook", "/terminal", "/statusline", "/cursor-followup"].contains(url.path) else { return .rejected(404) }
         let agents = url.queryItems?.filter { $0.name == "agent" } ?? []
         guard agents.count <= 1 else { return .rejected(400) }
-        return .request(Request(agent: agents.first?.value ?? "claude", body: Data(data[end.upperBound...]), path: url.path))
+        return .request(Request(agent: agents.first?.value ?? "", body: Data(data[end.upperBound...]), path: url.path))
     }
 }
 

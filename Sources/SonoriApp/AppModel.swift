@@ -135,7 +135,7 @@ import OSLog
     }
     var sourcePreferences: SourcePreferences { store.snapshot.sourcePreferences ?? SourcePreferences() }
     func sourceEnabled(_ source: String) -> Bool {
-        SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (["claude", "opencode", "gemini"].contains(source) ? !(sourcePreferences.hookDisabledSources ?? []).contains(source) : (source == "yobiru" && sourcePreferences.yobiruEnabled != false))
+        SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (["opencode", "gemini"].contains(source) ? !(sourcePreferences.hookDisabledSources ?? []).contains(source) : (source == "yobiru" && sourcePreferences.yobiruEnabled != false))
     }
     /// Speakers shown in the lineup: members of disabled or never-enabled platforms are hidden
     /// everywhere (「全部」, groups, search) and not counted. Their data is kept.
@@ -156,7 +156,7 @@ import OSLog
         setPlatformEnabled(kind.rawValue, enabled)
     }
     func setPlatformEnabled(_ source: String, _ enabled: Bool) {
-        guard SourceKind(rawValue: source) != nil || ["yobiru", "claude", "opencode", "gemini"].contains(source) else { return }
+        guard SourceKind(rawValue: source) != nil || ["yobiru", "opencode", "gemini"].contains(source) else { return }
         do {
             var prefs = sourcePreferences
             if let kind = SourceKind(rawValue: source) {

@@ -11,7 +11,7 @@ import secrets
 import shlex
 import tempfile
 
-AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"]),"claude": (".claude/settings.json", ["Stop"]),
+AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"]),
           "codex": (".codex/hooks.json", ["Stop"]),
           "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
 

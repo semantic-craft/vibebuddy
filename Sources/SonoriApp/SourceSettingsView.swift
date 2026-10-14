@@ -48,7 +48,7 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
-        if ["claude", "opencode", "gemini"].contains(platform.source) {
+        if ["opencode", "gemini"].contains(platform.source) {
             guard model.sourceEnabled(platform.source) else { return ("已停用", "pause.circle") }
             let count = store.snapshot.reports.filter { $0.agent.source == platform.source && $0.hookReceipt != nil }.count
             return (count == 0 ? "等待首条 Hook 回报" : "已收到 \(count) 条 Hook 回报", "antenna.radiowaves.left.and.right")
