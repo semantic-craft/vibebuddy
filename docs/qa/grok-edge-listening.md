@@ -14,21 +14,10 @@
 
 ## 试听命令（Helios，仓库根目录，非 login shell）
 
-现有入口里没有能读自定义文本的 CLI。两个已有的 opt-in 验收参数都用内置的固定短句（见 `GrokAudioAcceptance.swift`、`EdgeAudioAcceptance.swift`），并且都在隔离的临时收件箱里播放，结果 JSON 写到 `$TMPDIR`：
-
 ```sh
-bash scripts/build-app.sh && dist/Sonori.app/Contents/MacOS/Sonori --edge-audio-smoke; bash scripts/run-development.sh --grok-audio-smoke; ls -t "$TMPDIR"/sonori-*acceptance-*.json | head -2
+bash scripts/build-app.sh && dist/Sonori.app/Contents/MacOS/Sonori --listen-samples docs/qa/grok-edge-listening-samples.txt | tail -1 | xargs open
 ```
 
-- Edge 不需要 key。首次发送前会弹出确认框，需要点同意。
-- Grok 冒烟走开发包：`XAI_API_KEY` 只从 direnv 读，**不会回退到钥匙串**（`DevelopmentEnvironment.swift`）。如果项目没有配置 direnv，这条命令会报缺少 key。正式包里的 Grok 读的是钥匙串条目 `com.sonori.agentvoice.voice.grok`。
-
-### 读上面样句的最轻做法（尚未实现）
-
-仿照 `StyleAudioAcceptance` 加一个 opt-in 参数 `--listen-samples <文本文件>`：每行一句，分别用 `SpeechSynthesis.synthesizer` 调 `.grok`（音色 `eve`，`zh`）和 `.edgeTTS`（`zh-CN-XiaoxiaoNeural`）合成，Grok 的 key 走现有的 `KeychainVoiceCredentials`，输出到 `$TMPDIR/sonori-listen-<run>/{grok,edge}-N.mp3`，不写收件箱，也不改设置。实现以后的命令是：
-
-```sh
-dist/Sonori.app/Contents/MacOS/Sonori --listen-samples docs/qa/grok-edge-listening-samples.txt
-```
-
-这个参数要另开 PR，并在 macOS 上构建通过之后才能用。
+- `--listen-samples <文件>`（`ListenSamples.swift`）：文件里每个非空行，用 Grok（`eve`，中文）和 Edge（`zh-CN-XiaoxiaoNeural`）各合成一遍，存为 `$TMPDIR/sonori-listen-<run>/{grok,edge}-N.mp3`，同目录下写 `result.json`，最后用 Finder 打开这个目录。它在隔离的临时收件箱里运行，不播放、不写真实收件箱、不改设置。
+- Grok 的 key 读 Sonori 自己的钥匙串条目 `com.sonori.agentvoice.voice.grok`；没有 key 时跳过 Grok 那几行，Edge 照常合成。ad-hoc 签名的构建读钥匙串时，系统可能会弹窗询问。
+- 运行这个参数，就表示同意把样句发给 xAI 和微软 Edge，所以不会再弹 Edge 的首次确认框。会产生真实计费：5 句约 200 字，按 Grok $15/百万字符算不到 $0.01。

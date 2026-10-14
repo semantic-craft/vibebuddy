@@ -40,6 +40,10 @@ struct MenuBarIcon: View {
             .accessibilityValue((state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : state == .unread ? "有未读" : "安静") + (pending > 0 ? "，\(pending) 条未读回报" : ""))
             .task {
                 await SummaryAcceptance.run(model: model)
+                if ProcessInfo.processInfo.arguments.contains(ListenSamples.flag) {
+                    await ListenSamples.run()
+                    return
+                }
                 if ProcessInfo.processInfo.arguments.contains("--style-audio-acceptance") {
                     await StyleAudioAcceptance.run(model: model)
                     return
