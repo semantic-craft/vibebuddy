@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-14 | 补记 [PR #93](https://github.com/semantic-craft/sonori/pull/93)：AGENTS.md 增加验收记录硬规则（commit/PR 须写回退测试、真实使用、未覆盖项；动手前读 LESSONS.md；同一教训 3 个不同日子出现升硬规则）；LESSONS.md 新条目改用 magpie 四行格式。#93 合并时未同步 HANDOFF/DECISIONS，本 PR 补齐 | 纯文档 PR 仍须遵守「每个 PR 同步更新进度与台账」；漏记会导致后续会话看不到流程硬规则的生效时间 | [PR #93](https://github.com/semantic-craft/sonori/pull/93)；本 PR |
 | 2026-10-14 | PR #90 移除 Claude 安装目标、载荷适配、转录尾读、平台入口与正向测试；不迁移或删除旧用户数据，不执行本机卸载 | 用户明确已不使用 Claude；保留其余已支持平台。缺少来源参数或退役来源明确拒绝，不再猜成其他来源。真实 CLI 事件、去重、摘要触发和模型成功分别计证 | 图灵 08:15:24「claude 我们现在不用了，可以把claude 删掉」、08:15:30「连 Mac 上的 Claude 一起卸载」；入口划定本轮只改 Sonori，tracked request `e5a99881a4b3b21f`；[QA](qa/hooks-1/README.md) |
 | 2026-10-14 | 保留完成回报接收、hook 与摘要，删除额外 App 不代表删除能力；Sonori 以 loopback 接收复用既有管线，不迁入 VibeBuddy 会话仪表盘。兼容仅限本机传输 token/载荷；新平台只接受鉴权主动推送，不自动扫描。Cursor 用转录稳定记录去重，无可靠锚点则拒绝 | 用户需要的是原有回报能力与更轻的应用；旧 OpenCode idle 无正文，必须用新插件取最终消息，不能把生命周期当完成。所有正式配置/安装留待之后，本次只 PR | tracked request efe103d29e705b7e；[QA](qa/hooks-1/README.md) |
 | 2026-10-14 | 以 VibeBuddy 白猫轮廓为参照生成猫耳耳机小女孩；石板蓝底、无绿色，菜单栏使用同造型黑色 alpha template，保留状态点逻辑；先交图与 PR，不合并安装 | 用户明确头像方向且继续 Sonori 名称；原生状态栏两种系统外观同为白色前景，按实际视图证据报告，不伪造浅底截图 | tracked request 782ee38b23822e9f；[QA](qa/icon-girl-1/README.md) |
