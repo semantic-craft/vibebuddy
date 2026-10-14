@@ -201,3 +201,7 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 ## 2026-10-15 不接入 Fish Audio，改用已接好的 Grok TTS
 
 #95 方案获批后，又比较了价格和改动量，最后决定不接 Fish Audio Drama 3。云端朗读用 Sonori 已经接好的 Grok TTS（$15/百万字符，支持 `zh`），Edge 继续作免 key 兜底，兜底链路不变。理由：用 Grok 不用新增服务商；中文按字计费比 Fish drama-3 便宜约一半（Fish 按 UTF-8 字节计费，$10/百万字节）。另外补了试听样句和命令：[grok-edge-listening](qa/grok-edge-listening.md)，尚未运行，中文听感未确认。来源：[#95](https://github.com/semantic-craft/sonori/issues/95) 和[定价对比评论](https://github.com/semantic-craft/sonori/issues/95#issuecomment-6173926255)；用户本轮授权本 PR squash 合并。
+
+## 2026-10-15 新增 `--listen-samples` 试听参数
+
+照 #95 后续的最轻做法加了这个参数：用现有的 Grok（eve）和 Edge（晓晓）合成器把文件里每一行样句各合成一遍，存成 mp3。Grok 的 key 读 Sonori 自己的钥匙串条目；运行这个参数本身就算同意外发，所以不弹 Edge 的确认框。复用隔离模式，不播放、不写收件箱、不改设置。验证只用 stub，没有发真实合成请求。用户本轮授权 squash 合并。
