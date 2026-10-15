@@ -164,6 +164,7 @@ enum HistoryFilter: String, CaseIterable {
 struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
+    @Binding var comparesOriginal: Bool
     @State private var selectedPlatform: String?
     @State private var selectedReport: String?
     @State private var search = ""
@@ -228,30 +229,13 @@ struct MainView: View {
                 .navigationSplitViewColumnWidth(min: Theme.Size.historySidebarMin, ideal: Theme.Size.historySidebarIdeal)
             } detail: {
                 if let report = reports.first(where: { $0.id == selectedReport }) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: Theme.Space.lg) {
-                            HStack { Text(name(report.agent)).font(Theme.Font.title); Spacer(); Button("声音设置") { editing = store.snapshot.agents.first { $0.id == report.agent } } }
-                            LabeledContent("平台", value: PlatformInfo.info(for: report.agent.source).name)
-                            Text("来源时间 \(report.occurredAt == Date(timeIntervalSince1970: 0) ? "未提供" : report.occurredAt.formatted()) · 接收时间 \(report.receivedAt.formatted())").font(Theme.Font.body)
-                            HStack {
-                                Button(report.isRead ? "标为未读" : "标为已读") { model.perform { try store.markRead(report.id, !report.isRead) } }
-                                Button(report.playback == .played ? "再次朗读" : "朗读回报") { model.perform { try store.enqueue(report.id) } }
-                            }
-                            if let fallback = report.voiceFallback { Text(fallback).foregroundStyle(.orange) }
-                            if let failure = report.failure { Text(failure).foregroundStyle(.red) }
-                            if let voice = report.actualVoice { Text("最近使用声音：\(LineupCatalog.providerName(voice.provider)) · \(LineupCatalog.voiceName(voice)) · \(LineupCatalog.languageLabel(voice.language))").font(Theme.Font.body).textSelection(.enabled) }
-                            if let result = report.processed {
-                                Text(result.settings.summary ? "生成摘要" : "全文译文").font(Theme.Font.headline)
-                                Text("\(result.settings.language.label) · \(result.model) · \(result.createdAt.formatted())").font(Theme.Font.body).foregroundStyle(.secondary)
-                                Text(result.text).textSelection(.enabled)
-                                Text("模型生成内容，请与原文对照。").font(Theme.Font.body)
-                            } else if let summary = report.summary { Text("摘要").font(Theme.Font.headline); Text(summary) }
-                            if let failure = report.textFailure { Text(failure).foregroundStyle(.orange) }
-                            Text("原文").font(Theme.Font.headline)
-                            Text(report.text).textSelection(.enabled).lineSpacing(Theme.Space.xs).frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(Theme.Space.xl).background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
-                        }.padding(Theme.Space.xxl).frame(maxWidth: Theme.Size.readingWidth, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
-                    }.background(Theme.Surface.canvas)
+                    ReportDetailView(
+                        report: report, speakerName: name(report.agent), playbackLabel: label(report.playback),
+                        comparesOriginal: $comparesOriginal,
+                        markRead: { model.perform { try store.markRead(report.id, !report.isRead) } },
+                        replay: { model.perform { try store.enqueue(report.id) } },
+                        editVoice: { editing = store.snapshot.agents.first { $0.id == report.agent } }
+                    ).id(report.id)
                 } else { EmptyState(title: "选择一条回报", symbol: "text.bubble", detail: "在左侧查看进展、原文与摘要。已读与已播放分别记录。", identifier: AXID.historySelection) {
                     Button("查看最近回报") { selectedReport = reports.first?.id }
                         .disabled(reports.isEmpty).accessibilityIdentifier(AXID.historySelectFirst)
@@ -260,6 +244,7 @@ struct MainView: View {
         }
         .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
         .frame(minWidth: Theme.Size.historyMinWidth, minHeight: Theme.Size.historyMinHeight)
+        .onChange(of: selectedReport) { _, _ in comparesOriginal = false }
         .sheet(item: $editing) { profile in VoiceEditor(profile: model.store.resolvedProfile(profile), model: model) }
     }
     private func label(_ state: PlaybackState) -> String {

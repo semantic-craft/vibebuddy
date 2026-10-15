@@ -144,6 +144,7 @@ struct LineupView: View {
 struct HistoryButton: View {
     @ObservedObject var model: AppModel
     @State private var showingHistory = false
+    @State private var comparesOriginal = false
     var menuItem = false
     var body: some View {
         Group {
@@ -163,9 +164,15 @@ struct HistoryButton: View {
                     Button("完成") { showingHistory = false }.keyboardShortcut(.cancelAction).hitArea()
                         .accessibilityLabel("关闭历史回报").accessibilityIdentifier(AXID.history("close"))
                 }.padding(Theme.Space.lg)
-                MainView(model: model, store: model.store)
-            }.frame(width: Theme.Size.historyWidth, height: Theme.Size.historyHeight)
+                MainView(model: model, store: model.store, comparesOriginal: $comparesOriginal)
+            }.frame(width: historyWidth, height: Theme.Size.historyHeight)
+                .onDisappear { comparesOriginal = false }
         }
+    }
+    private var historyWidth: CGFloat {
+        guard comparesOriginal else { return Theme.Size.historyWidth }
+        let available = NSScreen.main?.visibleFrame.width ?? Theme.Size.historyWidth
+        return max(Theme.Size.historyMinWidth, min(Theme.Size.historyCompareWidth, available - 80))
     }
 }
 

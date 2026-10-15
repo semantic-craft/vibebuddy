@@ -1,0 +1,74 @@
+Window: "阵容", App: Sonori QA.
+0 standard window 阵容 – 1 位, ID: lineup, Secondary Actions: Raise
+	1 split group
+		2 split group lineup, SidebarNavigationSplitView
+			3 scroll area
+				4 list Description: Sidebar, ID: sonori.lineup.sidebar
+					5 row (selected) Description: 全部, Value: 已选择
+					6 row (selectable) Description: 筛选 ZCode, Value: 未选择，未启用
+					7 row (selectable) Description: 筛选 DeepSeek Harness, Value: 未选择，未启用
+					8 row (selectable) Description: 筛选 Grok Bot, Value: 未选择，未连接
+					9 row (selectable) Description: 筛选 OpenCode, Value: 未选择，未连接
+					10 row (selectable) Description: 筛选 Codex, Value: 未选择，未连接
+					11 row (selectable) Description: 筛选 Cursor, Value: 未选择，未连接
+					12 row (selectable) Description: 筛选 Grok Build, Value: 未选择，未启用
+					13 row (selectable) Description: 筛选 Antigravity CLI, Value: 未选择，未连接
+					14 row (selectable) Description: 筛选 Yobiru, Value: 未选择，未连接
+			15 splitter (disabled, settable, float) 280
+			16 container
+				17 scroll area
+					18 list sonori.lineup.list
+						19 row (selectable) Description: 检查 测试助手 · 账号1, Value: 未选择，自动朗读已开启，里程碑朗读
+				20 会话状态, ID: sonori.lineup.lifecycleFilter
+					21 radio button Description: 活跃, Value: 1
+					22 radio button Description: 已结束, Value: 0
+				23 text Value: 队列已暂停 · 0 离线补收 1 条，未自动朗读。, ID: sonori.lineup.queueStatus
+		24 splitter (disabled, settable, float) 1180
+	25 toolbar
+		26 button Description: Hide Sidebar, Secondary Actions: Increment, Decrement, Delete, Cancel
+		27 button Description: 历史, Help: 打开最近 50 条历史回报, ID: sonori.history.open, Secondary Actions: Increment, Decrement, Delete, Cancel, Move previous, Move next, Remove from toolbar
+			28 popover Secondary Actions: Cancel
+				29 container
+					30 heading Description: 最近 50 条, ID: sonori.history.heading
+					31 button Description: 关闭历史回报, ID: sonori.history.close
+					32 text Value: 未读 18 条, ID: sonori.history.unreadCount
+					33 button Description: 全部标为已读, Help: 将所有已保存回报标为已读，包括当前筛选之外的回报。, ID: sonori.history.markAllRead
+					34 split group lineup, SidebarNavigationSplitView
+						35 container
+							36 text field (settable) Value: 全文译文, Placeholder: 搜索说话者与回报
+							37 pop up button 平台, Value: 全部平台, ID: sonori.history.platformFilter
+							38 筛选
+								39 radio button Description: 全部, Value: 1
+								40 radio button Description: 未读, Value: 0
+								41 radio button Description: 未播放, Value: 0
+								42 radio button Description: 失败, Value: 0
+							43 scroll area
+								44 list Description: Sidebar, ID: sonori.history.reportList
+									45 row (selected) Codex, 修复界面 1 · 账号4, 全文译文对照（隔离示例）, 未读, 未播, 2分钟前
+						46 splitter (disabled, settable, float) 280
+						47 scroll area sonori.history.detail
+							48 text 修复界面 1 · 账号4 · Codex 全文译文对照（隔离示例） 未读 · 未播
+							49 button Description: 标为已读, ID: sonori.history.markRead
+							50 button Description: 朗读回报, ID: sonori.history.replay
+							51 toggle button Description: 对照原文, Help: 同时显示生成内容与完整原文；关闭后返回阅读视图。, Value: off, ID: sonori.history.compareOriginal
+							52 text 全文译文 Full translation comparison (isolated example).
+
+Both the original and translated text can be selected and copied. 模型生成内容，请与原文对照。
+							53 disclosure triangle Description: 查看原文, Value: off, ID: sonori.history.originalDisclosure
+							54 disclosure triangle Description: 处理记录, Value: off, ID: sonori.history.processingDisclosure
+		55 search text field (settable) Description: 搜索说话者或音色, ID: sonori.lineup.search
+			56 button Search
+		57 menu button 打开阵容操作, Description: More, ID: sonori.lineup.actions
+	58 close button
+	59 zoom button
+	60 minimize button
+	61 text 阵容 1 位
+62 menu bar
+	63 Sonori QA
+	64 Edit
+	65 View
+	66 播放
+	67 Window
+	68 Help
+
+The focused UI element is 36 text field (settable) Value: 全文译文, Placeholder: 搜索说话者与回报

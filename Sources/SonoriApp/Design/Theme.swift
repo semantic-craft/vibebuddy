@@ -49,6 +49,7 @@ enum Theme {
         static let menuAvatar: CGFloat = 17, menuStatusGap: CGFloat = 3, menuCount: CGFloat = 12
         static let menuWidth: CGFloat = 300, sidebar: CGFloat = 170
         static let historyWidth: CGFloat = 800, historyHeight: CGFloat = 600
+        static let historyCompareWidth: CGFloat = 1120, historyCompareMin: CGFloat = 640
         static let settingsWidth: CGFloat = 820, settingsHeight: CGFloat = 620
         static let historyMinWidth: CGFloat = 760, historyMinHeight: CGFloat = 520, readingWidth: CGFloat = 860
         static let onboardingWidth: CGFloat = 720, onboardingHeight: CGFloat = 620

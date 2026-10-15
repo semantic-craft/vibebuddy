@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### UI 验收中的状态变化必须核对存储动作与实际输出
+- 出事：历史详情 A+C 验收草稿把 enqueue 推断为清除生成内容；实际只更新队列与播放状态，导致草稿错误归因。
+- 修复：本次 PR 修正文档；清除生成内容的是 prepared(result: nil)，不声称已实测该分支。
+- Done right: 核对 InboxStore.enqueue/prepared 和 replay-ax.txt，记录重播后摘要与对照仍保留。
+- Seen 1x (2026-10-16)
+
 - **Parsers of third-party tool data must skip unknown record types; only an unparseable complete line is bad data.** — Cursor added a role-less `{"type":"turn_ended"}` tail to every transcript; requiring `role` on every row threw `malformed` and marked the whole Cursor platform 「出错」. — commit b728390 (`CursorSource.parse`, `testTurnEndedTailIsToleratedAndEndsTurn`); Helios 2026-10-13, 13/13 transcripts affected. — Seen 1×.
 - **When a watched external file vanishes, look where the tool moves it (archive dir, same name) before failing, and treat "gone" as ended, not error.** — Codex moves finished rollouts into `~/.codex/archived_sessions/`; Sonori kept 5 connections permanently `.failed`. — commit b728390 (`SourceRoots.archivedCodexTranscript`, `testCodexTranscriptMovedToArchiveIsFollowedAndMissingOneEnds`). — Seen 1×.
 - **Aggregate status must not let one failing item paint the whole group as failed; show "connected · N issues".** — 1 bad file among 208 Codex connections turned the platform red and hid the real cause. — commit b728390 (`PlatformHealth`). — Seen 1×.
