@@ -47,7 +47,7 @@ import SonoriCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
-        let flow = OnboardingController(store: store)
+        let flow = OnboardingController(store: store, voiceDirectory: VoiceDirectory(enumerate: { [.init(binding: .init(provider: "system", voiceID: "fixture", name: "Fixture", language: "en"))] }))
         XCTAssertTrue(flow.claimAutomaticPresentation()); XCTAssertFalse(flow.claimAutomaticPresentation())
         flow.begin()
         let identity = AgentIdentity(source: "fixture", accountScope: "local", stableAgentID: "selected")

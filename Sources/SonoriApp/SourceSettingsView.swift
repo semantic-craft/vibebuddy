@@ -230,7 +230,7 @@ private struct PlatformDefaultSettings: View {
             }
         }
     }
-    @State private var entries: [LineupCatalog.Entry] = []
+    private var entries: [LineupCatalog.Entry] { model.voiceDirectory.snapshot.entries }
     private var selectedVoice: String {
         guard let voice = defaults.voice else { return "global" }
         return entries.first { $0.binding.voiceID == voice.voiceID && $0.binding.provider == voice.provider && $0.binding.language == voice.language && $0.binding.model == voice.model }.map { voiceKey($0) } ?? "current"
@@ -243,13 +243,13 @@ private struct PlatformDefaultSettings: View {
                 if id == "global" { update { $0.voice = nil } }
                 else if let entry = entries.first(where: { voiceKey($0) == id }) {
                     model.perform {
-                        try LineupCatalog.ensureAvailable([entry.binding])
+                        try model.voiceDirectory.ensureAvailable([entry.binding])
                         update { $0.voice = store.defaultVoice.binding(entry.binding) }
                     }
                 }
             })) {
                 Text("跟随全局（系统声音）").tag("global")
-                if selectedVoice == "current", let voice = defaults.voice { Text("当前：\(LineupCatalog.voiceName(voice))").tag("current") }
+                if selection == "current", let voice = defaults.voice { Text("当前：\(LineupCatalog.voiceName(voice))").tag("current") }
                 ForEach(entries, id: \.selfKey) { entry in
                     Text("\(entry.binding.name) · \(entry.binding.language) · \(LineupCatalog.providerName(entry.binding.provider))")
                         .tag(voiceKey(entry)).disabled(!services.available(entry.binding.provider))
@@ -273,7 +273,6 @@ private struct PlatformDefaultSettings: View {
         } header: { Text("平台默认") } footer: {
             Text("影响后续任务；自动错开仅用于新接入的说话者。")
         }.onAppear {
-            if entries.isEmpty { entries = LineupCatalog.entries }
             services.refresh()
         }
     }

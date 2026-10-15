@@ -11,7 +11,12 @@ struct LineupVoiceDrawer: View {
     @ObservedObject var services: VoiceServices
     @FocusState.Binding var searchField: LineupSearchField?
     let close: () -> Void
-    @State private var catalogEntries = LineupCatalog.entries
+    @State private var grokEntries: [LineupCatalog.Entry]?
+    private var catalogEntries: [LineupCatalog.Entry] {
+        let base = model.voiceDirectory.snapshot.entries
+        guard let grokEntries else { return base }
+        return base.filter { $0.binding.provider != "grok" } + grokEntries
+    }
     @State private var errorMessage: String?
     @State private var choosingVoice = false
     @ObservedObject private var preferences = ShellPreferences.shared
@@ -127,20 +132,18 @@ struct LineupVoiceDrawer: View {
         }.formStyle(.grouped).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
             .buttonStyle(RegularButtonStyle()).textFieldStyle(SonoriTextFieldStyle()).accessibilityIdentifier(ax("form"))
             .onExitCommand(perform: close)
-            .onAppear { catalogEntries = LineupCatalog.entries; services.refresh() }
+            .onAppear { services.refresh() }
             .task {
                 guard services.configured.contains(.grok) else { return }
                 do {
                     let voices = try await services.grokVoices()
                     try Task.checkCancellation()
-                    catalogEntries.removeAll { $0.binding.provider == "grok" }
-                    catalogEntries += voices.map { voice in
+                    grokEntries = voices.map { voice in
                         LineupCatalog.Entry(binding: LineupVoice(provider: "grok", voiceID: voice.voiceID, name: voice.name, language: grokCatalogLanguage, model: GrokSpeechSynthesizer.defaultModel),
                             catalog: CatalogVoice(voice.voiceID, voice.name, category: "多语言"))
                     }
                 } catch is CancellationError {} catch { errorMessage = "Grok 音色刷新失败 · " + VoiceServices.message(error) }
             }
-            .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in catalogEntries = LineupCatalog.entries }
     }
     /// VibeBuddy parity: presenter style (voice + delivery note + summary wording),
     /// plus the speed and volume the player already applies.
@@ -191,7 +194,7 @@ struct LineupVoiceDrawer: View {
         return SonoriActionRow(identifier: identifier, title: "选择 \(entry.binding.name)", selected: isCurrent, value: isCurrent ? "当前音色" : favorite ? "已收藏" : "未收藏", activate: {
             if services.available(entry.binding.provider) {
                 do {
-                    try LineupCatalog.ensureAvailable([entry.binding])
+                    try model.voiceDirectory.ensureAvailable([entry.binding])
                     try store.assignVoice(entry.binding, to: profile.id)
                     errorMessage = nil
                 } catch { errorMessage = error.localizedDescription }
