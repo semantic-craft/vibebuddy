@@ -135,3 +135,5 @@ python3 scripts/app-lifecycle.py run --preview lineup
 2026-10-15 **ZCode / DeepSeek Harness**（`codex/zcode-deepseek-integration`）：新增默认关闭的两家完成回报、独立平台音色与品牌图标；ZCode 原生 Stop 安装目标和 DSH 无依赖插件包；智谱/Z.ai Coding Plan 5 小时、周额度安全输入、分区钥匙串、5 分钟刷新及低于 10% 一次提醒。上游固定契约、启用方法、验证与边界见 [本轮 QA](qa/zcode-deepseek-20261015/README.md)。初版仅 fixture；用户随后明确授权审阅修复 #107、验证后合并安装并跑真实接入。
 
 2026-10-15 **PR #107 审阅修复**：修正 DSH services 注入/并发丢失、ZCode Stop 中间正文与最终 anchor、process hook、跨窗口额度重提醒。347 项全量 339 通过/8 既有跳过，原生隔离链路通过。安装与真实上游验收记录见本轮 QA。
+
+2026-10-15 **真实接入验收续修**：#107 已合并并安装；DSH 真实模型回报已收到。平台音色菜单实际卡顿，sample 显示选中 getter 每项反复取系统音色，改为页面快照和一次 selection 计算；继续原生验收。
