@@ -1,0 +1,91 @@
+[
+  {
+    "actualVoice": {
+      "allowsFallback": false,
+      "language": "ja-JP",
+      "model": "tts",
+      "provider": "grok",
+      "rate": 0.5,
+      "voiceID": "ara",
+      "volume": 1
+    },
+    "isLiveReceipt": true,
+    "isRead": false,
+    "occurredAt": 813773817.234,
+    "playback": "played",
+    "processed": {
+      "createdAt": 813773828.226285,
+      "model": "gemini-3.8-flash",
+      "settings": {
+        "language": "ja",
+        "summary": true
+      },
+      "text": "SONORI-SON10-JA-1016において、実ソースの受信、要約、および再生を検証するためのテスト報告が行われました。現時点では受信や再生のテスト結果は示されておらず、人による聴感確認も完了していません。"
+    },
+    "receivedAt": 813773820.413339,
+    "sourceStatus": "Bot 消息回报 · 任务状态未知",
+    "summary": "SONORI-SON10-JA-1016において、実ソースの受信、要約、および再生を検証するためのテスト報告が行われました。現時点では受信や再生のテスト結果は示されておらず、人による聴感確認も完了していません。",
+    "text": "[里程碑] SONORI-SON10-JA-1016：这是一条用于验证真实来源接收、摘要和播放的测试回报。当前尚未给出接收或播放的测试结果，也未完成人工听感确认。",
+    "tier": "milestone",
+    "source": "grok-bot-cache",
+    "idHash": "33317cabef9d4648b766e272f4ddd2567c27beade91824b5f1133ed6c7d99264"
+  },
+  {
+    "actualVoice": {
+      "allowsFallback": false,
+      "language": "zh-CN",
+      "model": "tts",
+      "provider": "grok",
+      "rate": 0.5,
+      "voiceID": "altair",
+      "volume": 1
+    },
+    "isLiveReceipt": true,
+    "isRead": false,
+    "occurredAt": 813773900,
+    "playback": "played",
+    "receivedAt": 813773908.47985,
+    "sourceStatus": "来源确认本轮结束且已空闲",
+    "text": "[里程碑] SONORI-SON10-AGY-LIVE：这是一条用于验证真实来源接收与播放的测试回报，不代表人工听感已经确认。",
+    "tier": "milestone",
+    "source": "antigravity",
+    "idHash": "751702987709e9ba181f724daf340b83029b82d334e538db476acb8d710e542f"
+  },
+  {
+    "isLiveReceipt": false,
+    "isRead": false,
+    "occurredAt": 813774022.372,
+    "playback": "unplayed",
+    "receivedAt": 813774093.501043,
+    "sourceStatus": "Bot 消息回报 · 任务状态未知",
+    "text": "[里程碑] SONORI-SON10-OFFLINE-BOT：这是 Sonori 退出期间的测试回报，重开后应仅补入历史，不自动播报。",
+    "tier": "milestone",
+    "source": "grok-bot-cache",
+    "idHash": "9e603daae9fef1c523e3c7a2eef4910e6ea137d0bff2884f3411c1f2a313dafa"
+  },
+  {
+    "isLiveReceipt": false,
+    "isRead": false,
+    "occurredAt": 813774013,
+    "playback": "unplayed",
+    "receivedAt": 813774094.714879,
+    "sourceStatus": "来源确认本轮结束且已空闲",
+    "text": "[里程碑] SONORI-SON10-OFFLINE-AGY：这是 Sonori 退出期间的测试回报，重开后应仅补入历史，不自动播报。",
+    "tier": "milestone",
+    "source": "antigravity",
+    "idHash": "2fe280735bf323c4c5db54d3a30a6653fc09c289f239d39dc6a241d4f4930238"
+  },
+  {
+    "isLiveReceipt": false,
+    "isRead": false,
+    "occurredAt": -978307200,
+    "playback": "unplayed",
+    "receivedAt": 813774093.472577,
+    "sourceStatus": "Cursor 最后一条 assistant 且文件静止 30 秒（推定本轮结束）",
+    "sourceTimeUnknown": true,
+    "text": "[里程碑] SONORI-SON10-OFFLINE-CURSOR：这是 Sonori 退出期间的测试回报，重开后应仅补入历史，不自动播报。",
+    "tier": "milestone",
+    "source": "cursor",
+    "idHash": "81d1eb39a538f6109545ae239d36e4aa4f2ce9c05174605fa1b61c0abdf85c54"
+  }
+]
