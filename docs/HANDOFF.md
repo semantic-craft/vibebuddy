@@ -10,7 +10,7 @@
 | 本机安装 | `~/Applications/Sonori.app` 为 0.4.1 (5) | 同版本号曾多次更新，以验收中的二进制哈希定位；不据版本号推断包含最新 main |
 | 主线 | PR #118、#119、#120、#121、#122、#123 均已合并 | 合并、安装、真实来源验收和人耳确认分别记录 |
 | 重复 PR | #110 已关闭，其 Gemini CLI 退役改动由 #112 合并 | 不再重复合并旧分支；Gemini 摘要与语音仍保留 |
-| 当前清理 | 本次仅整理文档并提 PR | 其他工作目录和未提交改动保留；不合并、不安装、不发布 |
+| 当前清理 | PR #124 整理文档；用户已授权审阅修复、检查通过后 squash 合并 | 其他工作目录和未提交改动保留；文档合并不代表 #9 已验收 |
 
 ## 已合并能力与证据
 
@@ -57,3 +57,11 @@ Sonori 常驻菜单栏，按稳定身份接收智能体回报，提供平台／�
 2026-10-15 **Gemini 兜底实测与短摘要样例**：`--live-chain-acceptance` 新增仅本次运行生效的 `--inject-qwen-failure`（千问尝试在发请求前按 rejected 失败，不动钥匙串和设置），整链摘要改走生产路由 `SummaryRouting`。Helios 实跑（同一条 678 字真实 Codex 回报）：正常运行千问 83 字、Grok 16.1 秒；注入后 Gemini 接手 122 字、Grok 25.3 秒，均已播放。人耳听感未确认。
 
 2026-10-15 **整链真实验收入口 `--live-chain-acceptance <回报文件>`**（`codex/live-chain-acceptance-1`）：隔离收件箱与偏好，只读 Sonori 钥匙串；先对千问、Gemini、Grok 各发一个最小请求，再把文件里的回报经千问摘要、Grok eve 合成并播放一次，结果写 `$TMPDIR/sonori-live-chain-<run>/result.json`，不记录 key。Helios 首跑（03:52 UTC+8，用最近一条真实 Codex 完成消息 678 字）：三家均可用；千问摘要 3.1 秒、Grok 合成 2.8 秒、音频 57.7 秒已播放，无钥匙串弹窗；人耳听感未确认。摘要偏长（约 300 字），未加长度约束。
+
+### 性能与额度提醒的历史验收
+
+以下原记录保留当时版本、测量值和未验范围，不据此推断当前版本性能或真实低额度播报已通过。
+
+2026-10-15 **额度提醒 + 看板不做 + 0.4.0**（`codex/quota-alert-1`）：Codex 额度低于 10% 系统语音提醒一次（Cursor/Qwen/Gemini 无本机数据源，记未知）；mac-board.md 未做部分标「不做」；构建默认版本 0.4.0。`swift test` 124 项 0 失败、5 跳过（含新增 QuotaAlertTests 9 项）。真实低额度播报未触发验证。
+
+2026-10-13 性能与声音：[#56](https://github.com/semantic-craft/sonori/pull/56) 修复真实数据（500+ 说话者）下阵容卡顿与空闲高 CPU（85% → 约 2%，打开阵容约 0.4 秒），旧积压按来源时间折叠进 7/30 天清理；[#58](https://github.com/semantic-craft/sonori/pull/58) 修复启动时沿用的 Codex 会话标题退回「项目 · 会话」、`<user_action>` 标题、平台详情页只列最近 30 个连接（数百行曾拖慢界面与自动化操作），并降低写盘/扫描时的瞬时内存。日语声音分配见 [VOICE-CAST](VOICE-CAST.md)。测量用 `--data-directory`（真实数据副本）与 `--open-lineup` / `--open-lineup-after`（只用于 QA）。
