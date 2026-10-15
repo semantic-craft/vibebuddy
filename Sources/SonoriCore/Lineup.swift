@@ -104,7 +104,7 @@ extension AgentIdentity {
         let identity = snapshot.agents.contains(where: { $0.id == identity.speaker }) ? identity.speaker : identity
         try update { state in
             guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw LineupFailure.missingAgent }
-            guard (resolvedProfile(state.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language) else { throw LineupFailure.languageConflict([identity]) }
+            guard (resolvedProfile(state.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language, provider: voice.provider) else { throw LineupFailure.languageConflict([identity]) }
             state.agents[index] = resolvedProfile(state.agents[index])
             Self.assign(voice, to: &state.agents[index])
         }
@@ -123,7 +123,7 @@ extension AgentIdentity {
         let unique = voices.filter { seen.insert([$0.provider, $0.voiceID].map { "\($0.utf8.count):\($0)" }.joined()).inserted }
         guard !members.isEmpty, unique.count >= members.count else { throw LineupFailure.insufficientVoices }
         let conflicts = zip(members, unique).compactMap { index, voice in
-            (resolvedProfile(snapshot.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language) ? nil : snapshot.agents[index].id
+            (resolvedProfile(snapshot.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language, provider: voice.provider) ? nil : snapshot.agents[index].id
         }
         guard conflicts.isEmpty else { throw LineupFailure.languageConflict(conflicts) }
         // One atomic write; no wrapping, no partial application. Existing jobs stay frozen.

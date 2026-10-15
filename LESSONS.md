@@ -64,3 +64,10 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 本 PR `scripts/app-lifecycle.py` 统一隔离启动、按锁回收与显式安装；安装备份压缩，公共入口迁移到同一脚本。具体提交由 PR 历史定位，验证见 [QA](docs/qa/app-lifecycle-20261015/README.md)。
 - Done right: 审阅补上另一标准位置拒绝、路径别名规范化、独立清理包含进程查询失败、报告绑定新 domain/PID 并拒绝 failed；均有先失败后通过的回归。`EntryContractTests` 对主线旧入口失败、对新入口通过；生命周期测试覆盖活跃锁、未归属目录、失败重试、安装拒绝及回退；原生验收先登记真实 QA 包，再核对退出／强杀恢复后的注册表和文件。按 [magpie](https://github.com/yetone/magpie/blob/main/LESSONS.md) 的规则、原因、证据、Seen 记录，并参考 [pstack correct](https://github.com/cursor/plugins/blob/main/pstack/skills/correct/SKILL.md) 将教训落实到工具和检查。
 - Seen 1x (2026-10-15，本轮多次复核属于同一事件；不把同日重试计为多次)。
+
+
+### 多语言音色的目录语言不能充当供应商能力限制
+- 2026-10-15 日常 Ara + 日文出现兼容警告：动态目录写死 zh-CN，播放前拒绝日文，试听也按中文；确切引入提交未追溯。
+- Fix: 本 PR 对 Grok 按本次朗读目标解析运行时语言，兼容、试听、实际合成一起修，保留存量绑定。
+- Done right: Ara 中文旧绑定 + 日文的四场景回归先出现 14 个断言失败、修后通过；HTTP 校验 ara/ja，另验中文误译仍被拦；证据见 docs/qa/grok-reading-language/README.md。
+- Seen 1x (2026-10-15；本次诊断与修复计同一事件)。

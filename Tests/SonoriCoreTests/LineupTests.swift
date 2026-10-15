@@ -2,6 +2,28 @@ import XCTest
 @testable import SonoriCore
 
 @MainActor final class LineupTests: XCTestCase {
+    func testGrokAssignmentAndPresetPreserveJapaneseReading() throws {
+        let (store, url) = try fixture()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var profile = agent("japanese")
+        var reading = ReadingSettings(); reading.language = .ja; reading.summary = true
+        profile.reading = reading; profile.department = "fixture"
+        try store.save(profile)
+        let ara = LineupVoice(provider: "grok", voiceID: "ara", name: "Ara", language: "zh-CN")
+        XCTAssertNoThrow(try store.assignVoice(ara, to: profile.id))
+        XCTAssertNoThrow(try store.applyPreset([ara], to: "fixture"))
+        XCTAssertEqual(store.snapshot.agents[0].reading, reading)
+        XCTAssertTrue(reading.language.accepts(ara.language, provider: ara.provider))
+        XCTAssertFalse(reading.language.accepts("zh-CN", provider: "system"))
+        XCTAssertFalse(reading.language.accepts("zh-CN", provider: "edgeTTS"))
+        let saved = store.snapshot.agents[0].voice.binding(ara)
+        XCTAssertEqual(saved.forReading(.ja).voiceID, "ara")
+        XCTAssertEqual(saved.forReading(.ja).language, "ja-JP")
+        XCTAssertEqual(saved.forReading(.original), saved)
+        XCTAssertEqual(saved.forReading(.voice), saved)
+        XCTAssertEqual(try InboxStore(url: url).snapshot.agents[0].catalogVoice, ara)
+    }
+
     /// #56's intended one-time backlog fold: a non-live report keeps occurredAt as receivedAt.
     func folded(_ snapshot: [String: Any]) -> [String: Any] {
         guard let reports = snapshot["reports"] as? [[String: Any]] else { return snapshot }
