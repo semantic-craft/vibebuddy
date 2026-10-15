@@ -12,7 +12,7 @@ import SonoriCore
         let file = roots.directory(.codex).appendingPathComponent("fixture.jsonl")
         try fixture.codex(file, turns: ["first"])
         let original = try Data(contentsOf: file)
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        let model = FileSourceMonitor(store: store, sourceRoots: roots)
         await model.refreshCandidates()
         let profile = try XCTUnwrap(store.snapshot.agents.first)
         XCTAssertEqual(profile.isNewSession, true)
@@ -57,7 +57,7 @@ import SonoriCore
         let identities = ["codex", "cursor", "antigravity", "grok-bot-cache", "yobiru"].map {
             AgentIdentity(source: $0, accountScope: "fixture", stableAgentID: "fixture-\($0)")
         }
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceScan: { _, _ in
                 var result = SourceDiscoveryResult()
                 result.candidates = identities.map { SourceCandidate(identity: $0, url: home.appendingPathComponent($0.source), name: "Fixture", modifiedAt: .now) }
@@ -71,7 +71,7 @@ import SonoriCore
         let other = try InboxStore(url: home.appendingPathComponent("other.json"))
         let entered = expectation(description: "auto attach started")
         let gate = DispatchSemaphore(value: 0)
-        let delayed = AppModel(store: other, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let delayed = FileSourceMonitor(store: other, sourceRoots: roots,
             sourceScan: { _, _ in
                 var result = SourceDiscoveryResult()
                 result.candidates = [SourceCandidate(identity: identities[0], url: home.appendingPathComponent("delayed"), name: "Fixture", modifiedAt: .now)]

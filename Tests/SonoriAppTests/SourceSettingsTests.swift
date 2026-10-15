@@ -32,11 +32,68 @@ private final class ReadCounter: @unchecked Sendable {
         }
         try Data(text.utf8).write(to: file)
     }
+    func testDisableAndReenableDuringRestartBaselineKeepsNextReceiptSilent() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let initial = FileSourceMonitor(store: store, sourceRoots: roots)
+        await initial.attach(file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-120)], ofItemAtPath: file.path)
+        let reopened = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let entered = expectation(description: "restart fingerprint started")
+        let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
+        let fingerprints = ReadCounter()
+        let model = FileSourceMonitor(store: reopened, sourceRoots: roots,
+            sourceFingerprint: { connection in
+                let stamp = SourceReader.fingerprint(connection)
+                fingerprints.record()
+                if fingerprints.count == 1 { entered.fulfill(); _ = gate.wait(timeout: .now() + 5) }
+                return stamp
+            })
+        let polling = Task { await model.poll() }
+        await fulfillment(of: [entered], timeout: 2)
+        model.setSourceEnabled(.codex, false)
+        try codex(file, turns: ["old", "while-disabled"])
+        model.setSourceEnabled(.codex, true)
+        gate.signal(); await polling.value
+        await model.poll()
+        XCTAssertEqual(reopened.snapshot.reports.count, 2)
+        XCTAssertTrue(reopened.snapshot.queue.isEmpty, "A stale restart baseline must not turn disabled-period reports into live speech")
+        XCTAssertEqual(reopened.snapshot.reports.last?.isLiveReceipt, false)
+    }
+
+    func testDisablingSourceStopsRemainingBatchedFingerprints() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let connections = ["first", "second"].map {
+            SourceConnection(path: home.appendingPathComponent($0).path, scope: "fixture", sessionID: $0, source: "codex")
+        }
+        try store.update { $0.connections = connections }
+        let entered = expectation(description: "batched fingerprint started")
+        let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
+        let fingerprints = ReadCounter()
+        let monitor = FileSourceMonitor(store: store, sourceRoots: roots,
+            sourceRead: { connection, _ in CodexBatch(identity: connection.identity, reports: []) },
+            sourceFingerprint: { _ in
+                fingerprints.record()
+                if fingerprints.count == 3 { entered.fulfill(); _ = gate.wait(timeout: .now() + 5) }
+                return "fixed"
+            })
+        let now = Date()
+        await monitor.poll(now: now)
+        XCTAssertEqual(fingerprints.count, 2)
+        let polling = Task { await monitor.poll(now: now.addingTimeInterval(60)) }
+        await fulfillment(of: [entered], timeout: 2)
+        monitor.setSourceEnabled(.codex, false)
+        gate.signal(); await polling.value
+        XCTAssertEqual(fingerprints.count, 3, "Stopping reception must also stop the remaining metadata reads")
+        XCTAssertTrue(store.snapshot.reports.isEmpty)
+    }
+
     func testTransientReadFailurePreservesLiveBaseline() async throws {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
         let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
         try codex(file, turns: ["old"])
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        let model = FileSourceMonitor(store: store, sourceRoots: roots)
         await model.attach(file)
         await model.poll()
         try Data("partial\n".utf8).write(to: file)
@@ -52,7 +109,7 @@ private final class ReadCounter: @unchecked Sendable {
         let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
         try codex(file, turns: ["old"])
         let counter = ReadCounter()
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceRead: { counter.record(); return try SourceReader.read($0, now: $1) }, sourceFingerprint: { counter.record(); return SourceReader.fingerprint($0) })
         model.setAutomaticDiscovery(true); await model.refreshCandidates(); await model.poll()
         XCTAssertEqual(model.candidates.count, 1)
@@ -83,7 +140,7 @@ private final class ReadCounter: @unchecked Sendable {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
         let old = roots.directory(.codex).appendingPathComponent("old.jsonl")
         try codex(old, turns: ["old"])
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        let model = FileSourceMonitor(store: store, sourceRoots: roots)
         await model.attach(old); await model.poll()
         var profile = try XCTUnwrap(store.snapshot.agents.first); profile.name = "User nickname"; try store.save(profile)
         let newer = roots.directory(.codex).appendingPathComponent("newer.jsonl")
@@ -105,7 +162,7 @@ private final class ReadCounter: @unchecked Sendable {
         try first.write(to: file)
         let time = Date()
         try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: file.path)
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        let model = FileSourceMonitor(store: store, sourceRoots: roots)
         await model.attach(file, source: "cursor", now: time)
         for second in stride(from: 0, through: 30, by: 3) { await model.poll(now: time.addingTimeInterval(Double(second))) }
         XCTAssertEqual(store.snapshot.reports.count, 1); XCTAssertTrue(store.snapshot.queue.isEmpty)
@@ -139,7 +196,7 @@ private final class ReadCounter: @unchecked Sendable {
             return file
         }
         let first = try account("first")
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        let model = FileSourceMonitor(store: store, sourceRoots: roots)
         model.setAutomaticDiscovery(true); await model.refreshCandidates()
         let candidate = try XCTUnwrap(model.candidates.first)
         await model.confirmCandidates([candidate.id])
@@ -147,7 +204,7 @@ private final class ReadCounter: @unchecked Sendable {
         try FileManager.default.removeItem(at: first)
         let other = try account("other")
         let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"))
-        let restarted = AppModel(store: restored, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
+        let restarted = FileSourceMonitor(store: restored, sourceRoots: roots)
         await restarted.refreshCandidates()
         XCTAssertEqual(restarted.candidates.map(\.id), [candidate.id])
         // The confirmed account's roster can offer an absent transcript without changing scope.
@@ -173,7 +230,7 @@ private final class ReadCounter: @unchecked Sendable {
         let entered = expectation(description: "read started")
         let gate = DispatchSemaphore(value: 0)
         let counter = ReadCounter()
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots, sourceRead: { connection, now in
+        let model = FileSourceMonitor(store: store, sourceRoots: roots, sourceRead: { connection, now in
             counter.record(); entered.fulfill(); _ = gate.wait(timeout: .now() + 5)
             return try SourceReader.read(connection, now: now)
         })
@@ -195,7 +252,7 @@ private final class ReadCounter: @unchecked Sendable {
         let entered = expectation(description: "first read started")
         let gate = DispatchSemaphore(value: 0)
         let laterReads = ReadCounter()
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceRead: { connection, now in
                 if connection.sessionID == "first" { entered.fulfill(); _ = gate.wait(timeout: .now() + 5) }
                 else { laterReads.record() }
@@ -219,7 +276,7 @@ private final class ReadCounter: @unchecked Sendable {
         let entered = expectation(description: "fingerprint started")
         let gate = DispatchSemaphore(value: 0)
         let reads = ReadCounter()
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceRead: { connection, now in reads.record(); return try SourceReader.read(connection, now: now) },
             sourceFingerprint: { connection in entered.fulfill(); _ = gate.wait(timeout: .now() + 5); return SourceReader.fingerprint(connection) })
         await model.attach(file)
@@ -239,7 +296,7 @@ private final class ReadCounter: @unchecked Sendable {
         try user.write(to: file)
         try FileManager.default.setAttributes([.modificationDate: time.addingTimeInterval(-60)], ofItemAtPath: file.path)
         let reads = ReadCounter()
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceRead: { connection, now in reads.record(); return try SourceReader.read(connection, now: now) })
         await model.attach(file, source: "cursor", now: time)
         for second in stride(from: 0, through: 27, by: 3) { await model.poll(now: time.addingTimeInterval(Double(second))) }
@@ -262,7 +319,7 @@ private final class ReadCounter: @unchecked Sendable {
         let entered = expectation(description: "first attachment reading")
         let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
         let counter = ReadCounter()
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceAttach: { url, source, expected, now, scope in
                 counter.record()
                 if counter.count == 1 { entered.fulfill(); _ = gate.wait(timeout: .now() + 5) }
@@ -289,7 +346,7 @@ private final class ReadCounter: @unchecked Sendable {
         let entered = expectation(description: "scan started")
         let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
         let finished = ReadCounter()
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceScan: { _, _ in entered.fulfill(); _ = gate.wait(timeout: .now() + 5); finished.record(); return SourceDiscoveryResult() })
         await model.attach(file); model.setAutomaticDiscovery(true)
         let time = Date()
@@ -320,7 +377,7 @@ private final class ReadCounter: @unchecked Sendable {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
         let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
         try codex(file, turns: ["old"])
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots,
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
             sourceRead: { _, _ in throw NSError(domain: NSCocoaErrorDomain, code: 257, userInfo: [NSFilePathErrorKey: "/private/fixture-sensitive.json", NSLocalizedDescriptionKey: "cannot open /private/fixture-sensitive.json"]) })
         await model.attach(file); await model.poll()
         let connection = try XCTUnwrap(store.snapshot.connections.first)

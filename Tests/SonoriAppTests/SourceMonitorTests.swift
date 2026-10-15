@@ -15,7 +15,7 @@ import SonoriCore
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         let connection = SourceConnection(path: root.appendingPathComponent("source").path, scope: "fixture", sessionID: "s", source: "codex")
         try store.update { $0.connections = [connection] }
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: SourceRoots(home: root),
+        let model = FileSourceMonitor(store: store, sourceRoots: SourceRoots(home: root),
             sourceRead: { c, _ in CodexBatch(identity: c.identity, reports: []) }, sourceFingerprint: { _ in "fixed" })
         await model.poll(); XCTAssertEqual(model.sourceStates.count, 1)
         try store.update { $0.connections = [] }
@@ -41,7 +41,7 @@ import SonoriCore
         let other = home.appendingPathComponent(".codex/sessions/2026/10/12/rollout-gone.jsonl")
         try (try record("session_meta", ["id": "gone-session"]) + turn("first")).write(to: other)
         let store = try InboxStore(url: home.appendingPathComponent("inbox.json"))
-        let model = AppModel(store: store, startMonitoring: false, sourceRoots: SourceRoots(home: home, localScope: "fixture"))
+        let model = FileSourceMonitor(store: store, sourceRoots: SourceRoots(home: home, localScope: "fixture"))
         await model.attach(live); await model.attach(other); await model.poll()
         XCTAssertEqual(store.snapshot.connections.map { model.connectionState($0) }, [.connected(1), .connected(1)])
         try FileManager.default.moveItem(at: live, to: archive.appendingPathComponent(name))
@@ -61,7 +61,7 @@ import SonoriCore
         XCTAssertEqual(PlatformHealth([.connected(1), .failed("x")]).failed, 1)
         XCTAssertTrue(PlatformHealth([.failed("x"), .ended]).isFailing)
         XCTAssertFalse(PlatformHealth([.ended]).isFailing)
-        XCTAssertTrue(AppModel.failureMessage(CursorSource.Failure.malformed).contains("CursorSource.Failure.malformed"))
+        XCTAssertTrue(FileSourceMonitor.failureMessage(CursorSource.Failure.malformed).contains("CursorSource.Failure.malformed"))
     }
     func testOptInPlatformIsNotPolledUntilEnabled() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriOptIn-\(UUID())")
@@ -71,7 +71,7 @@ import SonoriCore
         let connection = SourceConnection(path: root.appendingPathComponent("chat_history.jsonl").path, scope: "fixture:grok-build:ws", sessionID: "s", source: "grok-build")
         try store.update { $0.connections = [connection] }
         let reads = Counter()
-        let model = AppModel(store: store, startMonitoring: false, sourceRoots: SourceRoots(home: root, localScope: "fixture"),
+        let model = FileSourceMonitor(store: store, sourceRoots: SourceRoots(home: root, localScope: "fixture"),
                              sourceRead: { connection, _ in reads.add(); return CodexBatch(identity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID), reports: []) },
                              sourceFingerprint: { _ in UUID().uuidString })
         await model.poll()
