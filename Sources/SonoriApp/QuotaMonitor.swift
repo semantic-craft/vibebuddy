@@ -1,12 +1,23 @@
 import AVFoundation
+import Combine
 import SonoriCore
 
 /// Collects quota on the Mac and speaks once below 10%. Hidden setting `quotaAlertsEnabled`, default on.
-@MainActor final class QuotaMonitor {
+@MainActor final class QuotaMonitor: ObservableObject {
     static let interval: TimeInterval = 300
     static let stateKey = "quotaAlertState"
     static let enabledKey = "quotaAlertsEnabled"
-    private(set) var readings: [QuotaReading] = []
+    @Published private(set) var readings: [QuotaReading] = []
+    @Published private(set) var zcodeReadings: [QuotaReading] = []
+    @Published private(set) var zcodeStatus = "尚未连接额度服务"
+    @Published private(set) var zcodeRefreshing = false
+    @Published private(set) var zcodeConfigured = false
+    private var quotaTask: Task<Void, Never>?
+    private var generation = UUID()
+    private var quiet = false
+    private let credentials: TextServiceCredentials
+    private let isolated: Bool
+    var zcodeRegion: ZCodeQuotaRegion { ZCodeQuotaRegion(rawValue: defaults.string(forKey: "zcodeQuotaRegion") ?? "") ?? .bigmodel }
     private var lastRun: Date?
     private var running = false
     private let synth = AVSpeechSynthesizer()
@@ -16,14 +27,19 @@ import SonoriCore
     init(home: URL, defaults: UserDefaults = ShellPreferences.runtimeDefaults) {
         codexSessions = home.appendingPathComponent(".codex/sessions")
         self.defaults = defaults
+        isolated = VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments)
+        credentials = TextServiceCredentials(inMemory: VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments))
+        zcodeConfigured = defaults.bool(forKey: "zcodeQuotaEnabled")
     }
 
     var enabled: Bool { defaults.object(forKey: Self.enabledKey) as? Bool ?? true }
 
     /// Quiet hours: skip entirely so nothing counts as "already alerted"; re-checked afterwards.
     func tick(now: Date, quiet: Bool) {
+        self.quiet = quiet
         guard !quiet, !running, lastRun.map({ now.timeIntervalSince($0) >= Self.interval }) ?? true else { return }
         lastRun = now; running = true
+        refreshZCode()
         let root = codexSessions
         Task { [weak self] in
             let codex = await Task.detached { CodexQuotaReader.read(sessionsRoot: root, now: now) }.value
@@ -31,9 +47,62 @@ import SonoriCore
             self.running = false
             self.readings = [codex].compactMap { $0 }
             var tracker = self.loadTracker()
-            let announce = tracker.evaluate(self.readings, enabled: self.enabled)
+            let announce = tracker.evaluate(self.readings, enabled: self.enabled && !self.quiet)
             self.saveTracker(tracker)
             for r in announce { self.speak(QuotaAlertTracker.message(r)) }
+        }
+    }
+
+    func configureZCode(region: ZCodeQuotaRegion, key: String) {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.contains("\n"), !key.contains("\r") else { return }
+        do {
+            try credentials.save(key, id: region.credentialID)
+            generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
+            var tracker = loadTracker(); tracker.reset(provider: "zcode"); saveTracker(tracker)
+            defaults.set(region.rawValue, forKey: "zcodeQuotaRegion")
+            defaults.set(true, forKey: "zcodeQuotaEnabled"); zcodeConfigured = true
+            refreshZCode()
+        } catch { zcodeStatus = "密钥未保存，请重试" }
+    }
+    func disconnectZCode() {
+        do {
+            for region in ZCodeQuotaRegion.allCases { try credentials.remove(region.credentialID) }
+            generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false
+            defaults.set(false, forKey: "zcodeQuotaEnabled"); zcodeConfigured = false
+            zcodeReadings = []; zcodeStatus = "已断开额度服务"
+        } catch { zcodeStatus = "密钥未能移除，请重试" }
+    }
+    func refreshZCode() {
+        guard zcodeConfigured else { return }
+        guard !isolated else { zcodeStatus = "隔离验收不请求真实额度"; return }
+        guard let key = credentials.read(zcodeRegion.credentialID), !key.isEmpty else {
+            generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false
+            zcodeReadings = []; zcodeStatus = "请重新保存 Coding Plan API Key"; return
+        }
+        quotaTask?.cancel()
+        let revision = UUID(); generation = revision
+        let region = zcodeRegion
+        zcodeRefreshing = true
+        quotaTask = Task { [weak self] in
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.httpShouldSetCookies = false
+            let session = URLSession(configuration: configuration, delegate: QuotaNoRedirect(), delegateQueue: nil)
+            defer { session.invalidateAndCancel() }
+            do {
+                let readings = try await ZCodeQuota.fetch(region: region, key: key, session: session)
+                guard let self, self.generation == revision, !Task.isCancelled else { return }
+                self.zcodeRefreshing = false; self.zcodeReadings = readings
+                self.zcodeStatus = region.label + " · 已更新 · " + Date().formatted(date: .omitted, time: .shortened)
+                var tracker = self.loadTracker()
+                let announce = tracker.evaluate(readings, enabled: self.enabled && !self.quiet)
+                self.saveTracker(tracker)
+                for reading in announce { self.speak(QuotaAlertTracker.message(reading)) }
+            } catch {
+                guard let self, self.generation == revision, !Task.isCancelled else { return }
+                self.zcodeRefreshing = false; self.zcodeReadings = []
+                self.zcodeStatus = "额度未知：请求失败，请检查区域、密钥和网络"
+            }
         }
     }
 
@@ -48,5 +117,12 @@ import SonoriCore
     }
     private func saveTracker(_ t: QuotaAlertTracker) {
         if let d = try? JSONEncoder().encode(t) { defaults.set(d, forKey: Self.stateKey) }
+    }
+}
+
+private final class QuotaNoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

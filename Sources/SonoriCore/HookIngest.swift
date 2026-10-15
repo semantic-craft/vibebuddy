@@ -29,7 +29,7 @@ public enum HookPayload {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
         let source = agent
-        guard ["codex", "cursor", "opencode", "gemini"].contains(source) else { throw HookFailure.unsupported }
+        guard ["codex", "cursor", "opencode", "gemini", "zcode", "deepseek-harness"].contains(source) else { throw HookFailure.unsupported }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
         guard ["Stop", "stop", "afterAgentResponse", "task_complete", "session.idle", "AfterAgent"].contains(event) else { return nil }
         guard let session = object["session_id"] as? String ?? object["conversation_id"] as? String,
@@ -39,6 +39,8 @@ public enum HookPayload {
         if event == "afterAgentResponse" { text = object["text"] as? String ?? text }
         var native = object["turn_id"] as? String ?? object["generation_id"] as? String
             ?? object["completion_id"] as? String ?? object["event_id"] as? String
+        if SourcePreferences.optInHooks.contains(source), event != "Stop" { return nil }
+        if source == "zcode" { native = object["turnId"] as? String ?? native }
         let date = date(object["timestamp"])
         let context = object["requirement_context"] as? String ?? object["prompt"] as? String
         if source == "gemini", let timestamp = object["timestamp"] as? String, date != nil, let text {
@@ -63,6 +65,8 @@ public enum HookPayload {
     @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) throws -> Bool {
         if (store.snapshot.sourcePreferences?.hookDisabledSources ?? []).contains(completion.source) { throw HookFailure.disabled }
         if let kind = SourceKind(rawValue: completion.source), !(store.snapshot.sourcePreferences ?? SourcePreferences()).isEnabled(kind) { throw HookFailure.disabled }
+        if SourcePreferences.hookSources.contains(completion.source),
+           !(store.snapshot.sourcePreferences ?? SourcePreferences()).hookIsEnabled(completion.source) { throw HookFailure.disabled }
         var canonical: Report?
         if completion.source == "cursor", let path = completion.transcriptPath {
             let url = URL(fileURLWithPath: path).standardizedFileURL
