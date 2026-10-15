@@ -148,6 +148,13 @@ extension ProviderWireTests {
             }
             #expect(try await GrokSpeechSynthesizer(voice: "rex", language: .korean).synthesize("한국어 테스트", apiKey: "stub-key") == Data([1, 2]))
             VoiceURLProtocol.state.set { request in
+                #expect(request.url?.absoluteString == "https://api.x.ai/v1/tts")
+                let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+                #expect(body == ["text": "日本語の音声です。", "voice_id": "ara", "language": "ja"])
+                return (200, Data([1, 2]))
+            }
+            #expect(try await GrokSpeechSynthesizer(voice: "ara", language: .japanese).synthesize("日本語の音声です。", apiKey: "stub-key") == Data([1, 2]))
+            VoiceURLProtocol.state.set { request in
                 #expect(request.url?.absoluteString == "https://api.x.ai/v1/tts/voices")
                 #expect(request.httpMethod == "GET")
                 #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer stub-key")
