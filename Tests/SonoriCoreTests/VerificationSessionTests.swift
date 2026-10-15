@@ -9,6 +9,7 @@ import XCTest
         let caller = root.appendingPathComponent("caller-data")
         try Data("keep".utf8).write(to: caller)
         let session = try VerificationSession(temporaryRoot: root)
+        _ = session.storeLease // The App reuses this lease instead of trying another flock.
         session.defaults.set("test", forKey: "smoke-value")
         session.defaults.synchronize()
         try Data("temporary".utf8).write(to: session.directory.appendingPathComponent("inbox-v1.json"))

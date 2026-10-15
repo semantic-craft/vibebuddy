@@ -7,7 +7,7 @@ import Darwin
     public let directory: URL
     public let domain: String
     public let defaults: UserDefaults
-    private var lease: StoreLease?
+    public let storeLease: StoreLease
     private var cleaned = false
     private static let marker = "verification-session.json"
     public enum Failure: Error { case ownershipChanged }
@@ -18,12 +18,11 @@ import Darwin
         domain = Self.prefix + UUID().uuidString
         directory = root.appendingPathComponent(domain, isDirectory: true)
         defaults = UserDefaults(suiteName: domain)!
-        lease = try StoreLease(directory: directory)
+        storeLease = try StoreLease(directory: directory)
         do {
             let record = try JSONEncoder().encode(["domain": domain])
             try record.write(to: directory.appendingPathComponent(Self.marker), options: .atomic)
         } catch {
-            lease = nil
             try? FileManager.default.removeItem(at: directory)
             throw error
         }
@@ -73,7 +72,6 @@ import Darwin
         defaults.removePersistentDomain(forName: domain)
         defaults.synchronize()
         try FileManager.default.removeItem(at: directory)
-        lease = nil
         cleaned = true
     }
 }

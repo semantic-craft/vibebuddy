@@ -26,7 +26,9 @@ import SonoriCore
                 let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/"
                 guard dataOverride != nil, directory.resolvingSymlinksInPath().path.hasPrefix(temporary) else { throw HookFailure.invalid }
             }
-            let acquiredLease = try StoreLease(directory: directory)
+            let acquiredLease: StoreLease
+            if dataOverride == nil, let verification { acquiredLease = verification.storeLease }
+            else { acquiredLease = try StoreLease(directory: directory) }
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
             store.persistDelay = 2
             if hookPreview { try store.update { $0.automatic = false; $0.paused = true } }

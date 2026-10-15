@@ -2,10 +2,13 @@ import Foundation
 import SonoriCore
 
 @MainActor enum VerificationRuntime {
-    static let isolated = !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: [
-        "--ui-smoke-test", "--installation-check", "--grok-audio-smoke",
-        "--edge-audio-smoke", "--korean-audio-smoke", "--live-chain-acceptance"
-    ])
+    static func isIsolated(_ arguments: [String]) -> Bool {
+        !Set(arguments).isDisjoint(with: [
+            "--ui-smoke-test", "--installation-check", "--grok-audio-smoke",
+            "--edge-audio-smoke", "--korean-audio-smoke", ListenSamples.flag, LiveChainAcceptance.flag
+        ])
+    }
+    static let isolated = isIsolated(ProcessInfo.processInfo.arguments)
     static let session: Result<VerificationSession?, Error> = Result {
         isolated ? try VerificationSession() : nil
     }
