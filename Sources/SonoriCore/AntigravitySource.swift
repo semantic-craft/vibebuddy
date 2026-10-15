@@ -14,7 +14,10 @@ public enum AntigravitySource {
         let identity = AgentIdentity(source: "antigravity", accountScope: scope, stableAgentID: session)
         // Only a settled terminal state plus the independently idle summary attests completion.
         guard state.terminalIndex == state.lastIndex, !state.waiting, summary.fullyIdle else { return CodexBatch(identity: identity, reports: []) }
-        guard [1, 2, 3, 4, 6, 11].contains(state.reason ?? -1) else { throw Failure.unsupported }
+        // ExecutorTerminationReason also includes EARLY_CONTINUE (7), TERMINAL_STEP_TYPE (8),
+        // TERMINAL_CUSTOM_HOOK (9), and INJECTED_RESPONSE (10). These are supported
+        // observations, not final answers. Unknown values still fail closed.
+        guard [1, 2, 3, 4, 6, 7, 8, 9, 10, 11].contains(state.reason ?? -1) else { throw Failure.unsupported }
         guard state.reason == 4, state.lastStatus == 3, (state.error ?? "").isEmpty else { return CodexBatch(identity: identity, reports: []) }
         let transcript = root.appendingPathComponent("brain/\(session)/.system_generated/logs/transcript_full.jsonl")
         guard let rows = AntigravityNative.rows(transcript) else { throw Failure.unreadable }
