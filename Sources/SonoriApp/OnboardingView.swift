@@ -45,7 +45,7 @@ struct OnboardingView: View {
                 }
                 Picker("系统声音（无需密钥）", selection: $voiceID) {
                     Text("请选择声音").tag("")
-                    ForEach(PlaybackController.voices, id: \.identifier) { Text("\($0.name) · \($0.language)").tag($0.identifier) }
+                    ForEach(model.voiceDirectory.snapshot.systemVoices, id: \.voiceID) { Text("\($0.name) · \($0.language)").tag($0.voiceID) }
                 }.onChange(of: voiceID) { _, _ in auditionRequested = false; heard = false }
                 Text("系统声音可离线使用，以后可在阵容中选择其他声音。").font(Theme.Font.body).foregroundStyle(.secondary)
                 HStack {
@@ -122,16 +122,16 @@ struct OnboardingView: View {
     /// Audition works before any platform is connected, using a neutral speaker.
     private var auditionProfile: AgentProfile? {
         if let selectedProfile { return selectedProfile }
-        guard connectedAgents.isEmpty, let voice = PlaybackController.voices.first(where: { $0.identifier == voiceID }) else { return nil }
-        return AgentProfile(id: OnboardingSourceStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.identifier, language: voice.language))
+        guard connectedAgents.isEmpty, let voice = model.voiceDirectory.snapshot.systemVoices.first(where: { $0.voiceID == voiceID }) else { return nil }
+        return AgentProfile(id: OnboardingSourceStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.voiceID, language: voice.language))
     }
     private var selectedProfile: AgentProfile? {
         guard var profile = connectedAgents.first(where: { $0.id == selectedAgent }),
-              let voice = PlaybackController.voices.first(where: { $0.identifier == voiceID }) else { return nil }
+              let voice = model.voiceDirectory.snapshot.systemVoices.first(where: { $0.voiceID == voiceID }) else { return nil }
         profile = store.resolvedProfile(profile)
         profile.overridesDefaults = true
         profile.catalogVoice = nil
-        profile.voice = VoiceProfile(voiceID: voice.identifier, language: voice.language)
+        profile.voice = VoiceProfile(voiceID: voice.voiceID, language: voice.language)
         return profile
     }
 }

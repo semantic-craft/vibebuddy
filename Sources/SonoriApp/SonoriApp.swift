@@ -283,9 +283,9 @@ struct VoiceEditor: View {
                 Button("改用系统音色") { if let voice = PlaybackController.defaultVoice { profile.catalogVoice = nil; profile.voice = voice } }
             }
             Picker("系统音色", selection: $profile.voice.voiceID) {
-                ForEach(PlaybackController.voices, id: \.identifier) { voice in Text("\(voice.name) · \(voice.language)").tag(voice.identifier) }
+                ForEach(model.voiceDirectory.snapshot.systemVoices, id: \.voiceID) { voice in Text("\(voice.name) · \(voice.language)").tag(voice.voiceID) }
             }.onChange(of: profile.voice.voiceID) { _, value in
-                if let voice = PlaybackController.voices.first(where: { $0.identifier == value }) { profile.voice.language = voice.language; profile.voice.provider = "system"; profile.voice.model = nil; profile.catalogVoice = nil }
+                if let voice = model.voiceDirectory.snapshot.systemVoices.first(where: { $0.voiceID == value }) { profile.voice.language = voice.language; profile.voice.provider = "system"; profile.voice.model = nil; profile.catalogVoice = nil }
             }
             Toggle("允许备用声音（先 Edge，再同语言系统声音）", isOn: $profile.voice.allowsFallback)
             Slider(value: $profile.voice.rate, in: 0.2...0.65) { Text("语速") }
@@ -317,7 +317,7 @@ struct VoiceEditor: View {
                 Spacer()
                 Button("取消") { dismiss() }
                 Button("保存") {
-                    do { profile.overridesDefaults = true; try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
+                    do { try model.voiceDirectory.ensureAvailable([LineupCatalog.voice(of: profile)]); profile.overridesDefaults = true; try model.store.save(profile); dismiss() } catch { model.notice = "声音档案保存失败：\(error)" }
                 }.keyboardShortcut(.defaultAction)
             }
         }.font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle()).padding(Theme.Space.xxl).frame(width: Theme.Size.editorWidth)

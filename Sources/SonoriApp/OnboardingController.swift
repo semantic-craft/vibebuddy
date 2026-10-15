@@ -8,7 +8,10 @@ import SonoriCore
     @Published private(set) var message = ""
     private var offered = false
     let store: InboxStore
-    init(store: InboxStore) { self.store = store }
+    private let voiceDirectory: VoiceDirectory
+    init(store: InboxStore, voiceDirectory: VoiceDirectory = .shared) {
+        self.store = store; self.voiceDirectory = voiceDirectory
+    }
     func claimAutomaticPresentation() -> Bool {
         guard !offered, store.snapshot.shouldOfferOnboarding else { return false }
         offered = true; return true
@@ -32,6 +35,7 @@ import SonoriCore
             guard store.snapshot.connections.contains(where: { $0.identity == profile.id }) else {
                 message = "请先确认此说话者的来源。"; return false
             }
+            try voiceDirectory.ensureAvailable([LineupCatalog.voice(of: profile)])
             try store.update {
                 guard let i = $0.agents.firstIndex(where: { $0.id == profile.id }) else { throw InboxFailure.missingAgent }
                 $0.agents[i] = profile

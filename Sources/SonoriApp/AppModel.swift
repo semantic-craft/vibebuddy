@@ -14,6 +14,7 @@ import Combine
     @Published var hookStatus = "Hook 接收未启动"
     let onboarding: OnboardingController
     let loginItem: LoginItemController
+    let voiceDirectory: VoiceDirectory
     let voiceServices: VoiceServices
     let player: PlaybackController
     private(set) lazy var quota = QuotaMonitor(home: sourceRoots.home)
@@ -28,18 +29,19 @@ import Combine
     var pendingZCode: [String: Task<Void, Never>] = [:]
     let sourceRoots: SourceRoots
     private var task: Task<Void, Never>?
-    init(store: InboxStore, startMonitoring: Bool = true, voiceServices: VoiceServices = VoiceServices(),
+    init(store: InboxStore, startMonitoring: Bool = true, voiceServices: VoiceServices = VoiceServices(), voiceDirectory: VoiceDirectory = .shared,
          sourceRoots: SourceRoots = SourceRoots(home: FileManager.default.homeDirectoryForCurrentUser),
          sourceRead: @escaping @Sendable (SourceConnection, Date) throws -> CodexBatch = { try SourceReader.read($0, now: $1) },
          sourceFingerprint: @escaping @Sendable (SourceConnection) -> String = { SourceReader.fingerprint($0) },
          sourceScan: @escaping @Sendable (SourceRoots, SourcePreferences) -> SourceDiscoveryResult = { SourceDiscovery.scan(roots: $0, preferences: $1) },
          sourceAttach: (@Sendable (URL, String, AgentIdentity?, Date, String?) throws -> CodexBatch)? = nil) {
-        self.onboarding = OnboardingController(store: store)
+        self.voiceDirectory = voiceDirectory
+        self.onboarding = OnboardingController(store: store, voiceDirectory: voiceDirectory)
         self.loginItem = LoginItemController.live()
         self.store = store; self.voiceServices = voiceServices; player = HookPipelineFixture.enabled ? HookPipelineFixture.player(store: store) : PlaybackController(store: store, services: voiceServices)
         self.sourceRoots = sourceRoots
         sourceMonitor = FileSourceMonitor(store: store, sourceRoots: sourceRoots,
-            availableVoices: { LineupCatalog.entries.map { store.defaultVoice.binding($0.binding) } },
+            availableVoices: { voiceDirectory.snapshot.entries.map { store.defaultVoice.binding($0.binding) } },
             canCreateProfile: { PlaybackController.defaultVoice != nil || store.preferredNewSourceVoice?() != nil },
             confirmYobiru: { batch in
                 let alert = NSAlert(); alert.messageText = "确认 Yobiru 声音身份"
@@ -47,6 +49,7 @@ import Combine
                 alert.addButton(withTitle: "绑定并接入"); alert.addButton(withTitle: "取消")
                 return alert.runModal() == .alertFirstButtonReturn
             }, sourceRead: sourceRead, sourceFingerprint: sourceFingerprint, sourceScan: sourceScan, sourceAttach: sourceAttach)
+        voiceDirectory.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &sourceSubscriptions)
         sourceMonitor.objectWillChange.sink { [weak self] in
             self?.lineupCacheValid = false
             self?.objectWillChange.send()
