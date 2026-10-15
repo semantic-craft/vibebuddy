@@ -49,3 +49,13 @@ ZCode 白色 Z 使用官方 `packages/ui/src/assets/provider-icons/logo-zai.svg`
 - 额度提醒保存窗口 reset 时间；跨重启、没有观察到恢复额度、直接进入下一低额度窗口仍提醒。该回归修前失败、修后通过。
 - 新全量结果：Core XCTest 157（3 跳过）、App XCTest 132（5 跳过）、Swift Testing 55+3 全通过；合计 347 项，339 通过，8 跳过，0 失败。跳过的是既有真实 Codex/Bot/Antigravity/Yobiru 和可听音频专项，未擅自启用。
 - Python 6 项、Node 事件/8 项突发测试、swift build / release 打包通过。新隔离原生 PID 29004：两来源各一次持久回报、重复投递去重、模拟摘要和静音 played；见更新的 native.json。真实模型与可听播放在安装后独立验收。
+
+## 真实接入与客户端凭据续验（2026-10-15）
+
+- #107 squash 0cee89b 与音色菜单修复 #109（7de769d）已安装，菜单可正常展开。
+- ZCode 原生 UI 测试会话 sess_f8a915bb-d488-4787-92fd-6a28b1b6d2ac，hook:turn_3e009ac4-dd41-4503-b079-5ff0685f087a 实际收件并 played，tier=milestone；最终 anchor 门禁通过。
+- DSH 用真实安装版 headless profile 发起纯测试文本任务，session-d649b3a7-a72d-454e-82b0-d0446d6378fc、hook:turn:1，实际收件且 played、tier=milestone、actualVoice=gemini/Aoede/zh-CN。此前 cue 级 played 只算提示音；首次 ja-JP 配置失败不算通过。没有人工听感确认；DSH desktop profile 的真实模型任务未另跑。
+- 用户在原生安全输入框保存中国区 Key 后，真实 quota/limit 返回 5 小时剩余 55%、周剩余 76%（17:18 快照，非当前固定值）。不记录 Key。
+- 参考 [zcode-acp quota client](https://github.com/william0wang/zcode-acp/blob/848c1e3a2d92ede79ae6d0bf6025fb9f9f941b05/src/quota/client.ts) 与官方 ZCode aac4755 的 providerConfigRuntime schema。仅复用契约，以 Swift 实现，无新增第三方运行依赖。
+- 客户端读取新增 5 项边界测试；连同 ZCode/SourceSettings 共 28 项通过，release App 构建通过。新功能没有旧实现中的对应读取方法，未声称先失败后修复；迁移旧 Key 不复活、模糊账号拒绝是行为回归约束。
+- 只读核对本机 provider 元数据：旧 provider 字典为空，新 providerRules 为空。没有读取可用客户端 Key，不能宣称客户端模式真实 API 成功；已保存手动凭据继续可用。客户端无 Key 是当前数据条件，不伪造 provider 或复制手动 Key 到 ZCode。

@@ -3,6 +3,7 @@ import SonoriCore
 
 struct ZCodeQuotaSettings: View {
     @ObservedObject var monitor: QuotaMonitor
+    @State private var useClient = true
     @State private var key = ""
     @State private var region = ZCodeQuotaRegion.bigmodel
     var body: some View {
@@ -10,11 +11,22 @@ struct ZCodeQuotaSettings: View {
             Picker("区域", selection: $region) {
                 ForEach(ZCodeQuotaRegion.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            SecureField("Coding Plan API Key", text: $key)
-                .accessibilityIdentifier("sonori.zcode.quota.key")
+            Picker("凭据来源", selection: $useClient) {
+                Text("ZCode 客户端").tag(true)
+                Text("手动输入").tag(false)
+            }
+            if !useClient {
+                SecureField("Coding Plan API Key", text: $key)
+                    .accessibilityIdentifier("sonori.zcode.quota.key")
+            }
             HStack {
-                Button("保存并刷新") { monitor.configureZCode(region: region, key: key); key = "" }
-                    .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if useClient {
+                    Button("连接客户端额度") { monitor.connectZCodeClient(region: region) }
+                } else {
+                    Button("使用已保存密钥") { monitor.useSavedZCodeKey(region: region) }
+                    Button("保存并刷新") { monitor.configureZCode(region: region, key: key); key = "" }
+                        .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
                 Button("刷新额度") { monitor.refreshZCode() }.disabled(!monitor.zcodeConfigured || monitor.zcodeRefreshing)
                 Button("断开额度") { monitor.disconnectZCode() }.disabled(!monitor.zcodeConfigured)
             }
@@ -26,7 +38,7 @@ struct ZCodeQuotaSettings: View {
                 if let reset = reading.resetsAt { LabeledContent("重置时间", value: reset.formatted(date: .abbreviated, time: .shortened)) }
             }
         } header: { Text("Coding Plan 额度") } footer: {
-            Text("单独连接额度服务，每 5 分钟刷新。5 小时或周额度低于 10% 时提醒一次；勿扰时不出声。密钥只保存在 Sonori 钥匙串。")
-        }.onAppear { region = monitor.zcodeRegion }
+            Text("单独连接额度服务，每 5 分钟刷新。5 小时或周额度低于 10% 时提醒一次；勿扰时不出声。客户端密钥只在查询时读取，不另存副本。手动输入的密钥保存在 Sonori 钥匙串。")
+        }.onAppear { region = monitor.zcodeRegion; useClient = !monitor.zcodeConfigured || monitor.zcodeUsesClient }
     }
 }
