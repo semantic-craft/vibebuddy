@@ -173,6 +173,46 @@ private final class ReadCounter: @unchecked Sendable {
         XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertEqual(store.snapshot.queue.count, 1)
         XCTAssertEqual(try Data(contentsOf: file), next)
     }
+    func testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let id = UUID().uuidString
+        let file = roots.directory(.cursor).appendingPathComponent("workspace/agent-transcripts/\(id)/\(id).jsonl")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        func turn(_ text: String) -> Data {
+            Data("{\"role\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"\(text)\"}]}}\n{\"type\":\"turn_ended\"}\n".utf8)
+        }
+        let first = turn("first fixture")
+        try first.write(to: file)
+        let time = Date()
+        let fingerprints = ReadCounter()
+        let monitor = FileSourceMonitor(store: store, sourceRoots: roots,
+            sourceFingerprint: { connection in fingerprints.record(); return SourceReader.fingerprint(connection) })
+        await monitor.attach(file, source: "cursor", now: time)
+        XCTAssertEqual(store.snapshot.reports.first?.sourceTimeUnknown, true)
+        // Keep the app polling normally; a single large time jump would instead test offline recovery.
+        for second in stride(from: 0, through: 603, by: 3) {
+            await monitor.poll(now: time.addingTimeInterval(Double(second)))
+        }
+        let before = fingerprints.count
+        await monitor.poll(now: time.addingTimeInterval(606))
+        XCTAssertEqual(fingerprints.count, before + 1, "Recent receipt keeps the six-hour active window despite a quiet file")
+        try (first + turn("second fixture")).write(to: file)
+        await monitor.poll(now: time.addingTimeInterval(609))
+        XCTAssertEqual(store.snapshot.reports.count, 2, "A new completion is received on the next poll, not the idle minute")
+        XCTAssertEqual(store.snapshot.queue.count, 1)
+        XCTAssertEqual(store.snapshot.reports.last?.isLiveReceipt, true)
+
+        // Receipt time is not refreshed by unchanged rereads: inactivity must still eventually back off.
+        let expiry = 609 + 6 * 60 * 60
+        for second in stride(from: expiry, through: expiry + 603, by: 3) {
+            await monitor.poll(now: time.addingTimeInterval(Double(second)))
+        }
+        let idle = fingerprints.count
+        await monitor.poll(now: time.addingTimeInterval(Double(expiry + 606)))
+        XCTAssertEqual(fingerprints.count, idle, "Expired receipts do not keep polling fast forever")
+        await monitor.poll(now: time.addingTimeInterval(Double(expiry + 666)))
+        XCTAssertEqual(fingerprints.count, idle + 1, "Idle sources are still checked after a minute")
+    }
     func testConfirmingGrokPinsAccountAcrossRestartAndCacheReplacement() async throws {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
         let directory = roots.directory(.grok)

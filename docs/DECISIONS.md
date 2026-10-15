@@ -378,3 +378,7 @@ OpenCode 界面启用与上游插件接线分别验收：本机缺少 Sonori V2 
 保留既有标题排序、窗口布局和清理上限。子任务在独立 clone 提交后由主流程集成审阅，不读取真实 Cursor 数据。验收见 [QA](qa/e2e-cursor-time-20261015/README.md)。
 
 本轮继续验收发现同类 Grok Build UUIDv4 问题。随机 UUIDv4 fixture 确认：正常 assistant/string 正文解析成功，但 sessionStart 返回零，入箱时被保留规则立即淘汰。仅在 GrokBuildSource 复用同一未知标记，原 receivedAt 继续保存实际接收时间；补静默历史/实时入箱、重启去重、第二轮答复与过期清理回归。UUIDv7 的既有会话时间口径保持不变，不声称它是每条答复的精确发生时间。
+
+## 2026-10-15 · 未知时间的轮询活跃窗口是必要衔接
+
+`dccdef6` 初审指出：撤回 FileSourceMonitor 时间回退会使新未知时间回报失去原有六小时活跃窗口，文件静止十分钟后错误降频。这不是独立性能优化，必须与未知标记衔接。独立 follow-up 仅将 latestReportDate 的汇总输入改为 orderingDate；不改变六小时、十分钟和一分钟阈值，不改 LineupCatalog。通过真实 poll 入口验证每三秒检查、及时入箱/实时排队，以及窗口过后仍按分钟检查；不暴露私有状态为测试接口。主流程可先集成 `dccdef6` 再取本提交，仍不推送、安装或自行合并。

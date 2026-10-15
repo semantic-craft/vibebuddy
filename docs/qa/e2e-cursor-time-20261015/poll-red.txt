@@ -1,0 +1,37 @@
+Building for debugging...
+[Computing dependencies]
+[1 / 5]
+[2 / 6] SonoriAppTests-product
+[4 / 8] SonoriAppTests-product
+[5 / 9] SonoriAppTests-product
+[11 / 13] SonoriAppTests-product
+Build complete! (2.54 sec)
+Test Suite 'Selected tests' started at 2026-10-15 23:39:40.760.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-15 23:39:40.761.
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-15 23:39:40.761.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:39:40.761.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-15 23:39:40.842.
+Test Suite 'SonoriAudioTests.xctest' started at 2026-10-15 23:39:40.843.
+Test Suite 'SonoriAudioTests.xctest' passed at 2026-10-15 23:39:40.843.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:39:40.843.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-15 23:39:40.914.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-15 23:39:40.915.
+Test Suite 'SourceSettingsTests' started at 2026-10-15 23:39:40.915.
+Test Case '-[SonoriAppTests.SourceSettingsTests testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/SourceSettingsTests.swift:198: error: -[SonoriAppTests.SourceSettingsTests testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet] : XCTAssertEqual failed: ("200") is not equal to ("201") - Recent receipt keeps the six-hour active window despite a quiet file
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/SourceSettingsTests.swift:201: error: -[SonoriAppTests.SourceSettingsTests testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet] : XCTAssertEqual failed: ("1") is not equal to ("2") - A new completion is received on the next poll, not the idle minute
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/SourceSettingsTests.swift:202: error: -[SonoriAppTests.SourceSettingsTests testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet] : XCTAssertEqual failed: ("0") is not equal to ("1")
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/SourceSettingsTests.swift:203: error: -[SonoriAppTests.SourceSettingsTests testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet] : XCTAssertEqual failed: ("Optional(false)") is not equal to ("Optional(true)")
+Test Case '-[SonoriAppTests.SourceSettingsTests testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet]' failed (0.409 seconds).
+Test Suite 'SourceSettingsTests' failed at 2026-10-15 23:39:41.324.
+	 Executed 1 test, with 4 failures (0 unexpected) in 0.409 (0.410) seconds
+Test Suite 'SonoriAppTests.xctest' failed at 2026-10-15 23:39:41.324.
+	 Executed 1 test, with 4 failures (0 unexpected) in 0.409 (0.410) seconds
+Test Suite 'Selected tests' failed at 2026-10-15 23:39:41.324.
+	 Executed 1 test, with 4 failures (0 unexpected) in 0.409 (0.410) seconds
+Note: Some test targets reported failures:
+  - SonoriAppTests (XCTest)

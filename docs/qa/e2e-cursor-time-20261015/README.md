@@ -34,3 +34,12 @@
 既有创建时间记录不回填也不改成未知，避免无法区分真正来源时间与旧回退值时破坏历史。发生时间格式支持仍限既有 ISO8601 字符串，其他值明确未知。本补丁未改变 Cursor 静止期/turn_ended 门禁或状态文案。
 
 新增字段向旧数据兼容，但旧二进制不认识未知标记，仍可能清理零时间回报；没有验证降级到旧二进制保留新增未知回报，不将旧版回读能力作为本次承诺。
+
+## 轮询活跃窗口 follow-up
+
+基线为 `dccdef6`。用户初审指出，FileSourceMonitor.latestReportDate 仍取 occurredAt；未知时间回报失去六小时活跃窗口，文件静止十分钟后错误降频。此次只改该汇总的一行输入为 orderingDate，不改阈值、标题排序、持久格式或数据迁移。
+
+- [poll-red.txt](poll-red.txt)：新增 `testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet` 在修复前有 4 个失败：不按每次 poll 检查、第二条回报未及时入箱、未排队、非实时。使用临时转录和真实 `poll(now:)`，每三秒推进虚拟时间超过十分钟，避免直接跳时导致离线恢复掩盖问题。
+- [poll-green.txt](poll-green.txt)：修后该回归通过，并验证六小时过后仍会降频、满一分钟继续检查。相关 SourceSettings、SourceMonitor、CursorTime、CursorSource、GrokBuildSource、PlatformSpeakerLatestReport 共 **37 通过、0 跳过、0 失败**，退出 0。
+- `git diff --check` 通过；[poll-source-sha256.txt](poll-source-sha256.txt) 固定本次改动的源码/测试。前述 374/10 为父提交的全量结果，本次没有冒充重跑全量。
+- 真实使用情况：未在真实环境验证。未读真实配置/转录，未启动 UI、音频或安装；跨补丁集成由主流程另验。仅本地独立提交，不推送、合并；LineupCatalog 无改动。

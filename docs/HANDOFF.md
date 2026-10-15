@@ -8,6 +8,8 @@
 
 2026-10-15 **Cursor / Grok Build 缺失来源时间修复（待 review）**：独立 clone、分支 `codex/e2e-cursor-time-20261015`，基于 main `9c2f367`。Cursor 无 timestamp、Grok Build UUIDv4 新答复明确记为来源时间未知，接收时间独立保存；修复保留、重启与最新回报选择，旧记录重读不冲突、不改写旧时间，身份算法不变。UUIDv4 回报正常解析后被即时清理的根因已由 fixture 复现。仅本地提交，不推送、合并或安装；fixture 回归及未验边界见 [QA](qa/e2e-cursor-time-20261015/README.md)。
 
+2026-10-15 **未知时间轮询补齐（`dccdef6` 后的独立提交）**：初审指出活跃时间汇总仍用 occurredAt，未知回报在文件静止 10 分钟后错误降频。FileSourceMonitor 一行改用 orderingDate；真实 poll 调用的 fixture 回归先有 4 个失败、修后通过，相关 37 项测试全通过。LineupCatalog 标题排序不变；未安装、未跑真实来源，主流程集成后验收。见 [follow-up 证据](qa/e2e-cursor-time-20261015/README.md#轮询活跃窗口-follow-up)。
+
 ## 版本与交付
 
 | 层次 | 已确认状态 | 边界 |
