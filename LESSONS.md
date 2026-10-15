@@ -124,3 +124,24 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 补齐已安装 CLI 描述符中的 7–10，允许空 batch 接入，正常答复门禁保持不变。
 - Done right: 已知非完成终态 fixture 先有 4 个失败再通过；真实扫描 10 个 unsupported 降为 0，正式 App 两轮真实答复入箱。见 docs/qa/antigravity-terminal-reasons-20261015.md。
 - Seen 1x (2026-10-15)。
+
+## 从 docs/LESSONS.md 合并的历史教训
+
+保留原日期与证据，不增加发生次数；OpenCode 主版本和串行备用两条已在本文件，未重复收录。
+
+### 验收要在用户实际打开的那份安装上做（2026-10-13）
+- 用户打开的是 `~/Applications/Sonori.app`，不是仓库里的 `dist/Sonori.app`。获授权安装时经 `app-lifecycle.py` 备份并替换目标包，确认系统里只跑一个日常实例，再在用户那份上截图验收；仅构建或隔离验收不自动安装。
+- 窗口是「当前窗口」还是「非当前窗口」，外观会不一样（选中行颜色、工具栏底板）。两种状态都要截图看。
+
+### 性能与播报夹具（2026-10-14）
+- CPU 秒使用 `getrusage` 的 timeval；不要把 Apple Silicon 的 Mach 时间 tick 直接除以十亿。唤醒单独读取内核计数，循环数不是唤醒数。
+- AppModel 自带订阅收件箱的播放器。测试注入第二个播放器时，先禁用默认播放所有者，避免重复消费队列；当前摘要流程使用 announcement `.all`，legacy `alwaysRead` 会保留旧的关闭摘要语义。
+
+### 状态与保活边界（2026-10-14）
+- Amphetamine 5.3.2 的 start 会结束既有会话，end 也影响 Trigger；没有归属 token 时，“先检查无会话”仍有竞争窗口，不能证明可安全释放。用自己持有的系统 assertion ID，不接管外部会话。
+- Yobiru `wake_rate` 是每发送者/agent 每小时允许的 now 次数，不是秒数；状态面板必须对照实际实现解释字段。配置、文件存在和 UUID 形状均不证明运行健康。
+
+### 设置标题栏衔接（2026-10-14）
+- 规则：NavigationSplitView 设置窗口的接缝要核对整个原生宿主；统一工具栏配合 fullSizeContentView、透明标题栏和明确分隔线样式，保留安全区。
+- 原因：只有 `.unified` 时右侧仍有独立底板与横线；只去横线仍留下侧边栏边缘台阶。
+- 证据：[本轮基线与浅深色真实窗口](docs/qa/settings-titlebar-1/README.md)，最终隔离 PID 86010 烟测 48/48。Seen **1×**：本轮独立定位到这一类布局问题；四页和多次截图不重复计数。

@@ -1,5 +1,7 @@
 # Sonori 界面重做：审计与计划 v2（2026-10-12）
 
+> 历史设计与审计记录，S1–S11 已合并。文中的“现状”、文件名和实施顺序属于制定时快照；当前进度与剩余验收以 [HANDOFF](HANDOFF.md) 为准，产品决定按 [DECISIONS](DECISIONS.md) 的后续条目更新。
+
 > v1 已保存为 `ui-plan-v1.md`。v2 改为两层模型：先是**平台**，再是平台下的**说话者**（Bot、会话或 agent）。v1 的三个开放问题已拍板：只用列表，不保留卡片墙；「部门」改名为「分组」，并降级为可选项；历史做成弹出层。
 
 审计对象：`codex/pearl-ui-20261012` @ `d37b02c`，与 main 上的 `4dff623`（PR #29）代码相同。截图在 `/workspace/sonori-audit/` 下：`lineup.png`、`settings-summary.png`、`settings-transition-glitch.png`、`capsule.png`。菜单栏弹窗没有截到，有关结论来自读代码，标记为〔代码〕。
