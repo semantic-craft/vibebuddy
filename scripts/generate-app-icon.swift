@@ -18,10 +18,10 @@ func png(_ source: String, pixels: Int) throws -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 for side in [16, 32, 128, 256, 512] {
-    try png("SonoriGirl.png", pixels: side).write(to: set.appendingPathComponent("icon_\(side)x\(side).png"))
-    try png("SonoriGirl.png", pixels: side * 2).write(to: set.appendingPathComponent("icon_\(side)x\(side)@2x.png"))
+    try png("Anime-20261015/Mac-B.png", pixels: side).write(to: set.appendingPathComponent("icon_\(side)x\(side).png"))
+    try png("Anime-20261015/Mac-B.png", pixels: side * 2).write(to: set.appendingPathComponent("icon_\(side)x\(side)@2x.png"))
 }
-try png("SonoriGirl.png", pixels: 1024).write(to: resources.appendingPathComponent("AppIcon-1024.png"))
+try png("Anime-20261015/Mac-B.png", pixels: 1024).write(to: resources.appendingPathComponent("AppIcon-1024.png"))
 for (name, pixels) in [("MenuAvatarTemplate.png", 17), ("MenuAvatarTemplate" + "@" + "2x.png", 34)] {
-    try png("SonoriGirlTemplate.png", pixels: pixels).write(to: root.appendingPathComponent("Sources/SonoriApp/Resources/" + name))
+    try png("Anime-20261015/Menu-C-template.png", pixels: pixels).write(to: root.appendingPathComponent("Sources/SonoriApp/Resources/" + name))
 }

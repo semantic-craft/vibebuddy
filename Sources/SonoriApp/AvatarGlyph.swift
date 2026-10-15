@@ -1,6 +1,7 @@
 import AppKit
 
-/// Imagegen-derived girl with cat-ear headphones, shared with the app icon.
+/// C variant: long-haired girl with headphones and a side hair clip.
+/// Mac App/Dock uses the separate B artwork.
 /// Alpha-only template rendering lets the actual menu bar choose its foreground.
 @MainActor enum AvatarGlyph {
     static let menu: NSImage = {
