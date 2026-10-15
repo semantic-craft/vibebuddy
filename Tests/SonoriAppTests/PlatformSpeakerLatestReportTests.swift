@@ -3,6 +3,26 @@ import XCTest
 @testable import SonoriCore
 
 @MainActor final class PlatformSpeakerLatestReportTests: XCTestCase {
+    func testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriCursorLatest-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let id = AgentIdentity(source: "cursor", accountScope: "fixture", stableAgentID: "fixture")
+        try store.save(AgentProfile(id: id, name: "fixture", voice: store.defaultVoice))
+        let now = Date()
+        let older = Report(nativeID: "older", agent: id, text: "older fixture", occurredAt: now.addingTimeInterval(-60))
+        try store.receive(older, historical: true)
+        let data = Data("{\"role\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"new fixture\"}]}}\n{\"type\":\"turn_ended\"}\n".utf8)
+        let fresh = try XCTUnwrap(CursorSource.parse(data, identity: id, modifiedAt: now, now: now).reports.first)
+        try store.receive(fresh, historical: true)
+        let model = AppModel(store: store, startMonitoring: false)
+        XCTAssertEqual(model.latestReport(id)?.id, fresh.id)
+        XCTAssertEqual(model.latestReportDate(id), now)
+        XCTAssertEqual(model.latestReport(id.speaker)?.id, fresh.id)
+        XCTAssertEqual(model.latestReportDate(id.speaker), now)
+        XCTAssertEqual(model.latestReport(id)?.occurredAt, Date(timeIntervalSince1970: 0))
+    }
+
     func testSpeakerRowShowsNewestReportAcrossItsSessions() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriSpeakerLatest-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }

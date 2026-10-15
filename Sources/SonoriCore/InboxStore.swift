@@ -36,7 +36,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         // One-time backlog fold: history imported on attach got receivedAt = attach time, which
         // kept every old session "recent" for the 7/30-day cleanup. Date it by its source time.
         // Idempotent, so it simply runs on every load.
-        for i in snapshot.reports.indices where snapshot.reports[i].isLiveReceipt != true && snapshot.reports[i].occurredAt < snapshot.reports[i].receivedAt {
+        for i in snapshot.reports.indices where snapshot.reports[i].sourceTimeUnknown != true && snapshot.reports[i].isLiveReceipt != true && snapshot.reports[i].occurredAt < snapshot.reports[i].receivedAt {
             snapshot.reports[i].receivedAt = snapshot.reports[i].occurredAt; needsMigration = true
         }
         let previousChimes = snapshot.agents.map(\.chime)
@@ -147,7 +147,13 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                     guard old.text == report.text else { throw InboxFailure.conflict }
                     continue
                 }
-                guard old.text == report.text, old.occurredAt == report.occurredAt, old.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
+                // Older Cursor readers substituted file creation time. An unknown-time reread
+                // of the exact same native ID must not conflict or rewrite that historical record.
+                let legacyCursorTime = report.agent.source == "cursor" && report.sourceTimeUnknown == true
+                    && old.sourceTimeUnknown == nil && old.occurredAt.timeIntervalSince1970 > 0
+                    && (report.nativeID.hasPrefix("byte:") || report.nativeID.hasPrefix("line:"))
+                guard old.text == report.text, old.occurredAt == report.occurredAt || legacyCursorTime,
+                      old.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
                 continue
             }
             // Cross-transport aliases are one-to-one. Native Codex turns are exact;

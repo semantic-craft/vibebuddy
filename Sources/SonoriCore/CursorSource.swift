@@ -28,12 +28,12 @@ public enum CursorSource {
         let window = try TranscriptTail.read(url)
         let data = window.data
         guard before == SourceReader.revision(url) else { throw Failure.concurrentWrite }
-        return try parse(data, identity: resolved, modifiedAt: modified, now: now, byteOffset: window.offset, fallbackDate: try url.resourceValues(forKeys: [.creationDateKey]).creationDate)
+        return try parse(data, identity: resolved, modifiedAt: modified, now: now, byteOffset: window.offset)
     }
     /// Rows without `role` are Cursor bookkeeping (e.g. `{"type":"turn_ended"}`, added in 2026-10).
     /// They are skipped rather than rejected; a trailing `turn_ended` is an explicit end-of-turn
     /// signal that replaces the 30-second quiet heuristic.
-    public static func parse(_ data: Data, identity: AgentIdentity, modifiedAt: Date, now: Date, byteOffset: UInt64? = nil, fallbackDate: Date? = nil) throws -> CodexBatch {
+    public static func parse(_ data: Data, identity: AgentIdentity, modifiedAt: Date, now: Date, byteOffset: UInt64? = nil) throws -> CodexBatch {
         let lines = data.split(separator: 10).filter { !$0.allSatisfy { $0 == 32 || $0 == 13 || $0 == 9 } }
         var firstUser: String?
         var sawUser = false
@@ -67,11 +67,12 @@ public enum CursorSource {
         let text = content.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return CodexBatch(identity: identity, reports: []) }
         let hash = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
-        // File mtime changes on subsequent appends; preserve a stable source timestamp per report.
+        // Neither file creation nor observation time is the time an untimestamped turn occurred.
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = (last["timestamp"] as? String).flatMap { fractional.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) } ?? fallbackDate ?? Date(timeIntervalSince1970: 0)
+        let date = (last["timestamp"] as? String).flatMap { fractional.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
         let nativeID = byteOffset.map { _ in "byte:\(lastOffset):\(hash)" } ?? "line:\(messages):\(hash)"
-        var report = Report(nativeID: nativeID, agent: identity, text: text, occurredAt: date, sourceStatus: "Cursor 最后一条 assistant 且文件静止 30 秒（推定本轮结束）")
+        var report = Report(nativeID: nativeID, agent: identity, text: text, occurredAt: date ?? Date(timeIntervalSince1970: 0), sourceStatus: "Cursor 最后一条 assistant 且文件静止 30 秒（推定本轮结束）", receivedAt: now)
+        report.sourceTimeUnknown = date == nil ? true : nil
         report.requirementContext = (byteOffset ?? 0) == 0 ? firstUser : nil
         return CodexBatch(identity: identity, reports: [report])
     }

@@ -83,6 +83,7 @@ public enum HookPayload {
             try store.ensurePlatformSpeakers()
         }
         var report = Report(nativeID: completion.nativeID, agent: identity, text: completion.text, occurredAt: canonical?.occurredAt ?? completion.occurredAt, sourceStatus: "Hook 完成回报")
+        report.sourceTimeUnknown = canonical?.sourceTimeUnknown
         report.hookReceipt = HookReceipt(fileNativeID: canonical?.nativeID); report.requirementContext = completion.context
         if silent { report.automaticEligible = false }
         let received = try store.receive(report, historical: false)

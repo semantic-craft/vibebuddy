@@ -66,7 +66,7 @@ import SonoriCore
     private func latestReportDate(_ identity: AgentIdentity) -> Date? {
         if reportDates == nil {
             reportDates = store.snapshot.reports.reduce(into: [:]) { result, report in
-                result[report.agent] = max(result[report.agent] ?? .distantPast, report.occurredAt)
+                result[report.agent] = max(result[report.agent] ?? .distantPast, report.orderingDate)
             }
         }
         return reportDates?[identity]

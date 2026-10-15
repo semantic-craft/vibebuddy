@@ -102,6 +102,10 @@ public struct Report: Codable, Identifiable, Sendable {
     public let agent: AgentIdentity
     public internal(set) var text: String
     public let occurredAt: Date
+    /// True explicitly marks an unavailable source time (occurredAt uses the existing zero sentinel).
+    /// Nil preserves legacy records; their historical timestamps are not reinterpreted.
+    public var sourceTimeUnknown: Bool?
+    public var orderingDate: Date { sourceTimeUnknown == true ? receivedAt : occurredAt }
     public internal(set) var receivedAt: Date
     public let sourceStatus: String
     public var hookReceipt: HookReceipt?

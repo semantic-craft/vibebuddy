@@ -55,4 +55,55 @@ final class GrokBuildSourceTests: XCTestCase {
         XCTAssertEqual(try SourceReader.readSelected(candidate.url, source: "grok-build", roots: roots).identity, candidate.identity)
         XCTAssertThrowsError(try GrokBuildSource.read(url: home.appendingPathComponent(".grok/auth.json"), scope: "fixture"))
     }
+
+    @MainActor func testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn() throws {
+        for historical in [true, false] {
+            let home = FileManager.default.temporaryDirectory.appendingPathComponent("GrokBuildV4-\(UUID())")
+            defer { try? FileManager.default.removeItem(at: home) }
+            let roots = SourceRoots(home: home, localScope: "fixture")
+            let session = UUID().uuidString.lowercased()
+            let dir = roots.directory(.grokBuild).appendingPathComponent("workspace/\(session)")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let file = dir.appendingPathComponent("chat_history.jsonl")
+            let data = try line(["type": "user", "content": "fixture request", "prompt_index": 0])
+                + line(["type": "assistant", "content": "first fixture answer"])
+            try data.write(to: file)
+            let beforeRead = Date()
+            let first = try XCTUnwrap(SourceReader.readSelected(file, source: "grok-build", roots: roots).reports.first)
+            XCTAssertEqual(first.occurredAt, Date(timeIntervalSince1970: 0))
+            XCTAssertEqual(first.sourceTimeUnknown, true)
+            XCTAssertGreaterThanOrEqual(first.receivedAt, beforeRead)
+            XCTAssertLessThanOrEqual(first.receivedAt, Date())
+            let url = home.appendingPathComponent("inbox.json")
+            let store = try InboxStore(url: url)
+            try store.save(AgentProfile(id: first.agent, name: "fixture", voice: store.defaultVoice))
+            try store.update {
+                var preferences = SourcePreferences()
+                preferences.setEnabled(.grokBuild, true)
+                $0.sourcePreferences = preferences
+            }
+            store.retentionPins = { [] }
+            XCTAssertTrue(try store.receive(first, historical: historical))
+            XCTAssertEqual(store.snapshot.reports.count, 1, "Default retention must not discard a valid UUIDv4 turn")
+            let saved = try XCTUnwrap(store.snapshot.reports.first)
+            let reopened = try InboxStore(url: url)
+            reopened.retentionPins = { [] }
+            XCTAssertEqual(reopened.snapshot.reports.first?.receivedAt, saved.receivedAt)
+            let connection = SourceConnection(path: file.path, scope: first.agent.accountScope,
+                                              sessionID: session, source: "grok-build")
+            let reread = try XCTUnwrap(SourceReader.read(connection).reports.first)
+            XCTAssertEqual(reread.id, first.id)
+            XCTAssertFalse(try reopened.receive(reread, historical: historical))
+            XCTAssertEqual(reopened.snapshot.queue.count, historical ? 0 : 1)
+            try (data + line(["type": "user", "content": "next fixture request", "prompt_index": 1])
+                + line(["type": "assistant", "content": "second fixture answer"])).write(to: file)
+            let second = try XCTUnwrap(SourceReader.read(connection).reports.first)
+            XCTAssertNotEqual(second.id, first.id)
+            XCTAssertTrue(try reopened.receive(second, historical: historical))
+            XCTAssertEqual(reopened.snapshot.reports.count, 2)
+            XCTAssertEqual(reopened.snapshot.queue.count, historical ? 0 : 2)
+            try reopened.cleanUpHistory(now: Date().addingTimeInterval(31 * 86_400))
+            XCTAssertTrue(reopened.snapshot.reports.isEmpty)
+        }
+    }
 }
