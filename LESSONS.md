@@ -88,3 +88,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 新增客户端读取及明确的手动回退，支持旧/新 provider 配置，查无 Key 不暗中用已保存 Key 冒充客户端成功。
 - Done right: ZCodeClientKeyTests 覆盖区域/禁用/多 Key/伪装域名/迁移后旧 Key 不复活；当前真实客户端条目为空，明确记录不能证明客户端认证成功。真实播放另核对 tier=milestone 和 actualVoice，cue 的 played 不算正文朗读。
 - Seen 1x (2026-10-15).
+
+### 退役来源同时检查清理与验收入口
+- 2026-10-15 审阅发现 Gemini 来源移除后旧 hook 无法卸载，验收仍按四来源计数。
+- Fix: 保留卸载专用兼容目标，修正三个来源的落盘断言。
+- Done right: 对退役来源检查安装拒绝、旧配置清理和端到端验收数量；fixture 回归先失败后通过，隔离原生验收通过。
+- Seen 1x (2026-10-15)。

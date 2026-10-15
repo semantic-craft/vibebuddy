@@ -79,14 +79,14 @@ try:
     os.kill(failed['processID'], signal.SIGTERM); owned.remove(failed['processID'])
     assert post('codex', samples['codex']) == 200
     status = json.loads((root/'hook-preview-status.json').read_text())
-    assert status['reports'] == 4 and status['queue'] == 0 and not status['sourceMonitoring'] and not status['automaticPlayback'], status
-    # The v4 store writes final bodies separately; require all four actual bodies on disk.
+    assert status['reports'] == len(samples) and status['queue'] == 0 and not status['sourceMonitoring'] and not status['automaticPlayback'], status
+    # The v4 store writes final bodies separately; require all accepted source bodies on disk.
     manifest = json.loads((root/'inbox-v1.json').read_text())
     bodies = [item['text'] for item in json.loads((root/manifest['bodies']).read_text())]
-    for source in ['Codex','Cursor','OpenCode','Gemini']:
+    for source in ['Codex','Cursor','OpenCode']:
         assert any('Synthetic '+source+' completion' in body for body in bodies), source
-    evidence = {'root':str(root),'processID':status['processID'],'reports':4,'queue':0,'codes':codes,
-        'repositoryForwarder':'all four sources retried; no extra persisted completion', 'rejections':[401,403,409,422],
+    evidence = {'root':str(root),'processID':status['processID'],'reports':len(samples),'queue':0,'codes':codes,
+        'repositoryForwarder':'all three sources retried; no extra persisted completion', 'rejections':[401,403,409,422],
         'portConflict':'second isolated App failed; first kept serving','sourceMonitoring':False,'automaticPlayback':False}
     (root/'acceptance.json').write_text(json.dumps(evidence,indent=2))
     print(json.dumps(evidence,indent=2))

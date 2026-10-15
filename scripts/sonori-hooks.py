@@ -15,6 +15,8 @@ AGENTS = {"zcode": (".zcode/cli/config.json", ["Stop"]),
           "codex": (".codex/hooks.json", ["Stop"]),
           "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
 
+LEGACY_AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"])}
+
 def backup(path, raw):
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     dest = Path(str(path) + ".bak." + stamp)
@@ -46,6 +48,8 @@ def write_checked(path, old, data, mode=0o600):
     return saved
 
 def configure(home, action, agents, opencode_major=2):
+    if action == "install" and any(agent in LEGACY_AGENTS for agent in agents):
+        raise ValueError("retired source is uninstall-only")
     home = Path(home).expanduser().resolve()
     support = home / "Library/Application Support/Sonori"
     support.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -84,7 +88,7 @@ def configure(home, action, agents, opencode_major=2):
                     path.unlink()
                     result.append({"agent": agent, "path": str(path), "backup": saved, "status": "uninstalled"})
                 continue
-            relative, events = AGENTS[agent]
+            relative, events = {**AGENTS, **LEGACY_AGENTS}[agent]
             path = home / relative
             if action == "uninstall" and not path.exists(): continue
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -135,9 +139,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "uninstall"])
     parser.add_argument("--home", type=Path, default=Path.home(), help="explicit test home for isolated validation")
-    parser.add_argument("--agents", nargs="+", choices=[*AGENTS, "opencode"], default=["codex", "cursor", "opencode"])
+    parser.add_argument("--agents", nargs="+", choices=[*AGENTS, *LEGACY_AGENTS, "opencode"], default=None)
     parser.add_argument("--opencode-major", type=int, choices=[1, 2], default=2)
     args = parser.parse_args()
+    if args.agents is None:
+        args.agents = ["codex", "cursor", "opencode"] + (list(LEGACY_AGENTS) if args.action == "uninstall" else [])
+    if args.action == "install" and any(agent in LEGACY_AGENTS for agent in args.agents):
+        parser.error("retired sources are available for uninstall only")
     try:
         print(json.dumps(configure(args.home, args.action, args.agents, args.opencode_major), indent=2))
     except (ValueError, OSError, json.JSONDecodeError):

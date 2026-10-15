@@ -103,6 +103,23 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(list(Path(root).iterdir()), [])
 
+    def test_retired_gemini_uninstall_cleans_only_owned_hook(self):
+        import shlex
+        for explicit in (True, False):
+            with self.subTest(explicit=explicit), tempfile.TemporaryDirectory() as root:
+                home = Path(root).resolve()
+                path = home / ".gemini/settings.json"
+                path.parent.mkdir()
+                command = shlex.quote(str(home / "Library/Application Support/Sonori/bin/sonori-hook.sh")) + " gemini"
+                own = {"type": "command", "command": command}
+                other = {"type": "command", "command": "unrelated"}
+                path.write_text(json.dumps({"theme": "keep", "hooks": {"AfterAgent": [{"hooks": [own, other]}]}}))
+                args = [sys.executable, str(Path(__file__).with_name("sonori-hooks.py")), "uninstall", "--home", root]
+                if explicit: args += ["--agents", "gemini"]
+                result = subprocess.run(args, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(path.read_text()), {"theme": "keep", "hooks": {"AfterAgent": [{"hooks": [other]}]}})
+
     def test_changed_file_and_symlink_refused(self):
         with tempfile.TemporaryDirectory() as root:
             p=Path(root)/"config.json"; p.write_bytes(b'new')

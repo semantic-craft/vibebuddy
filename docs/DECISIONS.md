@@ -288,3 +288,7 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 - 用户明确指定参考 zcode-acp 的客户端配置读取方案；“接口需要凭据”不意味着用户必须再次输入。新增客户端来源，首次设置默认选它；既有手动配置保持可用。
 - 按当前官方 provider_config.json schemaVersion 1 支持明确的 api-key/access 与 api.baseUrl，旧 config.json 只在新文件不存在时使用。只读取这两份 provider 配置，不读取 OAuth token、账户凭据仓库或其他 App 钥匙串。源文件不改写，客户端 Key 不另存。
 - endpoint 固定为所选区域官方 quota/limit；严格 HTTPS/host/port，多个不同 Key 不猜账号。当前机器 provider 列表为空，保留手动回退并如实显示缺失；不把 OAuth 登录额度余额混为 Coding Plan 5 小时/周额度。
+
+## 2026-10-15 · Gemini 退役兼容清理
+
+保留 Gemini 卸载专用目标，默认卸载一并清理旧版本 Sonori-owned AfterAgent；安装仍拒绝。避免移除来源时失去清理自身旧配置的能力。对应隔离验收改为三个受支持来源，Gemini 继续拒绝。

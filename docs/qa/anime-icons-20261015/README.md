@@ -19,3 +19,7 @@
 ## 主线同步补验
 
 同步 main f71044d 后重新测试：Core 163（3 跳过）、App 134（5 跳过）、Audio 55、App Swift Testing 3，共 347 通过、8 跳过。打包成功，新隔离 PID 93646 [46/46](smoke-final.json) 通过。沿用原签名重新安装 0.4.1 (5) 并启动。未调用真实模型或验证听感。
+
+## 审阅修复
+
+旧 Gemini hook 保留卸载专用入口（显式与默认卸载均支持），禁止重新安装；fixture 回归先失败后通过，安装器 7/7。隔离原生 hook 验收 PID 11403 通过：3 个来源首次 201、重试 200，落盘 3 条，Gemini 422，队列 0；[报告](hooks-final.json)。全程使用临时 home 与 token，未改真实 hook。手机主屏幕与 Spotlight A 已实际验证通过。
