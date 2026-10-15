@@ -5,7 +5,59 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class MenuBarShellTests: XCTestCase {
-    func testAvatarTemplateAndUnreadStatusPriority() {
+    func testMenuCountTracksPlaybackQueueInsteadOfUnreadHistory() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMenuCountTests-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()))
+        let icon = MenuBarIcon(model: model, store: store, player: model.player)
+        let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "history"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN"))
+        try store.save(profile)
+        try store.update { state in
+            state.reports = (0..<2000).map {
+                Report(nativeID: "history-\($0)", agent: profile.id, text: "Unread history", occurredAt: .now)
+            }
+        }
+        XCTAssertEqual(icon.pendingCount, 0, "Historical unread reports must not inflate the menu count")
+        for report in store.snapshot.reports.prefix(10) { try store.enqueue(report.id) }
+        XCTAssertEqual(icon.pendingCount, 10)
+        try store.markRead(store.snapshot.reports[0].id, true)
+        XCTAssertEqual(icon.pendingCount, 10, "Read status must not change pending playback")
+        try store.removePending(except: nil)
+        XCTAssertEqual(icon.pendingCount, 0)
+    }
+
+    func testMenuCountExcludesCurrentReportAndSurvivesMarkAllRead() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriActiveCountTests-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        let services = VoiceServices(credentials: MemoryVoiceCredentials())
+        let model = AppModel(store: store, startMonitoring: false, voiceServices: services)
+        let speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: services)
+        defer { player.stopAll() }
+        let icon = MenuBarIcon(model: model, store: store, player: player)
+        var profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "active"), name: "Stub", voice: try XCTUnwrap(PlaybackController.defaultVoice))
+        profile.reading = ReadingSettings()
+        try store.save(profile)
+        for index in 0..<2 {
+            let report = Report(nativeID: "active-\(index)", agent: profile.id, text: "★ Full report", occurredAt: .now)
+            try store.receive(report, historical: true)
+            try store.enqueue(report.id)
+        }
+        XCTAssertEqual(icon.pendingCount, 2)
+        player.togglePause()
+        XCTAssertNotNil(player.current, store.snapshot.reports.compactMap(\.failure).joined(separator: "; "))
+        XCTAssertEqual(store.snapshot.queue.count, 2)
+        XCTAssertEqual(icon.pendingCount, 1, "The current report is not waiting for its turn")
+        try store.markAllRead()
+        XCTAssertEqual(icon.pendingCount, 1)
+        XCTAssertTrue(store.snapshot.reports.allSatisfy(\.isRead))
+        player.togglePause()
+        XCTAssertEqual(icon.pendingCount, 1, "Pausing must preserve the distinction between current and waiting reports")
+    }
+
+    func testAvatarTemplateAndPendingStatusPriority() {
         XCTAssertTrue(AvatarGlyph.menu.isTemplate)
         XCTAssertEqual(AvatarGlyph.menu.size, NSSize(width: 17, height: 17))
         XCTAssertNotNil(AvatarGlyph.menu.tiffRepresentation)
@@ -18,9 +70,9 @@ import SonoriCore
             XCTAssertTrue(alphas.contains { $0 < 0.05 }, "Template must have transparent negative space")
             XCTAssertTrue(alphas.contains { $0 > 0.95 }, "Template must contain a visible silhouette")
         }
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasUnread: true), .unread)
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true, hasUnread: true), .speaking)
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true, hasUnread: true), .doNotDisturb)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: true), .pending)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true, hasPending: true), .speaking)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true, hasPending: true), .doNotDisturb)
     }
 
     func testThreeStatesAndQuietPrecedence() {
