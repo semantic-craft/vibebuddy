@@ -69,3 +69,14 @@ ZCode 白色 Z 使用官方 `packages/ui/src/assets/provider-icons/logo-zai.svg`
 - 回归：testUpstreamExpiryUsesSecondsAndRejectsExpiredOrDisabled 先失败，修正 expiresAt 秒单位后通过。六项新测试含真实 AES-GCM fixture、账号/区域/项目拒绝、完整请求链、退出丢弃和错误不泄露；合计 34 项 ZCode/SourceSettings 通过。
 - Release 构建成功；原生隔离 PID 49261 验收另附 PR 评论。注册清理 -10814 是未注册构建包，正式安装走生命周期入口。
 - 仅个人 Coding Plan 的现有项目定位；不自动创建 key、不更改 ZCode 文件。不支持团队项目自动选择，不自动回退到手动账号。国际区只做 fixture/域名约束，未真实服务验收；听感不属于这次额度改动验收。
+
+## 2026-10-15 · PR #116 安装后重启与真实播报补验
+
+受验为已安装的 Sonori 0.4.1 (5)，包含 #116 squash `d47abc8ab0c6cbcaa3ca06d4408bf86cfa227dc9`；安装二进制 SHA-256 为 `e65351dddaa48b690612e5fd22a899e31d2f9fbd99558499a856ffa17f0bb72b`。以下为当日 UTC+8 快照，不代表之后的实时额度。
+
+- **额度自动恢复**：退出日常 App 后重新启动，PID 从 66869 变为 57905，启动时间 20:16:30。未点击连接或刷新，设置页自动恢复「ZCode 登录（优先）」，20:16 显示「ZCode 已有登录 · 智谱（中国区） · 已更新」，5 小时剩余 44%、周剩余 74%。
+- **手动备用与最终状态**：切换手动模式，点击「使用已保存密钥」，无需重新输入，20:17 查询成功。测试后恢复登录优先，20:18 再次成功；`zcodeQuotaUsesClient` 与 `zcodeQuotaEnabled` 均为 true。20:21 界面再次显示自动更新。
+- **重启后真实播报**：在同一 PID 57905 中接收新任务，ZCode 经原生客户端既有测试会话、DeepSeek Harness 经已安装 headless profile 运行真实模型；未伪造 Hook。两条均为 `isLiveReceipt=true`、`tier=milestone`、最终 `playback=played`，是正文播放完成，不仅是提示音。会话、轮次、测试正文及实际音色见 [精简收件证据](restart-playback.json)。
+- **声音与配置保留**：ZCode 实际声音为 system / `com.apple.voice.compact.zh-CN.Tingting` / zh-CN；DeepSeek Harness 为 gemini / Aoede / zh-CN。两者 rate=0.5、volume=1、allowsFallback=false。验收前后对比既有两来源 agent 的 voice/chime/milestoneRule/overridesDefaults 及完整 sourcePreferences，均一致。等待现有长回报自然播放完成，没有跳过、清空队列或改动声音设置。
+- **回退测试**：本次仅补写已完成的真实验收证据，无代码修改或新失败复现；检查文档差异、相对链接与 JSON，不重复运行构建和单元测试，不把旧测试冒充本轮测试。
+- **未覆盖**：电脑重启、登录过期后的重新认证、国际区、团队套餐、DSH desktop profile 的模型任务、人耳听感。上述结果只证明 App 重启、个人中国区额度查询、两家真实收件和播放完成；测试文本本身不是验证结论。无密钥、令牌或无关回报写入本记录。
