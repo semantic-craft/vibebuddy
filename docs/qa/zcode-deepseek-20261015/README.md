@@ -59,3 +59,13 @@ ZCode 白色 Z 使用官方 `packages/ui/src/assets/provider-icons/logo-zai.svg`
 - 参考 [zcode-acp quota client](https://github.com/william0wang/zcode-acp/blob/848c1e3a2d92ede79ae6d0bf6025fb9f9f941b05/src/quota/client.ts) 与官方 ZCode aac4755 的 providerConfigRuntime schema。仅复用契约，以 Swift 实现，无新增第三方运行依赖。
 - 客户端读取新增 5 项边界测试；连同 ZCode/SourceSettings 共 28 项通过，release App 构建通过。新功能没有旧实现中的对应读取方法，未声称先失败后修复；迁移旧 Key 不复活、模糊账号拒绝是行为回归约束。
 - 只读核对本机 provider 元数据：旧 provider 字典为空，新 providerRules 为空。没有读取可用客户端 Key，不能宣称客户端模式真实 API 成功；已保存手动凭据继续可用。客户端无 Key 是当前数据条件，不伪造 provider 或复制手动 Key 到 ZCode。
+
+## 登录状态复用实现
+
+用户要求优先复用登录、保留手动 Key，验证后合并安装。本次基于 main 10676cc（保留 B/C 头像与 Gemini CLI 移除）。
+
+- 上游契约：ZCode aac4755666d09fdcd70272fcf063c077a639015f 的 credentialCipherProvider、accountProviderCredentialService、project-access-token-client 与 bigmodelUsageQuotaProvider；已安装 3.15.3 的 bundle 同样使用 project-key-location/access_tokens。
+- 调研阶段使用既有登录/既有个人项目，短期令牌及额度请求均 HTTP 200；额度当时剩余 44%/74%。客户端凭据文件前后哈希相同。不是 Sonori 安装版的新验收，安装后结果另记 PR 评论。
+- 回归：testUpstreamExpiryUsesSecondsAndRejectsExpiredOrDisabled 先失败，修正 expiresAt 秒单位后通过。六项新测试含真实 AES-GCM fixture、账号/区域/项目拒绝、完整请求链、退出丢弃和错误不泄露；合计 34 项 ZCode/SourceSettings 通过。
+- Release 构建成功；原生隔离 PID 49261 验收另附 PR 评论。注册清理 -10814 是未注册构建包，正式安装走生命周期入口。
+- 仅个人 Coding Plan 的现有项目定位；不自动创建 key、不更改 ZCode 文件。不支持团队项目自动选择，不自动回退到手动账号。国际区只做 fixture/域名约束，未真实服务验收；听感不属于这次额度改动验收。

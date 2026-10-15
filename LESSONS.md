@@ -86,7 +86,7 @@ Format: one-line rule — reason — evidence — Seen N×.
 ### 需要认证不等于需要用户重复输入凭据
 - ZCode 初版只提供手动输入，用户指出 zcode-acp 已复用客户端 Key；旧配置与当前客户端实际结构也不同。
 - Fix: 新增客户端读取及明确的手动回退，支持旧/新 provider 配置，查无 Key 不暗中用已保存 Key 冒充客户端成功。
-- Done right: ZCodeClientKeyTests 覆盖区域/禁用/多 Key/伪装域名/迁移后旧 Key 不复活；当前真实客户端条目为空，明确记录不能证明客户端认证成功。真实播放另核对 tier=milestone 和 actualVoice，cue 的 played 不算正文朗读。
+- Done right: ZCodeClientKeyTests 覆盖区域/禁用/多 Key/伪装域名/迁移后旧 Key 不复活；provider 条目为空不能推断客户端没有登录凭据；续查 credentials.json 与官方请求期换证后，真实 OAuth→短期项目令牌→额度查询成功。实现测试覆盖解密、账号/区域/项目匹配、过期令牌及查询中退出。真实播放另核对 tier=milestone 和 actualVoice，cue 的 played 不算正文朗读。
 - Seen 1x (2026-10-15).
 
 ### 退役来源同时检查清理与验收入口
