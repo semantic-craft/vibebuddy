@@ -112,3 +112,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: `237532f` 把状态归 FileSourceMonitor，并在基线/尾读后复核；开关变更取消指纹任务。
 - Done right: SourceSettingsTests 的重启基线停用重开与批量指纹停用门闩回归分别先失败后通过；证据见 docs/qa/source-monitor-113/README.md。
 - Seen 1x (2026-10-15)。
+
+### 音频自然结束不等于暂停，异步门闩恢复后必须重新检查
+- #114 审阅发现直接按 isPlaying=false 恢复会在结束回调延迟期间重播；单次等待还会漏掉快速重新暂停。
+- Fix: 本次 AudioExecution 使用实际暂停恢复标记，门闩循环复核状态与代际。
+- Done right: AudioExecutionTests 覆盖回调延迟期间刷新/暂停恢复不重播、解除门闩后立即再暂停；验收见 docs/qa/audio-lifecycle-114/README.md。
+- Seen 1x (2026-10-15，同轮复核属于同一事件)。

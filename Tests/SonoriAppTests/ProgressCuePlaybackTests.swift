@@ -4,6 +4,7 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor private final class CuePlayer: SpeechAudioPlayer {
+    var onCompletion: ((Bool) -> Void)?
     var isPlaying = false
     var volume: Float = 1
     var rate: Float = 1
@@ -36,6 +37,24 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.reports.first?.playback, .skipped)
         XCTAssertTrue(store.snapshot.queue.isEmpty)
     }
+    func testNativeAudioPlayerDeliversCompletionForSilentCue() async throws {
+        guard ProcessInfo.processInfo.environment["SONORI_NATIVE_AUDIO_ACCEPTANCE"] == "1" else {
+            throw XCTSkip("Opt-in native audio output with volume zero")
+        }
+        let audio = try NativeSpeechAudioPlayer(data: ChimeAudio.wave(.bell))
+        audio.volume = 0
+        let finished = expectation(description: "native audio completion")
+        audio.onCompletion = { success in
+            XCTAssertTrue(success)
+            finished.fulfill()
+        }
+        defer { audio.onCompletion = nil; audio.stop() }
+        XCTAssertTrue(audio.play())
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertFalse(audio.isPlaying)
+        XCTAssertFalse(audio.failed)
+    }
+
     func testTenDistinctWavesDecodeAndHaveShortDuration() throws {
         var distinct = Set<Data>()
         for cue in ProgressChime.allCases {

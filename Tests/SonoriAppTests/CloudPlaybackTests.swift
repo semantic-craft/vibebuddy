@@ -23,17 +23,51 @@ private struct StubCloudSynth: SpeechSynthesizer {
     }
 }
 @MainActor private final class StubAudioPlayer: SpeechAudioPlayer {
-    var isPlaying = false
+    var onCompletion: ((Bool) -> Void)?
+    var isPlaying = false { didSet { if oldValue && !isPlaying && !suppressCompletion { onCompletion?(!failed) } } }
+    private var suppressCompletion = false
     var volume: Float = 1
     var rate: Float = 1
     var plays = 0
     var acceptsPlay = true
     var failed = false
     func play() -> Bool { plays += 1; isPlaying = acceptsPlay; return acceptsPlay }
-    func pause() { isPlaying = false }
-    func stop() { isPlaying = false }
+    func pause() { suppressCompletion = true; isPlaying = false; suppressCompletion = false }
+    func stop() { pause() }
 }
 @MainActor final class CloudPlaybackTests: XCTestCase {
+    func testCompletionDeliveredWhilePausedDoesNotReplayOnResume() async throws {
+        let (store, root) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = StubAudioPlayer(), calls = SynthesisCalls()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        player.togglePause()
+        audio.onCompletion?(true)
+        try await wait { store.snapshot.reports[0].playback == .played }
+        player.togglePause()
+        XCTAssertEqual(audio.plays, 1)
+        XCTAssertNil(player.current)
+    }
+
+    func testResumeFailureNeverSwitchesVoiceAfterAudioStarted() async throws {
+        let (store, root) = try fixture(fallback: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        player.togglePause()
+        audio.acceptsPlay = false
+        player.togglePause()
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "openai")
+        let providers = await calls.providers
+        XCTAssertEqual(providers, ["openai"])
+        XCTAssertEqual(audio.plays, 2)
+    }
+
     func testGrokAraJapanesePreviewAndPlaybackIgnoreLegacyChineseCatalog() async throws {
         for preview in [true, false] {
             for prepared in [false, true] {
