@@ -6,6 +6,8 @@
 
 2026-10-15 **摘要保真提示补丁（仅本地提交，未安装）**：用户提供的 Gemini 中文摘要将测试用途增强为成功结果；通用与日语提示明确区分用途和结果，更新生成缓存版本，不加词表拒收或额外模型调用。离线请求契约回归不代表真实模型质量已通过；用户另报日语链路保留未验收语义。独立分支 `codex/e2e-summary-faithfulness-20261015` 供 cherry-pick，不推送、不合并；Cursor 时间回退属于另一独立任务。见 [QA 与限制](qa/summary-faithfulness-20261015.md)。
 
+2026-10-15 **Cursor / Grok Build 缺失来源时间修复（待 review）**：独立 clone、分支 `codex/e2e-cursor-time-20261015`，基于 main `9c2f367`。Cursor 无 timestamp、Grok Build UUIDv4 新答复明确记为来源时间未知，接收时间独立保存；修复保留、重启与最新回报选择，旧记录重读不冲突、不改写旧时间，身份算法不变。UUIDv4 回报正常解析后被即时清理的根因已由 fixture 复现。仅本地提交，不推送、合并或安装；fixture 回归及未验边界见 [QA](qa/e2e-cursor-time-20261015/README.md)。
+
 ## 版本与交付
 
 | 层次 | 已确认状态 | 边界 |

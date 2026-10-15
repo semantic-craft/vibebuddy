@@ -1,0 +1,44 @@
+Building for debugging...
+[Computing dependencies]
+[1 / 5]
+[2 / 5] Sonori-product
+[3 / 6] Sonori-product
+[5 / 9] SonoriApp
+[6 / 10] SonoriApp
+[11 / 15] Sonori-product
+[13 / 16] Sonori-product
+[17 / 20] SonoriApp
+[19 / 21] SonoriAppTests-product
+[20 / 21] SonoriAppTests-product
+[23 / 26] SonoriCoreTests-product
+[25 / 28] SonoriCoreTests-product
+[31 / 33] SonoriCoreTests-product
+Build complete! (8.31 sec)
+Test Suite 'Selected tests' started at 2026-10-15 23:29:53.456.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-15 23:29:53.456.
+Test Suite 'GrokBuildSourceTests' started at 2026-10-15 23:29:53.457.
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriCoreTests/GrokBuildSourceTests.swift:74: error: -[SonoriCoreTests.GrokBuildSourceTests testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(true)")
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriCoreTests/GrokBuildSourceTests.swift:87: error: -[SonoriCoreTests.GrokBuildSourceTests testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn] : XCTAssertEqual failed: ("0") is not equal to ("1") - Default retention must not discard a valid UUIDv4 turn
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriCoreTests/GrokBuildSourceTests.swift:88: error: -[SonoriCoreTests.GrokBuildSourceTests testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn] : XCTUnwrap failed: expected non-nil value of type "Report"
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn]' failed (0.342 seconds).
+Test Suite 'GrokBuildSourceTests' failed at 2026-10-15 23:29:53.799.
+	 Executed 1 test, with 3 failures (0 unexpected) in 0.342 (0.343) seconds
+Test Suite 'SonoriCoreTests.xctest' failed at 2026-10-15 23:29:53.799.
+	 Executed 1 test, with 3 failures (0 unexpected) in 0.342 (0.343) seconds
+Test Suite 'Selected tests' failed at 2026-10-15 23:29:53.799.
+	 Executed 1 test, with 3 failures (0 unexpected) in 0.342 (0.343) seconds
+Test Suite 'Selected tests' started at 2026-10-15 23:29:53.884.
+Test Suite 'SonoriAudioTests.xctest' started at 2026-10-15 23:29:53.885.
+Test Suite 'SonoriAudioTests.xctest' passed at 2026-10-15 23:29:53.885.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:29:53.885.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-15 23:29:53.976.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-15 23:29:53.977.
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-15 23:29:53.977.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:29:53.977.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Note: Some test targets reported failures:
+  - SonoriCoreTests (XCTest)

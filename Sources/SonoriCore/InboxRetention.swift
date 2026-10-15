@@ -7,7 +7,8 @@ extension InboxStore {
         let cutoff = now.addingTimeInterval(-30 * 86_400)
         func protected(_ report: Report) -> Bool { pinned.contains(report.agent) || pinned.contains(report.agent.speaker) }
         let eligible = state.reports.filter {
-            !protected($0) && $0.occurredAt.timeIntervalSince1970 > 0 && $0.receivedAt.timeIntervalSince1970 > 0 && $0.receivedAt >= cutoff
+            !protected($0) && ($0.sourceTimeUnknown == true || $0.occurredAt.timeIntervalSince1970 > 0)
+                && $0.receivedAt.timeIntervalSince1970 > 0 && $0.receivedAt >= cutoff
         }.sorted {
             $0.receivedAt == $1.receivedAt ? $0.id < $1.id : $0.receivedAt > $1.receivedAt
         }

@@ -1,0 +1,1061 @@
+Building for debugging...
+[Computing dependencies]
+[1 / 5]
+[2 / 6] SonoriCore
+[3 / 7] SonoriCore
+[8 / 11] SonoriCore
+[11 / 14] Sonori-product
+[14 / 15] SonoriAppTests-product
+[17 / 18] SonoriCoreTests-product
+Build complete! (3.32 sec)
+Test Suite 'All tests' started at 2026-10-15 23:30:33.720.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-15 23:30:33.721.
+Test Suite 'AntigravitySourceTests' started at 2026-10-15 23:30:33.721.
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testBusyFailedUnknownAndReplacedIdentity]' started.
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testBusyFailedUnknownAndReplacedIdentity]' passed (0.014 seconds).
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testKnownNonCompletionReasonsAttachWithoutReports]' started.
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testKnownNonCompletionReasonsAttachWithoutReports]' passed (0.022 seconds).
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testOldConnectionsDecodeAsCodex]' started.
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testOldConnectionsDecodeAsCodex]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testRealAntigravityDiscoveryHasNoUnsupportedSessions]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriCoreTests/AntigravitySourceTests.swift:84: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityDiscoveryHasNoUnsupportedSessions] : Test skipped - Opt-in real CLI discovery
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testRealAntigravityDiscoveryHasNoUnsupportedSessions]' skipped (0.001 seconds).
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriCoreTests/AntigravitySourceTests.swift:107: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly] : Test skipped - Opt-in real CLI source
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly]' skipped (0.000 seconds).
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testSettledFinalOnlyAndSourceRemainsUntouched]' started.
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testSettledFinalOnlyAndSourceRemainsUntouched]' passed (0.011 seconds).
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testTruncatedFullTranscriptNeverBecomesReport]' started.
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testTruncatedFullTranscriptNeverBecomesReport]' passed (0.006 seconds).
+Test Suite 'AntigravitySourceTests' passed at 2026-10-15 23:30:33.776.
+	 Executed 7 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.054 (0.055) seconds
+Test Suite 'BotCacheSourceTests' started at 2026-10-15 23:30:33.776.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testAccountIsolationAndIdentityMismatch]' started.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testAccountIsolationAndIdentityMismatch]' passed (0.005 seconds).
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testExplicitRosterDepartmentIsUsedWithoutDiscoveringNewBots]' started.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testExplicitRosterDepartmentIsUsedWithoutDiscoveringNewBots]' passed (0.006 seconds).
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testMissingRosterFailsClosed]' started.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testMissingRosterFailsClosed]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testNativeDirectDeliveryWithoutAuthorIsBoundOnlyByVerifiedRoster]' started.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testNativeDirectDeliveryWithoutAuthorIsBoundOnlyByVerifiedRoster]' passed (0.004 seconds).
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testOnlyExplicitKnownBotMessagesAndStableIDs]' started.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testOnlyExplicitKnownBotMessagesAndStableIDs]' passed (0.003 seconds).
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriCoreTests/BotCacheSourceTests.swift:73: -[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly] : Test skipped - Opt-in selected Bot cache
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly]' skipped (0.000 seconds).
+Test Suite 'BotCacheSourceTests' passed at 2026-10-15 23:30:33.797.
+	 Executed 6 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.021 (0.022) seconds
+Test Suite 'CodexSourceTests' started at 2026-10-15 23:30:33.798.
+Test Case '-[SonoriCoreTests.CodexSourceTests testBadRecordsBetweenCompletionsDoNotDiscardValidReports]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testBadRecordsBetweenCompletionsDoNotDiscardValidReports]' passed (0.006 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testDisplayNameSkipsPreambleWithoutChangingReports]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testDisplayNameSkipsPreambleWithoutChangingReports]' passed (0.006 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testDisplayNameUsesTitleAndProjectFallback]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testDisplayNameUsesTitleAndProjectFallback]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testOnlyExplicitCompletedReportsAndStableNativeIDs]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testOnlyExplicitCompletedReportsAndStableNativeIDs]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testOnlyFirstUserContextIsRetained]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testOnlyFirstUserContextIsRetained]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testPartialAppendIgnoredUntilNewline]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testPartialAppendIgnoredUntilNewline]' passed (0.003 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testReplacedFileAndAnonymousAbortRejected]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testReplacedFileAndAnonymousAbortRejected]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CodexSourceTests testUnknownCompletionIsNotAccepted]' started.
+Test Case '-[SonoriCoreTests.CodexSourceTests testUnknownCompletionIsNotAccepted]' passed (0.001 seconds).
+Test Suite 'CodexSourceTests' passed at 2026-10-15 23:30:33.822.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+Test Suite 'CursorSourceTests' started at 2026-10-15 23:30:33.822.
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactlyThirtySecondsAndCompleteLastLineWithoutLF]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactlyThirtySecondsAndCompleteLastLineWithoutLF]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactPathReadOnlyAndStableWorkspaceIdentity]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactPathReadOnlyAndStableWorkspaceIdentity]' passed (0.004 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testReadAcceptsTranscriptEndingWithTurnEnded]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testReadAcceptsTranscriptEndingWithTurnEnded]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testResumedSessionWithoutTimestampDoesNotUseFileCreationTime]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testResumedSessionWithoutTimestampDoesNotUseFileCreationTime]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testTurnEndedTailIsToleratedAndEndsTurn]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testTurnEndedTailIsToleratedAndEndsTurn]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testUserToolAndPartialTailNeverComplete]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testUserToolAndPartialTailNeverComplete]' passed (0.000 seconds).
+Test Suite 'CursorSourceTests' passed at 2026-10-15 23:30:33.834.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.011 (0.012) seconds
+Test Suite 'CursorTimeTests' started at 2026-10-15 23:30:33.834.
+Test Case '-[SonoriCoreTests.CursorTimeTests testExplicitTimestampRemainsSourceTimeAndMalformedTimeIsUnknown]' started.
+Test Case '-[SonoriCoreTests.CursorTimeTests testExplicitTimestampRemainsSourceTimeAndMalformedTimeIsUnknown]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.CursorTimeTests testLegacyCreationDateIsPreservedWhenUnknownTurnIsReread]' started.
+Test Case '-[SonoriCoreTests.CursorTimeTests testLegacyCreationDateIsPreservedWhenUnknownTurnIsReread]' passed (0.011 seconds).
+Test Case '-[SonoriCoreTests.CursorTimeTests testUnknownTimeSurvivesHistoricalRestartRetentionAndReread]' started.
+Test Case '-[SonoriCoreTests.CursorTimeTests testUnknownTimeSurvivesHistoricalRestartRetentionAndReread]' passed (0.013 seconds).
+Test Suite 'CursorTimeTests' passed at 2026-10-15 23:30:33.859.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.026 (0.026) seconds
+Test Suite 'GrokBuildSourceTests' started at 2026-10-15 23:30:33.859.
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testExactPathDiscoveryAndRead]' started.
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testExactPathDiscoveryAndRead]' passed (0.004 seconds).
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testFinalAssistantWithoutToolCallsCompletesTurn]' started.
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testFinalAssistantWithoutToolCallsCompletesTurn]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testToolCallsToolResultsAndPartialTailNeverComplete]' started.
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testToolCallsToolResultsAndPartialTailNeverComplete]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn]' started.
+Test Case '-[SonoriCoreTests.GrokBuildSourceTests testUUIDv4UnknownTimeSurvivesReceiptRetentionRestartAndNextTurn]' passed (0.038 seconds).
+Test Suite 'GrokBuildSourceTests' passed at 2026-10-15 23:30:33.903.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.043 (0.044) seconds
+Test Suite 'HookHTTPTests' started at 2026-10-15 23:30:33.903.
+Test Case '-[SonoriCoreTests.HookHTTPTests testAuthenticatedAndPartialRequest]' started.
+Test Case '-[SonoriCoreTests.HookHTTPTests testAuthenticatedAndPartialRequest]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.HookHTTPTests testUnauthorizedOriginChunkingDuplicatesAndOversizeRejected]' started.
+Test Case '-[SonoriCoreTests.HookHTTPTests testUnauthorizedOriginChunkingDuplicatesAndOversizeRejected]' passed (0.000 seconds).
+Test Suite 'HookHTTPTests' passed at 2026-10-15 23:30:33.904.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'HookIngestTests' started at 2026-10-15 23:30:33.904.
+Test Case '-[SonoriCoreTests.HookIngestTests testConflictAndDisabledSourceDoNotOverwrite]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testConflictAndDisabledSourceDoNotOverwrite]' passed (0.014 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testCrossSourceBothOrdersAndAliasSurvivesRestart]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testCrossSourceBothOrdersAndAliasSurvivesRestart]' passed (0.019 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testCursorTranscriptAnchorsHookWithoutTimestampInBothOrders]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testCursorTranscriptAnchorsHookWithoutTimestampInBothOrders]' passed (0.030 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testGeminiCLIIsRetired]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testGeminiCLIIsRetired]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testIdenticalTextDifferentTurnsAndDifferentSessionsAreNotCollapsed]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testIdenticalTextDifferentTurnsAndDifferentSessionsAreNotCollapsed]' passed (0.021 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testLifecycleMissingTextAndMalformedPayload]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testLifecycleMissingTextAndMalformedPayload]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testSupportedAgentsRetryAndReopenExactlyOnce]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testSupportedAgentsRetryAndReopenExactlyOnce]' passed (0.027 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testUnsupportedSourceCannotBeRelabeledByPayload]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testUnsupportedSourceCannotBeRelabeledByPayload]' passed (0.000 seconds).
+Test Suite 'HookIngestTests' passed at 2026-10-15 23:30:34.016.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.112 (0.112) seconds
+Test Suite 'InboxTests' started at 2026-10-15 23:30:34.016.
+Test Case '-[SonoriCoreTests.InboxTests testClearPendingPreservesCurrentAndReports]' started.
+Test Case '-[SonoriCoreTests.InboxTests testClearPendingPreservesCurrentAndReports]' passed (0.019 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testCorruptionNeverOverwritten]' started.
+Test Case '-[SonoriCoreTests.InboxTests testCorruptionNeverOverwritten]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testCrashRecoveryPreservesPendingWithoutStarting]' started.
+Test Case '-[SonoriCoreTests.InboxTests testCrashRecoveryPreservesPendingWithoutStarting]' passed (0.014 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testDuplicateConflictAndAccountIsolation]' started.
+Test Case '-[SonoriCoreTests.InboxTests testDuplicateConflictAndAccountIsolation]' passed (0.014 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testHistoricalAndOverflowStayInInbox]' started.
+Test Case '-[SonoriCoreTests.InboxTests testHistoricalAndOverflowStayInInbox]' passed (0.052 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testIdentityRenameRestartAndImmutableQueue]' started.
+Test Case '-[SonoriCoreTests.InboxTests testIdentityRenameRestartAndImmutableQueue]' passed (0.015 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testMarkAllReadOnEmptyInboxDoesNotCreateAStore]' started.
+Test Case '-[SonoriCoreTests.InboxTests testMarkAllReadOnEmptyInboxDoesNotCreateAStore]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testMarkAllReadPersistsBeyondHistoryPageWithoutChangingPlaybackOrContent]' started.
+Test Case '-[SonoriCoreTests.InboxTests testMarkAllReadPersistsBeyondHistoryPageWithoutChangingPlaybackOrContent]' passed (0.026 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testQuietHoursAndGlobalAutomaticOnlyAffectNewEnqueues]' started.
+Test Case '-[SonoriCoreTests.InboxTests testQuietHoursAndGlobalAutomaticOnlyAffectNewEnqueues]' passed (0.013 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testReadAndPlayedIndependentReplayUsesCurrentVoice]' started.
+Test Case '-[SonoriCoreTests.InboxTests testReadAndPlayedIndependentReplayUsesCurrentVoice]' passed (0.019 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testSecondWriterCannotAcquireSameStore]' started.
+Test Case '-[SonoriCoreTests.InboxTests testSecondWriterCannotAcquireSameStore]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.InboxTests testWriteFailureDoesNotAcknowledgeOrPublish]' started.
+Test Case '-[SonoriCoreTests.InboxTests testWriteFailureDoesNotAcknowledgeOrPublish]' passed (0.001 seconds).
+Test Suite 'InboxTests' passed at 2026-10-15 23:30:34.195.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.176 (0.178) seconds
+Test Suite 'LineupTests' started at 2026-10-15 23:30:34.195.
+Test Case '-[SonoriCoreTests.LineupTests testActualM1EncoderFixtureMigratesLosslessly]' started.
+Test Case '-[SonoriCoreTests.LineupTests testActualM1EncoderFixtureMigratesLosslessly]' passed (0.010 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testActualM2CatalogFixtureMigratesFrozenVoicesAndIdentity]' started.
+Test Case '-[SonoriCoreTests.LineupTests testActualM2CatalogFixtureMigratesFrozenVoicesAndIdentity]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testFavoritesMetadataAndDepartmentMovesPersistWithoutClobberingVoice]' started.
+Test Case '-[SonoriCoreTests.LineupTests testFavoritesMetadataAndDepartmentMovesPersistWithoutClobberingVoice]' passed (0.014 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testGrokAssignmentAndPresetPreserveJapaneseReading]' started.
+Test Case '-[SonoriCoreTests.LineupTests testGrokAssignmentAndPresetPreserveJapaneseReading]' passed (0.006 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testLegacyV1MigratesWithoutLosingReportsQueueConnectionsOrSettings]' started.
+Test Case '-[SonoriCoreTests.LineupTests testLegacyV1MigratesWithoutLosingReportsQueueConnectionsOrSettings]' passed (0.017 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testMigrationRejectsFutureVersionWithoutOverwritingFile]' started.
+Test Case '-[SonoriCoreTests.LineupTests testMigrationRejectsFutureVersionWithoutOverwritingFile]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testMigrationWriteFailurePreservesOriginalV1]' started.
+Test Case '-[SonoriCoreTests.LineupTests testMigrationWriteFailurePreservesOriginalV1]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testPresetIsDistinctAtomicAndDoesNotTouchOtherDepartmentsOrJobs]' started.
+Test Case '-[SonoriCoreTests.LineupTests testPresetIsDistinctAtomicAndDoesNotTouchOtherDepartmentsOrJobs]' passed (0.022 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testSameNameAcrossAccountsHasIndependentVoicesAndImmutableJobs]' started.
+Test Case '-[SonoriCoreTests.LineupTests testSameNameAcrossAccountsHasIndependentVoicesAndImmutableJobs]' passed (0.018 seconds).
+Test Case '-[SonoriCoreTests.LineupTests testVoiceLanguageConflictDoesNotChangeBindingHistoryOrQueue]' started.
+Test Case '-[SonoriCoreTests.LineupTests testVoiceLanguageConflictDoesNotChangeBindingHistoryOrQueue]' passed (0.016 seconds).
+Test Suite 'LineupTests' passed at 2026-10-15 23:30:34.309.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.112 (0.114) seconds
+Test Suite 'LiteStorageTests' started at 2026-10-15 23:30:34.309.
+Test Case '-[SonoriCoreTests.LiteStorageTests testFailedManifestCommitKeepsPreviousGenerationAndMemory]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testFailedManifestCommitKeepsPreviousGenerationAndMemory]' passed (0.013 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testFixtureDiskComparison]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testFixtureDiskComparison]' passed (0.800 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testLegacyTailIDMigrationDoesNotSuppressLaterIdenticalText]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testLegacyTailIDMigrationDoesNotSuppressLaterIdenticalText]' passed (0.013 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testMigrationPreservesBodiesStateAndRejectsMissingGeneration]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testMigrationPreservesBodiesStateAndRejectsMissingGeneration]' passed (0.005 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testRetentionBoundsPinsZeroDatesAndOrphanConnections]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testRetentionBoundsPinsZeroDatesAndOrphanConnections]' passed (0.075 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testStateChangesNeverRewriteBodiesAndNoOpDoesNotWrite]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testStateChangesNeverRewriteBodiesAndNoOpDoesNotWrite]' passed (0.041 seconds).
+Test Suite 'LiteStorageTests' passed at 2026-10-15 23:30:35.256.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.947 (0.947) seconds
+Test Suite 'LongRunningTests' started at 2026-10-15 23:30:35.256.
+Test Case '-[SonoriCoreTests.LongRunningTests testBatchConflictIsAtomicAndDuplicatesDoNotRewrite]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testBatchConflictIsAtomicAndDuplicatesDoNotRewrite]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.LongRunningTests testCacheHardBoundAndIdentityAfterEviction]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testCacheHardBoundAndIdentityAfterEviction]' passed (0.032 seconds).
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandFileAppendsAcrossCodexAndBotAdapters]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandFileAppendsAcrossCodexAndBotAdapters]' passed (4.911 seconds).
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandReceiptsRetainNewestAndRotateBodies]' started.
+Test Case '-[SonoriCoreTests.LongRunningTests testTwentyThousandReceiptsRetainNewestAndRotateBodies]' passed (2.289 seconds).
+Test Suite 'LongRunningTests' passed at 2026-10-15 23:30:42.495.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 7.238 (7.239) seconds
+Test Suite 'PlatformSpeakerTests' started at 2026-10-15 23:30:42.495.
+Test Case '-[SonoriCoreTests.PlatformSpeakerTests testMigrationKeepsSessionsAndCountsOneSpeakerPerPlatform]' started.
+Test Case '-[SonoriCoreTests.PlatformSpeakerTests testMigrationKeepsSessionsAndCountsOneSpeakerPerPlatform]' passed (0.016 seconds).
+Test Case '-[SonoriCoreTests.PlatformSpeakerTests testSessionsSpeakWithTheirSpeakersVoiceAndStyle]' started.
+Test Case '-[SonoriCoreTests.PlatformSpeakerTests testSessionsSpeakWithTheirSpeakersVoiceAndStyle]' passed (0.017 seconds).
+Test Suite 'PlatformSpeakerTests' passed at 2026-10-15 23:30:42.528.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.032 (0.033) seconds
+Test Suite 'ProgressCueTests' started at 2026-10-15 23:30:42.528.
+Test Case '-[SonoriCoreTests.ProgressCueTests testAutomaticTierAndManualReplayFreezeSettings]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testAutomaticTierAndManualReplayFreezeSettings]' passed (0.015 seconds).
+Test Case '-[SonoriCoreTests.ProgressCueTests testBoundedContextDoesNotSplitGraphemesAndOnlySummarySendsIt]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testBoundedContextDoesNotSplitGraphemesAndOnlySummarySendsIt]' passed (0.003 seconds).
+Test Case '-[SonoriCoreTests.ProgressCueTests testCursorKeepsOnlyFirstUserMessage]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testCursorKeepsOnlyFirstUserMessage]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.ProgressCueTests testDepartmentAssignmentsSurviveRestartAndMove]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testDepartmentAssignmentsSurviveRestartAndMove]' passed (0.027 seconds).
+Test Case '-[SonoriCoreTests.ProgressCueTests testExplicitAgentReadingOverridesGlobalAndUnknownFollowVoiceFailsExplicitly]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testExplicitAgentReadingOverridesGlobalAndUnknownFollowVoiceFailsExplicitly]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ProgressCueTests testFailedReplayClearsEarlierSummary]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testFailedReplayClearsEarlierSummary]' passed (0.011 seconds).
+Test Case '-[SonoriCoreTests.ProgressCueTests testProviderPresetsBuildCompatibleRequestsWithoutCredentialsOrNetwork]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testProviderPresetsBuildCompatibleRequestsWithoutCredentialsOrNetwork]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.ProgressCueTests testRulesAreCaseInsensitiveAndBlankKeywordsNeverMatch]' started.
+Test Case '-[SonoriCoreTests.ProgressCueTests testRulesAreCaseInsensitiveAndBlankKeywordsNeverMatch]' passed (0.000 seconds).
+Test Suite 'ProgressCueTests' passed at 2026-10-15 23:30:42.587.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.058 (0.059) seconds
+Test Suite 'QuotaAlertTests' started at 2026-10-15 23:30:42.587.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testAlertsOnceBelowTenAndDoesNotRepeatOnFurtherDrop]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testAlertsOnceBelowTenAndDoesNotRepeatOnFurtherDrop]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testCodexParserReturnsNilWithoutData]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testCodexParserReturnsNilWithoutData]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testCodexParserUsesLatestRateLimitsAndWorstWindow]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testCodexParserUsesLatestRateLimitsAndWorstWindow]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testCodexReaderPicksNewestSessionFile]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testCodexReaderPicksNewestSessionFile]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testDisabledNeverAlertsAndUnknownIsIgnored]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testDisabledNeverAlertsAndUnknownIsIgnored]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testExactlyTenDoesNotAlertAndRearmsAfterRecovery]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testExactlyTenDoesNotAlertAndRearmsAfterRecovery]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testMessageIsChinese]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testMessageIsChinese]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testProvidersAndAccountsAreIndependent]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testProvidersAndAccountsAreIndependent]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.QuotaAlertTests testStateSurvivesRestartViaCodable]' started.
+Test Case '-[SonoriCoreTests.QuotaAlertTests testStateSurvivesRestartViaCodable]' passed (0.000 seconds).
+Test Suite 'QuotaAlertTests' passed at 2026-10-15 23:30:42.591.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'ReportTextTests' started at 2026-10-15 23:30:42.591.
+Test Case '-[SonoriCoreTests.ReportTextTests testLegacyDecodeAndQueueSnapshotsSurviveRestart]' started.
+Test Case '-[SonoriCoreTests.ReportTextTests testLegacyDecodeAndQueueSnapshotsSurviveRestart]' passed (0.013 seconds).
+Test Case '-[SonoriCoreTests.ReportTextTests testMockHTTPProcessingWithoutNetwork]' started.
+Test Case '-[SonoriCoreTests.ReportTextTests testMockHTTPProcessingWithoutNetwork]' passed (0.010 seconds).
+Test Case '-[SonoriCoreTests.ReportTextTests testQwen38ChinaRequestMatchesVibeBuddy]' started.
+Test Case '-[SonoriCoreTests.ReportTextTests testQwen38ChinaRequestMatchesVibeBuddy]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ReportTextTests testRejectsTruncationToolsEmptyAndWrongLanguage]' started.
+Test Case '-[SonoriCoreTests.ReportTextTests testRejectsTruncationToolsEmptyAndWrongLanguage]' passed (0.003 seconds).
+Test Case '-[SonoriCoreTests.ReportTextTests testRequestOnlySendsReportAndConfiguredModel]' started.
+Test Case '-[SonoriCoreTests.ReportTextTests testRequestOnlySendsReportAndConfiguredModel]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ReportTextTests testStyleWordingOnlyInSummaryPromptAndNeverStored]' started.
+Test Case '-[SonoriCoreTests.ReportTextTests testStyleWordingOnlyInSummaryPromptAndNeverStored]' passed (0.000 seconds).
+Test Suite 'ReportTextTests' passed at 2026-10-15 23:30:42.618.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.027 (0.028) seconds
+Test Suite 'SessionLifecycleTests' started at 2026-10-15 23:30:42.618.
+Test Case '-[SonoriCoreTests.SessionLifecycleTests testNewReportReactivatesAndRestartsClockWithoutDuplicateExtendingLifetime]' started.
+Test Case '-[SonoriCoreTests.SessionLifecycleTests testNewReportReactivatesAndRestartsClockWithoutDuplicateExtendingLifetime]' passed (0.012 seconds).
+Test Case '-[SonoriCoreTests.SessionLifecycleTests testSevenThirtyDayBoundariesExemptionsAndHistorySurviveReload]' started.
+Test Case '-[SonoriCoreTests.SessionLifecycleTests testSevenThirtyDayBoundariesExemptionsAndHistorySurviveReload]' passed (0.048 seconds).
+Test Suite 'SessionLifecycleTests' passed at 2026-10-15 23:30:42.678.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.060 (0.060) seconds
+Test Suite 'SessionTitleTests' started at 2026-10-15 23:30:42.678.
+Test Case '-[SonoriCoreTests.SessionTitleTests testCodexAppBlocksAndReviewPromptsGetReadableTitles]' started.
+Test Case '-[SonoriCoreTests.SessionTitleTests testCodexAppBlocksAndReviewPromptsGetReadableTitles]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SessionTitleTests testCodexUserActionWrappersGetReadableTitles]' started.
+Test Case '-[SonoriCoreTests.SessionTitleTests testCodexUserActionWrappersGetReadableTitles]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SessionTitleTests testEmptyAndIncompletePreamblesFallBackToProject]' started.
+Test Case '-[SonoriCoreTests.SessionTitleTests testEmptyAndIncompletePreamblesFallBackToProject]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SessionTitleTests testLongMessagesAreCappedQuickly]' started.
+Test Case '-[SonoriCoreTests.SessionTitleTests testLongMessagesAreCappedQuickly]' passed (0.005 seconds).
+Test Case '-[SonoriCoreTests.SessionTitleTests testWrappersPreambleAndLeadingCommandsKeepRealRequest]' started.
+Test Case '-[SonoriCoreTests.SessionTitleTests testWrappersPreambleAndLeadingCommandsKeepRealRequest]' passed (0.000 seconds).
+Test Suite 'SessionTitleTests' passed at 2026-10-15 23:30:42.685.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.006 (0.007) seconds
+Test Suite 'ShortSummaryTests' started at 2026-10-15 23:30:42.685.
+Test Case '-[SonoriCoreTests.ShortSummaryTests testChinesePromptAsksForShortSummaryWithKeyPoints]' started.
+Test Case '-[SonoriCoreTests.ShortSummaryTests testChinesePromptAsksForShortSummaryWithKeyPoints]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ShortSummaryTests testChineseSummaryOverLimitIsRejectedSoFallbackCanRun]' started.
+Test Case '-[SonoriCoreTests.ShortSummaryTests testChineseSummaryOverLimitIsRejectedSoFallbackCanRun]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ShortSummaryTests testEnglishSummaryGetsAlphabeticLimit]' started.
+Test Case '-[SonoriCoreTests.ShortSummaryTests testEnglishSummaryGetsAlphabeticLimit]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ShortSummaryTests testJapanesePromptIsShortToo]' started.
+Test Case '-[SonoriCoreTests.ShortSummaryTests testJapanesePromptIsShortToo]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ShortSummaryTests testTranslationKeepsFullLength]' started.
+Test Case '-[SonoriCoreTests.ShortSummaryTests testTranslationKeepsFullLength]' passed (0.000 seconds).
+Test Suite 'ShortSummaryTests' passed at 2026-10-15 23:30:42.686.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'SourceDiscoveryTests' started at 2026-10-15 23:30:42.686.
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testGrokAmbiguityAndPinnedScopeDoNotFollowOtherAccount]' started.
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testGrokAmbiguityAndPinnedScopeDoNotFollowOtherAccount]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testIncompleteOtherAccountStillMakesDiscoveryAmbiguousAndRosterListsMissingBots]' started.
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testIncompleteOtherAccountStillMakesDiscoveryAmbiguousAndRosterListsMissingBots]' passed (0.009 seconds).
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testOldSnapshotDefaultsAndPreferencesRoundTrip]' started.
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testOldSnapshotDefaultsAndPreferencesRoundTrip]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testOnlyApprovedRootsAndNewestStableCandidate]' started.
+Test Case '-[SonoriCoreTests.SourceDiscoveryTests testOnlyApprovedRootsAndNewestStableCandidate]' passed (0.005 seconds).
+Test Suite 'SourceDiscoveryTests' passed at 2026-10-15 23:30:42.709.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.022 (0.022) seconds
+Test Suite 'SourceOptInTests' started at 2026-10-15 23:30:42.709.
+Test Case '-[SonoriCoreTests.SourceOptInTests testDisabledPlatformIsNotScannedUntilEnabled]' started.
+Test Case '-[SonoriCoreTests.SourceOptInTests testDisabledPlatformIsNotScannedUntilEnabled]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.SourceOptInTests testDisabledPlatformNeverQueuesSpeech]' started.
+Test Case '-[SonoriCoreTests.SourceOptInTests testDisabledPlatformNeverQueuesSpeech]' passed (0.012 seconds).
+Test Case '-[SonoriCoreTests.SourceOptInTests testEnableDisableRoundTrip]' started.
+Test Case '-[SonoriCoreTests.SourceOptInTests testEnableDisableRoundTrip]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SourceOptInTests testNewPlatformsDefaultOffLegacyOn]' started.
+Test Case '-[SonoriCoreTests.SourceOptInTests testNewPlatformsDefaultOffLegacyOn]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SourceOptInTests testUpgradeFromOldInboxKeepsLegacyAndLeavesGrokBuildOff]' started.
+Test Case '-[SonoriCoreTests.SourceOptInTests testUpgradeFromOldInboxKeepsLegacyAndLeavesGrokBuildOff]' passed (0.000 seconds).
+Test Suite 'SourceOptInTests' passed at 2026-10-15 23:30:42.724.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.015 (0.015) seconds
+Test Suite 'StatusEvidenceTests' started at 2026-10-15 23:30:42.724.
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testBridgeCountReadsMetadataOnlyAndRefusesWAL]' started.
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testBridgeCountReadsMetadataOnlyAndRefusesWAL]' passed (0.003 seconds).
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testDebounceInitialSilenceCooldownAndUnknownSeparation]' started.
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testDebounceInitialSilenceCooldownAndUnknownSeparation]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testJournalOnlyChangesWriteCountsAreRealAndFileBounded]' started.
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testJournalOnlyChangesWriteCountsAreRealAndFileBounded]' passed (0.041 seconds).
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testOwnAssertionGraceReactivationDisableAndFailure]' started.
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testOwnAssertionGraceReactivationDisableAndFailure]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testSafeProjectionSecretRedactionRevisionAndSymlinkRefusal]' started.
+Test Case '-[SonoriCoreTests.StatusEvidenceTests testSafeProjectionSecretRedactionRevisionAndSymlinkRefusal]' passed (0.002 seconds).
+Test Suite 'StatusEvidenceTests' passed at 2026-10-15 23:30:42.771.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.047 (0.047) seconds
+Test Suite 'StorePerformanceTests' started at 2026-10-15 23:30:42.771.
+Test Case '-[SonoriCoreTests.StorePerformanceTests testDebouncedPersistCoalescesAndFlushes]' started.
+Test Case '-[SonoriCoreTests.StorePerformanceTests testDebouncedPersistCoalescesAndFlushes]' passed (0.005 seconds).
+Test Case '-[SonoriCoreTests.StorePerformanceTests testImportedBacklogIsDatedBySourceTimeAndPrunedOnce]' started.
+Test Case '-[SonoriCoreTests.StorePerformanceTests testImportedBacklogIsDatedBySourceTimeAndPrunedOnce]' passed (0.011 seconds).
+Test Suite 'StorePerformanceTests' passed at 2026-10-15 23:30:42.787.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.016 (0.016) seconds
+Test Suite 'SummaryRoutingTests' started at 2026-10-15 23:30:42.787.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testBothFailWithoutLoop]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testBothFailWithoutLoop]' passed (0.012 seconds).
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testCancellationNeverStartsBackup]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testCancellationNeverStartsBackup]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testCancelledParentDoesNotLaunchFallback]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testCancelledParentDoesNotLaunchFallback]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testFailedHTTPResultIsNotCachedForManualRetry]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testFailedHTTPResultIsNotCachedForManualRetry]' passed (0.013 seconds).
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testFailureThenBackupStrictlySerialAndRetryStartsPrimary]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testFailureThenBackupStrictlySerialAndRetryStartsPrimary]' passed (0.025 seconds).
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testManualChoiceDisabledFallbackAndCustomEndpointRemainSelected]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testManualChoiceDisabledFallbackAndCustomEndpointRemainSelected]' passed (0.023 seconds).
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testOldConfigurationAndStyleRawValuesSurvive]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testOldConfigurationAndStyleRawValuesSurvive]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testSuccessNeverStartsBackup]' started.
+Test Case '-[SonoriCoreTests.SummaryRoutingTests testSuccessNeverStartsBackup]' passed (0.007 seconds).
+Test Suite 'SummaryRoutingTests' passed at 2026-10-15 23:30:42.875.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.087 (0.088) seconds
+Test Suite 'SummaryVoiceTests' started at 2026-10-15 23:30:42.875.
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testConcurrentIdenticalRequestsShareOneGeneration]' started.
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testConcurrentIdenticalRequestsShareOneGeneration]' passed (0.035 seconds).
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testJapaneseEditorRejectsChineseAndMarkdownAndSeparatesPreference]' started.
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testJapaneseEditorRejectsChineseAndMarkdownAndSeparatesPreference]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testStyleSidecarBoundsAndExistingDefaults]' started.
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testStyleSidecarBoundsAndExistingDefaults]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testSuccessFailureExpiryAndCapacity]' started.
+Test Case '-[SonoriCoreTests.SummaryVoiceTests testSuccessFailureExpiryAndCapacity]' passed (0.004 seconds).
+Test Suite 'SummaryVoiceTests' passed at 2026-10-15 23:30:42.923.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.047 (0.047) seconds
+Test Suite 'TranscriptTailTests' started at 2026-10-15 23:30:42.923.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCodexTailCompletionWithoutStartAndChangedIdentity]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCodexTailCompletionWithoutStartAndChangedIdentity]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCursorIDSurvivesMovingWindowMarkerAndRestart]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCursorIDSurvivesMovingWindowMarkerAndRestart]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testGrokBuildOffsetStableAndPartialAppendDoesNotReplayPreviousTurn]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testGrokBuildOffsetStableAndPartialAppendDoesNotReplayPreviousTurn]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testSubsequentReadIncludesEntireBurstBeyondTailBudget]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testSubsequentReadIncludesEntireBurstBeyondTailBudget]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testUTF8CutAndOversizedRecordAreNeverDecoded]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testUTF8CutAndOversizedRecordAreNeverDecoded]' passed (0.005 seconds).
+Test Suite 'TranscriptTailTests' passed at 2026-10-15 23:30:42.959.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.035 (0.036) seconds
+Test Suite 'VerificationSessionTests' started at 2026-10-15 23:30:42.959.
+Test Case '-[SonoriCoreTests.VerificationSessionTests testChangedMarkerRefusesCleanup]' started.
+Test Case '-[SonoriCoreTests.VerificationSessionTests testChangedMarkerRefusesCleanup]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.VerificationSessionTests testCleanupRemovesOnlyOwnedScratchAndPreferencesAndCanRepeat]' started.
+Test Case '-[SonoriCoreTests.VerificationSessionTests testCleanupRemovesOnlyOwnedScratchAndPreferencesAndCanRepeat]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.VerificationSessionTests testPreferencesRemainInMemoryBeforeCleanupForEveryUsedValueType]' started.
+Test Case '-[SonoriCoreTests.VerificationSessionTests testPreferencesRemainInMemoryBeforeCleanupForEveryUsedValueType]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.VerificationSessionTests testRecoveryPreservesActiveAndUnmarkedDirectoriesThenReclaimsAbandonedSession]' started.
+Test Case '-[SonoriCoreTests.VerificationSessionTests testRecoveryPreservesActiveAndUnmarkedDirectoriesThenReclaimsAbandonedSession]' passed (0.002 seconds).
+Test Suite 'VerificationSessionTests' passed at 2026-10-15 23:30:42.967.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.008 (0.008) seconds
+Test Suite 'VoiceInheritanceTests' started at 2026-10-15 23:30:42.967.
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testDirectVoiceSelectionCapturesInheritedRuleAndValidatesInheritedLanguage]' started.
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testDirectVoiceSelectionCapturesInheritedRuleAndValidatesInheritedLanguage]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testInheritanceOverridesRestoreAndQueuedSnapshots]' started.
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testInheritanceOverridesRestoreAndQueuedSnapshots]' passed (0.027 seconds).
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testNewSpeakersOnlyStaggerWithinOptedInPlatformAndIgnoreGroups]' started.
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testNewSpeakersOnlyStaggerWithinOptedInPlatformAndIgnoreGroups]' passed (0.014 seconds).
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testOldSnapshotRetainsExplicitBindingsAndFrozenJobs]' started.
+Test Case '-[SonoriCoreTests.VoiceInheritanceTests testOldSnapshotRetainsExplicitBindingsAndFrozenJobs]' passed (0.007 seconds).
+Test Suite 'VoiceInheritanceTests' passed at 2026-10-15 23:30:43.024.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.056 (0.057) seconds
+Test Suite 'YobiruSourceTests' started at 2026-10-15 23:30:43.024.
+Test Case '-[SonoriCoreTests.YobiruSourceTests testBindingPolicyRetryAndRestart]' started.
+Test Case '-[SonoriCoreTests.YobiruSourceTests testBindingPolicyRetryAndRestart]' passed (0.042 seconds).
+Test Case '-[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriCoreTests/YobiruSourceTests.swift:40: -[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly] : Test skipped - Opt-in local receiver receipt, no network send
+Test Case '-[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly]' skipped (0.000 seconds).
+Test Suite 'YobiruSourceTests' passed at 2026-10-15 23:30:43.066.
+	 Executed 2 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.042 (0.042) seconds
+Test Suite 'ZCodeClientKeyTests' started at 2026-10-15 23:30:43.066.
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testAmbiguityAndInvalidKeyFailWithoutLeaking]' started.
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testAmbiguityAndInvalidKeyFailWithoutLeaking]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testMalformedAndOversize]' started.
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testMalformedAndOversize]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testModernAndNoLegacyResurrection]' started.
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testModernAndNoLegacyResurrection]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testRegionAndEnabledSelection]' started.
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testRegionAndEnabledSelection]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testUnknownAndSpoofedHostsNeverSupplyKey]' started.
+Test Case '-[SonoriCoreTests.ZCodeClientKeyTests testUnknownAndSpoofedHostsNeverSupplyKey]' passed (0.000 seconds).
+Test Suite 'ZCodeClientKeyTests' passed at 2026-10-15 23:30:43.069.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'ZCodeHarnessTests' started at 2026-10-15 23:30:43.069.
+Test Case '-[SonoriCoreTests.ZCodeHarnessTests testDeepSeekCompletionDecodesWithoutReadingTranscript]' started.
+Test Case '-[SonoriCoreTests.ZCodeHarnessTests testDeepSeekCompletionDecodesWithoutReadingTranscript]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeHarnessTests testNativeZCodeTurnIDAndOptInSurviveReopen]' started.
+Test Case '-[SonoriCoreTests.ZCodeHarnessTests testNativeZCodeTurnIDAndOptInSurviveReopen]' passed (0.022 seconds).
+Test Case '-[SonoriCoreTests.ZCodeHarnessTests testStopWaitsForFinalAnchorAndExcludesChildren]' started.
+Test Case '-[SonoriCoreTests.ZCodeHarnessTests testStopWaitsForFinalAnchorAndExcludesChildren]' passed (0.005 seconds).
+Test Suite 'ZCodeHarnessTests' passed at 2026-10-15 23:30:43.098.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.028 (0.028) seconds
+Test Suite 'ZCodeLoginQuotaTests' started at 2026-10-15 23:30:43.098.
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testEncryptedCurrentAccountAndNoUnrelatedDecryption]' started.
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testEncryptedCurrentAccountAndNoUnrelatedDecryption]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testExchangeErrorDoesNotReachQuotaOrLeakResponse]' started.
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testExchangeErrorDoesNotReachQuotaOrLeakResponse]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testFullExchangeAndQuotaUseDifferentTokens]' started.
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testFullExchangeAndQuotaUseDifferentTokens]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testLogoutDuringExchangeDiscardsResult]' started.
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testLogoutDuringExchangeDiscardsResult]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testUpstreamExpiryUsesSecondsAndRejectsExpiredOrDisabled]' started.
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testUpstreamExpiryUsesSecondsAndRejectsExpiredOrDisabled]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testWrongAccountRegionAndProjectCannotBeReused]' started.
+Test Case '-[SonoriCoreTests.ZCodeLoginQuotaTests testWrongAccountRegionAndProjectCannotBeReused]' passed (0.001 seconds).
+Test Suite 'ZCodeLoginQuotaTests' passed at 2026-10-15 23:30:43.101.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'ZCodeQuotaTests' started at 2026-10-15 23:30:43.101.
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testHTTPClientWithCredentialFreeResponsesAndAuthenticationFailure]' started.
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testHTTPClientWithCredentialFreeResponsesAndAuthenticationFailure]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testIndependentWindowsRearmAndUnknownNeverResetsAlert]' started.
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testIndependentWindowsRearmAndUnknownNeverResetsAlert]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testNewWindowRearmsAcrossRestartWithoutRecoverySample]' started.
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testNewWindowRearmsAcrossRestartWithoutRecoverySample]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testRegionalRequestsUseRawKeyAndDistinctCredentialIdentity]' started.
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testRegionalRequestsUseRawKeyAndDistinctCredentialIdentity]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testUnknownInvalidExpiredAndAmbiguousRemainUnknown]' started.
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testUnknownInvalidExpiredAndAmbiguousRemainUnknown]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testWindowsUsePercentageNotTokenCountersAndKeepOwnReset]' started.
+Test Case '-[SonoriCoreTests.ZCodeQuotaTests testWindowsUsePercentageNotTokenCountersAndKeepOwnReset]' passed (0.000 seconds).
+Test Suite 'ZCodeQuotaTests' passed at 2026-10-15 23:30:43.104.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-15 23:30:43.104.
+	 Executed 176 tests, with 4 tests skipped and 0 failures (0 unexpected) in 9.364 (9.383) seconds
+Test Suite 'All tests' passed at 2026-10-15 23:30:43.104.
+	 Executed 176 tests, with 4 tests skipped and 0 failures (0 unexpected) in 9.364 (9.384) seconds
+LITE_FIXTURE baselineBytes=6048650 retainedReports=1729 manifestBytes=466971 bodyBytes=3992871 baseline20Writes=20 baseline20WriteBytes=120972790 split20ManifestWrites=20 split20BodyWrites=0 split20WriteBytes=9339210 coalesced20ManifestWrites=1
+APPEND_STRESS completions=20000 sources=2 waves=10 missing=0 seconds=4.878675937652588
+RECEIPT_STRESS reports=20000 sources=4 waves=20 retained=2000 bodyCommits=20 seconds=2.2782199382781982 bytesWritten=24151554
+SUMMARY_CACHE_FIXTURE requests=20 generations=1 successTTL=900 failureTTL=15 retainedCap=64 inFlightCap=3 realService=false
+Test Suite 'All tests' started at 2026-10-15 23:30:43.203.
+Test Suite 'All tests' passed at 2026-10-15 23:30:43.204.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'All tests' started at 2026-10-15 23:30:43.305.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-15 23:30:43.306.
+Test Suite 'AudioExecutionTests' started at 2026-10-15 23:30:43.306.
+Test Case '-[SonoriAppTests.AudioExecutionTests testCancelledGenerationAndOldCompletionCannotAffectNextClip]' started.
+Test Case '-[SonoriAppTests.AudioExecutionTests testCancelledGenerationAndOldCompletionCannotAffectNextClip]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.AudioExecutionTests testCancelWhileWaitingForResumeReleasesClipAndAllowsNextPlayback]' started.
+Test Case '-[SonoriAppTests.AudioExecutionTests testCancelWhileWaitingForResumeReleasesClipAndAllowsNextPlayback]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.AudioExecutionTests testGeneratedAudioWaitsForResumeAndCompletesWhilePaused]' started.
+Test Case '-[SonoriAppTests.AudioExecutionTests testGeneratedAudioWaitsForResumeAndCompletesWhilePaused]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.AudioExecutionTests testQuietGateOnlyBlocksInitialStart]' started.
+Test Case '-[SonoriAppTests.AudioExecutionTests testQuietGateOnlyBlocksInitialStart]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.AudioExecutionTests testStoreRefreshBeforeTerminalCallbackCannotRestartFinishedAudio]' started.
+Test Case '-[SonoriAppTests.AudioExecutionTests testStoreRefreshBeforeTerminalCallbackCannotRestartFinishedAudio]' passed (0.000 seconds).
+Test Suite 'AudioExecutionTests' passed at 2026-10-15 23:30:43.310.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'AutoReceiveTests' started at 2026-10-15 23:30:43.310.
+Test Case '-[SonoriAppTests.AutoReceiveTests testDefaultReceptionInheritanceSwitchesAndCleanedSessionRevival]' started.
+Test Case '-[SonoriAppTests.AutoReceiveTests testDefaultReceptionInheritanceSwitchesAndCleanedSessionRevival]' passed (0.058 seconds).
+Test Case '-[SonoriAppTests.AutoReceiveTests testOnlyShortLivedCandidatesAutoAttachAndDisableDiscardsInFlightRead]' started.
+Test Case '-[SonoriAppTests.AutoReceiveTests testOnlyShortLivedCandidatesAutoAttachAndDisableDiscardsInFlightRead]' passed (0.021 seconds).
+Test Suite 'AutoReceiveTests' passed at 2026-10-15 23:30:43.390.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.079 (0.080) seconds
+Test Suite 'BotPipelineTests' started at 2026-10-15 23:30:43.390.
+Test Case '-[SonoriAppTests.BotPipelineTests testTwoBotsRetainIdentityAndVoiceThroughReceiptSummaryAndPlayback]' started.
+Test Case '-[SonoriAppTests.BotPipelineTests testTwoBotsRetainIdentityAndVoiceThroughReceiptSummaryAndPlayback]' passed (0.337 seconds).
+Test Suite 'BotPipelineTests' passed at 2026-10-15 23:30:43.727.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.337 (0.337) seconds
+Test Suite 'CloudPlaybackTests' started at 2026-10-15 23:30:43.727.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testCloudAndEdgeFailureUsesOptedInSystemOnly]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testCloudAndEdgeFailureUsesOptedInSystemOnly]' passed (0.037 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testCloudPreviewPauseRemainsPausedUntilExplicitResume]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testCloudPreviewPauseRemainsPausedUntilExplicitResume]' passed (0.199 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testCompletionDeliveredWhilePausedDoesNotReplayOnResume]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testCompletionDeliveredWhilePausedDoesNotReplayOnResume]' passed (0.058 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testDevelopmentGrokCredentialIsInjectedWithoutFallbackOrPersistence]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testDevelopmentGrokCredentialIsInjectedWithoutFallbackOrPersistence]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testDeviceRefusingPlayDoesNotRecordAnActualVoiceOrFallback]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testDeviceRefusingPlayDoesNotRecordAnActualVoiceOrFallback]' passed (0.035 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEachProviderUsesItsOwnMemoryCredentialAndQwenRegion]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEachProviderUsesItsOwnMemoryCredentialAndQwenRegion]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEdgeCancellationSendsNothingAndConsentIsReused]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEdgeCancellationSendsNothingAndConsentIsReused]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEdgeFailureAlwaysSwitchesToSystemVoiceAndTellsTheUser]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEdgeFailureAlwaysSwitchesToSystemVoiceAndTellsTheUser]' passed (0.034 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEdgeKeylessPauseDNDAndResumeDoNotLoseAudio]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testEdgeKeylessPauseDNDAndResumeDoNotLoseAudio]' passed (0.265 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testFallbackReasonSurvivesInterruptionAndPlaybackFailure]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testFallbackReasonSurvivesInterruptionAndPlaybackFailure]' passed (0.060 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testFinishWriteFailureCanRecoverWithoutReplayingOrBlockingNextReport]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testFinishWriteFailureCanRecoverWithoutReplayingOrBlockingNextReport]' passed (0.085 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testGrokAraJapanesePreviewAndPlaybackIgnoreLegacyChineseCatalog]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testGrokAraJapanesePreviewAndPlaybackIgnoreLegacyChineseCatalog]' passed (0.151 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testGrokJapaneseRejectsChinesePreparedTextBeforeSynthesis]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testGrokJapaneseRejectsChinesePreparedTextBeforeSynthesis]' passed (0.015 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testKoreanCatalogPreviewSendsKoreanToSynthesizer]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testKoreanCatalogPreviewSendsKoreanToSynthesizer]' passed (0.101 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testNoFallbackOnFailureAndNoSystemSpeech]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testNoFallbackOnFailureAndNoSystemSpeech]' passed (0.034 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testOldProviderRequestCannotOverwriteChangedCredentialOrRegionStatus]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testOldProviderRequestCannotOverwriteChangedCredentialOrRegionStatus]' passed (0.919 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testOptedInFallbackRecordsActualEdgeAndPreservesUnreadAndBinding]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testOptedInFallbackRecordsActualEdgeAndPreservesUnreadAndBinding]' passed (0.057 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPausedPreviewDoesNotStartSystemFallbackUntilResume]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPausedPreviewDoesNotStartSystemFallbackUntilResume]' passed (0.438 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPauseWhileGeneratingPreviewHoldsAudio]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPauseWhileGeneratingPreviewHoldsAudio]' passed (0.292 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPendingCountExcludesActiveAndClearKeepsItPlaying]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPendingCountExcludesActiveAndClearKeepsItPlaying]' passed (0.048 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPreviewCanPauseWhenTheReportQueueWasAlreadyPaused]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPreviewCanPauseWhenTheReportQueueWasAlreadyPaused]' passed (0.203 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPreviewUsesInheritedProviderAndLanguageInsteadOfStoredLegacyVoice]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testPreviewUsesInheritedProviderAndLanguageInsteadOfStoredLegacyVoice]' passed (0.032 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testResumeFailureNeverSwitchesVoiceAfterAudioStarted]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testResumeFailureNeverSwitchesVoiceAfterAudioStarted]' passed (0.061 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testSkipDuringGenerationAdvancesToNextBotWithoutLatePlayback]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testSkipDuringGenerationAdvancesToNextBotWithoutLatePlayback]' passed (0.208 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testSkipRejectsLateCloudResult]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testSkipRejectsLateCloudResult]' passed (0.275 seconds).
+Test Case '-[SonoriAppTests.CloudPlaybackTests testSystemFallbackPolicy]' started.
+Test Case '-[SonoriAppTests.CloudPlaybackTests testSystemFallbackPolicy]' passed (0.000 seconds).
+Test Suite 'CloudPlaybackTests' passed at 2026-10-15 23:30:47.340.
+	 Executed 27 tests, with 0 failures (0 unexpected) in 3.610 (3.613) seconds
+Test Suite 'DevelopmentEnvironmentTests' started at 2026-10-15 23:30:47.340.
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testLoadsOnlyWhitelistedKeyFromDirenv]' started.
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testLoadsOnlyWhitelistedKeyFromDirenv]' passed (0.072 seconds).
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testLockedOrMissingNeverFallsBackToInherited]' started.
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testLockedOrMissingNeverFallsBackToInherited]' passed (0.144 seconds).
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testNormalBundleHasNoOverlay]' started.
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testNormalBundleHasNoOverlay]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testOtherProvidersPreferEnvironmentThenKeychain]' started.
+Test Case '-[SonoriAppTests.DevelopmentEnvironmentTests testOtherProvidersPreferEnvironmentThenKeychain]' passed (0.070 seconds).
+Test Suite 'DevelopmentEnvironmentTests' passed at 2026-10-15 23:30:47.626.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.286 (0.286) seconds
+Test Suite 'LineupAppTests' started at 2026-10-15 23:30:47.626.
+Test Case '-[SonoriAppTests.LineupAppTests testCatalogIdentitySearchGroupsAndPresetReferences]' started.
+Test Case '-[SonoriAppTests.LineupAppTests testCatalogIdentitySearchGroupsAndPresetReferences]' passed (0.002 seconds).
+Test Case '-[SonoriAppTests.LineupAppTests testSystemDirectoryRefreshAndCommitAvailabilityUseLatestSnapshot]' started.
+Test Case '-[SonoriAppTests.LineupAppTests testSystemDirectoryRefreshAndCommitAvailabilityUseLatestSnapshot]' passed (0.001 seconds).
+Test Suite 'LineupAppTests' passed at 2026-10-15 23:30:47.629.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'LineupS6Tests' started at 2026-10-15 23:30:47.630.
+Test Case '-[SonoriAppTests.LineupS6Tests testExplicitGroupsDoNotImportRosterOrChangeVoice]' started.
+Test Case '-[SonoriAppTests.LineupS6Tests testExplicitGroupsDoNotImportRosterOrChangeVoice]' passed (0.008 seconds).
+Test Case '-[SonoriAppTests.LineupS6Tests testFoldingKeepsAccountsAndUnknownProjectsSeparate]' started.
+Test Case '-[SonoriAppTests.LineupS6Tests testFoldingKeepsAccountsAndUnknownProjectsSeparate]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.LineupS6Tests testPinsPersistByFullIdentityInInjectedDefaults]' started.
+Test Case '-[SonoriAppTests.LineupS6Tests testPinsPersistByFullIdentityInInjectedDefaults]' passed (0.002 seconds).
+Test Suite 'LineupS6Tests' passed at 2026-10-15 23:30:47.640.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.010 (0.010) seconds
+Test Suite 'LineupSearchShortcutTests' started at 2026-10-15 23:30:47.640.
+Test Case '-[SonoriAppTests.LineupSearchShortcutTests testSearchStaysInItsWindowAndDoesNotStealModifiedShortcuts]' started.
+Test Case '-[SonoriAppTests.LineupSearchShortcutTests testSearchStaysInItsWindowAndDoesNotStealModifiedShortcuts]' passed (0.013 seconds).
+Test Suite 'LineupSearchShortcutTests' passed at 2026-10-15 23:30:47.653.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.013 (0.013) seconds
+Test Suite 'LineupSidebarLayoutTests' started at 2026-10-15 23:30:47.653.
+Test Case '-[SonoriAppTests.LineupSidebarLayoutTests testRowSubtitleIsNewestReportOfSpeaker]' started.
+Test Case '-[SonoriAppTests.LineupSidebarLayoutTests testRowSubtitleIsNewestReportOfSpeaker]' passed (0.019 seconds).
+Test Case '-[SonoriAppTests.LineupSidebarLayoutTests testSidebarCountsShareOneRightEdgeWithOrWithoutRowActions]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Sources/SonoriApp/Design/Components/SonoriActionRow.swift:40: warning: -[SonoriAppTests.LineupSidebarLayoutTests testSidebarCountsShareOneRightEdgeWithOrWithoutRowActions] : Accessing FocusState's value outside of the body of a View. This will result in a constant Binding of the initial value and will not update.
+Test Case '-[SonoriAppTests.LineupSidebarLayoutTests testSidebarCountsShareOneRightEdgeWithOrWithoutRowActions]' passed (0.493 seconds).
+Test Suite 'LineupSidebarLayoutTests' passed at 2026-10-15 23:30:48.165.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.512 (0.512) seconds
+Test Suite 'ListenSamplesTests' started at 2026-10-15 23:30:48.165.
+Test Case '-[SonoriAppTests.ListenSamplesTests testMissingGrokKeySkipsGrokButStillRunsEdge]' started.
+Test Case '-[SonoriAppTests.ListenSamplesTests testMissingGrokKeySkipsGrokButStillRunsEdge]' passed (0.002 seconds).
+Test Case '-[SonoriAppTests.ListenSamplesTests testParsesFlagAndLines]' started.
+Test Case '-[SonoriAppTests.ListenSamplesTests testParsesFlagAndLines]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ListenSamplesTests testSynthesizesEachLineWithGrokEveAndEdgeXiaoxiaoWithoutNetwork]' started.
+Test Case '-[SonoriAppTests.ListenSamplesTests testSynthesizesEachLineWithGrokEveAndEdgeXiaoxiaoWithoutNetwork]' passed (0.003 seconds).
+Test Suite 'ListenSamplesTests' passed at 2026-10-15 23:30:48.171.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.006 (0.006) seconds
+Test Suite 'LiveChainAcceptanceTests' started at 2026-10-15 23:30:48.171.
+Test Case '-[SonoriAppTests.LiveChainAcceptanceTests testErrorTypeNamesFailureWithoutDetails]' started.
+Test Case '-[SonoriAppTests.LiveChainAcceptanceTests testErrorTypeNamesFailureWithoutDetails]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.LiveChainAcceptanceTests testReportPathNeedsValue]' started.
+Test Case '-[SonoriAppTests.LiveChainAcceptanceTests testReportPathNeedsValue]' passed (0.000 seconds).
+Test Suite 'LiveChainAcceptanceTests' passed at 2026-10-15 23:30:48.172.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'LiveChainFallbackTests' started at 2026-10-15 23:30:48.172.
+Test Case '-[SonoriAppTests.LiveChainFallbackTests testInjectedQwenFailureHandsOffToGemini]' started.
+Test Case '-[SonoriAppTests.LiveChainFallbackTests testInjectedQwenFailureHandsOffToGemini]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.LiveChainFallbackTests testWithoutInjectionQwenServesAndGeminiIsNotCalled]' started.
+Test Case '-[SonoriAppTests.LiveChainFallbackTests testWithoutInjectionQwenServesAndGeminiIsNotCalled]' passed (0.001 seconds).
+Test Suite 'LiveChainFallbackTests' passed at 2026-10-15 23:30:48.174.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'MenuBarShellTests' started at 2026-10-15 23:30:48.174.
+Test Case '-[SonoriAppTests.MenuBarShellTests testAvatarTemplateAndPendingStatusPriority]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testAvatarTemplateAndPendingStatusPriority]' passed (0.008 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testCapsuleDoesNotBecomeKeyAndRetriggerRestartsFourSeconds]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testCapsuleDoesNotBecomeKeyAndRetriggerRestartsFourSeconds]' passed (6.470 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testClosingShellWindowsRestoresAccessory]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testClosingShellWindowsRestoresAccessory]' passed (0.038 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testDoNotDisturbDuringPreparationDefersSpeechUntilReleased]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testDoNotDisturbDuringPreparationDefersSpeechUntilReleased]' passed (0.275 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testManualDoNotDisturbHidesCapsuleAndBlocksPump]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testManualDoNotDisturbHidesCapsuleAndBlocksPump]' passed (0.042 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testMenuCountExcludesCurrentReportAndSurvivesMarkAllRead]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testMenuCountExcludesCurrentReportAndSurvivesMarkAllRead]' passed (0.030 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testMenuCountTracksPlaybackQueueInsteadOfUnreadHistory]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testMenuCountTracksPlaybackQueueInsteadOfUnreadHistory]' passed (0.339 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testPreviewWaveformResetsOnPauseAndStop]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testPreviewWaveformResetsOnPauseAndStop]' passed (0.007 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testReopenedNonMainWindowKeepsDockWhileOtherWindowCloses]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testReopenedNonMainWindowKeepsDockWhileOtherWindowCloses]' passed (0.025 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testScheduledQuietHoursPreserveExplicitHistoryReplay]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testScheduledQuietHoursPreserveExplicitHistoryReplay]' passed (0.019 seconds).
+Test Case '-[SonoriAppTests.MenuBarShellTests testThreeStatesAndQuietPrecedence]' started.
+Test Case '-[SonoriAppTests.MenuBarShellTests testThreeStatesAndQuietPrecedence]' passed (0.000 seconds).
+Test Suite 'MenuBarShellTests' passed at 2026-10-15 23:30:55.430.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 7.255 (7.256) seconds
+Test Suite 'MultiSourceAcceptanceTests' started at 2026-10-15 23:30:55.430.
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:101: -[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart] : Test skipped - Opt-in selected Bot cache re-read
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart]' skipped (0.000 seconds).
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourceLoops]' started.
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourceLoops]' passed (0.185 seconds).
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:117: -[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech] : Test skipped - Opt-in synthetic source native audio
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech]' skipped (0.000 seconds).
+Test Suite 'MultiSourceAcceptanceTests' passed at 2026-10-15 23:30:55.616.
+	 Executed 3 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.186 (0.186) seconds
+Test Suite 'NativeAcceptanceTests' started at 2026-10-15 23:30:55.616.
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testFullTextChunksPreserveAllCharacters]' started.
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testFullTextChunksPreserveAllCharacters]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/NativeAcceptanceTests.swift:33: -[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay]' skipped (0.000 seconds).
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/NativeAcceptanceTests.swift:15: -[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance]' skipped (0.000 seconds).
+Test Suite 'NativeAcceptanceTests' passed at 2026-10-15 23:30:55.617.
+	 Executed 3 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'OnboardingSourceStatusTests' started at 2026-10-15 23:30:55.617.
+Test Case '-[SonoriAppTests.OnboardingSourceStatusTests testListsEveryPlatformPathWithDetectionState]' started.
+Test Case '-[SonoriAppTests.OnboardingSourceStatusTests testListsEveryPlatformPathWithDetectionState]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.OnboardingSourceStatusTests testNoSourceUserCanAuditionSystemVoiceAndDefer]' started.
+Test Case '-[SonoriAppTests.OnboardingSourceStatusTests testNoSourceUserCanAuditionSystemVoiceAndDefer]' passed (0.059 seconds).
+Test Suite 'OnboardingSourceStatusTests' passed at 2026-10-15 23:30:55.677.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.060 (0.060) seconds
+Test Suite 'OnboardingTests' started at 2026-10-15 23:30:55.677.
+Test Case '-[SonoriAppTests.OnboardingTests testApprovalAndUninstallReadBackSystemState]' started.
+Test Case '-[SonoriAppTests.OnboardingTests testApprovalAndUninstallReadBackSystemState]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.OnboardingTests testDevelopmentBundleCannotRegisterButCanRemoveExistingItem]' started.
+Test Case '-[SonoriAppTests.OnboardingTests testDevelopmentBundleCannotRegisterButCanRemoveExistingItem]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.OnboardingTests testExistingUsersAndDeferredSetupDoNotGetForcedWizard]' started.
+Test Case '-[SonoriAppTests.OnboardingTests testExistingUsersAndDeferredSetupDoNotGetForcedWizard]' passed (0.004 seconds).
+Test Case '-[SonoriAppTests.OnboardingTests testFirstRunPersistsAndOnlySelectedLiveReportCompletes]' started.
+Test Case '-[SonoriAppTests.OnboardingTests testFirstRunPersistsAndOnlySelectedLiveReportCompletes]' passed (0.029 seconds).
+Test Case '-[SonoriAppTests.OnboardingTests testRejectedBusyPreviewIsNotAcceptedAsSelectedAudition]' started.
+Test Case '-[SonoriAppTests.OnboardingTests testRejectedBusyPreviewIsNotAcceptedAsSelectedAudition]' passed (0.061 seconds).
+Test Case '-[SonoriAppTests.OnboardingTests testRejectsVoiceConflictingWithSavedReadingLanguage]' started.
+Test Case '-[SonoriAppTests.OnboardingTests testRejectsVoiceConflictingWithSavedReadingLanguage]' passed (0.006 seconds).
+Test Suite 'OnboardingTests' passed at 2026-10-15 23:30:55.778.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.101 (0.101) seconds
+Test Suite 'PlatformPresentationTests' started at 2026-10-15 23:30:55.778.
+Test Case '-[SonoriAppTests.PlatformPresentationTests testCodexLegacyNamesSkipInstructionsAndUseSourceMetadata]' started.
+Test Case '-[SonoriAppTests.PlatformPresentationTests testCodexLegacyNamesSkipInstructionsAndUseSourceMetadata]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.PlatformPresentationTests testDuplicateNamesAreQualifiedWithoutChangingIdentityOrStoredName]' started.
+Test Case '-[SonoriAppTests.PlatformPresentationTests testDuplicateNamesAreQualifiedWithoutChangingIdentityOrStoredName]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.PlatformPresentationTests testEverySessionPlatformCleansNamesAndContextWithoutMutation]' started.
+Test Case '-[SonoriAppTests.PlatformPresentationTests testEverySessionPlatformCleansNamesAndContextWithoutMutation]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.PlatformPresentationTests testNamesUseSourceNameThenExistingSessionContextThenProjectFallback]' started.
+Test Case '-[SonoriAppTests.PlatformPresentationTests testNamesUseSourceNameThenExistingSessionContextThenProjectFallback]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.PlatformPresentationTests testOpaqueAccountAndUnavailableVoiceIDsStayOutOfVisibleNames]' started.
+Test Case '-[SonoriAppTests.PlatformPresentationTests testOpaqueAccountAndUnavailableVoiceIDsStayOutOfVisibleNames]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.PlatformPresentationTests testRegistryCoversExistingSourcesWithDistinctSymbolsAndUnknownFallback]' started.
+Test Case '-[SonoriAppTests.PlatformPresentationTests testRegistryCoversExistingSourcesWithDistinctSymbolsAndUnknownFallback]' passed (0.000 seconds).
+Test Suite 'PlatformPresentationTests' passed at 2026-10-15 23:30:55.781.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'PlatformSpeakerLatestReportTests' started at 2026-10-15 23:30:55.781.
+Test Case '-[SonoriAppTests.PlatformSpeakerLatestReportTests testSpeakerRowShowsNewestReportAcrossItsSessions]' started.
+Test Case '-[SonoriAppTests.PlatformSpeakerLatestReportTests testSpeakerRowShowsNewestReportAcrossItsSessions]' passed (0.031 seconds).
+Test Case '-[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime]' started.
+Test Case '-[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime]' passed (0.020 seconds).
+Test Suite 'PlatformSpeakerLatestReportTests' passed at 2026-10-15 23:30:55.832.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.051 (0.051) seconds
+Test Suite 'ProgressCuePlaybackTests' started at 2026-10-15 23:30:55.832.
+Test Case '-[SonoriAppTests.ProgressCuePlaybackTests testNativeAudioPlayerDeliversCompletionForSilentCue]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/ProgressCuePlaybackTests.swift:42: -[SonoriAppTests.ProgressCuePlaybackTests testNativeAudioPlayerDeliversCompletionForSilentCue] : Test skipped - Opt-in native audio output with volume zero
+Test Case '-[SonoriAppTests.ProgressCuePlaybackTests testNativeAudioPlayerDeliversCompletionForSilentCue]' skipped (0.001 seconds).
+Test Case '-[SonoriAppTests.ProgressCuePlaybackTests testOrdinaryNeverUsesSpeechOrSummaryAndSupportsPauseSkip]' started.
+Test Case '-[SonoriAppTests.ProgressCuePlaybackTests testOrdinaryNeverUsesSpeechOrSummaryAndSupportsPauseSkip]' passed (0.041 seconds).
+Test Case '-[SonoriAppTests.ProgressCuePlaybackTests testTenDistinctWavesDecodeAndHaveShortDuration]' started.
+Test Case '-[SonoriAppTests.ProgressCuePlaybackTests testTenDistinctWavesDecodeAndHaveShortDuration]' passed (0.035 seconds).
+Test Suite 'ProgressCuePlaybackTests' passed at 2026-10-15 23:30:55.908.
+	 Executed 3 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.076 (0.076) seconds
+Test Suite 'ReadingPlaybackTests' started at 2026-10-15 23:30:55.908.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testChinesePreparedAndOriginalNeverReachJapaneseTTS]' started.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testChinesePreparedAndOriginalNeverReachJapaneseTTS]' passed (0.040 seconds).
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testFailurePreservesOriginalWithoutCreatingSummary]' started.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testFailurePreservesOriginalWithoutCreatingSummary]' passed (0.189 seconds).
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testLanguageMismatchFailsWithoutChangingVoice]' started.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testLanguageMismatchFailsWithoutChangingVoice]' passed (0.013 seconds).
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService]' started.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService]' passed (0.009 seconds).
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/ReadingPlaybackTests.swift:116: -[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback] : Test skipped - Opt-in audible simulated model output
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback]' skipped (0.001 seconds).
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testSkipRejectsLateGeneration]' started.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testSkipRejectsLateGeneration]' passed (0.215 seconds).
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testSourcePrefixUsesRecordedNameAndLegacyJobsHaveNoEmptySource]' started.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testSourcePrefixUsesRecordedNameAndLegacyJobsHaveNoEmptySource]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testUnconfiguredSummaryFallsBackWithoutSendingText]' started.
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testUnconfiguredSummaryFallsBackWithoutSendingText]' passed (0.035 seconds).
+Test Suite 'ReadingPlaybackTests' passed at 2026-10-15 23:30:56.410.
+	 Executed 8 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.502 (0.503) seconds
+Test Suite 'RelativeTimeLabelTests' started at 2026-10-15 23:30:56.411.
+Test Case '-[SonoriAppTests.RelativeTimeLabelTests testFutureAndFirstFiveSecondsAreJustNow]' started.
+Test Case '-[SonoriAppTests.RelativeTimeLabelTests testFutureAndFirstFiveSecondsAreJustNow]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.RelativeTimeLabelTests testRelativeTimeUsesChineseUnits]' started.
+Test Case '-[SonoriAppTests.RelativeTimeLabelTests testRelativeTimeUsesChineseUnits]' passed (0.000 seconds).
+Test Suite 'RelativeTimeLabelTests' passed at 2026-10-15 23:30:56.411.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'SettingsS5Tests' started at 2026-10-15 23:30:56.411.
+Test Case '-[SonoriAppTests.SettingsS5Tests testOldSummaryPanelOpensCombinedServices]' started.
+Test Case '-[SonoriAppTests.SettingsS5Tests testOldSummaryPanelOpensCombinedServices]' passed (0.002 seconds).
+Test Case '-[SonoriAppTests.SettingsS5Tests testYobiruSwitchPreservesConnectionsAndResumesSilently]' started.
+Test Case '-[SonoriAppTests.SettingsS5Tests testYobiruSwitchPreservesConnectionsAndResumesSilently]' passed (0.033 seconds).
+Test Suite 'SettingsS5Tests' passed at 2026-10-15 23:30:56.445.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.034 (0.034) seconds
+Test Suite 'ShellPreferencesRegressionTests' started at 2026-10-15 23:30:56.445.
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testEarlyReopenWaitsForSavedActionWithoutLookingAtMenus]' started.
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testEarlyReopenWaitsForSavedActionWithoutLookingAtMenus]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testRefreshDoesNotReapplyAnAlreadySatisfiedPolicy]' started.
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testRefreshDoesNotReapplyAnAlreadySatisfiedPolicy]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testRepeatedBindingEchoDoesNotPersistOrChangeActivation]' started.
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testRepeatedBindingEchoDoesNotPersistOrChangeActivation]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testSameValueBindingEchoDoesNotInvalidateSceneGraph]' started.
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testSameValueBindingEchoDoesNotInvalidateSceneGraph]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testSynchronousKVOEchoDoesNotReenterActivationSetter]' started.
+Test Case '-[SonoriAppTests.ShellPreferencesRegressionTests testSynchronousKVOEchoDoesNotReenterActivationSetter]' passed (0.000 seconds).
+Test Suite 'ShellPreferencesRegressionTests' passed at 2026-10-15 23:30:56.446.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'ShellShortcutRouterTests' started at 2026-10-15 23:30:56.446.
+Test Case '-[SonoriAppTests.ShellShortcutRouterTests testExactModifiersChoosePlaybackInsteadOfEarlierUnshiftedSpace]' started.
+Test Case '-[SonoriAppTests.ShellShortcutRouterTests testExactModifiersChoosePlaybackInsteadOfEarlierUnshiftedSpace]' passed (0.016 seconds).
+Test Case '-[SonoriAppTests.ShellShortcutRouterTests testOffMainMonitorPassesEventThroughWithoutActorTrap]' started.
+Test Case '-[SonoriAppTests.ShellShortcutRouterTests testOffMainMonitorPassesEventThroughWithoutActorTrap]' passed (0.000 seconds).
+Test Suite 'ShellShortcutRouterTests' passed at 2026-10-15 23:30:56.463.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.016 (0.016) seconds
+Test Suite 'ShellWindowOpeningTests' started at 2026-10-15 23:30:56.463.
+Test Case '-[SonoriAppTests.ShellWindowOpeningTests testExistingWindowIsFocusedWithoutCreatingAgain]' started.
+Test Case '-[SonoriAppTests.ShellWindowOpeningTests testExistingWindowIsFocusedWithoutCreatingAgain]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ShellWindowOpeningTests testRepeatedRequestsAndSynchronousReentryCreateOnlyOnce]' started.
+Test Case '-[SonoriAppTests.ShellWindowOpeningTests testRepeatedRequestsAndSynchronousReentryCreateOnlyOnce]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.ShellWindowOpeningTests testWindowLookupOccursAfterDeferralAndDifferentWindowsAreIndependent]' started.
+Test Case '-[SonoriAppTests.ShellWindowOpeningTests testWindowLookupOccursAfterDeferralAndDifferentWindowsAreIndependent]' passed (0.000 seconds).
+Test Suite 'ShellWindowOpeningTests' passed at 2026-10-15 23:30:56.463.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'SourceMonitorTests' started at 2026-10-15 23:30:56.463.
+Test Case '-[SonoriAppTests.SourceMonitorTests testCodexTranscriptMovedToArchiveIsFollowedAndMissingOneEnds]' started.
+Test Case '-[SonoriAppTests.SourceMonitorTests testCodexTranscriptMovedToArchiveIsFollowedAndMissingOneEnds]' passed (0.025 seconds).
+Test Case '-[SonoriAppTests.SourceMonitorTests testDisabledPlatformMembersAreHiddenAndNotCounted]' started.
+Test Case '-[SonoriAppTests.SourceMonitorTests testDisabledPlatformMembersAreHiddenAndNotCounted]' passed (0.016 seconds).
+Test Case '-[SonoriAppTests.SourceMonitorTests testLiveAppendRetryAndOfflineRecovery]' started.
+Test Case '-[SonoriAppTests.SourceMonitorTests testLiveAppendRetryAndOfflineRecovery]' passed (0.066 seconds).
+Test Case '-[SonoriAppTests.SourceMonitorTests testOptInPlatformIsNotPolledUntilEnabled]' started.
+Test Case '-[SonoriAppTests.SourceMonitorTests testOptInPlatformIsNotPolledUntilEnabled]' passed (0.008 seconds).
+Test Case '-[SonoriAppTests.SourceMonitorTests testPlatformHealthToleratesSingleFailure]' started.
+Test Case '-[SonoriAppTests.SourceMonitorTests testPlatformHealthToleratesSingleFailure]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.SourceMonitorTests testRepeatedErrorsAreRateLimitedAndDetachedStateIsPruned]' started.
+Test Case '-[SonoriAppTests.SourceMonitorTests testRepeatedErrorsAreRateLimitedAndDetachedStateIsPruned]' passed (0.009 seconds).
+Test Suite 'SourceMonitorTests' passed at 2026-10-15 23:30:56.588.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.124 (0.125) seconds
+Test Suite 'SourcePerformanceTests' started at 2026-10-15 23:30:56.588.
+Test Case '-[SonoriAppTests.SourcePerformanceTests testSyntheticPollingBudget]' started.
+Test Case '-[SonoriAppTests.SourcePerformanceTests testSyntheticPollingBudget]' passed (3.334 seconds).
+Test Suite 'SourcePerformanceTests' passed at 2026-10-15 23:30:59.922.
+	 Executed 1 test, with 0 failures (0 unexpected) in 3.334 (3.335) seconds
+Test Suite 'SourceSettingsTests' started at 2026-10-15 23:30:59.922.
+Test Case '-[SonoriAppTests.SourceSettingsTests testConfirmingGrokPinsAccountAcrossRestartAndCacheReplacement]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testConfirmingGrokPinsAccountAcrossRestartAndCacheReplacement]' passed (0.026 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testCursorInitialUnsettledCompletionIsSilentAndLaterCompletionIsLive]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testCursorInitialUnsettledCompletionIsSilentAndLaterCompletionIsLive]' passed (0.019 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisableAndReenableDuringRestartBaselineKeepsNextReceiptSilent]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisableAndReenableDuringRestartBaselineKeepsNextReceiptSilent]' passed (0.025 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisableDuringFingerprintDoesNotStartBodyRead]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisableDuringFingerprintDoesNotStartBodyRead]' passed (0.014 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisableDuringReadDiscardsResultAndDoesNotReadAgain]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisableDuringReadDiscardsResultAndDoesNotReadAgain]' passed (0.015 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisablingSourceStopsRemainingBatchedFingerprints]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisablingSourceStopsRemainingBatchedFingerprints]' passed (0.007 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisconnectLaterConnectionDuringEarlierReadStopsItsIO]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testDisconnectLaterConnectionDuringEarlierReadStopsItsIO]' passed (0.036 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testDiscoveryNeedsConfirmationThenDisablingStopsAllReadsAndRestoresQuietly]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testDiscoveryNeedsConfirmationThenDisablingStopsAllReadsAndRestoresQuietly]' passed (0.034 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testMultiSelectionSurvivesRefreshWhileFirstAttachmentIsReading]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testMultiSelectionSurvivesRefreshWhileFirstAttachmentIsReading]' passed (0.023 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testReadFailureDoesNotExposeErrorPathInUI]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testReadFailureDoesNotExposeErrorPathInUI]' passed (0.013 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testSameIdentityRotationPreservesVoiceButNewSessionNeedsApproval]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testSameIdentityRotationPreservesVoiceButNewSessionNeedsApproval]' passed (0.023 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testSlowDiscoveryDoesNotBlockPollingOrSilenceLiveReports]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testSlowDiscoveryDoesNotBlockPollingOrSilenceLiveReports]' passed (0.050 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testTransientReadFailurePreservesLiveBaseline]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testTransientReadFailurePreservesLiveBaseline]' passed (0.017 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testUnchangedCursorUserTailSkipsBodyUntilRevisionOrSettlingDeadline]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testUnchangedCursorUserTailSkipsBodyUntilRevisionOrSettlingDeadline]' passed (0.015 seconds).
+Test Case '-[SonoriAppTests.SourceSettingsTests testYobiruPanelUsesInjectedInboxAndDedicatedInstructions]' started.
+Test Case '-[SonoriAppTests.SourceSettingsTests testYobiruPanelUsesInjectedInboxAndDedicatedInstructions]' passed (0.343 seconds).
+Test Suite 'SourceSettingsTests' passed at 2026-10-15 23:31:00.584.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.660 (0.662) seconds
+Test Suite 'StatusDashboardTests' started at 2026-10-15 23:31:00.584.
+Test Case '-[SonoriAppTests.StatusDashboardTests testIsolatedPanelCannotAcquireHostAssertionOrReadHostConfiguration]' started.
+Test Case '-[SonoriAppTests.StatusDashboardTests testIsolatedPanelCannotAcquireHostAssertionOrReadHostConfiguration]' passed (0.004 seconds).
+Test Suite 'StatusDashboardTests' passed at 2026-10-15 23:31:00.588.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'TextServiceCredentialsTests' started at 2026-10-15 23:31:00.588.
+Test Case '-[SonoriAppTests.TextServiceCredentialsTests testBlankKeySurvivesEditsProviderReplacementAndDisableDeletesKey]' started.
+Test Case '-[SonoriAppTests.TextServiceCredentialsTests testBlankKeySurvivesEditsProviderReplacementAndDisableDeletesKey]' passed (0.009 seconds).
+Test Suite 'TextServiceCredentialsTests' passed at 2026-10-15 23:31:00.597.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.009 (0.009) seconds
+Test Suite 'UIPolishTests' started at 2026-10-15 23:31:00.597.
+Test Case '-[SonoriAppTests.UIPolishTests testAvailableVoicesPrecedeCollapsedProvidersAndReconnectMovesRows]' started.
+Test Case '-[SonoriAppTests.UIPolishTests testAvailableVoicesPrecedeCollapsedProvidersAndReconnectMovesRows]' passed (0.002 seconds).
+Test Case '-[SonoriAppTests.UIPolishTests testFilteringAppliesToLockedCountsAndFavorites]' started.
+Test Case '-[SonoriAppTests.UIPolishTests testFilteringAppliesToLockedCountsAndFavorites]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.UIPolishTests testReopenAlwaysRequestsLineupIncludingWhenSettingsVisible]' started.
+Test Case '-[SonoriAppTests.UIPolishTests testReopenAlwaysRequestsLineupIncludingWhenSettingsVisible]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.UIPolishTests testSettingsPanelAndMenuBarPreferenceSurviveRecreation]' started.
+Test Case '-[SonoriAppTests.UIPolishTests testSettingsPanelAndMenuBarPreferenceSurviveRecreation]' passed (0.002 seconds).
+Test Case '-[SonoriAppTests.UIPolishTests testThereIsAlwaysAnEntryPoint]' started.
+Test Case '-[SonoriAppTests.UIPolishTests testThereIsAlwaysAnEntryPoint]' passed (0.000 seconds).
+Test Suite 'UIPolishTests' passed at 2026-10-15 23:31:00.603.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.005 (0.005) seconds
+Test Suite 'VerificationRuntimeTests' started at 2026-10-15 23:31:00.603.
+Test Case '-[SonoriAppTests.VerificationRuntimeTests testEveryExistingVerificationFlagStaysIsolated]' started.
+Test Case '-[SonoriAppTests.VerificationRuntimeTests testEveryExistingVerificationFlagStaysIsolated]' passed (0.000 seconds).
+Test Suite 'VerificationRuntimeTests' passed at 2026-10-15 23:31:00.603.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'VoiceDirectoryTests' started at 2026-10-15 23:31:00.603.
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testConsumersShareOneEnumerationWhileSnapshotIsValid]' started.
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testConsumersShareOneEnumerationWhileSnapshotIsValid]' passed (0.001 seconds).
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testDirectoryChangeAndForegroundInvalidateOnceForAllPages]' started.
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testDirectoryChangeAndForegroundInvalidateOnceForAllPages]' passed (0.002 seconds).
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testNewSourceAssignmentUsesTheSharedRefreshedDirectory]' started.
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testNewSourceAssignmentUsesTheSharedRefreshedDirectory]' passed (0.024 seconds).
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testOnboardingDoesNotSaveRemovedSelectionAndCanSaveReplacement]' started.
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testOnboardingDoesNotSaveRemovedSelectionAndCanSaveReplacement]' passed (0.010 seconds).
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testSavingAnOldSelectionRejectsRemovedVoiceEvenBeforeNotification]' started.
+Test Case '-[SonoriAppTests.VoiceDirectoryTests testSavingAnOldSelectionRejectsRemovedVoiceEvenBeforeNotification]' passed (0.001 seconds).
+Test Suite 'VoiceDirectoryTests' passed at 2026-10-15 23:31:00.641.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.037 (0.038) seconds
+Test Suite 'VoiceStylePlaybackTests' started at 2026-10-15 23:31:00.641.
+Test Case '-[SonoriAppTests.VoiceStylePlaybackTests testEdgeFallbackKeepsStyle]' started.
+Test Case '-[SonoriAppTests.VoiceStylePlaybackTests testEdgeFallbackKeepsStyle]' passed (0.000 seconds).
+Test Case '-[SonoriAppTests.VoiceStylePlaybackTests testStyleWordingFollowsSpokenLanguageAndProvider]' started.
+Test Case '-[SonoriAppTests.VoiceStylePlaybackTests testStyleWordingFollowsSpokenLanguageAndProvider]' passed (0.000 seconds).
+Test Suite 'VoiceStylePlaybackTests' passed at 2026-10-15 23:31:00.641.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'ZCodePresentationTests' started at 2026-10-15 23:31:00.641.
+Test Case '-[SonoriAppTests.ZCodePresentationTests testPlatformsAreOffUntilEnabledAndUseRecognizableMarks]' started.
+Test Case '-[SonoriAppTests.ZCodePresentationTests testPlatformsAreOffUntilEnabledAndUseRecognizableMarks]' passed (0.017 seconds).
+Test Suite 'ZCodePresentationTests' passed at 2026-10-15 23:31:00.658.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.017 (0.017) seconds
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-15 23:31:00.658.
+	 Executed 150 tests, with 6 tests skipped and 0 failures (0 unexpected) in 17.338 (17.352) seconds
+Test Suite 'All tests' passed at 2026-10-15 23:31:00.658.
+	 Executed 150 tests, with 6 tests skipped and 0 failures (0 unexpected) in 17.338 (17.353) seconds
+SYNTHETIC_SOURCE_LOOP_OBSERVATION sources=antigravity,bot,yobiru reports=9 pending=3 paused=true
+SOURCE_PERF {"cpuPercentOfOneCore":6.613830475984753,"cpuSeconds":0.21432600000000002,"fixture":"300 files, 30 polls, 100ms sleep; priming excluded","interruptWakeups":32,"packageIdleWakeups":0,"pollP95Seconds":0.0086050033569335938,"readCalls":300,"residentBytes":191873024,"wallSeconds":3.2405729293823242}
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite VoiceStyleParityTests started.
+◇ Suite "Edge TTS SSML" started.
+◇ Suite "Edge TTS Speech Synthesizer" started.
+◇ Suite ChunkedWAVSpeechTests started.
+◇ Suite "Chunked read-aloud" started.
+◇ Suite "Edge TTS Integration & Catalog" started.
+◇ Suite "Edge TTS Token Store" started.
+◇ Suite MiniMaxSpeechTests started.
+◇ Suite GeminiSpeechTests started.
+◇ Suite "Speech synthesis response decoding" started.
+◇ Suite ExplicitVoiceTests started.
+◇ Suite "Edge TTS Signature" started.
+◇ Suite MiMoSpeechTests started.
+◇ Test "Integrates cleanly with ChunkedSpeechSynthesizer for multi-piece texts" started.
+◇ Suite CompletionSpeechQueueTests started.
+◇ Test "Rejects empty or whitespace-only text with configuration failure" started.
+◇ Test longGeminiReadingDecodesAllWAVPiecesInOrder() started.
+◇ Suite "M3 provider wire contracts" started.
+◇ Test "Synthesizes audio without requiring apiKey" started.
+◇ Test "Throws error when input text is empty or blank" started.
+◇ Test "Invalidates token when HTTP returns 401 rejected" started.
+◇ Test storedValuesParseLikeVibeBuddy() started.
+◇ Test "Builds valid SSML with XML escaping and locale derivation" started.
+◇ Test standardSendsNoInstructionAnywhere() started.
+◇ Test doubaoContextTextsIsAJSONString() started.
+◇ Test minimaxGrokEdgeProsody() started.
+◇ Test shortTextIsOneUntouchedRequest() started.
+◇ Test qwenInstructionAndStyledVoice() started.
+◇ Test geminiSpeechMetadataAnnotation() started.
+◇ Test catalogCarriesPersonaVoicesAndVibeBuddySuperset() started.
+◇ Test styleSupportPerProvider() started.
+◇ Test aSentenceLongerThanAPieceIsCutAtClausesThenHard() started.
+◇ Test englishSplitsAtPeriodsNotMidWord() started.
+◇ Test personasExistForZhJaEnOnly() started.
+◇ Test "Sanitizes ASCII control characters to spaces" started.
+◇ Test "VoiceProvider includes edgeTTS with keyless requirement" started.
+◇ Test "SpeechSynthesis provides valid Support for edgeTTS" started.
+◇ Test "Throws when expired and refresh fails" started.
+◇ Test "Fetches token on first access and reuses cached token while fresh" started.
+◇ Test "VoiceCatalog contains preset Chinese, English, and Japanese Edge TTS voices" started.
+◇ Test "Deduplicates concurrent requests under single-flight" started.
+◇ Test openAIInstructions() started.
+◇ Test aSummaryIsTwoSentences_notADocumentAndNotEmpty() started.
+◇ Test fullReportBeyondLegacySummaryLimitIsNotTruncated() started.
+◇ Test "Invalidate clears cached token and forces fresh fetch" started.
+◇ Test "Falls back to unexpired cached token when refresh fails" started.
+◇ Test envelopeErrorsAndMalformedHexNeverBecomeAudio() started.
+◇ Test "Preemptively refreshes when token is within buffer interval of expiry" started.
+◇ Test exactTextProducesPlayableWAV() started.
+◇ Test doubaoGradesItsOwnCodesWithoutRepeatingThem() started.
+◇ Test doubaoTreatsTheTerminalStatusFrameAsTheEndOfTheStream() started.
+◇ Test longTextSplitsAtSentencesAndJoinsInOrder() started.
+◇ Test blankAndRunawayInputAreRefused() started.
+◇ Test assignedVoiceSurvivesLanguageSelection() started.
+◇ Test doubaoJoinsTheStreamedChunks() started.
+◇ Test "Generates expected X-MT-Signature header for verified test vector" started.
+◇ Test "Throws invalidURL when URL lacks scheme delimiter" started.
+◇ Test "Throws invalidSecret when given non-base64 secret" started.
+◇ Test catalogDoesNotOfferJapanese() started.
+◇ Test incompleteAndInvalidAudioAreRejected() started.
+◇ Test "rfc3986Encode escapes slash, question mark, equals and ampersand" started.
+◇ Test boundedQueueKeepsNewestAndPlacesBlockerNext() started.
+◇ Test "Stopping clears pending speech and a late operation cannot consume the new queue" started.
+◇ Test "Completions serialize, duplicates do not play, and a newly read queued result is skipped" started.
+◇ Test "explicit pending order replaces queued automatic items without interrupting current speech" started.
+◇ Test "queue identity stays visible through pause, skip and explicit repeat" started.
+◇ Test httpProvidersUseStubURLProtocol() started.
+✔ Test "Builds valid SSML with XML escaping and locale derivation" passed after 0.001 seconds.
+✔ Test qwenInstructionAndStyledVoice() passed after 0.001 seconds.
+✔ Test personasExistForZhJaEnOnly() passed after 0.001 seconds.
+✔ Test minimaxGrokEdgeProsody() passed after 0.001 seconds.
+✔ Test styleSupportPerProvider() passed after 0.001 seconds.
+✔ Test storedValuesParseLikeVibeBuddy() passed after 0.001 seconds.
+✔ Test standardSendsNoInstructionAnywhere() passed after 0.001 seconds.
+✔ Test "VoiceProvider includes edgeTTS with keyless requirement" passed after 0.001 seconds.
+✔ Test openAIInstructions() passed after 0.001 seconds.
+✔ Test "Sanitizes ASCII control characters to spaces" passed after 0.001 seconds.
+✔ Test "Rejects empty or whitespace-only text with configuration failure" passed after 0.001 seconds.
+✔ Test shortTextIsOneUntouchedRequest() passed after 0.001 seconds.
+✔ Test englishSplitsAtPeriodsNotMidWord() passed after 0.001 seconds.
+✔ Test "Throws error when input text is empty or blank" passed after 0.001 seconds.
+✔ Test doubaoContextTextsIsAJSONString() passed after 0.001 seconds.
+✔ Test aSummaryIsTwoSentences_notADocumentAndNotEmpty() passed after 0.001 seconds.
+✔ Test assignedVoiceSurvivesLanguageSelection() passed after 0.001 seconds.
+✔ Test "VoiceCatalog contains preset Chinese, English, and Japanese Edge TTS voices" passed after 0.001 seconds.
+✔ Test catalogCarriesPersonaVoicesAndVibeBuddySuperset() passed after 0.001 seconds.
+✔ Test doubaoJoinsTheStreamedChunks() passed after 0.001 seconds.
+✔ Test "SpeechSynthesis provides valid Support for edgeTTS" passed after 0.001 seconds.
+✔ Test doubaoTreatsTheTerminalStatusFrameAsTheEndOfTheStream() passed after 0.001 seconds.
+✔ Test aSentenceLongerThanAPieceIsCutAtClausesThenHard() passed after 0.001 seconds.
+✔ Test catalogDoesNotOfferJapanese() passed after 0.001 seconds.
+✔ Test "Throws invalidSecret when given non-base64 secret" passed after 0.001 seconds.
+✔ Test "Throws invalidURL when URL lacks scheme delimiter" passed after 0.001 seconds.
+✔ Suite "Edge TTS SSML" passed after 0.002 seconds.
+✔ Test "Synthesizes audio without requiring apiKey" passed after 0.001 seconds.
+✔ Suite "Edge TTS Integration & Catalog" passed after 0.001 seconds.
+✔ Suite ExplicitVoiceTests passed after 0.001 seconds.
+✔ Test doubaoGradesItsOwnCodesWithoutRepeatingThem() passed after 0.001 seconds.
+✔ Test incompleteAndInvalidAudioAreRejected() passed after 0.001 seconds.
+✔ Test "rfc3986Encode escapes slash, question mark, equals and ampersand" passed after 0.001 seconds.
+✔ Test "Fetches token on first access and reuses cached token while fresh" passed after 0.001 seconds.
+✔ Test "Invalidate clears cached token and forces fresh fetch" passed after 0.001 seconds.
+✔ Test blankAndRunawayInputAreRefused() passed after 0.001 seconds.
+✔ Test "Falls back to unexpired cached token when refresh fails" passed after 0.001 seconds.
+✔ Test "Preemptively refreshes when token is within buffer interval of expiry" passed after 0.001 seconds.
+✔ Suite MiMoSpeechTests passed after 0.002 seconds.
+✔ Suite "Speech synthesis response decoding" passed after 0.001 seconds.
+✔ Test "Integrates cleanly with ChunkedSpeechSynthesizer for multi-piece texts" passed after 0.001 seconds.
+✔ Test envelopeErrorsAndMalformedHexNeverBecomeAudio() passed after 0.001 seconds.
+✔ Test "Invalidates token when HTTP returns 401 rejected" passed after 0.001 seconds.
+✔ Test "Throws when expired and refresh fails" passed after 0.001 seconds.
+✔ Suite MiniMaxSpeechTests passed after 0.002 seconds.
+✔ Test "Stopping clears pending speech and a late operation cannot consume the new queue" passed after 0.001 seconds.
+✔ Test boundedQueueKeepsNewestAndPlacesBlockerNext() passed after 0.001 seconds.
+✔ Suite "Edge TTS Speech Synthesizer" passed after 0.002 seconds.
+✔ Test longTextSplitsAtSentencesAndJoinsInOrder() passed after 0.001 seconds.
+✔ Test "explicit pending order replaces queued automatic items without interrupting current speech" passed after 0.001 seconds.
+✔ Test "Completions serialize, duplicates do not play, and a newly read queued result is skipped" passed after 0.001 seconds.
+✔ Test "queue identity stays visible through pause, skip and explicit repeat" passed after 0.001 seconds.
+✔ Suite CompletionSpeechQueueTests passed after 0.002 seconds.
+✔ Test fullReportBeyondLegacySummaryLimitIsNotTruncated() passed after 0.002 seconds.
+✔ Suite "Chunked read-aloud" passed after 0.002 seconds.
+✔ Test "Generates expected X-MT-Signature header for verified test vector" passed after 0.002 seconds.
+✔ Suite "Edge TTS Signature" passed after 0.002 seconds.
+✔ Test exactTextProducesPlayableWAV() passed after 0.004 seconds.
+✔ Test geminiSpeechMetadataAnnotation() passed after 0.004 seconds.
+✔ Suite GeminiSpeechTests passed after 0.004 seconds.
+✔ Suite VoiceStyleParityTests passed after 0.004 seconds.
+✔ Test longGeminiReadingDecodesAllWAVPiecesInOrder() passed after 0.005 seconds.
+✔ Suite ChunkedWAVSpeechTests passed after 0.006 seconds.
+✔ Test httpProvidersUseStubURLProtocol() passed after 0.017 seconds.
+◇ Test edgeUsesNoCredentialAndSSMLThroughStubHTTP() started.
+✔ Test edgeUsesNoCredentialAndSSMLThroughStubHTTP() passed after 0.001 seconds.
+◇ Test qwenWebSocketFramesAndInternationalRoute() started.
+✔ Test qwenWebSocketFramesAndInternationalRoute() passed after 0.001 seconds.
+◇ Test requestsAndVoices() started.
+✔ Test requestsAndVoices() passed after 0.004 seconds.
+✔ Suite "M3 provider wire contracts" passed after 0.024 seconds.
+✔ Test "Deduplicates concurrent requests under single-flight" passed after 0.052 seconds.
+✔ Suite "Edge TTS Token Store" passed after 0.053 seconds.
+✔ Test run with 55 tests in 15 suites passed after 0.053 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite KoreanCatalogTests started.
+◇ Test koreanGroupBindings() started.
+◇ Test helixAvailableInEverySupportedLanguage() started.
+◇ Test koreanSummaryPrompt() started.
+✔ Test helixAvailableInEverySupportedLanguage() passed after 0.005 seconds.
+✔ Test koreanGroupBindings() passed after 0.005 seconds.
+✔ Test koreanSummaryPrompt() passed after 0.005 seconds.
+✔ Suite KoreanCatalogTests passed after 0.005 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.005 seconds.

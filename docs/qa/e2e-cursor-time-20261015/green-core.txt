@@ -1,0 +1,102 @@
+Building for debugging...
+[Computing dependencies]
+[1 / 5]
+[2 / 6] SonoriCore
+[3 / 7] SonoriCore
+[9 / 12] SonoriCore
+[12 / 15] Sonori-product
+[15 / 16] SonoriAppTests-product
+[18 / 21] SonoriCoreTests-product
+[20 / 23] SonoriCoreTests-product
+[25 / 27] SonoriCoreTests-product
+Build complete! (4.24 sec)
+Test Suite 'Selected tests' started at 2026-10-15 23:23:56.282.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-15 23:23:56.282.
+Test Suite 'CursorSourceTests' started at 2026-10-15 23:23:56.282.
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactlyThirtySecondsAndCompleteLastLineWithoutLF]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactlyThirtySecondsAndCompleteLastLineWithoutLF]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactPathReadOnlyAndStableWorkspaceIdentity]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testExactPathReadOnlyAndStableWorkspaceIdentity]' passed (0.005 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testReadAcceptsTranscriptEndingWithTurnEnded]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testReadAcceptsTranscriptEndingWithTurnEnded]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testResumedSessionWithoutTimestampDoesNotUseFileCreationTime]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testResumedSessionWithoutTimestampDoesNotUseFileCreationTime]' passed (0.003 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testTurnEndedTailIsToleratedAndEndsTurn]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testTurnEndedTailIsToleratedAndEndsTurn]' passed (0.001 seconds).
+Test Case '-[SonoriCoreTests.CursorSourceTests testUserToolAndPartialTailNeverComplete]' started.
+Test Case '-[SonoriCoreTests.CursorSourceTests testUserToolAndPartialTailNeverComplete]' passed (0.000 seconds).
+Test Suite 'CursorSourceTests' passed at 2026-10-15 23:23:56.297.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.014 (0.015) seconds
+Test Suite 'CursorTimeTests' started at 2026-10-15 23:23:56.297.
+Test Case '-[SonoriCoreTests.CursorTimeTests testExplicitTimestampRemainsSourceTimeAndMalformedTimeIsUnknown]' started.
+Test Case '-[SonoriCoreTests.CursorTimeTests testExplicitTimestampRemainsSourceTimeAndMalformedTimeIsUnknown]' passed (0.002 seconds).
+Test Case '-[SonoriCoreTests.CursorTimeTests testLegacyCreationDateIsPreservedWhenUnknownTurnIsReread]' started.
+Test Case '-[SonoriCoreTests.CursorTimeTests testLegacyCreationDateIsPreservedWhenUnknownTurnIsReread]' passed (0.012 seconds).
+Test Case '-[SonoriCoreTests.CursorTimeTests testUnknownTimeSurvivesHistoricalRestartRetentionAndReread]' started.
+Test Case '-[SonoriCoreTests.CursorTimeTests testUnknownTimeSurvivesHistoricalRestartRetentionAndReread]' passed (0.013 seconds).
+Test Suite 'CursorTimeTests' passed at 2026-10-15 23:23:56.324.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.027 (0.027) seconds
+Test Suite 'HookIngestTests' started at 2026-10-15 23:23:56.324.
+Test Case '-[SonoriCoreTests.HookIngestTests testConflictAndDisabledSourceDoNotOverwrite]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testConflictAndDisabledSourceDoNotOverwrite]' passed (0.014 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testCrossSourceBothOrdersAndAliasSurvivesRestart]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testCrossSourceBothOrdersAndAliasSurvivesRestart]' passed (0.020 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testCursorTranscriptAnchorsHookWithoutTimestampInBothOrders]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testCursorTranscriptAnchorsHookWithoutTimestampInBothOrders]' passed (0.029 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testGeminiCLIIsRetired]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testGeminiCLIIsRetired]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testIdenticalTextDifferentTurnsAndDifferentSessionsAreNotCollapsed]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testIdenticalTextDifferentTurnsAndDifferentSessionsAreNotCollapsed]' passed (0.021 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testLifecycleMissingTextAndMalformedPayload]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testLifecycleMissingTextAndMalformedPayload]' passed (0.000 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testSupportedAgentsRetryAndReopenExactlyOnce]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testSupportedAgentsRetryAndReopenExactlyOnce]' passed (0.026 seconds).
+Test Case '-[SonoriCoreTests.HookIngestTests testUnsupportedSourceCannotBeRelabeledByPayload]' started.
+Test Case '-[SonoriCoreTests.HookIngestTests testUnsupportedSourceCannotBeRelabeledByPayload]' passed (0.000 seconds).
+Test Suite 'HookIngestTests' passed at 2026-10-15 23:23:56.435.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.110 (0.111) seconds
+Test Suite 'LiteStorageTests' started at 2026-10-15 23:23:56.435.
+Test Case '-[SonoriCoreTests.LiteStorageTests testFailedManifestCommitKeepsPreviousGenerationAndMemory]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testFailedManifestCommitKeepsPreviousGenerationAndMemory]' passed (0.015 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testFixtureDiskComparison]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testFixtureDiskComparison]' passed (0.819 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testLegacyTailIDMigrationDoesNotSuppressLaterIdenticalText]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testLegacyTailIDMigrationDoesNotSuppressLaterIdenticalText]' passed (0.013 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testMigrationPreservesBodiesStateAndRejectsMissingGeneration]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testMigrationPreservesBodiesStateAndRejectsMissingGeneration]' passed (0.005 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testRetentionBoundsPinsZeroDatesAndOrphanConnections]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testRetentionBoundsPinsZeroDatesAndOrphanConnections]' passed (0.078 seconds).
+Test Case '-[SonoriCoreTests.LiteStorageTests testStateChangesNeverRewriteBodiesAndNoOpDoesNotWrite]' started.
+Test Case '-[SonoriCoreTests.LiteStorageTests testStateChangesNeverRewriteBodiesAndNoOpDoesNotWrite]' passed (0.043 seconds).
+Test Suite 'LiteStorageTests' passed at 2026-10-15 23:23:57.409.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.973 (0.974) seconds
+Test Suite 'TranscriptTailTests' started at 2026-10-15 23:23:57.409.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCodexTailCompletionWithoutStartAndChangedIdentity]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCodexTailCompletionWithoutStartAndChangedIdentity]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCursorIDSurvivesMovingWindowMarkerAndRestart]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testCursorIDSurvivesMovingWindowMarkerAndRestart]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testGrokBuildOffsetStableAndPartialAppendDoesNotReplayPreviousTurn]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testGrokBuildOffsetStableAndPartialAppendDoesNotReplayPreviousTurn]' passed (0.008 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testSubsequentReadIncludesEntireBurstBeyondTailBudget]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testSubsequentReadIncludesEntireBurstBeyondTailBudget]' passed (0.007 seconds).
+Test Case '-[SonoriCoreTests.TranscriptTailTests testUTF8CutAndOversizedRecordAreNeverDecoded]' started.
+Test Case '-[SonoriCoreTests.TranscriptTailTests testUTF8CutAndOversizedRecordAreNeverDecoded]' passed (0.004 seconds).
+Test Suite 'TranscriptTailTests' passed at 2026-10-15 23:23:57.443.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.034 (0.035) seconds
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-15 23:23:57.443.
+	 Executed 28 tests, with 0 failures (0 unexpected) in 1.158 (1.161) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:23:57.443.
+	 Executed 28 tests, with 0 failures (0 unexpected) in 1.158 (1.162) seconds
+LITE_FIXTURE baselineBytes=6048650 retainedReports=1729 manifestBytes=466971 bodyBytes=3992871 baseline20Writes=20 baseline20WriteBytes=120972790 split20ManifestWrites=20 split20BodyWrites=0 split20WriteBytes=9339210 coalesced20ManifestWrites=1
+Test Suite 'Selected tests' started at 2026-10-15 23:23:57.544.
+Test Suite 'SonoriAudioTests.xctest' started at 2026-10-15 23:23:57.545.
+Test Suite 'SonoriAudioTests.xctest' passed at 2026-10-15 23:23:57.545.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:23:57.546.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-15 23:23:57.656.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-15 23:23:57.657.
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-15 23:23:57.657.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:23:57.657.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds

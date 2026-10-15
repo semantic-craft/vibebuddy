@@ -43,9 +43,8 @@ public enum GrokBuildSource {
         return nil
     }
 
-    /// Session ids are UUIDv7: the first 48 bits are the creation time in milliseconds.
-    /// Rows have no timestamps, and file mtimes move with later appends, so this keeps
-    /// `occurredAt` stable for the same report across re-reads.
+    /// Preserve the existing UUIDv7 session-time behavior; other UUID versions have no
+    /// embedded time. Their zero sentinel must be explicitly marked unknown by the caller.
     static func sessionStart(_ id: String) -> Date {
         let hex = id.replacingOccurrences(of: "-", with: "")
         guard hex.count == 32, hex[hex.index(hex.startIndex, offsetBy: 12)] == "7",
@@ -88,6 +87,7 @@ public enum GrokBuildSource {
         let nativeID = byteOffset.map { _ in "byte:\(lastOffset):\(hash)" } ?? "msg:\(messages):\(hash)"
         var report = Report(nativeID: nativeID, agent: identity, text: text, occurredAt: sessionStart(identity.stableAgentID),
                             sourceStatus: "Grok Build 最后一条 assistant 无工具调用（本轮结束）")
+        report.sourceTimeUnknown = report.occurredAt == Date(timeIntervalSince1970: 0) ? true : nil
         report.requirementContext = (byteOffset ?? 0) == 0 ? firstUser : nil
         return CodexBatch(identity: identity, reports: [report], displayName: displayName)
     }

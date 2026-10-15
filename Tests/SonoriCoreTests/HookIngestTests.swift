@@ -92,6 +92,9 @@ import XCTest
                 let reopened = try InboxStore(url: url)
                 XCTAssertFalse(try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
                 XCTAssertEqual(reopened.snapshot.reports.count, 1)
+                XCTAssertEqual(reopened.snapshot.reports.first?.sourceTimeUnknown, true)
+                try reopened.cleanUpHistory(now: .now)
+                XCTAssertEqual(reopened.snapshot.reports.count, 1)
             }
         }
     }

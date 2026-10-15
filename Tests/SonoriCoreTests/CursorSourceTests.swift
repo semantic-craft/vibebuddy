@@ -79,4 +79,26 @@ final class CursorSourceTests: XCTestCase {
         let connection = SourceConnection(path: file.path, scope: "fixture:workspace", sessionID: id, source: "cursor")
         XCTAssertEqual(try SourceReader.read(connection, now: modified.addingTimeInterval(60)).reports.map(\.text), ["fixture answer"])
     }
+
+    func testResumedSessionWithoutTimestampDoesNotUseFileCreationTime() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("CursorTime-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let id = UUID().uuidString
+        let file = home.appendingPathComponent(".cursor/projects/workspace/agent-transcripts/\(id)/\(id).jsonl")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let marker = Data("\n{\"type\":\"turn_ended\"}\n".utf8)
+        try (row("assistant", text: "old fixture answer") + marker).write(to: file)
+        try FileManager.default.setAttributes([.creationDate: modified], ofItemAtPath: file.path)
+        let initial = try CursorSource.read(url: file, scope: "fixture", now: modified.addingTimeInterval(60))
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: row("user", text: "new fixture request") + Data([10])
+            + row("assistant", text: "new fixture answer") + marker)
+        try handle.close()
+        let observed = modified.addingTimeInterval(86_400)
+        let resumed = try XCTUnwrap(CursorSource.read(url: file, scope: "fixture", now: observed).reports.first)
+        XCTAssertNotEqual(initial.reports.first?.id, resumed.id)
+        XCTAssertEqual(resumed.occurredAt, Date(timeIntervalSince1970: 0), "Absent source time must remain unknown")
+        XCTAssertEqual(resumed.receivedAt, observed, "Receipt time is separate from source time")
+    }
 }

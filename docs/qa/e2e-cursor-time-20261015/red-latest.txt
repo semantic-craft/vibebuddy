@@ -1,0 +1,39 @@
+Building for debugging...
+[Computing dependencies]
+[2 / 6] SonoriAppTests-product
+[4 / 8] SonoriAppTests-product
+[10 / 12] SonoriAppTests-product
+[13 / 16] SonoriCoreTests-product
+[15 / 18] SonoriCoreTests-product
+[20 / 22] SonoriCoreTests-product
+Build complete! (3.05 sec)
+Test Suite 'Selected tests' started at 2026-10-15 23:24:41.045.
+Test Suite 'SonoriCoreTests.xctest' started at 2026-10-15 23:24:41.047.
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-15 23:24:41.047.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:24:41.047.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-15 23:24:41.149.
+Test Suite 'SonoriAudioTests.xctest' started at 2026-10-15 23:24:41.150.
+Test Suite 'SonoriAudioTests.xctest' passed at 2026-10-15 23:24:41.150.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-15 23:24:41.150.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-15 23:24:41.231.
+Test Suite 'SonoriAppTests.xctest' started at 2026-10-15 23:24:41.232.
+Test Suite 'PlatformSpeakerLatestReportTests' started at 2026-10-15 23:24:41.232.
+Test Case '-[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime]' started.
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift:19: error: -[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime] : XCTAssertEqual failed: ("Optional("6:cursor7:fixture7:fixture5:older")") is not equal to ("Optional("6:cursor7:fixture7:fixture71:line:1:72168ecf589ac573fc209766fafd6d9ca3933cb2c574bd74199d19210dede80a")")
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift:20: error: -[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime] : XCTAssertEqual failed: ("Optional(2026-10-15 15:23:41 +0000)") is not equal to ("Optional(2026-10-15 15:24:41 +0000)")
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift:21: error: -[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime] : XCTAssertEqual failed: ("Optional("6:cursor7:fixture7:fixture5:older")") is not equal to ("Optional("6:cursor7:fixture7:fixture71:line:1:72168ecf589ac573fc209766fafd6d9ca3933cb2c574bd74199d19210dede80a")")
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift:22: error: -[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime] : XCTAssertEqual failed: ("Optional(2026-10-15 15:23:41 +0000)") is not equal to ("Optional(2026-10-15 15:24:41 +0000)")
+/Users/xianweizhang/Projects/sonori/.worktrees/e2e-cursor-time-20261015/Tests/SonoriAppTests/PlatformSpeakerLatestReportTests.swift:23: error: -[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime] : XCTAssertEqual failed: ("Optional(2026-10-15 15:23:41 +0000)") is not equal to ("Optional(1970-01-01 00:00:00 +0000)")
+Test Case '-[SonoriAppTests.PlatformSpeakerLatestReportTests testUntimestampedCursorTurnUsesReceiptForLatestWithoutInventingSourceTime]' failed (0.514 seconds).
+Test Suite 'PlatformSpeakerLatestReportTests' failed at 2026-10-15 23:24:41.746.
+	 Executed 1 test, with 5 failures (0 unexpected) in 0.514 (0.514) seconds
+Test Suite 'SonoriAppTests.xctest' failed at 2026-10-15 23:24:41.746.
+	 Executed 1 test, with 5 failures (0 unexpected) in 0.514 (0.514) seconds
+Test Suite 'Selected tests' failed at 2026-10-15 23:24:41.746.
+	 Executed 1 test, with 5 failures (0 unexpected) in 0.514 (0.515) seconds
+Note: Some test targets reported failures:
+  - SonoriAppTests (XCTest)
