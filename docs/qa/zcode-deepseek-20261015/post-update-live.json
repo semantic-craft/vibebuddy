@@ -1,0 +1,63 @@
+{
+  "date": "2026-10-15",
+  "processID": 64200,
+  "binarySHA256": "006a740ffb6389a021835097a81e33ea1d2a16f5bd40e504e922041d0be01888",
+  "quota": {
+    "updatedAt": "21:32 +08:00",
+    "source": "ZCode existing login",
+    "region": "China",
+    "fiveHourRemainingPercent": 99,
+    "weeklyRemainingPercent": 74
+  },
+  "configurationPreserved": {
+    "sourcePreferences": true,
+    "milestoneReading": true,
+    "existingAgentVoices": true
+  },
+  "finalPaused": true,
+  "playback": [
+    {
+      "agent": {
+        "source": "deepseek-harness",
+        "stableAgentID": "session-d9ebd718-ab9f-4f27-af02-a7d2bbcf0408"
+      },
+      "nativeID": "hook:turn:1",
+      "isLiveReceipt": true,
+      "tier": "milestone",
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "gemini",
+        "rate": 0.5,
+        "voiceID": "Aoede",
+        "volume": 1
+      },
+      "receivedAt": "2026-10-15T21:34:31.489777+08:00"
+    },
+    {
+      "agent": {
+        "source": "zcode",
+        "stableAgentID": "sess_f8a915bb-d488-4787-92fd-6a28b1b6d2ac"
+      },
+      "nativeID": "hook:turn_9da3393c-55fd-4713-8798-48c8d3961488",
+      "isLiveReceipt": true,
+      "tier": "milestone",
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "system",
+        "rate": 0.5,
+        "voiceID": "com.apple.voice.compact.zh-CN.Tingting",
+        "volume": 1
+      },
+      "receivedAt": "2026-10-15T21:34:34.011727+08:00"
+    }
+  ],
+  "appVersion": "0.4.1 (5)",
+  "timezone": "Asia/Shanghai",
+  "iconMatchesRepository": true,
+  "containsAudioExecution": true,
+  "scope": "Installed binary identified by SHA256; not a claim that the latest main commit was installed."
+}
