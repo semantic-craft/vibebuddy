@@ -230,15 +230,16 @@ private struct PlatformDefaultSettings: View {
             }
         }
     }
-    private var entries: [LineupCatalog.Entry] { LineupCatalog.entries }
+    @State private var entries: [LineupCatalog.Entry] = []
     private var selectedVoice: String {
         guard let voice = defaults.voice else { return "global" }
         return entries.first { $0.binding.voiceID == voice.voiceID && $0.binding.provider == voice.provider && $0.binding.language == voice.language && $0.binding.model == voice.model }.map { voiceKey($0) } ?? "current"
     }
     private func voiceKey(_ entry: LineupCatalog.Entry) -> String { entry.id + ":" + entry.binding.language }
     var body: some View {
+        let selection = selectedVoice
         Section {
-            Picker("音色", selection: Binding(get: { selectedVoice }, set: { id in
+            Picker("音色", selection: Binding(get: { selection }, set: { id in
                 if id == "global" { update { $0.voice = nil } }
                 else if let entry = entries.first(where: { voiceKey($0) == id }) {
                     model.perform {
@@ -271,7 +272,10 @@ private struct PlatformDefaultSettings: View {
             Toggle("同平台自动错开音色", isOn: Binding(get: { defaults.automaticallySeparateVoices ?? false }, set: { enabled in update { $0.automaticallySeparateVoices = enabled } }))
         } header: { Text("平台默认") } footer: {
             Text("影响后续任务；自动错开仅用于新接入的说话者。")
-        }.onAppear { services.refresh() }
+        }.onAppear {
+            if entries.isEmpty { entries = LineupCatalog.entries }
+            services.refresh()
+        }
     }
 }
 

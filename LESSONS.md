@@ -70,3 +70,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 本 PR 更新平台注册断言，ZCode 安装器按原生 events 容器写入，DSH 用 header.origin == subagent；源码版本与验收见 docs/qa/zcode-deepseek-20261015/README.md。
 - Done right: 新增来源默认关闭/启用/关闭/重启去重测试、安装器容器及未知字段保留测试、DSH 完成与取消/子任务隔离测试。审阅补获 sessions 注入名、Stop 可续跑和突发丢失：增加真实 Cordis 装载检查、SQLite 最终 anchor 门禁及 8 项突发回归。官方仍是预览版，模拟事件通过不替代真实上游装载。
 - Seen 1x (2026-10-15).
+
+### 原生 Picker 的 selection getter 不枚举系统资源
+- 真实接入验收打开平台音色菜单后，AX 连续超时；sample 39374 显示 selectedVoice → LineupCatalog.entries → 系统 TextToSpeech 同步等待。
+- Fix: 平台页保存音色快照，body 一次计算 selection，菜单逐项读取不重复向系统查询。
+- Done right: SourceSettings/ZCodePresentation 回归与原生菜单交互复核；静态可见不等于打开菜单可用。
+- Seen 1x (2026-10-15).
