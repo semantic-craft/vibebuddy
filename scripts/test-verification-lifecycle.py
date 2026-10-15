@@ -51,9 +51,13 @@ def launch(label, extra=()):
                     return directory
     directory = wait_for(owned, 'missing owned verification session')
     report = temporary / ('sonori-m1-smoke-' + str(child.pid) + '.json')
-    wait_for(lambda: report.is_file(), 'native smoke never reached App initialization')
-    data = json.loads(report.read_text())
-    assert data['processID'] == child.pid and data['checks']
+    def current_report():
+        if report.is_file():
+            data = json.loads(report.read_text())
+            if data.get('processID') == child.pid and data.get('verificationDomain') == directory.name:
+                return data
+    data = wait_for(current_report, 'native smoke did not report this verification session')
+    assert data['checks']
     (evidence / (label + '-smoke.json')).write_text(json.dumps(data, indent=2))
     results.append({'label': label, 'pid': child.pid, 'directory': str(directory),
                     'native_failed': [name for name, value in data['checks'].items() if value == 'failed'],

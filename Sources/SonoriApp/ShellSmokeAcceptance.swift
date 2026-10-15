@@ -208,7 +208,7 @@ import SwiftUI
         }
         var results = checks.mapValues { $0 ? "passed" : "failed" }
         for name in skipped.keys { results[name] = "skipped" }
-        if let data = try? JSONSerialization.data(withJSONObject: ["skipReasons": skipped, "processID": ProcessInfo.processInfo.processIdentifier, "checks": results, "observations": observations], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
+        if let data = try? JSONSerialization.data(withJSONObject: ["skipReasons": skipped, "processID": ProcessInfo.processInfo.processIdentifier, "verificationDomain": (try? VerificationRuntime.session.get())?.domain ?? "", "checks": results, "observations": observations], options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: url) }
         // Optional native-view evidence. Capture only our own status item, never
         // the desktop or other apps. File names use application/system appearance;
         // the menu bar can independently stay dark over a dark wallpaper.
