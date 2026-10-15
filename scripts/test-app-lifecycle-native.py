@@ -29,6 +29,27 @@ def pids(executable):
         ['ps', '-axo', 'pid=,comm='], text=True).splitlines() if line.strip().endswith(str(executable))]
 
 
+def current_smoke(temporary, pid, previous_domains):
+    report = temporary / f'sonori-m1-smoke-{pid}.json'
+    for directory in temporary.glob('SonoriUISmoke-*'):
+        if directory.name in previous_domains:
+            continue
+        marker = directory / 'verification-session.json'
+        try:
+            if str(json.loads(marker.read_text()).get('pid')) != str(pid):
+                continue
+            data = json.loads(report.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if data.get('processID') != pid or data.get('verificationDomain') != directory.name:
+            continue
+        checks = data.get('checks', {})
+        if not checks or any(value not in ('passed', 'skipped') for value in checks.values()):
+            raise RuntimeError(f'Native smoke failed or missing checks: {checks}')
+        return data
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence', required=True, type=Path)
@@ -43,6 +64,8 @@ def main():
     for mode in ('normal', 'killed-wrapper'):
         entry = None
         log = evidence / (mode + '.log')
+        temporary = Path(tempfile.gettempdir())
+        previous_domains = {p.name for p in temporary.glob('SonoriUISmoke-*')}
         with log.open('w') as output:
             wrapper = subprocess.Popen(command + ['run', '--preview', 'lineup'], stdout=output, stderr=subprocess.STDOUT)
             try:
@@ -55,10 +78,8 @@ def main():
                 entry = wait_for(launched, 'QA did not launch')
                 child = entry['pid']
                 app = Path(entry['app'])
-                smoke = Path(tempfile.gettempdir()) / f'sonori-m1-smoke-{child}.json'
-                wait_for(smoke.exists, 'Native smoke missing')
-                report = json.loads(smoke.read_text())
-                assert report['processID'] == child
+                report = wait_for(lambda: current_smoke(temporary, child, previous_domains),
+                                  'Native smoke missing for current verification session')
                 (evidence / (mode + '-smoke.json')).write_text(json.dumps(report, indent=2))
                 subprocess.run([LS, '-f', str(app)], check=True)
                 assert str(app) in subprocess.check_output([LS, '-dump'], text=True)

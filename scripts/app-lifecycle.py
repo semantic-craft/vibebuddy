@@ -11,6 +11,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import uuid
 
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LS = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 IDENTITY = 'com.sonori.agentvoice'
 OWNER = 'sonori-app-lifecycle-v1'
+SYSTEM_APP = Path('/Applications/Sonori.app')
 
 
 def command(*args):
@@ -35,7 +37,8 @@ def info(app):
 
 def stopped(app):
     processes = subprocess.check_output(['/bin/ps', '-axo', 'comm='], text=True)
-    if any(line.strip().startswith(str(app) + '/Contents/') for line in processes.splitlines()):
+    contents = (app / 'Contents').resolve()
+    if any(contents in Path(line.strip()).resolve().parents for line in processes.splitlines() if line.strip().startswith('/')):
         raise ValueError(f'App is running; quit it yourself before installation: {app}')
 
 
@@ -57,6 +60,7 @@ def session_root():
 
 
 def recover(root):
+    failure = None
     for directory in root.iterdir():
         if directory.is_symlink() or not directory.is_dir() or not re.fullmatch(r'[a-f0-9]{32}', directory.name):
             continue
@@ -75,9 +79,12 @@ def recover(root):
                 stopped(app)
                 unregister(app)
                 shutil.rmtree(directory)
-        except (OSError, ValueError, RuntimeError) as error:
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
             print(f'Recovery retained {directory}: {error}', flush=True)
-            raise
+            if failure is None:
+                failure = error
+    if failure is not None:
+        raise failure
 
 
 @contextmanager
@@ -133,12 +140,38 @@ def run(app, preview):
                 child.wait()
 
 
+def finish_install(stage, source, remove_stage):
+    failure = None
+    stage_failed = False
+    paths = [stage / 'Sonori.app', stage / 'previous.bundle'] if remove_stage else []
+    for app in [*paths, source]:
+        try:
+            stopped(app)
+            unregister(app)
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+            print(f'Registration cleanup retained {app}: {error}', file=sys.stderr)
+            if failure is None:
+                failure = error
+            stage_failed = stage_failed or app in paths
+    if remove_stage and not stage_failed:
+        try:
+            shutil.rmtree(stage)
+        except OSError as error:
+            if failure is None:
+                failure = error
+    if failure is not None:
+        raise failure
+
+
 def install(source, destination, apply=False):
     source = source.absolute()
     destination = destination.absolute()
-    allowed = (Path.home() / 'Applications/Sonori.app', Path('/Applications/Sonori.app'))
+    allowed = (Path.home() / 'Applications/Sonori.app', SYSTEM_APP)
     if destination not in allowed or destination.parent.resolve() != destination.parent:
         raise ValueError('Install only to ~/Applications/Sonori.app or /Applications/Sonori.app')
+    for other in allowed:
+        if other != destination and (other.exists() or other.is_symlink()):
+            raise ValueError(f'Found another daily App at {other}; use a separately reviewed migration')
     if source.resolve() == destination.resolve():
         raise ValueError('Source is already the daily installation')
     metadata = info(source)
@@ -188,14 +221,14 @@ def install(source, destination, apply=False):
                 command(LS, '-f', destination)
             raise
         finally:
-            # Never delete a previous installation if rollback itself failed.
-            if committed or not previous.exists():
-                unregister(candidate)
-                unregister(previous)
-                shutil.rmtree(stage)
-        # Source is retained for reproducibility but is not a daily launch entry.
-        stopped(source)
-        unregister(source)
+            # Preserve rollback failures and their retained previous installation.
+            pending = sys.exc_info()[1]
+            try:
+                finish_install(stage, source, committed or not previous.exists())
+            except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+                if pending is None:
+                    raise
+                print(f'Additional cleanup failure: {error}', file=sys.stderr)
 
 
 def main():

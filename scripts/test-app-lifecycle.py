@@ -15,6 +15,9 @@ import fcntl
 spec = importlib.util.spec_from_file_location('lifecycle', Path(__file__).with_name('app-lifecycle.py'))
 life = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(life)
+native_spec = importlib.util.spec_from_file_location('native', Path(__file__).with_name('test-app-lifecycle-native.py'))
+native = importlib.util.module_from_spec(native_spec)
+native_spec.loader.exec_module(native)
 
 
 class LifecycleTests(unittest.TestCase):
@@ -155,6 +158,132 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(captured['argv'][1:], ['--ui-smoke-test', '--lineup-preview'])
         self.assertEqual(list(sessions.iterdir()), [])
         unregister.assert_called_once()
+
+
+class ReviewRegressions(unittest.TestCase):
+    setUp = LifecycleTests.setUp
+    command = LifecycleTests.command
+    owned = LifecycleTests.owned
+
+    @patch.object(life, 'stopped')
+    @patch.object(life, 'unregister')
+    def test_other_daily_location_refuses_before_mutation(self, unregister, stopped):
+        other = self.root / 'SystemApplications/Sonori.app'
+        other.mkdir(parents=True)
+        with patch.object(life, 'SYSTEM_APP', other, create=True), patch.object(life, 'command') as command:
+            with self.assertRaisesRegex(ValueError, 'another daily'):
+                life.install(self.source, self.daily, True)
+        command.assert_not_called()
+        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+
+    def test_running_aliases_are_recognized_on_both_sides(self):
+        alias = self.root / 'alias'
+        alias.symlink_to(self.source.parent, target_is_directory=True)
+        paths = [self.source, self.source.parent / '../build/Sonori.app', alias / 'Sonori.app']
+        for requested in paths:
+            for observed in paths:
+                with self.subTest(requested=requested, observed=observed):
+                    with patch.object(life.subprocess, 'check_output', return_value=str(observed / 'Contents/MacOS/Sonori')):
+                        with self.assertRaisesRegex(ValueError, 'running'):
+                            life.stopped(requested)
+
+    @patch.object(life, 'stopped')
+    def test_recovery_continues_after_first_error(self, stopped):
+        first = self.owned()
+        second = self.root / ('b' * 32)
+        shutil.copytree(first, second)
+        (second / 'owner.json').write_text(json.dumps({'owner': life.OWNER, 'id': second.name}))
+        failure = RuntimeError('first failed')
+        def unregister(app):
+            if app.parent == first:
+                raise failure
+        with patch.object(life, 'unregister', side_effect=unregister):
+            with self.assertRaises(RuntimeError) as caught:
+                life.recover(self.root)
+        self.assertIs(caught.exception, failure)
+        self.assertTrue(first.exists())
+        self.assertFalse(second.exists())
+
+    @patch.object(life, 'stopped')
+    def test_install_cleanup_attempts_all_paths_and_retains_stage(self, stopped):
+        attempted = []
+        failure = RuntimeError('candidate failed')
+        def unregister(app):
+            attempted.append(app)
+            if app.name == 'Sonori.app' and app.parent.name.startswith('.sonori-install-'):
+                raise failure
+        with patch.object(life, 'command', side_effect=self.command), patch.object(life, 'unregister', side_effect=unregister):
+            with self.assertRaises(RuntimeError) as caught:
+                life.install(self.source, self.daily, True)
+        self.assertIs(caught.exception, failure)
+        self.assertIn(self.source, attempted)
+        self.assertTrue(any(p.name == 'previous.bundle' for p in attempted))
+        self.assertTrue(list(self.daily.parent.glob('.sonori-install-*')))
+        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'new')
+
+    def test_process_probe_error_does_not_skip_other_cleanup(self):
+        first = self.owned()
+        second = self.root / ('b' * 32)
+        shutil.copytree(first, second)
+        (second / 'owner.json').write_text(json.dumps({'owner': life.OWNER, 'id': second.name}))
+        failure = subprocess.CalledProcessError(1, 'ps')
+        def stopped(app):
+            if app.parent == first:
+                raise failure
+        with patch.object(life, 'stopped', side_effect=stopped), patch.object(life, 'unregister') as unregister:
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                life.recover(self.root)
+        self.assertIs(caught.exception, failure)
+        self.assertTrue(first.exists())
+        self.assertFalse(second.exists())
+        unregister.assert_called_once_with(second / 'Sonori QA.app')
+
+    def test_install_error_survives_process_probe_cleanup_error(self):
+        primary = OSError('copy failed')
+        def execute(*args):
+            if args[0] == '/usr/bin/ditto':
+                raise primary
+        def stopped(app):
+            if app.parent.name.startswith('.sonori-install-'):
+                raise subprocess.CalledProcessError(1, 'ps')
+        with patch.object(life, 'command', side_effect=execute), patch.object(life, 'stopped', side_effect=stopped), patch.object(life, 'unregister') as unregister:
+            with self.assertRaises(OSError) as caught:
+                life.install(self.source, self.daily, True)
+        self.assertIs(caught.exception, primary)
+        unregister.assert_called_once_with(self.source)
+        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+
+
+class SmokeEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.domain = self.root / 'SonoriUISmoke-current'
+        self.domain.mkdir()
+        (self.domain / 'verification-session.json').write_text(json.dumps({'pid': '123'}))
+        self.report = self.root / 'sonori-m1-smoke-123.json'
+
+    def report_with(self, domain, checks):
+        self.report.write_text(json.dumps({'processID': 123, 'verificationDomain': domain, 'checks': checks}))
+
+    def test_old_domain_report_is_not_ready(self):
+        self.report_with('SonoriUISmoke-old', {'example': 'passed'})
+        self.assertIsNone(native.current_smoke(self.root, 123, set()))
+
+    def test_preexisting_domain_with_reused_pid_is_not_ready(self):
+        self.report_with(self.domain.name, {'example': 'passed'})
+        self.assertIsNone(native.current_smoke(self.root, 123, {self.domain.name}))
+
+    def test_failed_or_empty_checks_reject_success(self):
+        for checks in ({}, {'example': 'failed'}):
+            self.report_with(self.domain.name, checks)
+            with self.assertRaises(RuntimeError):
+                native.current_smoke(self.root, 123, set())
+
+    def test_current_report_retains_skips(self):
+        self.report_with(self.domain.name, {'example': 'passed', 'focus': 'skipped'})
+        self.assertEqual(native.current_smoke(self.root, 123, set())['checks']['focus'], 'skipped')
 
 
 class EntryContractTests(unittest.TestCase):
