@@ -23,7 +23,7 @@ import SonoriCore
         let profile = store.resolvedProfile(profile)
         let voice = profile.voice.binding(profile.catalogVoice)
         let reading = (profile.reading ?? store.snapshot.milestoneReading ?? ReadingSettings()).resolved(for: voice.language)
-        return reading.language != .voice && reading.language.accepts(voice.language)
+        return reading.language != .voice && reading.language.accepts(voice.language, provider: voice.provider)
     }
     func confirmVoice(_ profile: AgentProfile) -> Bool {
         guard isCompatible(profile) else { message = "所选声音与朗读语言不兼容，请选择同语言声音，或先在摘要设置中调整默认朗读语言。"; return false }

@@ -34,6 +34,78 @@ private struct StubCloudSynth: SpeechSynthesizer {
     func stop() { isPlaying = false }
 }
 @MainActor final class CloudPlaybackTests: XCTestCase {
+    func testGrokAraJapanesePreviewAndPlaybackIgnoreLegacyChineseCatalog() async throws {
+        for preview in [true, false] {
+            for prepared in [false, true] {
+                let (store, root) = try fixture(provider: "grok")
+                defer { try? FileManager.default.removeItem(at: root) }
+                let japanese = "在庫の計算が完了しました。確認をお願いします。"
+                var reading = ReadingSettings(); reading.language = .ja; reading.summary = true
+                let catalog = LineupVoice(provider: "grok", voiceID: "ara", name: "Ara", language: "zh-CN")
+                try store.update { state in
+                    state.agents[0].reading = reading
+                    state.agents[0].catalogVoice = catalog
+                    state.queue[0].reading = reading
+                    state.queue[0].catalogVoice = catalog
+                    var service = TextServiceSettings(); service.model = "fixture"; service.endpoint = "https://example.invalid"
+                    state.queue[0].textService = service
+                    if prepared { state.queue[0].preparedText = japanese }
+                }
+                if !preview {
+                    // A subsequent UI language edit must not change the queued target.
+                    try store.update { $0.agents[0].reading?.language = .en }
+                }
+                let saved = store.snapshot.agents[0]
+                let calls = SynthesisCalls(), audio = StubAudioPlayer()
+                let keys = MemoryVoiceCredentials(); try keys.save("fixture", for: .grok)
+                let services = VoiceServices(credentials: keys, makeSynthesizer: { config in
+                    XCTAssertEqual(config.provider, .grok)
+                    XCTAssertEqual(config.voice, "ara")
+                    XCTAssertEqual(config.language, .japanese)
+                    return StubCloudSynth(provider: "grok", calls: calls)
+                })
+                let player = PlaybackController(store: store, services: services, makeAudioPlayer: { _ in audio }, processText: { _, settings, _, _ in
+                    XCTAssertFalse(prepared)
+                    XCTAssertEqual(settings.language, .ja)
+                    return ProcessedText(text: japanese, settings: settings, model: "fixture")
+                })
+                if preview { try store.removePending(except: nil); XCTAssertTrue(player.preview(saved)) }
+                else { player.togglePause() }
+                try await wait { audio.isPlaying }
+                let texts = await calls.texts
+                XCTAssertEqual(texts.count, 1)
+                XCTAssertTrue(texts.first?.contains(preview ? "音声サンプル" : japanese) == true)
+                if !preview {
+                    XCTAssertEqual(store.snapshot.reports[0].actualVoice?.voiceID, "ara")
+                    XCTAssertEqual(store.snapshot.reports[0].actualVoice?.language, "ja-JP")
+                }
+                XCTAssertEqual(store.snapshot.agents[0].voice, saved.voice)
+                XCTAssertEqual(store.snapshot.agents[0].catalogVoice, saved.catalogVoice)
+                XCTAssertEqual(store.snapshot.agents[0].reading, saved.reading)
+                player.stopAll()
+            }
+        }
+    }
+
+    func testGrokJapaneseRejectsChinesePreparedTextBeforeSynthesis() throws {
+        let (store, root) = try fixture(provider: "grok")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try store.update { state in
+            var reading = ReadingSettings(); reading.language = .ja
+            state.queue[0].reading = reading
+            state.queue[0].catalogVoice = LineupVoice(provider: "grok", voiceID: "ara", name: "Ara", language: "zh-CN")
+            state.queue[0].preparedText = "这是中文，不是所要求的日文翻译。"
+        }
+        let services = VoiceServices(credentials: MemoryVoiceCredentials(), makeSynthesizer: { _ in
+            XCTFail("Wrong-language output must never reach Grok"); return nil
+        })
+        let player = PlaybackController(store: store, services: services)
+        player.togglePause()
+        XCTAssertEqual(store.snapshot.reports[0].playback, .failed)
+        XCTAssertTrue(store.snapshot.reports[0].failure?.contains("非日语") == true)
+        XCTAssertNil(store.snapshot.reports[0].actualVoice)
+    }
+
     func testDevelopmentGrokCredentialIsInjectedWithoutFallbackOrPersistence() async throws {
         let fallback = MemoryVoiceCredentials()
         try fallback.save("stub-personal", for: .grok)

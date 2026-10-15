@@ -25,6 +25,11 @@ struct LineupVoiceDrawer: View {
         NSApp.activate(ignoringOtherApps: true)
     }
     private var effectiveProfile: AgentProfile { store.resolvedProfile(profile) }
+    private var grokCatalogLanguage: String {
+        let reading = effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)
+        let current = effectiveProfile.voice.binding(effectiveProfile.catalogVoice)
+        return VoiceProfile(voiceID: "", language: current.language, provider: "grok").forReading(reading.language).language
+    }
     var body: some View {
         Form {
             Section {
@@ -106,7 +111,7 @@ struct LineupVoiceDrawer: View {
                 Picker("语言", selection: readingBinding(\.language)) {
                     ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.accessibilityIdentifier(ax("readingLanguage"))
-                if !(effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)).language.accepts(effectiveProfile.voice.language) {
+                if !(effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)).language.accepts(effectiveProfile.voice.binding(effectiveProfile.catalogVoice).language, provider: effectiveProfile.voice.binding(effectiveProfile.catalogVoice).provider) {
                     Text("朗读语言与音色不兼容，请选择对应语言的音色。").foregroundStyle(.secondary).accessibilityIdentifier(ax("languageWarning"))
                 }
             }
@@ -130,7 +135,7 @@ struct LineupVoiceDrawer: View {
                     try Task.checkCancellation()
                     catalogEntries.removeAll { $0.binding.provider == "grok" }
                     catalogEntries += voices.map { voice in
-                        LineupCatalog.Entry(binding: LineupVoice(provider: "grok", voiceID: voice.voiceID, name: voice.name, language: "zh-CN", model: GrokSpeechSynthesizer.defaultModel),
+                        LineupCatalog.Entry(binding: LineupVoice(provider: "grok", voiceID: voice.voiceID, name: voice.name, language: grokCatalogLanguage, model: GrokSpeechSynthesizer.defaultModel),
                             catalog: CatalogVoice(voice.voiceID, voice.name, category: "多语言"))
                     }
                 } catch is CancellationError {} catch { errorMessage = "Grok 音色刷新失败 · " + VoiceServices.message(error) }

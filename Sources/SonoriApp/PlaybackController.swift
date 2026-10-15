@@ -93,7 +93,7 @@ import SonoriAudio
             return
         }
         guard !previewing, var job = store.snapshot.queue.first else { return }
-        job.voice = job.voice.binding(job.catalogVoice)
+        job.voice = job.voice.binding(job.catalogVoice).forReading(job.reading?.language ?? .original)
         fallbackNote = nil; fallbackNotice = nil
         if job.tier == .cue {
             current = job; startChime(job); return
@@ -107,7 +107,7 @@ import SonoriAudio
         guard reading.language != .voice else {
             finish(job, .failed, "跟随音色仅支持中、日、韩、英；请明确选择原语言或更换朗读语言。"); return
         }
-        guard reading.language.accepts(job.voice.language) else {
+        guard reading.language.accepts(job.voice.language, provider: job.voice.provider) else {
             finish(job, .failed, "朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。"); return
         }
         current = job
@@ -177,7 +177,7 @@ import SonoriAudio
     }
 
     private func begin(_ queuedJob: SpeechJob) {
-        var job = queuedJob; job.voice = job.voice.binding(job.catalogVoice)
+        var job = queuedJob; job.voice = job.voice.binding(job.catalogVoice).forReading(job.reading?.language ?? .original)
         let text = job.preparedText ?? job.text
         guard text.count <= 11800 else { finish(job, .failed, "朗读文本超过 11800 字符；原文已保留，未截断朗读。"); return }
         // Guard the final payload, including original-language and persisted prepared jobs.
@@ -253,7 +253,9 @@ import SonoriAudio
         voiceLanguage(voice.language).flatMap { voiceStyle(voice).previewLine($0) }
     }
     @discardableResult func preview(_ selected: AgentProfile) -> Bool {
-        var profile = store.resolvedProfile(selected); profile.voice = profile.voice.binding(profile.catalogVoice)
+        var profile = store.resolvedProfile(selected)
+        let reading = profile.reading ?? store.inheritedReading(for: profile.id.source)
+        profile.voice = profile.voice.binding(profile.catalogVoice).forReading(reading.language)
         guard current == nil, !previewing else { status = "请先停止当前播放再试听"; return false }
         previewing = true; previewPaused = false; previewProfile = profile.voice; fallbackNotice = nil
         var sample: String

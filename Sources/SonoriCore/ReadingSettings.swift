@@ -3,7 +3,9 @@ import Foundation
 public enum ReadingLanguage: String, Codable, CaseIterable, Sendable {
     case original, voice, zh, en, ja, ko
     public var label: String { switch self { case .original: "原语言"; case .voice: "跟随音色"; case .zh: "中文"; case .en: "英文"; case .ja: "日文"; case .ko: "韩语" } }
-    public func accepts(_ voiceLanguage: String) -> Bool { self == .original || self == .voice || voiceLanguage.lowercased().hasPrefix(rawValue) }
+    public func accepts(_ voiceLanguage: String, provider: String = "system") -> Bool {
+        self == .original || self == .voice || provider == "grok" || voiceLanguage.lowercased().hasPrefix(rawValue)
+    }
 }
 public struct ReadingSettings: Codable, Equatable, Sendable {
     public func resolved(for voiceLanguage: String) -> Self {
@@ -58,5 +60,22 @@ public enum TextProcessingFailure: String, Error, Sendable {
         case .invalidOutput: "文本服务未返回完整有效结果；原文已保留。"
         case .languageMismatch: "返回文本与目标语言不匹配；未用于播报。"
         }
+    }
+}
+
+// Grok voices are multilingual. Resolve the request language on a value copy,
+// never by migrating a saved voice or changing an already queued reading target.
+extension VoiceProfile {
+    public func forReading(_ reading: ReadingLanguage) -> Self {
+        guard provider == "grok" else { return self }
+        var result = self
+        switch reading {
+        case .ja: result.language = "ja-JP"
+        case .zh: result.language = "zh-CN"
+        case .en: result.language = "en-US"
+        case .ko: result.language = "ko-KR"
+        case .original, .voice: break
+        }
+        return result
     }
 }
