@@ -12,7 +12,7 @@ struct ZCodeQuotaSettings: View {
                 ForEach(ZCodeQuotaRegion.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             Picker("凭据来源", selection: $useClient) {
-                Text("ZCode 客户端").tag(true)
+                Text("ZCode 登录（优先）").tag(true)
                 Text("手动输入").tag(false)
             }
             if !useClient {
@@ -38,7 +38,7 @@ struct ZCodeQuotaSettings: View {
                 if let reset = reading.resetsAt { LabeledContent("重置时间", value: reset.formatted(date: .abbreviated, time: .shortened)) }
             }
         } header: { Text("Coding Plan 额度") } footer: {
-            Text("单独连接额度服务，每 5 分钟刷新。5 小时或周额度低于 10% 时提醒一次；勿扰时不出声。客户端密钥只在查询时读取，不另存副本。手动输入的密钥保存在 Sonori 钥匙串。")
+            Text("单独连接额度服务，每 5 分钟刷新。5 小时或周额度低于 10% 时提醒一次；勿扰时不出声。优先复用客户端个人 Coding Plan 登录；短期令牌不落盘。登录不可用时可切换手动输入。手动输入的密钥保存在 Sonori 钥匙串。")
         }.onAppear { region = monitor.zcodeRegion; useClient = !monitor.zcodeConfigured || monitor.zcodeUsesClient }
     }
 }
