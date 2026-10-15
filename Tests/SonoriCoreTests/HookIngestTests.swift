@@ -113,17 +113,16 @@ import XCTest
     }
     func testUnsupportedSourceCannotBeRelabeledByPayload() throws {
         let body = Data(#"{"hook_event_name":"afterAgentResponse","conversation_id":"fixture","generation_id":"g1","text":"Synthetic result"}"#.utf8)
-        for agent in ["claude", "claude-code", "", "unknown"] {
+        for agent in ["claude", "claude-code", "gemini", "", "unknown"] {
             XCTAssertThrowsError(try HookPayload.decode(body, agent: agent)) { error in
                 guard case HookFailure.unsupported = error else { return XCTFail("Expected unsupported source") }
             }
         }
     }
-    func testGeminiAfterAgentUsesStableTimestampAndPrompt() throws {
-        let body = Data(#"{"hook_event_name":"AfterAgent","session_id":"fixture","timestamp":"2026-10-14T00:00:00Z","prompt":"Synthetic prompt","prompt_response":"Synthetic response"}"#.utf8)
-        let a = try XCTUnwrap(HookPayload.decode(body, agent: "gemini"))
-        XCTAssertEqual(a.context, "Synthetic prompt")
-        XCTAssertEqual(a.nativeID, try HookPayload.decode(body, agent: "gemini")?.nativeID)
+    func testGeminiCLIIsRetired() throws {
+        let body = Data(#"{"hook_event_name":"AfterAgent","session_id":"fixture","timestamp":"2026-10-14T00:00:00Z","prompt_response":"Synthetic response"}"#.utf8)
+        XCTAssertThrowsError(try HookPayload.decode(body, agent: "gemini"))
+        XCTAssertFalse(SourcePreferences.hookSources.contains("gemini"))
     }
 }
 

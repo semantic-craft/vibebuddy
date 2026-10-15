@@ -56,7 +56,6 @@ try:
         'codex': {'hook_event_name':'Stop','session_id':'fixture-codex','turn_id':'fixture-turn','last_assistant_message':'Synthetic Codex completion'},
         'cursor': {'hook_event_name':'afterAgentResponse','conversation_id':cursor_id,'generation_id':'fixture-generation','text':'Synthetic Cursor completion','transcript_path':str(cursor)},
         'opencode': {'hook_event_name':'Stop','session_id':'fixture-opencode','completion_id':'fixture-message','last_assistant_message':'Synthetic OpenCode completion'},
-        'gemini': {'hook_event_name':'AfterAgent','session_id':'fixture-gemini','timestamp':'2026-10-14T00:00:00Z','prompt':'Synthetic requirement','prompt_response':'Synthetic Gemini completion'}
     }
     codes = {}
     for agent, body in samples.items():
@@ -65,6 +64,7 @@ try:
         subprocess.run(['/bin/bash', str(Path(__file__).parent/'hooks/sonori-hook.sh'), agent], input=json.dumps(body).encode(), env=env, check=True, timeout=5, stdout=subprocess.PIPE)
         assert codes[agent] == [201,200], (agent, codes[agent], json.loads((root/'hook-preview-status.json').read_text()))
     assert post('claude', samples['codex']) == 422
+    assert post('gemini', samples['codex']) == 422
     assert post('', samples['codex']) == 422
     assert post('codex', samples['codex'], authorization='invalid-fixture') == 401
     assert post('codex', samples['codex'], origin=True) == 403

@@ -96,11 +96,12 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(plugin.read_text(),"// edited")
 
     def test_retired_target_rejected_before_any_write(self):
-        with tempfile.TemporaryDirectory() as root:
-            result = subprocess.run([sys.executable, str(Path(__file__).with_name("sonori-hooks.py")),
-                                     "install", "--home", root, "--agents", "claude"], capture_output=True)
-            self.assertEqual(result.returncode, 2)
-            self.assertEqual(list(Path(root).iterdir()), [])
+        for agent in ["claude", "gemini"]:
+            with self.subTest(agent=agent), tempfile.TemporaryDirectory() as root:
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name("sonori-hooks.py")),
+                                         "install", "--home", root, "--agents", agent], capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(list(Path(root).iterdir()), [])
 
     def test_changed_file_and_symlink_refused(self):
         with tempfile.TemporaryDirectory() as root:

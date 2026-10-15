@@ -22,7 +22,7 @@ import SonoriCore
                         prefs.setHookEnabled("zcode", true); prefs.setHookEnabled("deepseek-harness", true)
                         state.sourcePreferences = prefs
                     }
-                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "gemini", "zcode", "deepseek-harness"].map { ($0, defaults) })
+                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "zcode", "deepseek-harness"].map { ($0, defaults) })
                 }
             }
             var tokens: [String]

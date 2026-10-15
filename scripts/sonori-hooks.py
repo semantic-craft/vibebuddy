@@ -12,7 +12,6 @@ import shlex
 import tempfile
 
 AGENTS = {"zcode": (".zcode/cli/config.json", ["Stop"]),
-          "gemini": (".gemini/settings.json", ["AfterAgent"]),
           "codex": (".codex/hooks.json", ["Stop"]),
           "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
 
@@ -136,7 +135,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "uninstall"])
     parser.add_argument("--home", type=Path, default=Path.home(), help="explicit test home for isolated validation")
-    parser.add_argument("--agents", nargs="+", choices=[*AGENTS, "opencode"], default=["gemini", "codex", "cursor", "opencode"])
+    parser.add_argument("--agents", nargs="+", choices=[*AGENTS, "opencode"], default=["codex", "cursor", "opencode"])
     parser.add_argument("--opencode-major", type=int, choices=[1, 2], default=2)
     args = parser.parse_args()
     try:
