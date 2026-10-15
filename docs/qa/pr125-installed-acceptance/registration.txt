@@ -1,0 +1,4 @@
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-f', '/Users/xianweizhang/Applications/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app']
+failed to scan /Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app: -10814
+ from spotlightRegistration cleanup incomplete: Command '['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app']' returned non-zero exit status 1.
