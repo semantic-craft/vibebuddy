@@ -82,3 +82,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 平台页保存音色快照，body 一次计算 selection，菜单逐项读取不重复向系统查询。
 - Done right: SourceSettings/ZCodePresentation 回归与原生菜单交互复核；静态可见不等于打开菜单可用。
 - Seen 1x (2026-10-15).
+
+### 需要认证不等于需要用户重复输入凭据
+- ZCode 初版只提供手动输入，用户指出 zcode-acp 已复用客户端 Key；旧配置与当前客户端实际结构也不同。
+- Fix: 新增客户端读取及明确的手动回退，支持旧/新 provider 配置，查无 Key 不暗中用已保存 Key 冒充客户端成功。
+- Done right: ZCodeClientKeyTests 覆盖区域/禁用/多 Key/伪装域名/迁移后旧 Key 不复活；当前真实客户端条目为空，明确记录不能证明客户端认证成功。真实播放另核对 tier=milestone 和 actualVoice，cue 的 played 不算正文朗读。
+- Seen 1x (2026-10-15).
