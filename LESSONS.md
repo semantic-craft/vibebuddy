@@ -100,3 +100,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 满幅不透明原稿替换预制圆角图，生成全部尺寸；安装及前后截图见 docs/qa/icon-fullbleed-20261015/README.md。
 - Done right: 资源 alpha 检查、安装包一致性和真实 Dock 截图分别验证；系统缓存未刷新或工具超时不算视觉通过。
 - Seen 1x (2026-10-15)。
+
+### 来源停用必须使每个异步恢复点与剩余批次同时失效
+- #113 探索发现重启复用基线在等待指纹后未校验代际，停用重开可使下一轮漏读；批量指纹虽最终拒收结果，仍继续读取后续连接。
+- Fix: `237532f` 把状态归 FileSourceMonitor，并在基线/尾读后复核；开关变更取消指纹任务。
+- Done right: SourceSettingsTests 的重启基线停用重开与批量指纹停用门闩回归分别先失败后通过；证据见 docs/qa/source-monitor-113/README.md。
+- Seen 1x (2026-10-15)。

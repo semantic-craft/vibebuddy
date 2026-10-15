@@ -21,3 +21,7 @@
 ## 生成提示词
 
 内置 imagegen：Preserve the same anime girl identity, face, hairstyle, headphones, clothes, illustration style and composition. Remove the pre-rounded icon mask and all transparent margins; extend the slate blue background fully to all four edges and corners of an opaque square. No frame, border, rounded rectangle, shadow or padding.
+
+## PR #119 审阅补验
+
+固定审阅提交 e083b08，规范与需求两轴均 0 项发现。同步 main c8d2006，HANDOFF/LESSONS 追加冲突保留双方内容，来源监控源码相对 main 无差异。重跑 Swift 图标生成器及 iconutil 后产物无差异；1024 与全部 10 个 iconset 图片 nonopaque=0。ICNS 与正式安装逐字节一致，正式包 codesign --verify --strict 成功，git diff --check 通过。用户安装后截图仍对应相同资源，此轮未重复安装或声称新 GUI 验收。纯资源与文档变更不重跑业务全量测试、音频和全部浅深色组合。用户已授权验证后 squash 合并。
