@@ -184,6 +184,15 @@ struct MainView: View {
     }
     var body: some View {
         VStack(spacing: Theme.Space.none) {
+            HStack {
+                Text("未读 \(store.snapshot.reports.filter { !$0.isRead }.count) 条")
+                    .foregroundStyle(.secondary).accessibilityIdentifier(AXID.history("unreadCount"))
+                Spacer()
+                Button("全部标为已读") { model.perform { try store.markAllRead() } }
+                    .disabled(!store.snapshot.reports.contains { !$0.isRead })
+                    .help("将所有已保存回报标为已读，包括当前筛选之外的回报。")
+                    .accessibilityIdentifier(AXID.history("markAllRead")).hitArea()
+            }.padding(.horizontal, Theme.Space.lg).padding(.bottom, Theme.Space.sm)
             NavigationSplitView {
                 VStack {
                     TextField("搜索说话者与回报", text: $search).textFieldStyle(.roundedBorder).padding(.horizontal, Theme.Space.lg)

@@ -50,3 +50,10 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: `58199e5` retains the first exception and continues independent unregister commands.
 - Done right: `test_first_unregister_failure_still_attempts_next_and_retains_first_error` failed before the fix and passes afterward; final cleanup status remains nonzero on failure.
 - Seen 1x (2026-10-15).
+
+
+### 菜单栏播放计数直接取播放队列，未读状态留在历史
+- PR #82 引入菜单栏未读数，历史补收默认未读且播放与已读独立；2026-10-15 用户截图达到 2,000，看起来像要播放两千条，实际队列仅 10 条。
+- Fix: 本轮菜单栏改用 `PlaybackController.pendingCount`，历史新增全部已读操作；提交与验证见 [QA](docs/qa/menu-queue-read-20261015.md)。
+- Done right: `testMenuCountTracksPlaybackQueueInsteadOfUnreadHistory` 用 2,000 条未读复现旧实现的 4 个失败，再验证排队、已读及清空后的数字；活跃播放测试覆盖排除当前项，批量已读测试覆盖最近 50 条之外、跨说话者、持久化与播放内容保留。
+- Seen 1x (2026-10-15).

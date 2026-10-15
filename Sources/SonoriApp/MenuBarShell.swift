@@ -5,12 +5,12 @@ import SonoriCore
 
 // Quiet mode takes precedence, including an in-flight report.
 enum MenuBarState {
-    case quiet, speaking, doNotDisturb, unread
-    static func resolve(isQuiet: Bool, isSpeaking: Bool, hasUnread: Bool = false) -> Self {
-        isQuiet ? .doNotDisturb : isSpeaking ? .speaking : hasUnread ? .unread : .quiet
+    case quiet, speaking, doNotDisturb, pending
+    static func resolve(isQuiet: Bool, isSpeaking: Bool, hasPending: Bool = false) -> Self {
+        isQuiet ? .doNotDisturb : isSpeaking ? .speaking : hasPending ? .pending : .quiet
     }
     var symbol: String {
-        switch self { case .quiet: "speaker.wave.2"; case .speaking: "waveform"; case .doNotDisturb: "moon.fill"; case .unread: "circle.fill" }
+        switch self { case .quiet: "speaker.wave.2"; case .speaking: "waveform"; case .doNotDisturb: "moon.fill"; case .pending: "circle.fill" }
     }
 }
 
@@ -20,9 +20,10 @@ struct MenuBarIcon: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
+    var pendingCount: Int { player.pendingCount }
     var body: some View {
-        let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking, hasUnread: store.snapshot.reports.contains { !$0.isRead })
-        let pending = store.snapshot.reports.filter { !$0.isRead }.count
+        let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking, hasPending: pendingCount > 0)
+        let pending = pendingCount
         HStack(spacing: Theme.Size.menuStatusGap) {
             Image(nsImage: AvatarGlyph.menu).resizable().renderingMode(.template)
                 .frame(width: Theme.Size.menuAvatar, height: Theme.Size.menuAvatar)
@@ -37,7 +38,7 @@ struct MenuBarIcon: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("打开 Sonori 菜单")
             .accessibilityIdentifier(AXID.menuIcon)
-            .accessibilityValue((state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : state == .unread ? "有未读" : "安静") + (pending > 0 ? "，\(pending) 条未读回报" : ""))
+            .accessibilityValue((state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : state == .pending ? "等待播放" : "安静") + (pending > 0 ? "，\(pending) 条待播放回报" : ""))
             .task {
                 await SummaryAcceptance.run(model: model)
                 if ProcessInfo.processInfo.arguments.contains(LiveChainAcceptance.flag) {

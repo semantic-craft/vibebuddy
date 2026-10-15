@@ -250,6 +250,13 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             state.reports[i].isRead = value
         }
     }
+    /// Marks every stored report, independent of history pagination and filters.
+    public func markAllRead() throws {
+        guard snapshot.reports.contains(where: { !$0.isRead }) else { return }
+        try update { state in
+            for i in state.reports.indices { state.reports[i].isRead = true }
+        }
+    }
     public func started(_ job: SpeechJob, fallback: String? = nil) throws {
         try update { state in
             guard let i = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }

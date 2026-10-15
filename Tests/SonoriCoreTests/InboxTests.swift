@@ -9,6 +9,45 @@ import XCTest
     func report(_ profile: AgentProfile, text: String = "真实与示例需区分", nativeID: String = "turn") -> Report {
         Report(nativeID: nativeID, agent: profile.id, text: text, occurredAt: Date(timeIntervalSince1970: 1))
     }
+    func testMarkAllReadPersistsBeyondHistoryPageWithoutChangingPlaybackOrContent() throws {
+        let url = location()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = try InboxStore(url: url)
+        let first = profile("first"), second = profile("second", scope: "account-b")
+        try store.save(first); try store.save(second)
+        try store.update { state in
+            state.reports = (0..<75).map { index in
+                var item = report(index.isMultiple(of: 2) ? first : second, nativeID: "history-\(index)")
+                item.receivedAt = item.occurredAt
+                item.isRead = index == 0
+                if index == 1 { item.playback = .failed; item.failure = "Fixture failure" }
+                if index == 2 { item.playback = .played }
+                return item
+            }
+        }
+        try store.enqueue(store.snapshot.reports[3].id)
+        var expected = store.snapshot
+        for i in expected.reports.indices { expected.reports[i].isRead = true }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        try store.markAllRead()
+        XCTAssertEqual(try encoder.encode(store.snapshot), try encoder.encode(expected), "Only read flags may change, including reports outside the recent 50")
+        let reopened = try InboxStore(url: url)
+        XCTAssertEqual(try encoder.encode(reopened.snapshot), try encoder.encode(expected))
+        try reopened.markAllRead()
+        XCTAssertEqual(try encoder.encode(reopened.snapshot), try encoder.encode(expected), "Repeated marking must be harmless")
+        let fresh = report(second, nativeID: "after-mark-all")
+        try reopened.receive(fresh, historical: true)
+        XCTAssertFalse(try XCTUnwrap(reopened.snapshot.reports.last).isRead, "Future receipts remain unread")
+    }
+
+    func testMarkAllReadOnEmptyInboxDoesNotCreateAStore() throws {
+        let url = location()
+        let store = try InboxStore(url: url)
+        try store.markAllRead()
+        XCTAssertTrue(store.snapshot.reports.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     func testIdentityRenameRestartAndImmutableQueue() throws {
         let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try InboxStore(url: url)
