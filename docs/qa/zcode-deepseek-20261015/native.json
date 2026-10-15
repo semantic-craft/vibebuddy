@@ -1,6 +1,6 @@
 {
-  "binarySHA256": "dbe6e77c6238432c6b62b2754ed175eff3992567f437d7796ca84155fea6a16d",
-  "processID": 6378,
+  "binarySHA256": "8cde4d8a77f4e8033f9dd890d3a2acd2eedc62d2d062f0074588677be1eef889",
+  "processID": 29004,
   "sources": [
     "zcode",
     "deepseek-harness"

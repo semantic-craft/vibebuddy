@@ -68,5 +68,5 @@ Format: one-line rule — reason — evidence — Seen N×.
 ### 新来源必须同时核对上游事件、配置容器和产品启用状态
 - 本轮 ZCode / DeepSeek 接入的初次全量测试发现平台枚举断言仍是旧集合；上游 ZCode hooks 使用 hooks.events，DSH parentSession 表示 fork 血缘，不能当作子任务标记。
 - Fix: 本 PR 更新平台注册断言，ZCode 安装器按原生 events 容器写入，DSH 用 header.origin == subagent；源码版本与验收见 docs/qa/zcode-deepseek-20261015/README.md。
-- Done right: 新增来源默认关闭/启用/关闭/重启去重测试、安装器容器及未知字段保留测试、DSH 完成与取消/子任务隔离测试。官方仍是预览版，模拟事件通过不替代真实上游装载。
+- Done right: 新增来源默认关闭/启用/关闭/重启去重测试、安装器容器及未知字段保留测试、DSH 完成与取消/子任务隔离测试。审阅补获 sessions 注入名、Stop 可续跑和突发丢失：增加真实 Cordis 装载检查、SQLite 最终 anchor 门禁及 8 项突发回归。官方仍是预览版，模拟事件通过不替代真实上游装载。
 - Seen 1x (2026-10-15).

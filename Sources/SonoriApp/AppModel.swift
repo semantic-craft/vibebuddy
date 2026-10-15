@@ -24,6 +24,7 @@ import OSLog
     @Published private(set) var candidates: [SourceCandidate] = []
     @Published private(set) var discoveryNotices: [String] = []
     @Published private(set) var discovering = false
+    var pendingZCode: [String: Task<Void, Never>] = [:]
     let sourceRoots: SourceRoots
     private let sourceRead: @Sendable (SourceConnection, Date) throws -> CodexBatch
     private let sourceFingerprint: @Sendable (SourceConnection) -> String

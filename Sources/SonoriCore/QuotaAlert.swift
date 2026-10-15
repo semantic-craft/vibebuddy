@@ -18,6 +18,7 @@ public struct QuotaReading: Codable, Equatable, Sendable {
 public struct QuotaAlertTracker: Codable, Equatable, Sendable {
     public static let threshold: Double = 10
     public private(set) var alerted: Set<String> = []
+    private var windows: [String: Date]? = [:]
     public init() {}
 
     /// Returns readings to announce now. Unknown readings neither alert nor re-arm.
@@ -26,6 +27,11 @@ public struct QuotaAlertTracker: Codable, Equatable, Sendable {
         var announce: [QuotaReading] = []
         for r in readings {
             guard let pct = r.remainingPct, pct.isFinite, (0...100).contains(pct) else { continue }
+            if r.provider == "zcode", let reset = r.resetsAt {
+                if let previous = windows?[r.key], reset > previous { alerted.remove(r.key) }
+                if windows == nil { windows = [:] }
+                if reset >= (windows?[r.key] ?? .distantPast) { windows?[r.key] = reset }
+            }
             if pct >= Self.threshold { alerted.remove(r.key); continue }
             guard enabled, !alerted.contains(r.key) else { continue }
             alerted.insert(r.key); announce.append(r)
@@ -34,6 +40,7 @@ public struct QuotaAlertTracker: Codable, Equatable, Sendable {
     }
 
     public mutating func reset(provider: String) {
+        windows = windows?.filter { !$0.key.hasPrefix(provider + "|") }
         alerted = alerted.filter { !$0.hasPrefix(provider + "|") }
     }
 

@@ -1,8 +1,9 @@
-import {apply} from './hooks/deepseek-harness/index.js';
+import {apply, inject} from './hooks/deepseek-harness/index.js';
 import assert from 'node:assert/strict';
 import {mkdtempSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 const dir = mkdtempSync(`${tmpdir()}/sonori-dsh-test-`), events = new Map(), sent = [];
+assert.deepEqual(inject, ['sessions'], 'runtime service dependency must mount');
 const previousFetch = globalThis.fetch;
 try {
   process.env.SONORI_HOOK_TOKEN_FILE = `${dir}/token`; writeFileSync(`${dir}/token`, 'x'.repeat(64));
@@ -26,6 +27,11 @@ try {
   emit('assistant/message',{turn:7,message:{content:[{type:'text',text:'child'}]}},{id:'child',header:{origin:'subagent'}});
   emit('turn/end',{turn:7,reason:{kind:'completed'}},{id:'child',header:{origin:'subagent'}});
   assert.equal(sent.length, 2);
+  const beforeBurst = sent.length;
+  globalThis.fetch = async (url, options) => { await new Promise(r=>setTimeout(r,20)); sent.push({body:JSON.parse(options.body)}); };
+  for (let n=10; n<18; n++) turn(n);
+  await events.get('dispose')();
+  assert.equal(sent.length-beforeBurst, 8, 'concurrent completions must queue');
   globalThis.fetch = async () => { throw Error('offline'); }; turn(8);
   await events.get('dispose')();
   console.log('DeepSeek plugin: completion, retry, cancellation, reasoning, oversized text, child isolation and offline checks passed');

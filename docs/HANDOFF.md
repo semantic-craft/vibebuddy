@@ -132,4 +132,6 @@ python3 scripts/app-lifecycle.py run --preview lineup
 - 已做：首次引导列出平台路径与检测状态、无来源可试听并继续；开发版凭据代码与正式版隔离（编译条件 + 发布检查）；Edge 失败改用系统声音并提示；README 写明 macOS 14+。
 - 仍待：P0 Developer ID 签名与公证、公开下载渠道（需要用户账号）。
 
-2026-10-15 **ZCode / DeepSeek Harness**（`codex/zcode-deepseek-integration`）：新增默认关闭的两家完成回报、独立平台音色与品牌图标；ZCode 原生 Stop 安装目标和 DSH 无依赖插件包；智谱/Z.ai Coding Plan 5 小时、周额度安全输入、分区钥匙串、5 分钟刷新及低于 10% 一次提醒。上游固定契约、启用方法、验证与边界见 [本轮 QA](qa/zcode-deepseek-20261015/README.md)。不安装、不自合并。
+2026-10-15 **ZCode / DeepSeek Harness**（`codex/zcode-deepseek-integration`）：新增默认关闭的两家完成回报、独立平台音色与品牌图标；ZCode 原生 Stop 安装目标和 DSH 无依赖插件包；智谱/Z.ai Coding Plan 5 小时、周额度安全输入、分区钥匙串、5 分钟刷新及低于 10% 一次提醒。上游固定契约、启用方法、验证与边界见 [本轮 QA](qa/zcode-deepseek-20261015/README.md)。初版仅 fixture；用户随后明确授权审阅修复 #107、验证后合并安装并跑真实接入。
+
+2026-10-15 **PR #107 审阅修复**：修正 DSH services 注入/并发丢失、ZCode Stop 中间正文与最终 anchor、process hook、跨窗口额度重提醒。347 项全量 339 通过/8 既有跳过，原生隔离链路通过。安装与真实上游验收记录见本轮 QA。

@@ -26,6 +26,11 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(value["hooks"]["timeoutMs"], 700)
             self.assertEqual(len(value["hooks"]["events"]["Stop"]), 2)
             self.assertNotIn("Stop", value["hooks"])
+            own = value["hooks"]["events"]["Stop"][1]["hooks"][0]
+            self.assertEqual(own["type"], "process")
+            self.assertEqual(own["args"], ["zcode"])
+            installer.configure(home, "install", ["zcode"])
+            self.assertEqual(json.loads(path.read_text()), value)
             installer.configure(home, "uninstall", ["zcode"])
             self.assertEqual(json.loads(path.read_text())["hooks"]["events"]["Stop"], [{"hooks": [other]}])
             untouched = '{"hooks":{"enabled":false}}'

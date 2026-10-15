@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -42,6 +43,13 @@ with tempfile.TemporaryDirectory(prefix='sonori-new-sources-') as temp:
             wait_for(ready)
             payload = {'hook_event_name':'Stop','session_id':'fixture-zcode','turnId':'fixture-turn',
                        'last_assistant_message':'ZCode 合成验收：修复已完成，真实服务尚未验证。'}
+            dbpath = directory / 'source-fixtures/.zcode/cli/db/db.sqlite'
+            dbpath.parent.mkdir(parents=True)
+            with sqlite3.connect(dbpath) as db:
+                db.executescript('CREATE TABLE session(id TEXT, task_type TEXT); CREATE TABLE message(id TEXT, session_id TEXT, data TEXT); CREATE TABLE part(message_id TEXT, session_id TEXT, data TEXT, sequence INTEGER);')
+                db.execute('INSERT INTO session VALUES (?,?)', ('fixture-zcode','interactive'))
+                db.execute('INSERT INTO message VALUES (?,?,?)', ('m','fixture-zcode',json.dumps({'role':'assistant','time':{'completed':1},'anchor':{'turnId':'fixture-turn','boundaryMessageId':'m'}})))
+                db.execute('INSERT INTO part VALUES (?,?,?,?)', ('m','fixture-zcode',json.dumps({'type':'text','text':payload['last_assistant_message']}),1))
             for _ in range(2):
                 subprocess.run(['/bin/bash',str(ROOT/'scripts/hooks/sonori-hook.sh'),'zcode'],
                     input=json.dumps(payload).encode(),env=env,check=True,stdout=subprocess.PIPE)

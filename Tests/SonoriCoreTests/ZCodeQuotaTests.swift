@@ -41,6 +41,17 @@ final class ZCodeQuotaTests: XCTestCase {
         XCTAssertEqual(ZCodeQuotaRegion.zai.endpoint.host, "api.z.ai")
         XCTAssertNotEqual(ZCodeQuotaRegion.bigmodel.credentialID, ZCodeQuotaRegion.zai.credentialID)
     }
+    func testNewWindowRearmsAcrossRestartWithoutRecoverySample() throws {
+        var tracker = QuotaAlertTracker()
+        var low = QuotaReading(provider: "zcode", account: "bigmodel:5h", remainingPct: 5,
+                               resetsAt: now.addingTimeInterval(100), readAt: now)
+        XCTAssertEqual(tracker.evaluate([low], enabled: true).count, 1)
+        tracker = try JSONDecoder().decode(QuotaAlertTracker.self, from: JSONEncoder().encode(tracker))
+        low.resetsAt = now.addingTimeInterval(18100)
+        XCTAssertEqual(tracker.evaluate([low], enabled: true).count, 1)
+        XCTAssertTrue(tracker.evaluate([low], enabled: true).isEmpty)
+        _ = try JSONDecoder().decode(QuotaAlertTracker.self, from: Data(#"{"alerted":[]}"#.utf8))
+    }
     func testIndependentWindowsRearmAndUnknownNeverResetsAlert() {
         var tracker = QuotaAlertTracker()
         let low = QuotaReading(provider: "zcode", account: "bigmodel:5h", remainingPct: 5, readAt: now)

@@ -101,14 +101,20 @@ def configure(home, action, agents, opencode_major=2):
                 hooks = hooks.setdefault("events", {})
             command = shlex.quote(str(script)) + " " + agent
             own = {"command": command} if agent == "cursor" else {"type": "command", "command": command}
+            if agent == "zcode": own = {"type": "process", "command": str(script), "args": [agent]}
             for event in events:
                 if action == "uninstall" and event not in hooks: continue
                 entries = hooks.setdefault(event, [])
+                if agent == "zcode":
+                    # Migrate only our earlier shell entry, preserving unrelated hooks.
+                    legacy = {"type": "command", "command": command}
+                    for entry in entries:
+                        entry["hooks"] = [own.copy() if h == legacy else h for h in entry.get("hooks", [])]
                 if agent == "cursor":
                     if action == "install" and not any(e.get("command") == command for e in entries): entries.append(own.copy())
                     if action == "uninstall": hooks[event] = [e for e in entries if e != own]
                 else:
-                    if action == "install" and not any(h.get("command") == command for e in entries for h in e.get("hooks", [])):
+                    if action == "install" and not any(h == own for e in entries for h in e.get("hooks", [])):
                         entries.append({"hooks": [own.copy()]})
                     if action == "uninstall":
                         kept = []

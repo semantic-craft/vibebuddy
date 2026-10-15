@@ -3,10 +3,16 @@
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 export const name = 'sonori';
-export const inject = ['session'];
+export const inject = ['sessions'];
 
 export function apply(ctx) {
-  const states = new Map(), pending = new Set();
+  const states = new Map(), pending = new Set(), queue = [];
+  const drain = () => {
+    while (pending.size < 4 && queue.length) {
+      const task = send(queue.shift()); pending.add(task);
+      void task.finally(() => { pending.delete(task); drain(); });
+    }
+  };
   const textOf = message => (message?.content ?? []).filter(b => b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
   ctx.on('session/event', (session, event) => {
     // Background children have their own completions; only announce the user's top-level turn.
@@ -25,14 +31,15 @@ export function apply(ctx) {
     }
     if (event.type !== 'turn/end') return;
     states.delete(id);
-    if (data.reason?.kind !== 'completed' || !state.text.trim() || pending.size >= 4) return;
+    if (data.reason?.kind !== 'completed' || !state.text.trim()) return;
     const payload = {hook_event_name: 'Stop', session_id: id, completion_id: `turn:${state.turn}`,
       last_assistant_message: state.text, timestamp: new Date(event.time).toISOString(), cwd: session.header?.cwd};
-    const task = send(payload); pending.add(task);
-    void task.finally(() => pending.delete(task));
+    // Bound memory while allowing bursts of independent completed turns.
+    if (queue.length >= 64) { ctx.logger?.warn('Sonori completion queue is full'); return; }
+    queue.push(payload); drain();
   });
   ctx.on('session/disposed', session => states.delete(session.id));
-  ctx.on('dispose', async () => {states.clear(); await Promise.allSettled([...pending]);});
+  ctx.on('dispose', async () => {states.clear(); while (pending.size) await Promise.allSettled([...pending]);});
 }
 async function send(payload) {
   try {
