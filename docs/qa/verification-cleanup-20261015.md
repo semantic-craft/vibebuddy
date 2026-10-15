@@ -9,3 +9,5 @@
 - `--data-directory` 是调用方所有，不由会话清理；隔离默认偏好也覆盖 Edge/Korean/live-chain 入口。
 - 验收结果与历史清理的精确提交、运行和前后证据在本机外置材料及 PR 正文中记录。
 - 未运行真实供应商、未读取真实凭据，不将脚本/原生 smoke 结果视为声音质量验收。
+
+原生生命周期复验：先打包，再运行 `python3 scripts/test-verification-lifecycle.py --evidence NEW_EXTERNAL_DIRECTORY`，依次检查正常 SIGTERM、硬中断后的下一轮回收和调用方目录保留。它只启动本工作区的隔离 App，不读真实凭据或安装 App。

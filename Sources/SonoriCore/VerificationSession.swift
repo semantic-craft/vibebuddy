@@ -20,7 +20,7 @@ import Darwin
         defaults = UserDefaults(suiteName: domain)!
         storeLease = try StoreLease(directory: directory)
         do {
-            let record = try JSONEncoder().encode(["domain": domain])
+            let record = try JSONEncoder().encode(["domain": domain, "pid": String(ProcessInfo.processInfo.processIdentifier)])
             try record.write(to: directory.appendingPathComponent(Self.marker), options: .atomic)
         } catch {
             try? FileManager.default.removeItem(at: directory)
