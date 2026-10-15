@@ -35,12 +35,12 @@ bash scripts/build-app.sh
 界面验收使用隔离实例：
 
 ```sh
-open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
+python3 scripts/app-lifecycle.py run --preview lineup
 ```
 
-两项参数一起使用：`--ui-smoke-test` 使用进程独立临时收件箱、关闭来源监控并注入内存语音凭据；`--lineup-preview` 加入示例阵容并保留窗口供人工检查。不要单独用预览参数代替隔离参数。退出该隔离进程会清理本轮临时收件箱和偏好；硬中断遗留由下一次隔离启动按标记和独占锁回收。显式 `--data-directory` 和原生 smoke 报告保留。
+统一入口会在临时副本设置独立的 Sonori QA 名称与标识，并强制两项参数一起使用：`--ui-smoke-test` 使用进程独立临时收件箱、关闭来源监控并注入内存语音凭据；`--lineup-preview` 加入示例阵容并保留窗口供人工检查。不要单独用预览参数代替隔离参数。退出该隔离进程会清理本轮临时收件箱和偏好；硬中断遗留由下一次隔离启动按标记和独占锁回收。显式 `--data-directory` 和原生 smoke 报告保留。
 
-首次引导验收使用 `--ui-smoke-test --onboarding-preview`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。详见 [SON-09 验收](docs/qa/son09-onboarding-distribution.md)。
+首次引导验收使用 `python3 scripts/app-lifecycle.py run --preview onboarding`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。详见 [SON-09 验收](docs/qa/son09-onboarding-distribution.md)。
 
 原生检查写入系统临时目录的 `sonori-m1-smoke-<PID>.json`；核对 `processID` 和 `checks`。结果为 `passed`、`failed`、`skipped`，跳过原因在 `skipReasons`；跳过不算通过。隔离模式使用进程专属 UserDefaults、内存凭据与临时收件箱，不保存真实服务配置。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。重放见 [审阅修复验收](docs/qa/review-fixes-20261012.md)。
 

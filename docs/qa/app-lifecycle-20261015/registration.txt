@@ -1,0 +1,29 @@
+..Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpuqbkhnr4/checkout/dist/development/Sonori.app']
+.Registration cleanup incomplete: Command 'ps' returned non-zero exit status 1.
+.Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpvdup_6wg/checkout/dist/Sonori.app']
+Registration cleanup incomplete: Command 'lsregister' returned non-zero exit status 1.
+..Would run: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-f', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/Applications/Sonori.app']
+Would run: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/checkout/dist/Sonori.app']
+Would run: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/checkout/dist/development/Sonori.app']
+Would run: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/Applications/.Sonori-backups/example/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-f', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/Applications/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/checkout/dist/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/checkout/dist/development/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp1x_5k9i_/Applications/.Sonori-backups/example/Sonori.app']
+.Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp3e1glr2h/checkout/dist/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp3e1glr2h/checkout/dist/development/Sonori.app']
+...Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-f', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpkxfbpdez/Applications/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpkxfbpdez/checkout/dist/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpkxfbpdez/checkout/dist/development/Sonori.app']
+.Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-f', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpsmz0hasx/Applications/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpsmz0hasx/checkout/dist/development/Sonori.app']
+Kept running acceptance entry: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpsmz0hasx/checkout/dist/Sonori.app
+.Kept running acceptance entry: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpl65pq0xk/checkout/dist/Sonori.app
+.Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-f', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpcotdo7u_/Applications/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpcotdo7u_/checkout/dist/Sonori.app']
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpcotdo7u_/checkout/dist/development/Sonori.app']
+.
+----------------------------------------------------------------------
+Ran 14 tests in 0.347s
+
+OK

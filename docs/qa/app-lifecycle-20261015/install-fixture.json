@@ -1,0 +1,7 @@
+{
+  "real_ditto_codesign_zip": true,
+  "compressed_old_marker_retained": true,
+  "registration_failure_restored_old_marker": true,
+  "launchservices_stubbed": true,
+  "daily_install_not_touched": true
+}

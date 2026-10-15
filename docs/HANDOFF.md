@@ -1,3 +1,5 @@
+2026-10-15 **开发／验收／安装入口统一（本 PR，未安装）**：新增 `app-lifecycle.py`，验收使用独立 Sonori QA 名称／UUID 身份及固定隔离参数，正常退出注销、异常遗留按所有权和锁回收；安装默认预览，运行中拒绝替换，回滚包 ZIP 化。本轮验收与未覆盖边界见 [QA](qa/app-lifecycle-20261015/README.md)。
+
 2026-10-15 **额度提醒 + 看板不做 + 0.4.0**（`codex/quota-alert-1`）：Codex 额度低于 10% 系统语音提醒一次（Cursor/Qwen/Gemini 无本机数据源，记未知）；mac-board.md 未做部分标「不做」；构建默认版本 0.4.0。`swift test` 124 项 0 失败、5 跳过（含新增 QuotaAlertTests 9 项）。真实低额度播报未触发验证。
 
 # Sonori 交接
@@ -81,10 +83,10 @@ macOS 14+、Swift 6；在仓库根目录用非 login shell，不加载凭据：
 swift build
 swift test
 bash scripts/build-app.sh
-open -n dist/Sonori.app --args --ui-smoke-test --lineup-preview
+python3 scripts/app-lifecycle.py run --preview lineup
 ```
 
-以上运行隔离实例；普通使用为 `open dist/Sonori.app`。产物仅 ad-hoc 签名，不复制到 Applications。冒烟结果在系统临时目录 `sonori-m1-smoke-<PID>.json`，核对 PID、三态结果与跳过原因。
+以上运行隔离实例；普通使用为 `open ~/Applications/Sonori.app`。产物仅 ad-hoc 签名，不复制到 Applications。冒烟结果在系统临时目录 `sonori-m1-smoke-<PID>.json`，核对 PID、三态结果与跳过原因。
 
 - 2026-10-13：两个窗口恢复系统侧栏切换按钮（bordered 按钮样式只作用于列内，不再影响 toolbar）。
 

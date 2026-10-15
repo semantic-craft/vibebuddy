@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the built app's real, credential-free verification lifecycle."""
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,11 @@ if evidence == ROOT or ROOT in evidence.parents:
     parser.error('evidence must be outside the checkout')
 evidence.mkdir(parents=True, exist_ok=False)
 temporary = Path(tempfile.gettempdir()).resolve()
+spec = importlib.util.spec_from_file_location('lifecycle', ROOT / 'scripts/app-lifecycle.py')
+lifecycle = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lifecycle)
+bundle = lifecycle.qa_bundle(ROOT / 'dist/Sonori.app')
+qa_app, qa_lease, _ = bundle.__enter__()
 processes = []
 results = []
 env = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
@@ -34,9 +40,9 @@ def wait_for(probe, message):
 def launch(label, extra=()):
     log = (evidence / (label + '.log')).open('w')
     try:
-        child = subprocess.Popen([str(ROOT / 'dist/Sonori.app/Contents/MacOS/Sonori'),
+        child = subprocess.Popen([str(qa_app / 'Contents/MacOS/Sonori'),
                                   '--ui-smoke-test', '--lineup-preview', *extra],
-                                 env=env, stdout=log, stderr=log)
+                                 env=env, stdout=log, stderr=log, pass_fds=(qa_lease.fileno(),))
     finally:
         log.close()
     processes.append(child)
@@ -98,3 +104,4 @@ finally:
         if child.poll() is None:
             child.terminate()
             child.wait(timeout=15)
+    bundle.__exit__(None, None, None)
