@@ -284,11 +284,11 @@ struct LineupSessionGroup: Identifiable {
 
 struct DepartmentPresets: View {
     let department: String
-    let model: AppModel
+    @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @Environment(\.dismiss) private var dismiss
     var embedded = false
-    @State private var presets = LineupCatalog.presets
+    private var presets: [(String, [LineupVoice])] { model.voiceDirectory.snapshot.presets }
     @State private var conflicts: [AgentIdentity] = []
     @State private var editingReading: AgentProfile?
     @State private var errorMessage: String?
@@ -302,8 +302,8 @@ struct DepartmentPresets: View {
                     Spacer()
                     Button("套用") {
                         do {
-                            guard let current = LineupCatalog.presets.first(where: { $0.0 == name }) else { throw LineupFailure.unavailableVoice }
-                            try LineupCatalog.ensureAvailable(current.1)
+                            guard let current = model.voiceDirectory.snapshot.presets.first(where: { $0.0 == name }) else { throw LineupFailure.unavailableVoice }
+                            try model.voiceDirectory.ensureAvailable(current.1)
                             try store.applyPreset(current.1, to: department)
                             conflicts = []; errorMessage = nil
                             model.notice = "已为 \(department) 分配不重复音色。"
@@ -326,8 +326,6 @@ struct DepartmentPresets: View {
             }
             if !embedded { Button("关闭") { dismiss() }.accessibilityIdentifier(AXID.lineup("closePresets")) }
         }.padding(embedded ? Theme.Space.none : Theme.Space.xl).frame(width: embedded ? nil : Theme.Size.presetWidth).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
-            .onAppear { presets = LineupCatalog.presets }
-            .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in presets = LineupCatalog.presets }
             .sheet(item: $editingReading) { VoiceEditor(profile: store.resolvedProfile($0), model: model) }
     }
 }

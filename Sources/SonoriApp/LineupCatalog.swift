@@ -97,11 +97,6 @@ enum VoiceFilter: String, CaseIterable {
         var previewable: Bool { binding.provider == "system" }
     }
 
-    static var entries: [Entry] {
-        makeEntries(systemVoices: PlaybackController.voices.map {
-            LineupVoice(provider: "system", voiceID: $0.identifier, name: $0.name, language: $0.language)
-        })
-    }
     static func makeEntries(systemVoices: [LineupVoice]) -> [Entry] {
         let system = systemVoices.filter { voice in VoiceLanguage.allCases.contains { voice.language.hasPrefix($0.rawValue) } }.map { voice in
             Entry(binding: voice, catalog: CatalogVoice(voice.voiceID, voice.name, language: VoiceLanguage.allCases.first { voice.language.hasPrefix($0.rawValue) }, category: "系统 · \(voice.language)"))
@@ -113,10 +108,7 @@ enum VoiceFilter: String, CaseIterable {
             Entry(binding: LineupVoice(provider: provider.rawValue, voiceID: voice.id, name: voice.name, language: voice.language?.bcp47 ?? "zh-CN", model: voice.requiredModel), catalog: voice)
         }
     }
-    static func ensureAvailable(_ voices: [LineupVoice], installedIDs: Set<String> = Set(PlaybackController.voices.map(\.identifier))) throws {
-        guard voices.filter({ $0.provider == "system" }).allSatisfy({ installedIDs.contains($0.voiceID) }) else { throw LineupFailure.unavailableVoice }
-    }
-    static func groups(query: String, filter: VoiceFilter, favorites: [String], entries: [Entry] = Self.entries) -> [(String, [Entry])] {
+    static func groups(query: String, filter: VoiceFilter, favorites: [String], entries: [Entry]) -> [(String, [Entry])] {
         let requestedLanguage = filter.language
         let language = requestedLanguage?.rawValue ?? ""
         let matched = entries.filter { entry in
@@ -173,14 +165,5 @@ enum VoiceFilter: String, CaseIterable {
             return AVSpeechSynthesisVoice(identifier: voice.voiceID)?.name ?? "系统声音（暂不可用）"
         }
         return providerEntries.first { $0.binding.provider == voice.provider && $0.binding.voiceID == voice.voiceID }?.binding.name ?? "已选音色"
-    }
-    static var presets: [(String, [LineupVoice])] {
-        let femaleJapanese = Set(PlaybackController.voices.filter { $0.language.hasPrefix("ja") && $0.gender == .female }.map(\.identifier))
-        return [
-            ("中文系统组", entries.filter { $0.previewable && $0.binding.language.hasPrefix("zh") }.map(\.binding)),
-            ("日语女声组（系统）", entries.filter { $0.previewable && femaleJapanese.contains($0.binding.voiceID) }.map(\.binding)),
-            ("英文系统组", entries.filter { $0.previewable && $0.binding.language.hasPrefix("en") }.map(\.binding)),
-            ("无需密钥基础包", entries.filter { $0.binding.provider == "edgeTTS" }.map(\.binding))
-        ]
     }
 }
