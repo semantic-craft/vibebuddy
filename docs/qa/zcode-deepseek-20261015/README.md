@@ -80,3 +80,14 @@ ZCode 白色 Z 使用官方 `packages/ui/src/assets/provider-icons/logo-zai.svg`
 - **声音与配置保留**：ZCode 实际声音为 system / `com.apple.voice.compact.zh-CN.Tingting` / zh-CN；DeepSeek Harness 为 gemini / Aoede / zh-CN。两者 rate=0.5、volume=1、allowsFallback=false。验收前后对比既有两来源 agent 的 voice/chime/milestoneRule/overridesDefaults 及完整 sourcePreferences，均一致。等待现有长回报自然播放完成，没有跳过、清空队列或改动声音设置。
 - **回退测试**：本次仅补写已完成的真实验收证据，无代码修改或新失败复现；检查文档差异、相对链接与 JSON，不重复运行构建和单元测试，不把旧测试冒充本轮测试。
 - **未覆盖**：电脑重启、登录过期后的重新认证、国际区、团队套餐、DSH desktop profile 的模型任务、人耳听感。上述结果只证明 App 重启、个人中国区额度查询、两家真实收件和播放完成；测试文本本身不是验证结论。无密钥、令牌或无关回报写入本记录。
+
+## 2026-10-15 · 图标与音频更新后的真实补验
+
+受验为当时日常 Sonori 0.4.1 (5)，PID `64200`，二进制 SHA-256 `006a740ffb6389a021835097a81e33ea1d2a16f5bd40e504e922041d0be01888`。安装包签名检查通过，ICNS 与仓库满幅图标逐字节一致，二进制符号确认包含 `AudioExecution`。本记录按实际安装二进制定位，不推断它等于记录提交时最新 main，也不冒充本轮新的 Dock 视觉验收。
+
+- **真实额度刷新**：设置页保持「ZCode 登录（优先）」与智谱中国区；进入时已显示 21:30 自动更新，点击「刷新额度」后于 21:32 成功显示「ZCode 已有登录 · 智谱（中国区） · 已更新」，5 小时剩余 99%、周剩余 74%。这是 2026-10-15 UTC+8 快照；没有重新连接或输入 Key。本轮未切换手动模式，备用 Key 的实际查询沿用上节独立验收，不算本轮复测。
+- **两家真实播报**：ZCode 在原生客户端专用测试会话发起新一轮；DSH 在已安装 headless profile 发起仅回复测试文本的真实模型任务。两者均由上游完成回报进入日常 App，`isLiveReceipt=true`、`tier=milestone`、最终 `playback=played`。DSH 收件 21:34:31，ZCode 21:34:34；会话、轮次、精确时间、实际音色及配置检查见 [本轮精简证据](post-update-live.json)。
+- **实际声音**：ZCode 为 system / `com.apple.voice.compact.zh-CN.Tingting` / zh-CN，DSH 为 gemini / Aoede / zh-CN；均 rate=0.5、volume=1、allowsFallback=false。确认正文播放完成，不以提示音完成替代。
+- **配置与队列**：验收前后比较完整 `sourcePreferences`、全局 `milestoneReading` 及验收前已有的两来源 agent 的 voice/chime/milestoneRule/overridesDefaults，全部一致。初始队列暂停且有 10 条待播；原生菜单自动化引用失效，用户手动点击「继续」。保留队列自然播放，未跳过或清空，测试结束用原生快捷键恢复暂停，并读回 `paused=true`。新测试会话及回报正常写入，不声称运行数据完全不变。
+- **回退检查**：本轮无代码修改或新失败复现；真实安装版验证额度 API、两家模型→Hook→收件→正文播放链路。本次补文档只检查差异、相对链接、JSON 和原始证据字段，不重新构建或运行单元测试。
+- **未覆盖**：本轮未重启 App/电脑，未复测手动 Key、登录过期、国际区、团队套餐、DSH desktop profile、人耳听感、音频暂停恢复/取消/重复播放的全部时序。上述结果只证明本次所跑路径未见回归。证据不含凭据、账号范围、无关回报或完整配置快照。
