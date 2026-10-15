@@ -14,8 +14,9 @@ private struct BotSynth: SpeechSynthesizer {
     }
 }
 @MainActor private final class BotAudio: SpeechAudioPlayer {
+    var onCompletion: ((Bool) -> Void)?
     var isPlaying = false; var volume: Float = 1; var rate: Float = 1; var failed = false
-    func play() -> Bool { true }
+    func play() -> Bool { Task { @MainActor in self.onCompletion?(true) }; return true }
     func pause() {}
     func stop() {}
 }

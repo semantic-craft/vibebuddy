@@ -4,6 +4,7 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor private final class CuePlayer: SpeechAudioPlayer {
+    var onCompletion: ((Bool) -> Void)?
     var isPlaying = false
     var volume: Float = 1
     var rate: Float = 1
