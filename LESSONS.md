@@ -94,3 +94,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 保留卸载专用兼容目标，修正三个来源的落盘断言。
 - Done right: 对退役来源检查安装拒绝、旧配置清理和端到端验收数量；fixture 回归先失败后通过，隔离原生验收通过。
 - Seen 1x (2026-10-15)。
+
+### 来源停用必须使每个异步恢复点与剩余批次同时失效
+- #113 探索发现重启复用基线在等待指纹后未校验代际，停用重开可使下一轮漏读；批量指纹虽最终拒收结果，仍继续读取后续连接。
+- Fix: `237532f` 把状态归 FileSourceMonitor，并在基线/尾读后复核；开关变更取消指纹任务。
+- Done right: SourceSettingsTests 的重启基线停用重开与批量指纹停用门闩回归分别先失败后通过；证据见 docs/qa/source-monitor-113/README.md。
+- Seen 1x (2026-10-15)。
