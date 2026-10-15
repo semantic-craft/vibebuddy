@@ -95,26 +95,11 @@ import SonoriCore
     func refreshZCode() {
         guard zcodeConfigured else { return }
         guard !isolated else { zcodeStatus = "隔离验收不请求真实额度"; return }
-        let key: String
-        do {
-            if zcodeUsesClient {
-                key = try ZCodeClientKey.read(home: home, region: zcodeRegion)
-            } else {
-                guard let saved = credentials.read(zcodeRegion.credentialID), !saved.isEmpty else { throw ZCodeClientKey.Failure.unavailable }
-                key = saved
-            }
-        } catch {
-            generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
-            if zcodeUsesClient {
-                zcodeStatus = (error as? ZCodeClientKey.Failure) == .ambiguous
-                    ? "客户端有多个区域匹配的密钥，请使用手动输入选择账号"
-                    : "未找到客户端 Coding Plan 密钥，请在 ZCode 配置 API Key 或使用手动输入"
-            } else { zcodeStatus = "请重新保存 Coding Plan API Key" }
-            return
-        }
         quotaTask?.cancel()
         let revision = UUID(); generation = revision
         let region = zcodeRegion
+        let usesClient = zcodeUsesClient
+        let home = self.home
         zcodeRefreshing = true
         quotaTask = Task { [weak self] in
             let configuration = URLSessionConfiguration.ephemeral
@@ -122,10 +107,24 @@ import SonoriCore
             let session = URLSession(configuration: configuration, delegate: QuotaNoRedirect(), delegateQueue: nil)
             defer { session.invalidateAndCancel() }
             do {
-                let readings = try await ZCodeQuota.fetch(region: region, key: key, session: session)
+                let readings: [QuotaReading]
+                var source = "手动配置"
+                if usesClient {
+                    do {
+                        readings = try await ZCodeLoginQuota.fetch(home: home, region: region, session: session)
+                        source = "ZCode 已有登录"
+                    } catch ZCodeLoginQuota.Failure.loginRequired {
+                        let key = try ZCodeClientKey.read(home: home, region: region)
+                        readings = try await ZCodeQuota.fetch(region: region, key: key, session: session)
+                        source = "ZCode 客户端 API Key"
+                    }
+                } else {
+                    guard let key = self?.credentials.read(region.credentialID), !key.isEmpty else { throw ZCodeClientKey.Failure.unavailable }
+                    readings = try await ZCodeQuota.fetch(region: region, key: key, session: session)
+                }
                 guard let self, self.generation == revision, !Task.isCancelled else { return }
                 self.zcodeRefreshing = false; self.zcodeReadings = readings
-                self.zcodeStatus = (self.zcodeUsesClient ? "ZCode 客户端 · " : "手动配置 · ") + region.label + " · 已更新 · " + Date().formatted(date: .omitted, time: .shortened)
+                self.zcodeStatus = (source + " · ") + region.label + " · 已更新 · " + Date().formatted(date: .omitted, time: .shortened)
                 var tracker = self.loadTracker()
                 let announce = tracker.evaluate(readings, enabled: self.enabled && !self.quiet)
                 self.saveTracker(tracker)
@@ -133,7 +132,9 @@ import SonoriCore
             } catch {
                 guard let self, self.generation == revision, !Task.isCancelled else { return }
                 self.zcodeRefreshing = false; self.zcodeReadings = []
-                self.zcodeStatus = "额度未知：请求失败，请检查区域、密钥和网络"
+                if usesClient {
+                    self.zcodeStatus = "客户端额度不可用：请在 ZCode 登录并打开 Coding Plan 额度，或切换手动输入使用已保存密钥"
+                } else { self.zcodeStatus = "额度未知：请求失败，请检查区域、密钥和网络" }
             }
         }
     }
