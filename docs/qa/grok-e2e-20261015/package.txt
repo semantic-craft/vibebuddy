@@ -1,0 +1,55 @@
+Building for production...
+[Pre-planning 1 / 212]
+[Planning deferred tasks]
+[39 / 60]
+[40 / 61] SonoriAudio
+[51 / 99]
+[56 / 99]
+[60 / 99]
+[61 / 99]
+[65 / 99]
+[67 / 99]
+[70 / 99]
+[74 / 99]
+[76 / 99]
+[77 / 99]
+[79 / 99] SonoriAudio
+[87 / 100] SonoriCore
+[93 / 106]
+[94 / 106] SonoriCore
+[102 / 107] Sonori-product
+[122 / 146]
+[125 / 146]
+[128 / 146]
+[132 / 146]
+[136 / 146]
+[137 / 146]
+[139 / 146]
+[140 / 146]
+/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/Sources/SonoriApp/TextServiceEditor.swift:114:76: warning: trailing closure in this context is confusable with the body of the statement; pass as a parenthesized argument to silence this warning
+112 |            store.snapshot.textService == nil || store.snapshot.textService?.provider != settings.provider {
+113 |             // Qwen summary and Qwen TTS use the same DashScope key (as in VibeBuddy).
+114 |             if let shared = settings.provider?.sharedVoiceProvider.flatMap { VoiceProvider(rawValue: $0) },
+    |                                                                            `- warning: trailing closure in this context is confusable with the body of the statement; pass as a parenthesized argument to silence this warning
+115 |                let stored = model.voiceServices.storedKey(shared) { key = stored }
+116 |             else { message = "请输入此服务商的 API 密钥。"; return }
+
+/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/Sources/SonoriApp/VerificationRuntime.swift:28:22: warning: result of call to 'synchronize()' is unused [#NoUsage]
+26 |         case .failure(let error):
+27 |             fallback.removePersistentDomain(forName: fallbackDomain)
+28 |             fallback.synchronize()
+   |                      `- warning: result of call to 'synchronize()' is unused [#NoUsage]
+29 |             throw error
+30 |         }
+
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[142 / 146] Sonori-product
+[144 / 146] Sonori-product
+[145 / 146] Sonori-product
+Build complete! (49.71 sec)
+/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app: replacing existing signature
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app']
+failed to scan /Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app: -10814
+ from spotlightRegistration cleanup incomplete: Command '['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app']' returned non-zero exit status 1.
+warning: App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation.
+/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app

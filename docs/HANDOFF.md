@@ -4,11 +4,9 @@
 
 本轮真实 Grok 验收：九平台默认音色已配置，九来源均有真实新回报正文 `played`，包含 Grok Bot 中文到日语和 Yobiru 跨机投递；Grok Build 临时测试 Rex 后恢复停用。指定 10 条待播已清空，操作前后 2,000 条历史 ID 全保留；重播、正文暂停／恢复／跳过、重启配置与 Codex 离线静默补收已验。OpenCode 缺少本机 V2 插件，已通过现有安装器接好并完成 Leo 实播。集合字段换序不是配置丢失。另发现摘要成功断言和 Cursor／Grok Build 缺失时间问题。详见[本轮证据及未验范围](qa/grok-e2e-20261015/README.md)，不据此宣称 #9 全部通过。
 
-2026-10-15 **摘要保真提示补丁（仅本地提交，未安装）**：用户提供的 Gemini 中文摘要将测试用途增强为成功结果；通用与日语提示明确区分用途和结果，更新生成缓存版本，不加词表拒收或额外模型调用。离线请求契约回归不代表真实模型质量已通过；用户另报日语链路保留未验收语义。独立分支 `codex/e2e-summary-faithfulness-20261015` 供 cherry-pick，不推送、不合并；Cursor 时间回退属于另一独立任务。见 [QA 与限制](qa/summary-faithfulness-20261015.md)。
+本轮代码补丁在 `codex/grok-e2e-20261015` 集成交付，尚未安装：摘要提示区分测试用途与已证实结果，更新生成缓存；Cursor 无 timestamp 和 Grok Build UUIDv4 使用明确的未知来源时间，接收时间单独保留，衔接保留、重启、去重、最新回报与轮询活跃窗口，不改写旧历史或身份算法。分别见[摘要回归与线上未验边界](qa/summary-faithfulness-20261015.md)、[时间与轮询红绿回归](qa/e2e-cursor-time-20261015/README.md)。安装包实播不替代这些补丁安装后的验证。
 
-2026-10-15 **Cursor / Grok Build 缺失来源时间修复（待 review）**：独立 clone、分支 `codex/e2e-cursor-time-20261015`，基于 main `9c2f367`。Cursor 无 timestamp、Grok Build UUIDv4 新答复明确记为来源时间未知，接收时间独立保存；修复保留、重启与最新回报选择，旧记录重读不冲突、不改写旧时间，身份算法不变。UUIDv4 回报正常解析后被即时清理的根因已由 fixture 复现。仅本地提交，不推送、合并或安装；fixture 回归及未验边界见 [QA](qa/e2e-cursor-time-20261015/README.md)。
-
-2026-10-15 **未知时间轮询补齐（`dccdef6` 后的独立提交）**：初审指出活跃时间汇总仍用 occurredAt，未知回报在文件静止 10 分钟后错误降频。FileSourceMonitor 一行改用 orderingDate；真实 poll 调用的 fixture 回归先有 4 个失败、修后通过，相关 37 项测试全通过。LineupCatalog 标题排序不变；未安装、未跑真实来源，主流程集成后验收。见 [follow-up 证据](qa/e2e-cursor-time-20261015/README.md#轮询活跃窗口-follow-up)。
+集成代码 `b325d52` 已通过构建、打包、378 项测试（10 项既有 opt-in 跳过、0 失败）及 46 项隔离原生检查；规范与需求两轴复核无新增发现。打包注册清理警告及后续无残留检查均保留在[集成证据](qa/grok-e2e-20261015/README.md)。补丁尚未安装，线上摘要质量与真实未知时间来源仍需安装后复验。
 
 ## 版本与交付
 
