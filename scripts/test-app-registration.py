@@ -88,6 +88,16 @@ class RegistrationTests(unittest.TestCase):
             self.assertEqual(registration.main(), 1)
         run.assert_called_once()
 
+    @patch.object(registration.subprocess, "check_output", return_value="")
+    def test_first_unregister_failure_still_attempts_next_and_retains_first_error(self, processes):
+        first = subprocess.CalledProcessError(7, "first-unregister")
+        with patch.object(registration.subprocess, "run", side_effect=[first, None]) as run:
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                registration.finish()
+        self.assertIs(caught.exception, first)
+        self.assertEqual([call.args[0][1:] for call in run.call_args_list], [
+            ["-u", str(self.standard)], ["-u", str(self.development)]])
+
     @patch.object(registration.subprocess, "run")
     @patch.object(registration.subprocess, "check_output", return_value="")
     def test_build_hook_does_not_register_or_touch_other_output(self, processes, run):

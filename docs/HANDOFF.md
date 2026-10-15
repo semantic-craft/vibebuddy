@@ -2,6 +2,8 @@
 
 # Sonori 交接
 
+2026-10-15 验收状态清理：隔离运行改用 UUID 身份与独占锁，正常退出（含 SIGTERM/INT）回收本轮目录和偏好域；硬中断遗留在下一次隔离运行时按标记和锁回收。显式 `--data-directory` 不删除，smoke JSON 证据保留。注册收尾首项失败仍尝试其他项，最终保留失败。历史残留按本次清单单独核对清理，不修改正式安装、数据或权限。验证与边界见 [本轮 QA](qa/verification-cleanup-20261015.md)。
+
 2026-10-15 **Gemini 兜底实测与短摘要样例**：`--live-chain-acceptance` 新增仅本次运行生效的 `--inject-qwen-failure`（千问尝试在发请求前按 rejected 失败，不动钥匙串和设置），整链摘要改走生产路由 `SummaryRouting`。Helios 实跑（同一条 678 字真实 Codex 回报）：正常运行千问 83 字、Grok 16.1 秒；注入后 Gemini 接手 122 字、Grok 25.3 秒，均已播放。人耳听感未确认。
 
 2026-10-15 **整链真实验收入口 `--live-chain-acceptance <回报文件>`**（`codex/live-chain-acceptance-1`）：隔离收件箱与偏好，只读 Sonori 钥匙串；先对千问、Gemini、Grok 各发一个最小请求，再把文件里的回报经千问摘要、Grok eve 合成并播放一次，结果写 `$TMPDIR/sonori-live-chain-<run>/result.json`，不记录 key。Helios 首跑（03:52 UTC+8，用最近一条真实 Codex 完成消息 678 字）：三家均可用；千问摘要 3.1 秒、Grok 合成 2.8 秒、音频 57.7 秒已播放，无钥匙串弹窗；人耳听感未确认。摘要偏长（约 300 字），未加长度约束。

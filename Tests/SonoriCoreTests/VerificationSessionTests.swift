@@ -1,0 +1,51 @@
+import XCTest
+@testable import SonoriCore
+
+@MainActor final class VerificationSessionTests: XCTestCase {
+    func testCleanupRemovesOnlyOwnedScratchAndPreferencesAndCanRepeat() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caller = root.appendingPathComponent("caller-data")
+        try Data("keep".utf8).write(to: caller)
+        let session = try VerificationSession(temporaryRoot: root)
+        session.defaults.set("test", forKey: "smoke-value")
+        session.defaults.synchronize()
+        try Data("temporary".utf8).write(to: session.directory.appendingPathComponent("inbox-v1.json"))
+        try session.cleanup()
+        try session.cleanup()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: session.directory.path))
+        XCTAssertTrue(session.defaults.persistentDomain(forName: session.domain)?.isEmpty != false)
+        XCTAssertEqual(try String(contentsOf: caller, encoding: .utf8), "keep")
+    }
+
+    func testRecoveryPreservesActiveAndUnmarkedDirectoriesThenReclaimsAbandonedSession() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let unmarked = root.appendingPathComponent(VerificationSession.prefix + UUID().uuidString)
+        try FileManager.default.createDirectory(at: unmarked, withIntermediateDirectories: true)
+        let (directory, domain) = try autoreleasepool {
+            let active = try VerificationSession(temporaryRoot: root)
+            active.defaults.set("recover", forKey: "value")
+            active.defaults.synchronize()
+            try VerificationSession.recover(in: root)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: active.directory.path))
+            return (active.directory, active.domain)
+        } // Release the lease, like a process that exited without cleanup.
+        try VerificationSession.recover(in: root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unmarked.path))
+        XCTAssertTrue(UserDefaults(suiteName: domain)!.persistentDomain(forName: domain)?.isEmpty != false)
+    }
+
+    func testChangedMarkerRefusesCleanup() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = try VerificationSession(temporaryRoot: root)
+        try Data("{}".utf8).write(to: session.directory.appendingPathComponent("verification-session.json"))
+        XCTAssertThrowsError(try session.cleanup())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: session.directory.path))
+    }
+}

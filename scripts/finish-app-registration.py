@@ -50,12 +50,19 @@ def finish(generated=None, installed=None, retired=(), dry_run=False):
     if installed_path:
         commands.append([LSREGISTER, "-f", str(installed_path)])
     commands.extend([LSREGISTER, "-u", str(path)] for path in outputs if path not in busy)
+    failure = None
     for command in commands:
         print(("Would run: " if dry_run else "Running: ") + repr(command), flush=True)
         if not dry_run:
-            subprocess.run(command, check=True)
+            try:
+                subprocess.run(command, check=True)
+            except (OSError, subprocess.CalledProcessError) as error:
+                if failure is None:
+                    failure = error
     for path in sorted(busy):
         print(f"Kept running acceptance entry: {path}", file=sys.stderr)
+    if failure is not None:
+        raise failure
     # A retained running entry is normal for a build hook, not a build failure.
     return 2 if busy and installed_path else 0
 
