@@ -70,6 +70,35 @@ import XCTest
         try await task.value
     }
 
+    func testCancelWhileWaitingForResumeReleasesClipAndAllowsNextPlayback() async throws {
+        let audio = ControlledAudio(), ready = expectation(description: "audio ready")
+        var constructed = 0
+        let execution = AudioExecution(makePlayer: { _ in
+            constructed += 1
+            if constructed == 1 { ready.fulfill() }
+            return audio
+        })
+        execution.update(paused: true, startBlocked: false)
+        let waiting = Task {
+            try await execution.run(volume: 1, generate: { Data() },
+                beforeStart: { XCTFail("Cancelled clip must not start") }, onStart: {})
+        }
+        await fulfillment(of: [ready], timeout: 2)
+        execution.cancel()
+        do { try await waiting.value; XCTFail("Expected cancellation") } catch is CancellationError {}
+        XCTAssertEqual(audio.plays, 0)
+        XCTAssertNil(audio.onCompletion)
+        execution.update(paused: false, startBlocked: false)
+        let began = expectation(description: "next clip began")
+        let next = Task {
+            try await execution.run(volume: 1, generate: { Data() }, beforeStart: {}, onStart: { began.fulfill() })
+        }
+        await fulfillment(of: [began], timeout: 2)
+        XCTAssertEqual(audio.plays, 1)
+        audio.onCompletion?(true)
+        try await next.value
+    }
+
     func testCancelledGenerationAndOldCompletionCannotAffectNextClip() async throws {
         let audio = ControlledAudio()
         let generating = expectation(description: "generation waiting")
