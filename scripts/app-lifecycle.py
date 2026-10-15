@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Owned verification sessions and explicit, stopped-app installation."""
+import argparse
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+LS = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
+IDENTITY = 'com.sonori.agentvoice'
+OWNER = 'sonori-app-lifecycle-v1'
+SYSTEM_APP = Path('/Applications/Sonori.app')
+
+
+def command(*args):
+    return subprocess.run([str(x) for x in args], check=True)
+
+
+def info(app):
+    if app.is_symlink() or not app.is_dir():
+        raise ValueError('Expected a real App directory')
+    value = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+    if value.get('CFBundleIdentifier') != IDENTITY or value.get('CFBundleExecutable') != 'Sonori':
+        raise ValueError('Unexpected App identity/executable')
+    return value
+
+
+def stopped(app):
+    processes = subprocess.check_output(['/bin/ps', '-axo', 'comm='], text=True)
+    contents = (app / 'Contents').resolve()
+    if any(contents in Path(line.strip()).resolve().parents for line in processes.splitlines() if line.strip().startswith('/')):
+        raise ValueError(f'App is running; quit it yourself before installation: {app}')
+
+
+def unregister(app):
+    # Not-registered is already the desired state. Other errors keep recovery evidence.
+    result = subprocess.run([LS, '-u', str(app)], capture_output=True, text=True)
+    if result.returncode and '-10814' not in result.stdout + result.stderr:
+        raise RuntimeError(f'Unregister failed for {app}: {result.returncode}')
+
+
+def session_root():
+    root = Path(tempfile.gettempdir()).resolve() / f'sonori-app-lifecycle-{os.getuid()}'
+    if root.is_symlink():
+        raise ValueError('Redirected session root')
+    root.mkdir(mode=0o700, exist_ok=True)
+    if root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+        raise ValueError('Session root must be private and owned by current user')
+    return root
+
+
+def recover(root):
+    failure = None
+    for directory in root.iterdir():
+        if directory.is_symlink() or not directory.is_dir() or not re.fullmatch(r'[a-f0-9]{32}', directory.name):
+            continue
+        marker = directory / 'owner.json'
+        if not marker.is_file() or marker.is_symlink():
+            continue
+        try:
+            if json.loads(marker.read_text()) != {'owner': OWNER, 'id': directory.name}:
+                continue
+            with (directory / 'lease').open('a') as lease:
+                try:
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    continue
+                app = directory / 'Sonori QA.app'
+                stopped(app)
+                unregister(app)
+                shutil.rmtree(directory)
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+            print(f'Recovery retained {directory}: {error}', flush=True)
+            if failure is None:
+                failure = error
+    if failure is not None:
+        raise failure
+
+
+@contextmanager
+def qa_bundle(app):
+    info(app)
+    root = session_root()
+    recover(root)
+    directory = root / uuid.uuid4().hex
+    directory.mkdir(mode=0o700)
+    lease = (directory / 'lease').open('w')
+    fcntl.flock(lease, fcntl.LOCK_EX)
+    (directory / 'owner.json').write_text(json.dumps({'owner': OWNER, 'id': directory.name}))
+    target = directory / 'Sonori QA.app'
+    try:
+        command('/usr/bin/ditto', app, target)
+        metadata = info(target)
+        metadata.update(CFBundleIdentifier=IDENTITY + '.qa.' + directory.name,
+                        CFBundleName='Sonori QA', CFBundleDisplayName='Sonori QA')
+        (target / 'Contents/Info.plist').write_bytes(plistlib.dumps(metadata))
+        # QA never loads the development environment, even if its source was a dev bundle.
+        (target / 'Contents/Resources/DevelopmentEnvironment.plist').unlink(missing_ok=True)
+        command('/usr/bin/codesign', '--force', '--sign', '-', target)
+        command('/usr/bin/codesign', '--verify', '--strict', target)
+        yield target, lease, directory
+    finally:
+        try:
+            unregister(target)
+            shutil.rmtree(directory)
+        finally:
+            lease.close()
+
+
+def run(app, preview):
+    with qa_bundle(app) as (target, lease, directory):
+        environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
+        arguments = ['--ui-smoke-test']
+        if preview != 'smoke':
+            arguments.append('--' + preview + '-preview')
+        # The child inherits the lease: killing only the wrapper cannot reclaim a live App.
+        child = subprocess.Popen([str(target / 'Contents/MacOS/Sonori'), *arguments],
+                                 env=environment, pass_fds=(lease.fileno(),))
+        handlers = {}
+        try:
+            print(json.dumps({'pid': child.pid, 'app': str(target), 'session': directory.name}), flush=True)
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                handlers[sig] = signal.signal(sig, lambda _sig, _frame: child.terminate())
+            return child.wait()
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
+            if child.poll() is None:
+                child.terminate()
+                child.wait()
+
+
+def finish_install(stage, source, remove_stage):
+    failure = None
+    stage_failed = False
+    paths = [stage / 'Sonori.app', stage / 'previous.bundle'] if remove_stage else []
+    for app in [*paths, source]:
+        try:
+            stopped(app)
+            unregister(app)
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+            print(f'Registration cleanup retained {app}: {error}', file=sys.stderr)
+            if failure is None:
+                failure = error
+            stage_failed = stage_failed or app in paths
+    if remove_stage and not stage_failed:
+        try:
+            shutil.rmtree(stage)
+        except OSError as error:
+            if failure is None:
+                failure = error
+    if failure is not None:
+        raise failure
+
+
+def install(source, destination, apply=False):
+    source = source.absolute()
+    destination = destination.absolute()
+    allowed = (Path.home() / 'Applications/Sonori.app', SYSTEM_APP)
+    if destination not in allowed or destination.parent.resolve() != destination.parent:
+        raise ValueError('Install only to ~/Applications/Sonori.app or /Applications/Sonori.app')
+    for other in allowed:
+        if other != destination and (other.exists() or other.is_symlink()):
+            raise ValueError(f'Found another daily App at {other}; use a separately reviewed migration')
+    if source.resolve() == destination.resolve():
+        raise ValueError('Source is already the daily installation')
+    metadata = info(source)
+    stopped(source)
+    stopped(destination)
+    command('/usr/bin/codesign', '--verify', '--strict', source)
+    print(f'{"Install" if apply else "Preview only"}: {source} -> {destination} ({metadata.get("CFBundleShortVersionString")})', flush=True)
+    if not apply:
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # Serialize installers; never store locks or staging in application data.
+    with (destination.parent / '.sonori-install.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        stopped(destination)
+        stage = Path(tempfile.mkdtemp(prefix='.sonori-install-', dir=destination.parent))
+        candidate = stage / 'Sonori.app'
+        previous = stage / 'previous.bundle'
+        replaced = False
+        committed = False
+        try:
+            command('/usr/bin/ditto', source, candidate)
+            command('/usr/bin/codesign', '--verify', '--strict', candidate)
+            info(candidate)
+            if destination.exists():
+                info(destination)
+                backups = destination.parent / '.Sonori-backups'
+                if backups.is_symlink():
+                    raise ValueError('Redirected backup directory')
+                backups.mkdir(exist_ok=True)
+                backup = backups / (uuid.uuid4().hex + '.zip')
+                partial = backup.with_suffix('.partial')
+                command('/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', destination, partial)
+                command('/usr/bin/unzip', '-tq', partial)
+                partial.rename(backup)
+            stopped(destination)
+            if destination.exists():
+                destination.rename(previous)
+            candidate.rename(destination)
+            replaced = True
+            command(LS, '-f', destination)
+            committed = True
+        except BaseException:
+            if replaced:
+                shutil.rmtree(destination)
+            if previous.exists():
+                previous.rename(destination)
+                command(LS, '-f', destination)
+            raise
+        finally:
+            # Preserve rollback failures and their retained previous installation.
+            pending = sys.exc_info()[1]
+            try:
+                finish_install(stage, source, committed or not previous.exists())
+            except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+                if pending is None:
+                    raise
+                print(f'Additional cleanup failure: {error}', file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='action', required=True)
+    verify = sub.add_parser('run')
+    verify.add_argument('--app', type=Path, default=ROOT / 'dist/Sonori.app')
+    verify.add_argument('--preview', choices=['smoke', 'lineup', 'onboarding'], default='lineup')
+    sub.add_parser('recover')
+    installer = sub.add_parser('install')
+    installer.add_argument('--app', required=True, type=Path)
+    installer.add_argument('--destination', type=Path, default=Path.home() / 'Applications/Sonori.app')
+    installer.add_argument('--apply', action='store_true')
+    args = parser.parse_args()
+    try:
+        if args.action == 'run':
+            return run(args.app.absolute(), args.preview)
+        if args.action == 'recover':
+            recover(session_root())
+        else:
+            install(args.app, args.destination, args.apply)
+        return 0
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f'{error}\n')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

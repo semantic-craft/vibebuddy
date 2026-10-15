@@ -57,3 +57,10 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 本轮菜单栏改用 `PlaybackController.pendingCount`，历史新增全部已读操作；提交与验证见 [QA](docs/qa/menu-queue-read-20261015.md)。
 - Done right: `testMenuCountTracksPlaybackQueueInsteadOfUnreadHistory` 用 2,000 条未读复现旧实现的 4 个失败，再验证排队、已读及清空后的数字；活跃播放测试覆盖排除当前项，批量已读测试覆盖最近 50 条之外、跨说话者、持久化与播放内容保留。
 - Seen 1x (2026-10-15).
+
+
+### 验收入口必须拥有包的注册与回收，构建结束时注销不等于验收结束
+- 2026-10-15 用户再次发现同名 App；此前 #65 只注销当前工作区构建输出，验收重新启动会注册，临时包和已移除工作区的入口仍在；另外有同名手机模拟器入口。不能仅凭构建钩子成功宣称去重完成。
+- Fix: 本 PR `scripts/app-lifecycle.py` 统一隔离启动、按锁回收与显式安装；安装备份压缩，公共入口迁移到同一脚本。具体提交由 PR 历史定位，验证见 [QA](docs/qa/app-lifecycle-20261015/README.md)。
+- Done right: 审阅补上另一标准位置拒绝、路径别名规范化、独立清理包含进程查询失败、报告绑定新 domain/PID 并拒绝 failed；均有先失败后通过的回归。`EntryContractTests` 对主线旧入口失败、对新入口通过；生命周期测试覆盖活跃锁、未归属目录、失败重试、安装拒绝及回退；原生验收先登记真实 QA 包，再核对退出／强杀恢复后的注册表和文件。按 [magpie](https://github.com/yetone/magpie/blob/main/LESSONS.md) 的规则、原因、证据、Seen 记录，并参考 [pstack correct](https://github.com/cursor/plugins/blob/main/pstack/skills/correct/SKILL.md) 将教训落实到工具和检查。
+- Seen 1x (2026-10-15，本轮多次复核属于同一事件；不把同日重试计为多次)。

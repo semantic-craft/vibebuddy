@@ -1,0 +1,10 @@
+.Preview only: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp9j_obeh6/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp9j_obeh6/Applications/Sonori.app (0.4.0)
+.Recovery retained /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmprjeacaol/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: denied
+.Install: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp0fiyen6v/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp0fiyen6v/Applications/Sonori.app (0.4.0)
+.{"pid": 123, "app": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpgtx1zv4u/sessions/3b80f9bc91b144fa9e73198f516ed107/Sonori QA.app", "session": "3b80f9bc91b144fa9e73198f516ed107"}
+...Install: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpb9bqfg1p/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpb9bqfg1p/Applications/Sonori.app (0.4.0)
+...
+----------------------------------------------------------------------
+Ran 10 tests in 0.026s
+
+OK

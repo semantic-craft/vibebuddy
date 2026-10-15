@@ -64,3 +64,39 @@ python3 scripts/finish-app-registration.py --installed ~/Applications/Sonori.app
 已经明确退休的回滚包可逐个追加 `--retired-app ~/Applications/.Sonori-backups/<日期>/Sonori.app`；未明确归属的备份不要传入。运行中的验收包保持注册：显式安装收尾返回 2 提示稍后重试；构建钩子只提示，不把成功构建标为失败。进程检查失败则不修改注册。构建脚本中的注册收尾错误仅告警，不改变已成功的编译/签名结果；直接运行收尾命令仍返回非零以便排查。编译、签名或验签本身失败仍会中止构建。没有安装脚本自动替换 App，此命令应在现有手动安装或验收流程的末尾运行，不负责复制或安装。
 
 本机开发安装继续沿用 PR #63 的固定 Apple Development 身份，普通 preview 构建仍为 ad hoc。不要为去重修改现有安装的 bundle ID 或重签；测试与回滚证据仍保留。脚本离线回归：`python3 scripts/test-app-registration.py`。
+
+
+## 开发、验收与本机更新的统一入口
+
+日常运行只用 `~/Applications/Sonori.app`（或明确选择的 `/Applications/Sonori.app`）。
+源码构建产物保留用于打包，不直接双击或用 `open dist/...` 运行。现有安装、身份、偏好、收件箱及钥匙串不由验收入口修改。
+
+```sh
+bash scripts/build-app.sh
+python3 scripts/app-lifecycle.py run --preview lineup
+python3 scripts/app-lifecycle.py run --preview onboarding
+python3 scripts/app-lifecycle.py recover
+```
+
+`run-development.sh` 也转入同一隔离入口，不再通过 direnv 启动可读真实数据的普通包。
+每次验收复制到用户私有临时目录，显示名为 Sonori QA，bundle ID 带独立 UUID，移除开发环境加载配置并重新 ad-hoc 签名。
+固定启用 `--ui-smoke-test`，不透传任意 App 参数或 API 环境变量；这不验证日常签名、真实凭据或线上服务。
+正常退出与 TERM/INT 会注销并删除本次包。包装进程被强杀后，App 持有继承锁；下一次 run/recover 只回收已退出且带所有权标记的会话，清理失败保留记录并报错。
+未带标记的历史临时目录、其他工作区、手机模拟器包不自动扫描或删除。只有本流程拥有的 Mac 验收包受此管理。
+
+本机安装分预览与执行，以下操作需要先自行退出日常 App；命令不会代为退出或重启：
+
+```sh
+python3 scripts/app-lifecycle.py install --app "$PWD/dist/development/Sonori.app"
+python3 scripts/app-lifecycle.py install --app "$PWD/dist/development/Sonori.app" --apply
+open ~/Applications/Sonori.app
+```
+
+安装前核对候选包签名和身份；沿用你选定的开发签名构建入口，不通过安装命令重签。
+默认不安装，`--apply` 才复制。另一标准安装位置已有包（含软链）时拒绝，迁移需单独处理；路径别名规范化后检查运行状态。运行中的目标拒绝替换；旧包先保存为 `.Sonori-backups/<UUID>.zip`，不再新增可注册的回滚 App 目录。
+新包先暂存并验签，注册失败恢复旧包；不会修改应用数据或偏好，不自动开启登录项。
+安装成功后注销源构建包入口，清理失败明确报错（此时新版可能已经安装，不能把错误当作没有安装）。
+已有的回滚目录不自动迁移；需要恢复时先解压到明确临时目录，再通过同一安装入口选择该包。
+手工打开其他 App 副本仍可能重新注册，系统注册表不是永久封禁名单；统一入口和下面的检查是仓库支持的防复发路径。
+
+离线回归：`python3 scripts/test-app-lifecycle.py` 与 `python3 scripts/test-app-registration.py`。

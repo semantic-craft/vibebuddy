@@ -1,0 +1,49 @@
+FInstall: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp7o4k3syl/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp7o4k3syl/Applications/Sonori.app (0.4.0)
+E
+======================================================================
+ERROR: test_install_error_survives_process_probe_cleanup_error (__main__.ReviewRegressions)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/xianweizhang/Projects/sonori/scripts/app-lifecycle.py", line 195, in install
+    command('/usr/bin/ditto', source, candidate)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/unittest/mock.py", line 1093, in __call__
+    return self._mock_call(*args, **kwargs)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/unittest/mock.py", line 1097, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/unittest/mock.py", line 1158, in _execute_mock_call
+    result = effect(*args, **kwargs)
+  File "/Users/xianweizhang/Projects/sonori/scripts/test-app-lifecycle.py", line 245, in execute
+    raise primary
+OSError: copy failed
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/xianweizhang/Projects/sonori/scripts/test-app-lifecycle.py", line 251, in test_install_error_survives_process_probe_cleanup_error
+    life.install(self.source, self.daily, True)
+  File "/Users/xianweizhang/Projects/sonori/scripts/app-lifecycle.py", line 227, in install
+    finish_install(stage, source, committed or not previous.exists())
+  File "/Users/xianweizhang/Projects/sonori/scripts/app-lifecycle.py", line 149, in finish_install
+    stopped(app)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/unittest/mock.py", line 1093, in __call__
+    return self._mock_call(*args, **kwargs)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/unittest/mock.py", line 1097, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/unittest/mock.py", line 1158, in _execute_mock_call
+    result = effect(*args, **kwargs)
+  File "/Users/xianweizhang/Projects/sonori/scripts/test-app-lifecycle.py", line 248, in stopped
+    raise subprocess.CalledProcessError(1, 'ps')
+subprocess.CalledProcessError: Command 'ps' returned non-zero exit status 1.
+
+======================================================================
+FAIL: test_process_probe_error_does_not_skip_other_cleanup (__main__.ReviewRegressions)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/xianweizhang/Projects/sonori/scripts/test-app-lifecycle.py", line 238, in test_process_probe_error_does_not_skip_other_cleanup
+    self.assertFalse(second.exists())
+AssertionError: True is not false
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.006s
+
+FAILED (failures=1, errors=1)

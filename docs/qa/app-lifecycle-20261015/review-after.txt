@@ -1,0 +1,18 @@
+.Preview only: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp9jdoi0wn/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp9jdoi0wn/Applications/Sonori.app (0.4.0)
+.Recovery retained /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpmgh0yudr/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: denied
+.Install: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpi_aqpzoo/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpi_aqpzoo/Applications/Sonori.app (0.4.0)
+.{"pid": 123, "app": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpf66tj2zr/sessions/701d76922a83485188adf2c1df9119f5/Sonori QA.app", "session": "701d76922a83485188adf2c1df9119f5"}
+...Install: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpk8qo0djs/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpk8qo0djs/Applications/Sonori.app (0.4.0)
+...Install: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpikj3wlak/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpikj3wlak/Applications/Sonori.app (0.4.0)
+Registration cleanup retained /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpikj3wlak/Applications/.sonori-install-20ug84we/Sonori.app: candidate failed
+.Install: /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpm5v8m9g_/build/Sonori.app -> /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpm5v8m9g_/Applications/Sonori.app (0.4.0)
+Registration cleanup retained /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpm5v8m9g_/Applications/.sonori-install-smf4ytfd/Sonori.app: Command 'ps' returned non-zero exit status 1.
+Registration cleanup retained /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpm5v8m9g_/Applications/.sonori-install-smf4ytfd/previous.bundle: Command 'ps' returned non-zero exit status 1.
+Additional cleanup failure: Command 'ps' returned non-zero exit status 1.
+..Recovery retained /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmp0x6wtl55/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: Command 'ps' returned non-zero exit status 1.
+.Recovery retained /private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/tmpi3cw0l_p/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: first failed
+......
+----------------------------------------------------------------------
+Ran 20 tests in 0.042s
+
+OK
