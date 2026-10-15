@@ -10,6 +10,8 @@
 
 PR #125 两轴复审无新增发现、26 项相关回归通过，已 squash 为 `25e78d4` 并安装。OpenCode、Cursor 缺失时间、Grok Build UUIDv4 的真实新回报均 Grok 完整播放；Gemini 两个中文样本（含原反例同文）未虚构成功，Eve 正文完成。重启后受控记录和设置保持；Grok Build 恢复停用。升级正常补收触发既有 2,000 条历史上限，不声称所有升级前 ID 保留。见[安装后证据与剩余边界](qa/pr125-installed-acceptance/README.md)。
 
+PR #126 复审修正一处证据文件名引用；其余两轴无发现，用户已授权 squash 合并及继续 #9 自动验收。
+
 ## 版本与交付
 
 | 层次 | 已确认状态 | 边界 |

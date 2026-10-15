@@ -16,5 +16,5 @@
     "sessionEndedFieldsChanged": 35,
     "autoQueued": 0
   },
-  "settingsComparisonNote": "Initial whole-agent-array comparison includes discovered profiles and session lifecycle. Final explicit settings comparison is in restart-result.json."
+  "settingsComparisonNote": "Initial whole-agent-array comparison includes discovered profiles and session lifecycle. Final explicit settings comparison is in restart.json."
 }
