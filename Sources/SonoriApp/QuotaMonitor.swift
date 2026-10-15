@@ -17,6 +17,8 @@ import SonoriCore
     private var quiet = false
     private let credentials: TextServiceCredentials
     private let isolated: Bool
+    private let home: URL
+    var zcodeUsesClient: Bool { defaults.bool(forKey: "zcodeQuotaUsesClient") }
     var zcodeRegion: ZCodeQuotaRegion { ZCodeQuotaRegion(rawValue: defaults.string(forKey: "zcodeQuotaRegion") ?? "") ?? .bigmodel }
     private var lastRun: Date?
     private var running = false
@@ -25,6 +27,7 @@ import SonoriCore
     private let defaults: UserDefaults
 
     init(home: URL, defaults: UserDefaults = ShellPreferences.runtimeDefaults) {
+        self.home = home
         codexSessions = home.appendingPathComponent(".codex/sessions")
         self.defaults = defaults
         isolated = VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments)
@@ -58,12 +61,28 @@ import SonoriCore
         guard !key.isEmpty, !key.contains("\n"), !key.contains("\r") else { return }
         do {
             try credentials.save(key, id: region.credentialID)
+            defaults.set(false, forKey: "zcodeQuotaUsesClient")
             generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
             var tracker = loadTracker(); tracker.reset(provider: "zcode"); saveTracker(tracker)
             defaults.set(region.rawValue, forKey: "zcodeQuotaRegion")
             defaults.set(true, forKey: "zcodeQuotaEnabled"); zcodeConfigured = true
             refreshZCode()
         } catch { zcodeStatus = "密钥未保存，请重试" }
+    }
+    func connectZCodeClient(region: ZCodeQuotaRegion) {
+        generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
+        var tracker = loadTracker(); tracker.reset(provider: "zcode"); saveTracker(tracker)
+        defaults.set(region.rawValue, forKey: "zcodeQuotaRegion")
+        defaults.set(true, forKey: "zcodeQuotaUsesClient")
+        defaults.set(true, forKey: "zcodeQuotaEnabled"); zcodeConfigured = true
+        refreshZCode()
+    }
+    func useSavedZCodeKey(region: ZCodeQuotaRegion) {
+        generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
+        defaults.set(region.rawValue, forKey: "zcodeQuotaRegion")
+        defaults.set(false, forKey: "zcodeQuotaUsesClient")
+        defaults.set(true, forKey: "zcodeQuotaEnabled"); zcodeConfigured = true
+        refreshZCode()
     }
     func disconnectZCode() {
         do {
@@ -76,9 +95,22 @@ import SonoriCore
     func refreshZCode() {
         guard zcodeConfigured else { return }
         guard !isolated else { zcodeStatus = "隔离验收不请求真实额度"; return }
-        guard let key = credentials.read(zcodeRegion.credentialID), !key.isEmpty else {
-            generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false
-            zcodeReadings = []; zcodeStatus = "请重新保存 Coding Plan API Key"; return
+        let key: String
+        do {
+            if zcodeUsesClient {
+                key = try ZCodeClientKey.read(home: home, region: zcodeRegion)
+            } else {
+                guard let saved = credentials.read(zcodeRegion.credentialID), !saved.isEmpty else { throw ZCodeClientKey.Failure.unavailable }
+                key = saved
+            }
+        } catch {
+            generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
+            if zcodeUsesClient {
+                zcodeStatus = (error as? ZCodeClientKey.Failure) == .ambiguous
+                    ? "客户端有多个区域匹配的密钥，请使用手动输入选择账号"
+                    : "未找到客户端 Coding Plan 密钥，请在 ZCode 配置 API Key 或使用手动输入"
+            } else { zcodeStatus = "请重新保存 Coding Plan API Key" }
+            return
         }
         quotaTask?.cancel()
         let revision = UUID(); generation = revision
@@ -93,7 +125,7 @@ import SonoriCore
                 let readings = try await ZCodeQuota.fetch(region: region, key: key, session: session)
                 guard let self, self.generation == revision, !Task.isCancelled else { return }
                 self.zcodeRefreshing = false; self.zcodeReadings = readings
-                self.zcodeStatus = region.label + " · 已更新 · " + Date().formatted(date: .omitted, time: .shortened)
+                self.zcodeStatus = (self.zcodeUsesClient ? "ZCode 客户端 · " : "手动配置 · ") + region.label + " · 已更新 · " + Date().formatted(date: .omitted, time: .shortened)
                 var tracker = self.loadTracker()
                 let announce = tracker.evaluate(readings, enabled: self.enabled && !self.quiet)
                 self.saveTracker(tracker)

@@ -141,3 +141,5 @@ python3 scripts/app-lifecycle.py run --preview lineup
 2026-10-15 **PR #107 审阅修复**：修正 DSH services 注入/并发丢失、ZCode Stop 中间正文与最终 anchor、process hook、跨窗口额度重提醒。347 项全量 339 通过/8 既有跳过，原生隔离链路通过。安装与真实上游验收记录见本轮 QA。
 
 2026-10-15 **真实接入验收续修**：#107 已合并并安装；DSH 真实模型回报已收到。平台音色菜单实际卡顿，sample 显示选中 getter 每项反复取系统音色，改为页面快照和一次 selection 计算；继续原生验收。
+
+2026-10-15 **客户端额度凭据复用**：按用户指定 zcode-acp 方式新增客户端读取，支持旧 config.json 与新版 provider_config.json 的明确 API Key provider；按区域匹配官方主机，多密钥拒绝猜选，新配置存在不回退旧配置。手动配置仍可用，已保存密钥可一键恢复。此机器两种 provider 配置都没有可用条目，因此客户端读取只能验证明确的缺失状态，不能宣称免输入查询成功。两家真实回报正文播放均已确认（DSH Aoede zh-CN；ZCode 系统语音），人耳听感未验收。详情见本轮 QA。

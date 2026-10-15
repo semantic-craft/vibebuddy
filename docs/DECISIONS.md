@@ -275,3 +275,9 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 ## 2026-10-15 · PR #108 审阅后合并授权
 
 用户明确要求审阅、有问题修复、验证通过后合并。本轮仅同步主线的追加文档冲突，无新增行为修正；规范与需求审阅无阻塞，重新测试并生成独立 QA 证据。只 squash 合并，不安装或修改现有配置数据；真实日文 API 与听感保留待验收边界。
+
+## 2026-10-15 · 复用 ZCode 客户端 Coding Plan Key
+
+- 用户明确指定参考 zcode-acp 的客户端配置读取方案；“接口需要凭据”不意味着用户必须再次输入。新增客户端来源，首次设置默认选它；既有手动配置保持可用。
+- 按当前官方 provider_config.json schemaVersion 1 支持明确的 api-key/access 与 api.baseUrl，旧 config.json 只在新文件不存在时使用。只读取这两份 provider 配置，不读取 OAuth token、账户凭据仓库或其他 App 钥匙串。源文件不改写，客户端 Key 不另存。
+- endpoint 固定为所选区域官方 quota/limit；严格 HTTPS/host/port，多个不同 Key 不猜账号。当前机器 provider 列表为空，保留手动回退并如实显示缺失；不把 OAuth 登录额度余额混为 Coding Plan 5 小时/周额度。
