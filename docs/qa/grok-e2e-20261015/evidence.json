@@ -1,0 +1,661 @@
+{
+  "capturedAt": "2026-10-15T15:21:03.040273+00:00",
+  "installedVersion": "0.4.1 (5)",
+  "binarySHA256": "53b6cfffa1b1d001bf1605d555713e030a2a2ece56b19de75202740990ffddbb",
+  "runningPID": "77230",
+  "clear": {
+    "queueAfter": 0,
+    "historyBefore": 2000,
+    "historyAfter": 2000,
+    "missingHistory": 0,
+    "allTenRemoved": true
+  },
+  "restart": {
+    "preferencesSemanticUnchanged": true,
+    "defaultsExactlyUnchanged": true,
+    "pausedUnchanged": true,
+    "allPreviousControlledRetained": true,
+    "uniqueControlled": true,
+    "normalizedSetFields": [
+      "hookEnabledSources",
+      "hookDisabledSources",
+      "disabledSources",
+      "enabledSources"
+    ],
+    "clearedTenQueueIDsAbsent": true
+  },
+  "platformDefaults": {
+    "antigravity": {
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "altair",
+        "volume": 1
+      }
+    },
+    "codex": {
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "ara",
+        "volume": 1
+      }
+    },
+    "cursor": {
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "helix",
+        "volume": 1
+      }
+    },
+    "deepseek-harness": {
+      "reading": {
+        "language": "original",
+        "summary": false
+      },
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "eve",
+        "volume": 1
+      }
+    },
+    "grok-bot-cache": {
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "ara",
+        "volume": 1
+      }
+    },
+    "grok-build": {
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "rex",
+        "volume": 1
+      }
+    },
+    "opencode": {
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "leo",
+        "volume": 1
+      }
+    },
+    "yobiru": {
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "sal",
+        "volume": 1
+      }
+    },
+    "zcode": {
+      "reading": {
+        "language": "original",
+        "summary": false
+      },
+      "voice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "ara",
+        "volume": 1
+      }
+    }
+  },
+  "disabledSources": [],
+  "pausedAtCapture": false,
+  "queueCountAtCapture": 0,
+  "opencodePluginMatchesRepository": true,
+  "receipts": [
+    {
+      "reportIDHash": "23d2c971e5119f0d9c9ec7757c7137a41843dcc06a7f99d4150a22815e75d207",
+      "source": "deepseek-harness",
+      "nativeID": "hook:turn:1",
+      "text": "SONORI-GROK-E2E-DSH-2210：测试完成，这是一条中文声音验收回报。",
+      "tier": "cue",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766266.994,
+      "receivedAt": 813766267.003805
+    },
+    {
+      "reportIDHash": "1c805ee90e49d814939b7e9e384d91a2ab823543eafe240aa0fd9ce04f1dad8d",
+      "source": "antigravity",
+      "nativeID": "step:1",
+      "text": "SONORI-GROK-E2E-AGY-2210：测试完成，这是一条中文声音验收回报。",
+      "tier": "cue",
+      "isLiveReceipt": false,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766272,
+      "receivedAt": 813766272
+    },
+    {
+      "reportIDHash": "8e492c003f98e5bf2fdf25d9fc397b306b1efb4d94d83facbf4233ef349fa3fa",
+      "source": "codex",
+      "nativeID": "01a13fe7-0293-7ea1-96ba-92b37cd31a6b",
+      "text": "SONORI-GROK-E2E-CODEX-2210：测试完成，这是一条中文声音验收回报。",
+      "tier": "cue",
+      "isLiveReceipt": false,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766271.2060001,
+      "receivedAt": 813766271.2060001
+    },
+    {
+      "reportIDHash": "66236ff1ab398362c37c972bba9cfe60d39b338e8531cf9fd67ca9ab57bca232",
+      "source": "cursor",
+      "nativeID": "byte:317:4768ba0b551a6c78c75161604e9b5c420353fbfd6d0c1c14946a6b2d0858f743",
+      "text": "SONORI-GROK-E2E-CURSOR-2210：测试完成，这是一条中文声音验收回报。",
+      "tier": "cue",
+      "isLiveReceipt": false,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766362.848818,
+      "receivedAt": 813766362.848818
+    },
+    {
+      "reportIDHash": "18670a8671ecfe505d8a6d8a53b2ad621e6e1a3a2f8ad485e05079c90e55b2ce",
+      "source": "zcode",
+      "nativeID": "hook:turn_159bef41-7011-4ce4-bfd9-c3d85b56dd0b",
+      "text": "[里程碑] SONORI-GROK-E2E-ZCODE-2215：这是 Grok 音色链路的测试文本，不代表验收已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766439.0450001,
+      "receivedAt": 813766439.618026
+    },
+    {
+      "reportIDHash": "e3f94057da60c5cc432975ca0ec88dde9f56989e0b0040535eca8f1b700b2e9a",
+      "source": "deepseek-harness",
+      "nativeID": "hook:turn:2",
+      "text": "[里程碑] SONORI-GROK-E2E-DSH-LIVE-2215：这是一条 Grok 音色测试回报，不代表验收通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766461.1389999,
+      "receivedAt": 813766461.143596
+    },
+    {
+      "reportIDHash": "a2bcc32537ef0fd7c19e207f562f15a446528c39ec53b0f328991c5435ba8c06",
+      "source": "codex",
+      "nativeID": "01a13fe9-f972-77d2-9c43-f537561f00b0",
+      "text": "[里程碑] SONORI-GROK-E2E-CODEX-LIVE-2215：这是一条 Grok 音色测试回报，不代表验收通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766464.5020001,
+      "receivedAt": 813766467.479057
+    },
+    {
+      "reportIDHash": "99953fb9bbc8a554286008b432fca9173ec8b6e7f3c9238f293d96e626ed8824",
+      "source": "antigravity",
+      "nativeID": "step:4",
+      "text": "[里程碑] SONORI-GROK-E2E-AGY-LIVE-2215：这是一条 Grok 音色测试回报，不代表验收通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766465,
+      "receivedAt": 813766486.204876
+    },
+    {
+      "reportIDHash": "a7f39b18a2f066aff984bf5362b7e957f3515f958e9198e30a9c5adb3b39e218",
+      "source": "cursor",
+      "nativeID": "byte:983:aadf6542a936da79e9fd41ae1a1953ff864b883795e0533755caabefbb340d29",
+      "text": "[里程碑] SONORI-GROK-E2E-CURSOR-LIVE-2220：这是一条 Grok 音色测试回报，不代表验收通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766362.848818,
+      "receivedAt": 813766499.161604
+    },
+    {
+      "reportIDHash": "59c6aef23050b30e9e1e22d193a96cbb065e923edd165d7ac0da9e9a9a811c63",
+      "source": "opencode",
+      "nativeID": "hook:msg_14011018d001wACGPVrxXWpo80",
+      "text": "[里程碑] SONORI-GROK-E2E-OPENCODE-REPAIRED：这是 Grok 音色测试，不代表验收已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "leo",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813769020.612,
+      "receivedAt": 813769020.629762
+    },
+    {
+      "reportIDHash": "05271304c12acb1b782668d68c9f8632f23f6d6f45fb4e473cfb8078781a942b",
+      "source": "deepseek-harness",
+      "nativeID": "hook:turn:3",
+      "text": "[里程碑] SONORI-GROK-E2E-DSH-PLAY：这是一条真实音色测试回报，验证接收和播放，不代表人工听感已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "eve",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813769086.6029999,
+      "receivedAt": 813769086.607993
+    },
+    {
+      "reportIDHash": "3800f6013682b1d6648d99e4cb7dad9f35dc1023a608d236435d176729da49ce",
+      "source": "codex",
+      "nativeID": "01a14012-06ac-7f91-82d1-a0eb008f6002",
+      "text": "[里程碑] SONORI-GROK-E2E-CODEX-PLAY：这是一条真实音色测试回报，验证接收和播放，不代表人工听感已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "model": "tts",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "eve",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": {
+        "createdAt": 813769112.824431,
+        "model": "gemini-3.8-flash",
+        "settings": {
+          "language": "original",
+          "summary": true
+        },
+        "text": "已完成 SONORI-GROK-E2E-CODEX-PLAY 真实音色测试，成功验证了音频的接收与播放功能。需要说明的是，当前结果仅验证了技术接收与播放，并不代表人工听感已经通过。"
+      },
+      "summary": "已完成 SONORI-GROK-E2E-CODEX-PLAY 真实音色测试，成功验证了音频的接收与播放功能。需要说明的是，当前结果仅验证了技术接收与播放，并不代表人工听感已经通过。",
+      "occurredAt": 813769090.01,
+      "receivedAt": 813769092.860935
+    },
+    {
+      "reportIDHash": "dab79ea174b5a67b1a8c150a620b26bc6bc755e30e2e007d8865cab22f6a717d",
+      "source": "antigravity",
+      "nativeID": "step:7",
+      "text": "[里程碑] SONORI-GROK-E2E-AGY-PLAY：这是一条真实音色测试回报，验证接收和播放，不代表人工听感已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "model": "tts",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "altair",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813769091,
+      "receivedAt": 813769099.092363
+    },
+    {
+      "reportIDHash": "3e6e2abbb8b039d672b33bf110e7c1696e1d06ef9833954a1ac7121b2b3483f5",
+      "source": "cursor",
+      "nativeID": "byte:1525:2e5908651e8c79ed868b5a851d3d70f1affdf25723e0feece1fd604936837199",
+      "text": "[里程碑] SONORI-GROK-E2E-CURSOR-PLAY：这是一条真实音色测试回报，验证接收和播放，不代表人工听感已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "model": "tts",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "atlas",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813766362.848818,
+      "receivedAt": 813769137.93959
+    },
+    {
+      "reportIDHash": "e1a1d8f8460606aebfb42a77ab4af5d9d6641aa77bd705f6380f6d38127c2d09",
+      "source": "zcode",
+      "nativeID": "hook:turn_e2eb1ffb-e6a8-4d69-b953-880a3884ac3e",
+      "text": "收到 `[] SONORI-GROK-E2E-ZCODE-PLAY Grok`，看起来是 Grok 音色端到端播放的测试标记，但没有附带具体指令。需要我输出一段用于播放的测试文本、还是确认收到即可？",
+      "tier": "cue",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813769432.707,
+      "receivedAt": 813769433.306673
+    },
+    {
+      "reportIDHash": "0f0093944d5935732f98be6f372579016f6cdd166ef3d5375673d923d0526007",
+      "source": "zcode",
+      "nativeID": "hook:turn_5ce31cda-08e4-4ee0-bda8-8bc54fb96402",
+      "text": "[里程碑] SONORI-GROK-E2E-ZCODE-PLAY-FINAL：这是一条 Grok 音色链路测试文本，不代表验收已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "skipped",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "ara",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813769465.6429999,
+      "receivedAt": 813769466.223783
+    },
+    {
+      "reportIDHash": "340219e65c6a76580f264814feef2e55ec39ac6e115a2f8d0855ed4f951f989a",
+      "source": "codex",
+      "nativeID": "01a1401f-4563-7bc0-8221-f98c009eb17a",
+      "text": "[里程碑] SONORI-GROK-E2E-CODEX-OFFLINE：这是 Sonori 退出期间产生的测试回报，重开后只应补收历史，不应自动播报。",
+      "tier": "milestone",
+      "isLiveReceipt": false,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813769957.8740001,
+      "receivedAt": 813769987.654445
+    },
+    {
+      "reportIDHash": "fbe2eb03c6b425d69f0cc593122f2559894435368d9cd96fef00afb30aa327f6",
+      "source": "grok-bot-cache",
+      "nativeID": "t1160s4480",
+      "text": "[里程碑] SONORI-GROK-E2E-GROKBOT-2314：这是一条中文输入测试，Sonori 应按已保存的日语朗读设置处理，不代表验收已经通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "ja-JP",
+        "model": "tts",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "ara",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": {
+        "createdAt": 813770084.604288,
+        "model": "gemini-3.8-flash",
+        "settings": {
+          "language": "ja",
+          "summary": true
+        },
+        "text": "SONORI-GROK-E2E-GROKBOT-2314にて中国語入力テストを実施しました。Sonoriは保存済みの日本語読み上げ設定に従って処理される想定ですが、検収の合格を示すものではありません。"
+      },
+      "summary": "SONORI-GROK-E2E-GROKBOT-2314にて中国語入力テストを実施しました。Sonoriは保存済みの日本語読み上げ設定に従って処理される想定ですが、検収の合格を示すものではありません。",
+      "occurredAt": 813770074.342,
+      "receivedAt": 813770077.551319
+    },
+    {
+      "reportIDHash": "561ebd58e0e9c198991e93a49920be7b3b71a7937a7f6a30cd35d8e50c511c17",
+      "source": "yobiru",
+      "nativeID": "318371ef9eddccbd",
+      "text": "[里程碑] SONORI-GROK-E2E-YOBIRU-DIRECT-2317：这是跨机声音链路测试；接收代理无需执行任何任务或回复。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": true,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "model": "tts",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "aurora",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813770263,
+      "receivedAt": 813770264
+    },
+    {
+      "reportIDHash": "59bd6ad35fd2d40b9ace4a073d1758169c49ae338880ade6056c05577d2e6eec",
+      "source": "zcode",
+      "nativeID": "hook:turn_ec8408d4-f834-4d3c-8ccf-909825d041c0",
+      "text": "[里程碑] SONORI-GROK-E2E-ZCODE-COMPLETE-2318：这是独立的正文播放测试，请保留原文中的未验收说明。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "ara",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813770301.8369999,
+      "receivedAt": 813770302.421494
+    },
+    {
+      "reportIDHash": "f04d5a0eb1824fdf7bd93eae448d88dabc8f311dc98fccd964840e83223452b8",
+      "source": "grok-build",
+      "nativeID": "byte:36714:c8c9b7a0964aaf0fbdb46095b44cd2bde5e103d74ca1b897da6198c3948c418f",
+      "text": "[里程碑] SONORI-GROK-E2E-GROKBUILD-NATIVE：这是原生新会话声音链路测试，不代表人工听感已通过。",
+      "tier": "milestone",
+      "isLiveReceipt": false,
+      "automaticEligible": null,
+      "playback": "unplayed",
+      "actualVoice": null,
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813770919.9260001,
+      "receivedAt": 813770937.561762
+    },
+    {
+      "reportIDHash": "06085b270684a2a79e005319381207d4e1fc22b747110ec6270777637bf13030",
+      "source": "grok-build",
+      "nativeID": "byte:37722:f87b6dcaa71b50e886289a0c343e6106c4b0ee2c20c0403057996a9530fb7b8b",
+      "text": "[里程碑] SONORI-GROK-E2E-GROKBUILD-PLAY：这是 Grok Build 原生会话的新回报，用于声音测试，不代表验收已通过。",
+      "tier": "milestone",
+      "isLiveReceipt": true,
+      "automaticEligible": null,
+      "playback": "played",
+      "actualVoice": {
+        "allowsFallback": false,
+        "language": "zh-CN",
+        "provider": "grok",
+        "rate": 0.5,
+        "voiceID": "rex",
+        "volume": 1
+      },
+      "voiceFallback": null,
+      "failure": null,
+      "textFailure": null,
+      "processed": null,
+      "summary": null,
+      "occurredAt": 813770919.9260001,
+      "receivedAt": 813770996.303247
+    }
+  ],
+  "grokBuildFinal": {
+    "disabled": true,
+    "offMarkerReceived": false,
+    "defaultsUnchanged": true,
+    "capturedAt": "2026-10-15T15:32:47.864361+00:00",
+    "nativeCLIResult": {
+      "session": "01a1402e-03f6-71c2-af42-ffd2fc0db9da",
+      "exit": 0,
+      "marker": true
+    }
+  },
+  "protectedCheckouts": {
+    "sonori": {
+      "diffUnchanged": true,
+      "untrackedListUnchanged": true
+    },
+    "grok-reading-language": {
+      "diffUnchanged": true,
+      "untrackedListUnchanged": true
+    },
+    "zcode-client-quota": {
+      "diffUnchanged": true,
+      "untrackedListUnchanged": true
+    },
+    "voice-catalog-115": {
+      "diffUnchanged": true,
+      "untrackedListUnchanged": true
+    },
+    "menu-queue-read-20261015": {
+      "diffUnchanged": true,
+      "untrackedListUnchanged": true
+    },
+    "codex-internal-reports": {
+      "diffUnchanged": true,
+      "untrackedListUnchanged": true
+    },
+    "pr118-review": {
+      "diffUnchanged": true,
+      "untrackedListUnchanged": true
+    }
+  }
+}
