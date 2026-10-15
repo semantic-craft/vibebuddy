@@ -23,7 +23,6 @@ public enum PlatformSpeakerNames {
         case "zcode": "ZCode"
         case "deepseek-harness": "DeepSeek Harness"
         case "opencode": "OpenCode"
-        case "gemini": "Gemini CLI"
         case "codex": "Codex"
         case "cursor": "Cursor"
         case "grok-build": "Grok Build"

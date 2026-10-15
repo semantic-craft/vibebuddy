@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 public enum HookFailure: Error { case invalid, unsupported, missingCompletion, disabled, conflict }
 
@@ -29,13 +28,13 @@ public enum HookPayload {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
         let source = agent
-        guard ["codex", "cursor", "opencode", "gemini", "zcode", "deepseek-harness"].contains(source) else { throw HookFailure.unsupported }
+        guard ["codex", "cursor", "opencode", "zcode", "deepseek-harness"].contains(source) else { throw HookFailure.unsupported }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
-        guard ["Stop", "stop", "afterAgentResponse", "task_complete", "session.idle", "AfterAgent"].contains(event) else { return nil }
+        guard ["Stop", "stop", "afterAgentResponse", "task_complete", "session.idle"].contains(event) else { return nil }
         guard let session = object["session_id"] as? String ?? object["conversation_id"] as? String,
               !session.isEmpty, session.utf8.count <= 512 else { throw HookFailure.invalid }
         var text = object["last_assistant_message"] as? String ?? object["last_agent_message"] as? String
-            ?? object["final_text"] as? String ?? object["prompt_response"] as? String
+            ?? object["final_text"] as? String
         if event == "afterAgentResponse" { text = object["text"] as? String ?? text }
         var native = object["turn_id"] as? String ?? object["generation_id"] as? String
             ?? object["completion_id"] as? String ?? object["event_id"] as? String
@@ -43,9 +42,7 @@ public enum HookPayload {
         if source == "zcode" { native = object["turnId"] as? String ?? native }
         let date = date(object["timestamp"])
         let context = object["requirement_context"] as? String ?? object["prompt"] as? String
-        if source == "gemini", let timestamp = object["timestamp"] as? String, date != nil, let text {
-            native = SHA256.hash(data: Data((session + "\u{0}" + timestamp + "\u{0}" + text).utf8)).map { String(format: "%02x", $0) }.joined()
-        }
+
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         guard text.utf8.count <= 256 * 1024 else { throw HookFailure.invalid }
         if source == "cursor", home != nil, !(object["transcript_path"] is String) { throw HookFailure.missingCompletion }

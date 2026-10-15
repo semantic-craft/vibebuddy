@@ -1,0 +1,30 @@
+{
+  "root": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/SonoriHookApp-87rs5tqq",
+  "processID": 11403,
+  "reports": 3,
+  "queue": 0,
+  "codes": {
+    "codex": [
+      201,
+      200
+    ],
+    "cursor": [
+      201,
+      200
+    ],
+    "opencode": [
+      201,
+      200
+    ]
+  },
+  "repositoryForwarder": "all three sources retried; no extra persisted completion",
+  "rejections": [
+    401,
+    403,
+    409,
+    422
+  ],
+  "portConflict": "second isolated App failed; first kept serving",
+  "sourceMonitoring": false,
+  "automaticPlayback": false
+}
