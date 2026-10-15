@@ -55,8 +55,6 @@ import Darwin
                 catch StoreLease.Failure.alreadyOpen { continue }
                 try withExtendedLifetime(lock) {
                     guard owned(directory) else { throw Failure.ownershipChanged }
-                    let domain = directory.lastPathComponent
-                    try clearPreferences(domain)
                     try FileManager.default.removeItem(at: directory)
                 }
             } catch { if failure == nil { failure = error } }
@@ -64,26 +62,10 @@ import Darwin
         if let failure { throw failure }
     }
 
-    private static func clearPreferences(_ domain: String) throws {
-        // Current sessions never persist preferences. Handle only earlier marked sessions
-        // that actually left a file; creating a defaults client here can itself leave one.
-        let file = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Preferences").appendingPathComponent(domain + ".plist")
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
-        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
-        guard attributes[.type] as? FileAttributeType == .typeRegular,
-              attributes[.ownerAccountID] as? UInt32 == getuid() else { throw Failure.ownershipChanged }
-        let defaults = UserDefaults(suiteName: domain)!
-        defaults.removePersistentDomain(forName: domain)
-        defaults.synchronize()
-        try FileManager.default.removeItem(at: file)
-    }
-
     public func cleanup() throws {
         guard !cleaned else { return }
         guard Self.owned(directory) else { throw Failure.ownershipChanged }
         defaults.removePersistentDomain(forName: domain)
-        try Self.clearPreferences(domain)
         try FileManager.default.removeItem(at: directory)
         cleaned = true
     }
