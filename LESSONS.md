@@ -112,3 +112,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 本次 AudioExecution 使用实际暂停恢复标记，门闩循环复核状态与代际。
 - Done right: AudioExecutionTests 覆盖回调延迟期间刷新/暂停恢复不重播、解除门闩后立即再暂停；验收见 docs/qa/audio-lifecycle-114/README.md。
 - Seen 1x (2026-10-15，同轮复核属于同一事件)。
+
+### 已知非完成终态不能误报为格式不支持
+- 2026-10-15 正式 App 的 Antigravity unsupported 来自 10 个 reason=8 会话；旧白名单遗漏已定义终态。
+- Fix: 补齐已安装 CLI 描述符中的 7–10，允许空 batch 接入，正常答复门禁保持不变。
+- Done right: 已知非完成终态 fixture 先有 4 个失败再通过；真实扫描 10 个 unsupported 降为 0，正式 App 两轮真实答复入箱。见 docs/qa/antigravity-terminal-reasons-20261015.md。
+- Seen 1x (2026-10-15)。

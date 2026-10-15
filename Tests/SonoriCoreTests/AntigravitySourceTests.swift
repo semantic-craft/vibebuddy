@@ -51,6 +51,21 @@ final class AntigravitySourceTests: XCTestCase {
         XCTAssertThrowsError(try AntigravitySource.read(database: db, scope: "test"))
         XCTAssertThrowsError(try AntigravitySource.read(database: db, scope: "test", expectedSession: UUID().uuidString))
     }
+    func testKnownNonCompletionReasonsAttachWithoutReports() throws {
+        let db = try fixture(); let root = db.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // A known non-completion must not require or read a final-answer transcript.
+        try FileManager.default.removeItem(at: root.appendingPathComponent("brain"))
+        for reason in [1, 2, 3, 6, 7, 8, 9, 10, 11] {
+            let hex = String(format: "%02x", reason)
+            try execute(db, "UPDATE executor_metadata SET data=X'08\(hex)1801'")
+            do {
+                let batch = try AntigravitySource.read(database: db, scope: "test", expectedSession: session)
+                XCTAssertEqual(batch.identity.stableAgentID, session)
+                XCTAssertTrue(batch.reports.isEmpty, "reason=\(reason)")
+            } catch { XCTFail("Known reason \(reason) must attach without a report: \(error)") }
+        }
+    }
     func testTruncatedFullTranscriptNeverBecomesReport() throws {
         let db = try fixture(); let root = db.deletingLastPathComponent().deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -64,6 +79,29 @@ final class AntigravitySourceTests: XCTestCase {
     func testOldConnectionsDecodeAsCodex() throws {
         let data = Data(#"{"path":"/tmp/fixture","scope":"account","sessionID":"session"}"#.utf8)
         XCTAssertEqual(try JSONDecoder().decode(SourceConnection.self, from: data).kind, "codex")
+    }
+    func testRealAntigravityDiscoveryHasNoUnsupportedSessions() throws {
+        guard ProcessInfo.processInfo.environment["SONORI_ANTIGRAVITY_SCAN_ACCEPTANCE"] == "1" else { throw XCTSkip("Opt-in real CLI discovery") }
+        let directory = SourceRoots(home: FileManager.default.homeDirectoryForCurrentUser).directory(.antigravity)
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "db" && UUID(uuidString: $0.deletingPathExtension().lastPathComponent) != nil }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        XCTAssertFalse(files.isEmpty)
+        var successful = 0
+        var otherFailures: [String: Int] = [:]
+        for (index, file) in files.enumerated() {
+            do {
+                let batch = try AntigravitySource.read(database: file, scope: "acceptance-isolated")
+                successful += batch.reports.count
+            } catch AntigravitySource.Failure.unsupported {
+                XCTFail("unsupported candidate ordinal=\(index)")
+            } catch {
+                // Report types only; never print source paths, contents, or localized errors.
+                let kind = (error as? AntigravitySource.Failure).map { String(describing: $0) } ?? "other"
+                otherFailures[kind, default: 0] += 1
+            }
+        }
+        print("ANTIGRAVITY_SCAN candidates=\(files.count) completed=\(successful) otherFailures=\(otherFailures)")
     }
     func testRealAntigravityReadOnly() throws {
         guard let path = ProcessInfo.processInfo.environment["SONORI_ANTIGRAVITY_ACCEPTANCE_PATH"] else { throw XCTSkip("Opt-in real CLI source") }
