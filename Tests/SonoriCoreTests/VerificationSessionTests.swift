@@ -16,6 +16,9 @@ import XCTest
         try session.cleanup()
         try session.cleanup()
         XCTAssertFalse(FileManager.default.fileExists(atPath: session.directory.path))
+        let preference = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Preferences/" + session.domain + ".plist")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: preference.path))
         XCTAssertTrue(session.defaults.persistentDomain(forName: session.domain)?.isEmpty != false)
         XCTAssertEqual(try String(contentsOf: caller, encoding: .utf8), "keep")
     }

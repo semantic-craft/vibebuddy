@@ -58,6 +58,7 @@ def launch(label, extra=()):
     results.append({'label': label, 'pid': child.pid, 'directory': str(directory),
                     'native_failed': [name for name, value in data['checks'].items() if value == 'failed'],
                     'native_skipped': [name for name, value in data['checks'].items() if value == 'skipped']})
+    (evidence / "progress.json").write_text(json.dumps(results, indent=2))
     return child, directory
 
 def finish(child, directory):
