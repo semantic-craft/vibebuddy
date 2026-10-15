@@ -225,6 +225,7 @@ import SonoriCore
 }
 
 @MainActor protocol SpeechAudioPlayer: AnyObject {
+    var onCompletion: ((Bool) -> Void)? { get set }
     var isPlaying: Bool { get }
     var failed: Bool { get }
     var volume: Float { get set }
@@ -236,6 +237,7 @@ import SonoriCore
 extension SpeechAudioPlayer { var failed: Bool { false } }
 
 @MainActor final class NativeSpeechAudioPlayer: NSObject, SpeechAudioPlayer, AVAudioPlayerDelegate {
+    var onCompletion: ((Bool) -> Void)?
     private let player: AVAudioPlayer
     private(set) var failed = false
     var isPlaying: Bool { player.isPlaying }
@@ -249,9 +251,12 @@ extension SpeechAudioPlayer { var failed: Bool { false } }
     func pause() { player.pause() }
     func stop() { player.stop() }
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        if !flag { Task { @MainActor [weak self] in self?.failed = true } }
+        Task { @MainActor [weak self] in
+            self?.failed = !flag
+            self?.onCompletion?(flag)
+        }
     }
     nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        Task { @MainActor [weak self] in self?.failed = true }
+        Task { @MainActor [weak self] in self?.failed = true; self?.onCompletion?(false) }
     }
 }

@@ -26,13 +26,22 @@ private struct FixtureSpeech: SpeechSynthesizer {
     func synthesize(_ text: String, apiKey: String) async throws -> Data { Data([1]) }
 }
 @MainActor private final class FixtureAudio: SpeechAudioPlayer {
+    var onCompletion: ((Bool) -> Void)?
     var volume: Float = 1
     var rate: Float = 1
-    private var until = Date.distantPast
-    var isPlaying: Bool { Date() < until }
-    func play() -> Bool { until = Date().addingTimeInterval(0.08); return true }
-    func pause() { until = .distantPast }
-    func stop() { until = .distantPast }
+    private var task: Task<Void, Never>?
+    var isPlaying = false
+    func play() -> Bool {
+        isPlaying = true
+        task = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            isPlaying = false; onCompletion?(true)
+        }
+        return true
+    }
+    func pause() { task?.cancel(); isPlaying = false }
+    func stop() { pause() }
+
 }
 private final class FixtureTextProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }

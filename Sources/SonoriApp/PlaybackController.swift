@@ -8,15 +8,13 @@ import SonoriAudio
     @Published private(set) var isSpeaking = false
     var onReportPlayback: ((SpeechJob) -> Void)?
     private let services: VoiceServices
-    private let makeAudioPlayer: (Data) throws -> any SpeechAudioPlayer
+    private let audioExecution: AudioExecution
     private let cloudQueue = CompletionSpeechQueue()
     private var cloudActive = false
     private var cloudGeneration = UUID()
-    private var audioPlayer: (any SpeechAudioPlayer)?
-    private var audioNeedsResume = false
     private var fallbackNote: String?
     private var announcedJobID: UUID?
-    var doNotDisturb = false { didSet { if !doNotDisturb { pump() } } }
+    var doNotDisturb = false { didSet { updateAudioGate(); if !doNotDisturb { pump() } } }
     @Published private(set) var current: SpeechJob?
     @Published private(set) var status = "等待朗读"
     /// User-visible notice when Sonori switched voices on its own (e.g. Edge TTS → system).
@@ -36,7 +34,7 @@ import SonoriAudio
          makeAudioPlayer: @escaping (Data) throws -> any SpeechAudioPlayer = { data in
              try NativeSpeechAudioPlayer(data: data)
          }, processText: (@Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText)? = nil) {
-        self.services = services; self.makeAudioPlayer = makeAudioPlayer
+        self.services = services; self.audioExecution = AudioExecution(makePlayer: makeAudioPlayer)
         self.synthesizer = synthesizer
         self.processText = processText ?? { text, reading, service, context in
             try await SummaryRouting.generate(service: service) { selected in
@@ -61,6 +59,7 @@ import SonoriAudio
             // A catalog default is not a connection claim; missing credentials still fail normally.
             return VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini", model: GeminiSpeechSynthesizer.defaultModel)
         }
+        audioExecution.onSpeakingChanged = { [weak self] in self?.isSpeaking = $0 }
         synthesizer.delegate = self
         subscription = store.$snapshot.sink { [weak self] _ in
             Task { @MainActor [weak self] in self?.pump() }
@@ -76,7 +75,11 @@ import SonoriAudio
         return VoiceProfile(voiceID: voice.identifier, language: voice.language)
     }
     private var pendingFinish: (job: SpeechJob, state: PlaybackState, failure: String?)?
+    private func updateAudioGate() {
+        audioExecution.update(paused: isPaused, startBlocked: !previewing && doNotDisturb)
+    }
     func pump() {
+        updateAudioGate()
         if let pending = pendingFinish {
             do {
                 try store.finish(pending.job, state: pending.state, failure: pending.failure)
@@ -147,28 +150,18 @@ import SonoriAudio
         cloudQueue.enqueue(id: job.id.uuidString) { [weak self] in
             guard let self else { return }
             do {
-                let audio = try self.makeAudioPlayer(ChimeAudio.wave(job.chime ?? .bell))
-                audio.volume = job.voice.volume
-                self.audioPlayer = audio
-                while self.isPaused || self.doNotDisturb { try await Task.sleep(for: .milliseconds(50)) }
-                try Task.checkCancellation()
+                self.updateAudioGate()
+                try await self.audioExecution.run(volume: job.voice.volume, generate: {
+                    ChimeAudio.wave(job.chime ?? .bell)
+                }, beforeStart: {
+                    try self.store.started(job)
+                }, onStart: {
+                    self.announcedJobID = job.id
+                    self.status = "提示音 · " + (job.chime ?? .bell).label
+                    self.onReportPlayback?(job)
+                })
                 guard self.cloudGeneration == generation else { return }
-                try self.store.started(job)
-                guard audio.play() else { throw SpeechSynthesisFailure.transport }
-                self.announcedJobID = job.id; self.isSpeaking = true
-                self.status = "提示音 · " + (job.chime ?? .bell).label
-                self.onReportPlayback?(job)
-                while audio.isPlaying || self.audioNeedsResume || self.isPaused {
-                    try Task.checkCancellation()
-                    if self.isPaused { audio.pause(); self.audioNeedsResume = true; self.isSpeaking = false }
-                    else if self.audioNeedsResume {
-                        guard audio.play() else { throw SpeechSynthesisFailure.transport }
-                        self.audioNeedsResume = false; self.isSpeaking = true
-                    }
-                    try await Task.sleep(for: .milliseconds(25))
-                }
-                guard self.cloudGeneration == generation else { return }
-                self.finish(job, audio.failed ? .failed : .played, audio.failed ? "提示音解码失败" : nil)
+                self.finish(job, .played)
             } catch {
                 guard !Task.isCancelled, self.cloudGeneration == generation else { return }
                 self.finish(job, .failed, "提示音播放失败；回报已保留。")
@@ -280,7 +273,8 @@ import SonoriAudio
             let pause = !isPaused
             try store.update { $0.paused = pause }
             if previewing { previewPaused = pause }
-            if pause { if audioPlayer?.isPlaying == true { audioNeedsResume = true }; audioPlayer?.pause(); isSpeaking = false; _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
+            updateAudioGate()
+            if pause { isSpeaking = false; _ = synthesizer.pauseSpeaking(at: .immediate); status = "已暂停" }
             else {
                 status = "继续播放"
                 if previewing || !doNotDisturb || announcedJobID != nil { _ = synthesizer.continueSpeaking() }
@@ -328,8 +322,9 @@ import SonoriAudio
     }
     private func cancelCloud() {
         cloudGeneration = UUID(); cloudQueue.cancel()
-        audioPlayer?.stop(); audioPlayer = nil; audioNeedsResume = false; cloudActive = false
+        audioExecution.cancel(); cloudActive = false
     }
+    private struct PlaybackPersistenceFailure: Error {}
     private func startCloud(text: String, voice: VoiceProfile, job: SpeechJob?) {
         cloudActive = true
         let generation = UUID(); cloudGeneration = generation
@@ -342,65 +337,54 @@ import SonoriAudio
                 do {
                     self.status = "正在生成语音 · " + candidate.provider
                     let settings = self.store.snapshot.voiceProviderSettings?[candidate.provider] ?? VoiceProviderSettings()
-                    let data = try await self.services.synthesize(text, voice: candidate, settings: settings)
-                    try Task.checkCancellation()
-                    guard self.cloudGeneration == generation else { return }
-                    let audio = try self.makeAudioPlayer(data)
-                    audio.volume = candidate.volume
-                    audio.rate = max(0.5, min(2, candidate.rate / 0.5))
-                    self.audioPlayer = audio
-                    // Generation completion must not resume a paused or quiet queue.
-                    while self.isPaused || (job != nil && self.doNotDisturb) {
-                        try await Task.sleep(for: .milliseconds(50))
-                    }
-                    try Task.checkCancellation()
-                    guard self.cloudGeneration == generation else { return }
                     var actual = job
                     actual?.voice = candidate; actual?.catalogVoice = nil
                     self.fallbackNote = failures.isEmpty ? nil : "已使用备用声音：" + failures.joined(separator: "；") + " → " + candidate.provider + " / " + candidate.voiceID
-                    if let actual {
-                        // Persistence failures must never trigger an alternate voice.
-                        do { try self.store.started(actual, fallback: self.fallbackNote) }
-                        catch { self.finish(actual, .failed, "无法保存播放状态，已停止"); return }
-                    }
-                    guard audio.play() else {
-                        if let actual {
-                            do {
-                                try self.store.update { state in
-                                    guard let index = state.reports.firstIndex(where: { $0.id == actual.reportID }) else { throw InboxFailure.missingReport }
-                                    state.reports[index].actualVoice = nil
-                                    state.reports[index].voiceFallback = nil
-                                    state.reports[index].playback = .queued
-                                }
-                            } catch { self.finish(actual, .failed, "无法保存播放失败状态，已停止"); return }
-                        }
-                        throw SpeechSynthesisFailure.transport
-                    }
-                    if let actual {
-                        self.current = actual; self.announcedJobID = actual.id; self.onReportPlayback?(actual)
-                    }
-                    self.isSpeaking = true; self.status = "播放中 · " + candidate.voiceID
-                    while audio.isPlaying || self.audioNeedsResume || self.isPaused {
-                        try Task.checkCancellation()
-                        if self.isPaused {
-                            audio.pause(); self.audioNeedsResume = true; self.isSpeaking = false
-                        } else if self.audioNeedsResume {
-                            guard audio.play() else {
-                                if let actual { self.finish(actual, .failed, "音频恢复播放失败") }
-                                else { self.endCloudPreview("试听恢复失败") }
-                                return
+                    self.updateAudioGate()
+                    try await self.audioExecution.run(volume: candidate.volume,
+                        rate: max(0.5, min(2, candidate.rate / 0.5)), generate: {
+                            try await self.services.synthesize(text, voice: candidate, settings: settings)
+                        }, beforeStart: {
+                            if let actual {
+                                do { try self.store.started(actual, fallback: self.fallbackNote) }
+                                catch { throw PlaybackPersistenceFailure() }
                             }
-                            self.audioNeedsResume = false; self.isSpeaking = true
-                        }
-                        try await Task.sleep(for: .milliseconds(50))
-                    }
+                        }, onStart: {
+                            if let actual {
+                                self.current = actual; self.announcedJobID = actual.id; self.onReportPlayback?(actual)
+                            }
+                            self.status = "播放中 · " + candidate.voiceID
+                        })
                     guard self.cloudGeneration == generation else { return }
-                    if let actual { self.finish(actual, audio.failed ? .failed : .played, audio.failed ? "音频解码失败，未自动换声" : nil) }
-                    else { self.endCloudPreview(audio.failed ? "试听音频解码失败" : "试听播放结束") }
+                    if let actual { self.finish(actual, .played) }
+                    else { self.endCloudPreview("试听播放结束") }
                     return
                 } catch {
                     guard !Task.isCancelled, self.cloudGeneration == generation else { return }
-                    self.audioPlayer?.stop(); self.audioPlayer = nil
+                    if error is PlaybackPersistenceFailure {
+                        if let job { self.finish(job, .failed, "无法保存播放状态，已停止") }
+                        return
+                    }
+                    if let failure = error as? AudioExecution.Failure {
+                        switch failure {
+                        case .decode, .resumeRejected:
+                            let message = failure == .decode ? "音频解码失败，未自动换声" : "音频恢复播放失败"
+                            if let actual = self.current { self.finish(actual, .failed, message) }
+                            else { self.endCloudPreview(message) }
+                            return
+                        case .startRejected:
+                            if let job {
+                                do {
+                                    try self.store.update { state in
+                                        guard let index = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
+                                        state.reports[index].actualVoice = nil
+                                        state.reports[index].voiceFallback = nil
+                                        state.reports[index].playback = .queued
+                                    }
+                                } catch { self.finish(job, .failed, "无法保存播放失败状态，已停止"); return }
+                            }
+                        }
+                    }
                     failures.append(candidate.provider + "：" + VoiceServices.message(error))
                 }
             }
