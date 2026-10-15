@@ -1,0 +1,2 @@
+Install: /Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app -> /Users/xianweizhang/Applications/Sonori.app (0.4.1)
+No errors detected in compressed data of /Users/xianweizhang/Applications/.Sonori-backups/5004e7a5bd544845a1108fe8c8aebf78.partial.

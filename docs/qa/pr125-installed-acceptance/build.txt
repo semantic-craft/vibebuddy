@@ -1,0 +1,12 @@
+Building for production...
+[3 / 14]
+[4 / 15] SonoriAudio
+[6 / 16] SonoriAudio
+[11 / 18] SonoriCore
+Build complete! (12.02 sec)
+/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app: replacing existing signature
+Running: ['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app']
+failed to scan /Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app: -10814
+ from spotlightRegistration cleanup incomplete: Command '['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', '/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app']' returned non-zero exit status 1.
+warning: App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation.
+/Users/xianweizhang/Projects/sonori/.worktrees/grok-e2e-20261015/dist/Sonori.app
