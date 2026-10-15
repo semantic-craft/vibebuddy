@@ -38,3 +38,15 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 - **先核对已安装 CLI 主版本，再用当前原生事件验证插件；不能把旧版本的加载失败当成当前根因。** — OpenCode 已从上轮 1.18.34 变为 2.0.28，先发现 managed service 端口冲突，再确认 V1 入口不兼容；V2 完成事件闭环通过，旧版本超时仍明确未复验。 — [本轮证据](docs/qa/mac-milestone-1/README.md)。 — Seen 1×。
 - **把取消与错误分开，备用只在主服务失败后串行启动；手动重试不能命中失败缓存。** — Qwen/Gemini 路由同时约束费用、手选服务与取消语义；测试核对最大并发为 1 和重试顺序。 — SummaryRoutingTests、[QA](docs/qa/mac-milestone-1/README.md)。 — Seen 1×。
+
+### Verification isolation owns cleanup as well as data
+- The 2026-10-15 audit found 41 inactive scratch directories and 149 preference files; PID isolation had no terminal cleanup. Real replay and delayed inspection showed that clearing a defaults domain can leave or recreate an empty plist on disk. Exact introducing commit is unknown.
+- Fix: `58199e5` introduces marked UUID sessions; follow-up corrects duplicate lease acquisition and preserves all prior isolated flags before merge. PR and exact-head native results are recorded in the delivery evidence.
+- Done right: reuse `VerificationSession.storeLease` for its default directory; `VerificationSessionTests` cover cleanup, active locks, abandoned recovery and marker refusal. `VerificationRuntimeTests` preserve every verification flag. `VerificationDefaults` keeps all verification settings in memory; no persistent defaults file is created. `test-verification-lifecycle.py` checks actual App startup, SIGTERM, hard-interruption recovery, and absence of the physical preference file; a successful domain-reset call alone is insufficient. Native reports match the session UUID as well as PID, so retained reports cannot satisfy a later run after PID reuse. Caller data directories and smoke reports remain outside cleanup ownership.
+- Seen 1x (2026-10-15); patch-review corrections are the same event, not independent recurrences.
+
+### Attempt every independent teardown and retain the first failure
+- The old `finish-app-registration.py` stopped after the first unregister failure and skipped the next output; exact introducing commit is unknown.
+- Fix: `58199e5` retains the first exception and continues independent unregister commands.
+- Done right: `test_first_unregister_failure_still_attempts_next_and_retains_first_error` failed before the fix and passes afterward; final cleanup status remains nonzero on failure.
+- Seen 1x (2026-10-15).
