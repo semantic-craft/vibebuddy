@@ -48,8 +48,8 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
-        if ["opencode", "gemini"].contains(platform.source) {
-            guard model.sourceEnabled(platform.source) else { return ("已停用", "pause.circle") }
+        if SourcePreferences.hookSources.contains(platform.source) {
+            guard model.sourceEnabled(platform.source) else { return (model.awaitsOptIn(platform.source) ? "未启用 · 打开后才接收" : "已停用", "pause.circle") }
             let count = store.snapshot.reports.filter { $0.agent.source == platform.source && $0.hookReceipt != nil }.count
             return (count == 0 ? "等待首条 Hook 回报" : "已收到 \(count) 条 Hook 回报", "antenna.radiowaves.left.and.right")
         }
@@ -135,6 +135,7 @@ private struct PlatformSettingsDetail: View {
                             .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.source), "showAll"))
                     }
                 }
+                if platform.source == "zcode" { ZCodeQuotaSettings(monitor: model.quota) }
                 PlatformDefaultSettings(source: platform.source, model: model, store: store, services: model.voiceServices)
                 Section {
                     DisclosureGroup("高级") {

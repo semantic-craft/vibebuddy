@@ -1,0 +1,15 @@
+{
+  "binarySHA256": "dbe6e77c6238432c6b62b2754ed175eff3992567f437d7796ca84155fea6a16d",
+  "processID": 6378,
+  "sources": [
+    "zcode",
+    "deepseek-harness"
+  ],
+  "reports": 2,
+  "retriesPerSource": 2,
+  "summary": "fixture HTTP response via production pipeline",
+  "playback": "silent fixture sink",
+  "realProviders": false,
+  "realAudio": false,
+  "realUpstreamRuntime": false
+}

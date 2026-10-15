@@ -25,7 +25,7 @@ public struct QuotaAlertTracker: Codable, Equatable, Sendable {
     public mutating func evaluate(_ readings: [QuotaReading], enabled: Bool) -> [QuotaReading] {
         var announce: [QuotaReading] = []
         for r in readings {
-            guard let pct = r.remainingPct else { continue }
+            guard let pct = r.remainingPct, pct.isFinite, (0...100).contains(pct) else { continue }
             if pct >= Self.threshold { alerted.remove(r.key); continue }
             guard enabled, !alerted.contains(r.key) else { continue }
             alerted.insert(r.key); announce.append(r)
@@ -33,10 +33,15 @@ public struct QuotaAlertTracker: Codable, Equatable, Sendable {
         return announce
     }
 
+    public mutating func reset(provider: String) {
+        alerted = alerted.filter { !$0.hasPrefix(provider + "|") }
+    }
+
     public static func message(_ r: QuotaReading) -> String {
-        let name = ["codex": "Codex", "cursor": "Cursor", "qwen": "千问", "gemini": "Gemini"][r.provider] ?? r.provider
+        let name = ["codex": "Codex", "cursor": "Cursor", "qwen": "千问", "gemini": "Gemini", "zcode": "ZCode Coding Plan"][r.provider] ?? r.provider
         let pct = Int((r.remainingPct ?? 0).rounded(.down))
-        return "\(name) 额度只剩百分之\(pct)，低于百分之十。"
+        let window = r.provider == "zcode" ? (r.account.hasSuffix(":5h") ? "五小时" : "本周") : ""
+        return "\(name) \(window)额度只剩百分之\(pct)，低于百分之十。"
     }
 }
 

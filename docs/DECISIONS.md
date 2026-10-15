@@ -246,3 +246,10 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 - 独立会话和候选／旧包／源包清理继续尝试并保留首错；进程查询失败同样是未知状态，保留该资源，收尾不得覆盖原安装异常。
 - 原生验收只接受启动后新建的 verification domain 与 PID 同时匹配且非空、无 failed 的报告；跳过仍明确报告，不算通过。
 - 本次用户明确授权修复、验证后合并 #105，不安装或更改现有 App/配置/数据；该授权不改变一般不自合并约定。
+
+## 2026-10-15 · ZCode Coding Plan 与 DeepSeek Harness
+
+- 用户明确额度是智谱／Z.ai Coding Plan API Key 的 5 小时与周额度，不是 ZCode OAuth 登录套餐余额。按官方 quota/limit 契约计算；密钥由 Sonori 原生安全输入框接收、分区保存，测试只用替身。
+- ZCode 使用原生 Stop 与 turnId；DeepSeek Harness 使用官方 V4 session/event、完成轮次和最终 text 块。新增来源默认关闭，启用后共用现有每平台音色、摘要、播放与持久去重。额度连接独立开启/断开，不借用第三方凭据。
+- 社区已有监控/通知参考，但不把新插件称为成熟依赖；固定官方源码契约、随仓库交付轻量适配器。成本是上游 developer preview 变动需复核。
+- 图标复用 ZCode 官方 Z（Apache-2.0，附许可与修改说明）和已有 DeepSeek CC0 矢量，不改 Sonori App 图标。详见 [接入与证据](qa/zcode-deepseek-20261015/README.md)。

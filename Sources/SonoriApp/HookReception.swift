@@ -17,7 +17,12 @@ import SonoriCore
                 try store.update { state in
                     state.automatic = true; state.paused = false; state.textService = service
                     state.sourcePreferences = SourcePreferences()
-                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "gemini"].map { ($0, defaults) })
+                    if HookPipelineFixture.enabled {
+                        var prefs = state.sourcePreferences ?? SourcePreferences()
+                        prefs.setHookEnabled("zcode", true); prefs.setHookEnabled("deepseek-harness", true)
+                        state.sourcePreferences = prefs
+                    }
+                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "gemini", "zcode", "deepseek-harness"].map { ($0, defaults) })
                 }
             }
             var tokens: [String]
