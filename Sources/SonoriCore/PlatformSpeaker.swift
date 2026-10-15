@@ -20,6 +20,8 @@ extension AgentIdentity {
 public enum PlatformSpeakerNames {
     public static func name(_ source: String) -> String {
         switch source {
+        case "zcode": "ZCode"
+        case "deepseek-harness": "DeepSeek Harness"
         case "opencode": "OpenCode"
         case "gemini": "Gemini CLI"
         case "codex": "Codex"

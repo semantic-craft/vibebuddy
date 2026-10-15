@@ -48,8 +48,8 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
-        if ["opencode", "gemini"].contains(platform.source) {
-            guard model.sourceEnabled(platform.source) else { return ("已停用", "pause.circle") }
+        if SourcePreferences.hookSources.contains(platform.source) {
+            guard model.sourceEnabled(platform.source) else { return (model.awaitsOptIn(platform.source) ? "未启用 · 打开后才接收" : "已停用", "pause.circle") }
             let count = store.snapshot.reports.filter { $0.agent.source == platform.source && $0.hookReceipt != nil }.count
             return (count == 0 ? "等待首条 Hook 回报" : "已收到 \(count) 条 Hook 回报", "antenna.radiowaves.left.and.right")
         }
@@ -135,6 +135,7 @@ private struct PlatformSettingsDetail: View {
                             .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.source), "showAll"))
                     }
                 }
+                if platform.source == "zcode" { ZCodeQuotaSettings(monitor: model.quota) }
                 PlatformDefaultSettings(source: platform.source, model: model, store: store, services: model.voiceServices)
                 Section {
                     DisclosureGroup("高级") {
@@ -229,15 +230,16 @@ private struct PlatformDefaultSettings: View {
             }
         }
     }
-    private var entries: [LineupCatalog.Entry] { LineupCatalog.entries }
+    @State private var entries: [LineupCatalog.Entry] = []
     private var selectedVoice: String {
         guard let voice = defaults.voice else { return "global" }
         return entries.first { $0.binding.voiceID == voice.voiceID && $0.binding.provider == voice.provider && $0.binding.language == voice.language && $0.binding.model == voice.model }.map { voiceKey($0) } ?? "current"
     }
     private func voiceKey(_ entry: LineupCatalog.Entry) -> String { entry.id + ":" + entry.binding.language }
     var body: some View {
+        let selection = selectedVoice
         Section {
-            Picker("音色", selection: Binding(get: { selectedVoice }, set: { id in
+            Picker("音色", selection: Binding(get: { selection }, set: { id in
                 if id == "global" { update { $0.voice = nil } }
                 else if let entry = entries.first(where: { voiceKey($0) == id }) {
                     model.perform {
@@ -270,7 +272,10 @@ private struct PlatformDefaultSettings: View {
             Toggle("同平台自动错开音色", isOn: Binding(get: { defaults.automaticallySeparateVoices ?? false }, set: { enabled in update { $0.automaticallySeparateVoices = enabled } }))
         } header: { Text("平台默认") } footer: {
             Text("影响后续任务；自动错开仅用于新接入的说话者。")
-        }.onAppear { services.refresh() }
+        }.onAppear {
+            if entries.isEmpty { entries = LineupCatalog.entries }
+            services.refresh()
+        }
     }
 }
 

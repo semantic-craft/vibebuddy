@@ -11,6 +11,8 @@ struct PlatformInfo {
     let isShortLived: Bool
 
     static let all: [PlatformInfo] = [
+        .init(source: "zcode", name: "ZCode", symbol: "terminal", color: .primary, speakerKind: .session, isShortLived: true),
+        .init(source: "deepseek-harness", name: "DeepSeek Harness", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),
         .init(source: "grok-bot-cache", name: "Grok Bot", symbol: "sparkles", color: .purple, speakerKind: .bot, isShortLived: false),
         .init(source: "gemini", name: "Gemini CLI", symbol: "sparkles", color: .blue, speakerKind: .session, isShortLived: true),
         .init(source: "opencode", name: "OpenCode", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),

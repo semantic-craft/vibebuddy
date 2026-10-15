@@ -18,6 +18,20 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     /// Platform keys include SourceKind.rawValue and "yobiru". Absent entries inherit globally.
     public var defaults: [String: PlatformDefaults]?
     public var hookDisabledSources: Set<String>?
+    public var hookEnabledSources: Set<String>?
+    public static let optInHooks: Set<String> = ["zcode", "deepseek-harness"]
+    public static let hookSources: Set<String> = ["opencode", "gemini", "zcode", "deepseek-harness"]
+    public func hookIsEnabled(_ source: String) -> Bool {
+        Self.hookSources.contains(source) && !(hookDisabledSources ?? []).contains(source)
+            && (!Self.optInHooks.contains(source) || hookEnabledSources?.contains(source) == true)
+    }
+    public mutating func setHookEnabled(_ source: String, _ enabled: Bool) {
+        var disabled = hookDisabledSources ?? []
+        var opted = hookEnabledSources ?? []
+        if enabled { disabled.remove(source); opted.insert(source) }
+        else { disabled.insert(source); opted.remove(source) }
+        hookDisabledSources = disabled; hookEnabledSources = opted
+    }
     /// Absent in older inboxes: Yobiru remains enabled.
     public var yobiruEnabled: Bool?
     /// Missing entries enable automatic reception for short-lived platforms only.

@@ -12,6 +12,32 @@ installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
 class InstallerTests(unittest.TestCase):
+    def test_zcode_uses_native_events_container_and_preserves_other_hooks(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            path = home / ".zcode/cli/config.json"
+            path.parent.mkdir(parents=True)
+            other = {"type": "command", "command": "other"}
+            path.write_text(json.dumps({"hooks": {"enabled": False, "timeoutMs": 700,
+                "events": {"Stop": [{"hooks": [other]}]}}}))
+            installer.configure(home, "install", ["zcode"])
+            value = json.loads(path.read_text())
+            self.assertFalse(value["hooks"]["enabled"])
+            self.assertEqual(value["hooks"]["timeoutMs"], 700)
+            self.assertEqual(len(value["hooks"]["events"]["Stop"]), 2)
+            self.assertNotIn("Stop", value["hooks"])
+            own = value["hooks"]["events"]["Stop"][1]["hooks"][0]
+            self.assertEqual(own["type"], "process")
+            self.assertEqual(own["args"], ["zcode"])
+            installer.configure(home, "install", ["zcode"])
+            self.assertEqual(json.loads(path.read_text()), value)
+            installer.configure(home, "uninstall", ["zcode"])
+            self.assertEqual(json.loads(path.read_text())["hooks"]["events"]["Stop"], [{"hooks": [other]}])
+            untouched = '{"hooks":{"enabled":false}}'
+            path.write_text(untouched)
+            installer.configure(home, "uninstall", ["zcode"])
+            self.assertEqual(path.read_text(), untouched)
+
     def test_all_agents_idempotent_and_uninstall_preserves_other_hooks(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)

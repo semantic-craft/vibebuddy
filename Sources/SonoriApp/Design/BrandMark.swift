@@ -13,6 +13,8 @@ struct BrandMark: Equatable {
     static func platform(_ source: String) -> BrandMark {
         switch source {
         case "grok-bot-cache": return .init(path: Paths.grokBot, symbol: "sparkles", tint: .brand(0x397B84))
+        case "zcode": return .init(path: Paths.zcode, symbol: "terminal", tint: .brand(0x1D1D1F))
+        case "deepseek-harness": return .init(path: Paths.deepseek, symbol: "terminal", tint: .brand(0x4D6BFE))
         case "codex": return .init(path: Paths.openai, symbol: "terminal", tint: .brand(0x1D1D1F))
         case "cursor": return .init(path: Paths.cursor, symbol: "cursorarrow", tint: .brand(0x1D1D1F))
         case "grok-build": return .init(path: Paths.grok, symbol: "hammer", tint: .brand(0x1D1D1F))
@@ -37,6 +39,8 @@ struct BrandMark: Equatable {
     }
 
     enum Paths {
+        // Z.ai Z mark, scaled from upstream logo-zai.svg (Apache-2.0); see third-party notice.
+        static let zcode = "M4.48 5.30H12.40L11.29 6.88C11.12 7.12 10.83 7.27 10.52 7.27H4.48ZM19.91 5.30L10.42 18.75H4.09L13.58 5.30ZM11.61 18.75L12.73 17.17C12.90 16.92 13.19 16.77 13.50 16.77H19.52V18.75Z"
         static let grokBot = "M1 9C5 4.5 10 3 14.5 5C20 7.5 23 14 23 19.5C23 22 21.5 23 19 23H5C2.5 23 1 21.5 1 19V9zM9.5 11C8.5 11.6 8.3 12.6 8.9 13.6L11 17C11.6 18 12.7 18.3 13.7 17.7C14.7 17.1 14.9 16 14.3 15L12.2 11.6C11.6 10.6 10.5 10.4 9.5 11zM15.3 8.2C14.5 8.7 14.5 9.6 15.1 10.5L17.3 14C17.9 14.9 18.8 15.2 19.5 14.7C20.2 14.2 20.1 13.3 19.6 12.4L17.4 8.9C16.8 8 16 7.7 15.3 8.2z"
         static let antigravity = "M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"
         static let grok = "M12 2.5a9.5 9.5 0 1 1 0 19a9.5 9.5 0 1 1 0-19zM12 5.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM4.13 22.13 1.87 19.87 19.87 1.87l2.26 2.26z"

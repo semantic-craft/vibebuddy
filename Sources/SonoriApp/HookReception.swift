@@ -17,7 +17,12 @@ import SonoriCore
                 try store.update { state in
                     state.automatic = true; state.paused = false; state.textService = service
                     state.sourcePreferences = SourcePreferences()
-                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "gemini"].map { ($0, defaults) })
+                    if HookPipelineFixture.enabled {
+                        var prefs = state.sourcePreferences ?? SourcePreferences()
+                        prefs.setHookEnabled("zcode", true); prefs.setHookEnabled("deepseek-harness", true)
+                        state.sourcePreferences = prefs
+                    }
+                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "gemini", "zcode", "deepseek-harness"].map { ($0, defaults) })
                 }
             }
             var tokens: [String]
@@ -38,6 +43,35 @@ import SonoriCore
                     guard let completion = try HookPayload.decode(request.body, agent: request.agent, home: self.sourceRoots.home) else {
                         self.hookStatus = "Hook 已收到生命周期事件；尚无最终正文"
                         self.writeHookPreview(directory, preview: preview, result: "lifecycle")
+                        return 202
+                    }
+                    if completion.source == "zcode" {
+                        guard (self.store.snapshot.sourcePreferences ?? SourcePreferences()).hookIsEnabled("zcode") else { return 403 }
+                        let key = completion.session + "\u{0}" + completion.nativeID
+                        if self.pendingZCode[key] != nil { return 202 }
+                        guard self.pendingZCode.count < 64 else { return 503 }
+                        let database = self.sourceRoots.home.appendingPathComponent(".zcode/cli/db/db.sqlite")
+                        self.pendingZCode[key] = Task { [weak self] in
+                            defer { self?.pendingZCode.removeValue(forKey: key) }
+                            // Hooks return immediately; continuation can take several minutes.
+                            for _ in 0..<1200 {
+                                guard !Task.isCancelled, let self,
+                                      (self.store.snapshot.sourcePreferences ?? SourcePreferences()).hookIsEnabled("zcode") else { return }
+                                let final = await Task.detached(priority: .utility) {
+                                    try? ZCodeCompletion.resolve(completion, database: database)
+                                }.value
+                                if let final {
+                                    do {
+                                        let inserted = try HookIngest.receive(final, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
+                                        self.hookStatus = inserted ? "Hook 回报已保存" : "Hook 重试已去重"
+                                        self.writeHookPreview(directory, preview: preview, result: inserted ? "received" : "duplicate")
+                                    } catch { self.hookStatus = "ZCode 最终回报未保存" }
+                                    return
+                                }
+                                try? await Task.sleep(for: .milliseconds(500))
+                            }
+                            self?.hookStatus = "ZCode 未取得最终完成标记；本次未播报"
+                        }
                         return 202
                     }
                     let inserted = try HookIngest.receive(completion, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)

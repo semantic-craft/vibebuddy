@@ -254,3 +254,19 @@ PR #70 删掉侧栏切换按钮超出了用户要求。现在恢复 NavigationSp
 - 只在运行时 VoiceProfile 值副本解析显式朗读目标，pump、begin 和 preview 共用；不写回旧绑定，不迁移真实配置，不改变已入队 reading 快照或 original／voice 语义。
 - UI 两处警告、引导及手选／预设采用同一 provider-aware 判断。动态目录使用当前目标或既有语言，不再固定 zh-CN。日文文本守卫继续阻止中文误译，不以备用音色掩盖失败。
 - 本轮只提交 PR，隔离测试通过不代表真实 Grok 日文合成与听感通过；不安装、不合并。
+## 2026-10-15 · ZCode Coding Plan 与 DeepSeek Harness
+
+- 用户明确额度是智谱／Z.ai Coding Plan API Key 的 5 小时与周额度，不是 ZCode OAuth 登录套餐余额。按官方 quota/limit 契约计算；密钥由 Sonori 原生安全输入框接收、分区保存，测试只用替身。
+- ZCode 使用原生 Stop 与 turnId；DeepSeek Harness 使用官方 V4 session/event、完成轮次和最终 text 块。新增来源默认关闭，启用后共用现有每平台音色、摘要、播放与持久去重。额度连接独立开启/断开，不借用第三方凭据。
+- 社区已有监控/通知参考，但不把新插件称为成熟依赖；固定官方源码契约、随仓库交付轻量适配器。成本是上游 developer preview 变动需复核。
+- 图标复用 ZCode 官方 Z（Apache-2.0，附许可与修改说明）和已有 DeepSeek CC0 矢量，不改 Sonori App 图标。详见 [接入与证据](qa/zcode-deepseek-20261015/README.md)。
+
+## 2026-10-15 · PR #107 审阅与真实接入授权
+
+- 用户明确要求本次修复验证后合并、安装、真实 ZCode/DeepSeek 接入和播报；此授权仅用于本任务，保留其他既有配置与工作。
+- ZCode Stop 不是最终完成；接收端快速应答并最多等 10 分钟只读默认数据库最终 anchor，未知不播。DSH 由 sessions 服务注入、完成队列并发 4/等待 64。
+- Coding Plan 提醒按持久化重置时间重新识别窗口，避免睡眠跨窗口后永不提醒。安装使用既有团队签名与有备份的生命周期安装入口。
+
+## 2026-10-15 · 平台音色菜单实际卡顿
+
+- 原生真实接入发现每个菜单项读取 selection 都重新枚举系统音色。平台页只在出现时抓取一次音色列表，菜单 binding 使用本次 body 的选中值；不在遍历中反复调用系统语音服务。系统新增音色在重新进入页面后更新。

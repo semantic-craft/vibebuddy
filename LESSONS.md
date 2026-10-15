@@ -71,3 +71,14 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Fix: 本 PR 对 Grok 按本次朗读目标解析运行时语言，兼容、试听、实际合成一起修，保留存量绑定。
 - Done right: Ara 中文旧绑定 + 日文的四场景回归先出现 14 个断言失败、修后通过；HTTP 校验 ara/ja，另验中文误译仍被拦；证据见 docs/qa/grok-reading-language/README.md。
 - Seen 1x (2026-10-15；本次诊断与修复计同一事件)。
+### 新来源必须同时核对上游事件、配置容器和产品启用状态
+- 本轮 ZCode / DeepSeek 接入的初次全量测试发现平台枚举断言仍是旧集合；上游 ZCode hooks 使用 hooks.events，DSH parentSession 表示 fork 血缘，不能当作子任务标记。
+- Fix: 本 PR 更新平台注册断言，ZCode 安装器按原生 events 容器写入，DSH 用 header.origin == subagent；源码版本与验收见 docs/qa/zcode-deepseek-20261015/README.md。
+- Done right: 新增来源默认关闭/启用/关闭/重启去重测试、安装器容器及未知字段保留测试、DSH 完成与取消/子任务隔离测试。审阅补获 sessions 注入名、Stop 可续跑和突发丢失：增加真实 Cordis 装载检查、SQLite 最终 anchor 门禁及 8 项突发回归。官方仍是预览版，模拟事件通过不替代真实上游装载。
+- Seen 1x (2026-10-15).
+
+### 原生 Picker 的 selection getter 不枚举系统资源
+- 真实接入验收打开平台音色菜单后，AX 连续超时；sample 39374 显示 selectedVoice → LineupCatalog.entries → 系统 TextToSpeech 同步等待。
+- Fix: 平台页保存音色快照，body 一次计算 selection，菜单逐项读取不重复向系统查询。
+- Done right: SourceSettings/ZCodePresentation 回归与原生菜单交互复核；静态可见不等于打开菜单可用。
+- Seen 1x (2026-10-15).
