@@ -40,7 +40,34 @@ import XCTest
         try VerificationSession.recover(in: root)
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: unmarked.path))
-        XCTAssertTrue(UserDefaults(suiteName: domain)!.persistentDomain(forName: domain)?.isEmpty != false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences/" + domain + ".plist").path))
+    }
+
+    func testPreferencesRemainInMemoryBeforeCleanupForEveryUsedValueType() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = try VerificationSession(temporaryRoot: root)
+        let defaults: UserDefaults = session.defaults
+        defaults.register(defaults: ["registered": true])
+        defaults.set(true, forKey: "bool")
+        defaults.set(7, forKey: "int")
+        defaults.set(0.5, forKey: "double")
+        defaults.set(["a"], forKey: "array")
+        defaults.set(Data([1]), forKey: "data")
+        defaults.set("text", forKey: "string")
+        XCTAssertTrue(defaults.bool(forKey: "registered"))
+        XCTAssertTrue(defaults.bool(forKey: "bool"))
+        XCTAssertEqual(defaults.integer(forKey: "int"), 7)
+        XCTAssertEqual(defaults.double(forKey: "double"), 0.5)
+        XCTAssertEqual(defaults.stringArray(forKey: "array"), ["a"])
+        XCTAssertEqual(defaults.data(forKey: "data"), Data([1]))
+        XCTAssertEqual(defaults.string(forKey: "string"), "text")
+        defaults.synchronize()
+        let preference = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Preferences/" + session.domain + ".plist")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: preference.path))
+        try session.cleanup()
     }
 
     func testChangedMarkerRefusesCleanup() throws {

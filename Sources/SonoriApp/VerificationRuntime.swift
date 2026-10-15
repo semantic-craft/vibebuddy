@@ -18,7 +18,7 @@ import SonoriCore
         return isolated ? fallback : .standard
     }
     private static let fallbackDomain = "SonoriUISmoke-" + UUID().uuidString
-    private static let fallback = UserDefaults(suiteName: fallbackDomain)!
+    private static let fallback = VerificationDefaults(suiteName: fallbackDomain)!
     static func cleanup() throws {
         guard isolated else { return }
         switch session {

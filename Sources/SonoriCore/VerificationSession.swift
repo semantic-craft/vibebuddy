@@ -17,7 +17,7 @@ import Darwin
         try Self.recover(in: root)
         domain = Self.prefix + UUID().uuidString
         directory = root.appendingPathComponent(domain, isDirectory: true)
-        defaults = UserDefaults(suiteName: domain)!
+        defaults = VerificationDefaults(suiteName: domain)!
         storeLease = try StoreLease(directory: directory)
         do {
             let record = try JSONEncoder().encode(["domain": domain, "pid": String(ProcessInfo.processInfo.processIdentifier)])
@@ -65,24 +65,24 @@ import Darwin
     }
 
     private static func clearPreferences(_ domain: String) throws {
-        let defaults = UserDefaults(suiteName: domain)!
-        defaults.synchronize()
-        defaults.removePersistentDomain(forName: domain)
-        defaults.synchronize()
-        // cfprefsd can leave an empty plist after the domain was removed.
+        // Current sessions never persist preferences. Handle only earlier marked sessions
+        // that actually left a file; creating a defaults client here can itself leave one.
         let file = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Preferences").appendingPathComponent(domain + ".plist")
-        if FileManager.default.fileExists(atPath: file.path) {
-            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
-            guard attributes[.type] as? FileAttributeType == .typeRegular,
-                  attributes[.ownerAccountID] as? UInt32 == getuid() else { throw Failure.ownershipChanged }
-            try FileManager.default.removeItem(at: file)
-        }
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              attributes[.ownerAccountID] as? UInt32 == getuid() else { throw Failure.ownershipChanged }
+        let defaults = UserDefaults(suiteName: domain)!
+        defaults.removePersistentDomain(forName: domain)
+        defaults.synchronize()
+        try FileManager.default.removeItem(at: file)
     }
 
     public func cleanup() throws {
         guard !cleaned else { return }
         guard Self.owned(directory) else { throw Failure.ownershipChanged }
+        defaults.removePersistentDomain(forName: domain)
         try Self.clearPreferences(domain)
         try FileManager.default.removeItem(at: directory)
         cleaned = true

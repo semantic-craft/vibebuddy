@@ -5,6 +5,7 @@
 
 - 回归：注册收尾两资源的首项失败在旧实现上跳过次项，修复后继续次项并保留首错。
 - 会话：VerificationSessionTests 检查正常清理、重复清理、活跃锁保留、弃置会话回收及标记变化拒绝；未标记路径保留。
+- 验收偏好使用内存 UserDefaults 替身，避免 cfprefsd 清空后延迟重建空 plist。
 - 正常退出与 SIGTERM/INT 清理；SIGKILL 无法执行退出代码，下一轮隔离启动通过标记与独占锁回收。
 - `--data-directory` 是调用方所有，不由会话清理；隔离默认偏好也覆盖 Edge/Korean/live-chain 入口。
 - 验收结果与历史清理的精确提交、运行和前后证据在本机外置材料及 PR 正文中记录。

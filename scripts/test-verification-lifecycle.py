@@ -58,6 +58,7 @@ def launch(label, extra=()):
                 return data
     data = wait_for(current_report, 'native smoke did not report this verification session')
     assert data['checks']
+    assert not (Path.home() / 'Library/Preferences' / (directory.name + '.plist')).exists(), 'verification wrote persistent preferences'
     (evidence / (label + '-smoke.json')).write_text(json.dumps(data, indent=2))
     results.append({'label': label, 'pid': child.pid, 'directory': str(directory),
                     'native_failed': [name for name, value in data['checks'].items() if value == 'failed'],
@@ -86,6 +87,9 @@ try:
         finish(child, directory)
         assert sentinel.read_text() == 'must survive verification'
     assert all(not item['native_failed'] for item in results), results
+    for item in results:
+        assert not Path(item['directory']).exists()
+        assert not (Path.home() / 'Library/Preferences' / (Path(item['directory']).name + '.plist')).exists(), 'preferences reappeared after exit'
     (evidence / 'PASS.json').write_text(json.dumps({'head': subprocess.check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), 'runs': results,
         'normal_cleanup': True, 'crash_recovery': True, 'caller_data_preserved': True}, indent=2))
