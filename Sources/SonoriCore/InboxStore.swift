@@ -107,7 +107,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     /// Orders commit outcomes: only the latest requested commit may set
     /// `persistFailure`, so a late background result never overwrites a newer flush.
     private var commitTicket = 0
-    /// Writer metrics for the health self-check (#141) and the runtime gate (#143).
+    /// Writer metrics for the health self-check (#141).
     /// Lock-protected in `InboxPersistence`; a commit still in flight on the
     /// writer is not counted yet.
     public var commitCount: Int { persistence.manifestWrites }
