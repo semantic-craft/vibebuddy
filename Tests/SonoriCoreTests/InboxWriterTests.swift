@@ -30,6 +30,10 @@ private final class BlockingWriter: InboxWriting, @unchecked Sendable {
     }
 
     func commitNow() throws { lock.withLock { staged = nil } }
+    func commitInBackground(_ completion: @escaping @Sendable (String?) -> Void) {
+        lock.withLock { staged = nil }
+        completion(nil)
+    }
 
     func unblockAndWait() {
         gate.signal()
@@ -37,8 +41,47 @@ private final class BlockingWriter: InboxWriting, @unchecked Sendable {
     }
 }
 
+/// Writes through the store's real persistence, but every commit (waited or
+/// background) first parks until `release()`, like a disk that stops answering.
+/// The park is bounded so a regression fails the test instead of hanging it.
+private final class GatedWriter: InboxWriting, @unchecked Sendable {
+    private let inner: BackgroundInboxWriter
+    private let condition = NSCondition()
+    private var released = false
+    private var started = 0, finished = 0
+    var commitsStarted: Int { condition.withLock { started } }
+    var commitsFinished: Int { condition.withLock { finished } }
+
+    init(persistence: InboxPersistence) { inner = BackgroundInboxWriter(persistence: persistence) }
+
+    func release() {
+        condition.withLock { released = true; condition.broadcast() }
+    }
+    func submit(_ snapshot: InboxSnapshot) { inner.submit(snapshot) }
+    func commitNow() throws { try gatedCommit() }
+    func commitInBackground(_ completion: @escaping @Sendable (String?) -> Void) {
+        DispatchQueue.global(qos: .utility).async { [self] in
+            do { try gatedCommit(); completion(nil) } catch { completion("\(error)") }
+        }
+    }
+    private func gatedCommit() throws {
+        condition.lock()
+        started += 1
+        let deadline = Date().addingTimeInterval(2)
+        while !released && condition.wait(until: deadline) {}
+        condition.unlock()
+        defer { condition.withLock { finished += 1 } }
+        try inner.commitNow()
+    }
+}
+
 @MainActor
 final class InboxWriterTests: XCTestCase {
+    /// Spins the main run loop (timers, main-queue blocks) until `done` or 5 s.
+    private func spin(until done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(5)
+        while !done() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    }
     private func folder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Writer-\(UUID())")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
@@ -77,6 +120,82 @@ final class InboxWriterTests: XCTestCase {
         let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         try store.save(profile())
+        let writer = try XCTUnwrap(store.writer as? BackgroundInboxWriter)
+        XCTAssertGreaterThan(store.commitCount, 0, "a commit actually ran, so the thread check is not vacuous")
+        XCTAssertFalse(writer.lastCommitRanOnMain)
+    }
+
+    /// Review item 1 (#147): when the coalescing window elapses in cooperative
+    /// mode, the commit runs on the writer queue and the main thread does not
+    /// wait for it. Fails on the previous code, where the window called the
+    /// waiting `flush()` and the main thread sat inside the blocked commit.
+    func testCoalescingWindowCommitsWithoutBlockingTheMainThread() throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("inbox.json")
+        let store = try InboxStore(url: url)
+        let agent = profile()
+        try store.save(agent)
+        let report = Report(nativeID: "a", agent: agent.id, text: "one", occurredAt: .now)
+        try store.receive(report, historical: true)
+
+        let writer = GatedWriter(persistence: store.persistence)
+        store.writer = writer
+        store.persistDelay = 0.05
+        try store.markRead(report.id, true)
+
+        spin { writer.commitsStarted > 0 }
+        XCTAssertEqual(writer.commitsStarted, 1, "the coalescing window elapsed and handed the commit to the writer")
+        XCTAssertEqual(writer.commitsFinished, 0, "the main thread regained control while the writer is still blocked")
+
+        let begin = Date()
+        let next = try store.update { $0.automatic = false }
+        XCTAssertFalse(next.isEmpty)
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 0.5, "another update returns at once while the writer is blocked")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2)) // the second window elapses too
+        XCTAssertEqual(writer.commitsFinished, 0, "no commit completed before the writer was released")
+        XCTAssertEqual(try InboxStore(url: url).snapshot.reports.first?.isRead, false, "disk is untouched while the writer is blocked")
+
+        writer.release()
+        spin {
+            guard writer.commitsStarted == writer.commitsFinished,
+                  let disk = try? InboxStore(url: url).snapshot else { return false }
+            return disk.reports.first?.isRead == true && disk.automatic == false
+        }
+        let disk = try InboxStore(url: url).snapshot
+        XCTAssertEqual(disk.reports.first?.isRead, true, "after release the disk reads back the latest state")
+        XCTAssertEqual(disk.automatic, false, "including the update made while the writer was blocked")
+        XCTAssertNil(store.persistFailure)
+    }
+
+    /// A background window commit that fails reports back on the main thread via
+    /// `persistFailure`; the disk keeps the previous generation and a later
+    /// flush persists the window instead of losing it.
+    func testCoalescingWindowFailureIsReportedOnTheMainThread() throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("inbox.json")
+        let store = try InboxStore(url: url)
+        let agent = profile()
+        try store.save(agent)
+        let report = Report(nativeID: "a", agent: agent.id, text: "one", occurredAt: .now)
+        try store.receive(report, historical: true)
+        let committedManifest = try Data(contentsOf: url)
+        let commits = store.commitCount
+
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        store.persistDelay = 0.05
+        try store.markRead(report.id, true)
+        spin { store.persistFailure != nil }
+        XCTAssertNotNil(store.persistFailure, "the writer's failure came back to the main thread")
+        XCTAssertEqual(store.commitCount, commits, "the failed window is not counted as a commit")
+        XCTAssertTrue(store.snapshot.reports.first?.isRead == true, "memory keeps the published window")
+
+        try FileManager.default.removeItem(at: url)
+        try committedManifest.write(to: url)
+        XCTAssertEqual(try InboxStore(url: url).snapshot.reports.first?.isRead, false, "disk stayed at the previous generation")
+        store.flush()
+        XCTAssertNil(store.persistFailure)
+        XCTAssertEqual(try InboxStore(url: url).snapshot.reports.first?.isRead, true, "the window is retried, not lost")
         let writer = try XCTUnwrap(store.writer as? BackgroundInboxWriter)
         XCTAssertFalse(writer.lastCommitRanOnMain)
     }

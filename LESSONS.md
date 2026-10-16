@@ -14,10 +14,16 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
-### DispatchQueue.sync 不保证离开调用线程，跨线程要求要用 async 加等待
-- 出事：#136 初版 `BackgroundInboxWriter.commitNow` 用 `queue.sync` 实现同步提交，Helios（macOS 27）微基准实测闭包内联在调用线程执行，提交跑回 MainActor，`testDefaultWriterCommitsOffTheMainActor` 先失败。
-- 修复：本 PR 改为 `queue.async` + 信号量等待，块固定在写入器队列线程，错误经锁保护成员回传后重抛。
-- Done right: `InboxWriterTests.testDefaultWriterCommitsOffTheMainActor` 断言提交线程非主线程；对线程身份有要求的代码不能依赖 `sync` 的线程语义，只可靠它的互斥与顺序。
+### DispatchQueue.sync 不保证离开调用线程，跨线程要求要用 async 提交再等待
+- 出事：#136 初版 `BackgroundInboxWriter.commitNow` 用 `queue.sync` 实现同步提交，提交跑回 MainActor，`testDefaultWriterCommitsOffTheMainActor` 先失败。这是 GCD 文档写明的行为（`sync` 「invokes the block on the current thread when possible」），不是某台机器或某个 macOS 版本的特有现象。
+- 修复：先改为 `queue.async` + 信号量等待；图灵审查指出裸信号量不传递等待方 QoS（主线程等 `.utility` 队列会优先级反转），PR #147 后续提交改为 `DispatchWorkItem` 提交后 `wait()`，且只有退出、睡眠、同步模式与启动迁移才等待，合并窗口改为异步提交。
+- Done right: `InboxWriterTests.testDefaultWriterCommitsOffTheMainActor` 先断言 `commitCount > 0` 再断言提交线程非主线程；对线程身份有要求的代码只依赖 `sync` 的互斥与顺序，不依赖它的线程；需要等待时等 `DispatchWorkItem`，不用裸信号量。
+- Seen 1x (2026-10-16)
+
+### 「不在主线程执行」不等于「主线程不等待」，验收测试要能在改动前失败
+- 出事：PR #147 首版把编码移到写入器线程，但协作模式合并窗口到点仍在主线程调等待式 `flush()`，MainActor 被占时长与改动前相同；验收测试 `testUpdateReturnsWhileInjectedWriterIsBlocked` 放到改动前代码也会通过，没测出这一点（图灵审查第 1 项）。
+- 修复：PR #147 后续提交让合并窗口在写入器队列异步提交、失败回主线程写 `persistFailure`；新增 `testCoalescingWindowCommitsWithoutBlockingTheMainThread`（注入阻塞写入器，断言放行前主线程仍能继续 `update`、放行后磁盘读回最新状态）。
+- Done right: 声称「主线程不被阻塞」时，测试注入会阻塞的依赖并在阻塞期间断言主线程仍在推进；先用一行回退确认它在旧代码上失败。
 - Seen 1x (2026-10-16)
 
 ### UI 验收中的状态变化必须核对存储动作与实际输出

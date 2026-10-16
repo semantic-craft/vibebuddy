@@ -93,7 +93,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         snapshot = next
         writer.submit(next)
         guard pendingPersist == nil else { return changeSet }
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.flush() } }
+        // The window commits on the writer queue without waiting (#136 review):
+        // the main thread never blocks on a scheduled write.
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.commitWindow() } }
         pendingPersist = work
         DispatchQueue.main.asyncAfter(deadline: .now() + persistDelay, execute: work)
         return changeSet
@@ -102,19 +104,45 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public var persistDelay: TimeInterval = 0
     private var pendingPersist: DispatchWorkItem?
     public private(set) var persistFailure: String?
+    /// Orders commit outcomes: only the latest requested commit may set
+    /// `persistFailure`, so a late background result never overwrites a newer flush.
+    private var commitTicket = 0
     /// Writer metrics for the health self-check (#141) and the runtime gate (#143).
+    /// Lock-protected in `InboxPersistence`; a commit still in flight on the
+    /// writer is not counted yet.
     public var commitCount: Int { persistence.manifestWrites }
     public var writtenBytes: Int { persistence.bytesWritten }
-    /// Writes any pending change now (also called on quit and before system sleep).
-    /// Always offers the current snapshot so a retry after a failed commit uses
-    /// the latest memory; an unchanged snapshot commits nothing (digest match).
+    /// Writes any pending change now and waits for it (quit, system sleep, hook
+    /// acknowledgement). Always offers the current snapshot so a retry after a
+    /// failed commit uses the latest memory; an unchanged snapshot commits
+    /// nothing (digest match). Queues behind any background commit in flight.
     public func flush() {
         pendingPersist?.cancel(); pendingPersist = nil
+        commitTicket += 1
         do {
             writer.submit(snapshot)
             try writer.commitNow()
             persistFailure = nil
         } catch { persistFailure = "\(error)" }
+    }
+    /// Coalescing window elapsed (cooperative mode): hand the latest snapshot to
+    /// the writer queue and return at once. The outcome comes back to the main
+    /// thread and lands in `persistFailure`; a failed generation stays staged
+    /// and is retried by the next window or flush.
+    private func commitWindow() {
+        pendingPersist = nil
+        commitTicket += 1
+        let ticket = commitTicket
+        writer.submit(snapshot)
+        writer.commitInBackground { [weak self] failure in
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.finishBackgroundCommit(ticket, failure: failure) }
+            }
+        }
+    }
+    private func finishBackgroundCommit(_ ticket: Int, failure: String?) {
+        guard ticket == commitTicket else { return }
+        persistFailure = failure
     }
     public func save(_ profile: AgentProfile) throws {
         guard !profile.id.source.isEmpty, !profile.id.accountScope.isEmpty, !profile.id.stableAgentID.isEmpty,
