@@ -3,7 +3,10 @@ import CryptoKit
 
 /// The manifest is the only commit point. Immutable bodies are published first;
 /// a failed manifest write leaves the previous generation fully readable.
-final class InboxPersistence {
+/// Confined to the owning writer's serial queue (#136), except the write
+/// counters: the writer updates them while the main thread reads them through
+/// `InboxStore.commitCount` / `writtenBytes`, so they sit behind `countersLock`.
+final class InboxPersistence: @unchecked Sendable {
     struct Body: Codable, Equatable {
         var id: String
         var text: String
@@ -18,9 +21,12 @@ final class InboxPersistence {
     private var lastBodies: [Body]?
     private var bodyFile: String?
     private var lastManifest: SHA256.Digest?
-    private(set) var manifestWrites = 0
-    private(set) var bodyWrites = 0
-    private(set) var bytesWritten = 0
+    private struct Counters { var manifestWrites = 0, bodyWrites = 0, bytesWritten = 0 }
+    private let countersLock = NSLock()
+    private var counters = Counters()
+    var manifestWrites: Int { countersLock.withLock { counters.manifestWrites } }
+    var bodyWrites: Int { countersLock.withLock { counters.bodyWrites } }
+    var bytesWritten: Int { countersLock.withLock { counters.bytesWritten } }
     init(url: URL) { self.url = url }
 
     func load() throws -> (InboxSnapshot, Bool) {
@@ -72,10 +78,10 @@ final class InboxPersistence {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if let bodyData {
             try write(bodyData, to: directory.appendingPathComponent(nextBodyFile))
-            bodyWrites += 1
+            countersLock.withLock { counters.bodyWrites += 1 }
         }
         try write(data, to: url)
-        manifestWrites += 1
+        countersLock.withLock { counters.manifestWrites += 1 }
         lastBodies = bodies; bodyFile = nextBodyFile; lastManifest = digest
         // Only remove generations belonging to this inbox, after the commit point.
         for file in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
@@ -86,7 +92,7 @@ final class InboxPersistence {
     }
     private func write(_ data: Data, to target: URL) throws {
         try data.write(to: target, options: [.atomic, .completeFileProtectionUnlessOpen])
-        bytesWritten += data.count
+        countersLock.withLock { counters.bytesWritten += data.count }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
     }
 }
