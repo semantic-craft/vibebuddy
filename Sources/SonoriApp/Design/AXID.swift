@@ -22,6 +22,7 @@ enum AXID {
     static let settingsWindow = "sonori.settings.window"
     static let historyOpen = "sonori.history.open"
     static let panelPause = "sonori.menu.pause"
+    static let panelPhase = "sonori.menu.phase"
     static let panelSkip = "sonori.menu.skip"
     static let panelQuiet = "sonori.menu.quiet"
     static let panelQuit = "sonori.menu.quit"

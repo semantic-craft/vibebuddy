@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 import Security
 import SonoriAudio
 import SonoriCore
@@ -36,6 +37,72 @@ private struct StubCloudSynth: SpeechSynthesizer {
     func stop() { pause() }
 }
 @MainActor final class CloudPlaybackTests: XCTestCase {
+    private func recordPhases(_ player: PlaybackController) -> (() -> [PlaybackPhase], AnyCancellable) {
+        var phases: [PlaybackPhase] = []
+        let token = player.$phase.sink { phase in if phases.last != phase { phases.append(phase) } }
+        return ({ phases }, token)
+    }
+    private func assertSubsequence(_ expected: [PlaybackPhase], in actual: [PlaybackPhase], file: StaticString = #filePath, line: UInt = #line) {
+        var index = actual.startIndex
+        for phase in expected {
+            guard let found = actual[index...].firstIndex(of: phase) else { return XCTFail("\(phase) missing in order from \(actual)", file: file, line: line) }
+            index = actual.index(after: found)
+        }
+    }
+
+    func testPhaseFollowsCloudReportFromSynthesisToPlaybackToIdle() async throws {
+        let (store, root) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = StubAudioPlayer(), calls = SynthesisCalls()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        let (phases, token) = recordPhases(player); defer { token.cancel() }
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        XCTAssertEqual(player.phase, .playing(voice: "stub"))
+        XCTAssertEqual(player.status, "播放中 · stub")
+        audio.onCompletion?(true)
+        try await wait { store.snapshot.reports[0].playback == .played }
+        try await wait { player.phase == .idle }
+        assertSubsequence([.synthesizing(provider: "openai"), .playing(voice: "stub"), .idle], in: phases())
+    }
+
+    func testPhasePreparesSummaryBeforeSynthesis() async throws {
+        let (store, root) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try store.update { state in
+            var reading = ReadingSettings(); reading.summary = true
+            state.queue[0].reading = reading
+            var service = TextServiceSettings(); service.model = "fixture"; service.endpoint = "https://example.invalid"
+            state.queue[0].textService = service
+        }
+        let audio = StubAudioPlayer(), calls = SynthesisCalls()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio }, processText: { text, settings, _, _ in
+            ProcessedText(text: "摘要：" + text, settings: settings, model: "fixture")
+        })
+        let (phases, token) = recordPhases(player); defer { token.cancel() }
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        assertSubsequence([.preparing, .synthesizing(provider: "openai"), .playing(voice: "stub")], in: phases())
+        player.stopAll()
+    }
+
+    func testPauseShowsPausedAndResumeRestoresPlayingPhase() async throws {
+        let (store, root) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = StubAudioPlayer(), calls = SynthesisCalls()
+        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        player.togglePause()
+        XCTAssertEqual(player.phase, .paused)
+        XCTAssertEqual(player.status, "已暂停")
+        player.togglePause()
+        XCTAssertEqual(player.phase, .playing(voice: "stub"))
+        try await wait { audio.isPlaying }
+        audio.onCompletion?(true)
+        try await wait { player.phase == .idle }
+    }
+
     func testCompletionDeliveredWhilePausedDoesNotReplayOnResume() async throws {
         let (store, root) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

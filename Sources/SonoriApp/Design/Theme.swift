@@ -40,6 +40,7 @@ enum Theme {
         // Direction A: 28pt brand tile column, 20pt inline provider tile, 52pt two-line sidebar row.
         static let tile: CGFloat = 28, tileInline: CGFloat = 20, markRatio: CGFloat = 0.62
         static let sidebarRow: CGFloat = 52, statusDot: CGFloat = 6
+        static let phaseDot: CGFloat = 8, phaseDotBead: CGFloat = 4, phaseDotFrame: CGFloat = 16
         // Lineup trailing time column fits "暂无回报" and "12 分钟前" at meta size.
         static let lineupTimeColumn: CGFloat = 64
         // Toolbar search field: fits the placeholder 「搜索说话者或音色」.
@@ -73,6 +74,14 @@ enum Theme {
         static let slow = Animation.easeInOut(duration: 0.20)
         static let panel = Animation.easeInOut(duration: 0.30)
         static func or(_ animation: Animation, reduce: Bool) -> Animation? { reduce ? nil : animation }
+        /// Playback status-dot loops (#130). Starting points adapted from open-claude-ui's
+        /// StatusIndicators; tune against native previews, not treated as official values.
+        static let breathePeriod: TimeInterval = 2.4, breatheFloor = 0.35
+        static let dotsPeriod: TimeInterval = 1.9, dotsStagger: TimeInterval = 0.15, dotsLift: CGFloat = 2
+        static let pulsePeriod: TimeInterval = 1.2, pulseReach: CGFloat = 1.6, pulseStartOpacity = 0.55
+        /// Capsule entrance: stiffness 320, damping 28, mass 1.
+        static let capsuleSpring = Animation.interpolatingSpring(mass: 1, stiffness: 320, damping: 28)
+        static let capsuleEntryScale: CGFloat = 0.96
     }
     enum Surface {
         static let canvas = Color(nsColor: .windowBackgroundColor)
