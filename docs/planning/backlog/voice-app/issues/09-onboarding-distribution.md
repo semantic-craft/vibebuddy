@@ -1,7 +1,7 @@
 # SON-09 免开发环境引导与独立分发
 
-Status: open → GitHub #8
-Execution: in-progress
+Status: GitHub #8 closed 2026-10-12
+Execution: implementation merged; signing, notarization and stranger-user acceptance not included
 Dependencies: M4–M6 implementation merged; real acceptance pending
 
 ## 范围

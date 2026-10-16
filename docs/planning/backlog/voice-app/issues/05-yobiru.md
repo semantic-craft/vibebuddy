@@ -1,7 +1,7 @@
 # SON-05 Yobiru 可选接入与配对
 
-Status: open → GitHub #9
-Execution: in-progress
+Status: merged into GitHub #9
+Execution: implementation merged; cross-machine acceptance tracked in #9
 Blocked by: 03
 
 ## 范围

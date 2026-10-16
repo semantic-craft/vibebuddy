@@ -1,6 +1,6 @@
 # Sonori 历史票据索引
 
-本目录保留原始范围、依赖与验收标准，不再维护第二份执行状态。当前进度和剩余验收统一见 [HANDOFF](../../HANDOFF.md)，产品取舍见 [DECISIONS](../../DECISIONS.md)。2026-10-15 核对时，仅 [#9 SON-10](https://github.com/semantic-craft/sonori/issues/9) 仍开放；旧规格中的状态描述不代表当前未完成工作。
+本目录保留原始范围、依赖与验收标准，不再维护第二份执行状态。当前进度和剩余验收统一见 [HANDOFF](../../HANDOFF.md)，产品取舍见 [DECISIONS](../../DECISIONS.md)。2026-10-16 核对时，本目录票据中仅 [#9 SON-10](https://github.com/semantic-craft/sonori/issues/9) 仍开放（另有性能规格 #135 及子项 #136–#143，不属于本目录）；旧规格中的状态描述不代表当前未完成工作。
 
 [产品 Spec](voice-app/PRD.md)与 [UI v1 Spec](voice-app/SPEC-ui-v1.md)保留设计依据；实现及验收以对应提交、PR 和 QA 记录为准。
 

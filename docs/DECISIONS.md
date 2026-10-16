@@ -410,3 +410,9 @@ OpenCode 界面启用与上游插件接线分别验收：本机缺少 Sonori V2 
 对照状态仅在本次弹出层内存中存在；进入对照适度加宽（受屏幕宽度约束），详情空间不足时上下排列，退出恢复原宽度。若重新准备导致有效生成内容消失，也退出对照，避免宽弹出层失去返回入口；enqueue 本身不会清除摘要或译文。继续使用原有 markRead/enqueue/声音设置动作；不新增队列、状态机、存储字段或网络请求。
 
 源码参考 open-claude-ui 的渐进展开和阅读层级，未复制其 React 代码或资产。三方案 HTML 继续留在上轮临时分支，不进入主线。加入仅受双隔离参数启用的合成历史样例及本进程弹出层截图，用于原生验收；不读取真实来源、凭据或安装实例。无对应独立 issue，来源是用户本轮明确请求。见 [QA](qa/history-detail-ac/README.md)。
+
+## 2026-10-16 · #144 合并授权与 #135 推进顺序
+
+用户要求检查现有分支、合并可交付工作并整理到可继续开发的状态。PR #144（#130–#134）经代码阅读与本机构建、全量测试后由 Perplexity Computer 代为 squash 合并；未安装，真实界面与辅助功能观感仍待人工确认。`testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle` 只在 login shell 导出 `SONORI_DEVELOPMENT_CREDENTIALS=1` 时失败，符合 AGENTS"非 login shell 执行"的约定，不视为回归。远端 11 个 `codex/*` 旧分支均已 squash 合并或被后续 PR 取代，无遗漏改动；是否改名为 `archive/…` 待用户决定，暂不处理。
+
+#135 采用"两条线"推进：#136、#140、#141、#142 无前置可并行；存储主线 #136 → #137 → #138 → #139 串行；#143 作为收尾门禁。#139 改为修正现有 `cleanUpSessions` 的 30 天档案清理（含 `overridesDefaults` 缺省值被当作已改动的问题），不新增第二套规则。
