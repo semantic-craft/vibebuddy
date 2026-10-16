@@ -138,7 +138,11 @@ public struct InboxHistoryCursor: Hashable, Sendable {
 /// One history page; `next` is the cursor of its last report when older reports exist.
 /// A failed database read is not "no more history": `failure` is set, `next` is
 /// nil and `reports` holds only what is known to be in order; the page can be
-/// reloaded. Stored rows skipped because their body is missing are counted in
+/// reloaded. If at least one stored read succeeded, `reports` keeps the entries
+/// up to the last row read; if none did, it holds the hot (in-memory) reports
+/// after the cursor, at most `limit`, so a failed read never empties a page
+/// that memory can fill. Stored reports that would interleave with them are
+/// missing until the reload succeeds. Stored rows skipped because their body is missing are counted in
 /// `missingBodies` and do not stop the rows after them.
 public struct InboxHistoryPage: Equatable, Sendable {
     public var reports: [Report]

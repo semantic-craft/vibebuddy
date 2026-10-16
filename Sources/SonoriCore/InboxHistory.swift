@@ -60,6 +60,7 @@ extension InboxStore {
         // Rows up to `position` have been read; after a failed read only entries
         // up to there are known to be in order.
         var position = cursor
+        var readStored = false
         if let database {
             let chunk = limit + 1
             scan: while true {
@@ -72,6 +73,7 @@ extension InboxStore {
                     failure = "\(error)"
                     break
                 }
+                readStored = true
                 for id in rows.missingBodies where hotIDs[id] == nil { missingBodies.insert(id) }
                 for report in rows.reports {
                     if let boundary, !InboxHistoryCursor(report).precedes(boundary) { break scan }
@@ -94,7 +96,13 @@ extension InboxStore {
             }
         }
         if let failure {
-            let known = merged.prefix { report in position.map { !$0.precedes(InboxHistoryCursor(report)) } ?? false }
+            // After at least one successful stored read, keep entries up to
+            // `position`. If the very first read failed, `position` is still the
+            // starting cursor and would keep nothing, so return the hot reports
+            // after the cursor instead of dropping what memory already holds.
+            let known = readStored
+                ? Array(merged.prefix { report in position.map { !$0.precedes(InboxHistoryCursor(report)) } ?? false })
+                : hot
             return InboxHistoryPage(reports: Array(known.prefix(limit)), next: nil, failure: failure, missingBodies: missingBodies.count)
         }
         let page = Array(merged.prefix(limit))

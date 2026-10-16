@@ -222,6 +222,27 @@ import CSQLite
         XCTAssertNotNil(page.next, "older history remains reachable")
     }
 
+    /// If the first stored read fails, the page still lists the hot reports memory
+    /// holds, marked as failed and without `next`, instead of an empty page.
+    func testFailedFirstColdReadStillListsHotReports() async throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let received = Date()
+        let agent = profile("ordinary")
+        let store = try open(root)
+        store.retentionPins = { [] }
+        try store.save(agent)
+        let reports = (0..<2005).map { n in
+            Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: received.addingTimeInterval(-Double(n)), receivedAt: received.addingTimeInterval(-Double(n)))
+        }
+        try store.update { $0.reports += reports }
+        sql(root, "DROP TABLE report_bodies;")
+
+        let page = await store.historyPage(after: nil, limit: 3)
+        XCTAssertEqual(page.reports.map(\.id), Array(historyOrder(reports).prefix(3)), "the newest hot reports, not an empty page")
+        XCTAssertNotNil(page.failure)
+        XCTAssertNil(page.next)
+    }
+
     /// Marking an ID that is stored nowhere fails on SQLite as it does on JSON.
     func testMarkReadOfUnknownIDThrowsMissingReportOnSQLite() throws {
         let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
