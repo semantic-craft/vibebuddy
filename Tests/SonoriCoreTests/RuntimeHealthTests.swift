@@ -18,10 +18,13 @@ final class RuntimeHealthTests: XCTestCase {
 
     func testEachThresholdIsClearJustWithinAndBreachedJustOver() {
         let base = sample(at: 0, written: 1_000, stalls: 2)
+        // Absolute-memory cases start from a baseline of the same size as `current`, so the
+        // hour growth stays at 0 B (within) / 1 B (over) and only `.footprint` can trip.
+        let footprintBase = sample(at: 0, footprint: 300 * mib, written: 1_000, stalls: 2)
         let growthBase = sample(at: 0, footprint: 200 * mib, written: 1_000, stalls: 2)
         let byteAlert: UInt64 = (512 * mib * 90 + 99) / 100 // first byte count at 90 % of 512 MB
         let cases: [(HealthMetricKind, baseline: HealthSample, within: HealthSample, over: HealthSample)] = [
-            (.footprint, base, sample(footprint: 300 * mib), sample(footprint: 300 * mib + 1)),
+            (.footprint, footprintBase, sample(footprint: 300 * mib), sample(footprint: 300 * mib + 1)),
             (.footprintGrowth, growthBase, sample(footprint: 250 * mib), sample(footprint: 250 * mib + 1)),
             (.writes, base, sample(written: 1_000 + 50 * 1_048_576), sample(written: 1_000 + 50 * 1_048_576 + 1)),
             (.pollP95, base, sample(p95: 0.100), sample(p95: 0.1001)),
