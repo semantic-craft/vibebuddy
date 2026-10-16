@@ -248,6 +248,38 @@ private struct StubCloudSynth: SpeechSynthesizer {
         player.stopAll()
     }
 
+    // MARK: Failure phase (#134)
+
+    func testFailureEntersFailedPhaseWithReasonAndKeepsExistingMessage() async throws {
+        let (store, root) = try fixture(fallback: false); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: [:], failures: ["openai"], clock: clock)
+        player.togglePause()
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        XCTAssertEqual(player.phase, .failed(provider: "openai", reason: .credentials))
+        XCTAssertEqual(player.phase.statusText, "OpenAI 生成失败 · 凭据或配置有误")
+        XCTAssertTrue(player.status.contains("未开启备用声音，未换声"), "The detailed notice is unchanged")
+        XCTAssertNil(store.snapshot.reports[0].actualVoice, "No fallback rule changed")
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(player.phase, .failed(provider: "openai", reason: .credentials), "Failure stays visible while idle")
+    }
+
+    func testNextReportLeavesFailedPhaseAndPlaysNormally() async throws {
+        let (store, root) = try fixture(fallback: false); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: ["openai": 2], clock: clock)
+        player.togglePause()
+        try await wait { if case .backingOff = player.phase { true } else { false } }
+        clock.date.addTimeInterval(3)
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        XCTAssertEqual(player.phase, .failed(provider: "openai", reason: .rateLimited))
+        let (phases, token) = recordPhases(player); defer { token.cancel() }
+        try store.receive(Report(nativeID: "next", agent: store.snapshot.agents[0].id, text: "★ next", occurredAt: .now), historical: false)
+        try await wait { audio.isPlaying }
+        assertSubsequence([.failed(provider: "openai", reason: .rateLimited), .synthesizing(provider: "openai"), .playing(voice: "stub")], in: phases())
+        player.stopAll()
+    }
+
     func testCompletionDeliveredWhilePausedDoesNotReplayOnResume() async throws {
         let (store, root) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

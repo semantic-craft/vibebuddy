@@ -261,6 +261,12 @@ struct MenuBarPanel: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityValue(player.phase.accessibilityText)
                     Spacer(minLength: Theme.Space.none)
+                } else if case .failed = player.phase, let failure = player.phase.statusText {
+                    PhaseDot(indicator: player.phase.indicator)
+                    Text(failure).foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityIdentifier(AXID.panelPhase)
+                        .accessibilityLabel("朗读状态").accessibilityValue(player.phase.accessibilityText)
+                    Spacer()
                 } else {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         Text(model.manualDoNotDisturb ? "勿扰" : store.snapshot.isQuiet(at: context.date)
@@ -467,9 +473,10 @@ private struct CapsuleBody: View {
             BrandTile(mark: source.map(BrandMark.platform) ?? BrandMark(path: nil, symbol: "waveform", tint: .accentColor), size: Theme.Size.tileInline)
             (Text(name).fontWeight(.semibold) + Text("  " + text))
                 .font(Theme.Font.body).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            if let phase = phaseSource.phase, phase.isCountingDown {
+            if let phase = phaseSource.phase, phase.capsuleNote(now: .now) != nil {
                 PhaseClock(phase: phase) { now in
-                    Text(phase.capsuleNote(now: now) ?? "").font(Theme.Font.meta).foregroundStyle(.secondary).monospacedDigit()
+                    Text(phase.capsuleNote(now: now) ?? "").font(Theme.Font.meta).monospacedDigit()
+                        .foregroundStyle(phase.indicator.tint == .failure ? PhaseDot.color(.failure) : .secondary)
                 }
             }
             IconButton(title: "关闭朗读提示", symbol: "xmark", identifier: AXID.capsuleClose, action: close)

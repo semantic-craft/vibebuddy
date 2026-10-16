@@ -85,4 +85,26 @@ import SonoriAudio
         XCTAssertEqual(PlaybackController.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.rateLimited), "MiniMax 限流")
         XCTAssertEqual(PlaybackController.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.quotaExceeded), "minimax：额度或余额不足")
     }
+
+    func testFailureReasonGroupsEverySynthesisFailure() {
+        let expected: [(SpeechSynthesisFailure, PlaybackFailureReason)] = [
+            (.rateLimited, .rateLimited), (.quotaExceeded, .quota), (.rejected, .credentials), (.configuration, .credentials),
+            (.unreachable, .network), (.timedOut, .network), (.transport, .network), (.emptyAudio, .invalidAudio), (.excessiveAudio, .invalidAudio),
+        ]
+        for (failure, reason) in expected { XCTAssertEqual(PlaybackFailureReason(failure), reason, "\(failure)") }
+        XCTAssertEqual(PlaybackFailureReason(AudioExecution.Failure.decode), .invalidAudio)
+        XCTAssertEqual(PlaybackFailureReason(AudioExecution.Failure.resumeRejected), .other)
+        XCTAssertEqual(PlaybackFailureReason(CancellationError()), .other)
+        XCTAssertEqual(PlaybackFailureReason(nil), .other)
+    }
+
+    func testFailedPhaseShowsProviderReasonAndRedStillDot() {
+        let phase = PlaybackPhase.failed(provider: "minimax", reason: .quota)
+        XCTAssertEqual(phase.statusText, "MiniMax 生成失败 · 额度不足")
+        XCTAssertEqual(phase.accessibilityText, "MiniMax 生成失败 · 额度不足")
+        XCTAssertEqual(phase.capsuleNote(now: .now), "失败")
+        XCTAssertEqual(phase.indicator, .init(motion: .still, tint: .failure))
+        XCTAssertEqual(PlaybackPhase.failed(provider: "system", reason: .other).statusText, "播放失败")
+        XCTAssertEqual(PlaybackController.resumedPhase(phase, resting: .idle), .idle)
+    }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SonoriAudio
 
 /// The single source of a report's read-aloud lifecycle (#130).
 /// Interface status text and indicators derive from this; one-off notices
@@ -15,6 +16,8 @@ enum PlaybackPhase: Equatable {
     case held
     /// One short retry of the same voice after a rate limit (#133).
     case backingOff(provider: String, retryAt: Date)
+    /// Terminal for one report; held until the next report starts (#134).
+    case failed(provider: String, reason: PlaybackFailureReason)
 
     /// Lifecycle wording, verbatim from the pre-phase status strings.
     var statusText: String? { statusText(now: .now) }
@@ -32,6 +35,9 @@ enum PlaybackPhase: Equatable {
         case .cue(let label): return "提示音 · " + label
         case .paused: return "已暂停"
         case .held: return "勿扰中 · 已准备，等待朗读"
+        case .failed(let provider, let reason):
+            guard let label = reason.label else { return "播放失败" }
+            return LineupCatalog.providerName(provider) + " 生成失败 · " + label
         }
     }
 
@@ -41,6 +47,7 @@ enum PlaybackPhase: Equatable {
         case .backingOff(_, let retryAt):
             let seconds = max(0, Int((retryAt.timeIntervalSince(now)).rounded(.up)))
             return seconds > 0 ? "\(seconds) 秒后重试" : "正在重试"
+        case .failed: return "失败"
         default: return nil
         }
     }
@@ -56,6 +63,7 @@ enum PlaybackPhase: Equatable {
         case .playing, .cue: .init(motion: .pulse, tint: .active)
         case .paused: .init(motion: .still, tint: .neutral)
         case .held, .backingOff: .init(motion: .still, tint: .attention)
+        case .failed: .init(motion: .still, tint: .failure)
         }
     }
 
@@ -83,4 +91,38 @@ struct PlaybackIndicator: Equatable {
     enum Tint: Equatable { case neutral, active, pending, attention, failure }
     var motion: Motion
     var tint: Tint
+}
+
+/// Display-only grouping of why a report did not play; never changes fallback rules (#134).
+enum PlaybackFailureReason: Equatable {
+    case rateLimited, quota, credentials, network, invalidAudio
+    /// Not a synthesis failure (language mismatch, oversized text, save errors, …).
+    case other
+
+    var label: String? {
+        switch self {
+        case .rateLimited: "限流"
+        case .quota: "额度不足"
+        case .credentials: "凭据或配置有误"
+        case .network: "网络问题"
+        case .invalidAudio: "音频无效"
+        case .other: nil
+        }
+    }
+
+    init(_ error: Error?) {
+        switch error {
+        case let failure as SpeechSynthesisFailure:
+            switch failure {
+            case .rateLimited: self = .rateLimited
+            case .quotaExceeded: self = .quota
+            case .rejected, .configuration: self = .credentials
+            case .unreachable, .timedOut, .transport: self = .network
+            case .emptyAudio, .excessiveAudio: self = .invalidAudio
+            }
+        case let failure as AudioExecution.Failure:
+            self = failure == .decode ? .invalidAudio : .other
+        default: self = .other
+        }
+    }
 }

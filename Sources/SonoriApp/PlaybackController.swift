@@ -98,7 +98,7 @@ import SonoriAudio
     /// In-flight phases resume as they were; resting ones are recomputed from the queue.
     nonisolated static func resumedPhase(_ before: PlaybackPhase?, resting: PlaybackPhase) -> PlaybackPhase {
         switch before {
-        case .none, .idle, .queued, .paused: resting
+        case .none, .idle, .queued, .paused, .failed: resting
         case .some(let phase): phase
         }
     }
@@ -108,8 +108,10 @@ import SonoriAudio
         return queued == 0 ? .idle : .queued(count: queued)
     }
     /// With nothing in flight, the phase follows the queue without touching notices.
+    /// A failure stays visible until the next report enters a lifecycle phase.
     private func settlePhase() {
         guard current == nil, !previewing, !cloudActive, activeUtterance == nil, preparation == nil else { return }
+        if case .failed = phase { return }
         phase = restingPhase
     }
     private func updateAudioGate() {
@@ -349,14 +351,14 @@ import SonoriAudio
         do { try store.update { $0.paused = true }; try store.removePending(except: current?.id); skip() }
         catch { status = "停止状态保存失败" }
     }
-    private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil) {
+    private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil, reason: PlaybackFailureReason = .other) {
         cancelCloud()
         fallbackNote = nil
         preparation?.cancel(); preparation = nil
         isSpeaking = false
         current = nil; announcedJobID = nil; activeUtterance = nil; remaining = []
         phaseBeforePause = nil
-        phase = restingPhase
+        phase = state == .failed ? .failed(provider: job.voice.provider, reason: reason) : restingPhase
         do {
             try store.finish(job, state: state, failure: failure)
             status = failure ?? (state == .played ? "播放结束" : "已跳过")
@@ -380,6 +382,7 @@ import SonoriAudio
             if voice.allowsFallback, voice.provider != "edgeTTS", let edge = VoiceServices.edgeFallback(for: voice) { candidates.append(edge) }
             var failures: [String] = []
             var retriedRateLimit = false
+            var lastError: Error?
             var index = 0
             while index < candidates.count {
                 let candidate = candidates[index]
@@ -420,7 +423,7 @@ import SonoriAudio
                         switch failure {
                         case .decode, .resumeRejected:
                             let message = failure == .decode ? "音频解码失败，未自动换声" : "音频恢复播放失败"
-                            if let actual = self.current { self.finish(actual, .failed, message) }
+                            if let actual = self.current { self.finish(actual, .failed, message, reason: PlaybackFailureReason(failure)) }
                             else { self.endCloudPreview(message) }
                             return
                         case .startRejected:
@@ -443,6 +446,7 @@ import SonoriAudio
                         continue
                     }
                     failures.append(Self.failureEntry(provider: candidate.provider, error: error))
+                    lastError = error
                     index += 1
                 }
             }
@@ -463,7 +467,7 @@ import SonoriAudio
                 }
             } else {
                 let message = failures.joined(separator: "；") + (Self.usesSystemFallback(voice) ? "；没有可用的同语言备用声音。" : "；未开启备用声音，未换声。")
-                if let job { self.finish(job, .failed, message) }
+                if let job { self.finish(job, .failed, message, reason: PlaybackFailureReason(lastError)) }
                 else { self.endCloudPreview(message) }
             }
         }
