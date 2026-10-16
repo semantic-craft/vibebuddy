@@ -13,20 +13,39 @@ enum PlaybackPhase: Equatable {
     case cue(label: String)
     case paused
     case held
+    /// One short retry of the same voice after a rate limit (#133).
+    case backingOff(provider: String, retryAt: Date)
 
     /// Lifecycle wording, verbatim from the pre-phase status strings.
-    var statusText: String? {
+    var statusText: String? { statusText(now: .now) }
+
+    func statusText(now: Date) -> String? {
         switch self {
-        case .idle, .queued: nil
-        case .preparing: "正在准备摘要／译文"
-        case .synthesizing(let provider): "正在生成语音 · " + provider
-        case .awaitingSystemVoice: "等待系统语音开始"
-        case .playing(let voice): voice.map { "播放中 · " + $0 } ?? "播放中"
-        case .cue(let label): "提示音 · " + label
-        case .paused: "已暂停"
-        case .held: "勿扰中 · 已准备，等待朗读"
+        case .backingOff(let provider, let retryAt):
+            let seconds = max(0, Int((retryAt.timeIntervalSince(now)).rounded(.up)))
+            return LineupCatalog.providerName(provider) + " 限流 · " + (seconds > 0 ? "\(seconds) 秒后重试" : "正在重试")
+        case .idle, .queued: return nil
+        case .preparing: return "正在准备摘要／译文"
+        case .synthesizing(let provider): return "正在生成语音 · " + provider
+        case .awaitingSystemVoice: return "等待系统语音开始"
+        case .playing(let voice): return voice.map { "播放中 · " + $0 } ?? "播放中"
+        case .cue(let label): return "提示音 · " + label
+        case .paused: return "已暂停"
+        case .held: return "勿扰中 · 已准备，等待朗读"
         }
     }
+
+    /// Short trailing note for the capsule; nil when the dot alone suffices.
+    func capsuleNote(now: Date) -> String? {
+        switch self {
+        case .backingOff(_, let retryAt):
+            let seconds = max(0, Int((retryAt.timeIntervalSince(now)).rounded(.up)))
+            return seconds > 0 ? "\(seconds) 秒后重试" : "正在重试"
+        default: return nil
+        }
+    }
+    /// Whether the wording changes with time and needs a per-second refresh.
+    var isCountingDown: Bool { if case .backingOff = self { true } else { false } }
 
     var indicator: PlaybackIndicator {
         switch self {
@@ -36,7 +55,7 @@ enum PlaybackPhase: Equatable {
         case .synthesizing, .awaitingSystemVoice: .init(motion: .dots, tint: .active)
         case .playing, .cue: .init(motion: .pulse, tint: .active)
         case .paused: .init(motion: .still, tint: .neutral)
-        case .held: .init(motion: .still, tint: .attention)
+        case .held, .backingOff: .init(motion: .still, tint: .attention)
         }
     }
 
@@ -47,11 +66,13 @@ enum PlaybackPhase: Equatable {
     }
 
     /// Spoken by VoiceOver; never relies on the dot's colour or motion.
-    var accessibilityText: String {
+    var accessibilityText: String { accessibilityText(now: .now) }
+
+    func accessibilityText(now: Date) -> String {
         switch self {
         case .idle: "等待朗读"
         case .queued(let count): "\(count) 条等待播放"
-        default: statusText ?? "等待朗读"
+        default: statusText(now: now) ?? "等待朗读"
         }
     }
 }

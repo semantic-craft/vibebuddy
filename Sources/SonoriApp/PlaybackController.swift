@@ -31,13 +31,24 @@ import SonoriAudio
     private var previewPaused = false
     private var preparation: Task<Void, Never>?
     private let processText: @Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText
+    /// Rate-limit backoff seams (#133): delay before the single retry, the clock, and the tick sleeper.
+    private let retryDelay: @MainActor () -> TimeInterval
+    private let now: @MainActor () -> Date
+    private let sleep: @Sendable (TimeInterval) async throws -> Void
+    static let backoffTick: TimeInterval = 0.1
+    /// 2.5 s ± 20 % jitter: short enough that a report stays close to the agent's progress.
+    static func defaultRetryDelay() -> TimeInterval { 2.5 * Double.random(in: 0.8...1.2) }
 
     init(store: InboxStore, synthesizer: AVSpeechSynthesizer = AVSpeechSynthesizer(),
          services: VoiceServices = VoiceServices(),
          makeAudioPlayer: @escaping (Data) throws -> any SpeechAudioPlayer = { data in
              try NativeSpeechAudioPlayer(data: data)
-         }, processText: (@Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText)? = nil) {
+         }, processText: (@Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText)? = nil,
+         retryDelay: @escaping @MainActor () -> TimeInterval = PlaybackController.defaultRetryDelay,
+         now: @escaping @MainActor () -> Date = Date.init,
+         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.services = services; self.audioExecution = AudioExecution(makePlayer: makeAudioPlayer)
+        self.retryDelay = retryDelay; self.now = now; self.sleep = sleep
         self.synthesizer = synthesizer
         self.processText = processText ?? { text, reading, service, context in
             try await SummaryRouting.generate(service: service) { selected in
@@ -63,6 +74,7 @@ import SonoriAudio
             return VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini", model: GeminiSpeechSynthesizer.defaultModel)
         }
         audioExecution.onSpeakingChanged = { [weak self] in self?.isSpeaking = $0 }
+        audioExecution.onHeld = { [weak self] in self?.enter(.held) }
         synthesizer.delegate = self
         subscription = store.$snapshot.sink { [weak self] _ in
             Task { @MainActor [weak self] in self?.pump() }
@@ -81,7 +93,7 @@ import SonoriAudio
     /// Enter a lifecycle phase; its wording replaces any one-off notice.
     private func enter(_ next: PlaybackPhase) {
         phase = next
-        if let text = next.statusText { status = text }
+        if let text = next.statusText(now: now()) { status = text }
     }
     /// In-flight phases resume as they were; resting ones are recomputed from the queue.
     nonisolated static func resumedPhase(_ before: PlaybackPhase?, resting: PlaybackPhase) -> PlaybackPhase {
@@ -367,13 +379,18 @@ import SonoriAudio
             var candidates = [voice]
             if voice.allowsFallback, voice.provider != "edgeTTS", let edge = VoiceServices.edgeFallback(for: voice) { candidates.append(edge) }
             var failures: [String] = []
-            for candidate in candidates {
+            var retriedRateLimit = false
+            var index = 0
+            while index < candidates.count {
+                let candidate = candidates[index]
                 do {
                     self.enter(.synthesizing(provider: candidate.provider))
                     let settings = self.store.snapshot.voiceProviderSettings?[candidate.provider] ?? VoiceProviderSettings()
                     var actual = job
                     actual?.voice = candidate; actual?.catalogVoice = nil
                     self.fallbackNote = failures.isEmpty ? nil : "已使用备用声音：" + failures.joined(separator: "；") + " → " + candidate.provider + " / " + candidate.voiceID
+                    // A rate-limited primary is the one switch users cannot infer; surface it (#133).
+                    if retriedRateLimit, index > 0 { self.fallbackNotice = self.fallbackNote }
                     self.updateAudioGate()
                     try await self.audioExecution.run(volume: candidate.volume,
                         rate: max(0.5, min(2, candidate.rate / 0.5)), generate: {
@@ -419,7 +436,14 @@ import SonoriAudio
                             }
                         }
                     }
-                    failures.append(candidate.provider + "：" + VoiceServices.message(error))
+                    // Only the primary voice, only before any audio, only once (#133).
+                    if index == 0, !retriedRateLimit, Self.isRateLimited(error) {
+                        retriedRateLimit = true
+                        guard await self.backOff(provider: candidate.provider, generation: generation) else { return }
+                        continue
+                    }
+                    failures.append(Self.failureEntry(provider: candidate.provider, error: error))
+                    index += 1
                 }
             }
             guard !Task.isCancelled, self.cloudGeneration == generation else { return }
@@ -442,6 +466,26 @@ import SonoriAudio
                 if let job { self.finish(job, .failed, message) }
                 else { self.endCloudPreview(message) }
             }
+        }
+    }
+    nonisolated static func isRateLimited(_ error: Error) -> Bool {
+        (error as? SpeechSynthesisFailure) == .rateLimited
+    }
+    /// Fallback reason per candidate; a rate limit names itself so the switch is explainable.
+    static func failureEntry(provider: String, error: Error) -> String {
+        isRateLimited(error) ? LineupCatalog.providerName(provider) + " 限流" : provider + "：" + VoiceServices.message(error)
+    }
+    /// Waits for the retry while showing a countdown. Pause suspends the wait and resuming retries
+    /// at once; skip or cancel ends it. Returns false when the attempt is no longer current.
+    private func backOff(provider: String, generation: UUID) async -> Bool {
+        let retryAt = now().addingTimeInterval(retryDelay())
+        enter(.backingOff(provider: provider, retryAt: retryAt))
+        var pausedMeanwhile = false
+        while true {
+            guard !Task.isCancelled, cloudGeneration == generation else { return false }
+            if isPaused { pausedMeanwhile = true }
+            else if pausedMeanwhile || now() >= retryAt { return true }
+            do { try await sleep(Self.backoffTick) } catch { return false }
         }
     }
     static func usesSystemFallback(_ voice: VoiceProfile) -> Bool {

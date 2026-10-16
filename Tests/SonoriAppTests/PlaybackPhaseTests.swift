@@ -1,4 +1,5 @@
 import XCTest
+import SonoriAudio
 @testable import SonoriApp
 
 /// Pure phase → presentation mapping (#131).
@@ -61,5 +62,27 @@ import XCTest
             XCTAssertTrue((Theme.Motion.breatheFloor...1).contains(PhaseDot.breathe(time)))
             XCTAssertTrue((0...1).contains(PhaseDot.bead(time)))
         }
+    }
+
+    func testBackoffCountsDownAndIsStillAttention() {
+        let start = Date(timeIntervalSinceReferenceDate: 100)
+        let phase = PlaybackPhase.backingOff(provider: "minimax", retryAt: start.addingTimeInterval(2.2))
+        XCTAssertEqual(phase.statusText(now: start), "MiniMax 限流 · 3 秒后重试")
+        XCTAssertEqual(phase.statusText(now: start.addingTimeInterval(2.5)), "MiniMax 限流 · 正在重试")
+        XCTAssertEqual(phase.capsuleNote(now: start.addingTimeInterval(1.5)), "1 秒后重试")
+        XCTAssertEqual(phase.accessibilityText(now: start), "MiniMax 限流 · 3 秒后重试")
+        XCTAssertEqual(phase.indicator, .init(motion: .still, tint: .attention))
+        XCTAssertTrue(phase.isCountingDown)
+        XCTAssertFalse(PlaybackPhase.playing(voice: nil).isCountingDown)
+        XCTAssertNil(PlaybackPhase.playing(voice: nil).capsuleNote(now: start))
+    }
+
+    func testOnlyRateLimitTriggersBackoffAndNamesItself() {
+        XCTAssertTrue(PlaybackController.isRateLimited(SpeechSynthesisFailure.rateLimited))
+        for other: SpeechSynthesisFailure in [.quotaExceeded, .rejected, .configuration, .unreachable, .timedOut, .transport, .emptyAudio, .excessiveAudio] {
+            XCTAssertFalse(PlaybackController.isRateLimited(other), "\(other)")
+        }
+        XCTAssertEqual(PlaybackController.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.rateLimited), "MiniMax 限流")
+        XCTAssertEqual(PlaybackController.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.quotaExceeded), "minimax：额度或余额不足")
     }
 }

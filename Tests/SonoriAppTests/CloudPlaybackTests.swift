@@ -11,14 +11,29 @@ private actor SynthesisCalls {
     var texts: [String] = []
     func record(_ provider: String, _ key: String, _ text: String) { providers.append(provider); keys.append(key); texts.append(text) }
 }
+/// Rate-limits the first N requests per provider (#133).
+private actor RateLimitBudget {
+    var remaining: [String: Int]
+    init(_ remaining: [String: Int]) { self.remaining = remaining }
+    func take(_ provider: String) -> Bool {
+        guard let left = remaining[provider], left > 0 else { return false }
+        remaining[provider] = left - 1; return true
+    }
+}
+/// A manual clock for backoff tests; time only moves when the test says so.
+@MainActor private final class ManualClock {
+    var date = Date(timeIntervalSinceReferenceDate: 0)
+}
 private struct StubCloudSynth: SpeechSynthesizer {
     let provider: String
     let calls: SynthesisCalls
     var failures: Set<String> = []
     var delay = false
+    var rateLimits: RateLimitBudget?
     func synthesize(_ text: String, apiKey: String) async throws -> Data {
         await calls.record(provider, apiKey, text)
         if delay { try? await Task.sleep(for: .milliseconds(150)) }
+        if let rateLimits, await rateLimits.take(provider) { throw SpeechSynthesisFailure.rateLimited }
         if failures.contains(provider) { throw SpeechSynthesisFailure.rejected }
         return Data([1, 2, 3])
     }
@@ -101,6 +116,136 @@ private struct StubCloudSynth: SpeechSynthesizer {
         try await wait { audio.isPlaying }
         audio.onCompletion?(true)
         try await wait { player.phase == .idle }
+    }
+
+    // MARK: Rate-limit backoff (#133)
+
+    private func backoffPlayer(_ store: InboxStore, calls: SynthesisCalls, audio: StubAudioPlayer, limits: [String: Int],
+                               failures: Set<String> = [], clock: ManualClock) throws -> PlaybackController {
+        PlaybackController(store: store, services: try service(calls: calls, failures: failures, rateLimits: RateLimitBudget(limits)),
+                           makeAudioPlayer: { _ in audio }, retryDelay: { 2.5 }, now: { clock.date },
+                           sleep: { _ in try await Task.sleep(for: .milliseconds(5)) })
+    }
+
+    func testRateLimitRetriesSameVoiceOnceThenPlaysWithoutFallback() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: ["openai": 1], clock: clock)
+        let (phases, token) = recordPhases(player); defer { token.cancel() }
+        player.togglePause()
+        try await wait { if case .backingOff = player.phase { true } else { false } }
+        XCTAssertEqual(player.phase, .backingOff(provider: "openai", retryAt: clock.date.addingTimeInterval(2.5)))
+        XCTAssertEqual(player.phase.statusText(now: clock.date), "OpenAI 限流 · 3 秒后重试")
+        XCTAssertEqual(player.phase.capsuleNote(now: clock.date.addingTimeInterval(1)), "2 秒后重试")
+        let early = await calls.providers; XCTAssertEqual(early, ["openai"], "No retry before the delay elapses")
+        clock.date.addTimeInterval(2.5)
+        try await wait { audio.isPlaying }
+        let providers = await calls.providers
+        XCTAssertEqual(providers, ["openai", "openai"])
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "openai")
+        XCTAssertNil(store.snapshot.reports[0].voiceFallback)
+        XCTAssertNil(player.fallbackNotice)
+        assertSubsequence([.synthesizing(provider: "openai"), .backingOff(provider: "openai", retryAt: Date(timeIntervalSinceReferenceDate: 2.5)),
+                           .synthesizing(provider: "openai"), .playing(voice: "stub")], in: phases())
+        player.stopAll()
+    }
+
+    func testRateLimitTwiceFallsBackToEdgeAndNamesTheReason() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: ["openai": 2], clock: clock)
+        player.togglePause()
+        try await wait { if case .backingOff = player.phase { true } else { false } }
+        clock.date.addTimeInterval(3)
+        try await wait { audio.isPlaying }
+        let providers = await calls.providers
+        XCTAssertEqual(providers, ["openai", "openai", "edgeTTS"], "Exactly one backoff, then the existing fallback")
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
+        XCTAssertTrue(store.snapshot.reports[0].voiceFallback?.contains("OpenAI 限流") == true)
+        XCTAssertTrue(player.fallbackNotice?.contains("OpenAI 限流") == true)
+        player.stopAll()
+    }
+
+    func testRateLimitTwiceWithoutFallbackFailsWithoutSwitchingVoice() async throws {
+        let (store, root) = try fixture(fallback: false); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: ["openai": 2], clock: clock)
+        player.togglePause()
+        try await wait { if case .backingOff = player.phase { true } else { false } }
+        clock.date.addTimeInterval(3)
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        let providers = await calls.providers
+        XCTAssertEqual(providers, ["openai", "openai"])
+        XCTAssertTrue(store.snapshot.reports[0].failure?.contains("OpenAI 限流") == true)
+        XCTAssertEqual(audio.plays, 0)
+    }
+
+    func testNonRateLimitFailureDoesNotBackOff() async throws {
+        let (store, root) = try fixture(fallback: false); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: [:], failures: ["openai"], clock: clock)
+        let (phases, token) = recordPhases(player); defer { token.cancel() }
+        player.togglePause()
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        let providers = await calls.providers
+        XCTAssertEqual(providers, ["openai"])
+        XCTAssertFalse(phases().contains { if case .backingOff = $0 { true } else { false } })
+    }
+
+    func testSkipDuringBackoffEndsWaitAndLateResultNeverSpeaks() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        try store.receive(Report(nativeID: "next", agent: store.snapshot.agents[0].id, text: "★ next", occurredAt: .now), historical: false)
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: ["openai": 1], clock: clock)
+        player.togglePause()
+        try await wait { if case .backingOff = player.phase { true } else { false } }
+        let skipped = store.snapshot.reports.first { $0.text == "★ 固定测试正文" }!.id
+        player.skip()
+        try await wait { audio.isPlaying }
+        clock.date.addTimeInterval(10)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(store.snapshot.reports.first { $0.id == skipped }?.playback, .skipped)
+        XCTAssertEqual(audio.plays, 1, "Only the next report speaks")
+        XCTAssertEqual(player.current?.reportID, store.snapshot.reports.first { $0.text == "★ next" }?.id)
+        player.stopAll()
+    }
+
+    func testPauseDuringBackoffRetriesOnlyAfterResume() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: ["openai": 1], clock: clock)
+        player.togglePause()
+        try await wait { if case .backingOff = player.phase { true } else { false } }
+        player.togglePause()
+        XCTAssertEqual(player.phase, .paused)
+        clock.date.addTimeInterval(10)
+        try await Task.sleep(for: .milliseconds(60))
+        let whilePaused = await calls.providers
+        XCTAssertEqual(whilePaused, ["openai"], "Pause suspends the retry even after the delay elapses")
+        XCTAssertEqual(audio.plays, 0)
+        player.togglePause()
+        try await wait { audio.isPlaying }
+        let providers = await calls.providers
+        XCTAssertEqual(providers, ["openai", "openai"])
+        player.stopAll()
+    }
+
+    func testDoNotDisturbDuringBackoffRetriesButHoldsPlayback() async throws {
+        let (store, root) = try fixture(fallback: true); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = SynthesisCalls(), audio = StubAudioPlayer(), clock = ManualClock()
+        let player = try backoffPlayer(store, calls: calls, audio: audio, limits: ["openai": 1], clock: clock)
+        player.togglePause()
+        try await wait { if case .backingOff = player.phase { true } else { false } }
+        player.doNotDisturb = true
+        clock.date.addTimeInterval(3)
+        try await wait { player.phase == .held }
+        let providers = await calls.providers
+        XCTAssertEqual(providers, ["openai", "openai"])
+        XCTAssertEqual(audio.plays, 0)
+        XCTAssertEqual(player.status, "勿扰中 · 已准备，等待朗读")
+        player.doNotDisturb = false
+        try await wait { audio.isPlaying }
+        player.stopAll()
     }
 
     func testCompletionDeliveredWhilePausedDoesNotReplayOnResume() async throws {
@@ -240,11 +385,11 @@ private struct StubCloudSynth: SpeechSynthesizer {
         for _ in 0..<100 { if condition() { return }; try await Task.sleep(for: .milliseconds(20)) }
         XCTFail("Timed out")
     }
-    private func service(calls: SynthesisCalls, failures: Set<String> = [], delay: Bool = false) throws -> VoiceServices {
+    private func service(calls: SynthesisCalls, failures: Set<String> = [], delay: Bool = false, rateLimits: RateLimitBudget? = nil) throws -> VoiceServices {
         let keys = MemoryVoiceCredentials()
         for provider in VoiceServices.providers where provider.requiresApiKey { try keys.save("stub-\(provider.rawValue)", for: provider) }
         return VoiceServices(credentials: keys, confirmEdge: { true }, makeSynthesizer: { configuration in
-            StubCloudSynth(provider: configuration.provider.rawValue, calls: calls, failures: failures, delay: delay)
+            StubCloudSynth(provider: configuration.provider.rawValue, calls: calls, failures: failures, delay: delay, rateLimits: rateLimits)
         })
     }
     func testFinishWriteFailureCanRecoverWithoutReplayingOrBlockingNextReport() async throws {

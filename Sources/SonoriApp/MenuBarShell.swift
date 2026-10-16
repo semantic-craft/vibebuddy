@@ -251,9 +251,11 @@ struct MenuBarPanel: View {
                     VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                         Text(speakerName(report.agent)).fontWeight(.medium)
                         Text(report.title).font(Theme.Font.body).foregroundStyle(.secondary)
-                        if let phaseText = player.phase.statusText {
-                            Text(phaseText).font(Theme.Font.meta).foregroundStyle(.secondary)
-                                .accessibilityIdentifier(AXID.panelPhase)
+                        if player.phase.statusText != nil {
+                            PhaseClock(phase: player.phase) { now in
+                                Text(player.phase.statusText(now: now) ?? "").font(Theme.Font.meta).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier(AXID.panelPhase)
+                            }
                         }
                     }.lineLimit(1)
                         .accessibilityElement(children: .combine)
@@ -465,6 +467,11 @@ private struct CapsuleBody: View {
             BrandTile(mark: source.map(BrandMark.platform) ?? BrandMark(path: nil, symbol: "waveform", tint: .accentColor), size: Theme.Size.tileInline)
             (Text(name).fontWeight(.semibold) + Text("  " + text))
                 .font(Theme.Font.body).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if let phase = phaseSource.phase, phase.isCountingDown {
+                PhaseClock(phase: phase) { now in
+                    Text(phase.capsuleNote(now: now) ?? "").font(Theme.Font.meta).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
             IconButton(title: "关闭朗读提示", symbol: "xmark", identifier: AXID.capsuleClose, action: close)
         }.padding(.leading, Theme.Space.md).padding(.trailing, Theme.Space.md).frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .contain)
@@ -487,5 +494,16 @@ private struct CapsuleBody: View {
     init(_ player: PlaybackController?) {
         phase = player?.phase
         subscription = player?.$phase.sink { [weak self] in self?.phase = $0 }
+    }
+}
+
+/// Re-renders once a second only while a phase counts down; otherwise renders once.
+struct PhaseClock<Content: View>: View {
+    let phase: PlaybackPhase
+    @ViewBuilder let content: (Date) -> Content
+    var body: some View {
+        if phase.isCountingDown {
+            TimelineView(.periodic(from: .now, by: Theme.Duration.relativeTimeRefresh)) { context in content(context.date) }
+        } else { content(.now) }
     }
 }
