@@ -87,6 +87,8 @@ import Combine
         }
     }
     func monitorSources(now: Date = .now) async { await sourceMonitor.monitorSources(now: now) }
+    /// p95 of recent poll-round durations; nil before the first round (#141).
+    var pollP95: TimeInterval? { sourceMonitor.pollDurations.p95 }
     static func failureMessage(_ error: Error) -> String { FileSourceMonitor.failureMessage(error) }
     func perform(_ action: () throws -> Void) {
         do { try action() } catch { notice = "操作未保存：\(Self.failureMessage(error))" }

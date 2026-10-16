@@ -10,6 +10,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     public let contentStyle: ContentStyleStore
     private let url: URL
+    /// The v4 manifest location; the health self-check sizes it with its body files (#141).
+    public var fileURL: URL { url }
     let persistence: InboxPersistence
     /// Storage backend for updates; tests inject a writer to observe or block commits (#136).
     var writer: InboxWriting
