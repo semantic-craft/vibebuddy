@@ -18,6 +18,7 @@ import SonoriCore
     private let sourceAttach: @Sendable (URL, String, AgentIdentity?, Date, String?) throws -> CodexBatch
     private var discoveryRefreshTask: Task<Void, Never>?
     private var baselinedPaths = Set<String>()
+    private var everBaselinedPaths = Set<String>()
     private var lastPoll: [String: Date] = [:]
     /// Next fingerprint check per path, from `SourceActivityPolicy` at the last check (#140).
     private var nextCheck: [String: Date] = [:]
@@ -109,12 +110,22 @@ import SonoriCore
     /// Day-scale lifecycle: once a minute is plenty.
     private func cleanUp(now: Date) {
         lastCleanup = now
+        let active = activeConnections(at: now)
         perform {
             let pinned = store.retentionPins?() ?? []
-            try store.cleanUpSessions(now: now, pinned: pinned)
             try store.cleanUpHistory(now: now, pinned: pinned)
+            try store.cleanUpSessions(now: now, pinned: pinned, activeConnections: active)
         }
         pruneMonitorState()
+    }
+    private func activeConnections(at now: Date) -> Set<AgentIdentity> {
+        var result = Set<AgentIdentity>()
+        for connection in store.snapshot.connections where sourceEnabled(connection.kind) && dormant[connection.path] == nil {
+            if activitySchedule(connection, now: now).tier <= .warm {
+                result.insert(connection.identity)
+            }
+        }
+        return result
     }
     /// A directory scan of every source root; new sessions are rare enough for 60 s.
     private func startDiscovery(now: Date) {
@@ -408,6 +419,15 @@ import SonoriCore
                 guard confirmYobiru(batch) else { return }
                 guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(source) else { return }
             }
+            let revived = automatically && everBaselinedPaths.contains(url.path)
+            let referenceNow = max(now, batch.reports.map(\.orderingDate).max() ?? now)
+            let incoming: [Report]
+            if revived {
+                let cutoff = referenceNow.addingTimeInterval(-InboxRetention.coldAge)
+                incoming = batch.reports.filter { $0.orderingDate >= cutoff }
+            } else {
+                incoming = batch.reports
+            }
             if !store.snapshot.agents.contains(where: { $0.id == batch.identity }) {
                 guard canCreateProfile() else { notice = "未检测到系统声音，请先配置可用声音。"; return }
                 var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))",
@@ -417,9 +437,10 @@ import SonoriCore
                 if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
                 try store.save(profile)
             }
-            let connection = SourceConnection(path: url.path, scope: batch.identity.accountScope, sessionID: batch.identity.stableAgentID, source: source)
+            var connection = SourceConnection(path: url.path, scope: batch.identity.accountScope, sessionID: batch.identity.stableAgentID, source: source)
+            connection.createdAt = now
             if let existing = store.snapshot.connections.first(where: { $0.path == url.path }), existing.identity != connection.identity { throw CodexSourceFailure.changedIdentity }
-            let count = try store.receive(batch.reports, historical: { _ in true })
+            let count = try store.receive(incoming, historical: { _ in !revived })
             try store.update { state in
                 state.connections.removeAll { $0.identity == connection.identity }
                 state.connections.append(connection)
@@ -434,8 +455,18 @@ import SonoriCore
                 invalidateReads()
                 candidates.removeAll { $0.identity.source == source && $0.identity.accountScope != batch.identity.accountScope }
             }
-            clearBaseline(connection.path); setSourceState(connection.path, .pending)
-            notice = "已接入，补收 \(count) 条（不自动播放）。"
+            if revived {
+                baselinedPaths.insert(connection.path); everBaselinedPaths.insert(connection.path)
+                stamps[connection.path] = sourceFingerprint(connection)
+                if source == "codex" {
+                    codexSizes[connection.path] = (try? FileManager.default.attributesOfItem(atPath: connection.path)[.size] as? NSNumber)?.uint64Value
+                }
+                setSourceState(connection.path, .connected(batch.reports.count))
+                notice = count > 0 ? "收到 \(count) 条新回报。" : "已接入，补收 0 条（不自动播放）。"
+            } else {
+                clearBaseline(connection.path); setSourceState(connection.path, .pending)
+                notice = "已接入，补收 \(count) 条（不自动播放）。"
+            }
         } catch { notice = "无法接入：\(Self.failureMessage(error))。文件可能不支持、无权限或身份已变化。" }
     }
     func resetGrokScope() {
@@ -497,6 +528,7 @@ import SonoriCore
                     prefs.disconnectedSessions = excluded; state.sourcePreferences = prefs
                 }
             }
+            everBaselinedPaths.remove(connection.path)
             invalidateReads(); clearBaseline(connection.path); sourceStates.removeValue(forKey: connection.path)
         } catch { notice = "断开未保存：\(Self.failureMessage(error))" }
     }
@@ -642,7 +674,7 @@ import SonoriCore
                let stamp = await unchangedSinceLastRun(connection), isConnected(connection) {
                 // Nothing was written since Sonori last saved: adopt the stored reports as the
                 // baseline instead of re-parsing hundreds of transcripts at launch.
-                stamps[connection.path] = stamp; baselinedPaths.insert(connection.path); lastPoll[connection.path] = now
+                stamps[connection.path] = stamp; baselinedPaths.insert(connection.path); everBaselinedPaths.insert(connection.path); lastPoll[connection.path] = now
                 setSourceState(connection.path, .connected(storedReportCounts[connection.identity] ?? 0))
                 continue
             }
@@ -684,16 +716,28 @@ import SonoriCore
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
                 if seeding { activitySeed[connection.path] = modified ?? now }
                 if connection.kind == "codex" { setSessionDisplayName(batch.identity, batch.displayName) }
-                // A retained connection must not resurrect a removed profile for duplicate history.
-                if !store.snapshot.agents.contains(where: { $0.id == batch.identity }),
-                   batch.reports.contains(where: { report in !store.snapshot.reports.contains(where: { $0.id == report.id }) }) {
-                    var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? store.historicalName(for: batch.identity),
-                        availableVoices: availableVoices())
-                    profile.joinedAt = now; profile.isNewSession = true
-                    try store.save(profile)
+                // A retained connection must not resurrect a removed profile for duplicate or expired history.
+                let cutoff = now.addingTimeInterval(-InboxRetention.coldAge)
+                let hadProfile = store.snapshot.agents.contains(where: { $0.id == batch.identity })
+                let incomingReports: [Report]
+                if !hadProfile {
+                    let candidateReports = batch.reports.filter { report in
+                        store.snapshot.reports.contains(where: { $0.id == report.id }) || report.orderingDate >= cutoff
+                    }
+                    if candidateReports.contains(where: { report in !store.snapshot.reports.contains(where: { $0.id == report.id }) }) {
+                        var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? store.historicalName(for: batch.identity),
+                            availableVoices: availableVoices())
+                        profile.joinedAt = now; profile.isNewSession = true
+                        try store.save(profile)
+                        incomingReports = candidateReports
+                    } else {
+                        incomingReports = []
+                    }
+                } else {
+                    incomingReports = batch.reports
                 }
                 let historical = resumed || !baselinedPaths.contains(connection.path)
-                let added = try store.receive(batch.reports) { report in
+                let added = try store.receive(incomingReports) { report in
                     historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)
                 }
                 if connection.kind == "cursor", batch.reports.isEmpty {
@@ -701,7 +745,7 @@ import SonoriCore
                     if resumed { baselinedPaths.remove(connection.path) }
                     setSourceState(connection.path, .waiting)
                 } else {
-                    baselinedPaths.insert(connection.path)
+                    baselinedPaths.insert(connection.path); everBaselinedPaths.insert(connection.path)
                     setSourceState(connection.path, .connected(batch.reports.count))
                 }
                 stamps[connection.path] = stamp

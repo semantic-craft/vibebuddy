@@ -70,7 +70,7 @@ public enum InboxRetention {
         let referenced = Set(state.agents.map(\.id)).union(state.reports.map(\.agent)).union(pinned)
         let connectionCount = state.connections.count
         state.connections.removeAll {
-            !referenced.contains($0.identityValue) && ($0.createdAt == nil || $0.createdAt! < cutoff)
+            !referenced.contains($0.identityValue) && !isProtected($0.identityValue, pinned: pinned) && ($0.createdAt == nil || $0.createdAt! < cutoff)
         }
         let aliases = state.sourceReportAliases?.filter { reportIDs.contains($0.value) }
         let aliasesChanged = aliases?.count != state.sourceReportAliases?.count
@@ -115,11 +115,20 @@ public enum InboxRetention {
 /// shown in the status panel ("已裁剪 N 条，最早保留到 某日").
 public struct InboxColdTrim: Codable, Equatable, Sendable {
     public var removed: Int
+    public var removedProfiles: Int = 0
     /// `receivedAt` of the oldest unprotected report still stored; nil when none is left.
     public var earliest: Date?
     public var at: Date
-    public init(removed: Int, earliest: Date?, at: Date) {
-        self.removed = removed; self.earliest = earliest; self.at = at
+    public init(removed: Int, removedProfiles: Int = 0, earliest: Date?, at: Date) {
+        self.removed = removed; self.removedProfiles = removedProfiles; self.earliest = earliest; self.at = at
+    }
+    enum CodingKeys: String, CodingKey { case removed, removedProfiles, earliest, at }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        removed = try c.decode(Int.self, forKey: .removed)
+        removedProfiles = try c.decodeIfPresent(Int.self, forKey: .removedProfiles) ?? 0
+        earliest = try c.decodeIfPresent(Date.self, forKey: .earliest)
+        at = try c.decode(Date.self, forKey: .at)
     }
 }
 

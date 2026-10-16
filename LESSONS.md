@@ -27,9 +27,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Seen 1x (2026-10-16)
 
 ### 读失败不等于读完，「0 行」也要分清不存在与没变化
-- 出事：PR #152 首版历史分页用 `try?` 读冷区，一行缺正文抛 `missingBody` 就被当成扫完，之后的旧历史静默消失；`markRead` 走冷区时把 `updateColdReports` 返回 0 当成功，不存在的 ID 不再抛 `missingReport`；合并窗口累加的逐出记录在报告重播回内存后未清除，过期时仍按旧值写成冷行（审阅指出）。
-- 修复：PR #152 后续提交：分页页带失败状态并可重试、缺正文行跳过计数；`updateColdReports` 区分匹配数与改动数；提交时清掉已回到快照的暂存逐出。
-- Done right: `TieredRetentionTests` 三条新测试（缺正文冷行后仍能翻页、SQLite 上 `markRead` 未知 ID 抛错、同窗口重播后过期不入冷区）在改动前都是断言失败；分页、存储调用的「空结果」先问清是没有、没变还是读失败。
+- 出事：PR #152 首版历史分页用 `try?` 读冷区，一行缺正文抛 `missingBody` 就被当成扫完，之后的旧历史静默消失；`markRead` 走冷区时把 `updateColdReports` 返回 0 当成功，不存在的 ID 不再抛 `missingReport`；合并窗口累加的逐出记录在报告重播回内存后未清除，过期时仍按旧值写成冷行（审阅指出）。PR #153 首版 `cleanUpSessions` 在冷区 `latestReceivedAt` 查询失败时用 `(try? result.get()) ?? [:]` 把读失败当成冷区无回报（且 `latestReceivedAt` 未校验 `sqlite3_step` 错误码），误删仍有冷区回报的会话档案。
+- 修复：PR #152 后续提交：分页页带失败状态并可重试、缺正文行跳过计数；`updateColdReports` 区分匹配数与改动数；提交时清掉已回到快照的暂存逐出。PR #153 后续提交：`latestReceivedAt` 改走 `rows` 抛出 `sqlite3_step` 错误，冷区查询失败时跳过本轮清理并记录 `persistFailure`、下轮重试，不吞掉 `applySessionCleanup`/`recordRemovedProfiles` 错误。
+- Done right: `TieredRetentionTests` 三条新测试（缺正文冷行后仍能翻页、SQLite 上 `markRead` 未知 ID 抛错、同窗口重播后过期不入冷区）与 `SessionLifecycleTests.testColdZoneQueryFailureSkipsProfileDeletionAndRetriesAfterRecovery` 在改动前都是断言失败；分页、存储调用的「空结果」先问清是没有、没变还是读失败。
 - Seen 1x (2026-10-16)
 
 ### UI 验收中的状态变化必须核对存储动作与实际输出

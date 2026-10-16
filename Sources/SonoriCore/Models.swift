@@ -47,8 +47,13 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
 }
 
 public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
+    public static let defaultSystemVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     public var id: AgentIdentity
-    public var name: String
+    public var name: String {
+        didSet {
+            if name != oldValue { retainsSession = true; sessionEnded = false }
+        }
+    }
     public var voice: VoiceProfile
     public var automatic = true
     public var reading: ReadingSettings?
@@ -66,7 +71,44 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var sessionEnded: Bool?
     /// Sticky exemption after a user customizes the speaker, including rename/group/mute.
     public var retainsSession: Bool?
-    public var hasOverrides: Bool { overridesDefaults != false }
+    public var hasOverrides: Bool {
+        if let overridesDefaults { return overridesDefaults }
+        return hasSavedChoices()
+    }
+    public func hasDefaultName(reports: [Report] = []) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.caseInsensitiveCompare(id.stableAgentID) == .orderedSame
+            || trimmed == "#\(id.stableAgentID.suffix(6))"
+            || trimmed == PlatformSpeakerNames.name(id.source)
+            || trimmed.hasSuffix(" · 会话") {
+            return true
+        }
+        let title = SourceKind(rawValue: id.source)?.title ?? (id.source == "yobiru" ? "Yobiru（可选）" : PlatformSpeakerNames.name(id.source))
+        let legacy = id.source == "antigravity" ? "Antigravity" : title
+        for prefix in Set([title, legacy, PlatformSpeakerNames.name(id.source)]) {
+            if trimmed == "\(prefix) · \(id.stableAgentID)" || trimmed == "\(prefix) · \(id.stableAgentID.suffix(6))" {
+                return true
+            }
+        }
+        if let firstContext = reports.filter({ $0.agent == id }).min(by: { $0.occurredAt < $1.occurredAt })?.requirementContext,
+           let derived = SessionTitle.userMessage(firstContext),
+           trimmed == derived || trimmed == SessionTitle.displayName(title: derived) {
+            return true
+        }
+        return false
+    }
+    public func hasSavedChoices(defaultVoice: VoiceProfile = Self.defaultSystemVoice, reports: [Report] = []) -> Bool {
+        if overridesDefaults == true || retainsSession == true || catalogVoice != nil || !automatic
+            || reading != nil || milestoneRule != MilestoneRule() || !avatar.isEmpty
+            || (!department.isEmpty && department != "未分组")
+            || (voice != defaultVoice && voice != Self.defaultSystemVoice) {
+            return true
+        }
+        if overridesDefaults == nil && !hasDefaultName(reports: reports) {
+            return true
+        }
+        return false
+    }
     enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
