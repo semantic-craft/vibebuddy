@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import OSLog
 
 public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, conflict, missingAgent, missingReport, queueFull }
 
@@ -362,21 +363,38 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             coldCandidates.insert(profile.id)
         }
         guard database != nil, !coldCandidates.isEmpty else {
-            let removedCount = try applySessionCleanup(now: now, directPins: pinned, effectivePinned: effectivePinned,
-                                                       activeConnections: activeConnections, coldLatest: [:])
-            if removedCount > 0 { try recordRemovedProfiles(removedCount, now: now, pinned: effectivePinned) }
+            do {
+                let removedCount = try applySessionCleanup(now: now, directPins: pinned, effectivePinned: effectivePinned,
+                                                           activeConnections: activeConnections, coldLatest: [:])
+                if removedCount > 0 { try recordRemovedProfiles(removedCount, now: now, pinned: effectivePinned) }
+            } catch {
+                recordCleanupFailure(error)
+                throw error
+            }
             return
         }
         let candidates = coldCandidates
+        var followUpError: Error?
         try onColdZone({ (database: InboxDatabase) -> [AgentIdentity: Date] in
             try database.latestReceivedAt(for: candidates)
         }) { [weak self] result in
             guard let self else { return }
-            let coldLatest = (try? result.get()) ?? [:]
-            let removedCount = (try? self.applySessionCleanup(now: now, directPins: pinned, effectivePinned: effectivePinned,
-                                                              activeConnections: activeConnections, coldLatest: coldLatest)) ?? 0
-            if removedCount > 0 { try? self.recordRemovedProfiles(removedCount, now: now, pinned: effectivePinned) }
+            do {
+                let coldLatest = try result.get()
+                if self.pendingPersist == nil { self.persistFailure = nil }
+                let removedCount = try self.applySessionCleanup(now: now, directPins: pinned, effectivePinned: effectivePinned,
+                                                                activeConnections: activeConnections, coldLatest: coldLatest)
+                if removedCount > 0 { try self.recordRemovedProfiles(removedCount, now: now, pinned: effectivePinned) }
+            } catch {
+                self.recordCleanupFailure(error)
+                followUpError = error
+            }
         }
+        if let followUpError { throw followUpError }
+    }
+    private func recordCleanupFailure(_ error: Error) {
+        persistFailure = "\(error)"
+        Logger(subsystem: "Sonori", category: "Inbox").error("Session cleanup failed: \(String(describing: error), privacy: .private)")
     }
     private static func isShortLivedSession(_ id: AgentIdentity) -> Bool {
         !id.isPlatformSpeaker && (SourceKind(rawValue: id.source)?.isShortLived == true || SourcePreferences.hookSources.contains(id.source))
@@ -437,9 +455,15 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             try onColdZone({ (database: InboxDatabase) -> InboxColdTrim? in
                 try database.recordProfileTrim(removedProfiles: count, now: now, pinned: pinned)
             }) { [weak self] result in
-                guard let self, case .success(let trim?) = result else { return }
-                self.coldTrim = trim
-                self.revision &+= 1
+                guard let self else { return }
+                do {
+                    if let trim = try result.get() {
+                        self.coldTrim = trim
+                        self.revision &+= 1
+                    }
+                } catch {
+                    self.recordCleanupFailure(error)
+                }
             }
         } else {
             let previous = coldTrim

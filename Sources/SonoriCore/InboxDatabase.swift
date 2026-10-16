@@ -562,10 +562,12 @@ final class InboxDatabase: @unchecked Sendable {
     func latestReceivedAt(for identities: Set<AgentIdentity>) throws -> [AgentIdentity: Date] {
         var result: [AgentIdentity: Date] = [:]
         for identity in identities {
-            try withStatement("SELECT max(received_at) FROM reports WHERE source = ?1 AND identity = ?2",
-                              [.text(identity.source), .text(Self.key(identity))]) { statement in
-                guard sqlite3_step(statement) == SQLITE_ROW, sqlite3_column_type(statement, 0) != SQLITE_NULL else { return }
-                result[identity] = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 0))
+            try rows("SELECT max(received_at) FROM reports WHERE source = ?1 AND identity = ?2",
+                     [.text(identity.source), .text(Self.key(identity))]) { statement in
+                if sqlite3_column_type(statement, 0) != SQLITE_NULL {
+                    result[identity] = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 0))
+                }
+                return false
             }
         }
         return result
