@@ -1,7 +1,7 @@
 import Foundation
 
 /// Stored with Sonori's inbox; a historical import never completes first-report verification.
-public struct OnboardingProgress: Codable, Sendable {
+public struct OnboardingProgress: Codable, Equatable, Sendable {
     public var deferred = false
     public var completed = false
     public var agent: AgentIdentity?

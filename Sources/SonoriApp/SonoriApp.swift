@@ -42,11 +42,13 @@ import SonoriCore
             #endif
             lease = acquiredLease
             let createdModel = AppModel(store: store, startMonitoring: !hookPreview && !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser))
+            // MetricKit is not subscribed in isolated instances; the sampler itself runs there too.
+            let health = RuntimeHealthMonitor(store: store, pollP95: { [weak createdModel] in createdModel?.pollP95 }, subscribeMetricKit: !isolated)
             let dashboard = StatusDashboard(directory: directory, isolated: isolated, defaults: ShellPreferences.runtimeDefaults, writerOwned: true, localYobiru: { [weak createdModel] in
                 guard let model = createdModel else { return (0,0,0) }
                 let connections = model.store.snapshot.connections.filter { $0.kind == "yobiru" }
                 return (connections.count, connections.filter { model.connectionState($0).isConnected }.count, connections.filter { model.connectionState($0).isFailed }.count)
-            }) { [weak createdModel] in
+            }, health: health) { [weak createdModel] in
                 (createdModel?.store.snapshot.queue.count ?? 0, createdModel?.player.current != nil, createdModel?.manualDoNotDisturb == true || createdModel?.scheduledDoNotDisturb == true)
             }
             createdModel.statusDashboard = dashboard; dashboard.start(); AppDelegate.statusToStop = dashboard
@@ -96,6 +98,7 @@ import SonoriCore
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcutMonitor: Any?
     private var verificationSignals: [DispatchSourceSignal] = []
+    private var sleepObserver: NSObjectProtocol?
     func applicationDidFinishLaunching(_ notification: Notification) {
         if VerificationRuntime.isolated {
             for number in [SIGTERM, SIGINT] {
@@ -110,10 +113,18 @@ import SonoriCore
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             ShellShortcutRouter.handle(event)
         }
+        sleepObserver = Self.installSleepFlush()
     }
     static weak var storeToFlush: InboxStore?
     static weak var statusToStop: StatusDashboard?
     static var hooksToStop: HookListener?
+    /// flush() before system sleep (#136); quit is covered by applicationWillTerminate.
+    /// The center is injectable so tests can post the notification.
+    @discardableResult static func installSleepFlush(center: NotificationCenter = NSWorkspace.shared.notificationCenter) -> NSObjectProtocol {
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { storeToFlush?.flush() }
+        }
+    }
     func applicationWillTerminate(_ notification: Notification) {
         Self.hooksToStop?.stop()
         Self.statusToStop?.stop()
