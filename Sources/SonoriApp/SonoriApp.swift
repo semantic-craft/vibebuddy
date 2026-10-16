@@ -186,6 +186,8 @@ struct MainView: View {
     /// entry is the cursor a visited page starts after (nil: the newest page).
     @State private var pageStarts: [InboxHistoryCursor?] = [nil]
     @State private var page = InboxHistoryPage()
+    /// Bumped by 「重试」 after a failed page read; reloads the same page.
+    @State private var retries = 0
     static let pageSize = 50
     var reports: [Report] { page.reports }
     func matches(_ report: Report) -> Bool {
@@ -204,9 +206,10 @@ struct MainView: View {
         var filter: HistoryFilter
         var search: String
         var revision: Int
+        var retries: Int
     }
     var historyLoad: HistoryLoad {
-        HistoryLoad(start: pageStarts.last ?? nil, platform: selectedPlatform, filter: filter, search: search, revision: store.revision)
+        HistoryLoad(start: pageStarts.last ?? nil, platform: selectedPlatform, filter: filter, search: search, revision: store.revision, retries: retries)
     }
     func name(_ identity: AgentIdentity) -> String {
         guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return store.historicalName(for: identity) }
@@ -251,8 +254,21 @@ struct MainView: View {
                                 .help("回到上一页较新的回报")
                                 .accessibilityIdentifier(AXID.history("newerPage")).hitArea()
                             Spacer()
-                            Text("第 \(pageStarts.count) 页").foregroundStyle(.secondary)
-                                .accessibilityIdentifier(AXID.history("pageNumber"))
+                            if page.failure != nil {
+                                // A failed read is not the end of history; say so and offer a retry.
+                                Text("读取失败，可重试").foregroundStyle(.secondary)
+                                    .help(page.failure ?? "")
+                                    .accessibilityIdentifier(AXID.history("pageFailure"))
+                                Button("重试") { retries &+= 1 }
+                                    .accessibilityIdentifier(AXID.history("retryPage")).hitArea()
+                            } else {
+                                Text("第 \(pageStarts.count) 页").foregroundStyle(.secondary)
+                                    .accessibilityIdentifier(AXID.history("pageNumber"))
+                            }
+                            if page.missingBodies > 0 {
+                                Text("已跳过 \(page.missingBodies) 条缺正文的回报").foregroundStyle(.secondary)
+                                    .accessibilityIdentifier(AXID.history("missingBodies"))
+                            }
                             Spacer()
                             Button("较早") { pageStarts.append(page.next) }
                                 .disabled(page.next == nil)
@@ -261,7 +277,12 @@ struct MainView: View {
                         }.padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
                     }
                     .overlay {
-                        if reports.isEmpty {
+                        if reports.isEmpty, page.failure != nil {
+                            EmptyState(title: "读取失败，可重试", symbol: "exclamationmark.triangle", detail: "较早的历史暂时没有读出来，不是没有更多回报。", identifier: AXID.history("pageFailureEmpty")) {
+                                Button("重试") { retries &+= 1 }
+                                    .accessibilityIdentifier(AXID.history("retryPageEmpty"))
+                            }
+                        } else if reports.isEmpty {
                             EmptyState(title: store.snapshot.reports.isEmpty ? "等待第一条回报" : "没有匹配的回报", symbol: "tray", detail: store.snapshot.reports.isEmpty ? "在设置 › 平台中接入回报。" : "试试其他关键词或筛选条件。", identifier: AXID.historyEmpty) {
                                 Button("清除筛选") { search = ""; selectedPlatform = nil; filter = .all }
                                     .accessibilityIdentifier(AXID.historyReset)
@@ -285,7 +306,15 @@ struct MainView: View {
                     ReportDetailView(
                         report: report, speakerName: name(report.agent), playbackLabel: label(report.playback),
                         comparesOriginal: $comparesOriginal,
-                        markRead: { model.perform { try store.markRead(report.id, !report.isRead) } },
+                        markRead: {
+                            model.perform {
+                                // A cold report (#138) is marked on the writer queue; its
+                                // failure comes back here instead of passing as success.
+                                try store.markRead(report.id, !report.isRead) { [model] error in
+                                    if let error { model.notice = "操作未保存：\(AppModel.failureMessage(error))" }
+                                }
+                            }
+                        },
                         replay: { model.perform { try store.enqueue(report) } },
                         editVoice: { editing = store.snapshot.agents.first { $0.id == report.agent } }
                     ).id(report.id)

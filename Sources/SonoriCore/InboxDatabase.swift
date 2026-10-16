@@ -462,10 +462,21 @@ final class InboxDatabase: @unchecked Sendable {
         return found
     }
 
+    /// One read of stored rows for the history page: the reports, plus the IDs of
+    /// rows skipped because their body is missing (one damaged row must not hide
+    /// the rows after it), and the position of the last row read, skipped or not.
+    struct HistoryRows: Sendable {
+        var reports: [Report] = []
+        var missingBodies: [String] = []
+        var scanned = 0
+        var last: InboxHistoryCursor?
+    }
+
     /// Stored reports, hot and cold, after `cursor` in history order (newest
-    /// `receivedAt` first, ties by ID ascending).
-    func historyRows(after cursor: InboxHistoryCursor?, limit: Int) throws -> [Report] {
-        let columns = "SELECT r.id, r.metadata, b.text, b.requirement_context FROM reports r LEFT JOIN report_bodies b ON b.seq = r.seq"
+    /// `receivedAt` first, ties by ID ascending). A row without a body is skipped
+    /// and listed in `missingBodies`; any other read failure throws.
+    func historyRows(after cursor: InboxHistoryCursor?, limit: Int) throws -> HistoryRows {
+        let columns = "SELECT r.id, r.metadata, b.text, b.requirement_context, r.received_at FROM reports r LEFT JOIN report_bodies b ON b.seq = r.seq"
         let order = "ORDER BY r.received_at DESC, r.id ASC LIMIT ?"
         let sql: String, values: [Value]
         if let cursor {
@@ -475,26 +486,40 @@ final class InboxDatabase: @unchecked Sendable {
             sql = "\(columns) \(order)"
             values = [.int(Int64(limit))]
         }
-        var reports: [Report] = []
+        var result = HistoryRows()
         try rows(sql, values) { statement in
             let id = columnText(statement, 0) ?? ""
-            guard sqlite3_column_type(statement, 2) != SQLITE_NULL else { throw Corruption.missingBody(id) }
+            result.scanned += 1
+            result.last = InboxHistoryCursor(receivedAt: Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 4)), id: id)
+            guard sqlite3_column_type(statement, 2) != SQLITE_NULL else {
+                result.missingBodies.append(id)
+                return true
+            }
             var report = try Self.decoder.decode(Report.self, from: columnData(statement, 1))
             report.text = columnText(statement, 2) ?? ""
             report.requirementContext = columnText(statement, 3)
-            reports.append(report)
+            result.reports.append(report)
             return true
         }
-        return reports
+        return result
+    }
+
+    /// Outcome of `updateColdReports`: rows that matched the filter, and how many
+    /// of them actually changed.
+    struct ColdUpdate: Sendable {
+        var matched = 0
+        var changed = 0
     }
 
     /// Applies `mutate` to cold rows (`hot = 0`): the one with `id`, or every cold
     /// row when `id` is nil. `unreadOnly` skips rows already marked read before
     /// decoding them. Batches of 500 rows commit separately (the change is
-    /// idempotent); a batch without changes writes nothing. Returns how many rows changed.
+    /// idempotent); a batch without changes writes nothing. Returns how many rows
+    /// matched and how many changed: a cold report that already has the requested
+    /// state matches without changing, while an unknown ID matches nothing.
     @discardableResult
-    func updateColdReports(_ id: String?, unreadOnly: Bool = false, _ mutate: (inout Report) -> Void) throws -> Int {
-        var changed = 0
+    func updateColdReports(_ id: String?, unreadOnly: Bool = false, _ mutate: (inout Report) -> Void) throws -> ColdUpdate {
+        var changed = 0, matched = 0
         var after: Int64 = 0
         let filter = (id == nil ? "" : " AND id = ?2") + (unreadOnly ? " AND instr(metadata, CAST('\"isRead\":true' AS BLOB)) = 0" : "")
         while true {
@@ -506,6 +531,7 @@ final class InboxDatabase: @unchecked Sendable {
             }
             guard let last = batch.last else { break }
             after = last.seq
+            matched += batch.count
             var updates: [(seq: Int64, metadata: Data)] = []
             for item in batch {
                 var report = item.report
@@ -520,7 +546,7 @@ final class InboxDatabase: @unchecked Sendable {
             }
             if batch.count < 500 { break }
         }
-        return changed
+        return ColdUpdate(matched: matched, changed: changed)
     }
 
     /// Database bytes in use: pages minus the free list, so space freed by an
@@ -852,13 +878,28 @@ final class SQLiteInboxWriter: InboxWriting, @unchecked Sendable {
     }
 
     func submit(_ snapshot: InboxSnapshot) {
-        lock.withLock { staged = snapshot }
+        lock.withLock {
+            staged = snapshot
+            forgetReturnedEvictions(snapshot)
+        }
     }
 
     func submit(_ snapshot: InboxSnapshot, evicting evicted: [Report]) {
         lock.withLock {
             staged = snapshot
+            forgetReturnedEvictions(snapshot)
             for report in evicted { stagedEvictions[report.id] = report }
+        }
+    }
+
+    /// Caller holds `lock`. A staged eviction whose report is back in memory
+    /// (replayed within the same coalescing window) no longer applies: if it
+    /// later leaves again, a new eviction stages its latest value, while expiry
+    /// must delete it rather than write the stale value as a cold row.
+    private func forgetReturnedEvictions(_ snapshot: InboxSnapshot) {
+        guard !stagedEvictions.isEmpty else { return }
+        for report in snapshot.reports where stagedEvictions[report.id] != nil {
+            stagedEvictions.removeValue(forKey: report.id)
         }
     }
 
@@ -917,6 +958,7 @@ final class SQLiteInboxWriter: InboxWriting, @unchecked Sendable {
             lock.withLock {
                 if staged == nil { staged = snapshot }
                 stagedEvictions.merge(evicted) { newer, _ in newer }
+                if let staged { forgetReturnedEvictions(staged) }
             }
             return error
         }

@@ -1,4 +1,5 @@
 import XCTest
+import CSQLite
 @testable import SonoriCore
 
 /// Hot/cold retention and paged history (#138). Temporary folders and synthetic
@@ -22,6 +23,12 @@ import XCTest
     /// equal times by ID.
     private func historyOrder(_ reports: [Report]) -> [String] {
         reports.sorted { $0.receivedAt != $1.receivedAt ? $0.receivedAt > $1.receivedAt : $0.id < $1.id }.map(\.id)
+    }
+    private func sql(_ root: URL, _ statements: String) {
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(root.appendingPathComponent("inbox.sqlite").path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        XCTAssertEqual(sqlite3_exec(db, statements, nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(db)))
     }
     private func allPages(_ store: InboxStore) async -> [String] {
         var ids: [String] = [], cursor: InboxHistoryCursor?
@@ -190,5 +197,70 @@ import XCTest
         try store.update { $0.reports.append(report(9002, seconds: 12.5)) }
         assertMatchesFullSort(store, "a report landing inside the top six")
         assertMatchesFullSort(try open(root), "after a restart")
+    }
+
+    /// A cold row whose body is missing does not end the history: the page skips
+    /// that row and keeps reading, so the older rows after it are still listed
+    /// and `next` still points further back.
+    func testColdRowMissingBodyDoesNotHideOlderHistory() async throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let received = Date()
+        let agent = profile("ordinary")
+        let store = try open(root)
+        store.retentionPins = { [] }
+        try store.save(agent)
+        let reports = (0..<2005).map { n in
+            Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: received.addingTimeInterval(-Double(n)), receivedAt: received.addingTimeInterval(-Double(n)))
+        }
+        try store.update { $0.reports += reports }
+        let damaged = reports[2000]
+        XCTAssertFalse(store.snapshot.reports.contains { $0.id == damaged.id }, "the damaged report is a cold row")
+        sql(root, "DELETE FROM report_bodies WHERE seq = (SELECT seq FROM reports WHERE id = '\(damaged.id.replacingOccurrences(of: "'", with: "''"))');")
+
+        let page = await store.historyPage(after: InboxHistoryCursor(reports[1999]), limit: 2)
+        XCTAssertEqual(page.reports.map(\.id), [reports[2001].id, reports[2002].id], "rows after the damaged one are still listed")
+        XCTAssertNotNil(page.next, "older history remains reachable")
+    }
+
+    /// Marking an ID that is stored nowhere fails on SQLite as it does on JSON.
+    func testMarkReadOfUnknownIDThrowsMissingReportOnSQLite() throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(root)
+        try store.save(profile("ordinary"))
+        XCTAssertThrowsError(try store.markRead("no-such-report", true)) { error in
+            XCTAssertEqual(error as? InboxFailure, .missingReport)
+        }
+    }
+
+    /// Within one coalescing window, a report evicted from the hot zone, replayed
+    /// back into memory and then expired is deleted; the earlier eviction must not
+    /// write it as a cold row.
+    func testReplayedEvictionThatExpiresInTheSameWindowIsNotStoredCold() async throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let received = Date()
+        let agent = profile("ordinary")
+        let store = try open(root)
+        store.retentionPins = { [] }
+        try store.update { $0.automatic = false }
+        try store.save(agent)
+        store.persistDelay = 3600
+        let oldAt = received.addingTimeInterval(-29.5 * day)
+        let old = Report(nativeID: "old", agent: agent.id, text: "旧回报", occurredAt: oldAt, receivedAt: oldAt)
+        let recent = (0..<2000).map { n in
+            Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: received.addingTimeInterval(-Double(n)), receivedAt: received.addingTimeInterval(-Double(n)))
+        }
+        try store.update { $0.reports += recent + [old] }
+        XCTAssertFalse(store.snapshot.reports.contains { $0.id == old.id }, "evicted beyond the hot zone")
+        try store.enqueue(old)
+        XCTAssertTrue(store.snapshot.reports.contains { $0.id == old.id }, "replay brings it back into memory")
+        try store.update(trimmingAt: received.addingTimeInterval(day), pinned: []) { _ in }
+        XCTAssertFalse(store.snapshot.reports.contains { $0.id == old.id }, "past 30 days it expires")
+        store.flush()
+        XCTAssertNil(store.persistFailure)
+
+        let reopened = try open(root)
+        let ids = await allPages(reopened)
+        XCTAssertFalse(ids.contains(old.id), "an expired report is deleted, not stored as a cold row")
+        XCTAssertEqual(ids, historyOrder(recent))
     }
 }

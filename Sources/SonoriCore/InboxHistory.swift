@@ -55,19 +55,33 @@ extension InboxStore {
         // make it onto the page, so the scan stops there.
         let boundary = hot.count > limit ? InboxHistoryCursor(hot[limit]) : nil
         var cold: [Report] = []
+        var failure: String?
+        var missingBodies: Set<String> = []
+        // Rows up to `position` have been read; after a failed read only entries
+        // up to there are known to be in order.
+        var position = cursor
         if let database {
             let chunk = limit + 1
-            var position = cursor
             scan: while true {
-                guard let rows = try? await storedRows(database, after: position, limit: chunk) else { break }
-                for report in rows {
+                let rows: InboxDatabase.HistoryRows
+                do {
+                    rows = try await storedRows(database, after: position, limit: chunk)
+                } catch {
+                    // A read failure is not the end of history (#138 review): the
+                    // page says so and can be retried.
+                    failure = "\(error)"
+                    break
+                }
+                for id in rows.missingBodies where hotIDs[id] == nil { missingBodies.insert(id) }
+                for report in rows.reports {
                     if let boundary, !InboxHistoryCursor(report).precedes(boundary) { break scan }
                     guard hotIDs[report.id] == nil, matching(report) else { continue }
                     cold.append(report)
                     if cold.count > limit { break scan }
                 }
-                guard rows.count == chunk, let last = rows.last else { break }
-                position = InboxHistoryCursor(last)
+                // Skipped rows count as read, so the scan continues past them.
+                guard rows.scanned == chunk, let last = rows.last else { break }
+                position = last
             }
         }
         var merged: [Report] = []
@@ -79,11 +93,16 @@ extension InboxStore {
                 merged.append(cold[j]); j += 1
             }
         }
+        if let failure {
+            let known = merged.prefix { report in position.map { !$0.precedes(InboxHistoryCursor(report)) } ?? false }
+            return InboxHistoryPage(reports: Array(known.prefix(limit)), next: nil, failure: failure, missingBodies: missingBodies.count)
+        }
         let page = Array(merged.prefix(limit))
-        return InboxHistoryPage(reports: page, next: merged.count > limit ? page.last.map(InboxHistoryCursor.init) : nil)
+        return InboxHistoryPage(reports: page, next: merged.count > limit ? page.last.map(InboxHistoryCursor.init) : nil,
+                                missingBodies: missingBodies.count)
     }
 
-    private func storedRows(_ database: SQLiteInboxWriter, after cursor: InboxHistoryCursor?, limit: Int) async throws -> [Report] {
+    private func storedRows(_ database: SQLiteInboxWriter, after cursor: InboxHistoryCursor?, limit: Int) async throws -> InboxDatabase.HistoryRows {
         if persistDelay == 0 {
             return try database.performNow(draining: false) { try $0.historyRows(after: cursor, limit: limit) }
         }

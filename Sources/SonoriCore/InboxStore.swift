@@ -398,12 +398,28 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             state.reports[r].summary = result?.settings.summary == true ? result?.text : nil
         }
     }
-    public func markRead(_ id: String, _ value: Bool) throws {
+    /// Marks one report read or unread. A report outside the hot zone (#138) is
+    /// changed in place in the database; an ID stored nowhere throws
+    /// `missingReport`, as on JSON. In the cooperative persist mode the cold-zone
+    /// change runs on the writer queue and its outcome (nil, `missingReport` or a
+    /// database error) goes to `completion` instead of being thrown; in every
+    /// other case the function throws or returns and `completion` is not called.
+    public func markRead(_ id: String, _ value: Bool,
+                         completion: (@MainActor @Sendable (Error?) -> Void)? = nil) throws {
         guard snapshot.reports.contains(where: { $0.id == id }) else {
-            // A cold report (#138) is changed in place in the database.
             guard database != nil else { throw InboxFailure.missingReport }
-            try onColdZone({ (database: InboxDatabase) -> Int in try database.updateColdReports(id) { $0.isRead = value } }) { [weak self] (result: Result<Int, Error>) in
+            let deferred = persistDelay > 0
+            try onColdZone({ (database: InboxDatabase) -> Int in
+                let result = try database.updateColdReports(id) { $0.isRead = value }
+                // Nothing matched: the ID is not stored at all (a cold report that
+                // already has this state still matches).
+                guard result.matched > 0 else { throw InboxFailure.missingReport }
+                return result.changed
+            }) { [weak self] (result: Result<Int, Error>) in
                 if case .success(let changed) = result, changed > 0 { self?.revision &+= 1 }
+                if deferred, let completion {
+                    if case .failure(let error) = result { completion(error) } else { completion(nil) }
+                }
             }
             return
         }
@@ -421,7 +437,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         }
         guard database != nil else { return }
-        try onColdZone({ (database: InboxDatabase) -> Int in try database.updateColdReports(nil, unreadOnly: true) { $0.isRead = true } }) { [weak self] (result: Result<Int, Error>) in
+        try onColdZone({ (database: InboxDatabase) -> Int in try database.updateColdReports(nil, unreadOnly: true) { $0.isRead = true }.changed }) { [weak self] (result: Result<Int, Error>) in
             if case .success(let changed) = result, changed > 0 { self?.revision &+= 1 }
         }
     }

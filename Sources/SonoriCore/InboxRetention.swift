@@ -136,10 +136,18 @@ public struct InboxHistoryCursor: Hashable, Sendable {
 }
 
 /// One history page; `next` is the cursor of its last report when older reports exist.
+/// A failed database read is not "no more history": `failure` is set, `next` is
+/// nil and `reports` holds only what is known to be in order; the page can be
+/// reloaded. Stored rows skipped because their body is missing are counted in
+/// `missingBodies` and do not stop the rows after them.
 public struct InboxHistoryPage: Equatable, Sendable {
     public var reports: [Report]
     public var next: InboxHistoryCursor?
-    public init(reports: [Report] = [], next: InboxHistoryCursor? = nil) { self.reports = reports; self.next = next }
+    public var failure: String?
+    public var missingBodies: Int
+    public init(reports: [Report] = [], next: InboxHistoryCursor? = nil, failure: String? = nil, missingBodies: Int = 0) {
+        self.reports = reports; self.next = next; self.failure = failure; self.missingBodies = missingBodies
+    }
 }
 
 /// History-ordered index of the hot zone, maintained from each update's change
