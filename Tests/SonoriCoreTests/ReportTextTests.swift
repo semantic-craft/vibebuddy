@@ -1,4 +1,5 @@
 import XCTest
+import SonoriAudio
 @testable import SonoriCore
 
 @MainActor final class ReportTextTests: XCTestCase {
@@ -133,4 +134,35 @@ private final class SummaryMockProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self,didLoad:data); client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+}
+
+/// #142: text requests reuse one session per endpoint and key; a new key gets a new session.
+private final class TextSessionCounter: @unchecked Sendable {
+    private let lock = NSLock(); private var count = 0
+    var created: Int { lock.withLock { count } }
+    func make() -> URLSession {
+        lock.withLock { count += 1 }
+        let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [SummaryMockProtocol.self]
+        return URLSession(configuration: config)
+    }
+}
+extension ReportTextTests {
+    func testTextRequestsReuseSessionPerKey() async throws {
+        let counter = TextSessionCounter()
+        let pool = ProviderSessionPool { counter.make() }
+        defer { pool.invalidateAll() }
+        let service142 = ReportTextService(pool: pool)
+        var service = TextServiceSettings(); service.endpoint = "https://example.invalid/summary"; service.model = "mock-142"
+        var reading = ReadingSettings(); reading.summary = true; reading.language = .en
+        let context = String(repeating: "需", count: 2100)
+        // Different models bypass the result cache, so both calls really hit the wire.
+        for model in ["mock-142-a", "mock-142-b"] {
+            service.model = model
+            _ = try await service142.generate(text: "Synthetic input", reading: reading, service: service, key: "fixture-key-142", requirementContext: context)
+        }
+        XCTAssertEqual(counter.created, 1, "same endpoint + same key must reuse one session")
+        _ = try await service142.generate(text: "Synthetic input", reading: reading, service: service, key: "fixture-key-142-rotated", requirementContext: context)
+        XCTAssertEqual(counter.created, 2, "a rotated key must not reuse the old session")
+        XCTAssertEqual(pool.services, ["https://example.invalid"])
+    }
 }
