@@ -72,6 +72,9 @@ import Combine
             notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按朗读偏好处理。")
         }
         guard startMonitoring else { return }
+        // File sources poll on their own activity-paced loop (#140); this loop keeps playback,
+        // quota and quiet-hour housekeeping on its existing 3 s cadence.
+        sourceMonitor.startMonitoring()
         task = Task { [weak self] in
             while !Task.isCancelled {
                 if let self {
@@ -80,7 +83,6 @@ import Combine
                     if quiet { self.capsule.hide() }
                     self.player.pump()
                     self.quota.tick(now: .now, quiet: quiet || self.manualDoNotDisturb)
-                    await self.monitorSources()
                 }
                 try? await Task.sleep(for: .seconds(3))
             }

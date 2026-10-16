@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-16 | #137 收件箱改用系统 SQLite（复用现有 `CSQLite` 桥接，不加依赖），不用 GRDB、也不把 JSON 拆成更多文件。库在应用支持目录 `inbox.sqlite`，WAL + `synchronous=NORMAL`，页大小 1024；回报（不含正文）、正文、档案、连接、待播、设置、别名分表，`meta` 记 schema 版本与迁移来源。写入器在写入器队列上对已提交代与暂存代做差，每批一个事务，只写变化的行；索引列只在值变化时更新；与回报正文相同的待播文本不重复存。行序用不建索引的 REAL `position`，新行插在已存邻居之间，只有已存行被重排才整体重编号。写盘计量用 WAL 钩子（帧数 ×（页 + 24 字节帧头）），检查点拷回主库不重复计；钩子取代自动检查点，满 1000 帧时被动检查点。首次打开迁移 v4（或更早）JSON：一个事务内写入并读回逐字段比对后提交，再把清单和正文改名 `.migrated-<UTC 时间>` 备份。SQLite 接手失败时继续用 JSON，`storageNotice` 进状态面板「收件箱存储」，下次启动重试；JSON 本身读不了（损坏或缺正文版本）时不能"继续用 JSON 运行"而不丢数据，维持原 JSON 路径的启动失败、不改名、不留空库。`InboxStore(url:)` 仍是纯 JSON（现有测试与回退用），App 用新的 `InboxStore(url:database:)`。 | GRDB 是新依赖且只用到一小部分；拆分 JSON 仍是整文件重写，写盘随条数增长。4096 字节页时一条新回报固定要动约 7 页（表叶、id 与两条索引叶、正文叶、待播叶、文件头），已超 16 KB，1024 页把固定成本压到约 7 KB。Linux 实测：状态变化 1–3 KB、51 KB 正文的新回报约 60 KB，100 条与 2000 条完全相同 | [#137](https://github.com/semantic-craft/sonori/issues/137) |
 | 2026-10-16 | #141 运行健康自检：阈值判断是 SonoriCore 纯映射 `HealthAssessment.evaluate(current:baseline:)`（内存 > 300 MB、1 小时增长 > 50 MB、写盘 > 50 MB／时、轮询 p95 > 100 ms、卡顿 > 5 次／时、存储达安全上限 90%；MB 按 1,048,576 字节；90% 边界用整数向上取整）。写盘字节与卡顿次数存累计值，取「至少早 1 小时的最近样本，否则最早样本」作基线求差，不足 1 小时按实际分钟数标注、不外推。安全上限沿用 #135 的 512 MB／200,000 条，SQLite 之前按 v4 manifest 加正文文件大小和内存回报数计算。轮询 p95 取最近 120 轮整轮墙钟耗时（含主线程外读取）。心跳每秒一次，前一个未执行时不再投递，一次长卡顿只记一次。超限只在面板与导出显示；采样器不持有播放器或队列引用。MetricKit 只记卡顿／CPU／磁盘写入诊断条数到 OSLog，复用 `SourceLogLimiter`；隔离实例不订阅 | 满足 #141「一眼看出是否健康」且不出声；纯映射让每项阈值可在「刚好不超／刚好超出」两侧测试；累计值求差使计数器不需要按小时清零；以整轮墙钟计 p95 才反映用户感知的轮询延迟；心跳去重避免一次 3 秒卡顿被记成 3 次 | issue [#141](https://github.com/semantic-craft/sonori/issues/141)、[#135](https://github.com/semantic-craft/sonori/issues/135)、本 PR |
 | 2026-10-16 | #136 图灵审查第 1 项修正：协作模式（`persistDelay > 0`）合并窗口到点时在写入器串行队列上异步提交（`InboxWriting.commitInBackground`），主线程不等待，失败结果回主线程写 `persistFailure`（以提交序号丢弃过期结果）；只有退出、系统睡眠、同步模式（`persistDelay == 0`）、启动迁移以及既有的 hook 回执确认走等待式 `commitNow()`。等待式路径改为 `DispatchWorkItem` 提交后 `wait()`，不再用裸信号量等 `.utility` 队列；`InboxPersistence` 的写入计数改为锁保护。v4 格式与对外 API 不变 | 首版只把编码换了线程，定时 flush 仍让 MainActor 等完整个提交，未达到 #136「主线程只更新内存快照」的目标；裸信号量不传递等待方 QoS，会造成优先级反转；有了异步提交，计数会被写入器改、被主线程读，需要同步。`DispatchQueue.sync` 内联执行是 GCD 文档行为 | [PR #147 图灵审查](https://github.com/semantic-craft/sonori/pull/147#issuecomment-6207977466)、issue [#136](https://github.com/semantic-craft/sonori/issues/136) |
 | 2026-10-16 | #136 收件箱持久化预备：每次 `update` 产出 `InboxChangeSet`（按报告／正文／档案／队列／连接／设置归因；`isEmpty` 以整快照相等为准，归因遗漏只会多写不会丢改）；编码、哈希与写盘移入串行 `BackgroundInboxWriter`，`submit` 只暂存、`commitNow` 才提交，提交失败保留暂存并由 `flush()` 用最新内存重试；`flush()` 同时接管退出与 `willSleepNotification`；`InboxStore` 暴露 `commitCount`／`writtenBytes`。v4 文件格式与对外 API 不变 | 满足 #136 验收，让 #137 SQLite 只需「换写入器」。同步路径不再把整份编码放在主线程；`DispatchQueue.sync` 按 GCD 文档会尽可能在调用线程内联执行，故提交改为异步派发到写入器队列（等待方式见上一行修正） | issue [#136](https://github.com/semantic-craft/sonori/issues/136)、本 PR |
@@ -419,6 +420,14 @@ OpenCode 界面启用与上游插件接线分别验收：本机缺少 Sonori V2 
 用户要求检查现有分支、合并可交付工作并整理到可继续开发的状态。PR #144（#130–#134）经代码阅读与本机构建、全量测试后由 Perplexity Computer 代为 squash 合并；未安装，真实界面与辅助功能观感仍待人工确认。`testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle` 只在 login shell 导出 `SONORI_DEVELOPMENT_CREDENTIALS=1` 时失败，符合 AGENTS"非 login shell 执行"的约定，不视为回归。远端 11 个 `codex/*` 旧分支均已 squash 合并或被后续 PR 取代，无遗漏改动；是否改名为 `archive/…` 待用户决定，暂不处理。
 
 #135 采用"两条线"推进：#136、#140、#141、#142 无前置可并行；存储主线 #136 → #137 → #138 → #139 串行；#143 作为收尾门禁。#139 改为修正现有 `cleanUpSessions` 的 30 天档案清理（含 `overridesDefaults` 缺省值被当作已改动的问题），不新增第二套规则。
+
+## 2026-10-16 · #140 按活跃度分层轮询，休眠只交给来源发现接回
+
+沿用轮询、不换 FSEvents。每个连接按最近活动分层：最近活动取观察到的指纹变化、建立基线时的文件修改时间与该身份最新回报的 orderingDate 三者最大值；首次基线读取本身不算活动（否则重启后全部连接都会假活跃十分钟）。2 分钟内活跃，每轮都查（直接调用 poll 也立即反应）；2–30 分钟温 15 秒；30 分钟–24 小时闲 60 秒；超过 24 小时休眠、不读指纹。取代 2026-10-15「未知时间的轮询活跃窗口」中的十分钟／六小时阈值，未知时间回报仍通过 orderingDate 计入活动；`activeSessionWindow` 六小时只保留给阵容显示。
+
+休眠以「来源发现能看见」为前提：只有 Codex、Cursor、Grok Build、Grok Bot 且最近一次发现列出了同一路径的连接才会休眠，记录当时的发现修改时间；之后发现看到不同时间或不再列出该文件，即接回活跃层并唤醒循环。Antigravity（变化可能只在 WAL／transcript）、Yobiru（不参与发现）及发现未覆盖的手动接入保持闲层 60 秒，不休眠。接回保留基线与游标，因此只把新回报作为实时收件，已收历史由去重拦住；来源开关、自动接收、自动发现与 Grok 范围重置会让全部休眠连接先恢复轮询，待下次发现重新确认。
+
+恢复静默改为跟随计划睡眠：一轮结束时记下到最早检查的间隔，下一次距上一轮超过「该间隔 + 15 秒」才视为离线恢复（原为固定 15 秒，配合 60 秒睡眠会把正常读取误判为恢复）。循环用 `Task.sleep(tolerance:)` 请求 90% 时长、10% 容差，唤醒落在到期前最后 10% 内，到期判断接受同一窗口；需要基线读取或发现接回时提前结束睡眠。会话清理与来源发现改由 `NSBackgroundActivityScheduler`（60 秒、容差 30 秒）触发，启动后首轮和设置变化要求的发现仍由循环立即执行。App 播放／额度／勿扰的 3 秒循环不在本单范围，未改，因此进程中断唤醒不预期改善。
 
 ## 2026-10-16 · #142 服务商会话池的区分与作废规则
 

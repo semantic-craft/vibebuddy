@@ -173,7 +173,7 @@ private final class ReadCounter: @unchecked Sendable {
         XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertEqual(store.snapshot.queue.count, 1)
         XCTAssertEqual(try Data(contentsOf: file), next)
     }
-    func testCursorUnknownTimeKeepsPollingWithinSixHoursAfterTenMinutesQuiet() async throws {
+    func testCursorUnknownTimeQuietTenMinutesIsWarmAndStillReceivesLive() async throws {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
         let id = UUID().uuidString
         let file = roots.directory(.cursor).appendingPathComponent("workspace/agent-transcripts/\(id)/\(id).jsonl")
@@ -184,34 +184,71 @@ private final class ReadCounter: @unchecked Sendable {
         let first = turn("first fixture")
         try first.write(to: file)
         let time = Date()
-        let fingerprints = ReadCounter()
-        let monitor = FileSourceMonitor(store: store, sourceRoots: roots,
-            sourceFingerprint: { connection in fingerprints.record(); return SourceReader.fingerprint(connection) })
+        let monitor = FileSourceMonitor(store: store, sourceRoots: roots)
         await monitor.attach(file, source: "cursor", now: time)
         XCTAssertEqual(store.snapshot.reports.first?.sourceTimeUnknown, true)
         // Keep the app polling normally; a single large time jump would instead test offline recovery.
         for second in stride(from: 0, through: 603, by: 3) {
             await monitor.poll(now: time.addingTimeInterval(Double(second)))
         }
-        let before = fingerprints.count
-        await monitor.poll(now: time.addingTimeInterval(606))
-        XCTAssertEqual(fingerprints.count, before + 1, "Recent receipt keeps the six-hour active window despite a quiet file")
+        // Ten quiet minutes is the warm tier (#140): checked every 15 s, so a new completion
+        // arrives within one warm interval and is still a live receipt, not offline recovery.
         try (first + turn("second fixture")).write(to: file)
-        await monitor.poll(now: time.addingTimeInterval(609))
-        XCTAssertEqual(store.snapshot.reports.count, 2, "A new completion is received on the next poll, not the idle minute")
-        XCTAssertEqual(store.snapshot.queue.count, 1)
-        XCTAssertEqual(store.snapshot.reports.last?.isLiveReceipt, true)
-
-        // Receipt time is not refreshed by unchanged rereads: inactivity must still eventually back off.
-        let expiry = 609 + 6 * 60 * 60
-        for second in stride(from: expiry, through: expiry + 603, by: 3) {
+        for second in stride(from: 606, through: 621, by: 3) {
             await monitor.poll(now: time.addingTimeInterval(Double(second)))
         }
-        let idle = fingerprints.count
-        await monitor.poll(now: time.addingTimeInterval(Double(expiry + 606)))
-        XCTAssertEqual(fingerprints.count, idle, "Expired receipts do not keep polling fast forever")
-        await monitor.poll(now: time.addingTimeInterval(Double(expiry + 666)))
-        XCTAssertEqual(fingerprints.count, idle + 1, "Idle sources are still checked after a minute")
+        XCTAssertEqual(store.snapshot.reports.count, 2)
+        XCTAssertEqual(store.snapshot.queue.count, 1)
+        XCTAssertEqual(store.snapshot.reports.last?.isLiveReceipt, true)
+    }
+    /// #140: a connection quiet for over 24 h that discovery lists stops reading fingerprints;
+    /// when discovery sees its file change it is polled again and only the new turn is live.
+    func testDormantConnectionReadsNoFingerprintsUntilDiscoverySeesItChange() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let file = roots.directory(.codex).appendingPathComponent("session.jsonl")
+        try codex(file, turns: ["old"])
+        let fingerprints = ReadCounter()
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
+            sourceFingerprint: { connection in fingerprints.record(); return SourceReader.fingerprint(connection) })
+        await model.attach(file)
+        model.setAutomaticDiscovery(true)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * 24 * 60 * 60)], ofItemAtPath: file.path)
+        await model.refreshCandidates()
+        await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 1)
+        let baseline = fingerprints.count
+        await model.poll(); await model.poll()
+        XCTAssertEqual(fingerprints.count, baseline, "A dormant connection must not be fingerprinted")
+
+        try codex(file, turns: ["old", "live"])
+        await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 1, "Only discovery brings a dormant connection back")
+        await model.refreshCandidates()
+        await model.poll()
+        XCTAssertEqual(store.snapshot.reports.count, 2)
+        XCTAssertEqual(store.snapshot.queue.map(\.text), ["Synthetic live"], "The new turn is live; history is not replayed")
+        XCTAssertEqual(store.snapshot.reports.last?.isLiveReceipt, true)
+    }
+    /// #140: the loop sleeps until the earliest check while everything is quiet, and returns to
+    /// a 3 s cadence as soon as one connection changes.
+    func testLoopWaitsForEarliestCheckAndReturnsToThreeSecondsOnChange() async throws {
+        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
+        let quiet = home.appendingPathComponent("quiet.jsonl"), busy = home.appendingPathComponent("busy.jsonl")
+        for url in [quiet, busy] {
+            try Data("synthetic-only\n".utf8).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3_600)], ofItemAtPath: url.path)
+        }
+        try store.update { state in
+            state.connections = [quiet, busy].map { SourceConnection(path: $0.path, scope: "fixture", sessionID: $0.lastPathComponent, source: "codex") }
+        }
+        let model = FileSourceMonitor(store: store, sourceRoots: roots,
+            sourceRead: { connection, _ in CodexBatch(identity: connection.identity, reports: []) })
+        let time = Date()
+        await model.poll(now: time)
+        XCTAssertGreaterThanOrEqual(model.nextPollDelay(now: time), 54, "Idle connections are next due in a minute, not 3 s")
+        try Data("synthetic-only\nappended\n".utf8).write(to: busy)
+        await model.poll(now: time.addingTimeInterval(60))
+        XCTAssertLessThanOrEqual(model.nextPollDelay(now: time.addingTimeInterval(60)), 3)
     }
     func testConfirmingGrokPinsAccountAcrossRestartAndCacheReplacement() async throws {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }

@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+import inbox_snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('lifecycle', ROOT / 'scripts/app-lifecycle.py')
@@ -65,11 +66,10 @@ await listeners.get('dispose')();'''
             subprocess.run(['node','--input-type=module','-e',js],cwd=ROOT,env=env,check=True)
             def played():
                 try:
-                    manifest = json.loads((directory/'inbox-v1.json').read_text())
-                    state = manifest.get('snapshot', manifest)
+                    state = inbox_snapshot.load(directory)[0]
                     reports = state.get('reports', [])
                     if len(reports)==2 and all(r.get('playback')=='played' and r.get('summary') for r in reports): return state
-                except (OSError, ValueError): pass
+                except (OSError, ValueError, sqlite3.Error): pass
             state = wait_for(played)
             assert {r['agent']['source'] for r in state['reports']} == {'zcode','deepseek-harness'}
             assert not state['queue']

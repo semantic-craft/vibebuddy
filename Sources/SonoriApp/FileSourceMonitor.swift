@@ -19,14 +19,32 @@ import SonoriCore
     private var discoveryRefreshTask: Task<Void, Never>?
     private var baselinedPaths = Set<String>()
     private var lastPoll: [String: Date] = [:]
-    private var lastCheck: [String: Date] = [:]
+    /// Next fingerprint check per path, from `SourceActivityPolicy` at the last check (#140).
+    private var nextCheck: [String: Date] = [:]
     private var lastCleanup: Date?
+    /// Last observed fingerprint change (or read of a changed file) per path.
     private var lastChange: [String: Date] = [:]
+    /// Activity known when the baseline was taken (file modification time), before any change is observed.
+    private var activitySeed: [String: Date] = [:]
+    /// Dormant paths and the discovery modification time they went dormant with. Dormant paths
+    /// read no fingerprints; discovery seeing a different time (or no file) brings them back.
+    private var dormant: [String: Date] = [:]
+    /// Modification times from the latest discovery, by path; only paths discovery can see may sleep.
+    private var discoveredModified: [String: Date] = [:]
+    /// A gap since a connection's last round beyond this means the monitor was not running
+    /// (system sleep): that read is recovery and stays silent. Follows the planned loop sleep.
+    private var resumeGrace: TimeInterval = FileSourceMonitor.resumeAllowance
+    static let resumeAllowance: TimeInterval = 15
+    /// Kinds whose session file is exactly what discovery lists, so discovery can see it change.
+    /// Antigravity follows WAL/transcript files discovery does not stat; Yobiru is not discovered.
+    static let dormancyKinds: Set<String> = ["codex", "cursor", "grok-build", "grok-bot-cache"]
+    private var loopTask: Task<Void, Never>?
+    private var loopSleep: Task<Void, Never>?
+    private var maintenanceScheduler: NSBackgroundActivityScheduler?
     private var attachAttempts: [String: String] = [:]
     private var codexSizes: [String: UInt64] = [:]
     private var antigravityOwnStamps: [String: String] = [:]
     private var antigravityWatchUntil: [String: Date] = [:]
-    static let idlePollInterval: TimeInterval = 60
     private var stamps: [String: String] = [:]
     private var cursorRetryAfter: [String: Date] = [:]
     private var fingerprintTask: Task<[String: String], Never>?
@@ -74,26 +92,142 @@ import SonoriCore
         return reportDates?[identity]
     }
     static let activeSessionWindow: TimeInterval = 6 * 60 * 60
+    /// One poll plus the minute-gated cleanup and discovery (direct callers and tests).
+    /// The running app uses `startMonitoring()`: an activity-paced poll loop, with cleanup
+    /// and discovery on the system background activity scheduler.
     func monitorSources(now: Date = .now) async {
         await poll(now: now)
-        // Day-scale lifecycle: once a minute is plenty.
-        if lastCleanup.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
-            lastCleanup = now
-            perform {
-                let pinned = store.retentionPins?() ?? []
-                try store.cleanUpSessions(now: now, pinned: pinned)
-                try store.cleanUpHistory(now: now, pinned: pinned)
-            }
-            pruneMonitorState()
+        if lastCleanup.map({ now.timeIntervalSince($0) >= 60 }) ?? true { cleanUp(now: now) }
+        if now.timeIntervalSince(lastDiscovery) >= 60 { startDiscovery(now: now) }
+    }
+    /// Background-scheduler entry: session cleanup and source discovery, without a minute gate
+    /// (the scheduler already spaces runs 60 s apart with 30 s tolerance).
+    func performMaintenance(now: Date = .now) {
+        cleanUp(now: now)
+        startDiscovery(now: now)
+    }
+    /// Day-scale lifecycle: once a minute is plenty.
+    private func cleanUp(now: Date) {
+        lastCleanup = now
+        perform {
+            let pinned = store.retentionPins?() ?? []
+            try store.cleanUpSessions(now: now, pinned: pinned)
+            try store.cleanUpHistory(now: now, pinned: pinned)
         }
-        // A directory scan of every source root; new sessions are rare enough for 60 s.
-        guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil,
-              now.timeIntervalSince(lastDiscovery) >= 60 else { return }
+        pruneMonitorState()
+    }
+    /// A directory scan of every source root; new sessions are rare enough for 60 s.
+    private func startDiscovery(now: Date) {
+        guard sourcePreferences.needsDiscovery, !discovering, discoveryRefreshTask == nil else { return }
         lastDiscovery = now
         discoveryRefreshTask = Task { [weak self] in
             await self?.refreshCandidates()
             self?.discoveryRefreshTask = nil
         }
+    }
+    /// Starts the app's monitoring: the poll loop sleeps until the earliest connection is due
+    /// (at most 3 s while one is active, with 10% tolerance), and cleanup plus discovery run
+    /// from `NSBackgroundActivityScheduler` every 60 s with 30 s tolerance.
+    func startMonitoring() {
+        guard loopTask == nil else { return }
+        let scheduler = NSBackgroundActivityScheduler(identifier: (Bundle.main.bundleIdentifier ?? "Sonori") + ".source-maintenance")
+        scheduler.repeats = true
+        scheduler.interval = 60
+        scheduler.tolerance = 30
+        scheduler.qualityOfService = .utility
+        // Explicitly @Sendable: the scheduler calls this on its own queue, never the main actor.
+        scheduler.schedule { @Sendable [weak self] completion in
+            let monitor = self
+            Task { @MainActor in monitor?.performMaintenance(now: .now) }
+            completion(.finished)
+        }
+        maintenanceScheduler = scheduler
+        loopTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let monitor = self else { return }
+                await monitor.poll(now: .now)
+                monitor.runRequestedMaintenance(now: .now)
+                await monitor.sleepUntilNextPoll(monitor.nextPollDelay(now: .now))
+            }
+        }
+    }
+    /// Cleanup that has never run and discovery a settings change asked for do not wait for
+    /// the scheduler's first slot.
+    private func runRequestedMaintenance(now: Date) {
+        if lastCleanup == nil { cleanUp(now: now) }
+        if lastDiscovery == .distantPast { startDiscovery(now: now) }
+    }
+    static let minimumLoopDelay: TimeInterval = 0.5
+    /// Sleeps `delay` seconds, waking anywhere in its last 10% (the tolerance lets the system
+    /// coalesce timers without ever pushing a check past its due time). `wakeLoop()` ends it early.
+    private func sleepUntilNextPoll(_ delay: TimeInterval) async {
+        let target = max(delay, Self.minimumLoopDelay)
+        let sleeper = Task {
+            _ = try? await Task.sleep(for: .seconds(target * 0.9), tolerance: .seconds(target * 0.1), clock: .continuous)
+        }
+        loopSleep = sleeper
+        await sleeper.value
+        loopSleep = nil
+    }
+    /// Ends the current loop sleep: a connection needs a read before its scheduled time.
+    private func wakeLoop() { loopSleep?.cancel() }
+    /// Seconds until the earliest polled connection is due: at most 3 s while any connection is
+    /// active or still needs its baseline read, at most 60 s otherwise. Dormant ones do not count.
+    func nextPollDelay(now: Date) -> TimeInterval {
+        var delay = SourceActivityTier.idle.interval ?? 60
+        let active = SourceActivityTier.active.interval ?? 3
+        for connection in store.snapshot.connections where sourceEnabled(connection.kind) && dormant[connection.path] == nil
+            && (connection.kind != "grok-bot-cache" || effectiveGrokScope == connection.scope) {
+            guard baselinedPaths.contains(connection.path), activitySchedule(connection, now: now).tier != .active else {
+                delay = min(delay, active); continue
+            }
+            guard let next = nextCheck[connection.path] else { return 0 }
+            delay = min(delay, max(0, next.timeIntervalSince(now)))
+        }
+        return delay
+    }
+    /// Latest known activity: an observed change, the baseline's file time, or a received report.
+    private func lastActivity(_ connection: SourceConnection, now: Date) -> Date {
+        [lastChange[connection.path], activitySeed[connection.path], latestReportDate(connection.identity)].compactMap { $0 }.max() ?? now
+    }
+    private func activitySchedule(_ connection: SourceConnection, now: Date) -> SourceActivitySchedule {
+        SourceActivityPolicy.schedule(lastChange: lastActivity(connection, now: now), now: now)
+    }
+    /// Whether a baselined connection's fingerprint is read this round. Active connections are
+    /// read every round (the loop runs ≤ 3 s apart, and direct polls keep reacting at once);
+    /// warm/idle ones when their next check is reached, accepting the 10% early-wake window.
+    /// A connection past 24 h that discovery cannot watch keeps the idle cadence instead of sleeping.
+    private func isDue(_ connection: SourceConnection, now: Date) -> Bool {
+        guard baselinedPaths.contains(connection.path) else { return true }
+        guard dormant[connection.path] == nil else { return false }
+        let tier = activitySchedule(connection, now: now).tier
+        guard tier != .active, let next = nextCheck[connection.path] else { return true }
+        let interval = tier.interval ?? SourceActivityTier.idle.interval ?? 60
+        return now >= next.addingTimeInterval(-interval * 0.1)
+    }
+    /// After a round, each checked connection gets its next check from the activity known after
+    /// its read (a first baseline is scheduled from its file time). Connections quiet for over
+    /// 24 h go dormant, but only when the latest discovery lists their file; others keep 60 s.
+    private func finishRound(checked: Set<String>, now: Date) {
+        for connection in store.snapshot.connections where checked.contains(connection.path) {
+            let schedule = activitySchedule(connection, now: now)
+            nextCheck[connection.path] = schedule.nextCheck ?? now.addingTimeInterval(SourceActivityTier.idle.interval ?? 60)
+            guard schedule.tier == .dormant, dormant[connection.path] == nil, baselinedPaths.contains(connection.path),
+                  Self.dormancyKinds.contains(connection.kind), cursorRetryAfter[connection.path] == nil,
+                  connectionState(connection).isConnected,
+                  let seen = discoveredModified[connection.path] else { continue }
+            dormant[connection.path] = seen
+        }
+    }
+    /// Discovery listed a dormant file with another modification time, or no longer lists it:
+    /// back to the active tier, keeping the baseline so only new reports are received live.
+    private func wakeChangedDormant(now: Date) {
+        var woke = false
+        for (path, seen) in dormant where discoveredModified[path] != seen {
+            dormant.removeValue(forKey: path); nextCheck.removeValue(forKey: path)
+            lastChange[path] = now; woke = true
+        }
+        if woke { wakeLoop() }
     }
     private static var logLimiter = SourceLogLimiter()
     static func failureMessage(_ error: Error) -> String {
@@ -124,6 +258,13 @@ import SonoriCore
         sourceGeneration += 1
         discoveryTask?.cancel()
         fingerprintTask?.cancel()
+        wakeLoop()
+    }
+    /// A preference change can alter what discovery sees: dormant connections resume polling
+    /// until the next discovery lists them again.
+    private func resumeDormantPolling() {
+        for path in dormant.keys { nextCheck.removeValue(forKey: path) }
+        dormant.removeAll(); discoveredModified.removeAll()
     }
     /// A new platform the user has never enabled (as opposed to one they paused).
     func awaitsOptIn(_ source: String) -> Bool {
@@ -152,7 +293,7 @@ import SonoriCore
                 prefs.setHookEnabled(source, enabled)
             }
             try store.update { $0.sourcePreferences = prefs }
-            invalidateReads()
+            invalidateReads(); resumeDormantPolling()
             candidates.removeAll { $0.identity.source == source }
             for connection in store.snapshot.connections where connection.kind == source {
                 clearBaseline(connection.path)
@@ -167,14 +308,14 @@ import SonoriCore
             var prefs = sourcePreferences
             var values = prefs.autoReceive ?? [:]; values[kind.rawValue] = enabled; prefs.autoReceive = values
             try store.update { $0.sourcePreferences = prefs }
-            invalidateReads(); lastDiscovery = .distantPast
+            invalidateReads(); resumeDormantPolling(); lastDiscovery = .distantPast
         } catch { notice = "自动接收设置未保存：\(Self.failureMessage(error))" }
     }
     func setAutomaticDiscovery(_ enabled: Bool) {
         do {
             var prefs = sourcePreferences; prefs.automaticDiscovery = enabled
             try store.update { $0.sourcePreferences = prefs }
-            invalidateReads(); candidates = []; discoveryNotices = []; lastDiscovery = .distantPast
+            invalidateReads(); resumeDormantPolling(); candidates = []; discoveryNotices = []; lastDiscovery = .distantPast
         } catch { notice = "自动发现设置未保存：\(Self.failureMessage(error))" }
     }
     func refreshCandidates() async {
@@ -193,6 +334,8 @@ import SonoriCore
         guard !Task.isCancelled, generation == sourceGeneration, sourcePreferences.needsDiscovery else { return }
         lastDiscovery = .now
         candidates = result.candidates
+        discoveredModified = Dictionary(result.candidates.map { ($0.url.path, $0.modifiedAt) }, uniquingKeysWith: { max($0, $1) })
+        wakeChangedDormant(now: .now)
         let liveCandidates = Set(candidates.map { $0.url.path })
         attachAttempts = attachAttempts.filter { liveCandidates.contains($0.key) }
         discoveryNotices = result.notices
@@ -300,7 +443,7 @@ import SonoriCore
         perform {
             var prefs = sourcePreferences; prefs.grokScope = nil
             try store.update { $0.sourcePreferences = prefs }
-            invalidateReads(); candidates.removeAll { $0.identity.source == "grok-bot-cache" }
+            invalidateReads(); resumeDormantPolling(); candidates.removeAll { $0.identity.source == "grok-bot-cache" }
         }
     }
     private static func isMissingFile(_ error: Error) -> Bool {
@@ -321,6 +464,8 @@ import SonoriCore
     }
     private func clearBaseline(_ path: String) {
         baselinedPaths.remove(path); stamps.removeValue(forKey: path); lastPoll.removeValue(forKey: path); cursorRetryAfter.removeValue(forKey: path)
+        nextCheck.removeValue(forKey: path); activitySeed.removeValue(forKey: path); dormant.removeValue(forKey: path)
+        wakeLoop() // A baseline read is due now, not at the sleeping loop's next wake.
     }
     /// Lifecycle cleanup removes only ephemeral observations for detached paths.
     /// Saved disconnections and per-Bot choices remain in the store.
@@ -329,8 +474,10 @@ import SonoriCore
         baselinedPaths.formIntersection(paths)
         stamps = stamps.filter { paths.contains($0.key) }
         lastPoll = lastPoll.filter { paths.contains($0.key) }
-        lastCheck = lastCheck.filter { paths.contains($0.key) }
+        nextCheck = nextCheck.filter { paths.contains($0.key) }
         lastChange = lastChange.filter { paths.contains($0.key) }
+        activitySeed = activitySeed.filter { paths.contains($0.key) }
+        dormant = dormant.filter { paths.contains($0.key) }
         codexSizes = codexSizes.filter { paths.contains($0.key) }
         cursorRetryAfter = cursorRetryAfter.filter { paths.contains($0.key) }
         antigravityOwnStamps = antigravityOwnStamps.filter { paths.contains($0.key) }
@@ -384,15 +531,6 @@ import SonoriCore
         if connectionKeys == nil { connectionKeys = Set(store.snapshot.connections.map(Self.connectionKey)) }
         return connectionKeys!.contains(Self.connectionKey(connection))
     }
-    /// Short-lived sessions with no recent report and no file change in 10 minutes are
-    /// checked once a minute; everything else every poll.
-    private func pollsFrequently(_ connection: SourceConnection, now: Date) -> Bool {
-        guard SourceKind(rawValue: connection.kind)?.isShortLived == true else { return true }
-        if let changed = lastChange[connection.path], now.timeIntervalSince(changed) < 600 { return true }
-        let identity = AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID)
-        guard let latest = latestReportDate(identity) else { return false }
-        return now.timeIntervalSince(latest) < Self.activeSessionWindow
-    }
     private nonisolated static func codexAppendIsQuiet(_ path: String, from offset: UInt64) -> (quiet: Bool, size: UInt64)? {
         guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
@@ -438,6 +576,7 @@ import SonoriCore
         }.value
         guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection),
               let latest = result.1, latest < saved.addingTimeInterval(-30) else { return nil }
+        activitySeed[connection.path] = latest
         var stamp = result.0
         if connection.kind == "codex" {
             codexSizes[connection.path] = result.2
@@ -451,8 +590,10 @@ import SonoriCore
         guard !polling else { return }
         polling = true; pendingSourceStates = [:]
         let started = ContinuousClock.now
+        var checked = Set<String>()
         defer {
             polling = false; flushSourceStates()
+            resumeGrace = Self.resumeAllowance + nextPollDelay(now: now)
             // Wall time of the whole round, including off-main reads (#141 poll p95).
             let elapsed = (ContinuousClock.now - started).components
             pollDurations.record(TimeInterval(elapsed.seconds) + TimeInterval(elapsed.attoseconds) / 1e18)
@@ -464,7 +605,7 @@ import SonoriCore
         let due = store.snapshot.connections.filter { c in
             sourceEnabled(c.kind) && baselinedPaths.contains(c.path)
                 && (c.kind != "grok-bot-cache" || effectiveGrokScope == c.scope)
-                && (pollsFrequently(c, now: now) || lastCheck[c.path].map { now.timeIntervalSince($0) >= Self.idlePollInterval } != false)
+                && isDue(c, now: now)
         }
         let fingerprints: [String: String]
         if due.isEmpty { fingerprints = [:] }
@@ -491,13 +632,12 @@ import SonoriCore
             if connection.kind == "grok-bot-cache", effectiveGrokScope != connection.scope {
                 setSourceState(connection.path, .failed("账号范围未确认")); continue
             }
-            // Back off sessions with no recent reports: a shared Antigravity database or
-            // directory change otherwise re-reads hundreds of idle transcripts every 3 s.
-            if baselinedPaths.contains(connection.path), !pollsFrequently(connection, now: now),
-               let checked = lastCheck[connection.path], now.timeIntervalSince(checked) < Self.idlePollInterval {
+            // Back off by activity tier (#140): a shared Antigravity database or directory change
+            // otherwise re-reads hundreds of idle transcripts every 3 s. Dormant ones read nothing.
+            if !isDue(connection, now: now) {
                 lastPoll[connection.path] = now; continue
             }
-            lastCheck[connection.path] = now
+            checked.insert(connection.path)
             if stamps[connection.path] == nil, !baselinedPaths.contains(connection.path),
                let stamp = await unchangedSinceLastRun(connection), isConnected(connection) {
                 // Nothing was written since Sonori last saved: adopt the stored reports as the
@@ -509,7 +649,7 @@ import SonoriCore
             guard !Task.isCancelled, scanGeneration == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { return }
             let generation = sourceGeneration
             do {
-                let resumed = lastPoll[connection.path].map { now.timeIntervalSince($0) > 15 } ?? false
+                let resumed = lastPoll[connection.path].map { now.timeIntervalSince($0) > resumeGrace } ?? false
                 lastPoll[connection.path] = now
                 let read = sourceRead; let fingerprint = sourceFingerprint
                 let oldStamp = stamps[connection.path]
@@ -518,7 +658,7 @@ import SonoriCore
                 var stamp: String
                 if let cached = fingerprints[connection.path] { stamp = cached }
                 else { stamp = await Task.detached { fingerprint(connection) }.value }
-                if connection.kind == "antigravity" { stamp = antigravityPollStamp(connection.path, stamp, now: now, watchInitially: pollsFrequently(connection, now: now)) }
+                if connection.kind == "antigravity" { stamp = antigravityPollStamp(connection.path, stamp, now: now, watchInitially: activitySchedule(connection, now: now).tier == .active) }
                 // Re-check after each I/O stage: switching off during metadata reads must
                 // not start a subsequent transcript read from the stale poll snapshot.
                 guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { continue }
@@ -534,10 +674,15 @@ import SonoriCore
                         codexSizes[path] = tail.size; stamps[path] = stamp; continue
                     }
                 }
-                lastChange[connection.path] = now
-                let batch = try await Task.detached { try read(connection, now) }.value
+                // A first baseline read is not activity; its file time seeds the tier instead.
+                let seeding = !baselinedPaths.contains(connection.path) && activitySeed[connection.path] == nil
+                if !seeding { lastChange[connection.path] = now }
+                let (batch, modified) = try await Task.detached {
+                    (try read(connection, now), seeding ? Self.modificationDate(connection.path) : nil)
+                }.value
                 guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
+                if seeding { activitySeed[connection.path] = modified ?? now }
                 if connection.kind == "codex" { setSessionDisplayName(batch.identity, batch.displayName) }
                 // A retained connection must not resurrect a removed profile for duplicate history.
                 if !store.snapshot.agents.contains(where: { $0.id == batch.identity }),
@@ -581,6 +726,10 @@ import SonoriCore
                 setSourceState(connection.path, .failed(Self.failureMessage(error)))
             }
         }
+        finishRound(checked: checked, now: now)
+    }
+    private nonisolated static func modificationDate(_ path: String) -> Date? {
+        try? URL(fileURLWithPath: path).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 }
 

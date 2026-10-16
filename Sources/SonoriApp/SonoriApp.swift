@@ -29,7 +29,7 @@ import SonoriCore
             let acquiredLease: StoreLease
             if dataOverride == nil, let verification { acquiredLease = verification.storeLease }
             else { acquiredLease = try StoreLease(directory: directory) }
-            let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"))
+            let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"), database: directory.appendingPathComponent("inbox.sqlite"))
             store.persistDelay = 2
             if hookPreview { try store.update { $0.automatic = false; $0.paused = true } }
             AppDelegate.storeToFlush = store
@@ -48,7 +48,7 @@ import SonoriCore
                 guard let model = createdModel else { return (0,0,0) }
                 let connections = model.store.snapshot.connections.filter { $0.kind == "yobiru" }
                 return (connections.count, connections.filter { model.connectionState($0).isConnected }.count, connections.filter { model.connectionState($0).isFailed }.count)
-            }, health: health) { [weak createdModel] in
+            }, health: health, storage: (store.usesDatabase, store.storageNotice)) { [weak createdModel] in
                 (createdModel?.store.snapshot.queue.count ?? 0, createdModel?.player.current != nil, createdModel?.manualDoNotDisturb == true || createdModel?.scheduledDoNotDisturb == true)
             }
             createdModel.statusDashboard = dashboard; dashboard.start(); AppDelegate.statusToStop = dashboard
