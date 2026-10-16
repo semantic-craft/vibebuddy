@@ -3,7 +3,9 @@ import CryptoKit
 
 /// The manifest is the only commit point. Immutable bodies are published first;
 /// a failed manifest write leaves the previous generation fully readable.
-final class InboxPersistence {
+/// Confined to the owning writer's serial queue (#136); test readers of the
+/// counters synchronize with `commitNow`.
+final class InboxPersistence: @unchecked Sendable {
     struct Body: Codable, Equatable {
         var id: String
         var text: String

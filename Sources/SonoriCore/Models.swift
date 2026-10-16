@@ -46,7 +46,7 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
 
 }
 
-public struct AgentProfile: Codable, Identifiable, Sendable {
+public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var id: AgentIdentity
     public var name: String
     public var voice: VoiceProfile
@@ -96,7 +96,7 @@ public enum PlaybackState: String, Codable, Sendable {
     case unplayed, queued, playing, played, skipped, failed
 }
 
-public struct Report: Codable, Identifiable, Sendable {
+public struct Report: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let nativeID: String
     public let agent: AgentIdentity
@@ -132,7 +132,7 @@ public struct Report: Codable, Identifiable, Sendable {
     }
 }
 
-public struct SpeechJob: Codable, Identifiable, Sendable {
+public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public let reportID: String
     public var source: String?
@@ -159,7 +159,7 @@ public struct SpeechJob: Codable, Identifiable, Sendable {
     }
 }
 
-public struct SourceConnection: Codable, Identifiable, Sendable {
+public struct SourceConnection: Codable, Equatable, Identifiable, Sendable {
     public var id: String { path }
     public let path: String
     public let source: String?
@@ -172,7 +172,7 @@ public struct SourceConnection: Codable, Identifiable, Sendable {
     }
 }
 
-public struct InboxSnapshot: Codable, Sendable {
+public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var onboarding: OnboardingProgress?
     public var textService: TextServiceSettings?
     public var milestoneReading: ReadingSettings?

@@ -11,12 +11,15 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public let contentStyle: ContentStyleStore
     private let url: URL
     let persistence: InboxPersistence
+    /// Storage backend for updates; tests inject a writer to observe or block commits (#136).
+    var writer: InboxWriting
     /// Modification date of the store file when it was opened (nil for a new store).
     public private(set) var loadedFileDate: Date?
     public init(url: URL) throws {
         self.url = url
         contentStyle = ContentStyleStore(url: url.deletingLastPathComponent().appendingPathComponent("content-style.json"))
         persistence = InboxPersistence(url: url)
+        writer = BackgroundInboxWriter(persistence: persistence)
         var needsMigration = false
         if FileManager.default.fileExists(atPath: url.path) {
             loadedFileDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
@@ -48,15 +51,20 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             for i in snapshot.reports.indices where snapshot.reports[i].playback == .playing {
                 snapshot.reports[i].playback = .queued
             }
-            try persist(snapshot)
-        } else if needsMigration { try persist(snapshot) }
+            try persistNow(snapshot)
+        } else if needsMigration { try persistNow(snapshot) }
     }
-    @discardableResult private func persist(_ value: InboxSnapshot) throws -> Bool {
-        try persistence.save(value)
+    /// Synchronous commit for load-time migration; a throw leaves memory unchanged.
+    private func persistNow(_ value: InboxSnapshot) throws {
+        writer.submit(value)
+        try writer.commitNow()
     }
     /// Installed by the App after loading its isolated or user pin preferences.
     public var retentionPins: (() -> Set<AgentIdentity>)?
-    public func update(_ change: (inout InboxSnapshot) throws -> Void) throws {
+    /// Applies `change`, publishes the new snapshot and hands it to the background
+    /// writer. Returns the change set this update produced; an empty one triggers
+    /// no write at all (the existing "empty change, no write" semantics).
+    @discardableResult public func update(_ change: (inout InboxSnapshot) throws -> Void) throws -> InboxChangeSet {
         var next = snapshot
         try change(&next)
         let previous = Dictionary(uniqueKeysWithValues: snapshot.agents.map { ($0.id, $0) })
@@ -71,25 +79,42 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         }
         ProgressChime.assign(in: &next.agents, preferences: next.sourcePreferences)
         if let retentionPins { Self.pruneHistory(&next, now: .now, pinned: retentionPins()) }
+        let changeSet = InboxChangeSet.diff(snapshot, next)
+        guard !changeSet.isEmpty else { return changeSet }
         guard persistDelay > 0 else {
-            guard try persist(next) else { return }
-            snapshot = next; return
+            writer.submit(next)
+            // A failed commit throws before the snapshot swap, so memory and disk
+            // keep the previous generation (LiteStorage failure semantics).
+            try writer.commitNow()
+            snapshot = next
+            return changeSet
         }
         // Coalesce bursts (attach, cleanup, playback state) into one write of the multi-MB store.
         snapshot = next
-        guard pendingPersist == nil else { return }
+        writer.submit(next)
+        guard pendingPersist == nil else { return changeSet }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.flush() } }
         pendingPersist = work
         DispatchQueue.main.asyncAfter(deadline: .now() + persistDelay, execute: work)
+        return changeSet
     }
     /// Seconds to coalesce writes; 0 writes synchronously (tests, CLI checks).
     public var persistDelay: TimeInterval = 0
     private var pendingPersist: DispatchWorkItem?
     public private(set) var persistFailure: String?
-    /// Writes any pending change now (also called on quit).
+    /// Writer metrics for the health self-check (#141) and the runtime gate (#143).
+    public var commitCount: Int { persistence.manifestWrites }
+    public var writtenBytes: Int { persistence.bytesWritten }
+    /// Writes any pending change now (also called on quit and before system sleep).
+    /// Always offers the current snapshot so a retry after a failed commit uses
+    /// the latest memory; an unchanged snapshot commits nothing (digest match).
     public func flush() {
         pendingPersist?.cancel(); pendingPersist = nil
-        do { try persist(snapshot); persistFailure = nil } catch { persistFailure = "\(error)" }
+        do {
+            writer.submit(snapshot)
+            try writer.commitNow()
+            persistFailure = nil
+        } catch { persistFailure = "\(error)" }
     }
     public func save(_ profile: AgentProfile) throws {
         guard !profile.id.source.isEmpty, !profile.id.accountScope.isEmpty, !profile.id.stableAgentID.isEmpty,

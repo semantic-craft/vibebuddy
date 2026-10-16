@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### DispatchQueue.sync 不保证离开调用线程，跨线程要求要用 async 加等待
+- 出事：#136 初版 `BackgroundInboxWriter.commitNow` 用 `queue.sync` 实现同步提交，Helios（macOS 27）微基准实测闭包内联在调用线程执行，提交跑回 MainActor，`testDefaultWriterCommitsOffTheMainActor` 先失败。
+- 修复：本 PR 改为 `queue.async` + 信号量等待，块固定在写入器队列线程，错误经锁保护成员回传后重抛。
+- Done right: `InboxWriterTests.testDefaultWriterCommitsOffTheMainActor` 断言提交线程非主线程；对线程身份有要求的代码不能依赖 `sync` 的线程语义，只可靠它的互斥与顺序。
+- Seen 1x (2026-10-16)
+
 ### UI 验收中的状态变化必须核对存储动作与实际输出
 - 出事：历史详情 A+C 验收草稿把 enqueue 推断为清除生成内容；实际只更新队列与播放状态，导致草稿错误归因。
 - 修复：本次 PR 修正文档；清除生成内容的是 prepared(result: nil)，不声称已实测该分支。

@@ -96,6 +96,7 @@ import SonoriCore
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcutMonitor: Any?
     private var verificationSignals: [DispatchSourceSignal] = []
+    private var sleepObserver: NSObjectProtocol?
     func applicationDidFinishLaunching(_ notification: Notification) {
         if VerificationRuntime.isolated {
             for number in [SIGTERM, SIGINT] {
@@ -110,10 +111,18 @@ import SonoriCore
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             ShellShortcutRouter.handle(event)
         }
+        sleepObserver = Self.installSleepFlush()
     }
     static weak var storeToFlush: InboxStore?
     static weak var statusToStop: StatusDashboard?
     static var hooksToStop: HookListener?
+    /// flush() before system sleep (#136); quit is covered by applicationWillTerminate.
+    /// The center is injectable so tests can post the notification.
+    @discardableResult static func installSleepFlush(center: NotificationCenter = NSWorkspace.shared.notificationCenter) -> NSObjectProtocol {
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { storeToFlush?.flush() }
+        }
+    }
     func applicationWillTerminate(_ notification: Notification) {
         Self.hooksToStop?.stop()
         Self.statusToStop?.stop()

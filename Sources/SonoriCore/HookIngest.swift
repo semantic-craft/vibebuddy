@@ -3,7 +3,7 @@ import Foundation
 public enum HookFailure: Error { case invalid, unsupported, missingCompletion, disabled, conflict }
 
 /// A receipt is optional in old stores; it distinguishes transport from source identity.
-public struct HookReceipt: Codable, Sendable {
+public struct HookReceipt: Codable, Equatable, Sendable {
     public var fileNativeID: String?
     public var transport: String
     public init(transport: String = "hook", fileNativeID: String? = nil) { self.transport = transport; self.fileNativeID = fileNativeID }

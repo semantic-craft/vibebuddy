@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-16 | #136 收件箱持久化预备：每次 `update` 产出 `InboxChangeSet`（按报告／正文／档案／队列／连接／设置归因；`isEmpty` 以整快照相等为准，归因遗漏只会多写不会丢改）；编码、哈希与写盘移入串行 `BackgroundInboxWriter`，`submit` 只暂存、`commitNow` 才提交，提交失败保留暂存并由 `flush()` 用最新内存重试；`flush()` 同时接管退出与 `willSleepNotification`；`InboxStore` 暴露 `commitCount`／`writtenBytes`。v4 文件格式与对外 API 不变 | 满足 #136 验收，让 #137 SQLite 只需「换写入器」。同步路径不再把整份编码放在主线程；`DispatchQueue.sync` 在 Helios 实测会把闭包内联在调用线程执行，故用 async+信号量保证提交固定在写入器线程 | issue [#136](https://github.com/semantic-craft/sonori/issues/136)、本 PR |
 | 2026-10-14 | 补记 [PR #93](https://github.com/semantic-craft/sonori/pull/93)：AGENTS.md 增加验收记录硬规则（commit/PR 须写回退测试、真实使用、未覆盖项；动手前读 LESSONS.md；同一教训 3 个不同日子出现升硬规则）；LESSONS.md 新条目改用 magpie 四行格式。#93 合并时未同步 HANDOFF/DECISIONS，本 PR 补齐 | 纯文档 PR 仍须遵守「每个 PR 同步更新进度与台账」；漏记会导致后续会话看不到流程硬规则的生效时间 | [PR #93](https://github.com/semantic-craft/sonori/pull/93)；本 PR |
 | 2026-10-14 | PR #90 移除 Claude 安装目标、载荷适配、转录尾读、平台入口与正向测试；不迁移或删除旧用户数据，不执行本机卸载 | 用户明确已不使用 Claude；保留其余已支持平台。缺少来源参数或退役来源明确拒绝，不再猜成其他来源。真实 CLI 事件、去重、摘要触发和模型成功分别计证 | 图灵 08:15:24「claude 我们现在不用了，可以把claude 删掉」、08:15:30「连 Mac 上的 Claude 一起卸载」；入口划定本轮只改 Sonori，tracked request `e5a99881a4b3b21f`；[QA](qa/hooks-1/README.md) |
 | 2026-10-14 | 保留完成回报接收、hook 与摘要，删除额外 App 不代表删除能力；Sonori 以 loopback 接收复用既有管线，不迁入 VibeBuddy 会话仪表盘。兼容仅限本机传输 token/载荷；新平台只接受鉴权主动推送，不自动扫描。Cursor 用转录稳定记录去重，无可靠锚点则拒绝 | 用户需要的是原有回报能力与更轻的应用；旧 OpenCode idle 无正文，必须用新插件取最终消息，不能把生命周期当完成。所有正式配置/安装留待之后，本次只 PR | tracked request efe103d29e705b7e；[QA](qa/hooks-1/README.md) |
