@@ -42,6 +42,55 @@ import SonoriCore
     func remove(_ provider: VoiceProvider) throws { try memory.remove(provider) }
 }
 
+/// #157 审查：按 provider 可控阻塞的凭据存储——读取挂起直到测试放行，save/remove 走内存。
+/// 模拟某家的钥匙串读取卡在 SecurityAgent 时，另一家被保存或断开。
+@MainActor private final class GatedVoiceCredentials: VoiceCredentialStore {
+    private let lock = NSLock()
+    private var gated: Set<VoiceProvider> = []
+    private var parked: [VoiceProvider: CheckedContinuation<Void, Never>] = [:]
+    private let memory = MemoryVoiceCredentials()
+    func gate(_ provider: VoiceProvider) { lock.withLock { _ = gated.insert(provider) } }
+    func isReadBlocked(_ provider: VoiceProvider) -> Bool { lock.withLock { parked[provider] != nil } }
+    func release(_ provider: VoiceProvider) {
+        let continuation: CheckedContinuation<Void, Never>? = lock.withLock {
+            gated.remove(provider)
+            return parked.removeValue(forKey: provider)
+        }
+        continuation?.resume()
+    }
+    func read(_ provider: VoiceProvider) async throws -> String? {
+        let shouldPark = lock.withLock { gated.contains(provider) }
+        // 在挂起前取值：对应真实 SecItemCopyMatching 已读出旧条目、等授权返回后才交付。
+        let value = try await memory.read(provider)
+        if shouldPark {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                lock.withLock { parked[provider] = continuation }
+            }
+        }
+        return value
+    }
+    func save(_ key: String, for provider: VoiceProvider) throws { try memory.save(key, for: provider) }
+    func remove(_ provider: VoiceProvider) throws { try memory.remove(provider) }
+}
+
+/// 每家第一次读取按注入错误失败，之后成功返回可用密钥；统计底层读取次数。
+@MainActor private final class OnceFailingVoiceCredentials: VoiceCredentialStore {
+    private let error: Error
+    private var failedProviders: Set<VoiceProvider> = []
+    private(set) var readCount = 0
+    init(_ error: Error) { self.error = error }
+    func read(_ provider: VoiceProvider) async throws -> String? {
+        readCount += 1
+        if !failedProviders.contains(provider) {
+            failedProviders.insert(provider)
+            throw error
+        }
+        return "recovered-key"
+    }
+    func save(_ key: String, for provider: VoiceProvider) throws {}
+    func remove(_ provider: VoiceProvider) throws {}
+}
+
 /// 按注入的错误读取失败。
 @MainActor private final class FailingVoiceCredentials: VoiceCredentialStore {
     let error: Error
@@ -131,6 +180,68 @@ import SonoriCore
         XCTAssertNil(cleared)
         await services.refreshNow()
         XCTAssertEqual(services.statuses[.grok], "未连接")
+    }
+
+    /// #157 审查必须修 1：A 家读取挂起时保存 B 家，不得把 A 卡在「读取中…」——
+    /// 代际必须按 provider 记，跨家保存不能作废在途读取。
+    func testSavingOneProviderDoesNotStallAnotherProviderPendingRead() async throws {
+        let credentials = GatedVoiceCredentials()
+        credentials.gate(.grok)
+        try credentials.save("gated-key", for: .grok)
+        let services = VoiceServices(credentials: credentials)
+        services.refresh()
+        try await waitFor("grok 的读取应挂起") { credentials.isReadBlocked(.grok) }
+        try services.save("qwen-key", provider: .qwen)
+        credentials.release(.grok)
+        try await waitFor("放行后 grok 应脱离「读取中…」并应用读取结果") {
+            services.statuses[.grok] != "读取中…" && services.configured.contains(.grok)
+        }
+        XCTAssertEqual(services.statuses[.grok], "已保存 · 待测试")
+    }
+
+    /// #157 审查必须修 1：读取挂起期间本家被断开，readKey 不得把已删密钥交给
+    /// storedKey／合成路径。
+    func testStoredKeyDoesNotReturnTheKeyDeletedDuringAPendingRead() async throws {
+        let credentials = GatedVoiceCredentials()
+        credentials.gate(.grok)
+        try credentials.save("gated-key", for: .grok)
+        let services = VoiceServices(credentials: credentials)
+        let pending = Task { await services.storedKey(.grok) }
+        try await waitFor("grok 的读取应挂起") { credentials.isReadBlocked(.grok) }
+        try services.disconnect(.grok)
+        credentials.release(.grok)
+        let key = await pending.value
+        XCTAssertNil(key, "断开期间完成的读取不得再返回被删密钥")
+    }
+
+    /// #157 审查建议 4：一家读取超时通常意味着 SecurityAgent 整体卡住，同一轮
+    /// 剩余服务商直接标为同样状态，不再串行排满一串注定挂起的读取。
+    func testRefreshShortCircuitsRemainingProvidersAfterOneTimesOut() async throws {
+        let credentials = OnceFailingVoiceCredentials(SpeechSynthesisFailure.keychainTimedOut)
+        let services = VoiceServices(credentials: credentials)
+        await services.refreshNow()
+        XCTAssertEqual(credentials.readCount, 1, "首家超时后同轮剩余服务商不应再发起底层读取")
+        XCTAssertEqual(services.statuses[.minimax], "钥匙串读取超时")
+        XCTAssertEqual(services.statuses[.grok], "钥匙串读取超时")
+    }
+
+    /// #157 审查建议 3：「钥匙串读取超时，请重试」要真能重试——显式刷新丢弃超时
+    /// 缓存重新读取；授权被拒仍保留缓存，避免反复弹同一个授权框。
+    func testExplicitRefreshReReadsTimedOutButKeepsDeniedCached() async throws {
+        let timedOut = OnceFailingVoiceCredentials(SpeechSynthesisFailure.keychainTimedOut)
+        let services = VoiceServices(credentials: timedOut)
+        await services.refreshNow()
+        XCTAssertEqual(services.statuses[.minimax], "钥匙串读取超时")
+        services.refresh()
+        try await waitFor("显式刷新应重新读取超时的凭据") { timedOut.readCount > 1 }
+        try await waitFor("重读成功后 minimax 应恢复可用") { services.statuses[.minimax] == "已保存 · 待测试" }
+        let denied = OnceFailingVoiceCredentials(SpeechSynthesisFailure.keychainDenied)
+        let deniedServices = VoiceServices(credentials: denied)
+        await deniedServices.refreshNow()
+        XCTAssertEqual(denied.readCount, self.requiredProviders.count)
+        deniedServices.refresh()
+        await waitForReadsToSettle { denied.readCount }
+        XCTAssertEqual(denied.readCount, self.requiredProviders.count, "被拒凭据保留缓存，显式刷新不得重读（避免反复弹授权框）")
     }
 
     private func waitFor(_ label: String, timeout: TimeInterval = 2, _ condition: @MainActor () -> Bool) async throws {

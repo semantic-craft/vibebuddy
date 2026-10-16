@@ -135,22 +135,30 @@ private struct TextServiceConnectionSheet: View {
             guard alert.runModal() == .alertFirstButtonReturn else { message = "尚未允许发送，原配置保留。"; return }
             ShellPreferences.runtimeDefaults.set(true, forKey: consentKey)
         }
-        do {
-            try TextServiceCredentials.shared.configure(settings, key: key.trimmingCharacters(in: .whitespacesAndNewlines),
-                reading: store.snapshot.milestoneReading ?? ReadingSettings(), store: store,
-                fallbackKey: settings.provider == .qwen && !fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
-            settings = store.snapshot.textService ?? settings
-            key = ""; fallbackKey = ""
-        } catch { message = (error as? TextProcessingFailure)?.message ?? "配置未生效。"; return }
-        guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
-            status = "已配置 · 隔离模式"; message = "配置已生效，未测试真实服务。"; return
-        }
         let configured = settings
-        testing = true; status = "测试中…"; message = ""
+        let fallback = settings.provider == .qwen && !fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let enteredKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reading = store.snapshot.milestoneReading ?? ReadingSettings()
+        testing = true
         testTask = Task {
             defer { testing = false; testTask = nil }
             do {
-                guard let key = TextServiceCredentials.shared.read(configured.id) else { throw TextProcessingFailure.missingKey }
+                // Stored-key reads run on a worker queue with a timeout (#156): the
+                // sheet suspends here instead of freezing on a keychain prompt.
+                try await TextServiceCredentials.shared.configure(configured, key: enteredKey,
+                    reading: reading, store: store, fallbackKey: fallback)
+            } catch {
+                message = (error as? TextProcessingFailure)?.message ?? "配置未生效。"; return
+            }
+            settings = store.snapshot.textService ?? settings
+            key = ""; fallbackKey = ""
+            guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
+                status = "已配置 · 隔离模式"; message = "配置已生效，未测试真实服务。"; return
+            }
+            status = "测试中…"; message = ""
+            do {
+                guard let key = try await TextServiceCredentials.shared.read(configured.id) else { throw TextProcessingFailure.missingKey }
                 var reading = ReadingSettings(); reading.summary = true
                 _ = try await ReportTextService().generate(text: "这是 Sonori 的固定连接测试。示例任务已经完成，等待检查。", reading: reading, service: configured, key: key)
                 try Task.checkCancellation()

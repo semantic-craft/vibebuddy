@@ -26,12 +26,12 @@ import SonoriCore
     private let codexSessions: URL
     private let defaults: UserDefaults
 
-    init(home: URL, defaults: UserDefaults = ShellPreferences.runtimeDefaults) {
+    init(home: URL, defaults: UserDefaults = ShellPreferences.runtimeDefaults, credentials: TextServiceCredentials? = nil) {
         self.home = home
         codexSessions = home.appendingPathComponent(".codex/sessions")
         self.defaults = defaults
         isolated = VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments)
-        credentials = TextServiceCredentials(inMemory: VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments))
+        self.credentials = credentials ?? TextServiceCredentials(inMemory: VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments))
         zcodeConfigured = defaults.bool(forKey: "zcodeQuotaEnabled")
     }
 
@@ -119,7 +119,9 @@ import SonoriCore
                         source = "ZCode 客户端 API Key"
                     }
                 } else {
-                    guard let key = self?.credentials.read(region.credentialID), !key.isEmpty else { throw ZCodeClientKey.Failure.unavailable }
+                    // The stored-key read runs on a worker queue with a timeout (#156):
+                    // awaiting it suspends this task instead of holding the main actor.
+                    guard let key = try await self?.credentials.read(region.credentialID), !key.isEmpty else { throw ZCodeClientKey.Failure.unavailable }
                     readings = try await ZCodeQuota.fetch(region: region, key: key, session: session)
                 }
                 guard let self, self.generation == revision, !Task.isCancelled else { return }
@@ -134,6 +136,8 @@ import SonoriCore
                 self.zcodeRefreshing = false; self.zcodeReadings = []
                 if usesClient {
                     self.zcodeStatus = "客户端额度不可用：请在 ZCode 登录并打开 Coding Plan 额度，或切换手动输入使用已保存密钥"
+                } else if (error as? TextProcessingFailure) == .keychainTimedOut {
+                    self.zcodeStatus = "钥匙串读取超时；请稍后重试"
                 } else { self.zcodeStatus = "额度未知：请求失败，请检查区域、密钥和网络" }
             }
         }

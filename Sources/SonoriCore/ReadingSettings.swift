@@ -49,6 +49,9 @@ public struct ProcessedText: Codable, Equatable, Sendable {
 }
 public enum TextProcessingFailure: String, Error, Sendable {
     case configuration, missingKey, inputTooLong, network, rejected, invalidOutput, languageMismatch, fallbackFailed
+    /// Reading the stored service key from the keychain gave up within its budget
+    /// (#156): callers surface this instead of hanging on an off-screen dialog.
+    case keychainTimedOut
     public var message: String {
         switch self {
         case .configuration: "请先配置摘要与翻译服务。"
@@ -59,6 +62,7 @@ public enum TextProcessingFailure: String, Error, Sendable {
         case .rejected: "文本服务拒绝请求；请检查模型及凭据。"
         case .invalidOutput: "文本服务未返回完整有效结果；原文已保留。"
         case .languageMismatch: "返回文本与目标语言不匹配；未用于播报。"
+        case .keychainTimedOut: "钥匙串读取超时；请稍后重试。"
         }
     }
 }

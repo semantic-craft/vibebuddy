@@ -56,9 +56,10 @@ import SonoriCore
         self.rawRead = rawRead
         self.timeout = readTimeout
     }
+    /// Runs `operation` on the shared timeout helper (`KeychainTimeout.swift`).
     func read(_ provider: VoiceProvider) async throws -> String? {
         let raw = rawRead
-        return try await Self.withTimeout(timeout) { try raw(provider) }
+        return try await withTimeout(timeout, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) { try raw(provider) }
     }
     nonisolated static func query(_ provider: VoiceProvider) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -110,33 +111,6 @@ import SonoriCore
         let status = SecItemDelete(Self.query(provider) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw SpeechSynthesisFailure.configuration }
     }
-    /// Runs `operation` on a worker queue and races it against the timeout. The
-    /// continuation resumes exactly once; a timed-out SecItem call keeps its worker
-    /// thread until Security resolves it, but the caller is free immediately.
-    nonisolated private static func withTimeout<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @Sendable () throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
-            let gate = TimeoutGate()
-            DispatchQueue.global(qos: .userInitiated).async {
-                do { let value = try operation(); gate.once { continuation.resume(returning: value) } }
-                catch { gate.once { continuation.resume(throwing: error) } }
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
-                gate.once { continuation.resume(throwing: SpeechSynthesisFailure.keychainTimedOut) }
-            }
-        }
-    }
-}
-
-/// Hands the continuation to whichever finishes first: the worker or the timeout.
-private final class TimeoutGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var fired = false
-    func once(_ body: () -> Void) {
-        lock.lock(); defer { lock.unlock() }
-        guard !fired else { return }
-        fired = true
-        body()
-    }
 }
 
 @MainActor final class VoiceServices: ObservableObject {
@@ -162,10 +136,13 @@ private final class TimeoutGate: @unchecked Sendable {
     private let makeSynthesizer: @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)?
     /// Session-wide credential cache (#156): one read per provider per session, so
     /// repeated refresh never re-triggers keychain authorization. Absent keys and
-    /// failures are cached too; save/disconnect supersede them via `credentialGeneration`.
+    /// failures are cached too; save/disconnect supersede them via `credentialGenerations`.
     private var credentialCache: [VoiceProvider: Result<String?, Error>] = [:]
-    private var inFlightReads: [VoiceProvider: Task<String?, Error>] = [:]
-    private var credentialGeneration = 0
+    private var inFlightReads: [VoiceProvider: (generation: Int, task: Task<String?, Error>)] = [:]
+    /// Generation per provider: save/disconnect only invalidate their own provider,
+    /// so a pending read for one provider still lands while another is saved (#157 审查).
+    private var credentialGenerations: [VoiceProvider: Int] = [:]
+    private func generation(_ provider: VoiceProvider) -> Int { credentialGenerations[provider] ?? 0 }
     init(credentials: (any VoiceCredentialStore)? = nil,
          confirmEdge: @escaping @MainActor () -> Bool = VoiceServices.requestEdgeConsent,
          makeSynthesizer: @escaping @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)? = SpeechSynthesis.synthesizer) {
@@ -195,25 +172,48 @@ private final class TimeoutGate: @unchecked Sendable {
     }
     // Explicit UI refresh only; app construction and system speech never read keys.
     /// Fire-and-forget (#156): returns before any keychain work; rows show 「读取中…」
-    /// until `refreshNow` lands the results.
+    /// until `refreshNow` lands the results. An explicit refresh also drops cached
+    /// `keychainTimedOut` outcomes so 「钥匙串读取超时，请重试」 really can retry;
+    /// denials stay cached to avoid re-raising the same authorization prompt.
     func refresh() {
         for provider in Self.providers where provider.requiresApiKey {
-            if statuses[provider] == nil { statuses[provider] = "读取中…" }
+            if case .failure(let error)? = credentialCache[provider],
+               (error as? SpeechSynthesisFailure) == .keychainTimedOut {
+                credentialCache[provider] = nil
+            }
+            if credentialCache[provider] == nil { statuses[provider] = "读取中…" }
         }
         Task { await refreshNow() }
     }
     /// Awaitable refresh for programmatic callers and tests.
     func refreshNow() async {
         for provider in Self.providers where provider.requiresApiKey {
-            let readGeneration = credentialGeneration
             do {
-                let key = try await readKey(provider)
-                guard readGeneration == credentialGeneration else { continue }
-                applyRefresh(key: key, provider: provider)
+                applyRefresh(key: try await readKey(provider), provider: provider)
             } catch {
-                guard readGeneration == credentialGeneration else { continue }
                 configured.remove(provider)
                 statuses[provider] = Self.refreshFailureStatus(error)
+                // One timeout usually means SecurityAgent is wedged as a whole: mark
+                // the round's remaining providers from what is already cached instead
+                // of queueing a serial string of reads destined to hang (#157 审查).
+                if (error as? SpeechSynthesisFailure) == .keychainTimedOut {
+                    settleRemainingAfterTimeout(after: provider)
+                    return
+                }
+            }
+        }
+    }
+    /// Finishes a round cut short by a timeout: remaining providers apply their
+    /// cached outcome without touching the keychain, or show the timeout status.
+    private func settleRemainingAfterTimeout(after failed: VoiceProvider) {
+        var seen = false
+        for provider in Self.providers where provider.requiresApiKey {
+            if provider == failed { seen = true; continue }
+            guard seen else { continue }
+            switch credentialCache[provider] {
+            case .success(let key)?: applyRefresh(key: key, provider: provider)
+            case .failure(let error)?: statuses[provider] = Self.refreshFailureStatus(error)
+            case nil: statuses[provider] = "钥匙串读取超时"
             }
         }
     }
@@ -235,22 +235,39 @@ private final class TimeoutGate: @unchecked Sendable {
     }
     /// One keychain read per provider per session. Concurrent callers share the
     /// in-flight task; the outcome (value, absent, or failure) is cached so a hung
-    /// authorization is never re-triggered (#156). `credentialGeneration` lets
-    /// save/disconnect supersede reads that started before them.
+    /// authorization is never re-triggered (#156). `credentialGenerations` lets
+    /// save/disconnect supersede reads of the same provider that started before
+    /// them: the superseding cache wins over the stale outcome, so a deleted key
+    /// never reaches `storedKey` or synthesis (#157 审查).
     private func readKey(_ provider: VoiceProvider) async throws -> String? {
         if let cached = credentialCache[provider] { return try cached.get() }
-        if let running = inFlightReads[provider] { return try await running.value }
-        let generation = credentialGeneration
-        let store = credentials
-        let task = Task { try await store.read(provider) }
-        inFlightReads[provider] = task
-        defer { inFlightReads[provider] = nil }
+        let generation = self.generation(provider)
+        let task: Task<String?, Error>
+        if let running = inFlightReads[provider] {
+            task = running.task
+        } else {
+            let store = credentials
+            task = Task { try await store.read(provider) }
+            inFlightReads[provider] = (generation: generation, task: task)
+        }
+        defer {
+            // Retire only the entry this caller joined at its generation; a
+            // superseding save/disconnect has already removed it.
+            if inFlightReads[provider]?.generation == generation { inFlightReads[provider] = nil }
+        }
         do {
             let key = try await task.value
-            if generation == credentialGeneration { credentialCache[provider] = .success(key) }
+            guard self.generation(provider) == generation else {
+                if let superseding = credentialCache[provider] { return try superseding.get() }
+                return try await readKey(provider)
+            }
+            credentialCache[provider] = .success(key)
             return key
         } catch {
-            if generation == credentialGeneration { credentialCache[provider] = .failure(error) }
+            if self.generation(provider) != generation, let superseding = credentialCache[provider] {
+                return try superseding.get()
+            }
+            if self.generation(provider) == generation { credentialCache[provider] = .failure(error) }
             throw error
         }
     }
@@ -270,10 +287,11 @@ private final class TimeoutGate: @unchecked Sendable {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard provider.requiresApiKey, !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
         try credentials.save(key, for: provider)
-        // The just-saved value is authoritative; a read that started before the save
-        // must not overwrite the cache (#156).
-        credentialGeneration += 1
-        inFlightReads[provider]?.cancel()
+        // The just-saved value is authoritative; a read of this provider that started
+        // before the save must not overwrite the cache (#156). Other providers'
+        // pending reads are untouched (#157 审查).
+        credentialGenerations[provider, default: 0] += 1
+        inFlightReads[provider]?.task.cancel()
         inFlightReads[provider] = nil
         credentialCache[provider] = .success(key)
         configurationRevisions[provider] = UUID()
@@ -284,8 +302,8 @@ private final class TimeoutGate: @unchecked Sendable {
         // A deleted key must not keep a warm connection (#142). Speech sessions are
         // keyed by endpoint, so drop them all; the next request reconnects.
         SpeechSynthesis.invalidateSessions()
-        credentialGeneration += 1
-        inFlightReads[provider]?.cancel()
+        credentialGenerations[provider, default: 0] += 1
+        inFlightReads[provider]?.task.cancel()
         inFlightReads[provider] = nil
         credentialCache[provider] = .success(nil)
         configurationRevisions[provider] = UUID()
