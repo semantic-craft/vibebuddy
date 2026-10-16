@@ -73,8 +73,15 @@ final class BackgroundInboxWriter: InboxWriting, @unchecked Sendable {
     }
 }
 
-/// Carries one waited commit's result out of the writer block; written on the
-/// writer queue before `DispatchWorkItem.wait()` returns, read after it.
+/// Carries one waited commit's result out of the writer block: written on the
+/// writer queue, read by the waiting thread after `DispatchWorkItem.wait()`
+/// returns. TSan does not see `wait()` as a happens-before edge, so the field
+/// is guarded by a lock rather than relying on the wait for ordering.
 private final class FailureBox: @unchecked Sendable {
-    var error: Error?
+    private let lock = NSLock()
+    private var stored: Error?
+    var error: Error? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
 }
