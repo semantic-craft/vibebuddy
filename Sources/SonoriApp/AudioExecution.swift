@@ -14,6 +14,8 @@ import Foundation
     private var started = false
     private var needsResume = false
     var onSpeakingChanged: (Bool) -> Void = { _ in }
+    /// Generated audio is waiting only on Do Not Disturb (not on pause).
+    var onHeld: () -> Void = {}
 
     init(makePlayer: @escaping (Data) throws -> any SpeechAudioPlayer) { self.makePlayer = makePlayer }
 
@@ -61,6 +63,7 @@ import Foundation
         while paused || startBlocked {
             try Task.checkCancellation()
             guard generation == token else { throw CancellationError() }
+            if startBlocked && !paused { onHeld() }
             try await withCheckedThrowingContinuation { gate = $0 }
         }
         try Task.checkCancellation()

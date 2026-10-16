@@ -81,6 +81,7 @@ private struct VoiceConnectionSheet: View {
                         if provider == .minimax { LabeledContent("服务区域", value: "中国区") }
                         if provider.requiresApiKey && !services.isEnvironmentManaged(provider) {
                             Button("断开并删除密钥", role: .destructive) {
+                                guard DestructiveConfirmation.deleteKey(service: LineupCatalog.providerName(provider.rawValue)).confirm() else { return }
                                 do { try services.disconnect(provider); key = ""; message = "已断开。" }
                                 catch { message = "无法删除密钥，请检查钥匙串权限。" }
                             }.disabled(!services.configured.contains(provider))

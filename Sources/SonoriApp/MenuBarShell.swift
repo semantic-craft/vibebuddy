@@ -246,12 +246,27 @@ struct MenuBarPanel: View {
             HStack(spacing: Theme.Space.sm) {
                 if let job = player.current,
                    let report = store.snapshot.reports.first(where: { $0.id == job.reportID }) {
+                    PhaseDot(indicator: player.phase.indicator)
                     PlatformBadge(source: report.agent.source)
                     VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                         Text(speakerName(report.agent)).fontWeight(.medium)
                         Text(report.title).font(Theme.Font.body).foregroundStyle(.secondary)
+                        if player.phase.statusText != nil {
+                            PhaseClock(phase: player.phase) { now in
+                                Text(player.phase.statusText(now: now) ?? "").font(Theme.Font.meta).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier(AXID.panelPhase)
+                            }
+                        }
                     }.lineLimit(1)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue(player.phase.accessibilityText)
                     Spacer(minLength: Theme.Space.none)
+                } else if case .failed = player.phase, let failure = player.phase.statusText {
+                    PhaseDot(indicator: player.phase.indicator)
+                    Text(failure).foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityIdentifier(AXID.panelPhase)
+                        .accessibilityLabel("朗读状态").accessibilityValue(player.phase.accessibilityText)
+                    Spacer()
                 } else {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         Text(model.manualDoNotDisturb ? "勿扰" : store.snapshot.isQuiet(at: context.date)
@@ -306,7 +321,10 @@ struct MenuBarPanel: View {
             if player.pendingCount > 1 {
                 HStack {
                     Text("还有 \(player.pendingCount) 条 ·")
-                    Button("清空") { model.perform { try store.removePending(except: player.current?.id) } }
+                    Button("清空") {
+                        guard DestructiveConfirmation.clearPending(count: player.pendingCount).confirm() else { return }
+                        model.perform { try store.removePending(except: player.current?.id) }
+                    }.accessibilityIdentifier(AXID.menuClearPending)
                 }.font(Theme.Font.body).padding(.horizontal, Theme.Space.sm)
             }
             if !actionNotice.isEmpty { Text(actionNotice).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm) }
@@ -406,12 +424,12 @@ struct WindowLifecycle: NSViewRepresentable {
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = false
     }
-    func show(name: String, text: String, source: String? = nil) {
+    func show(name: String, text: String, source: String? = nil, player: PlaybackController? = nil) {
         dismissal?.cancel()
         guard let screen = NSScreen.main else { return }
         let width = min(Theme.Size.capsuleWidth, screen.visibleFrame.width - Theme.Size.row)
         panel.setFrame(NSRect(x: screen.visibleFrame.midX - width / 2, y: screen.visibleFrame.maxY - Theme.Size.capsuleTop, width: width, height: Theme.Size.capsuleHeight), display: false)
-        panel.contentView = NSHostingView(rootView: PlaybackCapsule(name: name, text: text, source: source, close: { [weak self] in self?.hide() }))
+        panel.contentView = NSHostingView(rootView: PlaybackCapsule(name: name, text: text, source: source, player: player, close: { [weak self] in self?.hide() }))
         panel.orderFrontRegardless()
         dismissal = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -427,20 +445,72 @@ private struct PlaybackCapsule: View {
     let name: String
     let text: String
     var source: String?
+    var player: PlaybackController?
+    let close: () -> Void
+    var body: some View { CapsuleBody(name: name, text: text, source: source, player: player, close: close) }
+}
+
+private struct CapsuleBody: View {
+    let name: String
+    let text: String
+    var source: String?
+    /// Optional so static previews and acceptance shells keep working without a coordinator.
+    @ObservedObject private var phaseSource: PhaseSource
     let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    init(name: String, text: String, source: String?, player: PlaybackController?, close: @escaping () -> Void) {
+        self.name = name; self.text = text; self.source = source; self.close = close
+        _phaseSource = ObservedObject(wrappedValue: PhaseSource(player))
+    }
     var body: some View {
         HStack(spacing: Theme.Space.md) {
+            if let phase = phaseSource.phase {
+                PhaseDot(indicator: phase.indicator)
+            }
             BrandTile(mark: source.map(BrandMark.platform) ?? BrandMark(path: nil, symbol: "waveform", tint: .accentColor), size: Theme.Size.tileInline)
             (Text(name).fontWeight(.semibold) + Text("  " + text))
                 .font(Theme.Font.body).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if let phase = phaseSource.phase, phase.capsuleNote(now: .now) != nil {
+                PhaseClock(phase: phase) { now in
+                    Text(phase.capsuleNote(now: now) ?? "").font(Theme.Font.meta).monospacedDigit()
+                        .foregroundStyle(phase.indicator.tint == .failure ? PhaseDot.color(.failure) : .secondary)
+                }
+            }
             IconButton(title: "关闭朗读提示", symbol: "xmark", identifier: AXID.capsuleClose, action: close)
         }.padding(.leading, Theme.Space.md).padding(.trailing, Theme.Space.md).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .contain)
+            .accessibilityValue(phaseSource.phase?.accessibilityText ?? "")
+            .scaleEffect(appeared || reduceMotion ? 1 : Theme.Motion.capsuleEntryScale)
+            .opacity(appeared || reduceMotion ? Theme.Opacity.visible : Theme.Opacity.hidden)
+            .onAppear { withAnimation(Theme.Motion.or(Theme.Motion.capsuleSpring, reduce: reduceMotion)) { appeared = true } }
             .background {
                 if reduceTransparency { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).fill(Theme.Surface.card) }
                 else { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).fill(.regularMaterial) }
             }
             .overlay { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).strokeBorder(Color.primary.opacity(contrast == .increased ? Theme.Opacity.contrastBorder : Theme.Opacity.border)) }
+    }
+}
+
+/// Republishes the coordinator's phase so the capsule can render with or without one.
+@MainActor private final class PhaseSource: ObservableObject {
+    @Published private(set) var phase: PlaybackPhase?
+    private var subscription: AnyCancellable?
+    init(_ player: PlaybackController?) {
+        phase = player?.phase
+        subscription = player?.$phase.sink { [weak self] in self?.phase = $0 }
+    }
+}
+
+/// Re-renders once a second only while a phase counts down; otherwise renders once.
+struct PhaseClock<Content: View>: View {
+    let phase: PlaybackPhase
+    @ViewBuilder let content: (Date) -> Content
+    var body: some View {
+        if phase.isCountingDown {
+            TimelineView(.periodic(from: .now, by: Theme.Duration.relativeTimeRefresh)) { context in content(context.date) }
+        } else { content(.now) }
     }
 }

@@ -81,7 +81,10 @@ struct PlaybackCommands: Commands {
             Button("跳过") { player.skip() }.keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
             Toggle("勿扰", isOn: $model.manualDoNotDisturb).keyboardShortcut("d", modifiers: [.command, .shift])
             Divider()
-            Button("清空待播") { model.perform { try model.store.removePending(except: player.current?.id) } }
+            Button("清空待播") {
+                guard player.pendingCount > 0, DestructiveConfirmation.clearPending(count: player.pendingCount).confirm() else { return }
+                model.perform { try model.store.removePending(except: player.current?.id) }
+            }
             Button("停止全部") { player.stopAll() }
         }
     }
