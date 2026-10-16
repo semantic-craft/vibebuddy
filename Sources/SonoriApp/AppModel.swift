@@ -150,7 +150,7 @@ import Combine
     static let activeSessionWindow = FileSourceMonitor.activeSessionWindow
     func isActive(_ profile: AgentProfile, pinned: Bool, now: Date = .now) -> Bool {
         guard SourceKind(rawValue: profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker else { return true }
-        if pinned || profile.hasOverrides || profile.retainsSession == true { return true }
+        if pinned || profile.hasSavedChoices(defaultVoice: store.defaultVoice, reports: store.snapshot.reports) { return true }
         guard profile.sessionEnded != true else { return false }
         let activity = latestReportDate(profile.id) ?? profile.joinedAt ?? .distantPast
         return now.timeIntervalSince(activity) < Self.activeSessionWindow

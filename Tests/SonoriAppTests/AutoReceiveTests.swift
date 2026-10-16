@@ -87,4 +87,65 @@ import SonoriCore
         XCTAssertTrue(other.snapshot.agents.isEmpty)
         XCTAssertTrue(other.snapshot.connections.isEmpty)
     }
+
+    func testDeletedProfileOrphanConnectionCleanedAndReattachedAsNewProfileWithInheritedVoice() async throws {
+        let fixture = SourceSettingsTests()
+        let (home, roots, store) = try fixture.setup()
+        defer { try? FileManager.default.removeItem(at: home) }
+        var defaults = PlatformDefaults()
+        defaults.voice = VoiceProfile(voiceID: "fixture-platform", language: "zh-CN")
+        var rule = MilestoneRule(); rule.announcement = .all
+        defaults.milestoneRule = rule
+        let disconnectedID = AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "disconnected-session")
+        try store.update { state in
+            var prefs = SourcePreferences()
+            prefs.defaults = ["codex": defaults]
+            prefs.disconnectedSessions = [disconnectedID]
+            prefs.setEnabled(.cursor, false)
+            state.sourcePreferences = prefs
+        }
+        var bot = AgentProfile(id: .init(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "bot-1"),
+                               name: "Bot 1", voice: VoiceProfile(voiceID: "bot-voice", language: "zh-CN"))
+        bot.overridesDefaults = true
+        try store.save(bot)
+
+        let file = roots.directory(.codex).appendingPathComponent("revive.jsonl")
+        try fixture.codex(file, session: "revive-session", turns: ["first"])
+        let model = FileSourceMonitor(store: store, sourceRoots: roots)
+        await model.refreshCandidates()
+        await model.poll()
+        let sessionProfile = try XCTUnwrap(store.snapshot.agents.first { $0.id.source == "codex" })
+        let receipt = try XCTUnwrap(store.snapshot.reports.first?.receivedAt)
+
+        let cleanupTime = receipt.addingTimeInterval(31 * 86_400)
+        try store.cleanUpHistory(now: cleanupTime, pinned: [])
+        try store.cleanUpSessions(now: cleanupTime, pinned: [])
+        model.pruneMonitorState()
+
+        XCTAssertFalse(store.snapshot.agents.contains { $0.id == sessionProfile.id })
+        XCTAssertFalse(store.snapshot.connections.contains { $0.identity == sessionProfile.id })
+        XCTAssertEqual(store.snapshot.sourcePreferences?.disconnectedSessions, [disconnectedID])
+        XCTAssertFalse(model.sourceEnabled("cursor"))
+        XCTAssertEqual(store.snapshot.agents.first { $0.id == bot.id }?.voice.voiceID, "bot-voice")
+
+        let revivalTime = cleanupTime.addingTimeInterval(60)
+        let iso = ISO8601DateFormatter().string(from: revivalTime)
+        var text = try String(contentsOf: file, encoding: .utf8)
+        for event in ["task_started", "task_complete"] {
+            let row: [String: Any] = ["type": "event_msg", "timestamp": iso, "payload": ["type": event, "turn_id": "second", "last_agent_message": "Synthetic second"]]
+            text += String(decoding: try JSONSerialization.data(withJSONObject: row), as: UTF8.self) + "\n"
+        }
+        try Data(text.utf8).write(to: file)
+
+        await model.refreshCandidates()
+        await model.poll(now: revivalTime)
+
+        let revived = try XCTUnwrap(store.snapshot.agents.first { $0.id == sessionProfile.id })
+        XCTAssertEqual(revived.isNewSession, true)
+        XCTAssertFalse(revived.hasOverrides)
+        XCTAssertEqual(store.resolvedProfile(revived).voice.voiceID, "fixture-platform")
+        XCTAssertEqual(store.snapshot.queue.count, 1)
+        XCTAssertEqual(store.snapshot.queue.first?.text, "Synthetic second")
+        XCTAssertEqual(store.snapshot.queue.first?.voice.voiceID, "fixture-platform")
+    }
 }

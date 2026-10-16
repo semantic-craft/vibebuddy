@@ -557,6 +557,20 @@ final class InboxDatabase: @unchecked Sendable {
         return Int(pages - free) * pageBytes
     }
 
+    /// Latest `receivedAt` in the database for each requested identity, using the
+    /// `(source, identity, received_at DESC)` index (`reports_agent`) without reading bodies.
+    func latestReceivedAt(for identities: Set<AgentIdentity>) throws -> [AgentIdentity: Date] {
+        var result: [AgentIdentity: Date] = [:]
+        for identity in identities {
+            try withStatement("SELECT max(received_at) FROM reports WHERE source = ?1 AND identity = ?2",
+                              [.text(identity.source), .text(Self.key(identity))]) { statement in
+                guard sqlite3_step(statement) == SQLITE_ROW, sqlite3_column_type(statement, 0) != SQLITE_NULL else { return }
+                result[identity] = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 0))
+            }
+        }
+        return result
+    }
+
     /// Deletes cold rows by `InboxRetention.coldRemovals` and records the trim in
     /// `meta`. Returns nil when nothing was removed (the previous record stays).
     func pruneCold(now: Date, pinned: Set<AgentIdentity>, rowLimit: Int = InboxRetention.coldRowLimit,
@@ -584,12 +598,33 @@ final class InboxDatabase: @unchecked Sendable {
         let removed = InboxRetention.coldRemovals(candidates, totalRows: totalRows, totalBytes: totalBytes, now: now,
                                                   pinned: pinned, rowLimit: rowLimit, byteLimit: byteLimit)
         guard !removed.isEmpty else { return nil }
-        var trim = InboxColdTrim(removed: removed.count, earliest: nil, at: now)
+        let previous = try lastColdTrim()
+        let inheritedProfiles = previous?.at == now ? previous?.removedProfiles ?? 0 : 0
+        var trim = InboxColdTrim(removed: removed.count, removedProfiles: inheritedProfiles, earliest: nil, at: now)
         try transaction {
             for id in removed {
                 try run("DELETE FROM report_bodies WHERE seq=(SELECT seq FROM reports WHERE id=?)", [.text(id)])
                 try run("DELETE FROM reports WHERE id=?", [.text(id)])
             }
+            try rows("SELECT identity, received_at FROM reports ORDER BY received_at ASC", []) { statement in
+                guard let identity = Self.identity(columnText(statement, 0) ?? ""),
+                      !InboxRetention.isProtected(identity, pinned: pinned) else { return true }
+                trim.earliest = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 1))
+                return false
+            }
+            let record = String(decoding: try Self.encoder.encode(trim), as: UTF8.self)
+            try run("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)", [.text(Self.lastTrimKey), .text(record)])
+        } rollback: {}
+        return trim
+    }
+
+    func recordProfileTrim(removedProfiles: Int, now: Date, pinned: Set<AgentIdentity>) throws -> InboxColdTrim? {
+        guard removedProfiles > 0 else { return nil }
+        let previous = try lastColdTrim()
+        let inheritedReports = previous?.at == now ? previous?.removed ?? 0 : 0
+        let inheritedProfiles = previous?.at == now ? previous?.removedProfiles ?? 0 : 0
+        var trim = InboxColdTrim(removed: inheritedReports, removedProfiles: inheritedProfiles + removedProfiles, earliest: nil, at: now)
+        try transaction {
             try rows("SELECT identity, received_at FROM reports ORDER BY received_at ASC", []) { statement in
                 guard let identity = Self.identity(columnText(statement, 0) ?? ""),
                       !InboxRetention.isProtected(identity, pinned: pinned) else { return true }

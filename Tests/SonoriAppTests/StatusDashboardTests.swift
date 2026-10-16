@@ -74,4 +74,31 @@ import SonoriCore
                        "已裁剪 1 条，最早保留到 \(day.year!)年\(day.month!)月\(day.day!)日")
         dashboard.stop()
     }
+
+    func testPanelShowsRemovedProfileCountInTrimRecord() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("StatusPanel-\(UUID())")
+        let suite = "StatusPanel-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = try InboxStore(url: root.appendingPathComponent("inbox-v1.json"), database: root.appendingPathComponent("inbox.sqlite"))
+        store.retentionPins = { [] }
+        let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
+        for id in ["stale-1", "stale-2"] {
+            var profile = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: id), name: id, availableVoices: [])
+            profile.joinedAt = now.addingTimeInterval(-35 * day)
+            try store.save(profile)
+        }
+        var fresh = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "fresh"), name: "fresh", availableVoices: [])
+        fresh.joinedAt = now
+        try store.save(fresh)
+
+        let dashboard = StatusDashboard(directory: root, isolated: true, defaults: defaults, writerOwned: true,
+                                        storage: (store.usesDatabase, store.storageNotice), coldTrim: { store.coldTrim }, activity: { (0,false,false) })
+        try store.cleanUpSessions(now: now)
+        await dashboard.refresh()
+        XCTAssertNotNil(store.coldTrim)
+        let fact = try XCTUnwrap(dashboard.facts.first { $0.id == "inbox-trim" })
+        XCTAssertTrue(fact.actual.contains("清理 2 个档案"), fact.actual)
+        dashboard.stop()
+    }
 }

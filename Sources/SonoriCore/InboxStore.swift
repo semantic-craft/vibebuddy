@@ -129,10 +129,19 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         try change(&next)
         let previous = Dictionary(uniqueKeysWithValues: snapshot.agents.map { ($0.id, $0) })
         for i in next.agents.indices {
-            guard let old = previous[next.agents[i].id] else { continue }
             let new = next.agents[i]
-            if old.retainsSession == true || new.hasOverrides || old.name != new.name || old.avatar != new.avatar
-                || old.department != new.department || old.automatic != new.automatic {
+            if let old = previous[new.id] {
+                if old.retainsSession == true || new.hasOverrides
+                    || old.name != new.name || old.avatar != new.avatar
+                    || old.department != new.department || old.automatic != new.automatic
+                    || old.voice != new.voice || old.catalogVoice != new.catalogVoice
+                    || old.reading != new.reading || old.milestoneRule != new.milestoneRule {
+                    next.agents[i].retainsSession = true
+                    next.agents[i].sessionEnded = false
+                }
+            } else if new.overridesDefaults == true || !new.automatic
+                || (new.voice != defaultVoice && new.voice != AgentProfile.defaultSystemVoice)
+                || new.catalogVoice != nil || new.reading != nil || new.milestoneRule != MilestoneRule() {
                 next.agents[i].retainsSession = true
                 next.agents[i].sessionEnded = false
             }
@@ -336,20 +345,70 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         }
         return additions.count
     }
-    /// Only profiles/display metadata change. Connections and source files remain untouched.
-    public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = []) throws {
-        let latest = Dictionary(grouping: snapshot.reports, by: \.agent).mapValues { $0.map(\.receivedAt).max()! }
-        var ended = Set<AgentIdentity>(), removed = Set<AgentIdentity>(), initialize = Set<AgentIdentity>()
+    /// Short-lived session cleanup (#139). Deletes a session profile only when it was never
+    /// customized, has no report within 30 days in either the hot or cold zone, and has no
+    /// active or warm connection. Cold-zone timestamps are queried on the writer queue.
+    public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = [], activeConnections: Set<AgentIdentity> = []) throws {
+        let effectivePinned = pinned.union(retentionPins?() ?? [])
+        let hotLatest = Dictionary(grouping: snapshot.reports, by: \.agent).mapValues { $0.map(\.receivedAt).max()! }
+        var coldCandidates = Set<AgentIdentity>()
         for profile in snapshot.agents {
-            guard SourceKind(rawValue: profile.id.source)?.isShortLived == true else { continue }
-            if profile.hasOverrides || profile.retainsSession == true || pinned.contains(profile.id) { continue }
-            let activity = latest[profile.id] ?? profile.joinedAt ?? now
-            if latest[profile.id] == nil && profile.joinedAt == nil { initialize.insert(profile.id) }
+            guard Self.isShortLivedSession(profile.id) else { continue }
+            if pinned.contains(profile.id) || InboxRetention.isProtected(profile.id, pinned: effectivePinned)
+                || profile.hasSavedChoices(defaultVoice: defaultVoice, reports: snapshot.reports) {
+                continue
+            }
+            if let hot = hotLatest[profile.id], now.timeIntervalSince(hot) < 7 * 24 * 60 * 60 { continue }
+            coldCandidates.insert(profile.id)
+        }
+        guard database != nil, !coldCandidates.isEmpty else {
+            let removedCount = try applySessionCleanup(now: now, directPins: pinned, effectivePinned: effectivePinned,
+                                                       activeConnections: activeConnections, coldLatest: [:])
+            if removedCount > 0 { try recordRemovedProfiles(removedCount, now: now, pinned: effectivePinned) }
+            return
+        }
+        let candidates = coldCandidates
+        try onColdZone({ (database: InboxDatabase) -> [AgentIdentity: Date] in
+            try database.latestReceivedAt(for: candidates)
+        }) { [weak self] result in
+            guard let self else { return }
+            let coldLatest = (try? result.get()) ?? [:]
+            let removedCount = (try? self.applySessionCleanup(now: now, directPins: pinned, effectivePinned: effectivePinned,
+                                                              activeConnections: activeConnections, coldLatest: coldLatest)) ?? 0
+            if removedCount > 0 { try? self.recordRemovedProfiles(removedCount, now: now, pinned: effectivePinned) }
+        }
+    }
+    private static func isShortLivedSession(_ id: AgentIdentity) -> Bool {
+        !id.isPlatformSpeaker && (SourceKind(rawValue: id.source)?.isShortLived == true || SourcePreferences.hookSources.contains(id.source))
+    }
+    private func applySessionCleanup(now: Date, directPins: Set<AgentIdentity>, effectivePinned: Set<AgentIdentity>,
+                                     activeConnections: Set<AgentIdentity>, coldLatest: [AgentIdentity: Date]) throws -> Int {
+        let hotLatest = Dictionary(grouping: snapshot.reports, by: \.agent).mapValues { $0.map(\.receivedAt).max()! }
+        var liveConnections = activeConnections
+        for connection in snapshot.connections {
+            if let created = connection.createdAt,
+               SourceActivityPolicy.schedule(lastChange: created, now: now).tier <= .warm {
+                liveConnections.insert(connection.identityValue)
+            }
+        }
+        var ended = Set<AgentIdentity>(), removed = Set<AgentIdentity>(), initialize = Set<AgentIdentity>(), retainSticky = Set<AgentIdentity>()
+        for profile in snapshot.agents {
+            guard Self.isShortLivedSession(profile.id) else { continue }
+            if directPins.contains(profile.id) || profile.hasSavedChoices(defaultVoice: defaultVoice, reports: snapshot.reports) {
+                if profile.retainsSession != true { retainSticky.insert(profile.id) }
+                continue
+            }
+            if InboxRetention.isProtected(profile.id, pinned: effectivePinned) { continue }
+            let latestReport = [hotLatest[profile.id], coldLatest[profile.id]].compactMap { $0 }.max()
+            let activity = latestReport ?? profile.joinedAt ?? now
+            if latestReport == nil && profile.joinedAt == nil { initialize.insert(profile.id) }
+            if liveConnections.contains(profile.id) { continue }
             let age = now.timeIntervalSince(activity)
-            if age >= 30 * 24 * 60 * 60 { removed.insert(profile.id) }
+            if age >= InboxRetention.coldAge { removed.insert(profile.id) }
             else if age >= 7 * 24 * 60 * 60 { ended.insert(profile.id) }
         }
-        guard !removed.isEmpty || !initialize.isEmpty || snapshot.agents.contains(where: { ($0.sessionEnded == true) != ended.contains($0.id) }) else { return }
+        guard !removed.isEmpty || !initialize.isEmpty || !retainSticky.isEmpty
+            || snapshot.agents.contains(where: { ($0.sessionEnded == true) != ended.contains($0.id) }) else { return 0 }
         try update { state in
             let names = Dictionary(uniqueKeysWithValues: state.agents.map { ($0.id, $0.name) })
             for i in state.reports.indices where removed.contains(state.reports[i].agent) {
@@ -357,9 +416,41 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
             state.agents.removeAll { removed.contains($0.id) }
             for i in state.agents.indices {
-                state.agents[i].sessionEnded = ended.contains(state.agents[i].id)
-                if initialize.contains(state.agents[i].id) { state.agents[i].joinedAt = now }
+                let id = state.agents[i].id
+                if retainSticky.contains(id) {
+                    state.agents[i].retainsSession = true
+                    state.agents[i].sessionEnded = false
+                } else {
+                    state.agents[i].sessionEnded = ended.contains(id)
+                }
+                if initialize.contains(id) { state.agents[i].joinedAt = now }
             }
+            if !removed.isEmpty {
+                _ = InboxRetention.apply(InboxRetention.HotPlan(), to: &state, now: now, pinned: effectivePinned)
+            }
+        }
+        return removed.count
+    }
+    private func recordRemovedProfiles(_ count: Int, now: Date, pinned: Set<AgentIdentity>) throws {
+        guard count > 0 else { return }
+        if database != nil {
+            try onColdZone({ (database: InboxDatabase) -> InboxColdTrim? in
+                try database.recordProfileTrim(removedProfiles: count, now: now, pinned: pinned)
+            }) { [weak self] result in
+                guard let self, case .success(let trim?) = result else { return }
+                self.coldTrim = trim
+                self.revision &+= 1
+            }
+        } else {
+            let previous = coldTrim
+            let inheritedReports = previous?.at == now ? previous?.removed ?? 0 : 0
+            let inheritedProfiles = previous?.at == now ? previous?.removedProfiles ?? 0 : 0
+            let earliest = snapshot.reports
+                .filter { !InboxRetention.isProtected($0.agent, pinned: pinned) }
+                .map(\.receivedAt)
+                .min()
+            coldTrim = InboxColdTrim(removed: inheritedReports, removedProfiles: inheritedProfiles + count, earliest: earliest, at: now)
+            revision &+= 1
         }
     }
     public func historicalName(for identity: AgentIdentity) -> String {
