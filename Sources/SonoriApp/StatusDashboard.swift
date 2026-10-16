@@ -21,6 +21,8 @@ import SonoriCore
     private let writerOwned: Bool
     /// How the inbox opened this run (#137): on SQLite, or on JSON with the reason.
     private let storage: (database: Bool, notice: String?)
+    /// The latest cold-zone trim of the inbox (#138); nil hides the row.
+    private let coldTrim: () -> InboxColdTrim?
     private let localYobiru: () -> (configured: Int, readable: Int, failed: Int)
     private let awake: ActivityAwakeController
     private var gate = StatusChangeGate()
@@ -36,9 +38,11 @@ import SonoriCore
          localYobiru: @escaping () -> (configured: Int, readable: Int, failed: Int) = { (0,0,0) },
          health: RuntimeHealthMonitor? = nil,
          storage: (database: Bool, notice: String?) = (false, nil),
+         coldTrim: @escaping () -> InboxColdTrim? = { nil },
          activity: @escaping () -> (queued: Int, playing: Bool, quiet: Bool)) {
         self.healthMonitor = health
         self.storage = storage
+        self.coldTrim = coldTrim
         self.isolated = isolated; self.defaults = defaults; self.activity = activity; self.writerOwned = writerOwned; self.localYobiru = localYobiru
         journal = StatusJournal(url: directory.appendingPathComponent("status/status.json"))
         awake = ActivityAwakeController(acquire: {
@@ -107,6 +111,7 @@ import SonoriCore
             StatusFact("own-lock", "接收与桥接", "Sonori 写锁", writerOwned ? .observed : .unknown,
                 writerOwned ? "启动时成功取得独占写锁" : "未取得本进程持锁证据", "一个 Sonori 写入者", "无法取得时停止写入，保留原文件。", "StoreLease 实际成功结果；不探测其他程序的锁")]
         items.append(Self.storageFact(storage))
+        if let trim = Self.trimFact(coldTrim()) { items.append(trim) }
         if !isolated {
             items += readConfiguration ? configuration : Self.configUnknown
         }
@@ -157,6 +162,21 @@ import SonoriCore
             storage.database ? "SQLite（inbox.sqlite，WAL）" : "JSON（未请求 SQLite）", "SQLite 收件箱（inbox.sqlite）",
             "旧 JSON 迁移后改名为 .migrated-<时间> 备份，不删除。", "本进程打开收件箱的实际结果")
     }
+    /// "已裁剪 N 条，最早保留到 某日" after a cold-zone trim; no row without one (#138).
+    static func trimFact(_ trim: InboxColdTrim?) -> StatusFact? {
+        guard let trim, trim.removed > 0 else { return nil }
+        let earliest = trim.earliest.map { "最早保留到 " + trimDate.string(from: $0) } ?? "目前没有保留的回报"
+        return StatusFact("inbox-trim", "接收与桥接", "历史裁剪", .observed, "已裁剪 \(trim.removed) 条，\(earliest)",
+            "保留 30 天内的回报，上限 200,000 条或 512 MB", "超过 30 天或达到上限时从最旧一侧裁剪；置顶说话者的回报不受影响。",
+            "收件箱最近一次冷区裁剪记录")
+    }
+    private static let trimDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy年M月d日"
+        return formatter
+    }()
     static let configUnknown = [StatusFact("config", "接收与桥接", "本机配置观察", .disabled, "只读配置观察已关闭", "用户开启后读取固定白名单", "可开启本机配置观察；不会读取正文、密钥或真实会话。", "产品开关状态")]
     static let unverified = [
         StatusFact("remote", "接收与桥接", "Yobiru 远端视角", .unknown, "未取得远端确认", "本地接收与远端投递分别有证据", "需来自对应接收端的证据；不从本机配置或缺失心跳推断。", "没有远端采样或消息读取"),
