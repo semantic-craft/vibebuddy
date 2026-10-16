@@ -3,27 +3,67 @@ import Combine
 
 public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, conflict, missingAgent, missingReport, queueFull }
 
-/// One writer per application; an atomic manifest commits metadata and immutable report bodies.
+/// One writer per application. On SQLite (#137) each commit is one transaction over
+/// the changed rows; on JSON an atomic manifest commits metadata and immutable report bodies.
 @MainActor public final class InboxStore: ObservableObject {
     @Published public private(set) var snapshot: InboxSnapshot
     public var preferredNewSourceVoice: (() -> VoiceProfile?)?
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     public let contentStyle: ContentStyleStore
     private let url: URL
-    /// The v4 manifest location; the health self-check sizes it with its body files (#141).
-    public var fileURL: URL { url }
+    private let databaseURL: URL?
+    /// The store file the health self-check sizes (#141): `inbox.sqlite` (with its
+    /// WAL) on SQLite, otherwise the v4 manifest with its body files.
+    public var fileURL: URL { database != nil ? (databaseURL ?? url) : url }
     let persistence: InboxPersistence
     /// Storage backend for updates; tests inject a writer to observe or block commits (#136).
     var writer: InboxWriting
+    /// The SQLite writer when the store runs on SQLite (#137); nil on JSON.
+    let database: SQLiteInboxWriter?
+    /// Why the store runs on JSON although SQLite was requested (a failed v4
+    /// migration, retried on the next launch). Shown in the status panel.
+    public let storageNotice: String?
+    public var usesDatabase: Bool { database != nil }
     /// Modification date of the store file when it was opened (nil for a new store).
     public private(set) var loadedFileDate: Date?
-    public init(url: URL) throws {
+    /// JSON-only store (v4 manifest plus body files).
+    public convenience init(url: URL) throws { try self.init(url: url, database: nil) }
+    /// With `database`, the inbox lives in SQLite (#137). An existing JSON store at
+    /// `url` is migrated in one verified transaction on first open and then renamed
+    /// to `.migrated-<timestamp>`; if SQLite cannot take over, the store keeps
+    /// running on JSON and `storageNotice` says why.
+    public init(url: URL, database databaseURL: URL?) throws {
         self.url = url
+        self.databaseURL = databaseURL
         contentStyle = ContentStyleStore(url: url.deletingLastPathComponent().appendingPathComponent("content-style.json"))
         persistence = InboxPersistence(url: url)
-        writer = BackgroundInboxWriter(persistence: persistence)
+        var opened: (writer: SQLiteInboxWriter, snapshot: InboxSnapshot, date: Date?)?
+        var notice: String?
+        if let databaseURL {
+            switch try InboxDatabaseOpening.open(database: databaseURL, legacy: persistence) {
+            case let .database(writer, snapshot, date): opened = (writer, snapshot, date)
+            case .json(let reason): notice = reason
+            }
+        }
+        storageNotice = notice
+        database = opened?.writer
+        writer = opened?.writer ?? BackgroundInboxWriter(persistence: persistence)
         var needsMigration = false
-        if FileManager.default.fileExists(atPath: url.path) {
+        if let opened {
+            loadedFileDate = opened.date
+            snapshot = opened.snapshot
+            guard [1, 2, 3].contains(snapshot.version) else { throw InboxFailure.unsupportedVersion }
+            // The writer diffs against what the database holds, so an unchanged
+            // snapshot commits nothing.
+            needsMigration = true
+            snapshot.version = 3
+            for i in snapshot.agents.indices {
+                snapshot.agents[i].voice = snapshot.agents[i].voice.binding(snapshot.agents[i].catalogVoice)
+            }
+            for i in snapshot.queue.indices {
+                snapshot.queue[i].voice = snapshot.queue[i].voice.binding(snapshot.queue[i].catalogVoice)
+            }
+        } else if FileManager.default.fileExists(atPath: url.path) {
             loadedFileDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
             let loaded = try persistence.load()
             snapshot = loaded.0
@@ -109,11 +149,11 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     /// Orders commit outcomes: only the latest requested commit may set
     /// `persistFailure`, so a late background result never overwrites a newer flush.
     private var commitTicket = 0
-    /// Writer metrics for the health self-check (#141).
-    /// Lock-protected in `InboxPersistence`; a commit still in flight on the
-    /// writer is not counted yet.
-    public var commitCount: Int { persistence.manifestWrites }
-    public var writtenBytes: Int { persistence.bytesWritten }
+    /// Writer metrics for the health self-check (#141) and the write budget (#137).
+    /// Lock-protected in `InboxPersistence` / `InboxDatabase`; a commit still in
+    /// flight on the writer is not counted yet. On SQLite, bytes are WAL frames.
+    public var commitCount: Int { database?.commitCount ?? persistence.manifestWrites }
+    public var writtenBytes: Int { database?.writtenBytes ?? persistence.bytesWritten }
     /// Writes any pending change now and waits for it (quit, system sleep, hook
     /// acknowledgement). Always offers the current snapshot so a retry after a
     /// failed commit uses the latest memory; an unchanged snapshot commits

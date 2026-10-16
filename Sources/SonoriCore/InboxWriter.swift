@@ -77,7 +77,7 @@ final class BackgroundInboxWriter: InboxWriting, @unchecked Sendable {
 /// writer queue, read by the waiting thread after `DispatchWorkItem.wait()`
 /// returns. TSan does not see `wait()` as a happens-before edge, so the field
 /// is guarded by a lock rather than relying on the wait for ordering.
-private final class FailureBox: @unchecked Sendable {
+final class FailureBox: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Error?
     var error: Error? {

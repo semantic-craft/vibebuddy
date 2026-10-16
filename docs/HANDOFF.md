@@ -13,6 +13,7 @@
 
 1. 并行先做、互不依赖：#136 变更集与后台写入器（存储主线起点，本 PR 已实现：每次 `update` 产出 `InboxChangeSet`，编码／哈希／写盘由串行 `BackgroundInboxWriter` 在主线程外提交；协作模式合并窗口到点异步提交、主线程不等，失败回主线程写 `persistFailure`；只有 `flush()`（退出、睡眠、hook 回执）、同步模式与启动迁移等待提交，`commitCount`／`writtenBytes` 供 #141 读取；v4 格式与对外 API 不变）、#142 URLSession 复用（PR #146 待评审）、#140 按活跃度轮询与连接休眠、#141 运行健康自检（PR 待评审；存储上限暂按 #135 规定的 512 MB／200,000 条对当前 v4 文件与回报数计算，#137／#138 落地后改为数据库大小与冷区行数）。
 2. 存储主线顺序：#136 → #137 SQLite 收件箱与 v4 迁移 → #138 冷热分层与历史分页 → #139 未改档案清理。
+   #137 已交 PR（分支 `perf/137-sqlite-inbox`）：App 改用 `inbox.sqlite`（系统 SQLite、WAL），首次启动迁移 v4 JSON 并改名 `.migrated-<时间>` 备份；迁移失败继续用 JSON，状态面板「收件箱存储」写原因。`scripts/check-performance.sh` 增加 `InboxWriteBudgetTests` 两条写入预算。云端在 Linux 工具链上编译 SonoriCore（去掉依赖 macOS 网络框架的 7 个文件）并跑通新增 7 项与现有收件箱 32 项测试；待本机 `swift test` 与门禁脚本。#141 的存储上限待 #138 改为数据库大小与冷区行数。
 3. ~~收尾门禁：#143 压缩 24 小时运行~~：已于 2026-10-16 以 not planned 关闭（按用户要求去掉无收益测试：与实际风险不相称，各子项行为测试已覆盖）。
    `InboxChangeSet.diff` 在 20,000 条规模下每次 `update` 的主线程开销（PR #147 审查建议第 3 项）不再专门做门禁测量，日常使用中观察，明显时再优化。
 
