@@ -65,6 +65,7 @@ private struct TextServiceConnectionSheet: View {
                     DisclosureGroup("高级") {
                         TextField("HTTPS 服务地址", text: $settings.endpoint).focused($editing, equals: .endpoint).onSubmit(applyExisting)
                         Button("断开并删除密钥", role: .destructive) {
+                            guard DestructiveConfirmation.deleteKey(service: (store.snapshot.textService?.provider ?? settings.provider ?? .custom).label).confirm() else { return }
                             do {
                                 try TextServiceCredentials.shared.disable(store: store)
                                 model.player.cancelTextPreparation(); key = ""; status = "未连接"; message = "已断开。"

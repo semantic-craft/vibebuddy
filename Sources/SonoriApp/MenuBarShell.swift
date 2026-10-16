@@ -313,7 +313,10 @@ struct MenuBarPanel: View {
             if player.pendingCount > 1 {
                 HStack {
                     Text("还有 \(player.pendingCount) 条 ·")
-                    Button("清空") { model.perform { try store.removePending(except: player.current?.id) } }
+                    Button("清空") {
+                        guard DestructiveConfirmation.clearPending(count: player.pendingCount).confirm() else { return }
+                        model.perform { try store.removePending(except: player.current?.id) }
+                    }.accessibilityIdentifier(AXID.menuClearPending)
                 }.font(Theme.Font.body).padding(.horizontal, Theme.Space.sm)
             }
             if !actionNotice.isEmpty { Text(actionNotice).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm) }
