@@ -73,8 +73,8 @@ public struct GeminiSpeechSynthesizer: SpeechSynthesizer {
     }
 
     private static func send(_ request: URLRequest) async throws -> (Int, Data) {
-        let session = SpeechSynthesisHTTP.session()
-        defer { session.invalidateAndCancel() }
+        let (session, owned) = SpeechSynthesisHTTP.lease(for: request)
+        defer { if owned { session.invalidateAndCancel() } }
         let (bytes, response) = try await session.bytes(for: request, delegate: GeminiSpeechNoRedirect())
         guard let http = response as? HTTPURLResponse else { throw SpeechSynthesisFailure.transport }
         // Error payloads are neither needed nor safe to surface.

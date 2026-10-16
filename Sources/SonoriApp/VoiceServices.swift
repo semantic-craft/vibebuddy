@@ -162,6 +162,9 @@ import SonoriCore
     }
     func disconnect(_ provider: VoiceProvider) throws {
         try credentials.remove(provider)
+        // A deleted key must not keep a warm connection (#142). Speech sessions are
+        // keyed by endpoint, so drop them all; the next request reconnects.
+        SpeechSynthesis.invalidateSessions()
         configurationRevisions[provider] = UUID()
         configured.remove(provider); statuses[provider] = "未连接"
     }

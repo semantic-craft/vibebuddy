@@ -9,9 +9,20 @@ enum SpeechSynthesisHTTP {
     static let timeout: TimeInterval = 15
 
     @TaskLocal static var sessionOverride: (@Sendable () -> URLSession)?
+    /// Tests inject a pool backed by a stub protocol; production uses `pool`.
+    @TaskLocal static var poolOverride: ProviderSessionPool?
 
-    static func session() -> URLSession {
-        if let sessionOverride { return sessionOverride() }
+    /// Shared by every HTTP speech vendor (#142): one session per service and credential.
+    static let pool = ProviderSessionPool { makeSession() }
+
+    /// A per-request override (tests) is still created and invalidated per call;
+    /// otherwise the request's service session comes from the pool and is kept.
+    static func lease(for request: URLRequest) -> (session: URLSession, owned: Bool) {
+        if let sessionOverride { return (sessionOverride(), true) }
+        return ((poolOverride ?? pool).session(for: request), false)
+    }
+
+    static func makeSession() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
@@ -29,8 +40,8 @@ enum SpeechSynthesisHTTP {
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let session = session()
-        defer { session.invalidateAndCancel() }
+        let (session, owned) = lease(for: request)
+        defer { if owned { session.invalidateAndCancel() } }
         do {
             try Task.checkCancellation()
             // No redirect follow-up: it could disclose the key or bill a second request.
@@ -68,8 +79,8 @@ enum SpeechSynthesisHTTP {
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.httpBody = body
 
-        let session = session()
-        defer { session.invalidateAndCancel() }
+        let (session, owned) = lease(for: request)
+        defer { if owned { session.invalidateAndCancel() } }
         do {
             try Task.checkCancellation()
             let (data, response) = try await session.data(for: request, delegate: NoSpeechRedirect())
@@ -128,5 +139,14 @@ private final class NoSpeechRedirect: NSObject, URLSessionTaskDelegate, Sendable
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
         nil
+    }
+}
+
+extension SpeechSynthesis {
+    /// Drop every warm speech connection, e.g. after a voice key is deleted (#142).
+    /// The next request opens a fresh session.
+    public static func invalidateSessions() {
+        SpeechSynthesisHTTP.pool.invalidateAll()
+        QwenSpeechTransport.pool.invalidateAll()
     }
 }
