@@ -5,12 +5,13 @@
 - 历史详情 A + C 阅读布局已由 PR #128 squash 合并为 `cf0bc64`；验证与边界见 [本轮 QA](qa/history-detail-ac/README.md)。
 - 播放阶段可见化 #130（子项 #131–#134）已由 PR #144 squash 合并为 `392b31b`：状态灯、限流一次短退避、失败原因归并、清空待播与删除密钥二次确认。合并前在 macOS 本机 `swift build` 与 `swift test` 通过（176 项 XCTest、58 项 Swift Testing，6 项按条件跳过）；VoiceOver 朗读、真实限流倒计时观感与减弱动态静止效果未在真实界面验证。新代码尚未安装。
 - 开放工单：#9 发布验收（人工项见下），以及性能规格 #135 与实现子项 #137–#142（#143 已于 2026-10-16 以 not planned 关闭）；#136 已交 PR #147（变更集与后台写入器），已按图灵审查第 1 项修正（合并窗口异步提交、主线程不等），待 Helios 本机 `swift test` 与再审。
+- #141 运行健康自检已交 PR（分支 `perf/141-runtime-health`）：SonoriCore 新增纯阈值映射 `HealthAssessment`、1440 条内存环形缓冲与可注入探针／时钟的 `HealthSampler`；状态面板新增「运行健康」分段与顶部摘要，Markdown 导出带同一节；每小时写盘直接读 #136 的 `InboxStore.writtenBytes`；MetricKit 诊断摘要写 OSLog（每类 60 秒限流），隔离实例不订阅。待本机 `swift build`／`swift test` 与隔离实例实看面板。
 
 ### 下一步：长时间常驻健康（#135）
 
 按依赖分两条线推进，每张子工单一个 PR：
 
-1. 并行先做、互不依赖：#136 变更集与后台写入器（存储主线起点，本 PR 已实现：每次 `update` 产出 `InboxChangeSet`，编码／哈希／写盘由串行 `BackgroundInboxWriter` 在主线程外提交；协作模式合并窗口到点异步提交、主线程不等，失败回主线程写 `persistFailure`；只有 `flush()`（退出、睡眠、hook 回执）、同步模式与启动迁移等待提交，`commitCount`／`writtenBytes` 供 #141 读取；v4 格式与对外 API 不变）、#142 URLSession 复用（PR #146 待评审）、#140 按活跃度轮询与连接休眠、#141 运行健康自检。
+1. 并行先做、互不依赖：#136 变更集与后台写入器（存储主线起点，本 PR 已实现：每次 `update` 产出 `InboxChangeSet`，编码／哈希／写盘由串行 `BackgroundInboxWriter` 在主线程外提交；协作模式合并窗口到点异步提交、主线程不等，失败回主线程写 `persistFailure`；只有 `flush()`（退出、睡眠、hook 回执）、同步模式与启动迁移等待提交，`commitCount`／`writtenBytes` 供 #141 读取；v4 格式与对外 API 不变）、#142 URLSession 复用（PR #146 待评审）、#140 按活跃度轮询与连接休眠、#141 运行健康自检（PR 待评审；存储上限暂按 #135 规定的 512 MB／200,000 条对当前 v4 文件与回报数计算，#137／#138 落地后改为数据库大小与冷区行数）。
 2. 存储主线顺序：#136 → #137 SQLite 收件箱与 v4 迁移 → #138 冷热分层与历史分页 → #139 未改档案清理。
 3. ~~收尾门禁：#143 压缩 24 小时运行~~：已于 2026-10-16 以 not planned 关闭（按用户要求去掉无收益测试：与实际风险不相称，各子项行为测试已覆盖）。
    `InboxChangeSet.diff` 在 20,000 条规模下每次 `update` 的主线程开销（PR #147 审查建议第 3 项）不再专门做门禁测量，日常使用中观察，明显时再优化。

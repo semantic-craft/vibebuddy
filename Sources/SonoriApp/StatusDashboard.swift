@@ -7,12 +7,15 @@ import SonoriCore
 @MainActor final class StatusDashboard: ObservableObject {
     @Published private(set) var facts: [StatusFact] = []
     @Published private(set) var error: String?
+    /// Runtime health rows (#141); display only, never spoken.
+    @Published private(set) var health: [HealthMetric] = []
     @Published var keepAwake = false { didSet { defaults.set(keepAwake, forKey: "status.keepAwake"); updateAwake() } }
     @Published var manualTaskActive = false { didSet { updateAwake() } }
     @Published var soundEnabled = false { didSet { defaults.set(soundEnabled, forKey: "status.sound") } }
     @Published var readConfiguration = false { didSet { defaults.set(readConfiguration, forKey: "status.readConfig"); configuration = []; lastConfig = .distantPast } }
     let isolated: Bool
     let journal: StatusJournal
+    let healthMonitor: RuntimeHealthMonitor?
     private let defaults: UserDefaults
     private let activity: () -> (queued: Int, playing: Bool, quiet: Bool)
     private let writerOwned: Bool
@@ -29,7 +32,9 @@ import SonoriCore
     private var powerEvent = "尚未观察到本进程启动后的睡眠事件"
     init(directory: URL, isolated: Bool, defaults: UserDefaults, writerOwned: Bool,
          localYobiru: @escaping () -> (configured: Int, readable: Int, failed: Int) = { (0,0,0) },
+         health: RuntimeHealthMonitor? = nil,
          activity: @escaping () -> (queued: Int, playing: Bool, quiet: Bool)) {
+        self.healthMonitor = health
         self.isolated = isolated; self.defaults = defaults; self.activity = activity; self.writerOwned = writerOwned; self.localYobiru = localYobiru
         journal = StatusJournal(url: directory.appendingPathComponent("status/status.json"))
         awake = ActivityAwakeController(acquire: {
@@ -44,6 +49,7 @@ import SonoriCore
         readConfiguration = defaults.bool(forKey: "status.readConfig")
     }
     func start() {
+        healthMonitor?.start()
         if !isolated {
             for (name, text) in [(NSWorkspace.willSleepNotification, "已观察到系统将睡眠通知"), (NSWorkspace.didWakeNotification, "已观察到系统唤醒通知")] {
                 tokens.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -64,7 +70,7 @@ import SonoriCore
         }
     }
     func stop() {
-        task?.cancel(); task = nil; awake.stop()
+        task?.cancel(); task = nil; awake.stop(); healthMonitor?.stop()
         for token in tokens { NSWorkspace.shared.notificationCenter.removeObserver(token); DistributedNotificationCenter.default().removeObserver(token) }
         tokens = []
     }
@@ -75,6 +81,8 @@ import SonoriCore
     func refresh(now: Date = .now) async {
         let a = activity()
         awake.update(enabled: keepAwake, active: manualTaskActive || a.queued > 0 || a.playing, now: now)
+        // The sampler keeps its own 60 s cadence and clock; breaches only update this list.
+        if let sampler = healthMonitor?.sampler, sampler.sampleIfDue() { health = sampler.metrics }
         if readConfiguration && !isolated && now.timeIntervalSince(lastConfig) >= 30 {
             lastConfig = now
             let home = FileManager.default.homeDirectoryForCurrentUser
@@ -149,10 +157,15 @@ import SonoriCore
         StatusFact("bridge", "接收与桥接", "Helios 桥接与入口", .observed, "模拟：入口形状有效，运行未验证", "有效入口且实际接受投递", "分别检查桥接与入口。", "隔离配置夹具"),
         StatusFact("bridge-lock", "接收与桥接", "桥接写锁", .unknown, "持有者未验证", "实际单写入者", "不以锁文件存在推断。", "隔离夹具"),
         StatusFact("magpie", "模型与执行", "Magpie 兜底", .observed, "模拟配置：GPT → Cursor Grok → Grok", "配置与实际兜底分别验证", "配置变化进入台账，不宣称真实切换。", "隔离非秘密路由类别")]
+    /// Status ledger plus the same runtime health rows the panel shows (#141).
+    var exportText: String {
+        guard let sampler = healthMonitor?.sampler else { return journal.markdown }
+        return journal.markdown + "\n" + sampler.markdown
+    }
     func exportMarkdown() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "sonori-status.md"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try journal.markdown.write(to: url, atomically: true, encoding: .utf8) }
+        do { try exportText.write(to: url, atomically: true, encoding: .utf8) }
         catch { self.error = "导出台账失败。" }
     }
 }

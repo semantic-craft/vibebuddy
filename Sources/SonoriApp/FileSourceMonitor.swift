@@ -33,6 +33,8 @@ import SonoriCore
     private var sourceGeneration = 0
     private var attachingGrok = false
     private var polling = false
+    /// Recent poll-round durations for the runtime health p95 (#141).
+    private(set) var pollDurations = DurationWindow()
     private var lastDiscovery: Date = .distantPast
     private var discoveryTask: Task<SourceDiscoveryResult, Never>?
     /// Owns file-source observation and receipt. It never creates windows, players or credentials.
@@ -448,7 +450,13 @@ import SonoriCore
     func poll(now: Date = .now) async {
         guard !polling else { return }
         polling = true; pendingSourceStates = [:]
-        defer { polling = false; flushSourceStates() }
+        let started = ContinuousClock.now
+        defer {
+            polling = false; flushSourceStates()
+            // Wall time of the whole round, including off-main reads (#141 poll p95).
+            let elapsed = (ContinuousClock.now - started).components
+            pollDurations.record(TimeInterval(elapsed.seconds) + TimeInterval(elapsed.attoseconds) / 1e18)
+        }
         // One worker hop per established batch, instead of one hop per file. Initial
         // baselines keep their existing recovery path. Recheck generation after I/O.
         let scanGeneration = sourceGeneration

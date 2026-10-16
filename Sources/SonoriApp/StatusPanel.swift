@@ -19,11 +19,15 @@ struct StatusPanel: View {
             HStack(spacing: Theme.Space.lg) {
                 Label("\(dashboard.facts.filter { $0.state == .mismatch }.count) 项不一致", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 Label("\(dashboard.facts.filter { $0.state == .unknown }.count) 项未知", systemImage: "questionmark.circle").foregroundStyle(.secondary)
+                Label(healthSummary, systemImage: breachedHealth.isEmpty ? "heart.text.square" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(breachedHealth.isEmpty ? Color.secondary : Color.orange)
+                    .accessibilityIdentifier("sonori.status.health.summary")
             }
             Picker("查看链路", selection: $section) {
                 Text("本机与保活").tag("本机与保活")
                 Text("接收与桥接").tag("接收与桥接")
                 Text("模型与执行").tag("模型与执行")
+                Text("运行健康").tag("运行健康")
             }.pickerStyle(.segmented).accessibilityIdentifier("sonori.status.section")
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.md) {
@@ -37,6 +41,7 @@ struct StatusPanel: View {
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                    if section == "运行健康" { healthSection }
                     ForEach(dashboard.facts.filter { $0.section == section }) { fact in
                         GroupBox {
                             DisclosureGroup {
@@ -71,6 +76,45 @@ struct StatusPanel: View {
                 }
             }
         }.padding(Theme.Space.lg).font(Theme.Font.body)
+    }
+    private var breachedHealth: [HealthMetric] { dashboard.health.filter(\.isBreached) }
+    private var healthSummary: String {
+        dashboard.health.isEmpty ? "运行健康：尚未采样" : breachedHealth.isEmpty ? "运行健康：正常" : "运行健康：\(breachedHealth.count) 项超限"
+    }
+    /// Current value, threshold and breach reason per metric, as text (not color only).
+    @ViewBuilder private var healthSection: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                if dashboard.health.isEmpty {
+                    Text("尚未采样；启动后立即采样一次，之后每 60 秒一次。")
+                }
+                ForEach(dashboard.health) { metric in
+                    HStack(alignment: .top, spacing: Theme.Space.sm) {
+                        Image(systemName: metric.isBreached ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                            .foregroundStyle(metric.isBreached ? Color.orange : Color.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                            HStack {
+                                Text(metric.title).font(Theme.Font.emphasis)
+                                Spacer()
+                                Text(metric.value)
+                            }
+                            if !metric.threshold.isEmpty {
+                                Text("阈值 " + metric.threshold).font(Theme.Font.meta).foregroundStyle(.secondary)
+                            }
+                            if let breach = metric.breach {
+                                Text("超限：" + breach).font(Theme.Font.meta).foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(metric.spokenText)
+                    .accessibilityIdentifier("sonori.status.health." + metric.id)
+                }
+                Text("最近 24 小时的分钟级样本只在内存中保留，不落盘。超限只在这里显示，不出声、不自动重启。")
+                    .font(Theme.Font.meta).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
     private func symbol(_ state: EvidenceState) -> String {
         switch state { case .observed: "eye"; case .mismatch: "exclamationmark.triangle.fill"; case .unknown: "questionmark.circle"; case .disabled: "pause.circle" }
