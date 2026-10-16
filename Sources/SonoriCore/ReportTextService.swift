@@ -1,17 +1,25 @@
 import Foundation
 import NaturalLanguage
+import SonoriAudio
 
 /// Single-request text processing extracted from CompletionSummary's evidence-only boundary.
 /// Only report plus bounded first-user context; no source IDs, other history, tools, retries or cookies.
 public struct ReportTextService: Sendable {
     public static let shared = ReportTextService()
-    private let session: URLSession
-    public init(session: URLSession? = nil) {
+    /// One session per text endpoint and key, reused across reports (#142).
+    public static let pool = ProviderSessionPool {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
         config.httpShouldSetCookies = false
         config.timeoutIntervalForRequest = 30; config.timeoutIntervalForResource = 35
-        self.session = session ?? URLSession(configuration: config)
+        return URLSession(configuration: config)
+    }
+    private let session: URLSession?
+    private let pool: ProviderSessionPool
+    /// An explicit `session` (tests, fixtures) is used for every request; otherwise the pool.
+    public init(session: URLSession? = nil, pool: ProviderSessionPool = ReportTextService.pool) {
+        self.session = session
+        self.pool = pool
     }
     public func generate(text: String, reading: ReadingSettings, service: TextServiceSettings, key: String, requirementContext: String? = nil) async throws -> ProcessedText {
         let request = try Self.request(text: text, reading: reading, service: service, key: key, requirementContext: requirementContext)
@@ -24,6 +32,7 @@ public struct ReportTextService: Sendable {
     }
     private func fetch(_ request: URLRequest, reading: ReadingSettings, service: TextServiceSettings) async throws -> ProcessedText {
         do {
+            let session = self.session ?? pool.session(for: request)
             let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect())
             guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { throw TextProcessingFailure.rejected }
             var data = Data()

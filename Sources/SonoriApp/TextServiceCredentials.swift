@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SonoriAudio
 import SonoriCore
 
 /// Only Sonori-created credentials. Never reads environment variables or another app's keychain.
@@ -67,6 +68,7 @@ import SonoriCore
         let ids = Set(([store.snapshot.textService] + store.snapshot.queue.map(\.textService)).compactMap { $0?.id })
         for id in ids { try remove(id) }
         try remove(SummaryRouting.geminiCredentialID)
+        ReportTextService.pool.invalidateAll()  // #142: no warm connection outlives a deleted key.
         try store.update { state in
             state.textService = nil
             for i in state.queue.indices { state.queue[i].textService = nil }

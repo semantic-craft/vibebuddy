@@ -4,20 +4,30 @@
 
 - 历史详情 A + C 阅读布局已由 PR #128 squash 合并为 `cf0bc64`；验证与边界见 [本轮 QA](qa/history-detail-ac/README.md)。
 - 播放阶段可见化 #130（子项 #131–#134）已由 PR #144 squash 合并为 `392b31b`：状态灯、限流一次短退避、失败原因归并、清空待播与删除密钥二次确认。合并前在 macOS 本机 `swift build` 与 `swift test` 通过（176 项 XCTest、58 项 Swift Testing，6 项按条件跳过）；VoiceOver 朗读、真实限流倒计时观感与减弱动态静止效果未在真实界面验证。新代码尚未安装。
-- 开放工单：#9 发布验收（人工项见下），以及性能规格 #135 与实现子项 #138–#140、#142（#143 已于 2026-10-16 以 not planned 关闭）。主线已合并 #136（PR #147，`8752028`）、#141（PR #149，`0988bd8`）、#137（PR #150，`0271889`）。
-- #141 运行健康自检（已合并）：SonoriCore 新增纯阈值映射 `HealthAssessment`、1440 条内存环形缓冲与可注入探针／时钟的 `HealthSampler`；状态面板新增「运行健康」分段与顶部摘要，Markdown 导出带同一节；每小时写盘直接读 #136 的 `InboxStore.writtenBytes`；MetricKit 诊断摘要写 OSLog（每类 60 秒限流），隔离实例不订阅。待本机 `swift build`／`swift test` 与隔离实例实看面板。
-- #140 按活跃度轮询与连接休眠已交 PR（分支 `feat/140-activity-polling`）：SonoriCore 新增纯函数 `SourceActivityPolicy`（2 分钟内活跃每轮、2–30 分钟温 15 秒、30 分钟–24 小时闲 60 秒、超过 24 小时休眠）；`FileSourceMonitor` 自带轮询循环，睡到最早下次检查（有活跃连接时 ≤3 秒，10% 容差只提前不推后），会话清理与来源发现改由 `NSBackgroundActivityScheduler`（60 秒、容差 30 秒）触发。休眠只限来源发现列出的 Codex／Cursor／Grok Build／Grok Bot 文件；发现看到修改时间变化即接回活跃层并保留基线。App 的播放／额度／勿扰 3 秒循环未改，中断唤醒预计不改善。云端无 Swift 工具链、未编译；待本机 `swift test`、隔离实例接回实测与回退验证（见 PR 本机待办）。
+- 开放工单：#9 发布验收（人工项见下），以及性能规格 #135 与实现子项 #138、#139（#143 已于 2026-10-16 以 not planned 关闭）。#136 变更集与后台写入器已由 PR #147 squash 合并为 `8752028`；#141 运行健康自检已由 PR #149 squash 合并为 `0988bd8`；#137 SQLite 收件箱已由 PR #150 squash 合并为 `0271889`；#140 按活跃度轮询已由 PR #151 squash 合并为 `c809c60`；#142 URLSession 复用已由 PR #146 squash 合并为 `5b5ef4f`。
+- #141 运行健康自检（已合并 `0988bd8`）：SonoriCore 新增纯阈值映射 `HealthAssessment`、1440 条内存环形缓冲与可注入探针／时钟的 `HealthSampler`；状态面板新增「运行健康」分段与顶部摘要，Markdown 导出带同一节；每小时写盘直接读 #136 的 `InboxStore.writtenBytes`；MetricKit 诊断摘要写 OSLog（每类 60 秒限流），隔离实例不订阅。
+- #140 按活跃度轮询与连接休眠（已由 PR #151 squash 合并为 `c809c60`，#140 已关闭）：SonoriCore 新增纯函数 `SourceActivityPolicy`（2 分钟内活跃每轮、2–30 分钟温 15 秒、30 分钟–24 小时闲 60 秒、超过 24 小时休眠）；`FileSourceMonitor` 自带轮询循环，睡到最早下次检查（有活跃连接时 ≤3 秒，10% 容差只提前不推后），会话清理与来源发现改由 `NSBackgroundActivityScheduler`（60 秒、容差 30 秒）触发。休眠只限来源发现列出的 Codex／Cursor／Grok Build／Grok Bot 文件；发现看到修改时间变化即接回活跃层并保留基线。App 的播放／额度／勿扰 3 秒循环未改，中断唤醒预计不改善。
 - #138 冷热分层保留与历史分页已交 PR（分支 `feat/138-tiered-retention`，`Closes #138`），未合并：内存热区只留最新 2000 条非置顶回报，超出的回报留在 SQLite 冷区（`reports.hot = 0`）而不是删除；冷区按接收时间保留 30 天，另有 200,000 行／512 MB 上限，从最旧一侧裁剪，每分钟清理时在写入器队列上执行；每次裁剪把条数与新的最早日期记入 `meta.last_cold_trim`，状态面板「历史裁剪」行显示「已裁剪 N 条，最早保留到 某日」，没有裁剪不显示。历史页改为每页 50 条分页（接收时间倒序、同一时间按 ID），「较早／较新」翻到热区以外、30 天以内的回报；冷区回报可标已读和重播（重播时回到热区，待播期间不被淘汰）。菜单栏「最近 6 条」改读热区有序索引，`update` 不再全量排序。云端没有 Swift 工具链，未编译、未跑测试；待本机 `swift test`、`scripts/check-performance.sh` 和隔离预览实看（PR 评论「本机待办」）。审阅修复（同一 PR 后续提交）：历史页读库失败不再当作「没有更多」，显示「读取失败，可重试」，缺正文的冷行跳过并计数、不挡住后面的行；SQLite 上对不存在的 ID 标已读重新抛 `missingReport`（协作模式回报给调用方）；同一合并窗口里被逐出后又重播回内存的回报，之后过期时删除，不再按旧的逐出值写成冷行。同样未编译、未跑测试。
 
 ### 下一步：长时间常驻健康（#135）
 
 按依赖分两条线推进，每张子工单一个 PR：
 
-1. 并行先做、互不依赖：#136 变更集与后台写入器（存储主线起点，本 PR 已实现：每次 `update` 产出 `InboxChangeSet`，编码／哈希／写盘由串行 `BackgroundInboxWriter` 在主线程外提交；协作模式合并窗口到点异步提交、主线程不等，失败回主线程写 `persistFailure`；只有 `flush()`（退出、睡眠、hook 回执）、同步模式与启动迁移等待提交，`commitCount`／`writtenBytes` 供 #141 读取；v4 格式与对外 API 不变）、#142 URLSession 复用（PR #146 待评审）、#140 按活跃度轮询与连接休眠、#141 运行健康自检（PR 待评审；存储上限暂按 #135 规定的 512 MB／200,000 条对当前 v4 文件与回报数计算，#137／#138 落地后改为数据库大小与冷区行数）。
-2. 存储主线顺序：#136 → #137 SQLite 收件箱与 v4 迁移 → #138 冷热分层与历史分页 → #139 未改档案清理。
-   #137 已交 PR（分支 `perf/137-sqlite-inbox`）：App 改用 `inbox.sqlite`（系统 SQLite、WAL），首次启动迁移 v4 JSON 并改名 `.migrated-<时间>` 备份；迁移失败继续用 JSON，状态面板「收件箱存储」写原因。`scripts/check-performance.sh` 增加 `InboxWriteBudgetTests` 两条写入预算。云端在 Linux 工具链上编译 SonoriCore（去掉依赖 macOS 网络框架的 7 个文件）并跑通新增 7 项与现有收件箱 32 项测试；待本机 `swift test` 与门禁脚本。#141 的存储上限待 #138 改为数据库大小与冷区行数。
+1. ~~#142 URLSession 复用~~：已由 [PR #146](https://github.com/semantic-craft/sonori/pull/146) squash 合并为 `5b5ef4f`。
+2. 存储主线：#138 冷热分层与历史分页 → #139 未改档案清理。#141 的存储上限待 #138 改为数据库大小与冷区行数。
 3. ~~收尾门禁：#143 压缩 24 小时运行~~：已于 2026-10-16 以 not planned 关闭（按用户要求去掉无收益测试：与实际风险不相称，各子项行为测试已覆盖）。
    `InboxChangeSet.diff` 在 20,000 条规模下每次 `update` 的主线程开销（PR #147 审查建议第 3 项）不再专门做门禁测量，日常使用中观察，明显时再优化。
+
+#135 当前进度（2026-10-16）：
+
+| 工单 | 负责方 | 状态 |
+|---|---|---|
+| #142 URLSession 复用 | 云端代理 | 已合并：[PR #146](https://github.com/semantic-craft/sonori/pull/146) → `5b5ef4f`，#142 已关闭。真实语音连读与文本服务停用后重开的摘要未验证 |
+| #136 后台写入器 | 本机代理（ZCode） | 已合并：[PR #147](https://github.com/semantic-craft/sonori/pull/147) → `8752028`，#136 已关闭 |
+| #141 运行健康自检 | 云端代理 | 已合并：[PR #149](https://github.com/semantic-craft/sonori/pull/149) → `0988bd8`，#141 已关闭 |
+| #140 按活跃度轮询 | 云端代理 | 已合并：[PR #151](https://github.com/semantic-craft/sonori/pull/151) → `c809c60`，#140 已关闭 |
+| #137 → #138 → #139 | 待定 / 云端代理 | #137 已合并：[PR #150](https://github.com/semantic-craft/sonori/pull/150) → `0271889`，#137 已关闭；#138 [PR #152](https://github.com/semantic-craft/sonori/pull/152) 待本机验证与评审；#139 待续 |
+| #143 | — | 2026-10-16 以 not planned 关闭 |
 
 #138 之后的已知边界：健康自检的存储上限仍按旧口径计算，改为数据库大小与冷区行数留给 #141 的后续；`cleanUpSessions` 只看热区回报判断会话最近活动，只剩冷区回报的会话按加入时间计算，#139 处理；历史页顶部「未读 N 条」与「全部标为已读」按钮的可用状态只看热区，按钮本身会同时标记冷区。
 
