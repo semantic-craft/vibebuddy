@@ -15,6 +15,14 @@ protocol InboxWriting: AnyObject {
     /// the failure description, or nil on success; a failed generation stays
     /// staged for the next commit.
     func commitInBackground(_ completion: @escaping @Sendable (String?) -> Void)
+    /// Like `submit`, also naming reports that left memory only because the hot
+    /// zone is full (#138). The SQLite writer keeps them as cold rows; writers
+    /// without a cold zone treat them as removed.
+    func submit(_ snapshot: InboxSnapshot, evicting evicted: [Report])
+}
+
+extension InboxWriting {
+    func submit(_ snapshot: InboxSnapshot, evicting evicted: [Report]) { submit(snapshot) }
 }
 
 /// Serial writer owning the store's `InboxPersistence`. Staged generations are

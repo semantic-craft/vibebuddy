@@ -4,8 +4,9 @@
 
 - 历史详情 A + C 阅读布局已由 PR #128 squash 合并为 `cf0bc64`；验证与边界见 [本轮 QA](qa/history-detail-ac/README.md)。
 - 播放阶段可见化 #130（子项 #131–#134）已由 PR #144 squash 合并为 `392b31b`：状态灯、限流一次短退避、失败原因归并、清空待播与删除密钥二次确认。合并前在 macOS 本机 `swift build` 与 `swift test` 通过（176 项 XCTest、58 项 Swift Testing，6 项按条件跳过）；VoiceOver 朗读、真实限流倒计时观感与减弱动态静止效果未在真实界面验证。新代码尚未安装。
-- 开放工单：#9 发布验收（人工项见下），以及性能规格 #135 与实现子项 #137–#142（#143 已于 2026-10-16 以 not planned 关闭）；#136 已交 PR #147（变更集与后台写入器），已按图灵审查第 1 项修正（合并窗口异步提交、主线程不等），待 Helios 本机 `swift test` 与再审。
-- #141 运行健康自检已交 PR（分支 `perf/141-runtime-health`）：SonoriCore 新增纯阈值映射 `HealthAssessment`、1440 条内存环形缓冲与可注入探针／时钟的 `HealthSampler`；状态面板新增「运行健康」分段与顶部摘要，Markdown 导出带同一节；每小时写盘直接读 #136 的 `InboxStore.writtenBytes`；MetricKit 诊断摘要写 OSLog（每类 60 秒限流），隔离实例不订阅。待本机 `swift build`／`swift test` 与隔离实例实看面板。
+- 开放工单：#9 发布验收（人工项见下），以及性能规格 #135 与实现子项 #138–#140、#142（#143 已于 2026-10-16 以 not planned 关闭）。主线已合并 #136（PR #147，`8752028`）、#141（PR #149，`0988bd8`）、#137（PR #150，`0271889`）。
+- #138 冷热分层保留与历史分页已交 PR（分支 `feat/138-tiered-retention`，`Closes #138`），未合并：内存热区只留最新 2000 条非置顶回报，超出的回报留在 SQLite 冷区（`reports.hot = 0`）而不是删除；冷区按接收时间保留 30 天，另有 200,000 行／512 MB 上限，从最旧一侧裁剪，每分钟清理时在写入器队列上执行；每次裁剪把条数与新的最早日期记入 `meta.last_cold_trim`，状态面板「历史裁剪」行显示「已裁剪 N 条，最早保留到 某日」，没有裁剪不显示。历史页改为每页 50 条分页（接收时间倒序、同一时间按 ID），「较早／较新」翻到热区以外、30 天以内的回报；冷区回报可标已读和重播（重播时回到热区，待播期间不被淘汰）。菜单栏「最近 6 条」改读热区有序索引，`update` 不再全量排序。云端没有 Swift 工具链，未编译、未跑测试；待本机 `swift test`、`scripts/check-performance.sh` 和隔离预览实看（PR 评论「本机待办」）。
+- #141 运行健康自检（已合并）：SonoriCore 新增纯阈值映射 `HealthAssessment`、1440 条内存环形缓冲与可注入探针／时钟的 `HealthSampler`；状态面板新增「运行健康」分段与顶部摘要，Markdown 导出带同一节；每小时写盘直接读 #136 的 `InboxStore.writtenBytes`；MetricKit 诊断摘要写 OSLog（每类 60 秒限流），隔离实例不订阅。待本机 `swift build`／`swift test` 与隔离实例实看面板。
 
 ### 下一步：长时间常驻健康（#135）
 
@@ -16,6 +17,8 @@
    #137 已交 PR（分支 `perf/137-sqlite-inbox`）：App 改用 `inbox.sqlite`（系统 SQLite、WAL），首次启动迁移 v4 JSON 并改名 `.migrated-<时间>` 备份；迁移失败继续用 JSON，状态面板「收件箱存储」写原因。`scripts/check-performance.sh` 增加 `InboxWriteBudgetTests` 两条写入预算。云端在 Linux 工具链上编译 SonoriCore（去掉依赖 macOS 网络框架的 7 个文件）并跑通新增 7 项与现有收件箱 32 项测试；待本机 `swift test` 与门禁脚本。#141 的存储上限待 #138 改为数据库大小与冷区行数。
 3. ~~收尾门禁：#143 压缩 24 小时运行~~：已于 2026-10-16 以 not planned 关闭（按用户要求去掉无收益测试：与实际风险不相称，各子项行为测试已覆盖）。
    `InboxChangeSet.diff` 在 20,000 条规模下每次 `update` 的主线程开销（PR #147 审查建议第 3 项）不再专门做门禁测量，日常使用中观察，明显时再优化。
+
+#138 之后的已知边界：健康自检的存储上限仍按旧口径计算，改为数据库大小与冷区行数留给 #141 的后续；`cleanUpSessions` 只看热区回报判断会话最近活动，只剩冷区回报的会话按加入时间计算，#139 处理；历史页顶部「未读 N 条」与「全部标为已读」按钮的可用状态只看热区，按钮本身会同时标记冷区。
 
 #139 开工前注意：现有 `InboxStore.cleanUpSessions` 已对非 Grok Bot 档案执行"7 天标记结束、30 天无活动删除"，但 `hasOverrides` 以 `overridesDefaults != false` 判断，缺少该字段的旧档案被视为已改动而永不删除。#139 应修正并收紧现有规则，而不是另起一套清理。
 

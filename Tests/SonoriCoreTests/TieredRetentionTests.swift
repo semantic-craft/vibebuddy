@@ -1,0 +1,194 @@
+import XCTest
+@testable import SonoriCore
+
+/// Hot/cold retention and paged history (#138). Temporary folders and synthetic
+/// fixtures only; never the real inbox, ~/.codex or ~/.cursor.
+@MainActor final class TieredRetentionTests: XCTestCase {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let day: TimeInterval = 86_400
+
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriTiered-\(UUID())")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    private func open(_ root: URL) throws -> InboxStore {
+        try InboxStore(url: root.appendingPathComponent("inbox-v1.json"), database: root.appendingPathComponent("inbox.sqlite"))
+    }
+    private func profile(_ name: String, source: String = "codex") -> AgentProfile {
+        AgentProfile(id: .init(source: source, accountScope: "fixture", stableAgentID: name), name: name, voice: VoiceProfile(voiceID: "stub", language: "zh-CN"))
+    }
+    /// History order as the history page has always shown it: newest received first;
+    /// equal times by ID.
+    private func historyOrder(_ reports: [Report]) -> [String] {
+        reports.sorted { $0.receivedAt != $1.receivedAt ? $0.receivedAt > $1.receivedAt : $0.id < $1.id }.map(\.id)
+    }
+    private func allPages(_ store: InboxStore) async -> [String] {
+        var ids: [String] = [], cursor: InboxHistoryCursor?
+        repeat {
+            let page = await store.historyPage(after: cursor)
+            XCTAssertLessThanOrEqual(page.reports.count, 50)
+            ids += page.reports.map(\.id)
+            cursor = page.next
+        } while cursor != nil
+        return ids
+    }
+
+    /// Hot rule: the newest 2000 unprotected reports stay; beyond them reports are
+    /// evicted (kept cold), while bad dates and age expire (deleted). Session and
+    /// platform pins and zero-date pinned reports are untouched; a report a pending
+    /// job references is not evicted, but expiry still removes it.
+    func testHotPlanEvictsBeyondLimitExemptsPinsAndQueuedAndExpiresBadDates() {
+        let ordinary = profile("ordinary"), pinned = profile("pinned"), platform = profile("platform-session", source: "cursor")
+        var reports = (0..<2003).map { Report(nativeID: "\($0)", agent: ordinary.id, text: "r", occurredAt: now, receivedAt: now.addingTimeInterval(-Double($0))) }
+        var unknownTime = Report(nativeID: "unknown-time", agent: ordinary.id, text: "r", occurredAt: Date(timeIntervalSince1970: 0), receivedAt: now.addingTimeInterval(-3000))
+        unknownTime.sourceTimeUnknown = true
+        reports += [unknownTime,
+                    Report(nativeID: "old", agent: ordinary.id, text: "r", occurredAt: now.addingTimeInterval(-31 * day), receivedAt: now.addingTimeInterval(-31 * day)),
+                    Report(nativeID: "zero", agent: ordinary.id, text: "r", occurredAt: Date(timeIntervalSince1970: 0), receivedAt: now),
+                    Report(nativeID: "pinned-zero", agent: pinned.id, text: "r", occurredAt: Date(timeIntervalSince1970: 0), receivedAt: .distantPast),
+                    Report(nativeID: "platform-old", agent: platform.id, text: "r", occurredAt: now.addingTimeInterval(-40 * day), receivedAt: now.addingTimeInterval(-40 * day))]
+        let id = Dictionary(uniqueKeysWithValues: reports.map { ($0.nativeID, $0.id) })
+        let ordered = historyOrder(reports).map { key in reports.first { $0.id == key }! }
+
+        let plan = InboxRetention.hotPlan(ordered, now: now, pinned: [pinned.id, platform.id.speaker],
+                                          queued: [id["2002"]!, id["old"]!])
+
+        XCTAssertEqual(plan.evicted, [id["2000"]!, id["2001"]!, id["unknown-time"]!])
+        XCTAssertEqual(plan.expired, [id["old"]!, id["zero"]!])
+    }
+
+    /// Cold rule: rows received more than 30 days ago go (day 30 stays, day 31
+    /// goes, zero dates go); at the row or byte cap, whichever is reached first,
+    /// the oldest unprotected rows go until both fit. Pins are exempt throughout.
+    func testColdRemovalsTrimPast30DaysThenOldestFirstAtRowOrByteCap() {
+        let ordinary = profile("ordinary"), pinned = profile("pinned"), platform = profile("platform-session", source: "cursor")
+        func row(_ name: String, _ receivedAt: Date, _ agent: AgentIdentity? = nil) -> InboxRetention.ColdRow {
+            .init(id: name, agent: agent ?? ordinary.id, receivedAt: receivedAt, bytes: 100)
+        }
+        let oldestFirst = [row("zero", Date(timeIntervalSince1970: 0)),
+                           row("pinned", now.addingTimeInterval(-40 * day), pinned.id),
+                           row("platform", now.addingTimeInterval(-40 * day), platform.id),
+                           row("day31", now.addingTimeInterval(-30 * day - 1)),
+                           row("day30", now.addingTimeInterval(-30 * day)),
+                           row("a", now.addingTimeInterval(-10 * day)),
+                           row("b", now.addingTimeInterval(-5 * day)),
+                           row("c", now.addingTimeInterval(-1 * day))]
+        let pins: Set<AgentIdentity> = [pinned.id, platform.id.speaker]
+        func removals(rows: Int = 1_000, bytes: Int = 1_000_000) -> [String] {
+            InboxRetention.coldRemovals(oldestFirst, totalRows: 8, totalBytes: 800, now: now, pinned: pins, rowLimit: rows, byteLimit: bytes)
+        }
+        XCTAssertEqual(removals(), ["zero", "day31"])
+        XCTAssertEqual(removals(rows: 5), ["zero", "day31", "day30"])
+        XCTAssertEqual(removals(bytes: 450), ["zero", "day31", "day30", "a"])
+        XCTAssertEqual(removals(rows: 5, bytes: 450), ["zero", "day31", "day30", "a"])
+        XCTAssertEqual(InboxRetention.coldRemovals(oldestFirst, totalRows: 8, totalBytes: 800, now: now, pinned: [], rowLimit: 1_000, byteLimit: 1_000_000),
+                       ["zero", "pinned", "platform", "day31"], "without pins the same rows are ordinary")
+    }
+
+    /// Reports evicted from the 2000-report hot zone stay in SQLite: history pages
+    /// (50 each, ties split across page boundaries) list all of them in history
+    /// order, also after a restart that loads only the hot zone. A later cold trim
+    /// removes what is now past 30 days and records count and earliest date, which
+    /// survive another restart.
+    func testEvictedReportsStayPagedAcrossRestartAndColdTrimIsRecorded() async throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let received = Date()
+        let agent = profile("ordinary")
+        let store = try open(root)
+        store.retentionPins = { [] }
+        try store.save(agent)
+        // Three reports per minute, so 50-report pages split equal-time ties.
+        let reports = (0..<2100).map { n in
+            let at = received.addingTimeInterval(-Double(n / 3) * 60)
+            return Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: at, receivedAt: at)
+        }
+        try store.update { $0.reports += reports }
+        let expected = historyOrder(reports)
+        XCTAssertEqual(Set(store.snapshot.reports.map(\.id)), Set(expected.prefix(2000)))
+        let firstPass = await allPages(store)
+        XCTAssertEqual(firstPass, expected)
+
+        let reopened = try open(root)
+        XCTAssertEqual(Set(reopened.snapshot.reports.map(\.id)), Set(expected.prefix(2000)), "only the hot zone is loaded")
+        let afterRestart = await allPages(reopened)
+        XCTAssertEqual(afterRestart, expected)
+        XCTAssertNil(reopened.coldTrim)
+
+        // 30 days after the 680-minute-old reports arrived: older cold rows go.
+        let boundary = received.addingTimeInterval(-680 * 60)
+        try reopened.cleanUpHistory(now: boundary.addingTimeInterval(InboxRetention.coldAge), pinned: [])
+        let kept = reports.filter { $0.receivedAt >= boundary }
+        XCTAssertEqual(reopened.coldTrim?.removed, reports.count - kept.count)
+        XCTAssertEqual(reopened.coldTrim?.earliest, boundary)
+        let trimmed = try open(root)
+        XCTAssertEqual(trimmed.coldTrim, reopened.coldTrim)
+        let afterTrim = await allPages(trimmed)
+        XCTAssertEqual(afterTrim, historyOrder(kept))
+    }
+
+    /// A report beyond the hot zone can be marked read and replayed from a history
+    /// page: replay brings it back into memory without a second stored copy, and
+    /// the read mark persists.
+    func testColdReportReadAndReplayPersistWithoutDuplicates() async throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let received = Date()
+        let agent = profile("ordinary")
+        let store = try open(root)
+        store.retentionPins = { [] }
+        try store.update { $0.automatic = false }
+        try store.save(agent)
+        let reports = (0..<2001).map { n in
+            Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: received.addingTimeInterval(-Double(n)), receivedAt: received.addingTimeInterval(-Double(n)))
+        }
+        try store.update { $0.reports += reports }
+        let oldest = try XCTUnwrap(reports.last)
+        XCTAssertFalse(store.snapshot.reports.contains { $0.id == oldest.id })
+
+        try store.markRead(oldest.id, true)
+        var cold = await store.historyPage(after: InboxHistoryCursor(reports[1998]))
+        XCTAssertEqual(cold.reports.map(\.id), [reports[1999].id, oldest.id])
+        XCTAssertEqual(cold.reports.last?.isRead, true)
+
+        try store.enqueue(try XCTUnwrap(cold.reports.last))
+        XCTAssertEqual(store.snapshot.queue.map(\.reportID), [oldest.id])
+        XCTAssertTrue(store.snapshot.reports.contains { $0.id == oldest.id })
+
+        let reopened = try open(root)
+        XCTAssertEqual(reopened.snapshot.queue.map(\.reportID), [oldest.id])
+        let ids = await allPages(reopened)
+        XCTAssertEqual(ids, historyOrder(reports), "replay does not store a second copy")
+        cold = await reopened.historyPage(after: InboxHistoryCursor(reports[1999]))
+        XCTAssertEqual(cold.reports.first?.isRead, true)
+    }
+
+    /// The menu bar's "最近 6 条" keeps the content of the old full sort across
+    /// out-of-order receipts, a state change, an immediately expired report,
+    /// hot-zone eviction and a restart.
+    func testRecentReportsMatchTheNewestSixAcrossUpdates() throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let received = Date()
+        let agent = profile("ordinary")
+        let store = try open(root)
+        store.retentionPins = { [] }
+        try store.save(agent)
+        func report(_ n: Int, seconds: Double, zero: Bool = false) -> Report {
+            Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: zero ? Date(timeIntervalSince1970: 0) : received,
+                   receivedAt: received.addingTimeInterval(-seconds))
+        }
+        func assertMatchesFullSort(_ store: InboxStore, _ message: String, line: UInt = #line) {
+            let old = Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(6))
+            XCTAssertEqual(store.recentReports(6), old, message, line: line)
+        }
+        // Arrival order differs from receivedAt order.
+        try store.update { $0.reports += (0..<2003).map { report($0, seconds: Double(($0 * 7919) % 2003) + 10) }.shuffled() }
+        assertMatchesFullSort(store, "after a shuffled burst with eviction")
+        try store.markRead(store.recentReports(1)[0].id, true)
+        assertMatchesFullSort(store, "after a state change")
+        try store.update { $0.reports.append(report(9001, seconds: 0, zero: true)) }
+        assertMatchesFullSort(store, "an expired newest report never shows")
+        try store.update { $0.reports.append(report(9002, seconds: 12.5)) }
+        assertMatchesFullSort(store, "a report landing inside the top six")
+        assertMatchesFullSort(try open(root), "after a restart")
+    }
+}

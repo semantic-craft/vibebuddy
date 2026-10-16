@@ -19,6 +19,14 @@ import SwiftUI
                 }
             }
             if let profile = store.snapshot.agents.first(where: { $0.id.source == "codex" }) {
+                // Enough history for three pages (#138): number n was received n minutes ago,
+                // so newest-first paging lists 1, 2, 3 … 120 in that order.
+                let start = Date.now
+                try store.receive((1...120).map { n in
+                    let at = start.addingTimeInterval(-Double(n) * 60)
+                    return Report(nativeID: "fixture-page-\(n)", agent: profile.id, text: "分页示例 \(n)/120（隔离示例，\(n) 分钟前接收）",
+                                  occurredAt: at, receivedAt: at)
+                }, historical: { _ in true })
                 var reading = ReadingSettings()
                 reading.summary = true; reading.language = .zh
                 var summary = Report(nativeID: "fixture-detail-summary", agent: profile.id,

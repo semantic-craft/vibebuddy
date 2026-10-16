@@ -7,6 +7,15 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
 /// the changed rows; on JSON an atomic manifest commits metadata and immutable report bodies.
 @MainActor public final class InboxStore: ObservableObject {
     @Published public private(set) var snapshot: InboxSnapshot
+    /// Bumped on every published change, including cold-zone changes that leave
+    /// `snapshot` alone (#138); paged history views reload on it.
+    @Published public internal(set) var revision = 0
+    /// The latest cold-zone trim (#138), nil until one removed something.
+    @Published public internal(set) var coldTrim: InboxColdTrim?
+    /// History-ordered index of `snapshot.reports` (#138).
+    private(set) var hotIndex = HotIndex()
+    /// Pins the hot zone was last trimmed with; a pin change re-trims.
+    private var trimmedPins: Set<AgentIdentity>?
     public var preferredNewSourceVoice: (() -> VoiceProfile?)?
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     public let contentStyle: ContentStyleStore
@@ -95,6 +104,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
             try persistNow(snapshot)
         } else if needsMigration { try persistNow(snapshot) }
+        hotIndex = HotIndex(snapshot.reports)
+        coldTrim = try? database?.database.lastColdTrim()
     }
     /// Synchronous commit for load-time migration; a throw leaves memory unchanged.
     private func persistNow(_ value: InboxSnapshot) throws {
@@ -107,6 +118,13 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     /// writer. Returns the change set this update produced; an empty one triggers
     /// no write at all (the existing "empty change, no write" semantics).
     @discardableResult public func update(_ change: (inout InboxSnapshot) throws -> Void) throws -> InboxChangeSet {
+        try update(trimmingAt: nil, pinned: nil, change)
+    }
+    /// With `now`, the hot zone is trimmed with that clock and `pinned` even when
+    /// nothing was added (the minute cleanup); otherwise it is trimmed only when
+    /// reports were added or the installed pins changed (#138).
+    @discardableResult func update(trimmingAt now: Date?, pinned explicitPins: Set<AgentIdentity>?,
+                                   _ change: (inout InboxSnapshot) throws -> Void) throws -> InboxChangeSet {
         var next = snapshot
         try change(&next)
         let previous = Dictionary(uniqueKeysWithValues: snapshot.agents.map { ($0.id, $0) })
@@ -120,20 +138,40 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         }
         ProgressChime.assign(in: &next.agents, preferences: next.sourcePreferences)
-        if let retentionPins { Self.pruneHistory(&next, now: .now, pinned: retentionPins()) }
-        let changeSet = InboxChangeSet.diff(snapshot, next)
-        guard !changeSet.isEmpty else { return changeSet }
+        var changeSet = InboxChangeSet.diff(snapshot, next)
+        var index = hotIndex
+        index.apply(old: snapshot, new: next, change: changeSet)
+        // Hot-zone retention walks the maintained index; nothing sorts every report.
+        // Evicted reports go to the writer by value: one evicted in the same update
+        // that added it was never committed and is inserted straight into the cold zone.
+        var evicted: [Report] = []
+        let pins = explicitPins ?? retentionPins?()
+        if let pins, now != nil || !changeSet.addedReports.isEmpty || pins != trimmedPins {
+            let clock = now ?? .now
+            let plan = InboxRetention.hotPlan(index.reports(in: next), now: clock, pinned: pins,
+                                              queued: Set(next.queue.map(\.reportID)))
+            if !plan.evicted.isEmpty { evicted = next.reports.filter { plan.evicted.contains($0.id) } }
+            if InboxRetention.apply(plan, to: &next, now: clock, pinned: pins) {
+                changeSet = InboxChangeSet.diff(snapshot, next)
+                index = hotIndex
+                index.apply(old: snapshot, new: next, change: changeSet)
+            }
+        }
+        guard !changeSet.isEmpty || !evicted.isEmpty else {
+            if let pins { trimmedPins = pins }
+            return changeSet
+        }
         guard persistDelay > 0 else {
-            writer.submit(next)
+            writer.submit(next, evicting: evicted)
             // A failed commit throws before the snapshot swap, so memory and disk
             // keep the previous generation (LiteStorage failure semantics).
             try writer.commitNow()
-            snapshot = next
+            publish(next, index: index, pins: pins)
             return changeSet
         }
         // Coalesce bursts (attach, cleanup, playback state) into one write of the multi-MB store.
-        snapshot = next
-        writer.submit(next)
+        publish(next, index: index, pins: pins)
+        writer.submit(next, evicting: evicted)
         guard pendingPersist == nil else { return changeSet }
         // The window commits on the writer queue without waiting (#136 review):
         // the main thread never blocks on a scheduled write.
@@ -141,6 +179,12 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         pendingPersist = work
         DispatchQueue.main.asyncAfter(deadline: .now() + persistDelay, execute: work)
         return changeSet
+    }
+    private func publish(_ next: InboxSnapshot, index: HotIndex, pins: Set<AgentIdentity>?) {
+        snapshot = next
+        hotIndex = index
+        if let pins { trimmedPins = pins }
+        revision &+= 1
     }
     /// Seconds to coalesce writes; 0 writes synchronously (tests, CLI checks).
     public var persistDelay: TimeInterval = 0
@@ -324,12 +368,21 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     }
     public func enqueue(_ id: String) throws {
         guard let report = snapshot.reports.first(where: { $0.id == id }) else { throw InboxFailure.missingReport }
+        try enqueue(report)
+    }
+    /// Replays `report`. A cold report (#138, shown by a history page beyond the
+    /// hot zone) comes back into memory and stays there while its job is pending.
+    public func enqueue(_ report: Report) throws {
+        let id = report.id
+        let hot = snapshot.reports.contains { $0.id == id }
+        guard hot || database != nil else { throw InboxFailure.missingReport }
         // Cleaned-up sessions remain replayable without returning to the lineup.
         let profile = snapshot.agents.first(where: { $0.id == report.agent })
-            ?? newProfile(id: report.agent, name: historicalName(for: report.agent), availableVoices: [])
+            ?? newProfile(id: report.agent, name: report.speakerName ?? historicalName(for: report.agent), availableVoices: [])
         if snapshot.queue.contains(where: { $0.reportID == id }) { return }
         guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
         try update { state in
+            if !hot { state.reports.append(report) }
             state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, defaultReading: state.milestoneReading))
             let i = state.reports.firstIndex { $0.id == id }!
             state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil; state.reports[i].voiceFallback = nil
@@ -346,16 +399,30 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         }
     }
     public func markRead(_ id: String, _ value: Bool) throws {
+        guard snapshot.reports.contains(where: { $0.id == id }) else {
+            // A cold report (#138) is changed in place in the database.
+            guard database != nil else { throw InboxFailure.missingReport }
+            try onColdZone({ (database: InboxDatabase) -> Int in try database.updateColdReports(id) { $0.isRead = value } }) { [weak self] (result: Result<Int, Error>) in
+                if case .success(let changed) = result, changed > 0 { self?.revision &+= 1 }
+            }
+            return
+        }
         try update { state in
             guard let i = state.reports.firstIndex(where: { $0.id == id }) else { throw InboxFailure.missingReport }
             state.reports[i].isRead = value
         }
     }
-    /// Marks every stored report, independent of history pagination and filters.
+    /// Marks every stored report, independent of history pagination and filters,
+    /// including cold reports beyond the hot zone (#138).
     public func markAllRead() throws {
-        guard snapshot.reports.contains(where: { !$0.isRead }) else { return }
-        try update { state in
-            for i in state.reports.indices { state.reports[i].isRead = true }
+        if snapshot.reports.contains(where: { !$0.isRead }) {
+            try update { state in
+                for i in state.reports.indices { state.reports[i].isRead = true }
+            }
+        }
+        guard database != nil else { return }
+        try onColdZone({ (database: InboxDatabase) -> Int in try database.updateColdReports(nil, unreadOnly: true) { $0.isRead = true } }) { [weak self] (result: Result<Int, Error>) in
+            if case .success(let changed) = result, changed > 0 { self?.revision &+= 1 }
         }
     }
     public func started(_ job: SpeechJob, fallback: String? = nil) throws {

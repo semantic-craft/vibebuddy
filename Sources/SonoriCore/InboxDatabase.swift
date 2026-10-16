@@ -90,6 +90,11 @@ final class InboxDatabase: @unchecked Sendable {
                 COMMIT;
                 """)
             pageBytes = Int(try scalarInt("PRAGMA page_size") ?? Int64(Self.pageSize))
+            // #138: `hot` marks rows the memory hot zone holds; evicted rows stay as
+            // cold history (hot = 0). Databases written by #137 hold only hot rows.
+            if try !columnExists("reports", "hot") {
+                try execute("ALTER TABLE reports ADD COLUMN hot INTEGER NOT NULL DEFAULT 1")
+            }
         } catch {
             sqlite3_exec(handle, "ROLLBACK", nil, nil, nil)
             close()
@@ -145,7 +150,7 @@ final class InboxDatabase: @unchecked Sendable {
         var reportPositions: [String: Double] = [:], agentPositions: [String: Double] = [:], queuePositions: [String: Double] = [:]
         try each("""
             SELECT r.id, r.position, r.metadata, b.text, b.requirement_context
-            FROM reports r LEFT JOIN report_bodies b ON b.seq = r.seq ORDER BY r.position
+            FROM reports r LEFT JOIN report_bodies b ON b.seq = r.seq WHERE r.hot = 1 ORDER BY r.position
             """) { statement in
             let id = columnText(statement, 0) ?? ""
             guard sqlite3_column_type(statement, 3) != SQLITE_NULL else { throw Corruption.missingBody(id) }
@@ -164,7 +169,7 @@ final class InboxDatabase: @unchecked Sendable {
             queuePositions[columnText(statement, 0) ?? ""] = sqlite3_column_double(statement, 1)
             if texts == nil { texts = Dictionary(snapshot.reports.map { ($0.id, $0.text) }, uniquingKeysWith: { first, _ in first }) }
             let lookup = texts ?? [:]
-            snapshot.queue.append(try Self.decodeJob(columnData(statement, 2)) { lookup[$0] })
+            snapshot.queue.append(try Self.decodeJob(columnData(statement, 2)) { id in lookup[id] ?? (try? self.storedText(id)) ?? nil })
         }
         try each("SELECT connection FROM connections ORDER BY position") { statement in
             snapshot.connections.append(try Self.decoder.decode(SourceConnection.self, from: columnData(statement, 0)))
@@ -208,34 +213,53 @@ final class InboxDatabase: @unchecked Sendable {
     /// Writes only the rows that differ between the committed generation `old`
     /// and `new`, in one transaction. On failure nothing is written and the
     /// in-memory sort keys stay at `old`.
-    func apply(from old: InboxSnapshot, to new: InboxSnapshot) throws {
+    /// Reports in `evicted` (latest values, keyed by ID) that are not in `new` stay
+    /// stored as cold rows (#138), inserted if they were never committed; every
+    /// other removed report is deleted.
+    func apply(from old: InboxSnapshot, to new: InboxSnapshot, evicted: [String: Report] = [:]) throws {
         let saved = (reportPositions, agentPositions, queuePositions)
         try transaction {
-            try write(from: old, to: new, writeEverything: false)
+            try write(from: old, to: new, writeEverything: false, evicted: evicted)
         } rollback: { [self] in
             (reportPositions, agentPositions, queuePositions) = saved
         }
     }
 
-    private func write(from old: InboxSnapshot, to new: InboxSnapshot, writeEverything: Bool) throws {
+    private func write(from old: InboxSnapshot, to new: InboxSnapshot, writeEverything: Bool, evicted: [String: Report] = [:]) throws {
         let change = InboxChangeSet.diff(old, new)
-        guard writeEverything || !change.isEmpty else { return }
+        guard writeEverything || !change.isEmpty || !evicted.isEmpty else { return }
 
         // Reports and bodies.
         let reportOrder = Self.positions(new.reports.map(\.id), previous: reportPositions)
         let oldReports = writeEverything ? [:] : Dictionary(old.reports.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for id in change.removedReports {
+            if let report = evicted[id] {
+                try writeCold(report, committed: oldReports[id])
+                continue
+            }
             try run("DELETE FROM report_bodies WHERE seq=(SELECT seq FROM reports WHERE id=?)", [.text(id)])
             try run("DELETE FROM reports WHERE id=?", [.text(id)])
         }
+        if !evicted.isEmpty {
+            // Evicted before ever being committed (a burst larger than the hot zone).
+            let newIDs = Set(new.reports.map(\.id))
+            for (id, report) in evicted where oldReports[id] == nil && !newIDs.contains(id) {
+                try writeCold(report, committed: nil)
+            }
+        }
         for report in new.reports {
             let position = reportOrder.keys[report.id] ?? 0
+            // A cold row coming back into memory (replay of an older report, or a
+            // source re-reading it) is updated in place instead of inserted twice.
+            if change.addedReports.contains(report.id), !writeEverything, let seq = try storedSeq(report.id) {
+                try run("UPDATE reports SET hot=1, position=?, received_at=?, metadata=? WHERE seq=?",
+                        [.real(position), .real(report.receivedAt.timeIntervalSinceReferenceDate), .blob(try Self.metadata(report)), .int(seq)])
+                try run("UPDATE report_bodies SET text=?, requirement_context=? WHERE seq=?",
+                        [.text(report.text), report.requirementContext.map(Value.text) ?? .null, .int(seq)])
+                continue
+            }
             if change.addedReports.contains(report.id) || writeEverything {
-                try run("INSERT INTO reports(id, position, received_at, source, identity, metadata) VALUES(?, ?, ?, ?, ?, ?)",
-                        [.text(report.id), .real(position), .real(report.receivedAt.timeIntervalSinceReferenceDate),
-                         .text(report.agent.source), .text(Self.key(report.agent)), .blob(try Self.metadata(report))])
-                try run("INSERT INTO report_bodies(seq, text, requirement_context) VALUES(?, ?, ?)",
-                        [.int(sqlite3_last_insert_rowid(db)), .text(report.text), report.requirementContext.map(Value.text) ?? .null])
+                try insert(report, position: position, hot: true)
                 continue
             }
             if change.changedReports.contains(report.id) {
@@ -389,6 +413,190 @@ final class InboxDatabase: @unchecked Sendable {
         return (keys, false)
     }
 
+    // MARK: Cold zone (#138)
+
+    private func insert(_ report: Report, position: Double, hot: Bool) throws {
+        try run("INSERT INTO reports(id, position, received_at, source, identity, metadata, hot) VALUES(?, ?, ?, ?, ?, ?, ?)",
+                [.text(report.id), .real(position), .real(report.receivedAt.timeIntervalSinceReferenceDate),
+                 .text(report.agent.source), .text(Self.key(report.agent)), .blob(try Self.metadata(report)), .int(hot ? 1 : 0)])
+        try run("INSERT INTO report_bodies(seq, text, requirement_context) VALUES(?, ?, ?)",
+                [.int(sqlite3_last_insert_rowid(db)), .text(report.text), report.requirementContext.map(Value.text) ?? .null])
+    }
+
+    /// Turns an evicted report into a cold row. An unchanged committed row only
+    /// flips its flag; changes made since the last commit are written with it.
+    private func writeCold(_ report: Report, committed: Report?) throws {
+        if let committed, committed == report {
+            try run("UPDATE reports SET hot=0 WHERE id=?", [.text(report.id)])
+            return
+        }
+        guard let seq = try storedSeq(report.id) else {
+            try insert(report, position: 0, hot: false)
+            return
+        }
+        try run("UPDATE reports SET hot=0, received_at=?, metadata=? WHERE seq=?",
+                [.real(report.receivedAt.timeIntervalSinceReferenceDate), .blob(try Self.metadata(report)), .int(seq)])
+        if committed?.text != report.text || committed?.requirementContext != report.requirementContext {
+            try run("UPDATE report_bodies SET text=?, requirement_context=? WHERE seq=?",
+                    [.text(report.text), report.requirementContext.map(Value.text) ?? .null, .int(seq)])
+        }
+    }
+
+    static let lastTrimKey = "last_cold_trim"
+
+    private func storedSeq(_ id: String) throws -> Int64? {
+        try withStatement("SELECT seq FROM reports WHERE id=?", [.text(id)]) { statement in
+            sqlite3_step(statement) == SQLITE_ROW ? sqlite3_column_int64(statement, 0) : nil
+        }
+    }
+    private func storedText(_ id: String) throws -> String? {
+        try withStatement("SELECT b.text FROM reports r JOIN report_bodies b ON b.seq = r.seq WHERE r.id=?", [.text(id)]) { statement in
+            sqlite3_step(statement) == SQLITE_ROW ? columnText(statement, 0) : nil
+        }
+    }
+    private func columnExists(_ table: String, _ column: String) throws -> Bool {
+        var found = false
+        try each("PRAGMA table_info(\(table))") { statement in
+            if columnText(statement, 1) == column { found = true }
+        }
+        return found
+    }
+
+    /// Stored reports, hot and cold, after `cursor` in history order (newest
+    /// `receivedAt` first, ties by ID ascending).
+    func historyRows(after cursor: InboxHistoryCursor?, limit: Int) throws -> [Report] {
+        let columns = "SELECT r.id, r.metadata, b.text, b.requirement_context FROM reports r LEFT JOIN report_bodies b ON b.seq = r.seq"
+        let order = "ORDER BY r.received_at DESC, r.id ASC LIMIT ?"
+        let sql: String, values: [Value]
+        if let cursor {
+            sql = "\(columns) WHERE r.received_at < ?1 OR (r.received_at = ?1 AND r.id > ?2) ORDER BY r.received_at DESC, r.id ASC LIMIT ?3"
+            values = [.real(cursor.receivedAt.timeIntervalSinceReferenceDate), .text(cursor.id), .int(Int64(limit))]
+        } else {
+            sql = "\(columns) \(order)"
+            values = [.int(Int64(limit))]
+        }
+        var reports: [Report] = []
+        try rows(sql, values) { statement in
+            let id = columnText(statement, 0) ?? ""
+            guard sqlite3_column_type(statement, 2) != SQLITE_NULL else { throw Corruption.missingBody(id) }
+            var report = try Self.decoder.decode(Report.self, from: columnData(statement, 1))
+            report.text = columnText(statement, 2) ?? ""
+            report.requirementContext = columnText(statement, 3)
+            reports.append(report)
+            return true
+        }
+        return reports
+    }
+
+    /// Applies `mutate` to cold rows (`hot = 0`): the one with `id`, or every cold
+    /// row when `id` is nil. `unreadOnly` skips rows already marked read before
+    /// decoding them. Batches of 500 rows commit separately (the change is
+    /// idempotent); a batch without changes writes nothing. Returns how many rows changed.
+    @discardableResult
+    func updateColdReports(_ id: String?, unreadOnly: Bool = false, _ mutate: (inout Report) -> Void) throws -> Int {
+        var changed = 0
+        var after: Int64 = 0
+        let filter = (id == nil ? "" : " AND id = ?2") + (unreadOnly ? " AND instr(metadata, CAST('\"isRead\":true' AS BLOB)) = 0" : "")
+        while true {
+            var batch: [(seq: Int64, report: Report)] = []
+            let values: [Value] = id.map { [.int(after), .text($0)] } ?? [.int(after)]
+            try rows("SELECT seq, metadata FROM reports WHERE hot = 0 AND seq > ?1\(filter) ORDER BY seq LIMIT 500", values) { statement in
+                batch.append((sqlite3_column_int64(statement, 0), try Self.decoder.decode(Report.self, from: columnData(statement, 1))))
+                return true
+            }
+            guard let last = batch.last else { break }
+            after = last.seq
+            var updates: [(seq: Int64, metadata: Data)] = []
+            for item in batch {
+                var report = item.report
+                mutate(&report)
+                if report != item.report { updates.append((item.seq, try Self.metadata(report))) }
+            }
+            if !updates.isEmpty {
+                try transaction {
+                    for update in updates { try run("UPDATE reports SET metadata=? WHERE seq=?", [.blob(update.metadata), .int(update.seq)]) }
+                } rollback: {}
+                changed += updates.count
+            }
+            if batch.count < 500 { break }
+        }
+        return changed
+    }
+
+    /// Database bytes in use: pages minus the free list, so space freed by an
+    /// earlier trim (the file does not shrink) is not counted again.
+    func usedBytes() throws -> Int {
+        let pages = try scalarInt("PRAGMA page_count") ?? 0
+        let free = try scalarInt("PRAGMA freelist_count") ?? 0
+        return Int(pages - free) * pageBytes
+    }
+
+    /// Deletes cold rows by `InboxRetention.coldRemovals` and records the trim in
+    /// `meta`. Returns nil when nothing was removed (the previous record stays).
+    func pruneCold(now: Date, pinned: Set<AgentIdentity>, rowLimit: Int = InboxRetention.coldRowLimit,
+                   byteLimit: Int = InboxRetention.coldByteLimit) throws -> InboxColdTrim? {
+        let cutoff = now.addingTimeInterval(-InboxRetention.coldAge)
+        let totalRows = Int(try scalarInt("SELECT count(*) FROM reports") ?? 0)
+        let totalBytes = try usedBytes()
+        // Within both caps only rows past the age limit can go; otherwise the
+        // whole cold zone is a candidate, oldest first.
+        let overCaps = totalRows > rowLimit || totalBytes > byteLimit
+        var candidates: [InboxRetention.ColdRow] = []
+        let sql = """
+            SELECT r.id, r.identity, r.received_at,
+                   length(r.metadata) + coalesce(length(CAST(b.text AS BLOB)), 0) + coalesce(length(CAST(b.requirement_context AS BLOB)), 0)
+            FROM reports r LEFT JOIN report_bodies b ON b.seq = r.seq
+            WHERE r.hot = 0\(overCaps ? "" : " AND r.received_at < ?1") ORDER BY r.received_at ASC, r.id DESC
+            """
+        try rows(sql, overCaps ? [] : [.real(cutoff.timeIntervalSinceReferenceDate)]) { statement in
+            guard let identity = Self.identity(columnText(statement, 1) ?? "") else { return true }
+            candidates.append(.init(id: columnText(statement, 0) ?? "", agent: identity,
+                                    receivedAt: Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 2)),
+                                    bytes: Int(sqlite3_column_int64(statement, 3))))
+            return true
+        }
+        let removed = InboxRetention.coldRemovals(candidates, totalRows: totalRows, totalBytes: totalBytes, now: now,
+                                                  pinned: pinned, rowLimit: rowLimit, byteLimit: byteLimit)
+        guard !removed.isEmpty else { return nil }
+        var trim = InboxColdTrim(removed: removed.count, earliest: nil, at: now)
+        try transaction {
+            for id in removed {
+                try run("DELETE FROM report_bodies WHERE seq=(SELECT seq FROM reports WHERE id=?)", [.text(id)])
+                try run("DELETE FROM reports WHERE id=?", [.text(id)])
+            }
+            try rows("SELECT identity, received_at FROM reports ORDER BY received_at ASC", []) { statement in
+                guard let identity = Self.identity(columnText(statement, 0) ?? ""),
+                      !InboxRetention.isProtected(identity, pinned: pinned) else { return true }
+                trim.earliest = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 1))
+                return false
+            }
+            let record = String(decoding: try Self.encoder.encode(trim), as: UTF8.self)
+            try run("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)", [.text(Self.lastTrimKey), .text(record)])
+        } rollback: {}
+        return trim
+    }
+
+    func lastColdTrim() throws -> InboxColdTrim? {
+        guard let record = try meta(Self.lastTrimKey) else { return nil }
+        return try? Self.decoder.decode(InboxColdTrim.self, from: Data(record.utf8))
+    }
+
+    /// Inverse of `key(_:)`.
+    static func identity(_ key: String) -> AgentIdentity? {
+        let bytes = Array(key.utf8)
+        var parts: [String] = []
+        var index = 0
+        while index < bytes.count {
+            guard let colon = bytes[index...].firstIndex(of: UInt8(ascii: ":")),
+                  let count = Int(String(decoding: bytes[index..<colon], as: UTF8.self)),
+                  colon + 1 + count <= bytes.count else { return nil }
+            parts.append(String(decoding: bytes[(colon + 1)..<(colon + 1 + count)], as: UTF8.self))
+            index = colon + 1 + count
+        }
+        guard parts.count == 3 else { return nil }
+        return AgentIdentity(source: parts[0], accountScope: parts[1], stableAgentID: parts[2])
+    }
+
     // MARK: SQLite plumbing
 
     enum Value {
@@ -463,6 +671,17 @@ final class InboxDatabase: @unchecked Sendable {
                 if rc == SQLITE_DONE { return }
                 guard rc == SQLITE_ROW else { throw failure(rc) }
                 try row(statement)
+            }
+        }
+    }
+    /// Steps a parameterised query; `row` returns false to stop early.
+    private func rows(_ sql: String, _ values: [Value], _ row: (OpaquePointer) throws -> Bool) throws {
+        try withStatement(sql, values) { statement in
+            while true {
+                let rc = sqlite3_step(statement)
+                if rc == SQLITE_DONE { return }
+                guard rc == SQLITE_ROW else { throw failure(rc) }
+                guard try row(statement) else { return }
             }
         }
     }
@@ -617,6 +836,9 @@ final class SQLiteInboxWriter: InboxWriting, @unchecked Sendable {
     let database: InboxDatabase
     private let lock = NSLock()
     private var staged: InboxSnapshot?
+    /// Reports evicted from the hot zone since the last commit; they stay stored
+    /// as cold rows (#138). Accumulates across coalesced submissions.
+    private var stagedEvictions: [String: Report] = [:]
     /// Writer-queue only after init: the generation the database holds.
     private var committed: InboxSnapshot
     private var lastCommitOnMain = false
@@ -631,6 +853,36 @@ final class SQLiteInboxWriter: InboxWriting, @unchecked Sendable {
 
     func submit(_ snapshot: InboxSnapshot) {
         lock.withLock { staged = snapshot }
+    }
+
+    func submit(_ snapshot: InboxSnapshot, evicting evicted: [Report]) {
+        lock.withLock {
+            staged = snapshot
+            for report in evicted { stagedEvictions[report.id] = report }
+        }
+    }
+
+    /// Runs `body` on the writer queue without blocking the caller. With
+    /// `draining`, the staged generation is committed first, so the database
+    /// agrees with memory about which rows are hot.
+    func perform<T: Sendable>(draining: Bool, _ body: @escaping @Sendable (InboxDatabase) throws -> T,
+                              completion: @escaping @Sendable (Result<T, Error>) -> Void) {
+        queue.async { [self] in completion(run(draining: draining, body)) }
+    }
+
+    /// Waiting variant of `perform`, for synchronous persist mode only.
+    func performNow<T: Sendable>(draining: Bool, _ body: @escaping @Sendable (InboxDatabase) throws -> T) throws -> T {
+        let box = ResultBox<T>()
+        let item = DispatchWorkItem { [self] in box.result = run(draining: draining, body) }
+        queue.async(execute: item)
+        item.wait()
+        guard let result = box.result else { throw InboxFailure.missingReport }
+        return try result.get()
+    }
+
+    private func run<T>(draining: Bool, _ body: (InboxDatabase) throws -> T) -> Result<T, Error> {
+        if draining, let failure = drain() { return .failure(failure) }
+        return Result { try body(database) }
     }
 
     func commitNow() throws {
@@ -648,18 +900,34 @@ final class SQLiteInboxWriter: InboxWriting, @unchecked Sendable {
     }
 
     private func drain() -> Error? {
-        guard let snapshot = lock.withLock({ () -> InboxSnapshot? in
-            let value = staged; staged = nil; return value
+        guard let pending = lock.withLock({ () -> (snapshot: InboxSnapshot, evicted: [String: Report])? in
+            guard let value = staged else { return nil }
+            let evicted = stagedEvictions
+            staged = nil; stagedEvictions = [:]
+            return (value, evicted)
         }) else { return nil }
-        guard snapshot != committed else { return nil }
+        let (snapshot, evicted) = pending
+        guard snapshot != committed || !evicted.isEmpty else { return nil }
         do {
-            try database.apply(from: committed, to: snapshot)
+            try database.apply(from: committed, to: snapshot, evicted: evicted)
             committed = snapshot
             lock.withLock { lastCommitOnMain = Thread.isMainThread }
             return nil
         } catch {
-            lock.withLock { if staged == nil { staged = snapshot } }
+            lock.withLock {
+                if staged == nil { staged = snapshot }
+                stagedEvictions.merge(evicted) { newer, _ in newer }
+            }
             return error
         }
+    }
+}
+
+final class ResultBox<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Result<T, Error>?
+    var result: Result<T, Error>? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }

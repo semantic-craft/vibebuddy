@@ -286,7 +286,7 @@ struct MenuBarPanel: View {
                     Button("连接平台…", action: openSources).accessibilityIdentifier(AXID.menuConnect)
                 }
             } else {
-                ForEach(Array(store.snapshot.reports.sorted { $0.receivedAt > $1.receivedAt }.prefix(6))) { report in
+                ForEach(store.recentReports(6)) { report in
                     Button { model.perform { try store.enqueue(report.id) } } label: {
                         SonoriRow {
                             PlatformBadge(source: report.agent.source)
