@@ -56,7 +56,7 @@ struct ProviderSessionPoolTests {
 
     @Test func sameServiceAndKeyReuseOneSession() async throws {
         let ledger = SessionLedger(), pool = ledger.makePool()
-        try await SpeechSynthesisHTTP.$poolOverride.withValue(pool) {
+        try await SpeechSynthesisHTTP.$poolOverride.withValue(pool) { () async throws -> Void in
             #expect(try await post("https://api.openai.com/v1/audio/speech", key: "stub-a") == Data([1, 2]))
             #expect(try await post("https://api.openai.com/v1/audio/speech", key: "stub-a") == Data([1, 2]))
         }
@@ -67,7 +67,7 @@ struct ProviderSessionPoolTests {
 
     @Test func differentServicesNeverShareASession() async throws {
         let ledger = SessionLedger(), pool = ledger.makePool()
-        try await SpeechSynthesisHTTP.$poolOverride.withValue(pool) {
+        try await SpeechSynthesisHTTP.$poolOverride.withValue(pool) { () async throws -> Void in
             _ = try await post("https://api.openai.com/v1/audio/speech", key: "stub-a")
             _ = try await post("https://api.minimax.cn/v1/t2a_v2", key: "stub-a")
         }
@@ -119,7 +119,7 @@ struct ProviderSessionPoolTests {
     @Test func cancellingOneRequestKeepsTheSessionUsable() async throws {
         let ledger = SessionLedger(), pool = ledger.makePool()
         PoolStubProtocol.started.reset()
-        try await SpeechSynthesisHTTP.$poolOverride.withValue(pool) {
+        try await SpeechSynthesisHTTP.$poolOverride.withValue(pool) { () async throws -> Void in
             let skipped = Task { try await post("https://api.openai.com/hang", key: "stub-a") }
             for _ in 0..<100 where !PoolStubProtocol.started.isSet { try await Task.sleep(for: .milliseconds(20)) }
             #expect(PoolStubProtocol.started.isSet)

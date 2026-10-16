@@ -416,3 +416,11 @@ OpenCode 界面启用与上游插件接线分别验收：本机缺少 Sonori V2 
 用户要求检查现有分支、合并可交付工作并整理到可继续开发的状态。PR #144（#130–#134）经代码阅读与本机构建、全量测试后由 Perplexity Computer 代为 squash 合并；未安装，真实界面与辅助功能观感仍待人工确认。`testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle` 只在 login shell 导出 `SONORI_DEVELOPMENT_CREDENTIALS=1` 时失败，符合 AGENTS"非 login shell 执行"的约定，不视为回归。远端 11 个 `codex/*` 旧分支均已 squash 合并或被后续 PR 取代，无遗漏改动；是否改名为 `archive/…` 待用户决定，暂不处理。
 
 #135 采用"两条线"推进：#136、#140、#141、#142 无前置可并行；存储主线 #136 → #137 → #138 → #139 串行；#143 作为收尾门禁。#139 改为修正现有 `cleanUpSessions` 的 30 天档案清理（含 `overridesDefaults` 缺省值被当作已改动的问题），不新增第二套规则。
+
+## 2026-10-16 · #142 服务商会话池的区分与作废规则
+
+语音和文本服务改为从共享 `ProviderSessionPool` 取 `URLSession`，不再每次请求新建、销毁。会话按服务的 scheme + host + port 区分，并绑定凭据指纹：只认 `Authorization`、`X-Api-Key`、`api-key`、`x-goog-api-key` 四个请求头，只保存 SHA-256 指纹、不保存原文。Edge 的 `Sec-MS-GEC` 这类按时间变化的签名头不参与区分，避免频繁换会话。同一服务换了凭据时，下一次请求新建会话，旧会话 `invalidateAndCancel()`，不会带着旧凭据发请求。
+
+删除语音凭据（`VoiceServices.disconnect`）时作废全部语音会话，停用文本服务（`TextServiceCredentials.disable`）时作废全部文本会话。原因是会话按服务地址分组，没法从服务商可靠反查到地址，整体作废后下一次请求重新建连，代价只是一次握手。取消单条回报只取消当前任务，不作废会话。Qwen 每次合成仍新建 socket，只复用底层会话。超时、ephemeral 配置、失败分类和测试替身 `sessionOverride`（每次新建、用完作废）不变。
+
+PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败：`withValue` 闭包里的 `try` 全在 `#expect` 宏展开内，编译器推断不出闭包会 throw。修正为显式 `() async throws -> Void`，与 `ProviderWireTests` 的写法一致；同文件三处 `withValue` 闭包一并标注。耗时对比留给 #143 门禁，本工单不测量。见 [PR #146](https://github.com/semantic-craft/sonori/pull/146)、[#142](https://github.com/semantic-craft/sonori/issues/142)。
