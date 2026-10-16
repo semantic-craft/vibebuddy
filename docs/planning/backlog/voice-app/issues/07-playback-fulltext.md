@@ -1,7 +1,7 @@
 # SON-07 播放器、全文分段与故障恢复
 
 Status: superseded by SPEC-ui-v1 M3 (PR #4)
-Execution: in-progress
+Execution: completed via M3 and later playback PRs
 Blocked by: 01,02,03
 
 ## 范围

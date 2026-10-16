@@ -1,7 +1,7 @@
 # SON-08 可选摘要与语言处理
 
-Status: superseded by SPEC-ui-v1 M6 → GitHub #7
-Execution: in-progress
+Status: superseded by SPEC-ui-v1 M6 → GitHub #7 (closed 2026-10-12)
+Execution: completed via M6
 Blocked by: 02,03
 
 ## 范围

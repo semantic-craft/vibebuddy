@@ -1,7 +1,7 @@
 # SON-04 Codex、Antigravity 与 Bot 回报接入
 
-Status: superseded by SPEC-ui-v1 M5 → GitHub #6
-Execution: in-progress
+Status: superseded by SPEC-ui-v1 M5 → GitHub #6 (closed 2026-10-12)
+Execution: completed via M5; later sources tracked in HANDOFF
 Blocked by: 03
 
 ## 范围
