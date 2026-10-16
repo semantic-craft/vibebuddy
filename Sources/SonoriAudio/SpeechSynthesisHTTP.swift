@@ -23,6 +23,13 @@ enum SpeechSynthesisHTTP {
     }
 
     static func makeSession() -> URLSession {
+        URLSession(configuration: configuration(timeout: timeout))
+    }
+
+    /// The storage-free configuration every pooled speech session uses (HTTP and
+    /// Qwen's WebSocket). Pooled sessions live for the whole process, so no cache,
+    /// cookie or credential store may carry state between handshakes.
+    static func configuration(timeout: TimeInterval) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
@@ -30,7 +37,7 @@ enum SpeechSynthesisHTTP {
         config.httpShouldSetCookies = false
         config.timeoutIntervalForRequest = timeout
         config.timeoutIntervalForResource = timeout
-        return URLSession(configuration: config)
+        return config
     }
 
     static func post(_ url: URL, headers: [String: String], body: [String: Any]) async throws -> Data {
@@ -144,9 +151,10 @@ private final class NoSpeechRedirect: NSObject, URLSessionTaskDelegate, Sendable
 
 extension SpeechSynthesis {
     /// Drop every warm speech connection, e.g. after a voice key is deleted (#142).
-    /// The next request opens a fresh session.
+    /// Syntheses already in flight (any vendor) finish normally; the next request
+    /// opens a fresh session.
     public static func invalidateSessions() {
-        SpeechSynthesisHTTP.pool.invalidateAll()
-        QwenSpeechTransport.pool.invalidateAll()
+        SpeechSynthesisHTTP.pool.retireAll()
+        QwenSpeechTransport.pool.retireAll()
     }
 }

@@ -46,7 +46,7 @@ public struct QwenSpeechSynthesizer: SpeechSynthesizer {
         let socket: any QwenSpeechSocket = QwenSpeechTransport.socketOverride?(request)
             ?? QwenSpeechTransport.pool.session(for: request).webSocketTask(with: request)
         socket.resume()
-        let timeout = Task { try? await Task.sleep(for: .seconds(15)); if !Task.isCancelled { socket.cancel(with: .goingAway, reason: nil) } }
+        let timeout = Task { try? await Task.sleep(for: .seconds(QwenSpeechTransport.timeout)); if !Task.isCancelled { socket.cancel(with: .goingAway, reason: nil) } }
         defer { timeout.cancel(); socket.cancel(with: .normalClosure, reason: nil) }
         return try await withTaskCancellationHandler {
             let id = UUID().uuidString
@@ -101,5 +101,7 @@ extension URLSessionWebSocketTask: QwenSpeechSocket {}
 enum QwenSpeechTransport {
     @TaskLocal static var socketOverride: (@Sendable (URLRequest) -> any QwenSpeechSocket)?
     /// One session per DashScope route and key (#142); each synthesis still gets its own socket.
-    static let pool = ProviderSessionPool { URLSession(configuration: .ephemeral) }
+    static let timeout: TimeInterval = 15
+    /// Same storage-free configuration as the HTTP vendors; only the timeout is Qwen's.
+    static let pool = ProviderSessionPool { URLSession(configuration: SpeechSynthesisHTTP.configuration(timeout: timeout)) }
 }

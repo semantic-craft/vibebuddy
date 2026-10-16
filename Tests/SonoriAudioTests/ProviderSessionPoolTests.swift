@@ -29,17 +29,31 @@ private final class SessionLedger: NSObject, URLSessionDelegate, @unchecked Send
     }
 }
 
-/// `/hang` never answers (until cancelled); every other path returns two audio bytes.
+/// `/hang` never answers (until cancelled); `/hold` answers once `released` is set
+/// (unless stopped first); every other path returns two audio bytes.
 private final class PoolStubProtocol: URLProtocol, @unchecked Sendable {
     static let started = Flag()
+    static let released = Flag()
+    private let stopped = Flag()
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        if request.url?.path == "/hang" { Self.started.set(); return }
+        switch request.url?.path {
+        case "/hang": Self.started.set()
+        case "/hold":
+            Self.started.set()
+            DispatchQueue.global().async { [self] in
+                for _ in 0..<500 where !Self.released.isSet && !stopped.isSet { Thread.sleep(forTimeInterval: 0.01) }
+                if !stopped.isSet { answer() }
+            }
+        default: answer()
+        }
+    }
+    private func answer() {
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data([1, 2])); client?.urlProtocolDidFinishLoading(self)
     }
-    override func stopLoading() {}
+    override func stopLoading() { stopped.set() }
 }
 private final class Flag: @unchecked Sendable {
     private let lock = NSLock(); private var value = false
@@ -129,5 +143,34 @@ struct ProviderSessionPoolTests {
         }
         #expect(ledger.createdCount == 1)
         #expect(!ledger.anyInvalidated)
+    }
+
+    @Test func deletingAVoiceKeyLetsOtherVendorsInFlightSynthesisFinish() async throws {
+        let ledger = SessionLedger(), pool = ledger.makePool()
+        PoolStubProtocol.started.reset(); PoolStubProtocol.released.reset()
+        let minimax = pool.session(service: "https://api.minimax.cn", credential: "Bearer stub-b")
+        try await SpeechSynthesisHTTP.$poolOverride.withValue(pool) { () async throws -> Void in
+            let inFlight = Task { try await post("https://api.openai.com/hold", key: "stub-a") }
+            for _ in 0..<100 where !PoolStubProtocol.started.isSet { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(PoolStubProtocol.started.isSet)
+            pool.retireAll()  // what `SpeechSynthesis.invalidateSessions()` runs
+            #expect(pool.services.isEmpty)
+            PoolStubProtocol.released.set()
+            #expect(try await inFlight.value == Data([1, 2]))
+        }
+        let created = ledger.createdCount
+        #expect(pool.session(service: "https://api.minimax.cn", credential: "Bearer stub-b") !== minimax)
+        #expect(ledger.createdCount == created + 1)
+        #expect(await ledger.waitUntilInvalidated(minimax))
+    }
+
+    @Test func qwenPoolSessionsKeepNoCookiesOrCredentials() {
+        let service = "wss://qwen-config-test.invalid"
+        defer { QwenSpeechTransport.pool.invalidate(service: service) }
+        let config = QwenSpeechTransport.pool.session(service: service, credential: nil).configuration
+        #expect(config.urlCache == nil)
+        #expect(config.httpCookieStorage == nil)
+        #expect(config.urlCredentialStorage == nil)
+        #expect(config.httpShouldSetCookies == false)
     }
 }

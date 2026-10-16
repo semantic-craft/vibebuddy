@@ -51,11 +51,21 @@ public final class ProviderSessionPool: @unchecked Sendable {
     /// Drop and invalidate every session, e.g. when credentials are removed and the
     /// caller cannot map a provider to its endpoint.
     public func invalidateAll() {
-        let stale = lock.withLock { () -> [URLSession] in
+        removeAll().forEach { $0.invalidateAndCancel() }
+    }
+
+    /// Drop every session but let requests already in flight finish, e.g. after a
+    /// voice key is deleted: another vendor's synthesis must not be cancelled. The
+    /// next request for any service opens a fresh session.
+    public func retireAll() {
+        removeAll().forEach { $0.finishTasksAndInvalidate() }
+    }
+
+    private func removeAll() -> [URLSession] {
+        lock.withLock { () -> [URLSession] in
             defer { entries.removeAll() }
             return entries.values.map(\.session)
         }
-        stale.forEach { $0.invalidateAndCancel() }
     }
 
     /// Services that currently hold a live session. For tests and diagnostics.
