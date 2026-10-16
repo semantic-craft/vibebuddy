@@ -431,8 +431,8 @@ OpenCode 界面启用与上游插件接线分别验收：本机缺少 Sonori V2 
 
 ## 2026-10-16 · #142 服务商会话池的区分与作废规则
 
-语音和文本服务改为从共享 `ProviderSessionPool` 取 `URLSession`，不再每次请求新建、销毁。会话按服务的 scheme + host + port 区分，并绑定凭据指纹：只认 `Authorization`、`X-Api-Key`、`api-key`、`x-goog-api-key` 四个请求头，只保存 SHA-256 指纹、不保存原文。Edge 的 `Sec-MS-GEC` 这类按时间变化的签名头不参与区分，避免频繁换会话。同一服务换了凭据时，下一次请求新建会话，旧会话 `invalidateAndCancel()`，不会带着旧凭据发请求。
+语音和文本服务改为从共享 `ProviderSessionPool` 取 `URLSession`，不再每次请求新建、销毁。会话按服务的 scheme + host + port 区分，并绑定凭据指纹：只认 `Authorization`、`X-Api-Key`、`api-key`、`x-goog-api-key` 四个请求头，只保存 SHA-256 指纹、不保存原文。Edge 的 `X-MT-Signature` 这类按时间变化的签名头不参与区分，避免频繁换会话。同一服务换了凭据时，下一次请求新建会话，旧会话不再接新请求，改用 `finishTasksAndInvalidate()`：已在进行的请求照常完成，之后才作废（与删除语音凭据时的 `retireAll` 一致）。原因是 Edge 的 `Authorization` 是会轮换的 JWT，换 token 时若取消旧会话，会打断同一 host 上正在进行的合成（PR #146 图灵审查第 1 项）。
 
 删除语音凭据（`VoiceServices.disconnect`）时移除全部语音会话条目，旧会话改用 `finishTasksAndInvalidate()`：正在进行的合成（包括其他服务商的）照常完成，之后会话才作废，下一次请求重新建连，代价只是一次握手。停用文本服务（`TextServiceCredentials.disable`）时作废全部文本会话，仍用 `invalidateAndCancel()`。整体移除的原因是会话按服务地址分组，没法从服务商可靠反查到地址。取消单条回报只取消当前任务，不作废会话。Qwen 每次合成仍新建 socket，只复用底层会话；Qwen 池与 HTTP 语音共用同一套无存储配置（`urlCache`、`httpCookieStorage`、`urlCredentialStorage` 置空，关闭 `httpShouldSetCookies`），只是超时用 Qwen 自己的 15 秒，避免长期复用的会话在多次握手之间保留 Cookie 或凭据（原先每次合成也是 15 秒上限）。HTTP 语音的超时、失败分类和测试替身 `sessionOverride`（每次新建、用完作废）不变。
 
-PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败：`withValue` 闭包里的 `try` 全在 `#expect` 宏展开内，编译器推断不出闭包会 throw。修正为显式 `() async throws -> Void`，与 `ProviderWireTests` 的写法一致；同文件三处 `withValue` 闭包一并标注。本工单不做耗时对比（#143 门禁已以 not planned 关闭）。见 [PR #146](https://github.com/semantic-craft/sonori/pull/146)、[#142](https://github.com/semantic-craft/sonori/issues/142)。
+PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败：`withValue` 闭包里的 `try` 全在 `#expect` 宏展开内，编译器推断不出闭包会 throw。修正为显式 `() async throws -> Void`，与 `ProviderWireTests` 的写法一致；同文件四处 `withValue` 闭包一并标注。本工单不做耗时对比（#143 门禁已以 not planned 关闭）。见 [PR #146](https://github.com/semantic-craft/sonori/pull/146)、[#142](https://github.com/semantic-craft/sonori/issues/142)。

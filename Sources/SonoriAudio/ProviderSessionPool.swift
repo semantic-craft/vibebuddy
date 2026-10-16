@@ -9,8 +9,10 @@ import Foundation
 /// - Different services never share a session (keyed by scheme + host + port).
 /// - A session is bound to the credential it was first used with. When the
 ///   credential for that service changes, the next request gets a fresh session
-///   and the old one is invalidated, so nothing keeps flowing on a connection
-///   opened with an old key. Only a SHA-256 fingerprint of the credential is kept.
+///   and the old one takes no new requests: it finishes the tasks already in
+///   flight and is then invalidated (Edge rotates its `Authorization` JWT, which
+///   must not cancel a synthesis still running on the same host). Only a SHA-256
+///   fingerprint of the credential is kept.
 /// - Cancelling one request (skip / stop) cancels only that task; the session
 ///   stays usable. Callers rely on structured-concurrency cancellation for that.
 public final class ProviderSessionPool: @unchecked Sendable {
@@ -38,7 +40,7 @@ public final class ProviderSessionPool: @unchecked Sendable {
             let stale = entries.updateValue(Entry(session: fresh, credential: fingerprint), forKey: service)?.session
             return (fresh, stale)
         }
-        stale?.invalidateAndCancel()
+        stale?.finishTasksAndInvalidate()
         return session
     }
 

@@ -102,6 +102,25 @@ struct ProviderSessionPoolTests {
         #expect(ledger.createdCount == 2)
     }
 
+    /// Edge rotates the JWT in `Authorization`; the next request then carries a new
+    /// fingerprint. A synthesis still running on the old session must finish.
+    @Test func changedCredentialLetsTheOldSessionsInFlightRequestFinish() async throws {
+        let ledger = SessionLedger(), pool = ledger.makePool()
+        PoolStubProtocol.started.reset(); PoolStubProtocol.released.reset()
+        let old = pool.session(service: "https://api.openai.com", credential: "Bearer old")
+        let inFlight = Task { try await old.data(from: URL(string: "https://api.openai.com/hold")!).0 }
+        for _ in 0..<100 where !PoolStubProtocol.started.isSet { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(PoolStubProtocol.started.isSet)
+        let created = ledger.createdCount
+        let fresh = pool.session(service: "https://api.openai.com", credential: "Bearer new")
+        #expect(fresh !== old)
+        #expect(ledger.createdCount == created + 1)
+        PoolStubProtocol.released.set()
+        #expect(try await inFlight.value == Data([1, 2]))
+        #expect(await ledger.waitUntilInvalidated(old))
+        #expect(!ledger.isInvalidated(fresh))
+    }
+
     @Test func deletingCredentialsInvalidatesSessions() async throws {
         let ledger = SessionLedger(), pool = ledger.makePool()
         let openai = pool.session(service: "https://api.openai.com", credential: "Bearer a")
@@ -118,8 +137,8 @@ struct ProviderSessionPoolTests {
     @Test func onlyCredentialHeadersBindTheSessionAndKeysAreNotStored() {
         let ledger = SessionLedger(), pool = ledger.makePool()
         var a = URLRequest(url: URL(string: "https://speech.platform.bing.com/x")!)
-        a.setValue("signature-1", forHTTPHeaderField: "Sec-MS-GEC")
-        var b = a; b.setValue("signature-2", forHTTPHeaderField: "Sec-MS-GEC")
+        a.setValue("signature-1", forHTTPHeaderField: "X-MT-Signature")
+        var b = a; b.setValue("signature-2", forHTTPHeaderField: "X-MT-Signature")
         #expect(pool.session(for: a) === pool.session(for: b))
         for header in ProviderSessionPool.credentialHeaders {
             var keyed = URLRequest(url: URL(string: "https://example.invalid/")!)
