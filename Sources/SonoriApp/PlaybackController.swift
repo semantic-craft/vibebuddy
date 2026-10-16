@@ -52,9 +52,12 @@ import SonoriAudio
         self.synthesizer = synthesizer
         self.processText = processText ?? { text, reading, service, context in
             try await SummaryRouting.generate(service: service) { selected in
-                let key = await MainActor.run {
-                    TextServiceCredentials.shared.read(selected.id)
-                        ?? (selected.id == SummaryRouting.geminiCredentialID ? services.storedKey(.gemini) : nil)
+                // Stored key reads run on a worker queue with a timeout, so a hung
+                // keychain prompt suspends this closure instead of holding the main
+                // thread (#156); a lapsed budget surfaces as `keychainTimedOut`.
+                var key = try await TextServiceCredentials.shared.read(selected.id)
+                if key == nil, selected.id == SummaryRouting.geminiCredentialID {
+                    key = await services.storedKey(.gemini)
                 }
                 guard let key else { throw TextProcessingFailure.missingKey }
                 return try await ReportTextService.shared.generate(text: text, reading: reading, service: selected, key: key, requirementContext: context)

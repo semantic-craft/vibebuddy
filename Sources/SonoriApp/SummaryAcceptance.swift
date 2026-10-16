@@ -17,7 +17,7 @@ import SonoriCore
         let started = Date()
         do {
             guard let shared = provider.sharedVoiceProvider.flatMap({ VoiceProvider(rawValue: $0) }),
-                  let key = model.voiceServices.storedKey(shared) else { throw TextProcessingFailure.missingKey }
+                  let key = await model.voiceServices.storedKey(shared) else { throw TextProcessingFailure.missingKey }
             result["keySource"] = "Sonori 钥匙串 · \(shared.rawValue) 语音"
             var service = TextServiceSettings(); service.provider = provider; service.endpoint = provider.endpoint; service.model = provider.models[0]
             var reading = ReadingSettings(); reading.summary = true

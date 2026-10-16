@@ -6,15 +6,34 @@ import SonoriCore
 /// Only Sonori-created credentials. Never reads environment variables or another app's keychain.
 @MainActor final class TextServiceCredentials {
     static let shared = TextServiceCredentials()
+    /// Same budget as `KeychainVoiceCredentials`: a read may wait on a SecurityAgent
+    /// dialog that never comes on screen (#156), so reads run on a worker queue via
+    /// the shared `withTimeout` and give up with `keychainTimedOut` instead.
+    static let readTimeout: TimeInterval = 5
     private let inMemory: Bool
-    init(inMemory: Bool = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check")) { self.inMemory = inMemory }
-    static func query(_ id: UUID) -> [String: Any] {
+    private let timeout: TimeInterval
+    /// `rawRead` is the blocking SecItem path; tests substitute a stub. It always
+    /// runs on `withTimeout`'s worker queue, never on the caller's thread.
+    private let rawRead: @Sendable (UUID) -> String?
+    init(inMemory: Bool = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check"),
+         rawRead: @escaping @Sendable (UUID) -> String? = { TextServiceCredentials.readItem($0) },
+         readTimeout: TimeInterval = TextServiceCredentials.readTimeout) {
+        self.inMemory = inMemory
+        self.rawRead = rawRead
+        self.timeout = readTimeout
+    }
+    nonisolated static func query(_ id: UUID) -> [String: Any] {
         [kSecClass as String:kSecClassGenericPassword, kSecAttrService as String:"com.sonori.agentvoice.text-service", kSecAttrAccount as String:id.uuidString]
     }
     private var fixtureKeys: [UUID: String] = [:]
-    func read(_ id: UUID) -> String? {
+    func read(_ id: UUID) async throws -> String? {
         if inMemory { return fixtureKeys[id] }
-        var q = Self.query(id); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        let raw = rawRead
+        return try await withTimeout(timeout, timingOutWith: TextProcessingFailure.keychainTimedOut) { raw(id) }
+    }
+    /// Reads the item with blocking SecItem calls; entry format unchanged.
+    nonisolated private static func readItem(_ id: UUID) -> String? {
+        var q = query(id); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(data:data, encoding:.utf8)
@@ -34,16 +53,16 @@ import SonoriCore
         let status = SecItemDelete(Self.query(id) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw TextProcessingFailure.configuration }
     }
-    func configure(_ proposed: TextServiceSettings, key: String, reading: ReadingSettings, store: InboxStore, fallbackKey: String? = nil) throws {
+    func configure(_ proposed: TextServiceSettings, key: String, reading: ReadingSettings, store: InboxStore, fallbackKey: String? = nil) async throws {
         _ = try proposed.validatedURL()
         let old = store.snapshot.textService
         var settings = proposed
         // Keep one credential identity through edits; never orphan a key on a model/URL change.
         settings.id = old?.id ?? proposed.id
-        let previousKey = read(settings.id)
+        let previousKey = try await read(settings.id)
         let changedProvider = old != nil && old?.provider != settings.provider
         guard !key.isEmpty || (!changedProvider && previousKey != nil) else { throw TextProcessingFailure.missingKey }
-        let oldFallback = fallbackKey == nil ? nil : read(SummaryRouting.geminiCredentialID)
+        let oldFallback = fallbackKey == nil ? nil : try await read(SummaryRouting.geminiCredentialID)
         if !key.isEmpty { try save(key, id: settings.id) }
         do {
             if let fallbackKey { try save(fallbackKey, id: SummaryRouting.geminiCredentialID) }

@@ -63,8 +63,10 @@ import SonoriCore
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var result: [String: Any] = ["startedAt": Date().ISO8601Format(), "keySource": "Sonori 钥匙串"]
         let creds = KeychainVoiceCredentials()
-        func key(_ p: VoiceProvider) -> String? { (try? creds.read(p)).flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 } }
-        let qwen = key(.qwen), gemini = key(.gemini), grokKey = key(.grok)
+        func key(_ p: VoiceProvider) async -> String? { (try? await creds.read(p)).flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 } }
+        let qwen = await key(.qwen)
+        let gemini = await key(.gemini)
+        let grokKey = await key(.grok)
         let ping = "测试：任务已完成，测试通过。"
         var keys: [String: String] = [:]
         for (name, provider, k) in [("qwen", SummaryProvider.qwen, qwen), ("gemini", SummaryProvider.gemini, gemini)] {

@@ -55,7 +55,7 @@ import SonoriAudio
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-listen-\(UUID().uuidString)", isDirectory: true)
         var result: [String: Any] = ["startedAt": Date().ISO8601Format(), "folder": folder.path, "userListening": "unverified"]
         if let text = try? String(contentsOfFile: path, encoding: .utf8), !lines(text).isEmpty {
-            let key = try? KeychainVoiceCredentials().read(.grok)
+            let key = try? await KeychainVoiceCredentials().read(.grok)
             result["results"] = await synthesize(lines: lines(text), into: folder, grokKey: key ?? nil)
         } else {
             result["failure"] = "Samples file is missing or empty"
