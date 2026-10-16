@@ -53,4 +53,60 @@ import SonoriCore
             "residentBytes": after.ri_resident_size, "readCalls": reads.value]
         print("SOURCE_PERF " + String(decoding: try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), as: UTF8.self))
     }
+    /// #140: 300 synthetic Codex connections after a restart; 10 are appended every 3 s round, the
+    /// other 290 have been quiet for two days and are listed by discovery. Rounds run continuously
+    /// (no offline gap); the minute measured starts once every pre-#140 idle check is due.
+    func testMostlyQuietConnectionsReadFarFewerFingerprintsPerMinute() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriActivity-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let roots = SourceRoots(home: root, localScope: "fixture")
+        let directory = roots.directory(.codex)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let storeURL = root.appendingPathComponent("inbox.json")
+        let written = try InboxStore(url: storeURL)
+        var files: [URL] = []
+        let connections = try (0..<300).map { i in
+            let url = directory.appendingPathComponent("session-\(i).jsonl")
+            try Data("{\"type\":\"session_meta\",\"payload\":{\"id\":\"s\(i)\"}}\n".utf8).write(to: url)
+            // Both groups predate the saved inbox, so the restart adopts them without parsing.
+            let quiet: TimeInterval = i < 10 ? 5 * 60 : 2 * 24 * 60 * 60
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-quiet)], ofItemAtPath: url.path)
+            files.append(url)
+            return SourceConnection(path: url.path, scope: roots.scope(.codex), sessionID: "s\(i)", source: "codex")
+        }
+        let voice = written.defaultVoice
+        try written.update { state in
+            state.agents = connections.map { AgentProfile(id: $0.identity, name: $0.sessionID, voice: voice) }
+            state.connections = connections
+            // Discovery lists the files; nothing is attached automatically.
+            var prefs = SourcePreferences(); prefs.automaticDiscovery = true
+            prefs.autoReceive = Dictionary(uniqueKeysWithValues: SourceKind.allCases.map { ($0.rawValue, false) })
+            state.sourcePreferences = prefs
+        }
+        written.flush()
+        let store = try InboxStore(url: storeURL)
+        let fingerprints = Counter()
+        let monitor = FileSourceMonitor(store: store, sourceRoots: roots,
+            sourceRead: { c, _ in CodexBatch(identity: c.identity, reports: []) },
+            sourceFingerprint: { c in fingerprints.add(); return SourceReader.fingerprint(c) })
+        await monitor.refreshCandidates()
+        XCTAssertEqual(monitor.candidates.count, 300)
+        let start = Date()
+        await monitor.poll(now: start)
+        var perMinute = 0
+        for round in 1...39 {
+            for url in files.prefix(10) {
+                let handle = try FileHandle(forWritingTo: url); defer { try? handle.close() }
+                try handle.seekToEnd(); try handle.write(contentsOf: Data("{}\n".utf8))
+            }
+            let before = fingerprints.value
+            await monitor.poll(now: start.addingTimeInterval(Double(round) * 3))
+            if round >= 20 { perMinute += fingerprints.value - before } // t = 60…117 s
+        }
+        print("SOURCE_ACTIVITY {\"connections\":300,\"active\":10,\"roundsMeasured\":20,\"fingerprintReadsPerMinute\":\(perMinute)}")
+        // Pre-#140 this minute reads 490: the 290 quiet files once (60 s idle check) plus
+        // 10 active × 20 rounds. Dormant files read nothing, leaving 10 × 20 = 200.
+        XCTAssertLessThanOrEqual(perMinute, 200, "Only the 10 active connections may be fingerprinted")
+        XCTAssertGreaterThanOrEqual(perMinute, 200, "Every active connection is still checked every 3 s round")
+    }
 }

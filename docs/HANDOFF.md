@@ -6,6 +6,7 @@
 - 播放阶段可见化 #130（子项 #131–#134）已由 PR #144 squash 合并为 `392b31b`：状态灯、限流一次短退避、失败原因归并、清空待播与删除密钥二次确认。合并前在 macOS 本机 `swift build` 与 `swift test` 通过（176 项 XCTest、58 项 Swift Testing，6 项按条件跳过）；VoiceOver 朗读、真实限流倒计时观感与减弱动态静止效果未在真实界面验证。新代码尚未安装。
 - 开放工单：#9 发布验收（人工项见下），以及性能规格 #135 与实现子项 #137–#142（#143 已于 2026-10-16 以 not planned 关闭）；#136 已交 PR #147（变更集与后台写入器），已按图灵审查第 1 项修正（合并窗口异步提交、主线程不等），待 Helios 本机 `swift test` 与再审。
 - #141 运行健康自检已交 PR（分支 `perf/141-runtime-health`）：SonoriCore 新增纯阈值映射 `HealthAssessment`、1440 条内存环形缓冲与可注入探针／时钟的 `HealthSampler`；状态面板新增「运行健康」分段与顶部摘要，Markdown 导出带同一节；每小时写盘直接读 #136 的 `InboxStore.writtenBytes`；MetricKit 诊断摘要写 OSLog（每类 60 秒限流），隔离实例不订阅。待本机 `swift build`／`swift test` 与隔离实例实看面板。
+- #140 按活跃度轮询与连接休眠已交 PR（分支 `feat/140-activity-polling`）：SonoriCore 新增纯函数 `SourceActivityPolicy`（2 分钟内活跃每轮、2–30 分钟温 15 秒、30 分钟–24 小时闲 60 秒、超过 24 小时休眠）；`FileSourceMonitor` 自带轮询循环，睡到最早下次检查（有活跃连接时 ≤3 秒，10% 容差只提前不推后），会话清理与来源发现改由 `NSBackgroundActivityScheduler`（60 秒、容差 30 秒）触发。休眠只限来源发现列出的 Codex／Cursor／Grok Build／Grok Bot 文件；发现看到修改时间变化即接回活跃层并保留基线。App 的播放／额度／勿扰 3 秒循环未改，中断唤醒预计不改善。云端无 Swift 工具链、未编译；待本机 `swift test`、隔离实例接回实测与回退验证（见 PR 本机待办）。
 
 ### 下一步：长时间常驻健康（#135）
 
