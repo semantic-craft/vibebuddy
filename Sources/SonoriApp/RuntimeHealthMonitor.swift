@@ -62,13 +62,15 @@ enum ProcessHealthProbes {
         return seconds(usage.ru_utime) + seconds(usage.ru_stime)
     }
 
-    /// Manifest plus its content-addressed body files (`<name>.bodies-*.json`).
+    /// SQLite store plus its WAL (#137), or a v4 manifest plus its content-addressed
+    /// body files (`<name>.bodies-*.json`; `.migrated-*` backups are not counted).
     static func storageBytes(store url: URL) -> UInt64? {
         let directory = url.deletingLastPathComponent()
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return nil }
         let prefix = url.lastPathComponent
         var total: UInt64 = 0
-        for name in names where name == prefix || name.hasPrefix(prefix + ".bodies-") {
+        for name in names where name == prefix || name == prefix + "-wal"
+            || (name.hasPrefix(prefix + ".bodies-") && name.hasSuffix(".json")) {
             let size = (try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(name).path))?[.size] as? NSNumber
             total += size?.uint64Value ?? 0
         }

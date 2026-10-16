@@ -19,6 +19,8 @@ import SonoriCore
     private let defaults: UserDefaults
     private let activity: () -> (queued: Int, playing: Bool, quiet: Bool)
     private let writerOwned: Bool
+    /// How the inbox opened this run (#137): on SQLite, or on JSON with the reason.
+    private let storage: (database: Bool, notice: String?)
     private let localYobiru: () -> (configured: Int, readable: Int, failed: Int)
     private let awake: ActivityAwakeController
     private var gate = StatusChangeGate()
@@ -33,8 +35,10 @@ import SonoriCore
     init(directory: URL, isolated: Bool, defaults: UserDefaults, writerOwned: Bool,
          localYobiru: @escaping () -> (configured: Int, readable: Int, failed: Int) = { (0,0,0) },
          health: RuntimeHealthMonitor? = nil,
+         storage: (database: Bool, notice: String?) = (false, nil),
          activity: @escaping () -> (queued: Int, playing: Bool, quiet: Bool)) {
         self.healthMonitor = health
+        self.storage = storage
         self.isolated = isolated; self.defaults = defaults; self.activity = activity; self.writerOwned = writerOwned; self.localYobiru = localYobiru
         journal = StatusJournal(url: directory.appendingPathComponent("status/status.json"))
         awake = ActivityAwakeController(acquire: {
@@ -102,6 +106,7 @@ import SonoriCore
                 "待播 \(a.queued) 条；\(a.playing ? "正在播报" : "未播报")", "队列低于 10 条上限", "积压时检查暂停、声音服务及语言失败；不自动重播。", "当前进程收件箱计数，不含正文"),
             StatusFact("own-lock", "接收与桥接", "Sonori 写锁", writerOwned ? .observed : .unknown,
                 writerOwned ? "启动时成功取得独占写锁" : "未取得本进程持锁证据", "一个 Sonori 写入者", "无法取得时停止写入，保留原文件。", "StoreLease 实际成功结果；不探测其他程序的锁")]
+        items.append(Self.storageFact(storage))
         if !isolated {
             items += readConfiguration ? configuration : Self.configUnknown
         }
@@ -141,6 +146,16 @@ import SonoriCore
             StatusFact("amphetamine", "本机与保活", "Amphetamine", app == nil ? .unknown : .observed,
                 app == nil ? "未检测到 App；会话状态未知" : "已检测到 App；外部会话归属未知",
                 "不接管或结束外部会话", "5.3.2 无归属 API；Sonori 只使用独立系统断言，不发送 Apple Events。", "本机 App 注册信息；没有 start/end，也未请求自动化权限")]
+    }
+    /// A failed v4 migration keeps the store on JSON; say so and why, every refresh (#137).
+    static func storageFact(_ storage: (database: Bool, notice: String?)) -> StatusFact {
+        if let notice = storage.notice {
+            return StatusFact("inbox-storage", "接收与桥接", "收件箱存储", .mismatch, "仍在使用 JSON：\(notice)",
+                "SQLite 收件箱（inbox.sqlite）", "原 JSON 文件未改动、未删除；下次启动自动重试迁移。", "本进程打开收件箱的实际结果")
+        }
+        return StatusFact("inbox-storage", "接收与桥接", "收件箱存储", storage.database ? .observed : .unknown,
+            storage.database ? "SQLite（inbox.sqlite，WAL）" : "JSON（未请求 SQLite）", "SQLite 收件箱（inbox.sqlite）",
+            "旧 JSON 迁移后改名为 .migrated-<时间> 备份，不删除。", "本进程打开收件箱的实际结果")
     }
     static let configUnknown = [StatusFact("config", "接收与桥接", "本机配置观察", .disabled, "只读配置观察已关闭", "用户开启后读取固定白名单", "可开启本机配置观察；不会读取正文、密钥或真实会话。", "产品开关状态")]
     static let unverified = [

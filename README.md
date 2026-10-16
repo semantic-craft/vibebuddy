@@ -26,7 +26,7 @@ python3 scripts/app-lifecycle.py run --preview lineup
 
 在「设置 › 来源」控制各平台的接收行为。Codex、Cursor、Antigravity 会话默认自动接收，平台详情可关闭；Grok／Yobiru 保留首次账号确认。新增来源默认关闭，启用后才接入；也可在高级入口手动选择文件。关闭来源会暂停读取。首次及离线补收静默入箱，后续新回报遵循自动播报与勿扰设置；在历史中选择回报加入队列后，可从菜单栏或播放菜单点击「继续」。来源按稳定身份管理，昵称不是身份。ZCode 额度查询可显式复用已有客户端登录或使用手动 Key，其支持范围见[接入说明与验收](docs/qa/zcode-deepseek-20261015/README.md)。
 
-数据独立保存在 `~/Library/Application Support/Sonori/inbox-v1.json`，偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启保留队列但暂停，点击继续从当前回报开头恢复。收件箱保留原文，摘要／译文可对照；全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，历史记录实际声音与备用原因。
+数据独立保存在 `~/Library/Application Support/Sonori/inbox.sqlite`（系统 SQLite；首次启动自动迁移旧版 `inbox-v1.json`，原文件改名为 `.migrated-<时间>` 备份、不删除），偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启保留队列但暂停，点击继续从当前回报开头恢复。收件箱保留原文，摘要／译文可对照；全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，历史记录实际声音与备用原因。
 
 构建脚本生成本机架构的 ad-hoc 签名 App；不是 Developer ID 签名、公证或公开发行。运行产物不需要 Swift、Python、源码 checkout 或个人 API Key。
 
