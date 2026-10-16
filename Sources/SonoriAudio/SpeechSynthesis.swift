@@ -56,6 +56,11 @@ public enum SpeechSynthesisFailure: String, Error, Sendable, Equatable {
     case transport
     case emptyAudio
     case excessiveAudio
+    /// The keychain refused access to the stored credential (ACL or user denial).
+    case keychainDenied
+    /// The keychain never answered within the read budget (#156: a SecurityAgent
+    /// prompt that never comes on screen must not freeze the caller).
+    case keychainTimedOut
 
 }
 

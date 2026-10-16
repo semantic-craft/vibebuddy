@@ -112,9 +112,18 @@ private struct TextServiceConnectionSheet: View {
         if key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            store.snapshot.textService == nil || store.snapshot.textService?.provider != settings.provider {
             // Qwen summary and Qwen TTS use the same DashScope key (as in VibeBuddy).
-            if let shared = settings.provider?.sharedVoiceProvider.flatMap { VoiceProvider(rawValue: $0) },
-               let stored = model.voiceServices.storedKey(shared) { key = stored }
-            else { message = "请输入此服务商的 API 密钥。"; return }
+            // The stored-key read is async (#156): fetch it off the main thread, then
+            // resume the flow. testing stays false until the flow truly starts.
+            Task {
+                guard let shared = settings.provider?.sharedVoiceProvider.flatMap({ VoiceProvider(rawValue: $0) }),
+                      let stored = await model.voiceServices.storedKey(shared) else {
+                    message = "请输入此服务商的 API 密钥。"
+                    return
+                }
+                key = stored
+                connect()
+            }
+            return
         }
         let consentKey = "summaryTextSendingAllowed:v2:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
         // The former explicit “allow sending” action is replaced by a one-time disclosure per destination.

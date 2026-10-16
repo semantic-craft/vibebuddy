@@ -26,7 +26,7 @@ import SonoriCore
         ran = true
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-style-listen", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        model.voiceServices.refresh()
+        await model.voiceServices.refreshNow()
         var rows: [[String: Any]] = []
         for item in cases {
             var row: [String: Any] = ["case": item.name, "provider": item.provider.rawValue, "style": item.style.rawValue]

@@ -117,6 +117,7 @@ enum PlaybackFailureReason: Equatable {
             case .rateLimited: self = .rateLimited
             case .quotaExceeded: self = .quota
             case .rejected, .configuration: self = .credentials
+            case .keychainDenied, .keychainTimedOut: self = .credentials
             case .unreachable, .timedOut, .transport: self = .network
             case .emptyAudio, .excessiveAudio: self = .invalidAudio
             }

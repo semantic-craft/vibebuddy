@@ -134,6 +134,9 @@ struct LineupVoiceDrawer: View {
             .onExitCommand(perform: close)
             .onAppear { services.refresh() }
             .task {
+                // Credentials load off the main thread now (#156); wait for them so
+                // the Grok catalog still opens when a key is configured.
+                await services.refreshNow()
                 guard services.configured.contains(.grok) else { return }
                 do {
                     let voices = try await services.grokVoices()
