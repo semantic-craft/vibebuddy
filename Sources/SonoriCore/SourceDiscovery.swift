@@ -144,14 +144,12 @@ public enum SourceDiscovery {
     /// (path + inode); every scan used to reopen and decode every transcript header.
     private static let sessionCache = BoundedCache<String, String>(capacity: 1024)
     static func codexSession(_ url: URL) throws -> String {
-        return try autoreleasepool {
-            let inode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber
-            let key = "\(url.path)#\(inode?.stringValue ?? "-")"
-            if inode != nil, let cached = sessionCache.value(for: key) { return cached }
-            let id = try readCodexSession(url)
-            if inode != nil { sessionCache.insert(id, for: key) }
-            return id
-        }
+        let inode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber
+        let key = "\(url.path)#\(inode?.stringValue ?? "-")"
+        if inode != nil, let cached = sessionCache.value(for: key) { return cached }
+        let id = try readCodexSession(url)
+        if inode != nil { sessionCache.insert(id, for: key) }
+        return id
     }
     static func readCodexSession(_ url: URL) throws -> String {
         // Discovery reads only the metadata record, never accepts report bodies.
@@ -163,104 +161,102 @@ public enum SourceDiscovery {
         return id
     }
     public static func scan(roots: SourceRoots, preferences: SourcePreferences) -> SourceDiscoveryResult {
-        return autoreleasepool {
-            var result = SourceDiscoveryResult()
-            for kind in SourceKind.allCases where preferences.isEnabled(kind) && (preferences.automaticDiscovery || preferences.automaticallyReceives(kind)) {
-                guard !Task.isCancelled else { return SourceDiscoveryResult() }
-                let directory = roots.directory(kind)
-                var parent = directory
-                var linked = false
-                while parent.pathComponents.count > roots.home.pathComponents.count {
-                    if (try? parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true { linked = true; break }
-                    parent.deleteLastPathComponent()
-                }
-                guard !linked else {
-                    result.notices.append("\(kind.title)：来源目录含符号链接，请使用明确的手动接入。")
-                    continue
-                }
-                var files: [URL]
-                switch kind {
-                case .codex: files = codexFiles(directory)
-                case .antigravity: files = children(directory).filter { $0.pathExtension == "db" }
-                case .grok: files = children(directory).filter { $0.pathExtension == "blob" }
-                case .cursor:
-                    // Deliberately enumerate this exact shape; never recurse into chats, hooks or IDE databases.
-                    files = children(directory).filter(isDirectory).flatMap { workspace in
-                        children(workspace.appendingPathComponent("agent-transcripts")).filter(isDirectory).flatMap { children($0) }
-                    }.filter { $0.pathExtension == "jsonl" }
-                case .grokBuild:
-                    // Exactly sessions/<workspace>/<session>/chat_history.jsonl; never the search DB or auth.
-                    files = children(directory).filter(isDirectory).flatMap { workspace in
-                        children(workspace).filter(isDirectory).map { $0.appendingPathComponent(GrokBuildSource.transcriptName) }
-                    }
-                }
-                files = files.filter(isRegularFile)
-                var grokScope = preferences.grokScope
-                if kind == .grok {
-                    let scopes = Set(files.compactMap { try? BotCacheSource.contextScope($0) })
-                    if grokScope == nil, scopes.count == 1 { grokScope = scopes.first }
-                    if grokScope == nil, !scopes.isEmpty {
-                        result.notices.append("Grok 缓存含多个账号，无法确认当前账号。请在高级中选择一个直接会话，确认并固定账号范围。")
-                        continue
-                    }
-                }
-                if kind == .grok {
-                    for rosterURL in files {
-                        guard !Task.isCancelled else { return SourceDiscoveryResult() }
-                        guard let account = try? BotCacheSource.accountKey(rosterURL),
-                              BotCacheSource.decodeKey(rosterURL.deletingPathExtension().lastPathComponent) == account + ".roster.last-roster",
-                              let scope = try? BotCacheSource.contextScope(rosterURL), scope == grokScope else { continue }
-                        do {
-                            let roster = try BotCacheSource.value(rosterURL)
-                            guard let rows = roster["rows"] as? [[String: Any]] else { continue }
-                            for row in rows where row["isGroup"] as? Bool == false {
-                                guard !Task.isCancelled else { return SourceDiscoveryResult() }
-                                guard let bot = row["id"] as? String, !bot.isEmpty else { continue }
-                                let key = account + ".transcript.replicas." + bot
-                                // Preserve the cache's actual filename spelling/padding when it exists.
-                                let url = files.first { BotCacheSource.decodeKey($0.deletingPathExtension().lastPathComponent) == key }
-                                    ?? directory.appendingPathComponent(BotCacheSource.encodeKey(key) + ".blob")
-                                let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                                result.candidates.append(SourceCandidate(identity: AgentIdentity(source: kind.rawValue, accountScope: scope, stableAgentID: bot), url: url,
-                                    name: String((row["name"] as? String ?? bot).prefix(120)), modifiedAt: modified))
-                            }
-                        } catch { result.notices.append("Grok：固定账号的名册暂不可读，未接入。") }
-                    }
-                    continue
-                }
-                var skipped = 0
-                for url in files {
-                    guard !Task.isCancelled else { return SourceDiscoveryResult() }
-                    do {
-                        let identity: AgentIdentity
-                        let name: String
-                        switch kind {
-                        case .codex:
-                            identity = AgentIdentity(source: kind.rawValue, accountScope: roots.scope(kind), stableAgentID: try codexSession(url))
-                            name = "Codex · \(identity.stableAgentID)"
-                        case .antigravity:
-                            let session = url.deletingPathExtension().lastPathComponent
-                            guard UUID(uuidString: session) != nil else { continue }
-                            identity = AgentIdentity(source: kind.rawValue, accountScope: roots.scope(kind), stableAgentID: session)
-                            name = "Antigravity · \(session)"
-                        case .grok: continue // Roster candidates are handled above, including absent transcripts.
-                        case .cursor:
-                            identity = try CursorSource.identity(url: url, scope: roots.scope(kind))
-                            name = "Cursor · \(identity.stableAgentID)"
-                        case .grokBuild:
-                            identity = try GrokBuildSource.identity(url: url, scope: roots.scope(kind))
-                            name = GrokBuildSource.displayName(session: url.deletingLastPathComponent()).map { "Grok Build · \($0)" } ?? "Grok Build · \(identity.stableAgentID)"
-                        }
-                        let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast
-                        result.candidates.append(SourceCandidate(identity: identity, url: url, name: name, modifiedAt: modified))
-                    } catch { skipped += 1 }
-                }
-                if skipped > 0 { result.notices.append("\(kind.title)：\(skipped) 个文件暂不可识别，未接入。") }
+        var result = SourceDiscoveryResult()
+        for kind in SourceKind.allCases where preferences.isEnabled(kind) && (preferences.automaticDiscovery || preferences.automaticallyReceives(kind)) {
+            guard !Task.isCancelled else { return SourceDiscoveryResult() }
+            let directory = roots.directory(kind)
+            var parent = directory
+            var linked = false
+            while parent.pathComponents.count > roots.home.pathComponents.count {
+                if (try? parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true { linked = true; break }
+                parent.deleteLastPathComponent()
             }
-            // Newest files first. Rotations of one stable identity remain a single candidate.
-            var seen: Set<AgentIdentity> = []
-            result.candidates = result.candidates.sorted { $0.modifiedAt == $1.modifiedAt ? $0.url.path < $1.url.path : $0.modifiedAt > $1.modifiedAt }.filter { seen.insert($0.identity).inserted }
-            return result
+            guard !linked else {
+                result.notices.append("\(kind.title)：来源目录含符号链接，请使用明确的手动接入。")
+                continue
+            }
+            var files: [URL]
+            switch kind {
+            case .codex: files = codexFiles(directory)
+            case .antigravity: files = children(directory).filter { $0.pathExtension == "db" }
+            case .grok: files = children(directory).filter { $0.pathExtension == "blob" }
+            case .cursor:
+                // Deliberately enumerate this exact shape; never recurse into chats, hooks or IDE databases.
+                files = children(directory).filter(isDirectory).flatMap { workspace in
+                    children(workspace.appendingPathComponent("agent-transcripts")).filter(isDirectory).flatMap { children($0) }
+                }.filter { $0.pathExtension == "jsonl" }
+            case .grokBuild:
+                // Exactly sessions/<workspace>/<session>/chat_history.jsonl; never the search DB or auth.
+                files = children(directory).filter(isDirectory).flatMap { workspace in
+                    children(workspace).filter(isDirectory).map { $0.appendingPathComponent(GrokBuildSource.transcriptName) }
+                }
+            }
+            files = files.filter(isRegularFile)
+            var grokScope = preferences.grokScope
+            if kind == .grok {
+                let scopes = Set(files.compactMap { try? BotCacheSource.contextScope($0) })
+                if grokScope == nil, scopes.count == 1 { grokScope = scopes.first }
+                if grokScope == nil, !scopes.isEmpty {
+                    result.notices.append("Grok 缓存含多个账号，无法确认当前账号。请在高级中选择一个直接会话，确认并固定账号范围。")
+                    continue
+                }
+            }
+            if kind == .grok {
+                for rosterURL in files {
+                    guard !Task.isCancelled else { return SourceDiscoveryResult() }
+                    guard let account = try? BotCacheSource.accountKey(rosterURL),
+                          BotCacheSource.decodeKey(rosterURL.deletingPathExtension().lastPathComponent) == account + ".roster.last-roster",
+                          let scope = try? BotCacheSource.contextScope(rosterURL), scope == grokScope else { continue }
+                    do {
+                        let roster = try BotCacheSource.value(rosterURL)
+                        guard let rows = roster["rows"] as? [[String: Any]] else { continue }
+                        for row in rows where row["isGroup"] as? Bool == false {
+                            guard !Task.isCancelled else { return SourceDiscoveryResult() }
+                            guard let bot = row["id"] as? String, !bot.isEmpty else { continue }
+                            let key = account + ".transcript.replicas." + bot
+                            // Preserve the cache's actual filename spelling/padding when it exists.
+                            let url = files.first { BotCacheSource.decodeKey($0.deletingPathExtension().lastPathComponent) == key }
+                                ?? directory.appendingPathComponent(BotCacheSource.encodeKey(key) + ".blob")
+                            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                            result.candidates.append(SourceCandidate(identity: AgentIdentity(source: kind.rawValue, accountScope: scope, stableAgentID: bot), url: url,
+                                name: String((row["name"] as? String ?? bot).prefix(120)), modifiedAt: modified))
+                        }
+                    } catch { result.notices.append("Grok：固定账号的名册暂不可读，未接入。") }
+                }
+                continue
+            }
+            var skipped = 0
+            for url in files {
+                guard !Task.isCancelled else { return SourceDiscoveryResult() }
+                do {
+                    let identity: AgentIdentity
+                    let name: String
+                    switch kind {
+                    case .codex:
+                        identity = AgentIdentity(source: kind.rawValue, accountScope: roots.scope(kind), stableAgentID: try codexSession(url))
+                        name = "Codex · \(identity.stableAgentID)"
+                    case .antigravity:
+                        let session = url.deletingPathExtension().lastPathComponent
+                        guard UUID(uuidString: session) != nil else { continue }
+                        identity = AgentIdentity(source: kind.rawValue, accountScope: roots.scope(kind), stableAgentID: session)
+                        name = "Antigravity · \(session)"
+                    case .grok: continue // Roster candidates are handled above, including absent transcripts.
+                    case .cursor:
+                        identity = try CursorSource.identity(url: url, scope: roots.scope(kind))
+                        name = "Cursor · \(identity.stableAgentID)"
+                    case .grokBuild:
+                        identity = try GrokBuildSource.identity(url: url, scope: roots.scope(kind))
+                        name = GrokBuildSource.displayName(session: url.deletingLastPathComponent()).map { "Grok Build · \($0)" } ?? "Grok Build · \(identity.stableAgentID)"
+                    }
+                    let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast
+                    result.candidates.append(SourceCandidate(identity: identity, url: url, name: name, modifiedAt: modified))
+                } catch { skipped += 1 }
+            }
+            if skipped > 0 { result.notices.append("\(kind.title)：\(skipped) 个文件暂不可识别，未接入。") }
         }
+        // Newest files first. Rotations of one stable identity remain a single candidate.
+        var seen: Set<AgentIdentity> = []
+        result.candidates = result.candidates.sorted { $0.modifiedAt == $1.modifiedAt ? $0.url.path < $1.url.path : $0.modifiedAt > $1.modifiedAt }.filter { seen.insert($0.identity).inserted }
+        return result
     }
 }

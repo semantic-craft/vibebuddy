@@ -36,7 +36,7 @@ public final class ProviderSessionPool: @unchecked Sendable {
         let fingerprint = Self.fingerprint(credential)
         let (session, stale) = lock.withLock { () -> (URLSession, URLSession?) in
             if let entry = entries[service], entry.credential == fingerprint { return (entry.session, nil) }
-            let fresh = autoreleasepool(invoking: makeSession)
+            let fresh = makeSession()
             let stale = entries.updateValue(Entry(session: fresh, credential: fingerprint), forKey: service)?.session
             return (fresh, stale)
         }
