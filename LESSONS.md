@@ -14,6 +14,18 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 超时返回不等于钥匙串读取已停止
+- 出事：PR #162 首版把限时读取和保存/删除放入同一串行队列；SecurityAgent 迟迟不返回时，读取虽向调用方报超时，底层 SecItem 仍占队列，之后的写入无法开始。审查时发现，尚未合并。
+- 修复：普通读取放到独立工作线程；保存/删除仍串行。旧 ACL 修复只在读取成功后提交到写队列，并在改动前再次核对同一密钥，避免晚到读取复活已删除项。
+- Done right: `CredentialMutationTests.testTimedOutRawReadDoesNotHoldSubsequentMutationQueue` 注入读取超过预算且仍未返回，验证语音和文本保存先完成；写入结果仍须等待底层操作，不虚报超时失败。
+- Seen 1x (2026-10-17)
+
+### 异步保存期间要隔离依赖凭据的实时使用
+- 出事：PR #162 首版更新摘要主密钥后才等待备用密钥，期间旧服务配置仍可和新密钥一起用于请求；语音保存期间，新来的朗读会立即因 `inProgress` 失败。两项均在审查时发现，尚未合并。
+- 修复：摘要读取等待配置操作结束，并校验等待期间配置版本；朗读等待同服务商写入的最终结果，取消等待的请求及时退出。
+- Done right: `CredentialMutationTests.testSummaryReadCannotObserveHalfAppliedKeyChange`、`testSynthesisWaitsForPendingVoiceSaveAndUsesConfirmedKey`、`testTimedOutOldVoiceReadWaitsForSupersedingSave` 注入阻塞与晚到结果，核对最终可用密钥；真实钥匙串升级留后续验收。
+- Seen 1x (2026-10-17)
+
 ### 统计读取不能提前提交写入合并窗口
 - 出事：#159 本轮首版统计以 `draining: true` 查询冷热计数，打开历史页后每次状态刷新都会提前提交待写代，破坏原来的两秒写入合并；在本分支复查时发现，尚未提交或合并。
 - 修复：统计在写入器队列把已存计数与待写热区、逐出记录合并；重播冷行先扣除重叠，不为读统计写盘。

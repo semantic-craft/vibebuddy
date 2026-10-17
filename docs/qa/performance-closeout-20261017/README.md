@@ -1,6 +1,6 @@
 # 性能收尾 #159–#161（2026-10-17）
 
-受验代码提交：`b3c4188`，基线 `cc6f908`。本目录及 HANDOFF / DECISIONS / LESSONS 的后续提交仅记录证据，不改可执行代码。
+首轮受验代码提交：`b3c4188`，基线 `cc6f908`；首轮后的文档提交 `2e0d60d` 不改可执行代码。PR #162 同日审查补丁代码为 `32c5c0c`，见下文的第二轮验证；两轮证据不可混用。
 
 用户授权：发布三张互不阻塞的工单，按健康统计、冷区未读、凭据写入顺序实现；验证后开 PR。**不合并、不安装；真实环境验收留后续。**
 
@@ -46,6 +46,18 @@
 截图捕获未完整包含浮层顶部，因此不以截图证明计数与布局；采用实际按钮操作、AX 状态及数据库回读交叉核对。重放合成实例可执行 `python3 docs/qa/performance-closeout-20261017/preview-fixture.py`，退出后显式合成目录保留供回读（脚本打印路径），QA 包由生命周期入口回收。
 
 这次自定义夹具的通用冒烟有 `sourceFixtureIsolation` 和 `reopenAllClosedHidesDock` 两项失败，原始 [自定义报告](custom-fixture-smoke.json) 保留，**不算通用门禁通过**。另用不带数据覆盖的标准隔离入口重跑得到上述 46/46；不把两份报告混为同一轮成功证据。
+
+## PR #162 同日审查与补丁
+
+审查发现三处真实并发回归并已修复：①原版把限时读取和写入放在同一串行队列，读取超时后底层仍可能占队列，保存/删除永远无法开始；②语音密钥保存期间，新朗读立即以 `inProgress` 失败，且在途旧读取的超时可掩盖随后确认的保存；③文本主密钥已写入、备用密钥仍等待时，摘要可能用新密钥配旧服务配置发出请求。现在读取与写队列分开；旧 ACL 修复在成功读取后按当前密钥条件执行；朗读等待同服务商写入结果；文本读取等待配置事务并校验版本。回归见 `CredentialMutationTests` 的 `testTimedOutRawReadDoesNotHoldSubsequentMutationQueue`、`testSynthesisWaitsForPendingVoiceSaveAndUsesConfirmedKey`、`testTimedOutOldVoiceReadWaitsForSupersedingSave`、`testSummaryReadCannotObserveHalfAppliedKeyChange`。新测试针对上述首版行为，未把尚未运行的受控回退写成已有红灯日志。
+
+自定义夹具两项失败分别核实：
+
+- 以原来同类 `/tmp` 显式数据目录、无界面干预重放，[报告](custom-fixture-review-tmp.json) 只有 `sourceFixtureIsolation` 失败，`reopenAllClosedHidesDock` 通过。来源冒烟要求目录位于进程专属系统临时根下，拒绝对任意显式数据目录写入来源夹具；`/tmp` 不满足该守卫。这是该通用检查的使用边界，不是冷热未读修复失败。
+- 把合成目录放在系统临时根、仍无界面干预重放，[报告](custom-fixture-review-system-temp.json) 的隔离守卫和关窗检查均通过；五项来源流程检查失败，因为预装的 2001 条历史和已有 agent 不满足通用来源冒烟的空数据前置条件。因此合成历史夹具不能当作来源通用门禁。
+- 原先关窗失败在两次不干预重放均未复现；首轮同时进行了历史浮层操作，可能干扰窗口生命周期检查，但目前不能把这个推断当作已定位的产品缺陷。新包标准隔离冒烟的 [46 项报告](native-smoke-review.json) 全通过、无跳过。自定义 `/tmp` 重放另有 1 项键盘焦点跳过，原因留在原始报告。
+
+本次补丁后全量 `swift test --skip-build` exit 0：Core XCTest 217、App XCTest 209、Swift Testing 64 + 3，共 493 项，10 项既有条件跳过、0 失败；性能门禁 exit 0，release/ad-hoc 打包 exit 0、签名校验通过。[复核摘要](review-validation.txt)。最终包二进制 SHA-256 为 `42b6be062cc8a10e8fc10518a920edb3542bb5052039611cecec7a105ec94642`；LaunchServices 注销仍报 -10814，随后查询未发现构建包及 QA 包注册残留。日常安装哈希仍为上文的 `978640e4777e1982e36f7605667f0e626b567560c832796ed950dcdf2ffe1f9c`。真实钥匙串授权、签名升级和真实来源/服务仍按原边界留后续。
 
 ## 未覆盖与边界
 
