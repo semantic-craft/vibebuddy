@@ -41,19 +41,27 @@ import SonoriCore
     func remove(_ provider: VoiceProvider) throws { keys[provider] = nil }
 }
 
+struct VoiceKeychainRead: Sendable {
+    let key: String?
+    let needsRepair: Bool
+    init(_ key: String?, needsRepair: Bool = false) {
+        self.key = key; self.needsRepair = needsRepair
+    }
+}
+
 @MainActor struct KeychainVoiceCredentials: VoiceCredentialStore {
     /// A read may wait forever on a SecurityAgent dialog that never comes on screen
     /// (#156: after an install the item's ACL can require re-authorization while the
     /// dialog stays offscreen for this LSUIElement app). Reads run on a worker queue
     /// and give up after this budget, reporting `keychainTimedOut` instead of hanging.
     static let readTimeout: TimeInterval = 5
-    private let rawRead: @Sendable (VoiceProvider) throws -> String?
+    private let rawRead: @Sendable (VoiceProvider) throws -> VoiceKeychainRead
     private let rawSave: @Sendable (String, VoiceProvider) throws -> Void
     private let rawRemove: @Sendable (VoiceProvider) throws -> Void
     private let timeout: TimeInterval
     /// `rawRead` is the blocking SecItem path; tests substitute a stub. It always
     /// runs on `withTimeout`'s worker queue, never on the caller's thread.
-    init(rawRead: @escaping @Sendable (VoiceProvider) throws -> String? = { try Self.copyItem($0) },
+    init(rawRead: @escaping @Sendable (VoiceProvider) throws -> VoiceKeychainRead = { try Self.copyItem($0) },
          rawSave: @escaping @Sendable (String, VoiceProvider) throws -> Void = { try Self.saveItem($0, for: $1) },
          rawRemove: @escaping @Sendable (VoiceProvider) throws -> Void = { try Self.removeItem($0) },
          readTimeout: TimeInterval = Self.readTimeout) {
@@ -64,31 +72,50 @@ import SonoriCore
     /// Runs `operation` on the shared timeout helper (`KeychainTimeout.swift`).
     func read(_ provider: VoiceProvider) async throws -> String? {
         let raw = rawRead
-        return try await withTimeout(timeout, timingOutWith: SpeechSynthesisFailure.keychainTimedOut, queue: keychainWorkQueue) { try raw(provider) }
+        let started = ProcessInfo.processInfo.systemUptime
+        let result = try await withTimeout(timeout, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) { try raw(provider) }
+        if result.needsRepair, let key = result.key {
+            // A timed-out read never schedules repair. Recheck the stored value on
+            // the mutation queue: a concurrent save/delete may have superseded it.
+            let remaining = timeout - (ProcessInfo.processInfo.systemUptime - started)
+            guard remaining > 0 else { throw SpeechSynthesisFailure.keychainTimedOut }
+            try await withTimeout(remaining, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) {
+                try keychainWorkQueue.sync { try Self.repairIfUnchanged(key, for: provider) }
+            }
+        }
+        return result.key
     }
     nonisolated static func query(_ provider: VoiceProvider) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: "com.sonori.agentvoice.voice.\(provider.rawValue)",
          kSecAttrAccount as String: "api-key"]
     }
-    /// Reads the item with blocking SecItem calls. Entry format and the
-    /// re-create-as-ours behavior are unchanged from the pre-#156 store.
-    nonisolated private static func copyItem(_ provider: VoiceProvider) throws -> String? {
+    /// Read-only portion; a late result cannot recreate an item after deletion.
+    nonisolated private static func copyItem(_ provider: VoiceProvider) throws -> VoiceKeychainRead {
         var query = Self.query(provider)
         query[kSecReturnData as String] = true; query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
+        if status == errSecItemNotFound { return VoiceKeychainRead(nil) }
         guard status == errSecSuccess, let item = result as? [String: Any], let data = item[kSecValueData as String] as? Data,
               let key = String(data: data, encoding: .utf8) else { throw failure(for: status) }
-        // An item written by another tool keeps that tool's ACL/partition, so every
-        // read prompts. Re-create it once as our own (team-signed) item.
-        if item[kSecAttrLabel as String] as? String != Self.ownerLabel {
-            _ = SecItemDelete(Self.query(provider) as CFDictionary)
-            try add(data, for: provider)
-        }
-        return key
+        return VoiceKeychainRead(key, needsRepair: item[kSecAttrLabel as String] as? String != Self.ownerLabel)
+    }
+    /// Preserve the existing one-time ACL repair without letting an old read
+    /// replace a newer save or resurrect a deleted credential.
+    nonisolated private static func repairIfUnchanged(_ key: String, for provider: VoiceProvider) throws {
+        var query = Self.query(provider)
+        query[kSecReturnData as String] = true; query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return }
+        guard status == errSecSuccess, let item = result as? [String: Any],
+              let current = item[kSecValueData as String] as? Data else { throw failure(for: status) }
+        guard current == Data(key.utf8), item[kSecAttrLabel as String] as? String != Self.ownerLabel else { return }
+        guard SecItemDelete(Self.query(provider) as CFDictionary) == errSecSuccess else { throw SpeechSynthesisFailure.configuration }
+        try add(current, for: provider)
     }
     /// Denial-family statuses read as "authorization needed"; everything else stays
     /// a generic configuration failure.
@@ -156,7 +183,31 @@ import SonoriCore
     /// Generation per provider: save/disconnect only invalidate their own provider,
     /// so a pending read for one provider still lands while another is saved (#157 审查).
     private var credentialGenerations: [VoiceProvider: Int] = [:]
+    private var mutationWaiters: [VoiceProvider: [UUID: CheckedContinuation<Void, Never>]] = [:]
     private func generation(_ provider: VoiceProvider) -> Int { credentialGenerations[provider] ?? 0 }
+    private func finishMutation(_ provider: VoiceProvider) {
+        mutating.remove(provider)
+        let waiters = mutationWaiters.removeValue(forKey: provider) ?? [:]
+        for waiter in waiters.values { waiter.resume() }
+    }
+    private func cancelMutationWait(_ provider: VoiceProvider, id: UUID) {
+        mutationWaiters[provider]?.removeValue(forKey: id)?.resume()
+    }
+    private func awaitMutation(_ provider: VoiceProvider) async throws {
+        while mutating.contains(provider) {
+            let id = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    if !mutating.contains(provider) || Task.isCancelled { continuation.resume() }
+                    else { mutationWaiters[provider, default: [:]][id] = continuation }
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in self?.cancelMutationWait(provider, id: id) }
+            }
+            try Task.checkCancellation()
+        }
+        try Task.checkCancellation()
+    }
     init(credentials: (any VoiceCredentialStore)? = nil,
          confirmEdge: @escaping @MainActor () -> Bool = VoiceServices.requestEdgeConsent,
          makeSynthesizer: @escaping @Sendable (SpeechSynthesisConfiguration) -> (any SpeechSynthesizer)? = SpeechSynthesis.synthesizer) {
@@ -256,7 +307,7 @@ import SonoriCore
     /// them: the superseding cache wins over the stale outcome, so a deleted key
     /// never reaches `storedKey` or synthesis (#157 审查).
     private func readKey(_ provider: VoiceProvider) async throws -> String? {
-        guard !mutating.contains(provider) else { throw CredentialMutationFailure.inProgress }
+        try await awaitMutation(provider)
         if let cached = credentialCache[provider] { return try cached.get() }
         let generation = self.generation(provider)
         let task: Task<String?, Error>
@@ -281,10 +332,11 @@ import SonoriCore
             credentialCache[provider] = .success(key)
             return key
         } catch {
-            if self.generation(provider) != generation, let superseding = credentialCache[provider] {
-                return try superseding.get()
+            if self.generation(provider) != generation {
+                if let superseding = credentialCache[provider] { return try superseding.get() }
+                return try await readKey(provider)
             }
-            if self.generation(provider) == generation { credentialCache[provider] = .failure(error) }
+            credentialCache[provider] = .failure(error)
             throw error
         }
     }
@@ -317,7 +369,7 @@ import SonoriCore
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard provider.requiresApiKey, !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
         let waiting = try beginMutation(provider)
-        defer { waiting.cancel(); mutating.remove(provider) }
+        defer { waiting.cancel(); finishMutation(provider) }
         do { try await credentials.save(key, for: provider) }
         catch { statuses[provider] = "保存失败，请重试"; throw error }
         // The just-saved value is authoritative; a read of this provider that started
@@ -332,7 +384,7 @@ import SonoriCore
     }
     func disconnect(_ provider: VoiceProvider) async throws {
         let waiting = try beginMutation(provider)
-        defer { waiting.cancel(); mutating.remove(provider) }
+        defer { waiting.cancel(); finishMutation(provider) }
         do { try await credentials.remove(provider) }
         catch { statuses[provider] = "删除失败，请重试"; throw error }
         // A deleted key must not keep a warm connection (#142). Speech sessions are

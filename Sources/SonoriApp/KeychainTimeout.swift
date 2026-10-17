@@ -34,10 +34,10 @@ nonisolated func withTimeout<T: Sendable, Failure: Error & Sendable>(
     }
 }
 
-/// Reads (including legacy ACL repair) and writes share ordering. Writes cannot
-/// safely time out: SecItem may still commit later. Keep awaiting its definitive
-/// result, off the main thread, and surface a waiting state instead of permitting
-/// a retry that could be overtaken by the first write.
+/// Only mutations share this queue. A timed-out SecItem read can keep its worker
+/// indefinitely; it must not hold the queue needed for a subsequent save/delete.
+/// Legacy ACL repair is a conditional mutation and is submitted here after a
+/// successful read, so a late read cannot restore a key that was replaced.
 nonisolated let keychainWorkQueue = DispatchQueue(label: "sonori.keychain", qos: .userInitiated)
 
 nonisolated func keychainMutation(_ operation: @escaping @Sendable () throws -> Void) async throws {
