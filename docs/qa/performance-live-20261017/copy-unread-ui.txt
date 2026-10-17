@@ -1,0 +1,2 @@
+					53 text Value: 未读 0 条, ID: sonori.history.unreadCount
+					54 button (disabled) Description: 全部标为已读, Help: 将所有已保存回报标为已读，包括当前筛选之外的回报。, ID: sonori.history.markAllRead

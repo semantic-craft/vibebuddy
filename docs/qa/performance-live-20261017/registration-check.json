@@ -1,0 +1,7 @@
+{
+  "installedRegistered": true,
+  "acceptanceSourceRegistered": false,
+  "scope": "Exact installed and current acceptance source paths only; no global cleanup",
+  "checkExit": 0,
+  "parser": "Strip lsregister trailing object ID before exact path comparison"
+}

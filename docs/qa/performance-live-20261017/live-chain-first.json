@@ -1,0 +1,31 @@
+{
+  "chain": {
+    "audioBytes": 210816,
+    "audioDuration": 13.2,
+    "fallbackReason": null,
+    "injectedQwenFailure": false,
+    "playback": "played",
+    "reportChars": 66,
+    "status": "passed",
+    "summary": "这是一条 Sonori 性能收尾的固定验收回报，用于核对升级后的钥匙串读取、摘要和声音播放。现在尚未给出验收结论，人工听感仍待确认。",
+    "summaryChars": 66,
+    "summaryProvider": "qwen",
+    "summarySeconds": 1.1,
+    "ttsSeconds": 1.5,
+    "userListening": "unverified"
+  },
+  "keys": {
+    "gemini": "可用",
+    "grok": "可用",
+    "qwen": "可用"
+  },
+  "keySource": "Sonori 钥匙串",
+  "startedAt": "2026-10-17T08:04:02Z",
+  "userListening": {
+    "voice": "Grok Eve",
+    "language": "Chinese",
+    "result": "accepted",
+    "source": "User answered 听到了，可以接受 in this chat",
+    "scope": "Only the first approximately 13 second clip"
+  }
+}

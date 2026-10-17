@@ -1,0 +1,21 @@
+{
+  "samples": 11,
+  "durationSeconds": 300.06601190567017,
+  "pid": 79036,
+  "window": "daily sources plus UI/provider acceptance, not idle",
+  "cpuSecondsFromMachTimebase": 32.589691208333335,
+  "singleCoreCPUPercent": 10.860840586830056,
+  "interruptWakeups": 9381,
+  "packageIdleWakeups": 12,
+  "footprintStartMiB": 124.75125885009766,
+  "footprintEndMiB": 142.86065673828125,
+  "footprintPeakMiB": 142.86065673828125,
+  "rssEndMiB": 218.609375,
+  "physicalDiskWriteBytes": 1466368,
+  "rawBilledEnergyDelta": 3584327272,
+  "power": "AC; battery80%, not charging",
+  "cpuTimeConversion": "Mach absolute ticks * timebase numerator/denominator / 1e9; compare ps cumulative CPU for scale",
+  "idleOrHourAcceptance": false,
+  "batteryLifeAcceptance": false,
+  "osLogicalWritesRaw": 1979392
+}

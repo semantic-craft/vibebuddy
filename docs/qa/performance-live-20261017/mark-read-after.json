@@ -1,0 +1,28 @@
+{
+  "copyCountsAfter": [
+    [
+      0,
+      534,
+      0
+    ],
+    [
+      1,
+      2000,
+      0
+    ]
+  ],
+  "copyQueue": 10,
+  "copyIntegrity": "ok",
+  "dailyCountsUnaffected": [
+    [
+      0,
+      534,
+      534
+    ],
+    [
+      1,
+      2000,
+      2000
+    ]
+  ]
+}

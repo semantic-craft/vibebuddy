@@ -1,6 +1,6 @@
 # 下一阶段真实环境验收准备
 
-本文件是待执行手册，**所有真实环境项目均未执行**。2026-10-17 本轮只核实 PR 和整理材料；用户尚未授权合并、安装、真实凭据、用户数据或设备账户操作。下一轮先取得明确授权及具体范围，再执行对应步骤；文档中的命令不构成授权。不关闭 [#9](https://github.com/semantic-craft/sonori/issues/9)，不恢复 #143 压缩 24 小时门禁。
+本文件是验收手册；制定时（2026-10-17 15:40）所有真实项目尚未执行。用户随后在本聊天明确授权备份、更新本机及 Sonori 自己的钥匙串/来源/服务商真实验收，已执行结果与未覆盖项见[独立真实 QA](../performance-live-20261017/README.md)，不需要重复索取已有授权。合并和关闭 [#9](https://github.com/semantic-craft/sonori/issues/9) 仍不允许，不恢复 #143 压缩 24 小时门禁。下文“本轮未运行”标记保留制定时的状态，当前执行结果只以独立 QA 为准。
 
 依据：[AGENTS](../../../AGENTS.md)、[HANDOFF](../../HANDOFF.md)、[DECISIONS](../../DECISIONS.md)、[本轮隔离 QA](README.md)。当前状态只维护在 HANDOFF；本文件提供执行方法。记录从[验收模板](live-acceptance-record-template.md)复制，实际结果另建 `docs/qa/<新一轮名称>/README.md`，不覆盖旧证据。
 

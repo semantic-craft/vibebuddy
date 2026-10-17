@@ -1,0 +1,8 @@
+{
+  "hw.model": "Mac17,8",
+  "hw.memsize": "68719476736",
+  "machdep.cpu.brand_string": "Apple M5 Pro",
+  "macOS": "27.0.1",
+  "macOSBuild": "26A434",
+  "architecture": "arm64"
+}

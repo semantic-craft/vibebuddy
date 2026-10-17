@@ -1,0 +1,25 @@
+{
+  "reportsBefore": 2000,
+  "reportsAfter": 1934,
+  "removedByExisting30DayRule": 66,
+  "allRemovedOlderThan30DaysAfterExistingFold": true,
+  "keptMetadataAfterExistingFoldEqual": false,
+  "otherChangedMetadataKeys": {
+    "playback": 1
+  },
+  "keptBodiesEqual": true,
+  "agentsEqual": true,
+  "connectionsEqual": true,
+  "queueEqual": true,
+  "otherSnapshotFieldsEqual": true,
+  "intentionalPausedCopy": true,
+  "legacyBackupsPresent": 2,
+  "integrity": "ok",
+  "migrationMeta": {
+    "migrated_at": "20261017T080215Z",
+    "migrated_from": "inbox-v1.json"
+  },
+  "keptMetadataAfterExistingFoldAndInterruptedPlaybackEqual": true,
+  "remainingChangedMetadataKeys": [],
+  "interruptedPlaybackResetToQueued": 1
+}

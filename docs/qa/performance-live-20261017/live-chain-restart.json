@@ -1,0 +1,24 @@
+{
+  "chain": {
+    "audioBytes": 205440,
+    "audioDuration": 12.8,
+    "fallbackReason": null,
+    "injectedQwenFailure": false,
+    "playback": "played",
+    "reportChars": 66,
+    "status": "passed",
+    "summary": "这是一条 Sonori 性能收尾的固定验收回报，用于核对升级后的钥匙串读取、摘要和声音播放。目前尚未给出验收结论，人工听感仍待确认。",
+    "summaryChars": 66,
+    "summaryProvider": "qwen",
+    "summarySeconds": 0.9,
+    "ttsSeconds": 1.4,
+    "userListening": "unverified"
+  },
+  "keys": {
+    "gemini": "可用",
+    "grok": "可用",
+    "qwen": "可用"
+  },
+  "keySource": "Sonori 钥匙串",
+  "startedAt": "2026-10-17T08:16:21Z"
+}

@@ -1,0 +1,45 @@
+{
+  "baselineReportCount": 2514,
+  "currentReportCount": 2531,
+  "removedBaselineReports": 0,
+  "newReports": 17,
+  "baselineCounts": [
+    [
+      0,
+      514,
+      514
+    ],
+    [
+      1,
+      2000,
+      2000
+    ]
+  ],
+  "currentCounts": [
+    [
+      0,
+      531,
+      531
+    ],
+    [
+      1,
+      2000,
+      2000
+    ]
+  ],
+  "settingFieldsUnchanged": {
+    "automatic": true,
+    "paused": true,
+    "quietStart": true,
+    "quietEnd": true,
+    "quietHoursEnabled": true,
+    "sourcePreferences": true,
+    "textService": true,
+    "milestoneReading": true,
+    "voiceProviderSettings": true
+  },
+  "queueContentsAndOrderUnchanged": true,
+  "queueCount": 10,
+  "existingSpeakerConfigurationUnchanged": true,
+  "removedBaselineAgents": 0
+}

@@ -1,0 +1,42 @@
+{
+  "baselineReports": 2514,
+  "currentReports": 2538,
+  "removedBaselineReports": 0,
+  "newReports": 24,
+  "counts": [
+    [
+      0,
+      538,
+      538
+    ],
+    [
+      1,
+      2000,
+      2000
+    ]
+  ],
+  "integrity": "ok",
+  "queueCount": 10,
+  "queueContentsAndOrderUnchanged": true,
+  "settingFieldsUnchanged": {
+    "automatic": true,
+    "paused": true,
+    "quietStart": true,
+    "quietEnd": true,
+    "quietHoursEnabled": true,
+    "sourcePreferences": true,
+    "textService": true,
+    "milestoneReading": true,
+    "voiceProviderSettings": true
+  },
+  "existingSpeakerConfigurationUnchanged": true,
+  "removedBaselineAgents": 0,
+  "processes": [
+    {
+      "pid": 21636,
+      "normalDaily": true
+    }
+  ],
+  "installedSHA256": "d14ea1e8917141e53dc25e211b3bcd3717160368e929a838fc6ccae836dbe8e5",
+  "uiConsentChange": "Persistent summaryTextSendingAllowed:v2 flag for the existing Gemini destination accepted; no key entered"
+}

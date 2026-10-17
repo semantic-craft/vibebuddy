@@ -1,0 +1,65 @@
+{
+  "testedProcessID": 79036,
+  "installedSHA256": "d14ea1e8917141e53dc25e211b3bcd3717160368e929a838fc6ccae836dbe8e5",
+  "method": "Native app connection-and-test using existing saved credentials; all API key fields left blank",
+  "results": [
+    {
+      "provider": "edgeTTS",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    },
+    {
+      "provider": "minimax",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    },
+    {
+      "provider": "gemini",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    },
+    {
+      "provider": "openai",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    },
+    {
+      "provider": "grok",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    },
+    {
+      "provider": "qwen",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    },
+    {
+      "provider": "doubao",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    },
+    {
+      "provider": "mimo",
+      "result": "连接成功，已收到音频。",
+      "technicalResult": "fixed sample synthesized",
+      "playbackAndListeningNotAsserted": true
+    }
+  ],
+  "textService": {
+    "provider": "Gemini",
+    "model": "gemini-3.8-flash",
+    "firstProcessSuccessfulTests": 2,
+    "normalRestartSuccessfulTest": 1,
+    "nativeResult": "连接成功，已收到摘要。"
+  },
+  "systemKeychainDialogsObserved": false,
+  "newCredentialEntered": false,
+  "realCredentialDeleted": false
+}

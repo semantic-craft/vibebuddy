@@ -1,0 +1,62 @@
+[
+  {
+    "marker": "SONORI-LIVE-1017-OPENCODE",
+    "source": "opencode",
+    "controlledText": "[里程碑] SONORI-LIVE-1017-OPENCODE：这是一条真实来源验收回报，用于核对新版本接收；不代表验收已通过。",
+    "isLiveReceipt": true,
+    "playback": "unplayed",
+    "actualVoice": null,
+    "receivedAtSwiftReferenceSeconds": 813917197.710863,
+    "reportIDSHA256": "353da77aaa610c4a11718083a668346e3c831ff4598e7a5078d1489a0fb5bce3"
+  },
+  {
+    "marker": "SONORI-LIVE-1017-AGY",
+    "source": "antigravity",
+    "controlledText": "[里程碑] SONORI-LIVE-1017-AGY：这是一条真实来源验收回报，用于核对新版本接收；不代表验收已通过。",
+    "isLiveReceipt": false,
+    "playback": "unplayed",
+    "actualVoice": null,
+    "receivedAtSwiftReferenceSeconds": 813917215.135856,
+    "reportIDSHA256": "99f226d1d7480f3db94c54951143dd85489b10b3ebde3efe5d7be8738948ac9f"
+  },
+  {
+    "marker": "SONORI-LIVE-1017-CODEX",
+    "source": "codex",
+    "controlledText": "[里程碑] SONORI-LIVE-1017-CODEX：这是真实来源接收验收样本，尚未给出验收结果。",
+    "isLiveReceipt": true,
+    "playback": "unplayed",
+    "actualVoice": null,
+    "receivedAtSwiftReferenceSeconds": 813917275.014732,
+    "reportIDSHA256": "6d0d24b339d1624603847fd0004181bf9b039f051c7c62913717744166013c3d"
+  },
+  {
+    "marker": "SONORI-LIVE-1017-AGY2",
+    "source": "antigravity",
+    "controlledText": "[里程碑] SONORI-LIVE-1017-AGY2：这是同一真实会话的新回报，等待接收验证，尚未确认播放或人工听感。",
+    "isLiveReceipt": true,
+    "playback": "unplayed",
+    "actualVoice": null,
+    "receivedAtSwiftReferenceSeconds": 813917284.997998,
+    "reportIDSHA256": "e9f5076647eda70e40f6f512b8e550093843f99fc4c8590f1d9306cfbe7d98e0"
+  },
+  {
+    "marker": "SONORI-LIVE-1017-CURSOR",
+    "source": "cursor",
+    "controlledText": "[里程碑] SONORI-LIVE-1017-CURSOR：这是真实来源接收验收样本，尚未给出验收结果。",
+    "isLiveReceipt": false,
+    "playback": "unplayed",
+    "actualVoice": null,
+    "receivedAtSwiftReferenceSeconds": 813917389.136464,
+    "reportIDSHA256": "e77490d71ae8cd45eaf7dea18c51452e7e39297d1f6c7cb2ebd961b865b5d6a4"
+  },
+  {
+    "marker": "SONORI-LIVE-1017-CURSOR2",
+    "source": "cursor",
+    "controlledText": "[里程碑] SONORI-LIVE-1017-CURSOR2：这是同一真实会话的新回报，等待实时接收核对。",
+    "isLiveReceipt": true,
+    "playback": "unplayed",
+    "actualVoice": null,
+    "receivedAtSwiftReferenceSeconds": 813917458.51432,
+    "reportIDSHA256": "5a13845513f1852c790bd6fe5c113606efb3f58202ada82af5608fa04e760c97"
+  }
+]

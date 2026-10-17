@@ -1,0 +1,12 @@
+The following is a diff from the previous accessibility tree for Window: "" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 76
+~			66 heading 摘要服务
+~				68 pop up button 服务商, Value: Gemini, ID: sonori.summary.provider
+~				69 text field (settable) 模型名称, Value: gemini-3.8-flash
+~				70 menu button 推荐模型
+~				71 secure text field (settable) API 密钥（留空保留现有密钥）
+~				72 disclosure triangle Description: 高级, Value: off
++			76 text Value: 连接成功，已收到摘要。, ID: sonori.summary.result
+~		74 button 完成
+~		75 button 连接并测试
+The focused UI element is 63 sheet Secondary Actions: Raise
