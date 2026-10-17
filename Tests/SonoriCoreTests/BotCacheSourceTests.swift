@@ -1,4 +1,5 @@
 import XCTest
+import Darwin
 @testable import SonoriCore
 
 final class BotCacheSourceTests: XCTestCase {
@@ -73,6 +74,47 @@ final class BotCacheSourceTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o111], ofItemAtPath: root.path)
         XCTAssertEqual(BotCacheSource.fingerprint(file), before)
         XCTAssertEqual(try BotCacheSource.read(url: file).reports.map(\.text), ["report"])
+    }
+    func testCompletedSourceReadsDoNotAccumulateDiscardedLargeJSONValues() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriReadMemory-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let prefix = "sand.client.slice.account.fixture-memory"
+        let files = try autoreleasepool { () throws -> [URL] in
+            let bots = (0..<10).map { "bot-\($0)" }
+            try write(["rows": bots.map { ["id": $0, "isGroup": false] }],
+                      to: root.appendingPathComponent(encoded(prefix + ".roster.last-roster") + ".blob"))
+            // Each valid cache stays below the production 8 MiB limit. The large,
+            // unneeded value must not survive ten completed reads in one sweep.
+            let padding = String(repeating: "x", count: 7 * 1024 * 1024)
+            return try bots.map { bot in
+                let file = root.appendingPathComponent(encoded(prefix + ".transcript.replicas." + bot) + ".blob")
+                try write(["padding": padding, "entries": [["id": "report", "kind": "send-message",
+                    "author": ["id": bot], "timestampMs": 1_700_000_000_000,
+                    "message": ["type": "text", "content": "report"]]]], to: file)
+                return file
+            }
+        }
+        func footprint() throws -> UInt64 {
+            var usage = rusage_info_v4()
+            let status = withUnsafeMutablePointer(to: &usage) { p in
+                p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+            }
+            XCTAssertEqual(status, 0)
+            return usage.ri_phys_footprint
+        }
+        let baseline = try footprint()
+        var peak = baseline
+        for (index, file) in files.enumerated() {
+            let connection = SourceConnection(path: file.path, scope: try BotCacheSource.contextScope(file),
+                                              sessionID: "bot-\(index)", source: "grok-bot-cache")
+            XCTAssertEqual(try SourceReader.read(connection).reports.map(\.text), ["report"])
+            peak = max(peak, try footprint())
+        }
+        let growth = peak - baseline
+        print("SOURCE_READ_MEMORY growthMiB=\(Double(growth) / 1_048_576)")
+        XCTAssertLessThanOrEqual(growth, HealthThresholds.standard.footprintGrowthPerHour,
+                                "Completed reads must release discarded JSON within the existing 50 MiB budget")
     }
     func testExplicitRosterDepartmentIsUsedWithoutDiscoveringNewBots() throws {
         let file = try fixture(); defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }

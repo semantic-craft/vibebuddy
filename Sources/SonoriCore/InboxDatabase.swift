@@ -760,7 +760,9 @@ final class InboxDatabase: @unchecked Sendable {
                 let rc = sqlite3_step(statement)
                 if rc == SQLITE_DONE { return }
                 guard rc == SQLITE_ROW else { throw failure(rc) }
-                try row(statement)
+                // Startup loads many rows on one executor; only decoded Swift
+                // values should survive to the next row.
+                try autoreleasepool { try row(statement) }
             }
         }
     }
@@ -771,7 +773,7 @@ final class InboxDatabase: @unchecked Sendable {
                 let rc = sqlite3_step(statement)
                 if rc == SQLITE_DONE { return }
                 guard rc == SQLITE_ROW else { throw failure(rc) }
-                guard try row(statement) else { return }
+                guard try autoreleasepool(invoking: { try row(statement) }) else { return }
             }
         }
     }
