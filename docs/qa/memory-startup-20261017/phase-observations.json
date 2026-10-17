@@ -1,0 +1,117 @@
+{
+  "sourceOnly": {
+    "phaseCompletionSamples": [
+      {
+        "phase": "startup-no-window",
+        "elapsedSeconds": 16.978,
+        "footprintMiB": 92.672928,
+        "sampleAgeSeconds": 0.897
+      },
+      {
+        "phase": "first-lineup-start",
+        "elapsedSeconds": 34.44,
+        "footprintMiB": 92.891678,
+        "sampleAgeSeconds": 0.282
+      },
+      {
+        "phase": "first-lineup-ready",
+        "elapsedSeconds": 54.107,
+        "footprintMiB": 144.219849,
+        "sampleAgeSeconds": 0.85
+      },
+      {
+        "phase": "first-settings-start",
+        "elapsedSeconds": 54.107,
+        "footprintMiB": 144.219849,
+        "sampleAgeSeconds": 0.85
+      },
+      {
+        "phase": "first-settings-ready",
+        "elapsedSeconds": 96.271,
+        "footprintMiB": 140.485497,
+        "sampleAgeSeconds": 0.785
+      },
+      {
+        "phase": "first-service-editor-ready",
+        "elapsedSeconds": 111.26,
+        "footprintMiB": 147.032417,
+        "sampleAgeSeconds": 0.697
+      },
+      {
+        "phase": "first-service-request-start",
+        "elapsedSeconds": 111.26,
+        "footprintMiB": 147.032417,
+        "sampleAgeSeconds": 0.697
+      },
+      {
+        "phase": "first-service-request-success",
+        "elapsedSeconds": 282.987,
+        "footprintMiB": 155.09494,
+        "sampleAgeSeconds": 0.172
+      }
+    ],
+    "serviceWindowPeakMiB": 155.34494,
+    "phaseSamplePeakMiB": 159.188622
+  },
+  "headerAndSource": {
+    "phaseCompletionSamples": [
+      {
+        "phase": "startup-no-window",
+        "elapsedSeconds": 39.754,
+        "footprintMiB": 64.360359,
+        "sampleAgeSeconds": 0.57
+      },
+      {
+        "phase": "first-lineup-start",
+        "elapsedSeconds": 39.754,
+        "footprintMiB": 64.360359,
+        "sampleAgeSeconds": 0.57
+      },
+      {
+        "phase": "first-lineup-ready",
+        "elapsedSeconds": 54.283,
+        "footprintMiB": 108.501053,
+        "sampleAgeSeconds": 0.029
+      },
+      {
+        "phase": "first-settings-start",
+        "elapsedSeconds": 54.283,
+        "footprintMiB": 108.501053,
+        "sampleAgeSeconds": 0.029
+      },
+      {
+        "phase": "first-settings-ready",
+        "elapsedSeconds": 76.316,
+        "footprintMiB": 122.797951,
+        "sampleAgeSeconds": 0.954
+      },
+      {
+        "phase": "first-service-editor-ready",
+        "elapsedSeconds": 87.186,
+        "footprintMiB": 126.469826,
+        "sampleAgeSeconds": 0.766
+      },
+      {
+        "phase": "first-service-request-start",
+        "elapsedSeconds": 87.187,
+        "footprintMiB": 126.469826,
+        "sampleAgeSeconds": 0.767
+      },
+      {
+        "phase": "first-service-request-success",
+        "elapsedSeconds": 123.628,
+        "footprintMiB": 118.672997,
+        "sampleAgeSeconds": 0.016
+      },
+      {
+        "phase": "last-window-close-action-no-further-activation",
+        "elapsedSeconds": 387.836,
+        "footprintMiB": null,
+        "sampleAgeSeconds": 25.508,
+        "reason": "Marker is outside the one-second phase probe window"
+      }
+    ],
+    "serviceWindowPeakMiB": 130.626122,
+    "phaseSamplePeakMiB": 130.626122
+  }
+}

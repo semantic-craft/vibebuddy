@@ -1,0 +1,58 @@
+{
+  "scope": "diagnostic observations, not acceptance passes",
+  "beforeRealUI": {
+    "startupNoWindowMiB": 45.8,
+    "firstLineupMiB": 100.2,
+    "firstSettingsMiB": 115.2,
+    "firstServiceEditorMiB": 119.1,
+    "firstServiceResponseMiB": 135.8,
+    "liveHeapMB": {
+      "startup": 26.04,
+      "lineup": 72.22,
+      "settings": 75.51,
+      "serviceEditor": 81.76,
+      "serviceResponse": 82.67
+    },
+    "heapObjectCounts": {
+      "startup": 96448,
+      "lineup": 426059,
+      "settings": 502587,
+      "serviceEditor": 553139,
+      "serviceResponse": 559285
+    },
+    "instrumentation": "heap -s / vmmap -summary; separate from final residence"
+  },
+  "coldUIFixture": {
+    "visibleRows": 22,
+    "hotReports": 2000,
+    "lineupAndSettingsGrowthMiB": 57.23,
+    "budgetMiB": 50,
+    "passed": false,
+    "includedInPassingTestCount": false,
+    "prototypeStoredPrivately": true
+  },
+  "discardedExperiments": [
+    "AnyView type erasure",
+    "shared row context menu",
+    "alternate native List/Table layout",
+    "split-view replacement",
+    "removing individual tooltip, drag, inspector or relative-time modifiers",
+    "window-host autoreleasepool",
+    "broader scan, database and service autoreleasepool boundaries without demonstrated real gain"
+  ],
+  "shippedUIChanges": false,
+  "shippedDatabaseChanges": false,
+  "shippedServiceRequestChanges": false,
+  "pressureRelief": {
+    "returnedBytes": 0,
+    "shipped": false
+  },
+  "navigationContainerTypeErasureExperiment": {
+    "beforeGrowthMiB": 56.750275,
+    "afterGrowthMiB": 56.578354,
+    "budgetMiB": 50,
+    "passed": false,
+    "shipped": false,
+    "sameHostDuringResidence": true
+  }
+}

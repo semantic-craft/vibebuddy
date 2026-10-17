@@ -1,0 +1,23 @@
+{
+  "xctest": [
+    {
+      "suite": "SonoriCoreTests.xctest",
+      "tests": 220,
+      "skipped": 4,
+      "failures": 0
+    },
+    {
+      "suite": "SonoriAppTests.xctest",
+      "tests": 210,
+      "skipped": 6,
+      "failures": 0
+    }
+  ],
+  "audioSwiftTesting": 64,
+  "appSwiftTesting": 3,
+  "totalTests": 497,
+  "skipped": 10,
+  "failures": 0,
+  "sourceReadGrowthMiB": 7.093773,
+  "startupHeaderGrowthMiB": 0.1875
+}

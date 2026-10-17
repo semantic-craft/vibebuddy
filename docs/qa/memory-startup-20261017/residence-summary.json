@@ -1,0 +1,68 @@
+{
+  "processID": 22614,
+  "binarySHA256": "c51fb672836139b68f3c62548045f160729e332a17310b13bc95811d2cb28a05",
+  "startUTC": "2026-10-17T11:35:28.872452+00:00",
+  "endUTC": "2026-10-17T12:36:29.524324+00:00",
+  "sampleCount": 123,
+  "durationSeconds": 3660.651872,
+  "fullHourObserved": true,
+  "samePIDAndMonotonicCPU": true,
+  "maxSampleGapSeconds": 30.009336,
+  "cadenceWithin35Seconds": true,
+  "cpuSeconds": 135.130691,
+  "cpuPercentOfOneCore": 3.691438,
+  "probeFirstSampleMiB": 68.297859,
+  "probeFirstSampleGrowthMiB": 63.781433,
+  "endMiB": 132.079292,
+  "sampledPeakMiB": 151.751144,
+  "originalNativeBaselineMiBInterval": [
+    40.2,
+    40.3
+  ],
+  "originalBaselineIsRoundedInference": true,
+  "endGrowthFromOriginalBaselineMiBInterval": [
+    91.779292,
+    91.879292
+  ],
+  "thresholdGrowthMiB": 50,
+  "diskBytesWritten": 5304320,
+  "diskBytesAreKernelIOAndNotNativeLogicalWriteBudget": true,
+  "warmFiveToSixtyMinutes": {
+    "actualBeginMinutes": 5.000831,
+    "actualEndMinutes": 60.01066,
+    "startMiB": 119.78244,
+    "endMiB": 127.454269,
+    "growthMiB": 7.671829,
+    "minMiB": 118.672997,
+    "maxMiB": 151.751144
+  },
+  "warmTenToSixtyMinutes": {
+    "actualBeginMinutes": 10.001635,
+    "actualEndMinutes": 60.01066,
+    "startMiB": 120.969917,
+    "endMiB": 127.454269,
+    "growthMiB": 6.484352,
+    "minMiB": 118.672997,
+    "maxMiB": 151.751144
+  },
+  "lastThirtyMinutes": {
+    "actualBeginMinutes": 30.005019,
+    "actualEndMinutes": 60.01066,
+    "startMiB": 143.579269,
+    "endMiB": 127.454269,
+    "growthMiB": -16.125,
+    "minMiB": 126.297997,
+    "maxMiB": 151.751144
+  },
+  "lastTenMinutes": {
+    "actualBeginMinutes": 50.008743,
+    "actualEndMinutes": 60.01066,
+    "startMiB": 128.563644,
+    "endMiB": 127.454269,
+    "growthMiB": -1.109375,
+    "minMiB": 127.454269,
+    "maxMiB": 151.751144
+  },
+  "lifetimePeakMiB": 153.579269,
+  "lifetimePeakReadUTC": "2026-10-17T12:37:09.864890+00:00"
+}

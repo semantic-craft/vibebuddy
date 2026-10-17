@@ -1,0 +1,26 @@
+{
+  "sourceRead": {
+    "test": "BotCacheSourceTests.testCompletedSourceReadsDoNotAccumulateDiscardedLargeJSONValues",
+    "beforeCommit": "67749e650ca15699a36ec57c9f7e4b32ad8e8496",
+    "beforeGrowthMiB": 133.937637,
+    "afterTargetedGrowthMiB": 7.296898,
+    "afterFullGrowthMiB": 7.093773,
+    "budgetMiB": 50,
+    "validCaches": 10,
+    "cacheBytes": 7340032,
+    "resultTextUnchanged": true
+  },
+  "startupHeaders": {
+    "test": "CodexSourceTests.testStartupHeaderReadsReleaseDiscardedMetadataBetweenSessions",
+    "beforeCommit": "2d78a479a1fae7ba07480cfbe733f1922bff9bfc",
+    "beforeGrowthMiB": 93.000046,
+    "afterTargetedGrowthMiB": 0.796875,
+    "afterFullGrowthMiB": 0.1875,
+    "budgetMiB": 50,
+    "sessions": 400,
+    "metadataPaddingBytes": 61440,
+    "identityAndTitleUnchanged": true
+  },
+  "productionThresholdsUnchanged": true,
+  "healthBaselineUnchanged": true
+}

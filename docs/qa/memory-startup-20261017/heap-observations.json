@@ -1,0 +1,50 @@
+{
+  "first": {
+    "processID": 22614,
+    "phase": "about-26-minutes",
+    "nodes": 506580,
+    "liveMallocBytes": 79570969,
+    "liveMallocMiB": 75.884789,
+    "physicalFootprintMiBReported": 132.5,
+    "lifetimePeakMiBReported": 145.0,
+    "toolSeconds": 3.514,
+    "contentsRequested": false
+  },
+  "second": {
+    "processID": 22614,
+    "nodes": 505002,
+    "liveMallocBytes": 80029423,
+    "liveMallocMiB": 76.322005,
+    "physicalFootprintMiBReported": 134.2,
+    "lifetimePeakMiBReported": 146.9,
+    "toolSeconds": 3.019,
+    "contentsRequested": false
+  },
+  "delta": {
+    "liveMallocMiB": 0.437216,
+    "nodes": -1578
+  },
+  "vmmapAtSecond": {
+    "mallocAllocatedMiBReported": 76.9,
+    "mallocDirtyMiBReported": 94.7,
+    "mallocSwappedMiBReported": 21.3,
+    "mallocFragmentationMiBReported": 39.1,
+    "mallocFragmentationPercentReported": 34,
+    "note": "vmmap reports allocator dirty-plus-swap fragmentation; not equal to RSS, virtual size or complete physical footprint"
+  },
+  "afterHour": {
+    "processID": 22614,
+    "nodes": 508665,
+    "liveMallocBytes": 82188720,
+    "liveMallocMiB": 78.381271,
+    "physicalFootprintMiBReported": 129.5,
+    "lifetimePeakMiBReported": 153.6,
+    "toolSeconds": 2.949,
+    "afterPrimaryProbeCompleted": true,
+    "contentsRequested": false
+  },
+  "firstToAfterHourDelta": {
+    "nodes": 2085,
+    "liveMallocMiB": 2.496482
+  }
+}

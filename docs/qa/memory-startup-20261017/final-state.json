@@ -1,0 +1,45 @@
+{
+  "paused": true,
+  "queueCount": 10,
+  "originalQueueEqual": true,
+  "reports": 2800,
+  "hotCold": [
+    [
+      0,
+      800
+    ],
+    [
+      1,
+      2000
+    ]
+  ],
+  "agents": 1774,
+  "connections": 1127,
+  "settingsEqual": true,
+  "originalReportsMissing": 0,
+  "integrity": "ok",
+  "connectionsEqual": false,
+  "oldAgentChoicesEqual": true,
+  "connectionIdentitiesAndOrderEqual": false,
+  "originalConnectionIdentitiesAndRelativeOrderPreserved": true,
+  "newConnectionCount": 1,
+  "newConnectionSources": {
+    "codex": 1
+  },
+  "connectionMetadataUpdates": 0,
+  "onlyCodexArchiveFollowAndCreationMetadata": true,
+  "fullStoredSettingsEqualBeforeResidence": true,
+  "allOriginalQueuedReportsPresent": true,
+  "newReportsSinceResidenceStart": 53,
+  "newReportsBySource": {
+    "codex": 40,
+    "grok-bot-cache": 8,
+    "deepseek-harness": 5
+  },
+  "newLiveReportsBySource": {
+    "codex": 39,
+    "grok-bot-cache": 8,
+    "deepseek-harness": 5
+  },
+  "oldResidenceReportsMissing": 0
+}

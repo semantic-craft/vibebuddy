@@ -1,0 +1,20 @@
+{
+  "processID": 22614,
+  "phase": "eleven-minute-check",
+  "captureTimeUTC": "2026-10-17T11:46:59.704000+00:00",
+  "rows": {
+    "footprint": "内存占用：119.6 MB；阈值 ≤ 300.0 MB；正常",
+    "footprintGrowth": "内存增长（近 11 分钟）：79.4 MB；阈值 ≤ 50.0 MB；超限：超出 29.4 MB",
+    "writes": "收件箱写盘（近 11 分钟）：0.3 MB；阈值 ≤ 50.0 MB；正常",
+    "pollP95": "轮询每轮耗时 p95：75.9 ms；阈值 ≤ 100.0 ms；正常",
+    "stalls": "主线程卡顿（近 11 分钟）：0 次；阈值 ≤ 5 次；正常",
+    "storage": "收件箱存储：9.2 MB，回报 2763 条（热区 2000，冷区 763）；阈值 < 上限的 90%（512.0 MB 或 200000 条）；正常",
+    "cpu": "CPU 时间（进程累计）：34.3 秒",
+    "counts": "收件箱条数：回报 2763 条（热区 2000，冷区 763）、档案 1757、连接 1126、待播 10"
+  },
+  "originalNativeBaselineMiBInterval": [
+    40.2,
+    40.3
+  ],
+  "baselineInferredFromRoundedNativeRows": true
+}

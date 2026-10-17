@@ -1,0 +1,10 @@
+{
+  "stoppedBeforeBackup": true,
+  "binarySHA256": "18178af506df1b66c07c2d9b30cbcb1968f5b6f707de6a94be816d79649fb3ff",
+  "manifestFiles": 15,
+  "manifestReverified": true,
+  "archiveTest": "passed",
+  "integrity": "ok",
+  "preferencesExported": true,
+  "keychainExported": false
+}
