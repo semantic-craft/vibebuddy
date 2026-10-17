@@ -1,0 +1,50 @@
+{
+  "before": {
+    "summary": [
+      "Physical footprint:         23.3M",
+      "All zones: 23570 nodes (5700576 bytes)"
+    ],
+    "largestAllocations": [
+      "    6847    2127744     310.8   non-object                                                ",
+      "       1     966656  966656.0   Swift._ContiguousArrayStorage<SonoriCore.Report>  Swift   libswiftCore.dylib",
+      "     463     282944     611.1   NSMutableDictionary (Storage)                     C       CoreFoundation",
+      "     707     254912     360.6   NSDictionary                                      ObjC    CoreFoundation",
+      "    2049     198352      96.8   Swift.StringStorage                               Swift   libswiftCore.dylib",
+      "      12     196608   16384.0   Swift Metadata                                    C       libswiftCore.dylib",
+      "     838     129248     154.2   Class.methodCache._buckets (bucket_t)             C       libobjc.A.dylib",
+      "    2177     124112      57.0   CFString                                          ObjC    CoreFoundation",
+      "       1     114688  114688.0   Swift._DictionaryStorage<Swift.String, Swift.Int>  Swift   libswiftCore.dylib",
+      "      87     106256    1221.3   CFDictionary (Value Storage)                      C       CoreFoundation",
+      "       1      98304   98304.0   Swift._ContiguousArrayStorage<SonoriCore.InboxPersistence.Body>  Swift   libswiftCore.dylib",
+      "     613      83520     136.2   xpc_dictionary_t (Storage)                        C       libxpc.dylib",
+      "       1      65536   65536.0   Swift._ContiguousArrayStorage<SonoriCore.InboxHistoryCursor>  Swift   libswiftCore.dylib",
+      "      33      55104    1669.8   CFDictionary (Weak Key Storage)                   C       CoreFoundation",
+      "      54      51152     947.3   CFDictionary (Key Storage)                        C       CoreFoundation",
+      "     146      45744     313.3   CFData                                            ObjC    CoreFoundation"
+    ]
+  },
+  "lineup": {
+    "summary": [
+      "Physical footprint:         69.6M",
+      "All zones: 303950 nodes (40442376 bytes)"
+    ],
+    "largestAllocations": [
+      "   95968    8885571      92.6   non-object                                                ",
+      "   29518    4588736     155.5   PropertyList.Element                              Swift   SwiftUICore",
+      "     236    3444416   14595.0   Swift Metadata                                    C       libswiftCore.dylib",
+      "    2852    1986624     696.6   Swift._DictionaryStorage<Swift.ObjectIdentifier, SwiftUI.(AnyTrackedValue in $226e3d644)>  Swift   libswiftCore.dylib",
+      "    2005    1378144     687.4   Class.methodCache._buckets (bucket_t)             C       libobjc.A.dylib",
+      "       1     966656  966656.0   Swift._ContiguousArrayStorage<SonoriCore.Report>  Swift   libswiftCore.dylib",
+      "    8304     840704     101.2   Closure context                                   Swift   <unknown>",
+      "       3     778240  259413.3   __NSFontExtraData._glyphAdvancementCache (double[])  C       UIFoundation",
+      "     492     711680    1446.5   Swift._ContiguousArrayStorage<SwiftUI.PlatformItemList.Item>  Swift   libswiftCore.dylib",
+      "    1900     537824     283.1   NSMutableDictionary (Storage)                     C       CoreFoundation",
+      "    2958     527424     178.3   PropertyList.Element Storage                      Swift   SwiftUICore",
+      "     156     420288    2694.2   __DataStorage._bytes (malloc)                             Foundation",
+      "    7529     412320      54.8   CFString                                          ObjC    CoreFoundation",
+      "    2842     398352     140.2   Closure context (unknown layout)                  Swift   <unknown>",
+      "    1919     348320     181.5   NSDictionary                                      ObjC    CoreFoundation",
+      "    2633     260864      99.1   Swift.StringStorage                               Swift   libswiftCore.dylib"
+    ]
+  }
+}

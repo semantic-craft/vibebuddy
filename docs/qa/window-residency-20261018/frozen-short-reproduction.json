@@ -1,0 +1,26 @@
+{
+  "original-valid": {
+    "name": "original-valid",
+    "sourceSHA256": "c887126f04ed8b09e74d7b9765edf57614ff6ebb5932b618eac7a7487aa8b0b8",
+    "pid": 25838,
+    "beforeMiB": 84.46971130371094,
+    "afterMiB": 132.8292007446289,
+    "growthMiB": 48.35948944091797,
+    "mode": "isolated frozen data; lineup opens at 5 seconds; short diagnostic, not fixed-startup-hour acceptance"
+  },
+  "current-valid": {
+    "name": "current-valid",
+    "sourceSHA256": "1ff9d2a890cf2d3387ac943854342620e9deb9c51adf07cbe06b69f785f9acc4",
+    "pid": 26629,
+    "beforeMiB": 79.89160919189453,
+    "afterMiB": 129.8135528564453,
+    "growthMiB": 49.92194366455078,
+    "mode": "isolated frozen data; lineup opens at 5 seconds; short diagnostic, not fixed-startup-hour acceptance"
+  },
+  "limitations": [
+    "Only lineup phase, not final hour acceptance.",
+    "Original and candidate process runs overlapped briefly; use as reproduction only, not a strict A/B improvement claim.",
+    "Both actual 22-member lineup windows and paused queue of 10 were checked using CUA.",
+    "The initial original/current runs showed cannotLock and are invalid."
+  ]
+}

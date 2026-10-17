@@ -1,0 +1,6 @@
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/LineupMemoryTests.swift:65: error: -[SonoriAppTests.LineupMemoryTests testFirstWindowsFitExistingGrowthBudget] : XCTAssertLessThanOrEqual failed: ("59310392") is greater than ("52428800") - First shell windows must fit the existing 50 MiB growth budget
+	 Executed 1 test, with 1 failure (0 unexpected) in 3.536 (3.536) seconds
+	 Executed 1 test, with 1 failure (0 unexpected) in 3.536 (3.537) seconds
+	 Executed 1 test, with 1 failure (0 unexpected) in 3.536 (3.537) seconds
+PHASE_LINEUP MiB=68.3136215209961
+FIRST_WINDOWS_MEMORY baselineMiB=22.203994750976562 footprintMiB=78.76679229736328 growthMiB=56.56279754638672

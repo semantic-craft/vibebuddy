@@ -1,0 +1,200 @@
+[
+  {
+    "experiment": "red",
+    "baselineMiB": 23.422813415527344,
+    "afterWindowsMiB": 78.75116729736328,
+    "growthMiB": 55.32835388183594,
+    "lineupMiB": null,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "full-phase",
+    "baselineMiB": 22.704063415527344,
+    "afterWindowsMiB": 78.64181518554688,
+    "growthMiB": 55.93775177001953,
+    "lineupMiB": 68.61051940917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "minimal",
+    "baselineMiB": 20.907188415527344,
+    "afterWindowsMiB": 57.64176940917969,
+    "growthMiB": 36.734580993652344,
+    "lineupMiB": 49.79801940917969,
+    "passesShortDiagnostic": true,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "no-timeline",
+    "baselineMiB": 24.704063415527344,
+    "afterWindowsMiB": 71.07929229736328,
+    "growthMiB": 46.37522888183594,
+    "lineupMiB": 70.31366729736328,
+    "passesShortDiagnostic": true,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "shared-ticks",
+    "baselineMiB": 24.469711303710938,
+    "afterWindowsMiB": 80.90741729736328,
+    "growthMiB": 56.437705993652344,
+    "lineupMiB": 70.98551940917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "lazy-material",
+    "baselineMiB": 24.735313415527344,
+    "afterWindowsMiB": 81.14179229736328,
+    "growthMiB": 56.40647888183594,
+    "lineupMiB": 70.78239440917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "no-drag",
+    "baselineMiB": 23.282188415527344,
+    "afterWindowsMiB": 78.29801940917969,
+    "growthMiB": 55.015830993652344,
+    "lineupMiB": 69.34489440917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "flat-row",
+    "baselineMiB": 22.516517639160156,
+    "afterWindowsMiB": 77.86056518554688,
+    "growthMiB": 55.34404754638672,
+    "lineupMiB": 68.42306518554688,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "no-context",
+    "baselineMiB": 22.125869750976562,
+    "afterWindowsMiB": 78.95426940917969,
+    "growthMiB": 56.828399658203125,
+    "lineupMiB": 68.5167465209961,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "no-inherited-primitive",
+    "baselineMiB": 24.032188415527344,
+    "afterWindowsMiB": 79.93864440917969,
+    "growthMiB": 55.906455993652344,
+    "lineupMiB": 69.89176940917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "plain-feedback",
+    "baselineMiB": 22.407142639160156,
+    "afterWindowsMiB": 77.75116729736328,
+    "growthMiB": 55.344024658203125,
+    "lineupMiB": 67.48551940917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "empty-root",
+    "baselineMiB": 22.422767639160156,
+    "afterWindowsMiB": 41.84477996826172,
+    "growthMiB": 19.422012329101562,
+    "lineupMiB": 29.81348419189453,
+    "passesShortDiagnostic": true,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "simple-row",
+    "baselineMiB": 22.40716552734375,
+    "afterWindowsMiB": 65.70429229736328,
+    "growthMiB": 43.29712677001953,
+    "lineupMiB": 57.82926940917969,
+    "passesShortDiagnostic": true,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "flat-action",
+    "baselineMiB": 22.34466552734375,
+    "afterWindowsMiB": 76.70426940917969,
+    "growthMiB": 54.35960388183594,
+    "lineupMiB": 66.32926940917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "native-summary",
+    "baselineMiB": 22.59466552734375,
+    "afterWindowsMiB": 80.17304229736328,
+    "growthMiB": 57.57837677001953,
+    "lineupMiB": 69.90739440917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "plain-list",
+    "baselineMiB": 22.235313415527344,
+    "afterWindowsMiB": 78.82929229736328,
+    "growthMiB": 56.59397888183594,
+    "lineupMiB": 68.5948715209961,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "scroll-prototype",
+    "baselineMiB": 22.12584686279297,
+    "afterWindowsMiB": 76.57929229736328,
+    "growthMiB": 54.45344543457031,
+    "lineupMiB": 66.2667465209961,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "no-sidebar",
+    "baselineMiB": 22.360267639160156,
+    "afterWindowsMiB": 69.8448715209961,
+    "growthMiB": 47.48460388183594,
+    "lineupMiB": 62.188621520996094,
+    "passesShortDiagnostic": true,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "lazy-actions",
+    "baselineMiB": 23.047813415527344,
+    "afterWindowsMiB": 74.82926940917969,
+    "growthMiB": 51.781455993652344,
+    "lineupMiB": 64.20426940917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "quiet-controls",
+    "baselineMiB": 22.219619750976562,
+    "afterWindowsMiB": 77.31366729736328,
+    "growthMiB": 55.09404754638672,
+    "lineupMiB": 66.73551940917969,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "row-drawing",
+    "baselineMiB": 22.29779052734375,
+    "afterWindowsMiB": 88.32929229736328,
+    "growthMiB": 66.03150177001953,
+    "lineupMiB": 77.92304229736328,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  },
+  {
+    "experiment": "restored",
+    "baselineMiB": 22.203994750976562,
+    "afterWindowsMiB": 78.76679229736328,
+    "growthMiB": 56.56279754638672,
+    "lineupMiB": 68.3136215209961,
+    "passesShortDiagnostic": false,
+    "productionChangeRetained": false
+  }
+]
