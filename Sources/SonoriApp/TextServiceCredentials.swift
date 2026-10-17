@@ -9,6 +9,7 @@ import SonoriCore
     @Published private(set) var writing = false
     @Published private(set) var waitingForSystem = false
     private var configuring = false
+    private(set) var configurationRevision = 0
     static let shared = TextServiceCredentials()
     /// Same budget as `KeychainVoiceCredentials`: a read may wait on a SecurityAgent
     /// dialog that never comes on screen (#156), so reads run on a worker queue via
@@ -36,9 +37,24 @@ import SonoriCore
     }
     private var fixtureKeys: [UUID: String] = [:]
     func read(_ id: UUID) async throws -> String? {
+        while configuring {
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return try await readUnblocked(id)
+    }
+    /// A queued summary may already hold the old destination. If configuration
+    /// changes while it waits for the key, do not pair that destination with a
+    /// newly saved credential.
+    func read(_ id: UUID, ifUnchangedSince revision: Int) async throws -> String? {
+        let key = try await read(id)
+        guard revision == configurationRevision else { throw TextProcessingFailure.configuration }
+        return key
+    }
+    private func readUnblocked(_ id: UUID) async throws -> String? {
         if inMemory { return fixtureKeys[id] }
         let raw = rawRead
-        return try await withTimeout(timeout, timingOutWith: TextProcessingFailure.keychainTimedOut, queue: keychainWorkQueue) { raw(id) }
+        return try await withTimeout(timeout, timingOutWith: TextProcessingFailure.keychainTimedOut) { raw(id) }
     }
     /// Reads the item with blocking SecItem calls; entry format unchanged.
     nonisolated private static func readItem(_ id: UUID) -> String? {
@@ -83,16 +99,17 @@ import SonoriCore
     func configure(_ proposed: TextServiceSettings, key: String, reading: ReadingSettings, store: InboxStore, fallbackKey: String? = nil) async throws {
         guard !configuring else { throw CredentialMutationFailure.inProgress }
         configuring = true
-        defer { configuring = false }
+        configurationRevision &+= 1
+        defer { configuring = false; configurationRevision &+= 1 }
         _ = try proposed.validatedURL()
         let old = store.snapshot.textService
         var settings = proposed
         // Keep one credential identity through edits; never orphan a key on a model/URL change.
         settings.id = old?.id ?? proposed.id
-        let previousKey = try await read(settings.id)
+        let previousKey = try await readUnblocked(settings.id)
         let changedProvider = old != nil && old?.provider != settings.provider
         guard !key.isEmpty || (!changedProvider && previousKey != nil) else { throw TextProcessingFailure.missingKey }
-        let oldFallback = fallbackKey == nil ? nil : try await read(SummaryRouting.geminiCredentialID)
+        let oldFallback = fallbackKey == nil ? nil : try await readUnblocked(SummaryRouting.geminiCredentialID)
         if !key.isEmpty { try await save(key, id: settings.id) }
         do {
             if let fallbackKey { try await save(fallbackKey, id: SummaryRouting.geminiCredentialID) }
@@ -115,7 +132,8 @@ import SonoriCore
     func disable(store: InboxStore) async throws {
         guard !configuring else { throw CredentialMutationFailure.inProgress }
         configuring = true
-        defer { configuring = false }
+        configurationRevision &+= 1
+        defer { configuring = false; configurationRevision &+= 1 }
         // Delete first: a failed inbox write leaves a retryable configuration without a usable key.
         let ids = Set(([store.snapshot.textService] + store.snapshot.queue.map(\.textService)).compactMap { $0?.id })
         for id in ids { try await remove(id) }

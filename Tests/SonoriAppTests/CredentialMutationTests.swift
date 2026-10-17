@@ -22,6 +22,39 @@ private final class MutationGate: @unchecked Sendable {
     func release() { gate.signal() }
 }
 
+private final class BlockedRead: @unchecked Sendable {
+    private let lock = NSLock()
+    private let gate = DispatchSemaphore(value: 0)
+    private var started = false
+    var entered: Bool { lock.withLock { started } }
+    func read() -> String? {
+        lock.withLock { started = true }
+        _ = gate.wait(timeout: .now() + 2)
+        return "old"
+    }
+    func release() { gate.signal() }
+}
+
+private final class TextConfigurationGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let gate = DispatchSemaphore(value: 0)
+    private var primary = "old"
+    private var fallbackStarted = false
+    var entered: Bool { lock.withLock { fallbackStarted } }
+    func read(_ id: UUID, primaryID: UUID) -> String? { lock.withLock { id == primaryID ? primary : nil } }
+    func save(_ value: String, id: UUID, primaryID: UUID) throws {
+        if id == primaryID { lock.withLock { primary = value }; return }
+        lock.withLock { fallbackStarted = true }
+        _ = gate.wait(timeout: .now() + 2)
+        throw TextProcessingFailure.configuration
+    }
+    func release() { gate.signal() }
+}
+
+private struct CredentialEchoSynth: SpeechSynthesizer {
+    func synthesize(_ text: String, apiKey: String) async throws -> Data { Data(apiKey.utf8) }
+}
+
 @MainActor final class CredentialMutationTests: XCTestCase {
     private func waitFor(_ condition: () -> Bool) async throws {
         let end = Date().addingTimeInterval(3)
@@ -31,7 +64,7 @@ private final class MutationGate: @unchecked Sendable {
     func testVoiceSaveAndDeleteKeepMainActorResponsiveAndWaitForActualResult() async throws {
         for deleting in [false, true] {
             let gate = MutationGate()
-            let credentials = KeychainVoiceCredentials(rawRead: { _ in gate.key },
+            let credentials = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead(gate.key) },
                 rawSave: { key, _ in gate.write(key) }, rawRemove: { _ in gate.write(nil) })
             let services = VoiceServices(credentials: credentials)
             let operation = Task {
@@ -73,7 +106,7 @@ private final class MutationGate: @unchecked Sendable {
     }
     func testDuplicateVoiceMutationIsRejectedUntilSaveFinishesThenDeleteWins() async throws {
         let gate = MutationGate()
-        let credentials = KeychainVoiceCredentials(rawRead: { _ in gate.key }, rawSave: { key, _ in gate.write(key) }, rawRemove: { _ in gate.write(nil) })
+        let credentials = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead(gate.key) }, rawSave: { key, _ in gate.write(key) }, rawRemove: { _ in gate.write(nil) })
         let services = VoiceServices(credentials: credentials)
         let saving = Task { try await services.save("new", provider: .grok) }
         try await waitFor { gate.entered }
@@ -112,7 +145,7 @@ private final class MutationGate: @unchecked Sendable {
 
     func testFailedVoiceWriteDoesNotPublishNewCredentialAndCanRetry() async throws {
         let gate = MutationGate()
-        let credentials = KeychainVoiceCredentials(rawRead: { _ in gate.key }, rawSave: { _, _ in throw SpeechSynthesisFailure.keychainDenied }, rawRemove: { _ in gate.write(nil) })
+        let credentials = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead(gate.key) }, rawSave: { _, _ in throw SpeechSynthesisFailure.keychainDenied }, rawRemove: { _ in gate.write(nil) })
         let services = VoiceServices(credentials: credentials)
         do { try await services.save("new", provider: .grok); XCTFail("expected denial") } catch {}
         XCTAssertFalse(services.mutating.contains(.grok))
@@ -122,5 +155,95 @@ private final class MutationGate: @unchecked Sendable {
         try await services.disconnect(.grok)
         let removed = await services.storedKey(.grok)
         XCTAssertNil(removed)
+    }
+
+    func testTimedOutRawReadDoesNotHoldSubsequentMutationQueue() async throws {
+        let voiceRead = BlockedRead(), voiceWrite = MutationGate()
+        let voice = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead(voiceRead.read()) },
+            rawSave: { key, _ in voiceWrite.set(key) }, rawRemove: { _ in voiceWrite.set(nil) }, readTimeout: 0.05)
+        let voiceTask = Task { try await voice.read(.grok) }
+        try await waitFor { voiceRead.entered }
+        do { _ = try await voiceTask.value; XCTFail("read should time out") }
+        catch { XCTAssertEqual(error as? SpeechSynthesisFailure, .keychainTimedOut) }
+        try await voice.save("new", for: .grok)
+        XCTAssertEqual(voiceWrite.key, "new", "a timed-out read must not hold save")
+        voiceRead.release()
+
+        let textRead = BlockedRead(), textWrite = MutationGate(), id = UUID()
+        let text = TextServiceCredentials(inMemory: false, rawRead: { _ in textRead.read() },
+            rawSave: { value, _ in textWrite.set(value) }, rawRemove: { _ in textWrite.set(nil) }, readTimeout: 0.05)
+        let textTask = Task { try await text.read(id) }
+        try await waitFor { textRead.entered }
+        do { _ = try await textTask.value; XCTFail("read should time out") }
+        catch { XCTAssertEqual(error as? TextProcessingFailure, .keychainTimedOut) }
+        try await text.save("new", id: id)
+        XCTAssertEqual(textWrite.key, "new")
+        textRead.release()
+    }
+
+    func testSynthesisWaitsForPendingVoiceSaveAndUsesConfirmedKey() async throws {
+        let gate = MutationGate()
+        let credentials = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead(gate.key) },
+            rawSave: { key, _ in gate.write(key) }, rawRemove: { _ in gate.write(nil) })
+        let services = VoiceServices(credentials: credentials, makeSynthesizer: { _ in CredentialEchoSynth() })
+        let saving = Task { try await services.save("new", provider: .grok) }
+        try await waitFor { gate.entered }
+        var finished = false
+        let speaking = Task {
+            let data = try await services.synthesize("fixture", voice: VoiceProfile(voiceID: "eve", language: "en-US", provider: "grok"), settings: VoiceProviderSettings())
+            finished = true
+            return data
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(finished, "playback must await the actual keychain outcome")
+        gate.release()
+        try await saving.value
+        let audio = try await speaking.value
+        XCTAssertEqual(String(data: audio, encoding: .utf8), "new")
+    }
+
+    func testTimedOutOldVoiceReadWaitsForSupersedingSave() async throws {
+        let blockedRead = BlockedRead(), write = MutationGate()
+        let credentials = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead(blockedRead.read()) },
+            rawSave: { key, _ in write.write(key) }, rawRemove: { _ in }, readTimeout: 0.05)
+        let services = VoiceServices(credentials: credentials)
+        let reading = Task { await services.storedKey(.grok) }
+        try await waitFor { blockedRead.entered }
+        let saving = Task { try await services.save("new", provider: .grok) }
+        try await waitFor { write.entered }
+        try await Task.sleep(for: .milliseconds(100))
+        write.release(); blockedRead.release()
+        try await saving.value
+        let resolved = await reading.value
+        XCTAssertEqual(resolved, "new", "an old timeout must not hide the confirmed save")
+    }
+
+    func testSummaryReadCannotObserveHalfAppliedKeyChange() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("CredentialConsistency-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        var settings = TextServiceSettings()
+        settings.endpoint = "https://example.test/fixture"; settings.model = "fixture"
+        try store.update { $0.textService = settings }
+        let gate = TextConfigurationGate(), id = settings.id
+        let credentials = TextServiceCredentials(inMemory: false,
+            rawRead: { gate.read($0, primaryID: id) },
+            rawSave: { try gate.save($0, id: $1, primaryID: id) },
+            rawRemove: { _ in })
+        let revision = credentials.configurationRevision
+        let configuring = Task { try await credentials.configure(settings, key: "new", reading: ReadingSettings(), store: store, fallbackKey: "reject") }
+        try await waitFor { gate.entered }
+        var readFinished = false
+        let reading = Task { let value = try await credentials.read(id); readFinished = true; return value }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(readFinished, "a summary cannot read the new key with old settings")
+        gate.release()
+        do { try await configuring.value; XCTFail("fallback write should fail") } catch {}
+        let afterRollback = try await reading.value
+        XCTAssertEqual(afterRollback, "old")
+        do {
+            _ = try await credentials.read(id, ifUnchangedSince: revision)
+            XCTFail("a queued summary with an old destination must reject a changed configuration")
+        } catch { XCTAssertEqual(error as? TextProcessingFailure, .configuration) }
     }
 }

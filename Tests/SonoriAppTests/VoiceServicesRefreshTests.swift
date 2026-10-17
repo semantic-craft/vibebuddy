@@ -144,7 +144,7 @@ import SonoriCore
     func testKeychainReadTimesOutWhenSecurityNeverAnswers() async throws {
         let store = KeychainVoiceCredentials(rawRead: { _ in
             Thread.sleep(forTimeInterval: 1.5)
-            return "late-key"
+            return VoiceKeychainRead("late-key")
         }, readTimeout: 0.2)
         let started = Date()
         do {
