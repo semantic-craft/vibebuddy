@@ -77,16 +77,16 @@ import SonoriCore
         job.source = nil
         XCTAssertEqual(PlaybackController.spokenText("変更しました。", job: job), "Sonoriから、変更しました。との通知です。")
     }
-    func testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService() throws {
+    func testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService() async throws {
         let (store, root) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
         let services = VoiceServices(credentials: MemoryVoiceCredentials())
         let player = PlaybackController(store: store, services: services)
         XCTAssertTrue(services.configured.isEmpty)
         XCTAssertEqual(store.preferredNewSourceVoice?()?.voiceID, "Aoede")
-        try services.save("fixture", provider: .grok)
+        try await services.save("fixture", provider: .grok)
         XCTAssertEqual(store.preferredNewSourceVoice?()?.voiceID, "eve")
-        try services.save("fixture", provider: .gemini)
+        try await services.save("fixture", provider: .gemini)
         XCTAssertEqual(store.preferredNewSourceVoice?()?.voiceID, "Aoede")
         XCTAssertEqual(store.preferredNewSourceVoice?()?.language, "ja-JP")
         withExtendedLifetime(player) {}

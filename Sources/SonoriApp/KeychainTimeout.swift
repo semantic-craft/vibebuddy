@@ -20,10 +20,11 @@ final class TimeoutGate: @unchecked Sendable {
 /// blocking the main thread.
 nonisolated func withTimeout<T: Sendable, Failure: Error & Sendable>(
     _ seconds: TimeInterval, timingOutWith timeoutFailure: Failure,
+    queue: DispatchQueue = .global(qos: .userInitiated),
     _ operation: @escaping @Sendable () throws -> T) async throws -> T {
     try await withCheckedThrowingContinuation { continuation in
         let gate = TimeoutGate()
-        DispatchQueue.global(qos: .userInitiated).async {
+        queue.async {
             do { let value = try operation(); gate.once { continuation.resume(returning: value) } }
             catch { gate.once { continuation.resume(throwing: error) } }
         }
@@ -32,3 +33,20 @@ nonisolated func withTimeout<T: Sendable, Failure: Error & Sendable>(
         }
     }
 }
+
+/// Reads (including legacy ACL repair) and writes share ordering. Writes cannot
+/// safely time out: SecItem may still commit later. Keep awaiting its definitive
+/// result, off the main thread, and surface a waiting state instead of permitting
+/// a retry that could be overtaken by the first write.
+nonisolated let keychainWorkQueue = DispatchQueue(label: "sonori.keychain", qos: .userInitiated)
+
+nonisolated func keychainMutation(_ operation: @escaping @Sendable () throws -> Void) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        keychainWorkQueue.async {
+            do { try operation(); continuation.resume() }
+            catch { continuation.resume(throwing: error) }
+        }
+    }
+}
+
+enum CredentialMutationFailure: Error { case inProgress }

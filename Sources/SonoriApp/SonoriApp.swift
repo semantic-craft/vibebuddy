@@ -186,6 +186,7 @@ struct MainView: View {
     /// entry is the cursor a visited page starts after (nil: the newest page).
     @State private var pageStarts: [InboxHistoryCursor?] = [nil]
     @State private var page = InboxHistoryPage()
+    @StateObject private var readState = HistoryReadState()
     /// Bumped by 「重试」 after a failed page read; reloads the same page.
     @State private var retries = 0
     static let pageSize = 50
@@ -218,14 +219,20 @@ struct MainView: View {
     var body: some View {
         VStack(spacing: Theme.Space.none) {
             HStack {
-                Text("未读 \(store.snapshot.reports.filter { !$0.isRead }.count) 条")
+                Text(readState.label)
                     .foregroundStyle(.secondary).accessibilityIdentifier(AXID.history("unreadCount"))
                 Spacer()
-                Button("全部标为已读") { model.perform { try store.markAllRead() } }
-                    .disabled(!store.snapshot.reports.contains { !$0.isRead })
+                Button(readState.updating ? "正在标为已读…" : "全部标为已读") { Task { await readState.markAllRead(store: store) } }
+                    .disabled(!readState.canMarkAllRead)
                     .help("将所有已保存回报标为已读，包括当前筛选之外的回报。")
                     .accessibilityIdentifier(AXID.history("markAllRead")).hitArea()
             }.padding(.horizontal, Theme.Space.lg).padding(.bottom, Theme.Space.sm)
+            if let failure = readState.failure {
+                HStack {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("重试") { Task { await readState.refresh(store: store) } }.hitArea()
+                }.padding(.horizontal, Theme.Space.lg)
+            }
             NavigationSplitView {
                 VStack {
                     TextField("搜索说话者与回报", text: $search).textFieldStyle(.roundedBorder).padding(.horizontal, Theme.Space.lg)
@@ -293,6 +300,7 @@ struct MainView: View {
                 .onChange(of: selectedPlatform) { _, _ in selectedReport = nil; pageStarts = [nil] }
                 .onChange(of: filter) { _, _ in pageStarts = [nil] }
                 .onChange(of: search) { _, _ in pageStarts = [nil] }
+                .task(id: store.revision) { await readState.refresh(store: store) }
                 .task(id: historyLoad) {
                     let loaded = await store.historyPage(after: historyLoad.start, limit: Self.pageSize, matching: matches)
                     // A newer load (navigation, filter, new reports) cancelled this one.

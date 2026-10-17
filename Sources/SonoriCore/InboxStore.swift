@@ -545,15 +545,30 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     }
     /// Marks every stored report, independent of history pagination and filters,
     /// including cold reports beyond the hot zone (#138).
-    public func markAllRead() throws {
+    public func markAllRead(completion: (@MainActor @Sendable (Error?) -> Void)? = nil) throws {
         if snapshot.reports.contains(where: { !$0.isRead }) {
             try update { state in
                 for i in state.reports.indices { state.reports[i].isRead = true }
             }
         }
         guard database != nil else { return }
+        let deferred = persistDelay > 0
         try onColdZone({ (database: InboxDatabase) -> Int in try database.updateColdReports(nil, unreadOnly: true) { $0.isRead = true }.changed }) { [weak self] (result: Result<Int, Error>) in
             if case .success(let changed) = result, changed > 0 { self?.revision &+= 1 }
+            if deferred {
+                if case .failure(let error) = result { completion?(error) } else { completion?(nil) }
+            }
+        }
+    }
+    /// Await the cold-zone outcome instead of treating submission as success.
+    public func markAllHistoryRead() async throws {
+        guard database != nil, persistDelay > 0 else { try markAllRead(); return }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            do {
+                try markAllRead { error in
+                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+                }
+            } catch { continuation.resume(throwing: error) }
         }
     }
     public func started(_ job: SpeechJob, fallback: String? = nil) throws {
