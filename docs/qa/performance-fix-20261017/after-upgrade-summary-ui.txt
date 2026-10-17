@@ -1,0 +1,24 @@
+Window: "", App: Sonori Agent Voice.
+0 sheet Secondary Actions: Raise
+	1 container
+		2 scroll area
+			3 heading 摘要服务
+			4 container
+				5 pop up button 服务商, Value: Gemini, ID: sonori.summary.provider
+				6 text field (settable) 模型名称, Value: gemini-3.8-flash
+				7 menu button 推荐模型
+				8 secure text field (settable) API 密钥（留空保留现有密钥）
+				9 disclosure triangle Description: 高级, Value: off
+			10 text 连接后自动测试；豆包使用已开通的模型或接入点 ID；千问留空密钥时沿用千问语音的密钥。
+			11 text Value: 连接成功，已收到摘要。, ID: sonori.summary.result
+		12 button 完成
+		13 button 连接并测试
+14 menu bar
+	15 Sonori
+	16 Edit
+	17 View
+	18 播放
+	19 Window
+	20 Help
+
+The focused UI element is 0 sheet Secondary Actions: Raise

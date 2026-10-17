@@ -1,0 +1,7 @@
+{
+  "backupReports": 2684,
+  "missingFromCurrent": 31,
+  "allMissingGrokHistorical": true,
+  "allMissingOccurredBefore30Days": true,
+  "backupPreservesMissingRows": true
+}

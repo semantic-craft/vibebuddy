@@ -1,0 +1,41 @@
+{
+  "thresholds": {
+    "pollP95Milliseconds": 100,
+    "mainThreadStalls": 5,
+    "memoryGrowthMiB": 50
+  },
+  "before": {
+    "pollP95Milliseconds": 585.1,
+    "mainThreadStalls": 57,
+    "memoryGrowthMiB": 9.4,
+    "failed": [
+      "pollP95Milliseconds",
+      "mainThreadStalls"
+    ]
+  },
+  "after9MinuteNativeSample": {
+    "pollP95Milliseconds": 61.4,
+    "mainThreadStalls": 0,
+    "memoryGrowthMiB": 69.1,
+    "failed": [
+      "memoryGrowthMiB"
+    ]
+  },
+  "allThreePassed": false,
+  "after16MinuteNativeSample": {
+    "pollP95Milliseconds": 74.8,
+    "mainThreadStalls": 0,
+    "memoryGrowthMiB": 69.1,
+    "failed": [
+      "memoryGrowthMiB"
+    ]
+  },
+  "afterService18MinuteNativeSample": {
+    "pollP95Milliseconds": 81.2,
+    "mainThreadStalls": 0,
+    "memoryGrowthMiB": 80.5,
+    "failed": [
+      "memoryGrowthMiB"
+    ]
+  }
+}

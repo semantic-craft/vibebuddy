@@ -1,0 +1,19 @@
+{
+  "method": "sample PID 21636 for 60 seconds, interval 5 milliseconds; inclusive stack sample counts are not wall-time benchmarks",
+  "mainThreadFrames": {
+    "LineupWall.body": 308,
+    "LineupWall.members": 304,
+    "AppModel.refreshLineupCache": 300,
+    "LineupCatalog.displayName": 251,
+    "LineupCatalog.scopeLabel": 212
+  },
+  "backgroundHotPath": [
+    "SourceReader.read (grok-bot-cache)",
+    "BotCacheSource.fingerprint/context",
+    "FileManager.contentsOfDirectory",
+    "BotCacheSource.decodeKey"
+  ],
+  "hypothesesRejectedAsPrimary": [
+    "cleanUpSessions appeared only once in the minute sample"
+  ]
+}

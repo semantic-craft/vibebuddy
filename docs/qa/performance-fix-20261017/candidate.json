@@ -1,0 +1,10 @@
+{
+  "sourceHead": "09e0ae051ffe4c323143d3a6780ee92b519ecdfd",
+  "binarySHA256": "c887126f04ed8b09e74d7b9765edf57614ff6ebb5932b618eac7a7487aa8b0b8",
+  "version": "0.5.0",
+  "build": "6",
+  "signatureStrict": true,
+  "developmentEnvironmentPlist": false,
+  "team": "LQAVR62TK2",
+  "signingIdentity": "Apple Development: Xianwei Zhang (B6NUMVUKU7)"
+}

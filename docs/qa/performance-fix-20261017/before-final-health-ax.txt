@@ -1,0 +1,50 @@
+Window: "状态", App: Sonori Agent Voice.
+0 standard window 状态, ID: sonori.settings.window, Secondary Actions: Raise
+	1 split group com_apple_SwiftUI_Settings_window, SidebarNavigationSplitView
+		2 scroll area
+			3 list Sidebar
+				4 row (selectable) 通用
+				5 row (selectable) 平台
+				6 row (selectable) 声音与摘要
+				7 row (selected) 状态
+		8 splitter (disabled, settable, float) 170
+		9 container
+			10 text 听觉工作链路 本机观察 · 未知与不一致分别呈现
+			11 button Description: 导出台账, ID: sonori.status.export
+			12 text 1 项不一致 3 项未知 运行健康：1 项超限
+			13 查看链路, ID: sonori.status.section
+				14 radio button Description: 本机与保活, Value: 0
+				15 radio button Description: 接收与桥接, Value: 0
+				16 radio button Description: 模型与执行, Value: 0
+				17 radio button Description: 运行健康, Value: 1
+			18 scroll area
+				19 container
+					20 unknown Description: 内存占用：135.7 MB；阈值 ≤ 300.0 MB；正常, ID: sonori.status.health.footprint
+					21 unknown Description: 内存增长（近 1 小时）：0.8 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.footprintGrowth
+					22 unknown Description: 收件箱写盘（近 1 小时）：4.0 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.writes
+					23 unknown Description: 轮询每轮耗时 p95：77.2 ms；阈值 ≤ 100.0 ms；正常, ID: sonori.status.health.pollP95
+					24 unknown Description: 主线程卡顿（近 1 小时）：63 次；阈值 ≤ 5 次；超限：超出 58 次, ID: sonori.status.health.stalls
+					25 unknown Description: 收件箱存储：9.2 MB，回报 2684 条（热区 2000，冷区 684）；阈值 < 上限的 90%（512.0 MB 或 200000 条）；正常, ID: sonori.status.health.storage
+					26 unknown Description: CPU 时间（进程累计）：612.1 秒, ID: sonori.status.health.cpu
+					27 unknown Description: 收件箱条数：回报 2684 条（热区 2000，冷区 684）、档案 1723、连接 1125、待播 10, ID: sonori.status.health.counts
+					28 text 最近 24 小时的分钟级样本只在内存中保留，不落盘。超限只在这里显示，不出声、不自动重启。
+			29 checkbox Description: 状态变化提示音, Value: 0, ID: sonori.status.sound
+			30 checkbox Description: 只读本机 Yobiru 与 Magpie 配置, Value: 0, ID: sonori.status.config
+			31 text 变化稳定 5 秒后记录；提示最多每分钟一次，勿扰及播报中静音。JSON 仅变化时写，台账不自动改 LESSONS。
+	32 toolbar
+		33 button Description: Hide Sidebar, Secondary Actions: Increment, Decrement, Delete, Cancel
+	34 close button
+	35 zoom button (disabled)
+	36 text 状态
+37 menu bar
+	38 Sonori
+	39 Edit
+	40 View
+	41 播放
+	42 Window
+	43 Help
+
+Selected:
+	7 row (selected)
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

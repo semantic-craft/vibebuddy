@@ -1,0 +1,19 @@
+The following is a diff from the previous accessibility tree for Window: "状态" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 122-146
+~				117 radio button Description: 本机与保活, Value: 0
+~				120 radio button Description: 运行健康, Value: 1
+~			121 scroll area
++				150 container
++					151 unknown Description: 内存占用：132.4 MB；阈值 ≤ 300.0 MB；正常, ID: sonori.status.health.footprint
++					152 unknown Description: 内存增长（近 1 小时）：9.4 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.footprintGrowth
++					153 unknown Description: 收件箱写盘（近 1 小时）：5.5 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.writes
++					154 unknown Description: 轮询每轮耗时 p95：585.1 ms；阈值 ≤ 100.0 ms；超限：超出 485.1 ms, ID: sonori.status.health.pollP95
++					155 unknown Description: 主线程卡顿（近 1 小时）：57 次；阈值 ≤ 5 次；超限：超出 52 次, ID: sonori.status.health.stalls
++					156 unknown Description: 收件箱存储：9.3 MB，回报 2669 条（热区 2000，冷区 669）；阈值 < 上限的 90%（512.0 MB 或 200000 条）；正常, ID: sonori.status.health.storage
++					157 unknown Description: CPU 时间（进程累计）：523.5 秒, ID: sonori.status.health.cpu
++					158 unknown Description: 收件箱条数：回报 2669 条（热区 2000，冷区 669）、档案 1717、连接 1124、待播 10, ID: sonori.status.health.counts
++					159 text 最近 24 小时的分钟级样本只在内存中保留，不落盘。超限只在这里显示，不出声、不自动重启。
+Selected:
+	70 row (selected)
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

@@ -1,0 +1,15 @@
+{
+  "sameIdentitySet": true,
+  "sameOrderedIdentity": true,
+  "changed": [
+    {
+      "source": "codex",
+      "changedFields": [
+        "createdAt",
+        "path"
+      ],
+      "oldParent": "17",
+      "newParent": "archived_sessions"
+    }
+  ]
+}

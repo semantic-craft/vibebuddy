@@ -451,3 +451,10 @@ OpenCode 界面启用与上游插件接线分别验收：本机缺少 Sonori V2 
 删除语音凭据（`VoiceServices.disconnect`）时移除全部语音会话条目，旧会话改用 `finishTasksAndInvalidate()`：正在进行的合成（包括其他服务商的）照常完成，之后会话才作废，下一次请求重新建连，代价只是一次握手。停用文本服务（`TextServiceCredentials.disable`）时作废全部文本会话，仍用 `invalidateAndCancel()`。整体移除的原因是会话按服务地址分组，没法从服务商可靠反查到地址。取消单条回报只取消当前任务，不作废会话。Qwen 每次合成仍新建 socket，只复用底层会话；Qwen 池与 HTTP 语音共用同一套无存储配置（`urlCache`、`httpCookieStorage`、`urlCredentialStorage` 置空，关闭 `httpShouldSetCookies`），只是超时用 Qwen 自己的 15 秒，避免长期复用的会话在多次握手之间保留 Cookie 或凭据（原先每次合成也是 15 秒上限）。HTTP 语音的超时、失败分类和测试替身 `sessionOverride`（每次新建、用完作废）不变。
 
 PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败：`withValue` 闭包里的 `try` 全在 `#expect` 宏展开内，编译器推断不出闭包会 throw。修正为显式 `() async throws -> Void`，与 `ProviderWireTests` 的写法一致；同文件四处 `withValue` 闭包一并标注。本工单不做耗时对比（#143 门禁已以 not planned 关闭）。见 [PR #146](https://github.com/semantic-craft/sonori/pull/146)、[#142](https://github.com/semantic-craft/sonori/issues/142)。
+
+
+## 2026-10-17 · 真实性能按热点修复，启动增长与持续增长分开判读
+
+用户要求继续修复真实 p95、主线程卡顿和内存增长，维持全部原阈值、原 10 条暂停队列、不合并与不关闭 #9。原生调用栈先定位同名组显示名的重复账号/后缀计算，以及 Grok Bot 指纹反复枚举并解码整个缓存目录；本轮按组计算显示名，标准名册直接定位，非标准名仍走既有查找。身份、账号、并发写入检查和轮询计划保持。
+
+内存不通过移动采样基线消警。旧进程一小时增长已回到阈值内，新进程分别保留启动/首次开窗和暖机后增量；启动以来增长超限仍照常显示，不标为三项全部通过。真实复验、安装哈希和恢复材料见[本轮 QA](qa/performance-fix-20261017/README.md)。此记录不新增 24 小时门禁或能耗结论。

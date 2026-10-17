@@ -1,0 +1,18 @@
+Sanitized failing/passing output; elisions are marked. Full originals retained privately.
+
+red-tests.txt
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testSelectedCacheCanReadWithDirectoryTraversalOnly]' started.
+Tests/SonoriCoreTests/BotCacheSourceTests.swift:74: error: -[SonoriCoreTests.BotCacheSourceTests testSelectedCacheCanReadWithDirectoryTraversalOnly] : XCTAssertEqual failed: unsupported fingerprint != original fingerprint [file revision attributes elided]
+Tests/SonoriCoreTests/BotCacheSourceTests.swift:75: error: -[SonoriCoreTests.BotCacheSourceTests testSelectedCacheCanReadWithDirectoryTraversalOnly] : XCTAssertEqual failed: threw NSCocoaErrorDomain Code=257 / NSPOSIXErrorDomain Code=13 Permission denied [temporary path elided]
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testSelectedCacheCanReadWithDirectoryTraversalOnly]' failed (0.386 seconds).
+Test Case '-[SonoriAppTests.SourcePerformanceTests testDuplicateSessionTitleRefreshStaysWithinMainThreadStallBudget]' started.
+Tests/SonoriAppTests/SourcePerformanceTests.swift:34: error: -[SonoriAppTests.SourcePerformanceTests testDuplicateSessionTitleRefreshStaysWithinMainThreadStallBudget] : XCTAssertLessThan failed: ("0.372108167") is not less than ("0.25") - Refreshing retained duplicate titles must not block the main actor for a heartbeat stall
+Test Case '-[SonoriAppTests.SourcePerformanceTests testDuplicateSessionTitleRefreshStaysWithinMainThreadStallBudget]' failed (0.900 seconds).
+LINEUP_REFRESH seconds=0.372108167 sessions=600
+
+green-targeted.txt
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testSelectedCacheCanReadWithDirectoryTraversalOnly]' started.
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testSelectedCacheCanReadWithDirectoryTraversalOnly]' passed (0.002 seconds).
+Test Case '-[SonoriAppTests.SourcePerformanceTests testDuplicateSessionTitleRefreshStaysWithinMainThreadStallBudget]' started.
+Test Case '-[SonoriAppTests.SourcePerformanceTests testDuplicateSessionTitleRefreshStaysWithinMainThreadStallBudget]' passed (0.321 seconds).
+LINEUP_REFRESH seconds=0.024334333 sessions=600

@@ -1,0 +1,19 @@
+{
+  "targeted": {
+    "coreTests": 7,
+    "appTests": 7,
+    "skipped": 1,
+    "failures": 0,
+    "lineupSeconds": 0.024334333
+  },
+  "fullSuites": {
+    "SonoriCoreTests.xctest": "Executed 218 tests, with 4 tests skipped and 0 failures (0 unexpected) in 10.465 (10.483) seconds",
+    "SonoriAppTests.xctest": "Executed 210 tests, with 6 tests skipped and 0 failures (0 unexpected) in 25.611 (25.631) seconds"
+  },
+  "lineupFullSuiteSeconds": 0.02301,
+  "fullTotal": 495,
+  "fullSkipped": 10,
+  "fullFailures": 0,
+  "audioSwiftTesting": 64,
+  "appSwiftTesting": 3
+}

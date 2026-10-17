@@ -1,0 +1,16 @@
+{
+  "samples": 11,
+  "pid": 14056,
+  "startUnix": 1792231747.133046,
+  "endUnix": 1792232047.185743,
+  "wallSeconds": 300.052697,
+  "cpuSeconds": 10.73599,
+  "cpuPercentOfOneCore": 3.578035,
+  "interruptWakeups": 8668,
+  "packageIdleWakeups": 68,
+  "footprintStartMiB": 118.891747,
+  "footprintEndMiB": 111.047974,
+  "footprintGrowthMiB": -7.843773,
+  "footprintPeakMiB": 126.641747,
+  "diskBytesWritten": 0
+}

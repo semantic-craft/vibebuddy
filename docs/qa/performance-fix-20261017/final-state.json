@@ -1,0 +1,27 @@
+{
+  "paused": true,
+  "queueCount": 10,
+  "originalQueueEqual": true,
+  "reports": 2666,
+  "hotCold": [
+    [
+      0,
+      666
+    ],
+    [
+      1,
+      2000
+    ]
+  ],
+  "agents": 1728,
+  "connections": 1125,
+  "settingsEqual": true,
+  "originalReportsMissing": 31,
+  "integrity": "ok",
+  "missingExplainedByExistingHistoricalFoldAndRetention": true,
+  "connectionsEqual": false,
+  "oldAgentChoicesEqual": true,
+  "connectionIdentitiesAndOrderEqual": true,
+  "connectionMetadataUpdates": 1,
+  "onlyCodexArchiveFollowAndCreationMetadata": true
+}

@@ -1,0 +1,29 @@
+{
+  "method": "60-second native sample, 5ms interval; counts inclusive and workload-dependent",
+  "frames": [
+    {
+      "inclusiveSamples": 3,
+      "symbol": "LineupWall.members.getter"
+    },
+    {
+      "inclusiveSamples": 3,
+      "symbol": "LineupWall.members.getter"
+    },
+    {
+      "inclusiveSamples": 2,
+      "symbol": "AppModel.refreshLineupCache()"
+    },
+    {
+      "inclusiveSamples": 1,
+      "symbol": "specialized static LineupCatalog.displayNames(agents:bases:)"
+    },
+    {
+      "inclusiveSamples": 1,
+      "symbol": "specialized static LineupCatalog.displayNames(agents:bases:)"
+    },
+    {
+      "inclusiveSamples": 1,
+      "symbol": "AppModel.refreshLineupCache()"
+    }
+  ]
+}
