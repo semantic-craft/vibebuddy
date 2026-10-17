@@ -68,12 +68,16 @@ public enum BotCacheSource {
         guard let context = try? context(url) else { return "unsupported:" + (SourceReader.revision(url) ?? "missing") }
         return [url, context.roster].map { SourceReader.revision($0) ?? "missing" }.joined(separator: "|")
     }
-    static func value(_ url: URL) throws -> [String: Any] {
+    private static func cacheData(_ url: URL) throws -> Data {
         let info = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
         guard info.isRegularFile == true, info.isSymbolicLink != true else { throw Failure.unreadable }
         let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
         let data = try handle.read(upToCount: 8 * 1024 * 1024 + 1) ?? Data()
-        guard data.count <= 8 * 1024 * 1024, let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard data.count <= 8 * 1024 * 1024 else { throw Failure.unsupported }
+        return data
+    }
+    static func value(_ url: URL) throws -> [String: Any] {
+        guard let root = try JSONSerialization.jsonObject(with: cacheData(url)) as? [String: Any],
               let value = root["value"] as? [String: Any] else { throw Failure.unsupported }
         return value
     }
@@ -92,27 +96,28 @@ public enum BotCacheSource {
             guard before == fingerprint(url) else { throw Failure.concurrentWrite }
             return CodexBatch(identity: identity, reports: [], displayName: (botRow["name"] as? String).map { String($0.prefix(120)) }, department: department.map { String($0.prefix(120)) })
         }
-        let transcript = try value(url)
-        guard let entries = transcript["entries"] as? [[String: Any]] else { throw Failure.unsupported }
         var reports: [Report] = []
         var firstUser: String?
         var sawUser = false
-        for entry in entries {
+        // Keep only the entry currently being interpreted alive. Validate the
+        // whole bounded cache first, but never build ignored metadata objects.
+        try JSONProjection.array(cacheData(url), at: ["value", "entries"]) { data in
+            guard let entry = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Failure.unsupported }
             if !sawUser, entry["kind"] as? String == "message" {
                 sawUser = true
                 let message = entry["message"] as? [String: Any]
                 if message?["type"] as? String == "text" { firstUser = RequirementContext.text(message?["content"]) }
             }
             guard entry["kind"] as? String == "send-message", entry["deliverTo"] == nil,
-                  let message = entry["message"] as? [String: Any], message["type"] as? String == "text" else { continue }
+                  let message = entry["message"] as? [String: Any], message["type"] as? String == "text" else { return }
             if let author = entry["author"] as? [String: Any] {
-                guard author["id"] as? String == context.bot else { continue }
+                guard author["id"] as? String == context.bot else { return }
             } else {
                 // Native direct replicas omit author. The selected conversation is a roster-verified
                 // direct bot, and this delivered-message schema carries requestId + sequence.
                 // User input is a different `message` record. Group replicas are never inferred.
                 guard entry["author"] == nil, let request = entry["requestId"] as? String, !request.isEmpty,
-                      entry["seq"] as? Int != nil else { continue }
+                      entry["seq"] as? Int != nil else { return }
             }
             guard let id = entry["id"] as? String, !id.isEmpty, let stamp = entry["timestampMs"] as? NSNumber,
                   let text = message["content"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.unsupported }

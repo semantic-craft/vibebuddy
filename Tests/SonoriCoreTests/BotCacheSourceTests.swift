@@ -75,6 +75,36 @@ final class BotCacheSourceTests: XCTestCase {
         XCTAssertEqual(BotCacheSource.fingerprint(file), before)
         XCTAssertEqual(try BotCacheSource.read(url: file).reports.map(\.text), ["report"])
     }
+    func testIgnoredCacheMetadataDoesNotExpandIntoResidentObjectGraph() throws {
+        let file = try fixture()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        try autoreleasepool {
+            // A single valid 7.6 MiB cache, below the existing 8 MiB cap. Build
+            // bytes directly so setup never constructs the discarded object graph.
+            let ignored = String(repeating: "[0],", count: 2_000_000).dropLast()
+            let json = "{\"value\":{\"unusedMetadata\":[\(ignored)],\"entries\":[{\"kind\":\"message\",\"message\":{\"type\":\"text\",\"content\":\"Original requirement\"}},{\"id\":\"kept\",\"kind\":\"send-message\",\"author\":{\"id\":\"bot-a\"},\"timestampMs\":1700000000000,\"message\":{\"type\":\"text\",\"content\":\"Original report\"}}]}}"
+            try Data(json.utf8).write(to: file)
+        }
+        func footprint() throws -> UInt64 {
+            var usage = rusage_info_v4()
+            let result = withUnsafeMutablePointer(to: &usage) { pointer in
+                pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+            }
+            XCTAssertEqual(result, 0)
+            return usage.ri_phys_footprint
+        }
+        let baseline = try footprint()
+        let batch = try BotCacheSource.read(url: file)
+        XCTAssertEqual(batch.identity.stableAgentID, "bot-a")
+        XCTAssertEqual(batch.reports.map(\.text), ["Original report"])
+        XCTAssertEqual(batch.reports.first?.requirementContext, "Original requirement")
+        let after = try footprint()
+        let growth = after > baseline ? after - baseline : 0
+        print("IGNORED_CACHE_MEMORY growthMiB=\(Double(growth) / 1_048_576)")
+        XCTAssertLessThanOrEqual(growth, HealthThresholds.standard.footprintGrowthPerHour,
+                                "Unused cache fields must not amplify a bounded read beyond the existing 50 MiB budget")
+    }
+
     func testCompletedSourceReadsDoNotAccumulateDiscardedLargeJSONValues() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriReadMemory-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
