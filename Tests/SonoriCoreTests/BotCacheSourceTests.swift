@@ -60,6 +60,20 @@ final class BotCacheSourceTests: XCTestCase {
         try FileManager.default.removeItem(at: context.roster)
         XCTAssertThrowsError(try BotCacheSource.read(url: file))
     }
+    func testSelectedCacheCanReadWithDirectoryTraversalOnly() throws {
+        let file = try fixture()
+        let root = file.deletingLastPathComponent()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let before = BotCacheSource.fingerprint(file)
+        // The selected transcript and its named roster are readable, while listing
+        // other account files in the parent directory is not permitted.
+        try FileManager.default.setAttributes([.posixPermissions: 0o111], ofItemAtPath: root.path)
+        XCTAssertEqual(BotCacheSource.fingerprint(file), before)
+        XCTAssertEqual(try BotCacheSource.read(url: file).reports.map(\.text), ["report"])
+    }
     func testExplicitRosterDepartmentIsUsedWithoutDiscoveringNewBots() throws {
         let file = try fixture(); defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let roster = try BotCacheSource.context(file).roster

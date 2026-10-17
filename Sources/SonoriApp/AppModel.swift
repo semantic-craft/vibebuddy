@@ -184,8 +184,7 @@ import Combine
         }
         baseEntries = nextEntries
         displayNameBases = bases
-        let groups = Dictionary(grouping: snapshot.agents) { bases[$0.id] ?? "" }
-        displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, base: bases[$0.id] ?? "", peers: groups[bases[$0.id] ?? ""] ?? [$0])) }, uniquingKeysWith: { first, _ in first })
+        displayNames = LineupCatalog.displayNames(agents: snapshot.agents, bases: bases)
         var latest = byAgent.compactMapValues { $0.max { $0.orderingDate < $1.orderingDate } }
         // A platform speaker shows the newest report of all sessions merged under it.
         let speakers = Set(snapshot.agents.map(\.id).filter(\.isPlatformSpeaker))

@@ -48,8 +48,20 @@ public enum BotCacheSource {
         let accountKey = String(key[..<marker.lowerBound])
         let bot = String(key[marker.upperBound...])
         guard !bot.isEmpty else { throw Failure.unsupported }
-        let files = try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
-        guard let roster = files.first(where: { $0.pathExtension == "blob" && decodeKey($0.deletingPathExtension().lastPathComponent) == accountKey + ".roster.last-roster" }) else { throw Failure.incompleteRoster }
+        let directory = url.deletingLastPathComponent()
+        let rosterKey = accountKey + ".roster.last-roster"
+        let namedRoster = directory.appendingPathComponent(encodeKey(rosterKey) + ".blob")
+        let roster: URL
+        if FileManager.default.fileExists(atPath: namedRoster.path) {
+            roster = namedRoster
+        } else {
+            // Retain support for previously accepted noncanonical base32 names.
+            // Normal selected caches need only their transcript and named roster;
+            // fingerprinting must not enumerate and decode every other account file.
+            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            guard let found = files.first(where: { $0.pathExtension == "blob" && decodeKey($0.deletingPathExtension().lastPathComponent) == rosterKey }) else { throw Failure.incompleteRoster }
+            roster = found
+        }
         return (try contextScope(url), bot, roster)
     }
     public static func fingerprint(_ url: URL) -> String {

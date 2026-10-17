@@ -4,6 +4,38 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class SourcePerformanceTests: XCTestCase {
+    func testDuplicateSessionTitleRefreshStaysWithinMainThreadStallBudget() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriNames-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let now = Date()
+        let agents = (0..<600).map { index in
+            var profile = AgentProfile(id: AgentIdentity(source: "codex", accountScope: "fixture:\(index % 2)",
+                stableAgentID: String(format: "session-%08d", index)), name: "项目 · 会话", voice: store.defaultVoice)
+            profile.overridesDefaults = false
+            profile.joinedAt = now
+            return profile
+        }
+        try store.update { state in
+            state.agents = agents
+            state.reports = (0..<2000).map { index in
+                Report(nativeID: "report-\(index)", agent: agents[index % agents.count].id,
+                       text: "fixture", occurredAt: now, receivedAt: now)
+            }
+        }
+        let model = AppModel(store: store, startMonitoring: false,
+                             voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()),
+                             sourceRoots: SourceRoots(home: root))
+        let start = ContinuousClock.now
+        let names = agents.map { model.displayName($0) }
+        let duration = (ContinuousClock.now - start).components
+        let seconds = Double(duration.seconds) + Double(duration.attoseconds) / 1e18
+        XCTAssertEqual(Set(names).count, agents.count, "Duplicate titles must remain distinguishable across accounts and sessions")
+        XCTAssertLessThan(seconds, HeartbeatJudge.stallThreshold,
+                          "Refreshing retained duplicate titles must not block the main actor for a heartbeat stall")
+        print("LINEUP_REFRESH seconds=\(seconds) sessions=\(agents.count)")
+    }
+
     private func usage() throws -> rusage_info_v4 {
         var value = rusage_info_v4()
         let result = withUnsafeMutablePointer(to: &value) { pointer in

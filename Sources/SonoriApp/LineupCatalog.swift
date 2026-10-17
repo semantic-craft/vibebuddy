@@ -46,20 +46,42 @@ enum VoiceFilter: String, CaseIterable {
     }
     /// `peers` are all speakers sharing `base` (callers group once instead of filtering per row).
     static func displayName(of profile: AgentProfile, base: String, peers: [AgentProfile]) -> String {
-        guard peers.contains(where: { $0.id != profile.id }) else { return base }
-        func scopeLabel(_ identity: AgentIdentity) -> String {
-            if let workspace = workspace(of: identity) { return workspace }
-            let scopes = Set(peers.map(\.id.accountScope)).sorted()
-            return "账号\((scopes.firstIndex(of: identity.accountScope) ?? 0) + 1)"
-        }
-        let scope = scopeLabel(profile.id)
-        let qualified = "\(base) · \(scope)"
-        guard peers.contains(where: { $0.id != profile.id && scopeLabel($0.id) == scope }) else { return qualified }
-        // Same workspace can contain several identically titled sessions.
+        names(base: base, peers: peers)[profile.id] ?? base
+    }
+    /// A snapshot refresh resolves a whole title group at once. Account ranks and
+    /// suffix collisions are shared by that group, rather than rebuilt per row.
+    static func displayNames(agents: [AgentProfile], bases: [AgentIdentity: String]) -> [AgentIdentity: String] {
+        let groups = Dictionary(grouping: agents) { bases[$0.id] ?? baseName(of: $0, reports: []) }
+        var result: [AgentIdentity: String] = [:]
+        for (base, peers) in groups { result.merge(names(base: base, peers: peers)) { first, _ in first } }
+        return result
+    }
+    private static func names(base: String, peers: [AgentProfile]) -> [AgentIdentity: String] {
+        guard peers.count > 1 else { return Dictionary(peers.map { ($0.id, base) }, uniquingKeysWith: { first, _ in first }) }
+        let scopes = Set(peers.map(\.id.accountScope)).sorted()
+        let ranks = Dictionary(uniqueKeysWithValues: scopes.enumerated().map { ($0.element, $0.offset + 1) })
+        let labels = Dictionary(peers.map { profile in
+            (profile.id, workspace(of: profile.id) ?? "账号\(ranks[profile.id.accountScope] ?? 1)")
+        }, uniquingKeysWith: { first, _ in first })
+        let labelCounts = labels.values.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
         let ids = peers.map(\.id.stableAgentID)
-        var length = 6
-        while length < profile.id.stableAgentID.count && ids.filter({ $0.suffix(length) == profile.id.stableAgentID.suffix(length) }).count > 1 { length += 1 }
-        return "\(qualified) · \(PlatformInfo.info(for: profile.id.source).name) #\(profile.id.stableAgentID.suffix(length))"
+        var suffixCounts: [Int: [Substring: Int]] = [:]
+        var result: [AgentIdentity: String] = [:]
+        for profile in peers {
+            let scope = labels[profile.id]!
+            let qualified = "\(base) · \(scope)"
+            guard labelCounts[scope, default: 0] > 1 else { result[profile.id] = qualified; continue }
+            var length = 6
+            while length < profile.id.stableAgentID.count {
+                if suffixCounts[length] == nil {
+                    suffixCounts[length] = ids.reduce(into: [:]) { $0[$1.suffix(length), default: 0] += 1 }
+                }
+                if suffixCounts[length]?[profile.id.stableAgentID.suffix(length), default: 0] ?? 0 <= 1 { break }
+                length += 1
+            }
+            result[profile.id] = "\(qualified) · \(PlatformInfo.info(for: profile.id.source).name) #\(profile.id.stableAgentID.suffix(length))"
+        }
+        return result
     }
 
     static func baseName(of profile: AgentProfile, reports: [Report], sourceName: String? = nil) -> String {
