@@ -1,0 +1,32 @@
+Test Suite 'Selected tests' started at 2026-10-17 15:00:16.046.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-17 15:00:16.046.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-17 15:00:16.115.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-17 15:00:16.115.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-17 15:00:16.168.
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/RuntimeHealthMonitorTests.swift:23: error: -[SonoriAppTests.RuntimeHealthMonitorTests testColdRowsTriggerStorageWarningAndAppearInExport] : XCTAssertNotNil failed
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/RuntimeHealthMonitorTests.swift:24: error: -[SonoriAppTests.RuntimeHealthMonitorTests testColdRowsTriggerStorageWarningAndAppearInExport] : XCTAssertTrue failed
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/RuntimeHealthMonitorTests.swift:25: error: -[SonoriAppTests.RuntimeHealthMonitorTests testColdRowsTriggerStorageWarningAndAppearInExport] : XCTAssertTrue failed
+	 Executed 2 tests, with 3 failures (0 unexpected) in 0.189 (0.190) seconds
+	 Executed 2 tests, with 3 failures (0 unexpected) in 0.189 (0.190) seconds
+Test Suite 'Selected tests' failed at 2026-10-17 15:00:16.358.
+	 Executed 2 tests, with 3 failures (0 unexpected) in 0.189 (0.190) seconds
+Test Suite 'Selected tests' started at 2026-10-17 15:00:13.959.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-17 15:00:13.959.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-17 15:00:14.038.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-10-17 15:00:14.039.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' started at 2026-10-17 15:00:14.096.
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/RuntimeHealthMonitorTests.swift:23: error: -[SonoriAppTests.RuntimeHealthMonitorTests testColdRowsTriggerStorageWarningAndAppearInExport] : XCTAssertNotNil failed
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/RuntimeHealthMonitorTests.swift:24: error: -[SonoriAppTests.RuntimeHealthMonitorTests testColdRowsTriggerStorageWarningAndAppearInExport] : XCTAssertTrue failed
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/RuntimeHealthMonitorTests.swift:25: error: -[SonoriAppTests.RuntimeHealthMonitorTests testColdRowsTriggerStorageWarningAndAppearInExport] : XCTAssertTrue failed
+	 Executed 2 tests, with 3 failures (0 unexpected) in 0.374 (0.375) seconds
+	 Executed 2 tests, with 3 failures (0 unexpected) in 0.374 (0.375) seconds
+Test Suite 'Selected tests' failed at 2026-10-17 15:00:14.471.
+	 Executed 2 tests, with 3 failures (0 unexpected) in 0.374 (0.375) seconds

@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 统计读取不能提前提交写入合并窗口
+- 出事：#159 本轮首版统计以 `draining: true` 查询冷热计数，打开历史页后每次状态刷新都会提前提交待写代，破坏原来的两秒写入合并；在本分支复查时发现，尚未提交或合并。
+- 修复：统计在写入器队列把已存计数与待写热区、逐出记录合并；重播冷行先扣除重叠，不为读统计写盘。
+- Done right: `HistoryCountsTests.testCountsIncludePendingEvictionAndReplayWithoutFlushingCoalescedWrites` 在首版有计数提交断言失败，修后通过；同时验证待写逐出与重播前后计数和实际落盘一致。
+- Seen 1x (2026-10-17)
+
 ### DispatchQueue.sync 不保证离开调用线程，跨线程要求要用 async 提交再等待
 - 出事：#136 初版 `BackgroundInboxWriter.commitNow` 用 `queue.sync` 实现同步提交，提交跑回 MainActor，`testDefaultWriterCommitsOffTheMainActor` 先失败。这是 GCD 文档写明的行为（`sync` 「invokes the block on the current thread when possible」），不是某台机器或某个 macOS 版本的特有现象。
 - 修复：先改为 `queue.async` + 信号量等待；图灵审查指出裸信号量不传递等待方 QoS（主线程等 `.utility` 队列会优先级反转），PR #147 后续提交改为 `DispatchWorkItem` 提交后 `wait()`，且只有退出、睡眠、同步模式与启动迁移才等待，合并窗口改为异步提交。
