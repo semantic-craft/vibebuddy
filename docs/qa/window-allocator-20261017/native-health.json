@@ -1,0 +1,44 @@
+{
+  "early": {
+    "time": 1792247737.74,
+    "elapsedMinutes": 5.8028225342432656,
+    "rows": [
+      "内存占用：126.7 MB；阈值 ≤ 300.0 MB；正常, ID: sonori.status.health.footprint",
+      "内存增长（近 5 分钟）：87.0 MB；阈值 ≤ 50.0 MB；超限：超出 37.0 MB, ID: sonori.status.health.footprintGrowth",
+      "收件箱写盘（近 5 分钟）：0.2 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.writes",
+      "轮询每轮耗时 p95：53.8 ms；阈值 ≤ 100.0 ms；正常, ID: sonori.status.health.pollP95",
+      "主线程卡顿（近 5 分钟）：1 次；阈值 ≤ 5 次；正常, ID: sonori.status.health.stalls",
+      "收件箱存储：9.9 MB，回报 2844 条（热区 2000，冷区 844）；阈值 < 上限的 90%（512.0 MB 或 200000 条）；正常, ID: sonori.status.health.storage",
+      "CPU 时间（进程累计）：13.9 秒, ID: sonori.status.health.cpu",
+      "收件箱条数：回报 2844 条（热区 2000，冷区 844）、档案 1787、连接 1127、待播 10, ID: sonori.status.health.counts"
+    ]
+  },
+  "before-hour": {
+    "time": 1792250851.927,
+    "elapsedMinutes": 57.70593920151393,
+    "rows": [
+      "内存占用：106.6 MB；阈值 ≤ 300.0 MB；正常, ID: sonori.status.health.footprint",
+      "内存增长（近 57 分钟）：67.0 MB；阈值 ≤ 50.0 MB；超限：超出 17.0 MB, ID: sonori.status.health.footprintGrowth",
+      "收件箱写盘（近 57 分钟）：0.2 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.writes",
+      "轮询每轮耗时 p95：55.1 ms；阈值 ≤ 100.0 ms；正常, ID: sonori.status.health.pollP95",
+      "主线程卡顿（近 57 分钟）：1 次；阈值 ≤ 5 次；正常, ID: sonori.status.health.stalls",
+      "收件箱存储：10.0 MB，回报 2845 条（热区 2000，冷区 845）；阈值 < 上限的 90%（512.0 MB 或 200000 条）；正常, ID: sonori.status.health.storage",
+      "CPU 时间（进程累计）：64.5 秒, ID: sonori.status.health.cpu",
+      "收件箱条数：回报 2845 条（热区 2000，冷区 845）、档案 1788、连接 1127、待播 10, ID: sonori.status.health.counts"
+    ]
+  },
+  "after-hour": {
+    "time": 1792251113.249,
+    "elapsedMinutes": 62.06130586862564,
+    "rows": [
+      "内存占用：107.5 MB；阈值 ≤ 300.0 MB；正常, ID: sonori.status.health.footprint",
+      "内存增长（近 1 小时）：0.0 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.footprintGrowth",
+      "收件箱写盘（近 1 小时）：0.0 MB；阈值 ≤ 50.0 MB；正常, ID: sonori.status.health.writes",
+      "轮询每轮耗时 p95：31.6 ms；阈值 ≤ 100.0 ms；正常, ID: sonori.status.health.pollP95",
+      "主线程卡顿（近 1 小时）：0 次；阈值 ≤ 5 次；正常, ID: sonori.status.health.stalls",
+      "收件箱存储：10.0 MB，回报 2845 条（热区 2000，冷区 845）；阈值 < 上限的 90%（512.0 MB 或 200000 条）；正常, ID: sonori.status.health.storage",
+      "CPU 时间（进程累计）：69.7 秒, ID: sonori.status.health.cpu",
+      "收件箱条数：回报 2845 条（热区 2000，冷区 845）、档案 1788、连接 1127、待播 10, ID: sonori.status.health.counts"
+    ]
+  }
+}

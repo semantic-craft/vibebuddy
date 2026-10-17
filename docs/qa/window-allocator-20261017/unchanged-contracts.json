@@ -1,0 +1,30 @@
+{
+  "Sources/SonoriCore/RuntimeHealth.swift": {
+    "unchangedSince": "ce343c0",
+    "sha256": "b1a5657c82196809d2e16c06178e8938b8773c6cf9d79d52e56b48ca68a4f07b"
+  },
+  "Sources/SonoriApp/RuntimeHealthMonitor.swift": {
+    "unchangedSince": "ce343c0",
+    "sha256": "58f1e48350757bfef9bc942ba1f64d758ec3b4753a5706b407edbef9c07aaa81"
+  },
+  "Sources/SonoriApp/FileSourceMonitor.swift": {
+    "unchangedSince": "ce343c0",
+    "sha256": "be1226369fad69913755ce616ecb690278bd8d8ee7801a13f0dd5cee1a5e529f"
+  },
+  "Sources/SonoriApp/AppModel.swift": {
+    "unchangedSince": "ce343c0",
+    "sha256": "922000aab95ccaf57fe8597800c00a245a21c813d7211a9ebdadad9b9df2cdcc"
+  },
+  "Sources/SonoriAudio/ProviderSessionPool.swift": {
+    "unchangedSince": "ce343c0",
+    "sha256": "1172197133c3719a09a774f232f31ae1301e07b64b2a3037b134af159e1d738c"
+  },
+  "Sources/SonoriCore/ReportTextService.swift": {
+    "unchangedSince": "ce343c0",
+    "sha256": "9696d18069973492fffea51019f990384ea395d8484cd6d4470c2e4d587acfb1"
+  },
+  "Sources/SonoriCore/InboxDatabase.swift": {
+    "unchangedSince": "ce343c0",
+    "sha256": "4aeea90ac7d80932a54de2398b506b52f3119453d4ab5f2d5628cae77d65ef92"
+  }
+}

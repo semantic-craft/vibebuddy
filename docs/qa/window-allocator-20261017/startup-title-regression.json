@@ -1,0 +1,11 @@
+{
+  "test": "CodexSourceTests.testStartupTitleBatchDoesNotParseDiscardedCompletionDates",
+  "batchSize": 32,
+  "headerBytesApprox": 110000,
+  "beforeSeconds": 2.466356333316071,
+  "afterTargetedSeconds": 0.04925491666654125,
+  "afterFullSuiteSeconds": 0.04945483335177414,
+  "budgetSeconds": 0.1,
+  "scope": "one startup title batch, not a p95 estimate",
+  "laterIdentityChangeRejected": true
+}

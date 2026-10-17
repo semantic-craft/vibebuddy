@@ -1,0 +1,49 @@
+{
+  "state": {
+    "paused": true,
+    "queueCount": 10,
+    "originalQueueEqual": true,
+    "reports": 2845,
+    "hotCold": [
+      [
+        0,
+        845
+      ],
+      [
+        1,
+        2000
+      ]
+    ],
+    "agents": 1788,
+    "connections": 1127,
+    "settingsEqual": true,
+    "originalReportsMissing": 1,
+    "integrity": "ok",
+    "missingExplainedByExistingHistoricalFoldAndRetention": false,
+    "missingExplainedByExistingColdRetention": true,
+    "connectionsEqual": true,
+    "oldAgentChoicesEqual": true,
+    "connectionIdentitiesAndOrderEqual": true,
+    "originalConnectionIdentitiesAndRelativeOrderPreserved": true,
+    "newConnectionCount": 0,
+    "newConnectionSources": {},
+    "connectionMetadataUpdates": 0,
+    "onlyCodexArchiveFollowAndCreationMetadata": true
+  },
+  "hourAudit": {
+    "time": 1792251084.406145,
+    "fullSettingsEqualAtFinalInstall": true,
+    "hourStartReportCount": 2843,
+    "hourEndReportCount": 2845,
+    "hourStartReportsMissing": 0,
+    "newUniqueReports": 2,
+    "newSources": {
+      "grok-bot-cache": 1,
+      "deepseek-harness": 1
+    },
+    "newLiveReports": 1,
+    "newNonLiveReports": 1,
+    "binarySHA256": "1ff9d2a890cf2d3387ac943854342620e9deb9c51adf07cbe06b69f785f9acc4",
+    "strictSignatureVerified": true
+  }
+}

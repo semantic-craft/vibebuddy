@@ -1,0 +1,17 @@
+{
+  "test": "BotCacheSourceTests.testIgnoredCacheMetadataDoesNotExpandIntoResidentObjectGraph",
+  "beforeCode": "ce343c075f84057ca3784614277720efdc325e71",
+  "beforeGrowthMiB": 74.21881866455078,
+  "afterTargetedGrowthMiB": 0.1875,
+  "afterFullSuiteGrowthMiB": 0.0,
+  "budgetBytes": 52428800,
+  "fixtureBytesApprox": 8000000,
+  "runsPerInvocation": 1,
+  "input": "one valid cache below the existing 8 MiB cap, with unused nested metadata and a real accepted message",
+  "assertions": [
+    "bot identity",
+    "report text",
+    "first user requirement",
+    "existing memory growth budget"
+  ]
+}

@@ -1,0 +1,1890 @@
+[
+  {
+    "elapsedMinutes": 0.0,
+    "footprintMiB": 1.750481
+  },
+  {
+    "elapsedMinutes": 1.8e-05,
+    "footprintMiB": 1.875481
+  },
+  {
+    "elapsedMinutes": 0.016807,
+    "footprintMiB": 65.56353
+  },
+  {
+    "elapsedMinutes": 0.033649,
+    "footprintMiB": 69.18853
+  },
+  {
+    "elapsedMinutes": 0.050457,
+    "footprintMiB": 71.891655
+  },
+  {
+    "elapsedMinutes": 0.0673,
+    "footprintMiB": 72.12603
+  },
+  {
+    "elapsedMinutes": 0.084007,
+    "footprintMiB": 71.954155
+  },
+  {
+    "elapsedMinutes": 0.100854,
+    "footprintMiB": 71.829155
+  },
+  {
+    "elapsedMinutes": 0.117661,
+    "footprintMiB": 71.90728
+  },
+  {
+    "elapsedMinutes": 0.13447,
+    "footprintMiB": 71.81353
+  },
+  {
+    "elapsedMinutes": 0.151297,
+    "footprintMiB": 71.81353
+  },
+  {
+    "elapsedMinutes": 0.168071,
+    "footprintMiB": 71.829155
+  },
+  {
+    "elapsedMinutes": 0.184914,
+    "footprintMiB": 71.829155
+  },
+  {
+    "elapsedMinutes": 0.20171,
+    "footprintMiB": 71.78228
+  },
+  {
+    "elapsedMinutes": 0.218456,
+    "footprintMiB": 71.87603
+  },
+  {
+    "elapsedMinutes": 0.235201,
+    "footprintMiB": 71.78228
+  },
+  {
+    "elapsedMinutes": 0.252011,
+    "footprintMiB": 71.78228
+  },
+  {
+    "elapsedMinutes": 0.268844,
+    "footprintMiB": 71.891655
+  },
+  {
+    "elapsedMinutes": 0.285604,
+    "footprintMiB": 71.797905
+  },
+  {
+    "elapsedMinutes": 0.302444,
+    "footprintMiB": 71.797905
+  },
+  {
+    "elapsedMinutes": 0.319256,
+    "footprintMiB": 71.891655
+  },
+  {
+    "elapsedMinutes": 0.336075,
+    "footprintMiB": 71.797905
+  },
+  {
+    "elapsedMinutes": 0.352877,
+    "footprintMiB": 71.797905
+  },
+  {
+    "elapsedMinutes": 0.369612,
+    "footprintMiB": 71.797905
+  },
+  {
+    "elapsedMinutes": 0.386332,
+    "footprintMiB": 71.797905
+  },
+  {
+    "elapsedMinutes": 0.403143,
+    "footprintMiB": 71.797905
+  },
+  {
+    "elapsedMinutes": 0.419981,
+    "footprintMiB": 59.03228
+  },
+  {
+    "elapsedMinutes": 0.436713,
+    "footprintMiB": 59.03228
+  },
+  {
+    "elapsedMinutes": 0.453557,
+    "footprintMiB": 59.03228
+  },
+  {
+    "elapsedMinutes": 0.470408,
+    "footprintMiB": 59.03228
+  },
+  {
+    "elapsedMinutes": 0.487214,
+    "footprintMiB": 59.03228
+  },
+  {
+    "elapsedMinutes": 0.504071,
+    "footprintMiB": 59.03228
+  },
+  {
+    "elapsedMinutes": 0.520852,
+    "footprintMiB": 59.03228
+  },
+  {
+    "elapsedMinutes": 0.537732,
+    "footprintMiB": 59.00103
+  },
+  {
+    "elapsedMinutes": 0.554543,
+    "footprintMiB": 59.00103
+  },
+  {
+    "elapsedMinutes": 0.571335,
+    "footprintMiB": 59.00103
+  },
+  {
+    "elapsedMinutes": 0.588167,
+    "footprintMiB": 59.00103
+  },
+  {
+    "elapsedMinutes": 0.605012,
+    "footprintMiB": 59.00103
+  },
+  {
+    "elapsedMinutes": 0.621852,
+    "footprintMiB": 58.954155
+  },
+  {
+    "elapsedMinutes": 0.638704,
+    "footprintMiB": 58.954155
+  },
+  {
+    "elapsedMinutes": 0.655412,
+    "footprintMiB": 58.954155
+  },
+  {
+    "elapsedMinutes": 0.672209,
+    "footprintMiB": 58.954155
+  },
+  {
+    "elapsedMinutes": 0.689036,
+    "footprintMiB": 59.047905
+  },
+  {
+    "elapsedMinutes": 0.705864,
+    "footprintMiB": 58.954155
+  },
+  {
+    "elapsedMinutes": 0.722614,
+    "footprintMiB": 58.90728
+  },
+  {
+    "elapsedMinutes": 0.739375,
+    "footprintMiB": 94.344826
+  },
+  {
+    "elapsedMinutes": 0.756079,
+    "footprintMiB": 110.735474
+  },
+  {
+    "elapsedMinutes": 0.772811,
+    "footprintMiB": 109.985474
+  },
+  {
+    "elapsedMinutes": 0.789582,
+    "footprintMiB": 110.001099
+  },
+  {
+    "elapsedMinutes": 0.806346,
+    "footprintMiB": 110.157349
+  },
+  {
+    "elapsedMinutes": 0.823109,
+    "footprintMiB": 109.969849
+  },
+  {
+    "elapsedMinutes": 0.839876,
+    "footprintMiB": 109.813599
+  },
+  {
+    "elapsedMinutes": 0.856653,
+    "footprintMiB": 109.891724
+  },
+  {
+    "elapsedMinutes": 0.873337,
+    "footprintMiB": 109.891724
+  },
+  {
+    "elapsedMinutes": 0.890129,
+    "footprintMiB": 109.797974
+  },
+  {
+    "elapsedMinutes": 0.906884,
+    "footprintMiB": 109.969849
+  },
+  {
+    "elapsedMinutes": 0.923659,
+    "footprintMiB": 109.813599
+  },
+  {
+    "elapsedMinutes": 0.940435,
+    "footprintMiB": 109.813599
+  },
+  {
+    "elapsedMinutes": 0.957168,
+    "footprintMiB": 110.188599
+  },
+  {
+    "elapsedMinutes": 0.973936,
+    "footprintMiB": 110.032349
+  },
+  {
+    "elapsedMinutes": 0.990656,
+    "footprintMiB": 110.032349
+  },
+  {
+    "elapsedMinutes": 1.007413,
+    "footprintMiB": 110.141724
+  },
+  {
+    "elapsedMinutes": 1.024179,
+    "footprintMiB": 112.813599
+  },
+  {
+    "elapsedMinutes": 1.040924,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.057681,
+    "footprintMiB": 112.844849
+  },
+  {
+    "elapsedMinutes": 1.074386,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.091165,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.10795,
+    "footprintMiB": 112.813599
+  },
+  {
+    "elapsedMinutes": 1.124662,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.141425,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.158194,
+    "footprintMiB": 112.844849
+  },
+  {
+    "elapsedMinutes": 1.174957,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.191702,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.208431,
+    "footprintMiB": 112.813599
+  },
+  {
+    "elapsedMinutes": 1.225137,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.241865,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.258637,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.275385,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.292169,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.308935,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.325668,
+    "footprintMiB": 112.735474
+  },
+  {
+    "elapsedMinutes": 1.342414,
+    "footprintMiB": 112.735474
+  },
+  {
+    "elapsedMinutes": 1.359206,
+    "footprintMiB": 112.751099
+  },
+  {
+    "elapsedMinutes": 1.375983,
+    "footprintMiB": 112.766724
+  },
+  {
+    "elapsedMinutes": 1.392752,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.409483,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.426174,
+    "footprintMiB": 112.751099
+  },
+  {
+    "elapsedMinutes": 1.442948,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.459687,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.476469,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.49318,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.509897,
+    "footprintMiB": 112.719849
+  },
+  {
+    "elapsedMinutes": 1.52663,
+    "footprintMiB": 113.407349
+  },
+  {
+    "elapsedMinutes": 1.54338,
+    "footprintMiB": 116.829224
+  },
+  {
+    "elapsedMinutes": 1.560138,
+    "footprintMiB": 116.829224
+  },
+  {
+    "elapsedMinutes": 1.576919,
+    "footprintMiB": 119.969849
+  },
+  {
+    "elapsedMinutes": 1.593701,
+    "footprintMiB": 119.813599
+  },
+  {
+    "elapsedMinutes": 1.610498,
+    "footprintMiB": 119.797974
+  },
+  {
+    "elapsedMinutes": 1.627264,
+    "footprintMiB": 119.922974
+  },
+  {
+    "elapsedMinutes": 1.644062,
+    "footprintMiB": 119.829224
+  },
+  {
+    "elapsedMinutes": 1.660845,
+    "footprintMiB": 119.610474
+  },
+  {
+    "elapsedMinutes": 1.677568,
+    "footprintMiB": 119.782349
+  },
+  {
+    "elapsedMinutes": 1.694283,
+    "footprintMiB": 119.626099
+  },
+  {
+    "elapsedMinutes": 1.711068,
+    "footprintMiB": 119.641724
+  },
+  {
+    "elapsedMinutes": 1.727822,
+    "footprintMiB": 119.735474
+  },
+  {
+    "elapsedMinutes": 1.744593,
+    "footprintMiB": 119.641724
+  },
+  {
+    "elapsedMinutes": 1.761323,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 1.7781,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 1.794846,
+    "footprintMiB": 119.672974
+  },
+  {
+    "elapsedMinutes": 1.811617,
+    "footprintMiB": 119.626099
+  },
+  {
+    "elapsedMinutes": 1.828382,
+    "footprintMiB": 119.626099
+  },
+  {
+    "elapsedMinutes": 1.845172,
+    "footprintMiB": 119.626099
+  },
+  {
+    "elapsedMinutes": 1.861965,
+    "footprintMiB": 119.641724
+  },
+  {
+    "elapsedMinutes": 1.878779,
+    "footprintMiB": 119.641724
+  },
+  {
+    "elapsedMinutes": 1.895559,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 1.912298,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 1.929072,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 1.945795,
+    "footprintMiB": 119.813599
+  },
+  {
+    "elapsedMinutes": 1.962562,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 1.979287,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 1.996085,
+    "footprintMiB": 119.813599
+  },
+  {
+    "elapsedMinutes": 2.012823,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.029602,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.046387,
+    "footprintMiB": 119.766724
+  },
+  {
+    "elapsedMinutes": 2.063123,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 2.079859,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 2.096586,
+    "footprintMiB": 119.782349
+  },
+  {
+    "elapsedMinutes": 2.113364,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 2.130175,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.146923,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.163727,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.180515,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.197305,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.214035,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.230816,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.247577,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.264312,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.281051,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.297755,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.314515,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.331241,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.34799,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.364771,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.381571,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.398365,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.41517,
+    "footprintMiB": 119.782349
+  },
+  {
+    "elapsedMinutes": 2.431916,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.448665,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.465469,
+    "footprintMiB": 119.766724
+  },
+  {
+    "elapsedMinutes": 2.482266,
+    "footprintMiB": 119.672974
+  },
+  {
+    "elapsedMinutes": 2.499013,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 2.515809,
+    "footprintMiB": 119.844849
+  },
+  {
+    "elapsedMinutes": 2.53256,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 2.549283,
+    "footprintMiB": 119.641724
+  },
+  {
+    "elapsedMinutes": 2.565997,
+    "footprintMiB": 119.797974
+  },
+  {
+    "elapsedMinutes": 2.582776,
+    "footprintMiB": 119.641724
+  },
+  {
+    "elapsedMinutes": 2.599598,
+    "footprintMiB": 119.641724
+  },
+  {
+    "elapsedMinutes": 2.616312,
+    "footprintMiB": 119.813599
+  },
+  {
+    "elapsedMinutes": 2.633077,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.649861,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.666637,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.683397,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.700167,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.716946,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.733751,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.750563,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.767341,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.784091,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.800888,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.817666,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.834458,
+    "footprintMiB": 119.751099
+  },
+  {
+    "elapsedMinutes": 2.851164,
+    "footprintMiB": 119.657349
+  },
+  {
+    "elapsedMinutes": 2.867947,
+    "footprintMiB": 119.719849
+  },
+  {
+    "elapsedMinutes": 2.884731,
+    "footprintMiB": 119.782349
+  },
+  {
+    "elapsedMinutes": 2.901461,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 2.918252,
+    "footprintMiB": 119.688599
+  },
+  {
+    "elapsedMinutes": 2.935029,
+    "footprintMiB": 119.829224
+  },
+  {
+    "elapsedMinutes": 2.951795,
+    "footprintMiB": 111.563599
+  },
+  {
+    "elapsedMinutes": 2.968575,
+    "footprintMiB": 111.563599
+  },
+  {
+    "elapsedMinutes": 2.985386,
+    "footprintMiB": 111.563599
+  },
+  {
+    "elapsedMinutes": 3.002191,
+    "footprintMiB": 111.563599
+  },
+  {
+    "elapsedMinutes": 3.01899,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.035788,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.052553,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.069332,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.086139,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.102957,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.119765,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.136573,
+    "footprintMiB": 111.516724
+  },
+  {
+    "elapsedMinutes": 3.153393,
+    "footprintMiB": 106.594872
+  },
+  {
+    "elapsedMinutes": 3.170186,
+    "footprintMiB": 106.594872
+  },
+  {
+    "elapsedMinutes": 3.186901,
+    "footprintMiB": 106.594872
+  },
+  {
+    "elapsedMinutes": 3.203672,
+    "footprintMiB": 106.641747
+  },
+  {
+    "elapsedMinutes": 3.220457,
+    "footprintMiB": 106.641747
+  },
+  {
+    "elapsedMinutes": 3.237238,
+    "footprintMiB": 106.641747
+  },
+  {
+    "elapsedMinutes": 3.254045,
+    "footprintMiB": 106.172974
+  },
+  {
+    "elapsedMinutes": 3.270839,
+    "footprintMiB": 106.172974
+  },
+  {
+    "elapsedMinutes": 3.287627,
+    "footprintMiB": 106.172974
+  },
+  {
+    "elapsedMinutes": 3.304422,
+    "footprintMiB": 106.344872
+  },
+  {
+    "elapsedMinutes": 3.321168,
+    "footprintMiB": 106.329247
+  },
+  {
+    "elapsedMinutes": 3.337991,
+    "footprintMiB": 106.126099
+  },
+  {
+    "elapsedMinutes": 3.354778,
+    "footprintMiB": 106.407372
+  },
+  {
+    "elapsedMinutes": 3.371578,
+    "footprintMiB": 106.282372
+  },
+  {
+    "elapsedMinutes": 3.388378,
+    "footprintMiB": 106.282372
+  },
+  {
+    "elapsedMinutes": 3.405163,
+    "footprintMiB": 106.438622
+  },
+  {
+    "elapsedMinutes": 3.421883,
+    "footprintMiB": 106.282372
+  },
+  {
+    "elapsedMinutes": 3.438602,
+    "footprintMiB": 106.282372
+  },
+  {
+    "elapsedMinutes": 3.455359,
+    "footprintMiB": 106.391747
+  },
+  {
+    "elapsedMinutes": 3.472143,
+    "footprintMiB": 106.282372
+  },
+  {
+    "elapsedMinutes": 3.488926,
+    "footprintMiB": 106.126099
+  },
+  {
+    "elapsedMinutes": 3.505712,
+    "footprintMiB": 106.126099
+  },
+  {
+    "elapsedMinutes": 3.522516,
+    "footprintMiB": 106.157372
+  },
+  {
+    "elapsedMinutes": 3.539276,
+    "footprintMiB": 106.172997
+  },
+  {
+    "elapsedMinutes": 3.556061,
+    "footprintMiB": 106.172997
+  },
+  {
+    "elapsedMinutes": 3.572823,
+    "footprintMiB": 106.172997
+  },
+  {
+    "elapsedMinutes": 3.589622,
+    "footprintMiB": 106.172997
+  },
+  {
+    "elapsedMinutes": 3.606413,
+    "footprintMiB": 106.172997
+  },
+  {
+    "elapsedMinutes": 3.623196,
+    "footprintMiB": 106.172997
+  },
+  {
+    "elapsedMinutes": 3.639979,
+    "footprintMiB": 106.172997
+  },
+  {
+    "elapsedMinutes": 3.656765,
+    "footprintMiB": 106.126122
+  },
+  {
+    "elapsedMinutes": 3.673546,
+    "footprintMiB": 110.626122
+  },
+  {
+    "elapsedMinutes": 3.690328,
+    "footprintMiB": 110.626122
+  },
+  {
+    "elapsedMinutes": 3.707113,
+    "footprintMiB": 110.626122
+  },
+  {
+    "elapsedMinutes": 3.723908,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.740693,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.757472,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.774283,
+    "footprintMiB": 110.735497
+  },
+  {
+    "elapsedMinutes": 3.791108,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.807898,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.824698,
+    "footprintMiB": 110.735497
+  },
+  {
+    "elapsedMinutes": 3.841507,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.858299,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.87511,
+    "footprintMiB": 110.797997
+  },
+  {
+    "elapsedMinutes": 3.891812,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.908597,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.92541,
+    "footprintMiB": 110.797997
+  },
+  {
+    "elapsedMinutes": 3.942177,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.958953,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.97575,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 3.992572,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.009365,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.026176,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.042978,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.059788,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.076536,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.093287,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.110111,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.1269,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.14369,
+    "footprintMiB": 110.672997
+  },
+  {
+    "elapsedMinutes": 4.160469,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.177272,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.194045,
+    "footprintMiB": 110.688622
+  },
+  {
+    "elapsedMinutes": 4.210853,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.227641,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.244428,
+    "footprintMiB": 110.751122
+  },
+  {
+    "elapsedMinutes": 4.261206,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.278027,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.294815,
+    "footprintMiB": 110.766747
+  },
+  {
+    "elapsedMinutes": 4.311632,
+    "footprintMiB": 110.672997
+  },
+  {
+    "elapsedMinutes": 4.328403,
+    "footprintMiB": 110.688622
+  },
+  {
+    "elapsedMinutes": 4.345229,
+    "footprintMiB": 110.782372
+  },
+  {
+    "elapsedMinutes": 4.362021,
+    "footprintMiB": 110.688622
+  },
+  {
+    "elapsedMinutes": 4.378861,
+    "footprintMiB": 110.688622
+  },
+  {
+    "elapsedMinutes": 4.395707,
+    "footprintMiB": 110.688622
+  },
+  {
+    "elapsedMinutes": 4.412448,
+    "footprintMiB": 110.688622
+  },
+  {
+    "elapsedMinutes": 4.429235,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.446024,
+    "footprintMiB": 110.641747
+  },
+  {
+    "elapsedMinutes": 4.46286,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.479686,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.496404,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.513191,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.529984,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.546789,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.563596,
+    "footprintMiB": 110.688622
+  },
+  {
+    "elapsedMinutes": 4.580349,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.597173,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.613992,
+    "footprintMiB": 110.751122
+  },
+  {
+    "elapsedMinutes": 4.630783,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.64761,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.664401,
+    "footprintMiB": 110.797997
+  },
+  {
+    "elapsedMinutes": 4.681229,
+    "footprintMiB": 110.704247
+  },
+  {
+    "elapsedMinutes": 4.697988,
+    "footprintMiB": 110.704247
+  },
+  {
+    "elapsedMinutes": 4.714779,
+    "footprintMiB": 110.860497
+  },
+  {
+    "elapsedMinutes": 4.731572,
+    "footprintMiB": 110.704247
+  },
+  {
+    "elapsedMinutes": 4.748402,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.765208,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.782019,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.798862,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.815654,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.832453,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.849247,
+    "footprintMiB": 110.657372
+  },
+  {
+    "elapsedMinutes": 4.866079,
+    "footprintMiB": 110.641724
+  },
+  {
+    "elapsedMinutes": 4.882875,
+    "footprintMiB": 110.876122
+  },
+  {
+    "elapsedMinutes": 4.899717,
+    "footprintMiB": 110.641724
+  },
+  {
+    "elapsedMinutes": 4.916606,
+    "footprintMiB": 111.204224
+  },
+  {
+    "elapsedMinutes": 4.933367,
+    "footprintMiB": 111.297997
+  },
+  {
+    "elapsedMinutes": 4.95023,
+    "footprintMiB": 111.360497
+  },
+  {
+    "elapsedMinutes": 4.967028,
+    "footprintMiB": 111.360497
+  },
+  {
+    "elapsedMinutes": 4.98384,
+    "footprintMiB": 111.438622
+  },
+  {
+    "elapsedMinutes": 5.00063,
+    "footprintMiB": 111.251122
+  },
+  {
+    "elapsedMinutes": 5.017429,
+    "footprintMiB": 111.251122
+  },
+  {
+    "elapsedMinutes": 5.034253,
+    "footprintMiB": 111.329269
+  },
+  {
+    "elapsedMinutes": 5.051064,
+    "footprintMiB": 111.079247
+  },
+  {
+    "elapsedMinutes": 5.067858,
+    "footprintMiB": 124.876144
+  },
+  {
+    "elapsedMinutes": 5.084628,
+    "footprintMiB": 125.360519
+  },
+  {
+    "elapsedMinutes": 5.101378,
+    "footprintMiB": 125.266769
+  },
+  {
+    "elapsedMinutes": 5.118135,
+    "footprintMiB": 125.266769
+  },
+  {
+    "elapsedMinutes": 5.134966,
+    "footprintMiB": 125.407394
+  },
+  {
+    "elapsedMinutes": 5.151764,
+    "footprintMiB": 125.141769
+  },
+  {
+    "elapsedMinutes": 5.168586,
+    "footprintMiB": 125.094894
+  },
+  {
+    "elapsedMinutes": 5.185372,
+    "footprintMiB": 125.110519
+  },
+  {
+    "elapsedMinutes": 5.202206,
+    "footprintMiB": 125.110519
+  },
+  {
+    "elapsedMinutes": 5.218965,
+    "footprintMiB": 125.094894
+  },
+  {
+    "elapsedMinutes": 5.235791,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.252525,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.269342,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.286177,
+    "footprintMiB": 126.673019
+  },
+  {
+    "elapsedMinutes": 5.302957,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.319733,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.336466,
+    "footprintMiB": 126.673019
+  },
+  {
+    "elapsedMinutes": 5.353191,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.369983,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.386825,
+    "footprintMiB": 126.673019
+  },
+  {
+    "elapsedMinutes": 5.403588,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.420434,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.437291,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.454124,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.471021,
+    "footprintMiB": 126.626144
+  },
+  {
+    "elapsedMinutes": 5.487866,
+    "footprintMiB": 126.594894
+  },
+  {
+    "elapsedMinutes": 5.504684,
+    "footprintMiB": 126.594894
+  },
+  {
+    "elapsedMinutes": 5.521536,
+    "footprintMiB": 126.594894
+  },
+  {
+    "elapsedMinutes": 5.538384,
+    "footprintMiB": 126.563644
+  },
+  {
+    "elapsedMinutes": 5.55522,
+    "footprintMiB": 126.579269
+  },
+  {
+    "elapsedMinutes": 5.571996,
+    "footprintMiB": 118.548019
+  },
+  {
+    "elapsedMinutes": 5.58882,
+    "footprintMiB": 118.548019
+  },
+  {
+    "elapsedMinutes": 5.605617,
+    "footprintMiB": 118.579269
+  },
+  {
+    "elapsedMinutes": 5.622497,
+    "footprintMiB": 118.782394
+  },
+  {
+    "elapsedMinutes": 5.639343,
+    "footprintMiB": 118.735519
+  },
+  {
+    "elapsedMinutes": 5.656193,
+    "footprintMiB": 118.829269
+  },
+  {
+    "elapsedMinutes": 5.673072,
+    "footprintMiB": 118.735519
+  },
+  {
+    "elapsedMinutes": 5.68992,
+    "footprintMiB": 118.735519
+  },
+  {
+    "elapsedMinutes": 5.706707,
+    "footprintMiB": 118.829269
+  },
+  {
+    "elapsedMinutes": 5.72351,
+    "footprintMiB": 118.735519
+  },
+  {
+    "elapsedMinutes": 5.740365,
+    "footprintMiB": 118.735519
+  },
+  {
+    "elapsedMinutes": 5.757199,
+    "footprintMiB": 118.829269
+  },
+  {
+    "elapsedMinutes": 5.773971,
+    "footprintMiB": 119.469894
+  },
+  {
+    "elapsedMinutes": 5.790752,
+    "footprintMiB": 120.344894
+  },
+  {
+    "elapsedMinutes": 5.807527,
+    "footprintMiB": 124.563644
+  },
+  {
+    "elapsedMinutes": 5.824333,
+    "footprintMiB": 123.766769
+  },
+  {
+    "elapsedMinutes": 5.841056,
+    "footprintMiB": 126.969894
+  },
+  {
+    "elapsedMinutes": 5.857861,
+    "footprintMiB": 130.329269
+  },
+  {
+    "elapsedMinutes": 5.874675,
+    "footprintMiB": 130.251144
+  },
+  {
+    "elapsedMinutes": 5.89147,
+    "footprintMiB": 130.219894
+  },
+  {
+    "elapsedMinutes": 5.908289,
+    "footprintMiB": 130.173019
+  },
+  {
+    "elapsedMinutes": 5.925088,
+    "footprintMiB": 129.985519
+  },
+  {
+    "elapsedMinutes": 5.941889,
+    "footprintMiB": 130.001144
+  },
+  {
+    "elapsedMinutes": 5.95869,
+    "footprintMiB": 130.016769
+  },
+  {
+    "elapsedMinutes": 5.975568,
+    "footprintMiB": 130.548019
+  },
+  {
+    "elapsedMinutes": 5.992373,
+    "footprintMiB": 131.438644
+  },
+  {
+    "elapsedMinutes": 6.009239,
+    "footprintMiB": 131.438644
+  },
+  {
+    "elapsedMinutes": 6.026067,
+    "footprintMiB": 131.438644
+  },
+  {
+    "elapsedMinutes": 6.04287,
+    "footprintMiB": 131.438644
+  },
+  {
+    "elapsedMinutes": 6.501292,
+    "footprintMiB": 131.485542
+  },
+  {
+    "elapsedMinutes": 7.001395,
+    "footprintMiB": 136.548042
+  },
+  {
+    "elapsedMinutes": 7.501495,
+    "footprintMiB": 125.485542
+  },
+  {
+    "elapsedMinutes": 8.001592,
+    "footprintMiB": 125.469917
+  },
+  {
+    "elapsedMinutes": 8.501693,
+    "footprintMiB": 121.344917
+  },
+  {
+    "elapsedMinutes": 9.001779,
+    "footprintMiB": 121.329292
+  },
+  {
+    "elapsedMinutes": 9.50188,
+    "footprintMiB": 113.251167
+  },
+  {
+    "elapsedMinutes": 10.001979,
+    "footprintMiB": 110.298042
+  },
+  {
+    "elapsedMinutes": 10.502059,
+    "footprintMiB": 102.376167
+  },
+  {
+    "elapsedMinutes": 11.002003,
+    "footprintMiB": 102.079292
+  },
+  {
+    "elapsedMinutes": 11.502076,
+    "footprintMiB": 102.173042
+  },
+  {
+    "elapsedMinutes": 12.002191,
+    "footprintMiB": 102.079292
+  },
+  {
+    "elapsedMinutes": 12.502296,
+    "footprintMiB": 102.048042
+  },
+  {
+    "elapsedMinutes": 13.002353,
+    "footprintMiB": 102.001167
+  },
+  {
+    "elapsedMinutes": 13.50239,
+    "footprintMiB": 102.001167
+  },
+  {
+    "elapsedMinutes": 14.002493,
+    "footprintMiB": 102.016792
+  },
+  {
+    "elapsedMinutes": 14.50259,
+    "footprintMiB": 102.001167
+  },
+  {
+    "elapsedMinutes": 15.002691,
+    "footprintMiB": 102.016792
+  },
+  {
+    "elapsedMinutes": 15.502853,
+    "footprintMiB": 102.173042
+  },
+  {
+    "elapsedMinutes": 16.003005,
+    "footprintMiB": 103.219917
+  },
+  {
+    "elapsedMinutes": 16.503191,
+    "footprintMiB": 103.266792
+  },
+  {
+    "elapsedMinutes": 17.003381,
+    "footprintMiB": 103.329292
+  },
+  {
+    "elapsedMinutes": 17.503451,
+    "footprintMiB": 100.313667
+  },
+  {
+    "elapsedMinutes": 18.003546,
+    "footprintMiB": 102.391792
+  },
+  {
+    "elapsedMinutes": 18.503703,
+    "footprintMiB": 102.469917
+  },
+  {
+    "elapsedMinutes": 19.003829,
+    "footprintMiB": 102.407417
+  },
+  {
+    "elapsedMinutes": 19.503986,
+    "footprintMiB": 102.391792
+  },
+  {
+    "elapsedMinutes": 20.004119,
+    "footprintMiB": 102.407417
+  },
+  {
+    "elapsedMinutes": 20.50428,
+    "footprintMiB": 102.579292
+  },
+  {
+    "elapsedMinutes": 21.004443,
+    "footprintMiB": 102.407417
+  },
+  {
+    "elapsedMinutes": 21.504559,
+    "footprintMiB": 102.407417
+  },
+  {
+    "elapsedMinutes": 22.004686,
+    "footprintMiB": 102.360542
+  },
+  {
+    "elapsedMinutes": 22.504849,
+    "footprintMiB": 102.344917
+  },
+  {
+    "elapsedMinutes": 23.004976,
+    "footprintMiB": 102.344917
+  },
+  {
+    "elapsedMinutes": 23.50516,
+    "footprintMiB": 102.313667
+  },
+  {
+    "elapsedMinutes": 24.005353,
+    "footprintMiB": 102.344917
+  },
+  {
+    "elapsedMinutes": 24.505515,
+    "footprintMiB": 102.344917
+  },
+  {
+    "elapsedMinutes": 25.005707,
+    "footprintMiB": 102.391792
+  },
+  {
+    "elapsedMinutes": 25.505807,
+    "footprintMiB": 102.407417
+  },
+  {
+    "elapsedMinutes": 26.005994,
+    "footprintMiB": 102.360542
+  },
+  {
+    "elapsedMinutes": 26.506063,
+    "footprintMiB": 102.360542
+  },
+  {
+    "elapsedMinutes": 27.00609,
+    "footprintMiB": 102.313667
+  },
+  {
+    "elapsedMinutes": 27.506279,
+    "footprintMiB": 102.423042
+  },
+  {
+    "elapsedMinutes": 28.006449,
+    "footprintMiB": 102.329292
+  },
+  {
+    "elapsedMinutes": 28.506501,
+    "footprintMiB": 102.344917
+  },
+  {
+    "elapsedMinutes": 29.006687,
+    "footprintMiB": 102.329292
+  },
+  {
+    "elapsedMinutes": 29.506747,
+    "footprintMiB": 102.391792
+  },
+  {
+    "elapsedMinutes": 30.006933,
+    "footprintMiB": 102.313667
+  },
+  {
+    "elapsedMinutes": 30.507141,
+    "footprintMiB": 102.344917
+  },
+  {
+    "elapsedMinutes": 31.007319,
+    "footprintMiB": 102.454292
+  },
+  {
+    "elapsedMinutes": 31.507513,
+    "footprintMiB": 100.094894
+  },
+  {
+    "elapsedMinutes": 32.007684,
+    "footprintMiB": 102.235542
+  },
+  {
+    "elapsedMinutes": 32.507859,
+    "footprintMiB": 102.251167
+  },
+  {
+    "elapsedMinutes": 33.008053,
+    "footprintMiB": 102.235542
+  },
+  {
+    "elapsedMinutes": 33.508255,
+    "footprintMiB": 102.219917
+  },
+  {
+    "elapsedMinutes": 34.008451,
+    "footprintMiB": 102.235542
+  },
+  {
+    "elapsedMinutes": 34.508636,
+    "footprintMiB": 102.313667
+  },
+  {
+    "elapsedMinutes": 35.008737,
+    "footprintMiB": 102.235542
+  },
+  {
+    "elapsedMinutes": 35.508922,
+    "footprintMiB": 102.34494
+  },
+  {
+    "elapsedMinutes": 36.009002,
+    "footprintMiB": 100.173065
+  },
+  {
+    "elapsedMinutes": 36.509206,
+    "footprintMiB": 102.235565
+  },
+  {
+    "elapsedMinutes": 37.009419,
+    "footprintMiB": 102.235542
+  },
+  {
+    "elapsedMinutes": 37.509558,
+    "footprintMiB": 102.313667
+  },
+  {
+    "elapsedMinutes": 38.009686,
+    "footprintMiB": 102.219917
+  },
+  {
+    "elapsedMinutes": 38.509879,
+    "footprintMiB": 102.235542
+  },
+  {
+    "elapsedMinutes": 39.010073,
+    "footprintMiB": 102.344917
+  },
+  {
+    "elapsedMinutes": 39.510126,
+    "footprintMiB": 102.219917
+  },
+  {
+    "elapsedMinutes": 40.010285,
+    "footprintMiB": 102.313667
+  },
+  {
+    "elapsedMinutes": 40.510486,
+    "footprintMiB": 102.28244
+  },
+  {
+    "elapsedMinutes": 41.010634,
+    "footprintMiB": 102.37619
+  },
+  {
+    "elapsedMinutes": 41.510824,
+    "footprintMiB": 102.25119
+  },
+  {
+    "elapsedMinutes": 42.011025,
+    "footprintMiB": 102.219917
+  },
+  {
+    "elapsedMinutes": 42.51122,
+    "footprintMiB": 100.126167
+  },
+  {
+    "elapsedMinutes": 43.011317,
+    "footprintMiB": 102.219917
+  },
+  {
+    "elapsedMinutes": 43.511476,
+    "footprintMiB": 102.157417
+  },
+  {
+    "elapsedMinutes": 44.011581,
+    "footprintMiB": 102.204292
+  },
+  {
+    "elapsedMinutes": 44.511777,
+    "footprintMiB": 102.204292
+  },
+  {
+    "elapsedMinutes": 45.011988,
+    "footprintMiB": 102.204292
+  },
+  {
+    "elapsedMinutes": 45.512194,
+    "footprintMiB": 102.266815
+  },
+  {
+    "elapsedMinutes": 46.012392,
+    "footprintMiB": 102.31369
+  },
+  {
+    "elapsedMinutes": 46.512594,
+    "footprintMiB": 102.235565
+  },
+  {
+    "elapsedMinutes": 47.012796,
+    "footprintMiB": 102.219917
+  },
+  {
+    "elapsedMinutes": 47.512848,
+    "footprintMiB": 102.188667
+  },
+  {
+    "elapsedMinutes": 48.01301,
+    "footprintMiB": 102.188667
+  },
+  {
+    "elapsedMinutes": 48.513108,
+    "footprintMiB": 102.157417
+  },
+  {
+    "elapsedMinutes": 49.013238,
+    "footprintMiB": 102.188667
+  },
+  {
+    "elapsedMinutes": 49.513416,
+    "footprintMiB": 102.188667
+  },
+  {
+    "elapsedMinutes": 50.013547,
+    "footprintMiB": 102.204292
+  },
+  {
+    "elapsedMinutes": 50.513681,
+    "footprintMiB": 102.266815
+  },
+  {
+    "elapsedMinutes": 51.013869,
+    "footprintMiB": 102.21994
+  },
+  {
+    "elapsedMinutes": 51.513992,
+    "footprintMiB": 104.266815
+  },
+  {
+    "elapsedMinutes": 52.014125,
+    "footprintMiB": 104.266792
+  },
+  {
+    "elapsedMinutes": 52.514291,
+    "footprintMiB": 104.235542
+  },
+  {
+    "elapsedMinutes": 53.014386,
+    "footprintMiB": 102.048042
+  },
+  {
+    "elapsedMinutes": 53.514584,
+    "footprintMiB": 106.610542
+  },
+  {
+    "elapsedMinutes": 54.014667,
+    "footprintMiB": 106.548042
+  },
+  {
+    "elapsedMinutes": 54.514811,
+    "footprintMiB": 106.594917
+  },
+  {
+    "elapsedMinutes": 55.015041,
+    "footprintMiB": 106.548042
+  },
+  {
+    "elapsedMinutes": 55.51527,
+    "footprintMiB": 106.610565
+  },
+  {
+    "elapsedMinutes": 56.01544,
+    "footprintMiB": 106.704315
+  },
+  {
+    "elapsedMinutes": 56.515602,
+    "footprintMiB": 106.53244
+  },
+  {
+    "elapsedMinutes": 57.015814,
+    "footprintMiB": 106.563667
+  },
+  {
+    "elapsedMinutes": 57.516044,
+    "footprintMiB": 117.454292
+  },
+  {
+    "elapsedMinutes": 58.016088,
+    "footprintMiB": 113.313667
+  },
+  {
+    "elapsedMinutes": 58.516197,
+    "footprintMiB": 111.235542
+  },
+  {
+    "elapsedMinutes": 59.016408,
+    "footprintMiB": 107.344917
+  },
+  {
+    "elapsedMinutes": 59.516513,
+    "footprintMiB": 107.329292
+  },
+  {
+    "elapsedMinutes": 60.016626,
+    "footprintMiB": 107.344917
+  },
+  {
+    "elapsedMinutes": 60.516734,
+    "footprintMiB": 107.40744
+  },
+  {
+    "elapsedMinutes": 61.016844,
+    "footprintMiB": 107.391815
+  }
+]

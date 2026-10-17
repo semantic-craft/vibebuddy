@@ -1,0 +1,10 @@
+{
+  "defaultCISuite": false,
+  "scope": "one native 22-member lineup and voice-settings Form; not the full app or a real-hour pass",
+  "beforeGrowthMiB": 57.219024658203125,
+  "prototypeGrowthMiB": 49.59400177001953,
+  "shippingWrapperGrowthMiB": 49.219024658203125,
+  "budgetMiB": 50,
+  "mallocReliefExperimentReturnedBytes": 0,
+  "mallocReliefShipped": false
+}

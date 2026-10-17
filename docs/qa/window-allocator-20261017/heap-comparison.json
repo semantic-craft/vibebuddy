@@ -1,0 +1,23 @@
+{
+  "observations": [
+    {
+      "phase": "first-phase",
+      "nodes": 212106,
+      "liveBytes": 48062406,
+      "liveMiB": 45.83588218688965,
+      "defaultMallocZoneRow": "DefaultMallocZone_0x1012b4000              161.3M     105.1M      82.6M      3088K     197726      45.2M      40.4M     48%     232"
+    },
+    {
+      "phase": "end",
+      "nodes": 213361,
+      "liveBytes": 48375724,
+      "liveMiB": 46.13468551635742,
+      "defaultMallocZoneRow": "DefaultMallocZone_0x1012b4000              161.3M     108.8M      88.2M      3408K     198951      45.5M      46.0M     51%     235"
+    }
+  ],
+  "liveGrowthMiB": 0.29880332946777344,
+  "nodeGrowth": 1255,
+  "firstHeapElapsedMinutes": 15.68,
+  "endHeapAfterPrimaryHour": true,
+  "notALeakProof": true
+}

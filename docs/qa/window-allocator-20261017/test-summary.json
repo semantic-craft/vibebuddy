@@ -1,0 +1,14 @@
+{
+  "codeCommit": "1ad13bd265341f7e75e89f91988f03dbbb4c0e0f",
+  "total": 499,
+  "skipped": 10,
+  "failed": 0,
+  "coreXCTest": 222,
+  "appXCTest": 210,
+  "audioSwiftTesting": 64,
+  "appSwiftTesting": 3,
+  "debugBuild": "passed",
+  "releasePackage": "passed",
+  "releaseRegistrationCleanup": "existing lsregister -u returned -10814; bundle built and strictly signature-verified",
+  "temporaryWindowProbeInDefaultTests": false
+}

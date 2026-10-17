@@ -1,0 +1,121 @@
+{
+  "originalBinarySHA256": "c887126f04ed8b09e74d7b9765edf57614ff6ebb5932b618eac7a7487aa8b0b8",
+  "finalCandidate": {
+    "codeCommit": "1ad13bd265341f7e75e89f91988f03dbbb4c0e0f",
+    "binarySHA256": "1ff9d2a890cf2d3387ac943854342620e9deb9c51adf07cbe06b69f785f9acc4",
+    "developmentEnvironmentPresent": false,
+    "strictSignatureVerified": true,
+    "signingIdentitySHA1": "F324A68AFF979F8B62421D15A6CF560B3B5B7894"
+  },
+  "mode": "same frozen real SQLite data, installation-check isolation, sources disabled, memory credentials",
+  "phaseWindowsSeconds": {
+    "beforeLineup": [
+      20,
+      30
+    ],
+    "afterLineup": [
+      45,
+      55
+    ],
+    "settings": [
+      85,
+      100
+    ],
+    "voices": [
+      140,
+      150
+    ],
+    "closed": [
+      205,
+      220
+    ]
+  },
+  "runs": {
+    "original": {
+      "pid": 15108,
+      "phaseMarkers": {
+        "original-closed-private": 182.2826428413391,
+        "original-voices-private": 120.63664293289185,
+        "original-real-voices-private": 1346.1616427898407,
+        "original-real-closed-private": 1501.0786428451538,
+        "original-lineup-private": 34.00264286994934,
+        "original-real-settings-private": 1332.8536429405212,
+        "original-settings-private": 74.22164297103882,
+        "original-real-lineup-private": 1265.5746428966522
+      },
+      "phases": {
+        "beforeLineup": {
+          "meanMiB": 77.63848419189453,
+          "minMiB": 77.62598419189453,
+          "maxMiB": 77.64160919189453,
+          "samples": 10
+        },
+        "afterLineup": {
+          "meanMiB": 127.1135757446289,
+          "minMiB": 127.0948257446289,
+          "maxMiB": 127.1260757446289,
+          "samples": 10
+        },
+        "settings": {
+          "meanMiB": 143.80839029947916,
+          "minMiB": 143.7979736328125,
+          "maxMiB": 143.8135986328125,
+          "samples": 15
+        },
+        "voices": {
+          "meanMiB": 148.2510986328125,
+          "minMiB": 148.2510986328125,
+          "maxMiB": 148.2510986328125,
+          "samples": 10
+        },
+        "closed": {
+          "meanMiB": 148.2979736328125,
+          "minMiB": 148.2979736328125,
+          "maxMiB": 148.2979736328125,
+          "samples": 15
+        }
+      }
+    },
+    "final-control": {
+      "pid": 20656,
+      "phaseMarkers": {
+        "final-control-settings-private": 74.4257447719574,
+        "final-control-lineup-private": 33.86374497413635,
+        "final-control-closed-private": 193.55574488639832,
+        "final-control-voices-private": 133.9807448387146
+      },
+      "phases": {
+        "beforeLineup": {
+          "meanMiB": 81.36973419189454,
+          "minMiB": 81.36035919189453,
+          "maxMiB": 81.40723419189453,
+          "samples": 10
+        },
+        "afterLineup": {
+          "meanMiB": 138.5198486328125,
+          "minMiB": 138.5010986328125,
+          "maxMiB": 138.5323486328125,
+          "samples": 10
+        },
+        "settings": {
+          "meanMiB": 153.9729736328125,
+          "minMiB": 153.9542236328125,
+          "maxMiB": 153.9854736328125,
+          "samples": 15
+        },
+        "voices": {
+          "meanMiB": 157.8417236328125,
+          "minMiB": 157.8292236328125,
+          "maxMiB": 157.8604736328125,
+          "samples": 10
+        },
+        "closed": {
+          "meanMiB": 148.5167236328125,
+          "minMiB": 148.4854736328125,
+          "maxMiB": 148.5323486328125,
+          "samples": 15
+        }
+      }
+    }
+  }
+}

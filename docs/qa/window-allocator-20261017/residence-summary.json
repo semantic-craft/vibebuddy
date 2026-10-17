@@ -1,0 +1,81 @@
+{
+  "processID": 50608,
+  "binarySHA256": "1ff9d2a890cf2d3387ac943854342620e9deb9c51adf07cbe06b69f785f9acc4",
+  "startUTC": "2026-10-17T14:29:49.576016+00:00",
+  "endUTC": "2026-10-17T15:30:50.586652+00:00",
+  "sampleCount": 123,
+  "durationSeconds": 3661.010636,
+  "fullHourObserved": true,
+  "samePIDAndMonotonicCPU": true,
+  "maxSampleGapSeconds": 30.014354,
+  "cadenceWithin35Seconds": true,
+  "cpuSeconds": 69.569963,
+  "cpuPercentOfOneCore": 1.900294,
+  "probeFirstSampleMiB": 1.750481,
+  "probeFirstSampleGrowthMiB": 105.641335,
+  "endMiB": 107.391815,
+  "sampledPeakMiB": 136.548042,
+  "originalNativeBaselineMiBInterval": [
+    39.5,
+    39.7
+  ],
+  "originalBaselineIsRoundedInference": true,
+  "originalBaselineInference": "Original c887 native rows: 93.7 MiB minus 54.1 MiB; two one-decimal roundings imply plus/minus 0.1 MiB.",
+  "currentNativeInitialBaselineMiBInterval": [
+    39.6,
+    39.8
+  ],
+  "currentBaselineInference": "First final native rows: 126.7 MiB minus 87.0 MiB; preserve this initial baseline, not a warm sample.",
+  "endGrowthFromCurrentInitialBaselineMiBInterval": [
+    67.591815,
+    67.791815
+  ],
+  "endGrowthFromOriginalBaselineMiBInterval": [
+    67.691815,
+    67.891815
+  ],
+  "thresholdGrowthMiB": 50,
+  "diskBytesWritten": 3694592,
+  "diskBytesAreKernelIOAndNotNativeLogicalWriteBudget": true,
+  "fiveToSixtyIncludingInitialUI": {
+    "actualBeginMinutes": 5.001012,
+    "actualEndMinutes": 60.016626,
+    "startMiB": 111.251122,
+    "endMiB": 107.344917,
+    "growthMiB": -3.906204,
+    "minMiB": 100.094894,
+    "maxMiB": 136.548042
+  },
+  "warmTenToSixtyMinutes": {
+    "actualBeginMinutes": 10.001979,
+    "actualEndMinutes": 60.016626,
+    "startMiB": 110.298042,
+    "endMiB": 107.344917,
+    "growthMiB": -2.953125,
+    "minMiB": 100.094894,
+    "maxMiB": 117.454292
+  },
+  "lastThirtyMinutes": {
+    "actualBeginMinutes": 30.006933,
+    "actualEndMinutes": 60.016626,
+    "startMiB": 102.313667,
+    "endMiB": 107.344917,
+    "growthMiB": 5.03125,
+    "minMiB": 100.094894,
+    "maxMiB": 117.454292
+  },
+  "lastTenMinutes": {
+    "actualBeginMinutes": 50.013547,
+    "actualEndMinutes": 60.016626,
+    "startMiB": 102.204292,
+    "endMiB": 107.344917,
+    "growthMiB": 5.140625,
+    "minMiB": 102.048042,
+    "maxMiB": 117.454292
+  },
+  "lifetimePeakMiB": 137.329292,
+  "lifetimePeakReadUTC": "2026-10-17T15:31:11.034250+00:00",
+  "fixedOriginalGrowthWithin50MiB": false,
+  "currentInitialGrowthWithin50MiB": false,
+  "lifetimePeakWithin300MiB": true
+}

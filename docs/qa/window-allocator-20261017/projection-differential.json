@@ -1,0 +1,5 @@
+{
+  "cases": 108,
+  "mismatches": 0,
+  "scope": "Synthetic bytes compared with this macOS Foundation JSONSerialization. Includes duplicate keys, escaped names, UTF encodings, trailing comma, invalid numbers and nesting bounds."
+}

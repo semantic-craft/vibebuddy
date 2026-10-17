@@ -1,0 +1,39 @@
+[
+  {
+    "snapshot": "recovery",
+    "manifestFiles": 13,
+    "manifestVerified": true,
+    "integrity": "ok",
+    "queueCount": 10,
+    "originalQueueEqual": true,
+    "paused": true,
+    "queueReferencesMissing": 0,
+    "reports": 2831,
+    "appZIPVerified": true,
+    "appBinarySHA256": "c51fb672836139b68f3c62548045f160729e332a17310b13bc95811d2cb28a05"
+  },
+  {
+    "snapshot": "before-final-install",
+    "manifestFiles": 12,
+    "manifestVerified": true,
+    "integrity": "ok",
+    "queueCount": 10,
+    "originalQueueEqual": true,
+    "paused": true,
+    "queueReferencesMissing": 0,
+    "reports": 2838
+  },
+  {
+    "snapshot": "before-lifecycle-install",
+    "manifestFiles": 13,
+    "manifestVerified": true,
+    "integrity": "ok",
+    "queueCount": 10,
+    "originalQueueEqual": true,
+    "paused": true,
+    "queueReferencesMissing": 0,
+    "reports": 2843,
+    "appZIPVerified": true,
+    "appBinarySHA256": "e070635e2017b79fdf28f4cf23e09d926f452ac4ebc926b0507aece9fbdd6826"
+  }
+]
