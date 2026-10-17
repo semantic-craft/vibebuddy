@@ -413,6 +413,33 @@ final class InboxDatabase: @unchecked Sendable {
         return (keys, false)
     }
 
+    func historyCounts() throws -> InboxHistoryCounts {
+        var result = InboxHistoryCounts(hot: 0, cold: 0, unread: 0)
+        try rows("SELECT hot, count(*), sum(CASE WHEN json_extract(CAST(metadata AS TEXT), '$.isRead') = 1 THEN 0 ELSE 1 END) FROM reports GROUP BY hot", []) { statement in
+            let count = Int(sqlite3_column_int64(statement, 1))
+            if sqlite3_column_int(statement, 0) == 1 { result.hot += count } else { result.cold += count }
+            result.unread += Int(sqlite3_column_int64(statement, 2))
+            return true
+        }
+        return result
+    }
+
+    /// Only pending IDs that were not hot in the committed snapshot can overlap
+    /// existing cold rows (e.g. replay). Query in bounded chunks, without bodies.
+    func coldCounts(for ids: [String]) throws -> (rows: Int, unread: Int) {
+        var count = 0, unread = 0
+        for start in stride(from: 0, to: ids.count, by: 256) {
+            let chunk = Array(ids[start..<min(start + 256, ids.count)])
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            try rows("SELECT count(*), coalesce(sum(CASE WHEN json_extract(CAST(metadata AS TEXT), '$.isRead') = 1 THEN 0 ELSE 1 END), 0) FROM reports WHERE hot=0 AND id IN (\(placeholders))", chunk.map(Value.text)) { row in
+                count += Int(sqlite3_column_int64(row, 0))
+                unread += Int(sqlite3_column_int64(row, 1))
+                return true
+            }
+        }
+        return (count, unread)
+    }
+
     // MARK: Cold zone (#138)
 
     private func insert(_ report: Report, position: Double, hot: Bool) throws {
@@ -937,6 +964,27 @@ final class SQLiteInboxWriter: InboxWriting, @unchecked Sendable {
         guard !stagedEvictions.isEmpty else { return }
         for report in snapshot.reports where stagedEvictions[report.id] != nil {
             stagedEvictions.removeValue(forKey: report.id)
+        }
+    }
+
+    /// Merge pending hot state/evictions over stored counts without committing.
+    /// This read must never shorten the application's write-coalescing window.
+    func historyCounts(_ completion: @escaping @Sendable (Result<InboxHistoryCounts, Error>) -> Void) {
+        queue.async { [self] in
+            completion(Result {
+                var counts = try database.historyCounts()
+                let pending = lock.withLock { (staged, stagedEvictions) }
+                guard let snapshot = pending.0 else { return counts }
+                let evicted = Array(pending.1.values)
+                let oldIDs = Set(committed.reports.map(\.id))
+                let incoming = snapshot.reports + evicted
+                let overlap = try database.coldCounts(for: incoming.filter { !oldIDs.contains($0.id) }.map(\.id))
+                counts.hot += snapshot.reports.count - committed.reports.count
+                counts.cold += evicted.count - overlap.rows
+                counts.unread += incoming.filter { !$0.isRead }.count
+                    - committed.reports.filter { !$0.isRead }.count - overlap.unread
+                return counts
+            })
         }
     }
 

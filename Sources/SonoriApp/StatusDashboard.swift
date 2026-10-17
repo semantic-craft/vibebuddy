@@ -90,7 +90,7 @@ import SonoriCore
         let a = activity()
         awake.update(enabled: keepAwake, active: manualTaskActive || a.queued > 0 || a.playing, now: now)
         // The sampler keeps its own 60 s cadence and clock; breaches only update this list.
-        if let sampler = healthMonitor?.sampler, sampler.sampleIfDue() { health = sampler.metrics }
+        if let healthMonitor, await healthMonitor.sampleIfDue() { health = healthMonitor.sampler.metrics }
         if readConfiguration && !isolated && now.timeIntervalSince(lastConfig) >= 30 {
             lastConfig = now
             let home = FileManager.default.homeDirectoryForCurrentUser

@@ -17,6 +17,8 @@ public struct HealthSample: Equatable, Sendable {
     public var pollP95: TimeInterval?
     /// Heartbeats that ran more than 250 ms late, cumulative.
     public var stalls: Int
+    public var historyCounts: InboxHistoryCounts?
+    public var historyFailure: String?
     public var storageBytes: UInt64?
     public var reports: Int
     public var agents: Int
@@ -118,14 +120,17 @@ public enum HealthAssessment {
         if current.reports >= rowAlert {
             storageBreaches.append("回报条数达到上限的 \(percent(Double(current.reports) / Double(t.storageLimitReports)))")
         }
+        if current.historyFailure != nil { storageBreaches.append("回报统计不可用，请重试") }
         let size = current.storageBytes.map(mb) ?? "大小不可读"
-        rows.append(HealthMetric(kind: .storage, title: "收件箱存储", value: "\(size)，回报 \(current.reports) 条",
+        let reportText = current.historyFailure != nil ? "回报条数不可用" : "回报 \(current.reports) 条"
+        let tiers = current.historyCounts.map { "（热区 \($0.hot)，冷区 \($0.cold)）" } ?? ""
+        rows.append(HealthMetric(kind: .storage, title: "收件箱存储", value: "\(size)，\(reportText)\(tiers)",
             threshold: "< 上限的 \(t.storageAlertPercent)%（\(mb(t.storageLimitBytes)) 或 \(t.storageLimitReports) 条）",
             breach: storageBreaches.isEmpty ? nil : storageBreaches.joined(separator: "；")))
 
         let cpu = current.cpuSeconds.map { String(format: "%.1f 秒", $0) } ?? "不可读"
         rows.append(HealthMetric(kind: .cpu, title: "CPU 时间（进程累计）", value: cpu, threshold: "", breach: nil))
-        rows.append(HealthMetric(kind: .counts, title: "收件箱条数", value: "回报 \(current.reports)、档案 \(current.agents)、连接 \(current.connections)、待播 \(current.queue)", threshold: "", breach: nil))
+        rows.append(HealthMetric(kind: .counts, title: "收件箱条数", value: "\(reportText)\(tiers)、档案 \(current.agents)、连接 \(current.connections)、待播 \(current.queue)", threshold: "", breach: nil))
         return rows
     }
 
@@ -203,6 +208,8 @@ public struct HealthAppReadings: Sendable {
     public var writtenBytes: Int
     public var pollP95: TimeInterval?
     public var stalls: Int
+    public var historyCounts: InboxHistoryCounts?
+    public var historyFailure: String?
     public var storageBytes: UInt64?
     public var reports: Int, agents: Int, connections: Int, queue: Int
     public init(writtenBytes: Int, pollP95: TimeInterval?, stalls: Int, storageBytes: UInt64?, reports: Int, agents: Int, connections: Int, queue: Int) {
@@ -226,13 +233,16 @@ public struct HealthAppReadings: Sendable {
         self.interval = interval; self.thresholds = thresholds; ring = HealthRing(capacity: capacity)
     }
     public var lastSampleAt: Date? { ring.latest?.time }
+    public var isDue: Bool { ring.latest.map { clock().timeIntervalSince($0.time) >= interval } ?? true }
     /// Takes a sample when none exists yet or the last one is `interval` old.
     @discardableResult public func sampleIfDue() -> Bool {
         let now = clock()
         if let last = ring.latest?.time, now.timeIntervalSince(last) < interval { return false }
         let r = readings()
-        let sample = HealthSample(time: now, footprintBytes: probes.footprint(), cpuSeconds: probes.cpuSeconds(), writtenBytes: r.writtenBytes,
+        var sample = HealthSample(time: now, footprintBytes: probes.footprint(), cpuSeconds: probes.cpuSeconds(), writtenBytes: r.writtenBytes,
             pollP95: r.pollP95, stalls: r.stalls, storageBytes: r.storageBytes, reports: r.reports, agents: r.agents, connections: r.connections, queue: r.queue)
+        sample.historyCounts = r.historyCounts
+        sample.historyFailure = r.historyFailure
         let baseline = ring.baseline(before: now)
         ring.append(sample)
         metrics = HealthAssessment.evaluate(current: sample, baseline: baseline, thresholds: thresholds)

@@ -171,11 +171,11 @@ import SonoriCore
         await services.refreshNow()
         let readsAfterRefresh = credentials.readCount
         XCTAssertEqual(readsAfterRefresh, requiredProviders.count)
-        try services.save("new-key", provider: .grok)
+        try await services.save("new-key", provider: .grok)
         let key = await services.storedKey(.grok)
         XCTAssertEqual(key, "new-key")
         XCTAssertEqual(credentials.readCount, readsAfterRefresh, "save 后应读缓存而不是重读底层")
-        try services.disconnect(.grok)
+        try await services.disconnect(.grok)
         let cleared = await services.storedKey(.grok)
         XCTAssertNil(cleared)
         await services.refreshNow()
@@ -191,7 +191,7 @@ import SonoriCore
         let services = VoiceServices(credentials: credentials)
         services.refresh()
         try await waitFor("grok 的读取应挂起") { credentials.isReadBlocked(.grok) }
-        try services.save("qwen-key", provider: .qwen)
+        try await services.save("qwen-key", provider: .qwen)
         credentials.release(.grok)
         try await waitFor("放行后 grok 应脱离「读取中…」并应用读取结果") {
             services.statuses[.grok] != "读取中…" && services.configured.contains(.grok)
@@ -208,7 +208,7 @@ import SonoriCore
         let services = VoiceServices(credentials: credentials)
         let pending = Task { await services.storedKey(.grok) }
         try await waitFor("grok 的读取应挂起") { credentials.isReadBlocked(.grok) }
-        try services.disconnect(.grok)
+        try await services.disconnect(.grok)
         credentials.release(.grok)
         let key = await pending.value
         XCTAssertNil(key, "断开期间完成的读取不得再返回被删密钥")
