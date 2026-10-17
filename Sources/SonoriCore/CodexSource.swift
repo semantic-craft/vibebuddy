@@ -41,10 +41,12 @@ public enum CodexSource {
     /// Display name from the head of a transcript only (session meta and first user
     /// message), for sessions adopted at launch without a full read.
     public static func displayName(url: URL, scope: String, expectedSession: String) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let head = try? handle.read(upToCount: 128 * 1024) else { return nil }
-        return (try? parse(head, scope: scope, expectedSession: expectedSession))?.displayName
+        return autoreleasepool {
+            guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? handle.close() }
+            guard let head = try? handle.read(upToCount: 128 * 1024) else { return nil }
+            return (try? parse(head, scope: scope, expectedSession: expectedSession))?.displayName
+        }
     }
     public static func parse(_ data: Data, scope: String, expectedSession: String? = nil, tailIdentity: String? = nil) throws -> CodexBatch {
         // An unterminated final record is an append in progress, never a completion.

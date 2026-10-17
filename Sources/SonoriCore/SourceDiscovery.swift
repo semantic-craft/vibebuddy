@@ -152,13 +152,15 @@ public enum SourceDiscovery {
         return id
     }
     static func readCodexSession(_ url: URL) throws -> String {
-        // Discovery reads only the metadata record, never accepts report bodies.
-        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
-        let data = try handle.read(upToCount: 64 * 1024) ?? Data()
-        guard let end = data.firstIndex(of: 10),
-              let row = try JSONSerialization.jsonObject(with: data[..<end]) as? [String: Any], row["type"] as? String == "session_meta",
-              let payload = row["payload"] as? [String: Any], let id = payload["id"] as? String, !id.isEmpty else { throw CodexSourceFailure.missingIdentity }
-        return id
+        return try autoreleasepool {
+            // Discovery reads only the metadata record, never accepts report bodies.
+            let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
+            let data = try handle.read(upToCount: 64 * 1024) ?? Data()
+            guard let end = data.firstIndex(of: 10),
+                  let row = try JSONSerialization.jsonObject(with: data[..<end]) as? [String: Any], row["type"] as? String == "session_meta",
+                  let payload = row["payload"] as? [String: Any], let id = payload["id"] as? String, !id.isEmpty else { throw CodexSourceFailure.missingIdentity }
+            return id
+        }
     }
     public static func scan(roots: SourceRoots, preferences: SourcePreferences) -> SourceDiscoveryResult {
         var result = SourceDiscoveryResult()

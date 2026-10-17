@@ -1,4 +1,5 @@
 import XCTest
+import Darwin
 @testable import SonoriCore
 
 final class CodexSourceTests: XCTestCase {
@@ -13,6 +14,42 @@ final class CodexSourceTests: XCTestCase {
         line("event_msg", ["type": "agent_message", "message": "progress-only"]) +
         line("event_msg", ["type": "task_complete", "turn_id": "turn-a", "last_agent_message": "final-report"])
     }
+    func testStartupHeaderReadsReleaseDiscardedMetadataBetweenSessions() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHeaderMemory-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = try autoreleasepool { () throws -> [URL] in
+            let padding = String(repeating: "x", count: 60 * 1024)
+            return try (0..<400).map { index in
+                let file = root.appendingPathComponent("session-\(index).jsonl")
+                let data = try line("session_meta", ["id": "session-\(index)", "name": "Session \(index)", "padding": padding])
+                try data.write(to: file)
+                return file
+            }
+        }
+        func footprint() throws -> UInt64 {
+            var usage = rusage_info_v4()
+            let status = withUnsafeMutablePointer(to: &usage) { p in
+                p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+            }
+            XCTAssertEqual(status, 0)
+            return usage.ri_phys_footprint
+        }
+        let baseline = try footprint()
+        var peak = baseline
+        // One startup sweep, below the real machine's 1100+ connections. Each
+        // valid header fits the existing 64 KiB discovery and 128 KiB title caps.
+        for (index, file) in files.enumerated() {
+            XCTAssertEqual(try SourceDiscovery.readCodexSession(file), "session-\(index)")
+            XCTAssertEqual(CodexSource.displayName(url: file, scope: "fixture", expectedSession: "session-\(index)"), "Session \(index)")
+            peak = max(peak, try footprint())
+        }
+        let growth = peak - baseline
+        print("STARTUP_HEADER_MEMORY growthMiB=\(Double(growth) / 1_048_576)")
+        XCTAssertLessThanOrEqual(growth, HealthThresholds.standard.footprintGrowthPerHour,
+                                "Discarded header JSON must not accumulate across completed startup reads")
+    }
+
     func testDisplayNameSkipsPreambleWithoutChangingReports() throws {
         let preamble = "# AGENTS.md instructions for /fixture/project\n<INSTRUCTIONS>" + String(repeating: "规则", count: 2100) + "</INSTRUCTIONS>"
         let data = try line("session_meta", ["id": "fixture-title-session", "cwd": "/fixture/demo"]) +
