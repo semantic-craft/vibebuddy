@@ -132,8 +132,9 @@ struct OpenShellWindowButton: View {
 
 struct LineupView: View {
     @ObservedObject var model: AppModel
+    var presentation = LineupPresentation()
     var body: some View {
-        LineupWall(model: model, store: model.store, player: model.player)
+        LineupWall(model: model, store: model.store, player: model.player, presentation: presentation)
             .tint(.accentColor)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { HistoryButton(model: model) }
@@ -376,12 +377,41 @@ struct ShellMenuItem: View {
 }
 
 // Track only the two shell windows; MenuBarExtra and nonactivating panels do not count.
+/// Keep the native window and its small presentation model, but release the
+/// hidden controls, layout graph and timers after a close. The placeholder keeps
+/// the Settings scene's content-size policy from collapsing its saved frame.
+struct ShellWindowContent<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var opened = true
+    @State private var size = CGSize.zero
+    var body: some View {
+        Group {
+            if opened {
+                content.background {
+                    GeometryReader { geometry in
+                        Color.clear.onAppear { size = geometry.size }
+                            .onChange(of: geometry.size) { _, value in size = value }
+                    }
+                }
+            } else {
+                Color.clear.frame(width: size.width, height: size.height).accessibilityHidden(true)
+            }
+        }
+        .background(WindowLifecycle(visibilityChanged: { value in
+            if opened != value { opened = value }
+        }))
+        .transaction { if !opened { $0.disablesAnimations = true } }
+    }
+}
+
 struct WindowLifecycle: NSViewRepresentable {
+    var visibilityChanged: (Bool) -> Void = { _ in }
     func makeNSView(context: Context) -> ShellWindowObserver { ShellWindowObserver() }
-    func updateNSView(_ nsView: ShellWindowObserver, context: Context) {}
+    func updateNSView(_ nsView: ShellWindowObserver, context: Context) { nsView.visibilityChanged = visibilityChanged }
 }
 
 @MainActor final class ShellWindowObserver: NSView {
+    var visibilityChanged: (Bool) -> Void = { _ in }
     private static var windows = NSHashTable<NSWindow>.weakObjects()
     static var hasVisibleWindows: Bool { windows.allObjects.contains { $0.isVisible || $0.isMiniaturized } }
     override func viewDidMoveToWindow() {
@@ -391,12 +421,15 @@ struct WindowLifecycle: NSViewRepresentable {
         Self.windows.add(window)
         NotificationCenter.default.addObserver(self, selector: #selector(windowClosed(_:)), name: NSWindow.willCloseNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(windowShown(_:)), name: NSWindow.didBecomeMainNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowShown(_:)), name: NSWindow.didBecomeKeyNotification, object: window)
     }
     @objc private func windowShown(_ notification: Notification) {
+        visibilityChanged(true)
         if let shown = notification.object as? NSWindow { Self.windows.add(shown) }
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
     }
     @objc private func windowClosed(_ notification: Notification) {
+        visibilityChanged(false)
         // willClose fires before isVisible becomes false. Keep weak membership so a
         // reused window is counted even when reopening does not make it main.
         let closing = notification.object as? NSWindow

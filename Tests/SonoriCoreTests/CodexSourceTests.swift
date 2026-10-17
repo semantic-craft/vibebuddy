@@ -14,6 +14,36 @@ final class CodexSourceTests: XCTestCase {
         line("event_msg", ["type": "agent_message", "message": "progress-only"]) +
         line("event_msg", ["type": "task_complete", "turn_id": "turn-a", "last_agent_message": "final-report"])
     }
+    func testStartupTitleBatchDoesNotParseDiscardedCompletionDates() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriTitleBatch-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = try autoreleasepool {
+            try (0..<32).map { index in
+                let file = root.appendingPathComponent("header-\(index).jsonl")
+                let metadata = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"header-\(index)\",\"name\":\"Header \(index)\"}}\n"
+                let user = "{\"type\":\"event_msg\",\"timestamp\":\"2026-10-12T00:00:00Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"Original requirement\"}}\n"
+                let progress = "{\"type\":\"event_msg\",\"timestamp\":\"2026-10-12T00:00:00Z\",\"payload\":{\"type\":\"agent_message\",\"message\":\"progress\"}}\n"
+                try Data((metadata + user + String(repeating: progress, count: 900)).utf8).write(to: file)
+                return file
+            }
+        }
+        let start = ProcessInfo.processInfo.systemUptime
+        for (index, file) in files.enumerated() {
+            XCTAssertEqual(CodexSource.displayName(url: file, scope: "fixture", expectedSession: "header-\(index)"), "Header \(index)")
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        print("STARTUP_TITLE_BATCH seconds=\(elapsed)")
+        XCTAssertLessThanOrEqual(elapsed, HealthThresholds.standard.pollP95,
+                                "A small startup title batch must fit the unchanged 100 ms work budget")
+        let file = files[0]
+        var data = try Data(contentsOf: file)
+        data.append(try line("session_meta", ["id": "changed-session"]))
+        try data.write(to: file)
+        XCTAssertNil(CodexSource.displayName(url: file, scope: "fixture", expectedSession: "header-0"),
+                     "Skipping report work must still validate later identity records")
+    }
+
     func testStartupHeaderReadsReleaseDiscardedMetadataBetweenSessions() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHeaderMemory-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

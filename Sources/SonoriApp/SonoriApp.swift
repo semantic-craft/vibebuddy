@@ -73,8 +73,8 @@ import SonoriCore
         }
         .menuBarExtraStyle(.window)
         Window("阵容", id: "lineup") {
-            if let model { LineupView(model: model).background(WindowLifecycle()) }
-            else { Text(startupError ?? "启动失败").padding(Theme.Space.lg).background(WindowLifecycle()) }
+            if let model { LineupWindow(model: model) }
+            else { ShellWindowContent { Text(startupError ?? "启动失败").padding(Theme.Space.lg) } }
         }
         .defaultSize(width: Theme.Size.lineupWidth, height: Theme.Size.lineupHeight)
         .windowToolbarStyle(.unified)
@@ -88,8 +88,10 @@ import SonoriCore
             if let model { OnboardingView(model: model, store: model.store, flow: model.onboarding, player: model.player) }
         }.windowResizability(.contentSize)
         Settings {
-            if let model { ShellSettingsView(model: model).background(WindowLifecycle()) }
-            else { Text(startupError ?? "启动失败").padding(Theme.Space.lg).background(WindowLifecycle()) }
+            ShellWindowContent {
+                if let model { ShellSettingsView(model: model) }
+                else { Text(startupError ?? "启动失败").padding(Theme.Space.lg) }
+            }
         }
         .windowResizability(.contentSize)
         .windowToolbarStyle(.unified)

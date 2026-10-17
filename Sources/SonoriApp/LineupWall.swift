@@ -2,8 +2,29 @@ import SwiftUI
 import AVFoundation
 import SonoriCore
 
-private enum LineupSelection: Hashable {
+enum LineupSelection: Hashable {
     case all, platform(String), group(String)
+}
+
+/// Plain presentation values survive content unloading; the window does not
+/// retain its full SwiftUI controls just to remember a filter or inspected row.
+@MainActor final class LineupPresentation: ObservableObject {
+    @Published var selection: LineupSelection? = .all
+    @Published var selected: AgentIdentity?
+    @Published var query = ""
+    @Published var searchRequest = 0
+    @Published var groupName = ""
+    @Published var addingGroup = false
+    @Published var presetDepartment: String?
+    @Published var showEnded = false
+}
+
+struct LineupWindow: View {
+    @ObservedObject var model: AppModel
+    @StateObject private var presentation = LineupPresentation()
+    var body: some View {
+        ShellWindowContent { LineupView(model: model, presentation: presentation) }
+    }
 }
 
 struct LineupWall: View {
@@ -12,15 +33,8 @@ struct LineupWall: View {
     @ObservedObject var player: PlaybackController
     @ObservedObject private var preferences = ShellPreferences.shared
     @Environment(\.openSettings) private var openSettings
-    @State private var selection: LineupSelection? = .all
-    @State private var selected: AgentIdentity?
-    @State private var query = ""
-    @State private var searchRequest = 0
+    @ObservedObject var presentation: LineupPresentation
     @FocusState private var searchField: LineupSearchField?
-    @State private var groupName = ""
-    @State private var addingGroup = false
-    @State private var presetDepartment: String?
-    @State private var showEnded = false
 
     private var platforms: [PlatformInfo] {
         let sources = Set(store.snapshot.agents.map { $0.id.source } + store.snapshot.connections.map(\.kind))
@@ -29,12 +43,12 @@ struct LineupWall: View {
     private var members: [AgentProfile] {
         model.lineupAgents().filter { profile in
             let matches: Bool
-            switch selection {
+            switch presentation.selection {
             case .platform(let source): matches = profile.id.source == source
             case .group(let name): matches = profile.department == name
             default: matches = true
             }
-            return matches && (model.isActive(profile, pinned: preferences.isPinned(profile.id)) != showEnded) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
+            return matches && (model.isActive(profile, pinned: preferences.isPinned(profile.id)) != presentation.showEnded) && (presentation.query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(presentation.query))
         }
         // Resolve each name once; comparing inside sort recomputed titles O(n log n) times.
         .map { (profile: $0, pinned: preferences.isPinned($0.id), name: model.displayName($0)) }
@@ -45,12 +59,12 @@ struct LineupWall: View {
         // Filter and sort once per render; it was evaluated twice.
         let visible = members
         NavigationSplitView {
-            List(selection: $selection) {
-                SonoriActionRow(identifier: AXID.lineup("all"), title: "全部", selected: selection == .all, activate: { selection = .all }, listSelection: true) {
+            List(selection: $presentation.selection) {
+                SonoriActionRow(identifier: AXID.lineup("all"), title: "全部", selected: presentation.selection == .all, activate: { presentation.selection = .all }, listSelection: true) {
                     SidebarEntry(mark: BrandMark(path: nil, symbol: "person.2.fill", tint: .accentColor), title: "全部", count: model.lineupAgents().count) { Text("所有平台") }
                 }.tag(LineupSelection.all)
                 ForEach(platforms, id: \.source) { platform in
-                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformState(platform).label, activate: { selection = .platform(platform.source) }, actions: [
+                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: presentation.selection == .platform(platform.source), value: platformState(platform).label, activate: { presentation.selection = .platform(platform.source) }, actions: [
                         SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.source), "settings"), title: "打开 \(platform.name) 平台设置", symbol: "info.circle") {
                             preferences.panel = .sources; preferences.sourceDetail = platform.source
                             ShellWindowOpener.settings(using: openSettings)
@@ -63,7 +77,7 @@ struct LineupWall: View {
                     Section("我的分组") {
                         ForEach(store.lineupGroups, id: \.self) { name in
                             SonoriRow { Label(name, systemImage: "folder") }.accessibilityIdentifier(AXID.lineupGroup(name)).tag(LineupSelection.group(name))
-                                .contextMenu { Button("套用预设包…") { presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
+                                .contextMenu { Button("套用预设包…") { presentation.presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
                                 .dropDestination(for: String.self) { tokens, _ in
                                     let ids = tokens.compactMap(AgentIdentity.fromDragToken)
                                     guard !ids.isEmpty, ids.count == tokens.count else { return false }
@@ -78,7 +92,7 @@ struct LineupWall: View {
         } detail: {
             // Title, subtitle and search live in the window toolbar; no self-drawn header band.
             VStack(spacing: Theme.Space.none) {
-                List(selection: $selected) {
+                List(selection: $presentation.selected) {
                     ForEach(LineupSessionGroup.groups(visible), id: \.id) { group in
                         if let title = group.title {
                             DisclosureGroup {
@@ -98,15 +112,15 @@ struct LineupWall: View {
                     }
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
-                        if case .platform(let source) = selection, !model.sourceEnabled(source) {
+                        if case .platform(let source) = presentation.selection, !model.sourceEnabled(source) {
                             let platform = PlatformInfo.info(for: source)
                             EmptyState(title: model.awaitsOptIn(source) ? "未启用 · 在设置里打开" : "已停用 · 在设置里打开", symbol: "pause.circle", detail: "\(platform.name) 关闭时不扫描、不接收、不播报，成员不在阵容中显示。", identifier: AXID.lineup("platformDisabled")) {
                                 Button("打开 \(platform.name) 设置") { preferences.panel = .sources; preferences.sourceDetail = source; ShellWindowOpener.settings(using: openSettings) }
                                     .accessibilityIdentifier(AXID.lineup("enablePlatform"))
                             }
                         } else if visible.isEmpty {
-                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，6 小时无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
-                                Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
+                            EmptyState(title: presentation.showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: presentation.showEnded ? "未单独设置或钉住的会话，6 小时无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
+                                Button("查看全部说话者") { presentation.showEnded = false; presentation.selection = .all; presentation.query = "" }
                                     .accessibilityIdentifier(AXID.lineup("resetFilters"))
                                 Button("连接平台…") { preferences.panel = .sources; ShellWindowOpener.settings(using: openSettings) }
                                     .accessibilityIdentifier(AXID.lineup("connect"))
@@ -115,7 +129,7 @@ struct LineupWall: View {
                     }
                 Divider()
                 HStack(spacing: Theme.Space.sm) {
-                    Picker("会话状态", selection: $showEnded) {
+                    Picker("会话状态", selection: $presentation.showEnded) {
                         Text("活跃").tag(false); Text("已结束").tag(true)
                     }.accessibilityIdentifier(AXID.lineup("lifecycleFilter")).pickerStyle(.segmented).frame(width: Theme.Size.lineupFilterWidth)
                     StatusDot(color: store.snapshot.paused ? .orange : .green)
@@ -141,9 +155,9 @@ struct LineupWall: View {
         // system sidebar toggle in the toolbar (the grey plate PR70 tried to hide).
         .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
         .navigationSubtitle(player.current == nil ? "\(visible.count) 位" : "\(visible.count) 位 · 正在朗读")
-        .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
-            if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
-                LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { selected = nil })
+        .inspector(isPresented: Binding(get: { presentation.selected != nil }, set: { if !$0 { presentation.selected = nil } })) {
+            if let identity = presentation.selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
+                LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { presentation.selected = nil })
                     .id(identity).inspectorColumnWidth(min: Theme.Size.inspectorMin, ideal: Theme.Size.inspectorIdeal, max: Theme.Size.inspectorMax)
             }
         }
@@ -153,40 +167,40 @@ struct LineupWall: View {
         .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                ToolbarSearchField(text: $query, focusRequest: searchRequest)
+                ToolbarSearchField(text: $presentation.query, focusRequest: presentation.searchRequest)
                     .frame(width: Theme.Size.toolbarSearchWidth)
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("新建分组…") { addingGroup = true }.accessibilityIdentifier(AXID.lineup("newGroup"))
-                    if case .group(let name) = selection { Button("套用预设包…") { presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
+                    Button("新建分组…") { presentation.addingGroup = true }.accessibilityIdentifier(AXID.lineup("newGroup"))
+                    if case .group(let name) = presentation.selection { Button("套用预设包…") { presentation.presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
                 } label: { Label("打开阵容操作", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }.accessibilityLabel("打开阵容操作").accessibilityIdentifier(AXID.lineupActions)
             }
         }
-        .alert("新建分组", isPresented: $addingGroup) {
-            TextField("分组名称", text: $groupName).accessibilityIdentifier(AXID.lineup("groupName"))
-            Button("取消", role: .cancel) { groupName = "" }.accessibilityIdentifier(AXID.lineup("cancelGroup"))
+        .alert("新建分组", isPresented: $presentation.addingGroup) {
+            TextField("分组名称", text: $presentation.groupName).accessibilityIdentifier(AXID.lineup("groupName"))
+            Button("取消", role: .cancel) { presentation.groupName = "" }.accessibilityIdentifier(AXID.lineup("cancelGroup"))
             Button("创建") {
-                model.perform { try store.createDepartment(groupName); selection = .group(groupName.trimmingCharacters(in: .whitespacesAndNewlines)); groupName = "" }
-            }.accessibilityIdentifier(AXID.lineup("createGroup")).disabled(groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                model.perform { try store.createDepartment(presentation.groupName); presentation.selection = .group(presentation.groupName.trimmingCharacters(in: .whitespacesAndNewlines)); presentation.groupName = "" }
+            }.accessibilityIdentifier(AXID.lineup("createGroup")).disabled(presentation.groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: { Text("分组只用于筛选；添加成员不会改变声音。") }
-        .sheet(isPresented: Binding(get: { presetDepartment != nil }, set: { if !$0 { presetDepartment = nil } })) {
-            if let department = presetDepartment { DepartmentPresets(department: department, model: model, store: store) }
+        .sheet(isPresented: Binding(get: { presentation.presetDepartment != nil }, set: { if !$0 { presentation.presetDepartment = nil } })) {
+            if let department = presentation.presetDepartment { DepartmentPresets(department: department, model: model, store: store) }
         }
         .background(LineupSearchShortcut(search: focusSearch))
         .focusedSceneValue(\.lineupActions, LineupActions(search: focusSearch))
-        .onChange(of: selection) { _, _ in selected = nil }
-        .onChange(of: selected) { _, identity in
+        .onChange(of: presentation.selection) { _, _ in presentation.selected = nil }
+        .onChange(of: presentation.selected) { _, identity in
             guard let identity, store.snapshot.agents.first(where: { $0.id == identity })?.isNewSession == true else { return }
             model.perform { try store.update { state in
                 if let index = state.agents.firstIndex(where: { $0.id == identity }) { state.agents[index].isNewSession = false }
             } }
         }
-        .onChange(of: showEnded) { _, _ in selected = nil }
+        .onChange(of: presentation.showEnded) { _, _ in presentation.selected = nil }
         .task { LineupPreviewFixture.seed(model: model, store: store) }
     }
     private func focusSearch() {
-        if selected == nil { searchRequest += 1 } else { searchField = .voice }
+        if presentation.selected == nil { presentation.searchRequest += 1 } else { searchField = .voice }
     }
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
     private func platformState(_ platform: PlatformInfo) -> (label: String, symbol: String) {
@@ -211,7 +225,7 @@ struct LineupWall: View {
         let rule = effective.milestoneRule.effectiveAnnouncement
         let isCurrent = player.current.flatMap { job in store.snapshot.reports.first { $0.id == job.reportID }?.agent } == profile.id
         let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : profile.automatic ? "自动朗读已开启" : "已静音"
-        return SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
+        return SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: presentation.selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { presentation.selected = profile.id }, actions: [
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
             PlatformBadge(source: profile.id.source, size: Theme.Size.tileInline)
@@ -248,7 +262,7 @@ struct LineupWall: View {
             .listRowSeparator(.hidden).tag(profile.id).help(LineupCatalog.identityTooltip(profile.id))
             .draggable(profile.id.dragToken)
             .contextMenu {
-                Button("检查说话者") { selected = profile.id }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "inspect"))
+                Button("检查说话者") { presentation.selected = profile.id }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "inspect"))
                 Menu("添加到分组") {
                     ForEach(store.lineupGroups, id: \.self) { name in
                         Button(name) { model.perform { try store.moveAgent(profile.id, to: name) } }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "group.\(name)"))

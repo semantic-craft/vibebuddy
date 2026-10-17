@@ -45,10 +45,13 @@ public enum CodexSource {
             guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
             defer { try? handle.close() }
             guard let head = try? handle.read(upToCount: 128 * 1024) else { return nil }
-            return (try? parse(head, scope: scope, expectedSession: expectedSession))?.displayName
+            return (try? parse(head, scope: scope, expectedSession: expectedSession, tailIdentity: nil, includeReports: false))?.displayName
         }
     }
     public static func parse(_ data: Data, scope: String, expectedSession: String? = nil, tailIdentity: String? = nil) throws -> CodexBatch {
+        try parse(data, scope: scope, expectedSession: expectedSession, tailIdentity: tailIdentity, includeReports: true)
+    }
+    private static func parse(_ data: Data, scope: String, expectedSession: String?, tailIdentity: String?, includeReports: Bool) throws -> CodexBatch {
         // An unterminated final record is an append in progress, never a completion.
         let lines = data.split(separator: 10, omittingEmptySubsequences: false).dropLast()
         var identity: AgentIdentity? = tailIdentity.map { AgentIdentity(source: "codex", accountScope: scope, stableAgentID: $0) }
@@ -61,13 +64,19 @@ public enum CodexSource {
         var sessionTitle: String?
         var firstUserTitle: String?
         var project: String?
-        let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let plain = ISO8601DateFormatter()
+        let fractional = includeReports ? ISO8601DateFormatter() : nil
+        fractional?.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = includeReports ? ISO8601DateFormatter() : nil
         for line in lines where !line.isEmpty {
             // Tool output and reasoning lines are most of a transcript's bytes and never
             // matter here; skip their JSON decode when the record type is visible up front.
-            if let kind = recordType(line), kind != "session_meta", kind != "event_msg",
-               !(kind == "response_item" && (!sawUser || firstUserTitle == nil)) { continue }
+            if let kind = recordType(line) {
+                if kind != "session_meta", kind != "event_msg",
+                   !(kind == "response_item" && (!sawUser || firstUserTitle == nil)) { continue }
+                // A title read needs the first usable user message and every
+                // identity record, but no later event dates or report bodies.
+                if !includeReports, kind == "event_msg", sawUser, firstUserTitle != nil { continue }
+            }
             guard let root = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
                   let type = root["type"] as? String, let payload = root["payload"] as? [String: Any] else { continue }
             if type == "session_meta" {
@@ -98,13 +107,14 @@ public enum CodexSource {
                     firstUserTitle = SessionTitle.userMessage(text)
                 }
             }
-            guard type == "event_msg" else { continue }
+            guard includeReports, type == "event_msg" else { continue }
             let event = payload["type"] as? String
             let turn = payload["turn_id"] as? String
-            let dateText = root["timestamp"] as? String ?? ""
-            let date = fractional.date(from: dateText) ?? plain.date(from: dateText)
-            if event == "task_started", let turn, let date { starts[turn] = date; currentTurn = turn }
             if event == "turn_aborted", let abortedTurn = turn ?? currentTurn { aborted.insert(abortedTurn) }
+            guard event == "task_started" || event == "task_complete" else { continue }
+            let dateText = root["timestamp"] as? String ?? ""
+            let date = fractional?.date(from: dateText) ?? plain?.date(from: dateText)
+            if event == "task_started", let turn, let date { starts[turn] = date; currentTurn = turn }
             guard event == "task_complete" else { continue }
             guard let identity, let turn, !turn.isEmpty, let date, (starts[turn].map { date >= $0 } ?? (tailIdentity != nil)),
                   let text = payload["last_agent_message"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
