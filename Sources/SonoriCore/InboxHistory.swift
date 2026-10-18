@@ -2,7 +2,26 @@ import Foundation
 
 /// Paged history across the hot zone (memory) and the cold zone (SQLite), the
 /// menu bar's recent reports and the cold-zone trim (#138).
+public struct InboxHistoryCounts: Equatable, Sendable {
+    public var hot: Int
+    public var cold: Int
+    public var unread: Int
+    public var total: Int { hot + cold }
+    public init(hot: Int, cold: Int, unread: Int) { self.hot = hot; self.cold = cold; self.unread = unread }
+}
+
 extension InboxStore {
+    /// Counts stored and pending history, including cold rows, without forcing a commit. Always asynchronous,
+    /// even in synchronous persistence mode; errors never masquerade as zero.
+    public func historyCounts() async throws -> InboxHistoryCounts {
+        guard let database else {
+            return InboxHistoryCounts(hot: snapshot.reports.count, cold: 0, unread: snapshot.reports.filter { !$0.isRead }.count)
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            database.historyCounts { continuation.resume(with: $0) }
+        }
+    }
+
     /// Runs `body` on the SQLite writer after committing the staged generation, so
     /// the database agrees with memory about which rows are hot. Synchronous
     /// persist mode waits and rethrows; the cooperative mode returns at once and

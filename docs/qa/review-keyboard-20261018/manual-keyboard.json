@@ -1,0 +1,50 @@
+{
+  "processID": 65445,
+  "environment": "isolated Sonori QA; fixture inbox; memory credentials; VoiceOver off",
+  "steps": [
+    {
+      "keys": "Cmd+Shift+H",
+      "observed": "popover visible; focused sonori.history.search"
+    },
+    {
+      "keys": "x z z (individual key presses)",
+      "observed": "history search value xzz; no rows; sonori.history.empty visible"
+    },
+    {
+      "keys": "Cmd+A BackSpace Tab",
+      "observed": "search empty; history rows restored; focus sonori.history.reportList"
+    },
+    {
+      "keys": "Down",
+      "observed": "first fixture report selected; sonori.history.detail with original body and markRead/replay controls"
+    },
+    {
+      "keys": "Escape",
+      "observed": "history popover closed"
+    },
+    {
+      "keys": "Cmd+F Shift+Tab Down Return (all-platform selected)",
+      "observed": "speaker inspector visible for fixture speaker"
+    },
+    {
+      "keys": "Escape Cmd+,",
+      "observed": "settings window General visible"
+    }
+  ],
+  "limits": [
+    "CUA typeText with Chinese text did not insert; individual keypresses used for verified search",
+    "No listening or VoiceOver navigation acceptance",
+    "Not all editable settings or playback controls exercised"
+  ],
+  "beforeFix": {
+    "processID": 72888,
+    "configuration": "same credential fixes and history shortcut; original SwiftUI TextField in MainView",
+    "keys": [
+      "Cmd+Shift+H",
+      "x",
+      "z",
+      "z"
+    ],
+    "observed": "focus remains sonori.lineup.search; value xzz; lineup shows 0 speakers; history search empty and history rows unchanged"
+  }
+}

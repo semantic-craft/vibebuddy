@@ -25,7 +25,7 @@ import SonoriCore
         try await credentials.configure(settings, key: "fixture-new", reading: ReadingSettings(), store: store)
         stored = try await credentials.read(id)
         XCTAssertEqual(stored, "fixture-new")
-        try credentials.disable(store: store)
+        try await credentials.disable(store: store)
         stored = try await credentials.read(id)
         XCTAssertNil(stored)
         XCTAssertNil(store.snapshot.textService)

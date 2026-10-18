@@ -24,12 +24,13 @@ struct ZCodeQuotaSettings: View {
                     Button("连接客户端额度") { monitor.connectZCodeClient(region: region) }
                 } else {
                     Button("使用已保存密钥") { monitor.useSavedZCodeKey(region: region) }
-                    Button("保存并刷新") { monitor.configureZCode(region: region, key: key); key = "" }
+                    Button("保存并刷新") { Task { await monitor.configureZCode(region: region, key: key); key = "" } }
                         .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Button("刷新额度") { monitor.refreshZCode() }.disabled(!monitor.zcodeConfigured || monitor.zcodeRefreshing)
-                Button("断开额度") { monitor.disconnectZCode() }.disabled(!monitor.zcodeConfigured)
+                Button("断开额度") { Task { await monitor.disconnectZCode() } }.disabled(!monitor.zcodeConfigured)
             }
+            .disabled(monitor.zcodeMutating)
             Text(monitor.zcodeStatus).font(Theme.Font.body).foregroundStyle(.secondary)
             ForEach(monitor.zcodeReadings, id: \.key) { reading in
                 LabeledContent(reading.account.hasSuffix(":5h") ? "5 小时剩余" : "本周剩余") {

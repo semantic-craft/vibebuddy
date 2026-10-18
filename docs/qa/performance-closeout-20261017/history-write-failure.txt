@@ -1,0 +1,121 @@
+Window: "阵容", App: Sonori QA.
+0 standard window 阵容 – 1 位, ID: lineup, Secondary Actions: Raise
+	1 split group
+		2 split group lineup, SidebarNavigationSplitView
+			3 scroll area
+				4 list Description: Sidebar, ID: sonori.lineup.sidebar
+					5 row (selected) Description: 全部, Value: 已选择
+					6 row (selectable) Description: 筛选 Codex, Value: 未选择，未连接
+					7 row (selectable, expanded) Description: 我的分组, Secondary Actions: Collapse
+					8 row (selectable) Fixture team
+			9 splitter (disabled, settable, float) 280
+			10 container
+				11 scroll area
+					12 list sonori.lineup.list
+						13 row (selectable) Description: 检查 Codex, Value: 未选择，自动朗读已开启，里程碑朗读
+				14 会话状态, ID: sonori.lineup.lifecycleFilter
+					15 radio button Description: 活跃, Value: 1
+					16 radio button Description: 已结束, Value: 0
+				17 text Value: 队列已暂停 · 0 连接一个 Codex 会话，开始接收回报。, ID: sonori.lineup.queueStatus
+		18 splitter (disabled, settable, float) 1180
+	19 toolbar
+		20 button Description: Hide Sidebar, Secondary Actions: Increment, Decrement, Delete, Cancel
+		21 button Description: 历史, Help: 打开最近 50 条历史回报, ID: sonori.history.open, Secondary Actions: Increment, Decrement, Delete, Cancel, Move previous, Move next, Remove from toolbar
+			22 popover Secondary Actions: Cancel
+				23 container
+					24 heading Description: 最近 50 条, ID: sonori.history.heading
+					25 button Description: 关闭历史回报, ID: sonori.history.close
+					26 text Value: 未读 1 条, ID: sonori.history.unreadCount
+					27 button Description: 全部标为已读, Help: 将所有已保存回报标为已读，包括当前筛选之外的回报。, ID: sonori.history.markAllRead
+					28 text 操作未保存：来源暂不可用或无法保存，请检查文件及访问权限（SQLite 19：fixture write failure）。请重试。
+					29 button 重试
+					30 split group lineup, SidebarNavigationSplitView
+						31 container
+							32 text field (settable) 搜索说话者与回报
+							33 pop up button 平台, Value: 全部平台, ID: sonori.history.platformFilter
+							34 筛选
+								35 radio button Description: 全部, Value: 1
+								36 radio button Description: 未读, Value: 0
+								37 radio button Description: 未播放, Value: 0
+								38 radio button Description: 失败, Value: 0
+							39 scroll area Secondary Actions: Scroll Up, Scroll Down
+								40 list Description: Sidebar, ID: sonori.history.reportList
+									41 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 0, 已读, 已播, 1分钟前
+									42 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 1, 已读, 已播, 1分钟前
+									43 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 2, 已读, 已播, 1分钟前
+									44 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 3, 已读, 已播, 1分钟前
+									45 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 4, 已读, 已播, 1分钟前
+									46 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 5, 已读, 已播, 1分钟前
+									47 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 6, 已读, 已播, 1分钟前
+									48 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 7, 已读, 已播, 1分钟前
+									49 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 8, 已读, 已播, 1分钟前
+									50 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 9, 已读, 已播, 1分钟前
+									51 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 10, 已读, 已播, 1分钟前
+									52 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 11, 已读, 已播, 1分钟前
+									53 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 12, 已读, 已播, 1分钟前
+									54 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 13, 已读, 已播, 1分钟前
+									55 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 14, 已读, 已播, 1分钟前
+									56 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 15, 已读, 已播, 1分钟前
+									57 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 16, 已读, 已播, 1分钟前
+									58 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 17, 已读, 已播, 1分钟前
+									59 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 18, 已读, 已播, 1分钟前
+									60 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 19, 已读, 已播, 1分钟前
+									61 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 20, 已读, 已播, 1分钟前
+									62 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 21, 已读, 已播, 1分钟前
+									63 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 22, 已读, 已播, 1分钟前
+									64 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 23, 已读, 已播, 1分钟前
+									65 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 24, 已读, 已播, 1分钟前
+									66 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 25, 已读, 已播, 1分钟前
+									67 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 26, 已读, 已播, 1分钟前
+									68 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 27, 已读, 已播, 1分钟前
+									69 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 28, 已读, 已播, 1分钟前
+									70 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 29, 已读, 已播, 1分钟前
+									71 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 30, 已读, 已播, 1分钟前
+									72 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 31, 已读, 已播, 1分钟前
+									73 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 32, 已读, 已播, 1分钟前
+									74 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 33, 已读, 已播, 1分钟前
+									75 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 34, 已读, 已播, 1分钟前
+									76 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 35, 已读, 已播, 1分钟前
+									77 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 36, 已读, 已播, 1分钟前
+									78 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 37, 已读, 已播, 1分钟前
+									79 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 38, 已读, 已播, 1分钟前
+									80 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 39, 已读, 已播, 1分钟前
+									81 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 40, 已读, 已播, 1分钟前
+									82 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 41, 已读, 已播, 1分钟前
+									83 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 42, 已读, 已播, 1分钟前
+									84 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 43, 已读, 已播, 1分钟前
+									85 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 44, 已读, 已播, 1分钟前
+									86 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 45, 已读, 已播, 1分钟前
+									87 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 46, 已读, 已播, 1分钟前
+									88 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 47, 已读, 已播, 1分钟前
+									89 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 48, 已读, 已播, 1分钟前
+									90 row (selectable) Codex, Ordinary, 仅用于隔离验收的合成回报 49, 已读, 已播, 1分钟前
+								91 scroll bar (settable, float) 0
+									92 value indicator (settable, float) 0
+									93 increment arrow button
+									94 decrement arrow button
+									95 increment page button
+									96 decrement page button
+							97 button (disabled) Description: 较新, Help: 回到上一页较新的回报, ID: sonori.history.newerPage
+							98 text Value: 第 1 页, ID: sonori.history.pageNumber
+							99 button Description: 较早, Help: 查看更早的 50 条回报，包括超过内存保留范围、30 天以内的回报, ID: sonori.history.olderPage
+						100 splitter (disabled, settable, float) 280
+						101 container Description: 选择一条回报, ID: sonori.history.selection
+							102 text 选择一条回报 在左侧查看进展、原文与摘要。已读与已播放分别记录。
+							103 button Description: 查看最近回报, ID: sonori.history.selectFirst
+		104 search text field (settable) Description: 搜索说话者或音色, ID: sonori.lineup.search
+			105 button Search
+		106 menu button 打开阵容操作, Description: More, ID: sonori.lineup.actions
+	107 close button
+	108 zoom button
+	109 minimize button
+	110 text 阵容 1 位
+111 menu bar
+	112 Sonori QA
+	113 Edit
+	114 View
+	115 播放
+	116 Window
+	117 Help
+
+The focused UI element is 104 search text field (settable) Description: 搜索说话者或音色, ID: sonori.lineup.search

@@ -1,0 +1,38 @@
+PR #162 review validation, 2026-10-17
+
+swift test --skip-build: exit 0
+  SonoriCoreTests: 217 executed, 4 skipped, 0 failures
+  SonoriAppTests: 209 executed, 6 skipped, 0 failures
+  Swift Testing: 64 + 3 passed
+  Total: 493, 10 conditional skips, 0 failures
+  CredentialMutationTests: 9 passed, including timed-out read/write ordering,
+  pending voice synthesis, stale read timeout, and half-applied text configuration.
+
+bash scripts/check-performance.sh: exit 0
+  SourcePerformanceTests and BotPipelineTests passed;
+  SOURCE_ACTIVITY fingerprintReadsPerMinute=200.
+  This is fixture evidence, not a real energy measurement.
+
+bash scripts/build-app.sh: exit 0
+  Release package built and ad-hoc signed; codesign --verify --strict passed.
+  lsregister -u warned -10814; subsequent dump showed no registration
+  for dist/Sonori.app or the QA bundles used in this review.
+
+python3 scripts/app-lifecycle.py run --preview smoke:
+  Final package PID 74399, 46 checks passed, no skips; QA process exited 0.
+  Report: native-smoke-review.json.
+
+Custom history fixture with TMPDIR=/tmp and no UI automation:
+  PID 65984, 42 checks; sourceFixtureIsolation failed,
+  reopenAllClosedHidesDock passed, searchShortcutFocusesText skipped.
+  Report: custom-fixture-review-tmp.json.
+
+Custom history fixture under system temporary root and no UI automation:
+  PID 52156, 48 checks; sourceFixtureIsolation and
+  reopenAllClosedHidesDock passed; five source-flow checks failed because
+  the prepopulated history fixture does not satisfy their baseline.
+  Report: custom-fixture-review-system-temp.json.
+
+Final built binary SHA-256: 42b6be062cc8a10e8fc10518a920edb3542bb5052039611cecec7a105ec94642
+Daily installed binary SHA-256: 978640e4777e1982e36f7605667f0e626b567560c832796ed950dcdf2ffe1f9c
+No merge or installation was performed.

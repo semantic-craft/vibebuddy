@@ -39,7 +39,8 @@
 | 重启后队列暂停、手动继续 | **持久层及原生恢复已验证** | 本轮 `runLoop` 重建 InboxStore/AppModel 后保留 3 条队列并断言 paused，再显式继续至三条播完；不是本轮两个 App 进程间重启。历史已安装 App 跨进程证据：[4 个 job IDs/音色快照保持、暂停与 2 条补收](logs/yobiru-installed-recovery.json)，关联 [历史说明](yobiru-source-acceptance.md)。本轮未重启已安装 App。 |
 | 来源失联、离线补收不误播 | **fixture 已验证** | `SourceMonitorTests` 模拟来源消失、恢复、60 秒轮询间隔，补收不加队列；多来源重建后另增三条静默，音频运行最终 reports=9、pending=0。不是关闭真实网络。 |
 | 云端失败不擅自换声 | **stub 已验证；物理断网待用户** | `CloudPlaybackTests.testNoFallbackOnFailureAndNoSystemSpeech` 及显式备用测试均通过；未切断本机网络、未对真实语音服务做断网/恢复。真实来源上游未落盘记录的补收仍受缓存保留限制。 |
-| VoiceOver 标签可辨 | **AX 树部分已验证；完整读屏待用户** | PID **38865** 的 [AX 树](son10-evidence/lineup-ax.txt)、[截图](son10-evidence/lineup.png)包含搜索、音色、试听、收藏值、未连接状态及资料/提示规则入口；[47 项原生检查](son10-evidence/native-smoke.json)覆盖快捷键及焦点等。未启用 VoiceOver、未确认读屏顺序和同名 bot 听觉辨识，不能勾选完整标准。 |
+| VoiceOver 标签可辨 | **AX 部分已验证；完整读屏未通过** | 10-18 已实际启用 VoiceOver 并恢复 off；工具未取得可确认的读屏光标/朗读和激活结果，不能据此勾选。历史 AX 证据保留，见[最新接续与边界](review-keyboard-20261018/README.md)。 |
+| 纯键盘历史与主入口 | **本轮隔离界面主路径通过；全控件未验完** | 同路径修复前输入落在阵容，修复后 ⇧⌘H 聚焦历史搜索，输入/清空/Tab/方向键查看正文/Esc 通过；阵容检查器与 ⌘, 设置入口重走。完整 VoiceOver、胶囊/Space 及全部设置/播放操作不随此勾选，见[记录](review-keyboard-20261018/manual-keyboard.json)。 |
 | M4 Grok 真实试听 | **未验证／待用户** | [M4](ui-v1-m4.md)记录当时 Sonori Key 不存在、未调用；本轮不重新检查或读取 Key，不据旧结果推断当前配置。用户自行在 Sonori 配置后再试听。 |
 | M4 韩语人耳试听 | **待用户** | 历史 SunHi 固定文本实际播放：[JSON](evidence/ui-v1-m4-korean.json)。该结果早于侧栏 preview 修复，不代替修复后 SunHi/InJoon/Grok 韩语试听；本轮韩语 preview stub 回归通过，人耳未确认。 |
 | M5 四来源真实接入与 AG 实时回报 | **未完成／待真机** | 逐来源边界见上表及 [M5](ui-v1-m5.md)；历史真实日志不填平 M5 的新流程缺口。 |

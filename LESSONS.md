@@ -14,6 +14,36 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### AX 回归先验证观测面，不假设 SwiftUI 行容器标识会透出
+- 出事：历史键盘 smoke 用报告行 identifier 判行存在，但 List/合并无障碍元素不保证透出该 ID，导致过滤与清空结果不能归因于产品。
+- 修复：诊断改读 AX rows，观测不到记 unavailable；随后发现合成快捷键也与实际输入不一致，撤回新增自动检查。保留外部同路径修复前后操作，旧模拟结果不冒充产品红例。
+- Done right: [本轮 QA](docs/qa/review-keyboard-20261018/README.md)使用相同外部逐键操作验证修改前后行为。
+- Seen 1x (2026-10-18)
+
+### 键盘验收要走到输入改变目标内容，不能止于开窗或文本框存在
+- 出事：#9 的历史工具栏在普通 Tab 路径不可达；本轮只补快捷键可打开弹层，仍不足以证明输入进入历史搜索。
+- 修复：补历史快捷键与打开后的焦点迁移，以外部逐键操作确认筛选、清空、选择正文和关闭；最终结果见本轮 QA。
+- Done right: [审查与键盘 QA](docs/qa/review-keyboard-20261018/README.md)分开记录 native 行为、外部 AX 和 VoiceOver 听觉导航，不把 AX 树存在算完整读屏通过。
+- Seen 1x (2026-10-18)
+
+### 超时返回不等于钥匙串读取已停止
+- 出事：首版普通读取占住共享写队列；再审发现旧 ACL 二次读取仍有同类问题，且排队修复在读取超时后仍会迟到删除/重建。
+- 修复：普通与复核读取均在写队列外限时运行；排队修复用原子 ticket 撤回过期工作，并用跨 store 写入版本阻止旧结果覆盖新状态。已经开始的系统修改等待真实结果，超过五秒显示等待提示。
+- Done right: [本轮凭据红绿回归](docs/qa/review-keyboard-20261018/README.md)验证二次读堵塞、排队过期、实际修改越过期限、跨实例保存/删除及等待状态，不只测普通 needsRepair=false 读取。
+- Seen 2x (2026-10-17, 2026-10-18)
+
+### 异步保存期间要隔离依赖凭据的实时使用
+- 出事：PR #162 首版更新摘要主密钥后才等待备用密钥，期间旧服务配置仍可和新密钥一起用于请求；语音保存期间，新来的朗读会立即因 `inProgress` 失败。两项均在审查时发现，尚未合并。
+- 修复：摘要读取等待配置操作结束，并校验等待期间配置版本；朗读等待同服务商写入的最终结果，取消等待的请求及时退出。
+- Done right: `CredentialMutationTests.testSummaryReadCannotObserveHalfAppliedKeyChange`、`testSynthesisWaitsForPendingVoiceSaveAndUsesConfirmedKey`、`testTimedOutOldVoiceReadWaitsForSupersedingSave` 注入阻塞与晚到结果，核对最终可用密钥；真实钥匙串升级留后续验收。
+- Seen 1x (2026-10-17)
+
+### 统计读取不能提前提交写入合并窗口
+- 出事：#159 本轮首版统计以 `draining: true` 查询冷热计数，打开历史页后每次状态刷新都会提前提交待写代，破坏原来的两秒写入合并；在本分支复查时发现，尚未提交或合并。
+- 修复：统计在写入器队列把已存计数与待写热区、逐出记录合并；重播冷行先扣除重叠，不为读统计写盘。
+- Done right: `HistoryCountsTests.testCountsIncludePendingEvictionAndReplayWithoutFlushingCoalescedWrites` 在首版有计数提交断言失败，修后通过；同时验证待写逐出与重播前后计数和实际落盘一致。
+- Seen 1x (2026-10-17)
+
 ### DispatchQueue.sync 不保证离开调用线程，跨线程要求要用 async 提交再等待
 - 出事：#136 初版 `BackgroundInboxWriter.commitNow` 用 `queue.sync` 实现同步提交，提交跑回 MainActor，`testDefaultWriterCommitsOffTheMainActor` 先失败。这是 GCD 文档写明的行为（`sync` 「invokes the block on the current thread when possible」），不是某台机器或某个 macOS 版本的特有现象。
 - 修复：先改为 `queue.async` + 信号量等待；图灵审查指出裸信号量不传递等待方 QoS（主线程等 `.utility` 队列会优先级反转），PR #147 后续提交改为 `DispatchWorkItem` 提交后 `wait()`，且只有退出、睡眠、同步模式与启动迁移才等待，合并窗口改为异步提交。

@@ -82,8 +82,13 @@ private struct VoiceConnectionSheet: View {
                         if provider.requiresApiKey && !services.isEnvironmentManaged(provider) {
                             Button("断开并删除密钥", role: .destructive) {
                                 guard DestructiveConfirmation.deleteKey(service: LineupCatalog.providerName(provider.rawValue)).confirm() else { return }
-                                do { try services.disconnect(provider); key = ""; message = "已断开。" }
-                                catch { message = "无法删除密钥，请检查钥匙串权限。" }
+                                guard !testing else { return }
+                                testing = true
+                                testTask = Task {
+                                    defer { testing = false; testTask = nil }
+                                    do { try await services.disconnect(provider); key = ""; message = "已断开。" }
+                                    catch { message = "无法删除密钥，请检查钥匙串权限。" }
+                                }
                             }.disabled(!services.configured.contains(provider))
                         }
                     }
@@ -91,12 +96,12 @@ private struct VoiceConnectionSheet: View {
                     Text(provider == .edgeTTS ? "文本发往微软非官方接口；首次发送需确认。" : "连接后自动测试；配置立即生效。")
                 }
                 if !message.isEmpty { Text(message).font(Theme.Font.body).accessibilityIdentifier(AXID.voiceConnectionResult) }
-            }.formStyle(.grouped).disabled(testing)
+            }.formStyle(.grouped).disabled(testing || services.mutating.contains(provider))
             HStack {
-                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction).disabled(testing)
                 Spacer()
                 if testing { ProgressView().controlSize(.regular) }
-                Button(testing ? "测试中…" : "连接并测试", action: connect)
+                Button(testing ? "处理中…" : "连接并测试", action: connect)
                     .keyboardShortcut(.defaultAction)
                     .disabled(testing || (provider.requiresApiKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !services.configured.contains(provider)))
             }.padding(Theme.Space.lg)
@@ -105,15 +110,20 @@ private struct VoiceConnectionSheet: View {
     }
     private func connect() {
         guard !testing else { return }
-        do {
-            if !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { try services.save(key, provider: provider); key = "" }
-        } catch { message = "密钥未生效，请检查钥匙串权限。"; return }
-        guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
-            message = "隔离模式：配置已生效，未测试真实服务。"; return
-        }
+        guard !services.mutating.contains(provider) else { return }
+        let enteredKey = key
         testing = true; message = ""
         testTask = Task {
             defer { testing = false; testTask = nil }
+            do {
+                if !enteredKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    try await services.save(enteredKey, provider: provider); key = ""
+                }
+            } catch { message = "密钥未生效，请检查钥匙串权限。"; return }
+            guard !Task.isCancelled else { return }
+            guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
+                message = "隔离模式：配置已生效，未测试真实服务。"; return
+            }
             guard let support = SpeechSynthesis.support(provider) else { return }
             do {
                 let voice = VoiceProfile(voiceID: support.defaultVoice, language: "zh-CN", provider: provider.rawValue, model: support.defaultModel)

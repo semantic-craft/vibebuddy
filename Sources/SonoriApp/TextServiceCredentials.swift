@@ -1,10 +1,15 @@
 import Foundation
 import Security
+import Combine
 import SonoriAudio
 import SonoriCore
 
 /// Only Sonori-created credentials. Never reads environment variables or another app's keychain.
-@MainActor final class TextServiceCredentials {
+@MainActor final class TextServiceCredentials: ObservableObject {
+    @Published private(set) var writing = false
+    @Published private(set) var waitingForSystem = false
+    private var configuring = false
+    private(set) var configurationRevision = 0
     static let shared = TextServiceCredentials()
     /// Same budget as `KeychainVoiceCredentials`: a read may wait on a SecurityAgent
     /// dialog that never comes on screen (#156), so reads run on a worker queue via
@@ -15,11 +20,16 @@ import SonoriCore
     /// `rawRead` is the blocking SecItem path; tests substitute a stub. It always
     /// runs on `withTimeout`'s worker queue, never on the caller's thread.
     private let rawRead: @Sendable (UUID) -> String?
+    private let rawSave: @Sendable (String, UUID) throws -> Void
+    private let rawRemove: @Sendable (UUID) throws -> Void
     init(inMemory: Bool = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check"),
          rawRead: @escaping @Sendable (UUID) -> String? = { TextServiceCredentials.readItem($0) },
+         rawSave: @escaping @Sendable (String, UUID) throws -> Void = { try TextServiceCredentials.saveItem($0, id: $1) },
+         rawRemove: @escaping @Sendable (UUID) throws -> Void = { try TextServiceCredentials.removeItem($0) },
          readTimeout: TimeInterval = TextServiceCredentials.readTimeout) {
         self.inMemory = inMemory
         self.rawRead = rawRead
+        self.rawSave = rawSave; self.rawRemove = rawRemove
         self.timeout = readTimeout
     }
     nonisolated static func query(_ id: UUID) -> [String: Any] {
@@ -27,6 +37,21 @@ import SonoriCore
     }
     private var fixtureKeys: [UUID: String] = [:]
     func read(_ id: UUID) async throws -> String? {
+        while configuring {
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return try await readUnblocked(id)
+    }
+    /// A queued summary may already hold the old destination. If configuration
+    /// changes while it waits for the key, do not pair that destination with a
+    /// newly saved credential.
+    func read(_ id: UUID, ifUnchangedSince revision: Int) async throws -> String? {
+        let key = try await read(id)
+        guard revision == configurationRevision else { throw TextProcessingFailure.configuration }
+        return key
+    }
+    private func readUnblocked(_ id: UUID) async throws -> String? {
         if inMemory { return fixtureKeys[id] }
         let raw = rawRead
         return try await withTimeout(timeout, timingOutWith: TextProcessingFailure.keychainTimedOut) { raw(id) }
@@ -38,8 +63,27 @@ import SonoriCore
         guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(data:data, encoding:.utf8)
     }
-    func save(_ value: String, id: UUID) throws {
+    private func mutate(_ body: @escaping @Sendable () throws -> Void) async throws {
+        guard !writing else { throw CredentialMutationFailure.inProgress }
+        writing = true; waitingForSystem = false
+        let warning = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            self?.waitingForSystem = true
+        }
+        defer { warning.cancel(); writing = false; waitingForSystem = false }
+        try await keychainMutation(body)
+    }
+    func save(_ value: String, id: UUID) async throws {
         if inMemory { fixtureKeys[id] = value; return }
+        let raw = rawSave
+        try await mutate { try raw(value, id) }
+    }
+    func remove(_ id: UUID) async throws {
+        if inMemory { fixtureKeys[id] = nil; return }
+        let raw = rawRemove
+        try await mutate { try raw(id) }
+    }
+    nonisolated private static func saveItem(_ value: String, id: UUID) throws {
         let q = Self.query(id), data = Data(value.utf8)
         let update = SecItemUpdate(q as CFDictionary, [kSecValueData as String:data] as CFDictionary)
         if update == errSecSuccess { return }
@@ -48,24 +92,27 @@ import SonoriCore
         insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         guard SecItemAdd(insert as CFDictionary,nil) == errSecSuccess else { throw TextProcessingFailure.configuration }
     }
-    func remove(_ id: UUID) throws {
-        if inMemory { fixtureKeys[id] = nil; return }
+    nonisolated private static func removeItem(_ id: UUID) throws {
         let status = SecItemDelete(Self.query(id) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw TextProcessingFailure.configuration }
     }
     func configure(_ proposed: TextServiceSettings, key: String, reading: ReadingSettings, store: InboxStore, fallbackKey: String? = nil) async throws {
+        guard !configuring else { throw CredentialMutationFailure.inProgress }
+        configuring = true
+        configurationRevision &+= 1
+        defer { configuring = false; configurationRevision &+= 1 }
         _ = try proposed.validatedURL()
         let old = store.snapshot.textService
         var settings = proposed
         // Keep one credential identity through edits; never orphan a key on a model/URL change.
         settings.id = old?.id ?? proposed.id
-        let previousKey = try await read(settings.id)
+        let previousKey = try await readUnblocked(settings.id)
         let changedProvider = old != nil && old?.provider != settings.provider
         guard !key.isEmpty || (!changedProvider && previousKey != nil) else { throw TextProcessingFailure.missingKey }
-        let oldFallback = fallbackKey == nil ? nil : try await read(SummaryRouting.geminiCredentialID)
-        if !key.isEmpty { try save(key, id: settings.id) }
+        let oldFallback = fallbackKey == nil ? nil : try await readUnblocked(SummaryRouting.geminiCredentialID)
+        if !key.isEmpty { try await save(key, id: settings.id) }
         do {
-            if let fallbackKey { try save(fallbackKey, id: SummaryRouting.geminiCredentialID) }
+            if let fallbackKey { try await save(fallbackKey, id: SummaryRouting.geminiCredentialID) }
             try store.update { state in
                 state.textService = settings; state.milestoneReading = reading
                 if changedProvider {
@@ -74,19 +121,23 @@ import SonoriCore
             }
         } catch {
             if fallbackKey != nil {
-                if let oldFallback { try save(oldFallback, id: SummaryRouting.geminiCredentialID) }
-                else { try remove(SummaryRouting.geminiCredentialID) }
+                if let oldFallback { try await save(oldFallback, id: SummaryRouting.geminiCredentialID) }
+                else { try await remove(SummaryRouting.geminiCredentialID) }
             }
-            if let previousKey { try save(previousKey, id: settings.id) }
-            else { try remove(settings.id) }
+            if let previousKey { try await save(previousKey, id: settings.id) }
+            else { try await remove(settings.id) }
             throw error
         }
     }
-    func disable(store: InboxStore) throws {
+    func disable(store: InboxStore) async throws {
+        guard !configuring else { throw CredentialMutationFailure.inProgress }
+        configuring = true
+        configurationRevision &+= 1
+        defer { configuring = false; configurationRevision &+= 1 }
         // Delete first: a failed inbox write leaves a retryable configuration without a usable key.
         let ids = Set(([store.snapshot.textService] + store.snapshot.queue.map(\.textService)).compactMap { $0?.id })
-        for id in ids { try remove(id) }
-        try remove(SummaryRouting.geminiCredentialID)
+        for id in ids { try await remove(id) }
+        try await remove(SummaryRouting.geminiCredentialID)
         ReportTextService.pool.invalidateAll()  // #142: no warm connection outlives a deleted key.
         try store.update { state in
             state.textService = nil
