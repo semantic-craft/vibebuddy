@@ -1,0 +1,31 @@
+timestamp=2026-10-18T20:42:22+08:00
+macOS=27.0.1 (26A434)
+
+AX observation:
+  window_role=AXWindow
+  window_subrole=AXDialog
+  window_title=Window
+  window_size=66x20
+  child_role=AXButton
+  child_title=WindowSharingSessionButton
+  child_description=WindowSharingSessionButton
+
+AppKit localization key:
+  /System/Library/Frameworks/AppKit.framework/Versions/C/Resources/Expanse.loctable
+  "WindowSharingSessionButton" => "WindowSharingSessionButton"
+
+Sonori source search:
+  rg -n "WindowSharingSessionButton|WindowSharingSession" Sources Tests scripts
+  (no matches)
+
+Same system label in unrelated app AX dumps:
+  /Users/xianweizhang/Projects/_shared-work/responsay-question-native-20261004/restored-ocr-translation-ai.ax.txt
+  /Users/xianweizhang/Projects/_shared-work/responsay-question-native-20261004/long-question-result.ax.txt
+  /Users/xianweizhang/Projects/_shared-work/responsay-same-image-native-20261004/original-result.ax.txt
+  /Users/xianweizhang/Projects/_shared-work/responsay-translation-native-20261004/single-result.ax.txt
+  (the label appears as an AXButton child window next to ordinary app windows)
+
+Conclusion:
+  The current evidence identifies a macOS AppKit/window-sharing overlay, not a
+  window or button created by Sonori source. This is a system-layer interference
+  observation; it is not proof of a Sonori code defect and does not make #168 pass.

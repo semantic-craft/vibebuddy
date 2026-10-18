@@ -38,7 +38,21 @@
 对应的原始读出见 `voiceover-readout.txt`。界面截图只保留隔离 App 窗口，
 不含其他桌面应用内容。
 
-## 菜单栏与设置导航阻塞
+## 小窗口来源核对
+
+- 该名称来自系统 AppKit 的本地化资源：
+  `/System/Library/Frameworks/AppKit.framework/Versions/C/Resources/Expanse.loctable`
+  对 `WindowSharingSessionButton` 有同名条目。
+- 在 `Sources/`、`Tests/`、`scripts/` 中没有这个名称，也没有创建
+  `WindowSharingSession` 的代码。
+- 同一系统叠层也出现在本机其他 App 此前的 AX 记录中（例如 Responsay），
+  且不止一个窗口实例。该记录不是 Sonori 专属产物。
+
+因此现有证据指向 macOS AppKit/窗口共享的系统叠层，而不是 Sonori 源码中可定位
+的窗口或按钮；本记录不据此断言 Sonori 存在代码缺陷。原始命令与结果见
+`appkit-windowsharing-evidence.txt`。
+
+## 菜单栏与设置导航未完成
 
 **未通过菜单栏进入阵容或设置。**
 
@@ -49,14 +63,15 @@
   将同尺寸的小窗口报告为 App 的 `AXMain = true`；窗口切换后 `AXMain`
   会变化。原始属性见 `menu-extra-button.txt` 和 `ax-windows.txt`。
 - VoiceOver 从阵容/设置内容移向相邻项目时，聚焦落到该小窗口的
-  `WindowSharingSessionButton`，而不是代码中设置的“打开 Sonori 菜单”。
+  `WindowSharingSessionButton`，没有到达“打开 Sonori 菜单”。
 - 已尝试：`VO+M`、`VO+Shift+M`、`VO+Right/Left`、`VO+Shift+Down/Up`、
   `VO+F2`（单次与窗口选择器所需的连续两次）、`VO+Shift+F2`
   （Bring Window to Front）、关闭并重新启动 VoiceOver 后从键盘焦点项目开始。
 - `VO+F2 F2` 只得到 `Sonori QA has new dialog`，没有出现可用的窗口选择列表；
   不能据此确认菜单栏图标、阵容或设置已通过 VoiceOver 进入。
-- 因此“菜单栏 → 阵容 → 设置”的 VoiceOver 完整路径**未验证**。这是本轮
-  可复现的客观阻塞，不把 AX 树或普通鼠标操作记为读屏通过。
+- 因此“菜单栏 → 阵容 → 设置”的 VoiceOver 完整路径**部分完成、最终未验证**。
+  这是本轮可复现的客观阻塞；不把 AX 树或普通鼠标操作记为读屏通过，也不把它
+  归因成未经证实的 Sonori 代码缺陷。
 
 ## 其余可达页面的边界
 
@@ -88,16 +103,19 @@
 
 - VoiceOver 与 VoiceOver Utility 已退出，隔离 `Sonori QA` 已退出，生命周期
   临时目录已清理。
-- 结束时 `AppleKeyboardUIMode=0`、`increaseContrast=0`、`reduceMotion=0`。
-  本轮开始时读到的 `AppleKeyboardUIMode` 为 `2`；结束前系统已回到 `0`，
-  之后没有再改动。原始记录见 `system-state-before-restore.txt` 与
+- 本轮开始时 `AppleKeyboardUIMode=2`；验收结束并退出 VoiceOver 后的一次读数
+  为 `0`，因此当时不能把 `0` 记为恢复成功。主会话随后按本轮前态把该值恢复为
+  `2`，并现场读回 `2`；本记录不再改动该设置。三段原始记录分别见
+  `system-state-before-restore.txt`、`system-state-after-session.txt` 和
   `system-state-after-restore.txt`。
+- 最终 `increaseContrast=0`、`reduceMotion=0`。
 - 为观察朗读开启的字幕面板已恢复为关闭。
 
 ## 结论
 
 本轮没有代码修改。已确认 VoiceOver 能在隔离 App 的阵容搜索框和设置通用侧栏
 读出名称/角色/选中状态，但菜单栏入口及设置/阵容的连续导航被
-`WindowSharingSessionButton` 小窗口阻断，无法完成工单要求的完整 VoiceOver
-路径。#168 保持未完成；需要先确认该小窗口是 Sonori 的菜单栏额外窗口在
-VoiceOver 下的暴露方式，或由产品/系统层面提供可访问的菜单栏入口，再复验。
+`WindowSharingSessionButton` 系统小窗口阻断，无法完成工单要求的完整 VoiceOver
+路径。证据指向 AppKit/window-sharing 叠层，未发现 Sonori 源码创建该窗口的路径，
+因此本轮不提出未经证实的代码修复。#168 保持未完成，只交付部分阻塞证据；
+需要改用能避开该叠层的方式继续验证菜单栏入口和连续焦点顺序。

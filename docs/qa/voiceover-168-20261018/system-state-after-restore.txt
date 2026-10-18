@@ -1,7 +1,10 @@
-timestamp=2026-10-18T20:39:38+08:00
-AppleKeyboardUIMode=0
+timestamp=2026-10-18T20:42:22+08:00
+AppleKeyboardUIMode=2
 increaseContrast=0
 reduceMotion=0
 VoiceOver_process=
 VoiceOverUtility_process=
 lifecycle_temp=cleaned
+caption_panel=closed
+restored_by=main session
+note=The session-end reading was 0 in system-state-after-session.txt; the main session restored the original value and read back 2. This run did not change the setting again.
