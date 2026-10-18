@@ -149,10 +149,11 @@ struct HistoryButton: View {
     var body: some View {
         Group {
             if menuItem {
-                ShellMenuItem(title: "历史…", identifier: AXID.historyOpen) { showingHistory = true }
+                ShellMenuItem(title: "历史…", key: "h", modifiers: [.command, .shift], identifier: AXID.historyOpen) { showingHistory = true }
             } else {
                 Button { showingHistory = true } label: { Label("历史", systemImage: "clock").labelStyle(.titleAndIcon).foregroundStyle(.primary).hitArea() }
-                    .accessibilityLabel("打开历史回报").help("打开最近 50 条历史回报")
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                    .accessibilityLabel("打开历史回报").help("打开最近 50 条历史回报（⇧⌘H）")
             }
         }
         .accessibilityIdentifier(AXID.historyOpen).accessibilityLabel("打开历史回报")

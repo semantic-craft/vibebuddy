@@ -9,13 +9,15 @@ private final class MutationGate: @unchecked Sendable {
     private var started = false
     private var finished = false
     private var value: String? = "old"
+    private let timeout: TimeInterval
+    init(timeout: TimeInterval = 1) { self.timeout = timeout }
     var pending: Bool { lock.withLock { started && !finished } }
     var entered: Bool { lock.withLock { started } }
     var key: String? { lock.withLock { value } }
     func write(_ key: String?) {
         lock.withLock { started = true }
         // Bounded so reverting to synchronous execution fails instead of hanging.
-        _ = gate.wait(timeout: .now() + 1)
+        _ = gate.wait(timeout: .now() + timeout)
         lock.withLock { value = key; finished = true }
     }
     func set(_ key: String?) { lock.withLock { value = key } }
@@ -179,6 +181,94 @@ private struct CredentialEchoSynth: SpeechSynthesizer {
         try await text.save("new", id: id)
         XCTAssertEqual(textWrite.key, "new")
         textRead.release()
+    }
+
+    func testRepairReadTimeoutDoesNotHoldWritesOrRecreateLater() async throws {
+        let read = BlockedRead(), repaired = MutationGate(), saved = MutationGate()
+        let voice = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead("old", needsRepair: true) },
+            rawRepairRead: { _ in VoiceKeychainRead(read.read(), needsRepair: true) },
+            rawRecreate: { value, _ in repaired.set(value + "-repaired") },
+            rawSave: { value, _ in saved.set(value) }, readTimeout: 0.05)
+        let reading = Task { try await voice.read(.grok) }
+        try await waitFor { read.entered }
+        do { _ = try await reading.value; XCTFail("repair read should time out") }
+        catch { XCTAssertEqual(error as? SpeechSynthesisFailure, .keychainTimedOut) }
+        let saving = Task { try await voice.save("new", for: .gemini) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(saved.key, "new", "an authorization read must not hold unrelated credential writes")
+        read.release()
+        try await saving.value
+        try await keychainMutation {} // Drain any already submitted repair.
+        XCTAssertEqual(repaired.key, "old", "a timed-out read must not recreate a credential later")
+    }
+
+    func testQueuedRepairExpiresWithoutMutatingWhenQueueBecomesAvailable() async throws {
+        let occupied = MutationGate(), repaired = MutationGate()
+        let blocker = Task { try await keychainMutation { occupied.write("busy") } }
+        try await waitFor { occupied.entered }
+        let voice = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead("old", needsRepair: true) },
+            rawRecreate: { value, _ in repaired.set(value + "-repaired") }, readTimeout: 0.05)
+        do { _ = try await voice.read(.grok); XCTFail("queued repair should time out") }
+        catch { XCTAssertEqual(error as? SpeechSynthesisFailure, .keychainTimedOut) }
+        occupied.release()
+        try await blocker.value
+        try await keychainMutation {}
+        XCTAssertEqual(repaired.key, "old", "expired queued repair must not start later")
+    }
+
+    func testStartedRepairWaitsForActualResultInsteadOfReportingTimeout() async throws {
+        let repair = MutationGate()
+        let voice = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead("old", needsRepair: true) },
+            rawRecreate: { value, _ in repair.write(value + "-repaired") }, readTimeout: 0.05)
+        var finished = false
+        let reading = Task { defer { finished = true }; return try await voice.read(.grok) }
+        try await waitFor { repair.entered }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(finished, "once a mutation starts its outcome must remain pending")
+        repair.release()
+        let value = try await reading.value
+        XCTAssertEqual(value, "old")
+        XCTAssertEqual(repair.key, "old-repaired")
+    }
+
+    func testRepairRecheckCannotOverwriteSaveOrResurrectDeletionFromAnotherStore() async throws {
+        for deleting in [false, true] {
+            let recheck = BlockedRead(), stored = MutationGate()
+            let reader = KeychainVoiceCredentials(rawRead: { _ in
+                let key = stored.key
+                return VoiceKeychainRead(key, needsRepair: key == "old")
+            }, rawRepairRead: { _ in VoiceKeychainRead(recheck.read(), needsRepair: true) },
+                rawRecreate: { value, _ in stored.set(value) }, readTimeout: 1)
+            // Distinct instances still share the production mutation revisions.
+            let writer = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead(stored.key) },
+                rawSave: { value, _ in stored.set(value) }, rawRemove: { _ in stored.set(nil) })
+            let services = VoiceServices(credentials: reader)
+            let reading = Task { await services.storedKey(.grok) }
+            try await waitFor { recheck.entered }
+            if deleting { try await writer.remove(.grok) }
+            else { try await writer.save("new", for: .grok) }
+            recheck.release()
+            let stale = await reading.value
+            XCTAssertNil(stale, "a superseded read must not publish the old key")
+            XCTAssertEqual(stored.key, deleting ? nil : "new", "a stale repair must not undo a completed credential change")
+            let retried = await services.storedKey(.grok)
+            XCTAssertEqual(retried, deleting ? nil : "new", "a transient superseded result must not poison the cache")
+        }
+    }
+
+    func testStartedRepairReportsPendingSystemWorkUntilItsActualOutcome() async throws {
+        let repair = MutationGate(timeout: 7)
+        let voice = KeychainVoiceCredentials(rawRead: { _ in VoiceKeychainRead("old", needsRepair: true) },
+            rawRecreate: { value, _ in repair.write(value + "-repaired") }, readTimeout: 0.2)
+        let services = VoiceServices(credentials: voice)
+        let reading = Task { await services.storedKey(.grok) }
+        try await waitFor { repair.entered }
+        try await Task.sleep(for: .milliseconds(5200))
+        XCTAssertEqual(services.statuses[.grok], "仍在等待钥匙串，请处理系统授权；结果尚未确认")
+        repair.release()
+        let key = await reading.value
+        XCTAssertEqual(key, "old")
+        XCTAssertEqual(services.statuses[.grok], "已保存 · 待测试", "completed repair must clear the pending warning")
     }
 
     func testSynthesisWaitsForPendingVoiceSaveAndUsesConfirmedKey() async throws {
