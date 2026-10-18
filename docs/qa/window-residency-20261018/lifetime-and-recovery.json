@@ -1,0 +1,34 @@
+{
+  "purpose": "diagnostic recovery correction only; not product memory acceptance",
+  "unmodifiedInstalledSHA256": "1ff9d2a890cf2d3387ac943854342620e9deb9c51adf07cbe06b69f785f9acc4",
+  "candidateSHA256": "c4273de0b4449345a885a0697cc6421935819c7ba3dabfe1473d6d4e85265d0c",
+  "control": {
+    "beforeMiB": 86.92285919189453,
+    "lineupMiB": 146.0073028564453,
+    "growthMiB": 59.084443664550776
+  },
+  "recoveryFixed": {
+    "beforeMiB": 44.000938415527344,
+    "lineupMiB": 100.81977996826171,
+    "growthMiB": 56.81884155273437
+  },
+  "lifetimeStackLogged": {
+    "openMiB": 51.9,
+    "closedMiB": 24.3,
+    "metadataOpenAndClosedMiB": 4.88,
+    "attributeGraphInstancesOpenMiB": 4.96,
+    "attributeGraphInstancesClosedMiB": 0.46,
+    "note": "malloc_history live-call-tree rounded figures; profiler overhead excluded from acceptance"
+  },
+  "newExperimentsRejected": {
+    "sharedRowGenericShellGrowthMiB": 57.56272888183594,
+    "constantRowCountGrowthMiB": 56.03147888183594,
+    "oneWindowTimelineGrowthMiB": 58.95335388183594,
+    "splitHostGrowthMiB": 55.500205993652344,
+    "cachedUnitSVGPathGrowthMiB": 56.93772888183594,
+    "hostDetachment": {
+      "closedMiB": 73.31355285644531,
+      "detachedMiB": 72.40730285644531
+    }
+  }
+}

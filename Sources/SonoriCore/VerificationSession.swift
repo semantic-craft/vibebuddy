@@ -46,20 +46,28 @@ import Darwin
     }
 
     public static func recover(in root: URL) throws {
-        var failure: Error?
-        for directory in try FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil) {
-            guard owned(directory) else { continue }
-            do {
-                let lock: StoreLease
-                do { lock = try StoreLease(directory: directory) }
-                catch StoreLease.Failure.alreadyOpen { continue }
-                try withExtendedLifetime(lock) {
-                    guard owned(directory) else { throw Failure.ownershipChanged }
-                    try FileManager.default.removeItem(at: directory)
-                }
-            } catch { if failure == nil { failure = error } }
+        // The system temporary directory can contain tens of thousands of unrelated
+        // entries. Creating a URL (and its cached filesystem attributes) for each
+        // one inflated isolated startup profiles before the ownership check ran.
+        try autoreleasepool {
+            let root = root.resolvingSymlinksInPath()
+            var failure: Error?
+            for name in try FileManager.default.contentsOfDirectory(atPath: root.path) {
+                guard name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else { continue }
+                let directory = root.appendingPathComponent(name, isDirectory: false)
+                guard owned(directory) else { continue }
+                do {
+                    let lock: StoreLease
+                    do { lock = try StoreLease(directory: directory) }
+                    catch StoreLease.Failure.alreadyOpen { continue }
+                    try withExtendedLifetime(lock) {
+                        guard owned(directory) else { throw Failure.ownershipChanged }
+                        try FileManager.default.removeItem(at: directory)
+                    }
+                } catch { if failure == nil { failure = error } }
+            }
+            if let failure { throw failure }
         }
-        if let failure { throw failure }
     }
 
     public func cleanup() throws {
