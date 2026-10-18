@@ -1,1 +1,0 @@
-timestamp=2026-10-14T02:14:48.729Z level=WARN run=261a3004 message="configured plugin path must be a directory" target=/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/SonoriRealCLI-9mmk0b4q/sonori.js http.span=25 role=server

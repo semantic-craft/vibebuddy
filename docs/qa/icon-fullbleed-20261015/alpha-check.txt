@@ -1,2 +1,0 @@
-Resources/Artwork/Anime-20261015/Mac-B.png: 1254x1254, nonopaque=1571255
-Resources/AppIcon-1024.png: 1024x1024, nonopaque=0

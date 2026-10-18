@@ -1,6 +1,0 @@
-{
-  "Sources/SonoriCore/SummaryRouting.swift": "86e6c0daf5847f388fc44cd0c56339ab39e50e615db625bd52268de6076d71c4",
-  "Sources/SonoriApp/PlaybackController.swift": "ec0a580b01cec7e3d39ee3b58d510443df30a0cc7d652e7a0d3d3e5329f33dd3",
-  "scripts/hooks/sonori-v2.js": "b3a4844c01ef40d82fd3b0e0defe63c1c2918550c15dc397005e24020676d752",
-  "Sources/SonoriApp/HookPipelineFixture.swift": "99f0c2fe0840bfe478b92bbe05ec7694effb37a40a7957fb9b96c960eec7ef07"
-}

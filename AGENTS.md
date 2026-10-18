@@ -2,7 +2,7 @@
 
 Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
 
-规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md) 和 [决策台账](docs/DECISIONS.md)；局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时在 DECISIONS 追加记录。
+规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[决策台账](docs/DECISIONS.md) 很长，按工单号或关键词搜索相关条目，不必通读。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时在 DECISIONS 追加记录。
 
 ## 目录与界面地图
 
@@ -14,9 +14,8 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
 | `Tests/` | App、Core、Audio 测试及迁移 fixtures |
 | `docs/planning/` | 产品需求、UI v1 规格和历史票据 |
-| `docs/qa/` | 各里程碑的验证证据、重放步骤与未验收边界 |
-| `scripts/` | 本地 App 打包与原型启动脚本 |
-| `prototype/` | HTML 界面原型；不代表已实现功能 |
+| `docs/qa/` | 仍在使用的验收矩阵；历史证据已归档到 tag [`docs-archive-20261019`](https://github.com/semantic-craft/sonori/tree/docs-archive-20261019/docs/qa) |
+| `scripts/` | 本地 App 打包、隔离验收与 hook 脚本 |
 
 界面修改按入口定位：`SonoriApp.swift` 定义场景和历史页；`MenuBarShell.swift` 管理菜单栏、设置外壳、窗口生命周期与胶囊；`LineupWall.swift` 与 `LineupVoiceDrawer.swift` 管理阵容和声音侧栏；`VoiceProviderSettingsView.swift` 管理声音服务商页；`PlaybackController.swift` 管理播放状态。
 
@@ -42,9 +41,9 @@ python3 scripts/app-lifecycle.py run --preview lineup
 
 首次引导验收使用 `python3 scripts/app-lifecycle.py run --preview onboarding`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。详见 [SON-09 验收](docs/qa/son09-onboarding-distribution.md)。
 
-原生检查写入系统临时目录的 `sonori-m1-smoke-<PID>.json`；核对 `processID` 和 `checks`。结果为 `passed`、`failed`、`skipped`，跳过原因在 `skipReasons`；跳过不算通过。隔离模式使用进程专属 UserDefaults、内存凭据与临时收件箱，不保存真实服务配置。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。重放见 [审阅修复验收](docs/qa/review-fixes-20261012.md)。
+原生检查写入系统临时目录的 `sonori-m1-smoke-<PID>.json`；核对 `processID` 和 `checks`。结果为 `passed`、`failed`、`skipped`，跳过原因在 `skipReasons`；跳过不算通过。隔离模式使用进程专属 UserDefaults、内存凭据与临时收件箱，不保存真实服务配置。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。重放见 [审阅修复验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/review-fixes-20261012.md)。
 
-默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收独立记在 `docs/qa/`，不得把历史验收结果当作新提交的验证证据。
+默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收写在 PR 正文或 #9 评论里，不得把历史验收结果当作新提交的验证证据。
 
 ## 界面约定
 
@@ -64,6 +63,15 @@ python3 scripts/app-lifecycle.py run --preview lineup
 - 不读取、写入或试用真实凭据，不借用其他 App 的钥匙串；用 fixture 和内存凭据验证。
 - 代理不得读取或改动真实 `~/.codex`、`~/.cursor` 数据与配置；来源开发使用仓库 fixture。产品经用户选择读取来源的能力不等于代理验收授权。
 - 不安装任何软件、依赖、系统声音或 App；所需工具缺失时报告具体阻塞。
+
+## 工作节奏（2026-10-19 用户要求，硬规则）
+
+- 同时最多 2 个开放 PR。开新 PR 前，先让旧的合并或关闭；草稿 2 天没有进展就关闭，或请用户决定。
+- 一个 PR 只装一组能一起验收的改动；代码差异（不含测试）尽量不超过 800 行。结果没把握的性能／内存实验单独开 PR，不和已确认的修复捆在一起。
+- 验收证据写进 PR 正文：跑了什么命令、结果、哪些没覆盖。不向仓库提交截图、AX 树、日志、JSON 报告或二进制哈希清单；确需保存的附在 PR 评论里。
+- 不跑一小时以上的常驻、压测或多轮复验，除非用户明确要求。
+- HANDOFF 控制在 80 行内，只写当前状态、开放工单、已知限制和下一步；已合并工作的细节留在 PR，不在 HANDOFF 里罗列提交哈希。
+- 不为复盘、补记教训单独开 PR；教训随相关的修复 PR 一起提交。
 
 ## 验收记录与错题本（硬规则）
 

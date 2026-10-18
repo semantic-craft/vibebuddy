@@ -1,5 +1,0 @@
-{"bytes":19080,"duration":2.5600000000000001,"kind":"tts","language":"zh","provider":"mimo","status":"passed","voice":"茉莉"}
-{"bytes":69120,"duration":4.3200000000000003,"kind":"tts","language":"ja","provider":"openai","status":"passed","voice":"marin"}
-{"bytes":57216,"duration":3.5760000000000001,"kind":"tts","language":"ja","provider":"grok","status":"passed","voice":"ara"}
-{"input":"构建通过，18项测试通过，2项跳过。真实来源和人耳听感尚未验证。尚未发布；等待用户确认。","kind":"summary","language":"zh","model":"gemini-3.8-flash","output":"构建已经通过，共有十八项测试通过，两项测试被跳过。真实来源和人耳听感目前都尚未完成验证。相关成果尚未发布，正在等待用户确认。","provider":"gemini","requirement":"完成构建、测试、发布和人耳确认。","status":"passed"}
-{"input":"构建通过，18项测试通过，2项跳过。真实来源和人耳听感尚未验证。尚未发布；等待用户确认。","kind":"summary","language":"ja","model":"gemini-3.8-flash","output":"ビルドは成功し、18件のテストが通過しましたが、2件はスキップされました。実際の音源および人の耳による聴感の確認は、まだ検証されていません。現時点でリリースは行われておらず、ユーザーの確認を待っている状態です。","provider":"gemini","requirement":"完成构建、测试、发布和人耳确认。","status":"passed"}

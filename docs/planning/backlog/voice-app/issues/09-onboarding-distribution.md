@@ -20,7 +20,7 @@ Dependencies: M4–M6 implementation merged; real acceptance pending
 
 为本地闭环提前提供无 API Key 系统声音、会话选择引导和独立 .app 打包脚本；ad-hoc 本机产物已构建运行。正式验收仍等待 SON-04/06/07 全部完成；高级凭据、Developer ID 签名、公证、升级、全新用户与卸载尚未完成。
 
-证据：[本机闭环验收](../../../../qa/native-app-loop.md)。
+证据：[本机闭环验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/native-app-loop.md)。
 
 ## 本轮推进
 

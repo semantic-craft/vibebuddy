@@ -19,4 +19,4 @@
 
 SON-04 的后续实现由 M5 承接，SON-06/07 由 M1–M3 承接，SON-08 由 M6 承接；SON-05 的真实跨机剩余验收并入 #9。SON-09 的实现交付不代表签名、公证及全部陌生用户验收完成。
 
-早期证据保留：[本机闭环](../../qa/native-app-loop.md)、[来源续接](../../qa/source-app-continuation.md)。这些是对应版本的记录，不替代后续多来源验收。
+早期证据保留：[本机闭环](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/native-app-loop.md)、[来源续接](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/source-app-continuation.md)。这些是对应版本的记录，不替代后续多来源验收。
