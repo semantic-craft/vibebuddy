@@ -17,7 +17,7 @@
 
 - 菜单栏常驻：播报状态、暂停／继续、跳过、勿扰、待播数量；阵容 ⌘L、设置 ⌘,、历史 ⇧⌘H；关窗不退出。
 - 来源：Claude Code（Stop hook，默认关闭，App 内安装）、Codex、Cursor、Antigravity、Grok Bot、Grok Build、Yobiru、OpenCode、ZCode、DeepSeek Harness；按稳定身份管理，离线补收静默入箱。
-- 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。
+- 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。Codex 按「平台 × 项目」分说话者，每个项目默认一个不同音色（#176）；其他平台仍是一个平台一个说话者。
 - 摘要：千问主服务，Gemini 串行备用，约 100 字。
 - 存储与常驻：SQLite 收件箱，热区 2000 条、冷区 30 天，按活跃度分层轮询，状态面板显示运行健康（#135 全部子项已合并）。
 - 凭据：钥匙串读写全部离开主线程，超时有提示（#156、#161）。
@@ -28,6 +28,7 @@
 |---|---|---|
 | [#9](https://github.com/semantic-craft/sonori/issues/9) | 发布验收，剩余项见下 | 代理准备，用户确认 |
 | [#168](https://github.com/semantic-craft/sonori/issues/168) | 阵容与设置的 VoiceOver 路径。0.5.0 按已知限制发布（2026-10-19 决定）；发版后再做完整读屏走查 | 发版后，代理 |
+| [#177](https://github.com/semantic-craft/sonori/issues/177) | Claude Code 接入项目说话者（#176 的同一套规则） | 代理 |
 | [#167](https://github.com/semantic-craft/sonori/issues/167) | 收束 PR #162。#162 已关闭不合并；没有需要单独保留的修复时可关闭本票 | 用户决定 |
 
 ### 用户验收清单（#9 唯一清单，约 15 分钟）

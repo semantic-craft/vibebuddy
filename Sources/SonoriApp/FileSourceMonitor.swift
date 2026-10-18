@@ -437,6 +437,7 @@ import SonoriCore
                 if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
                 try store.save(profile)
             }
+            try store.assignProject(workingDirectory: batch.workingDirectory, to: batch.identity)
             var connection = SourceConnection(path: url.path, scope: batch.identity.accountScope, sessionID: batch.identity.stableAgentID, source: source)
             connection.createdAt = now
             if let existing = store.snapshot.connections.first(where: { $0.path == url.path }), existing.identity != connection.identity { throw CodexSourceFailure.changedIdentity }
@@ -736,6 +737,7 @@ import SonoriCore
                 } else {
                     incomingReports = batch.reports
                 }
+                try store.assignProject(workingDirectory: batch.workingDirectory, to: batch.identity)
                 let historical = resumed || !baselinedPaths.contains(connection.path)
                 let added = try store.receive(incomingReports) { report in
                     historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)

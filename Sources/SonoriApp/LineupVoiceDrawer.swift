@@ -85,10 +85,14 @@ struct LineupVoiceDrawer: View {
                     }
                 }
             }
-            if profile.id.isPlatformSpeaker {
+            if profile.id.isPlatformSpeaker || profile.id.isProjectSpeaker {
                 let sessions = store.mergedSessions(of: profile.id)
                 Section("会话 · \(sessions.count)") {
-                    Text("\(model.sourceLabel(profile.id.source)) 只有这一位说话者；下面的会话都用它的音色和风格朗读。").font(Theme.Font.body).foregroundStyle(.secondary)
+                    Text(profile.id.isProjectSpeaker
+                         ? "\(model.sourceLabel(profile.id.source)) 在这个项目里的会话都用它的音色和风格朗读。"
+                         : AgentIdentity.projectSpeakerSources.contains(profile.id.source)
+                         ? "\(model.sourceLabel(profile.id.source)) 按项目分说话者；下面是认不出项目的会话。"
+                         : "\(model.sourceLabel(profile.id.source)) 只有这一位说话者；下面的会话都用它的音色和风格朗读。").font(Theme.Font.body).foregroundStyle(.secondary)
                     // Shown inline, newest first: the list is the point of this section.
                     let recent = sessions.sorted { (model.latestReportDate($0.id) ?? $0.joinedAt ?? .distantPast) > (model.latestReportDate($1.id) ?? $1.joinedAt ?? .distantPast) }
                     ForEach(recent.prefix(8), id: \.id) { session in

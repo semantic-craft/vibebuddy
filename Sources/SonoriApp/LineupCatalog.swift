@@ -69,6 +69,8 @@ enum VoiceFilter: String, CaseIterable {
         let legacyName = identity.source == "antigravity" ? "Antigravity" : identity.source == "yobiru" ? "Yobiru（可选）" : platform.name
         let prefixes = [platform.name, legacyName]
         let placeholders = prefixes.flatMap { ["\($0) · \(identity.stableAgentID)", "\($0) · \(identity.stableAgentID.suffix(6))"] }
+        // A project speaker's name is the platform and project it was created with (#176).
+        if identity.isProjectSpeaker, let name = clean(profile.name) { return name }
         if platform.speakerKind == .session {
             if let name = SessionTitle.userMessage(profile.name), !placeholders.contains(name),
                name != identity.stableAgentID, !name.hasSuffix(" · 会话") { return name }
