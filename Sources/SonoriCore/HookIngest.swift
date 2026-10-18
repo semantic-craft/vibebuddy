@@ -83,6 +83,7 @@ public enum HookPayload {
             try store.save(store.newProfile(id: identity, name: PlatformSpeakerNames.name(completion.source), availableVoices: []))
             try store.ensurePlatformSpeakers()
         }
+        try store.assignProject(workingDirectory: completion.workspace, to: identity)
         var report = Report(nativeID: completion.nativeID, agent: identity, text: completion.text, occurredAt: canonical?.occurredAt ?? completion.occurredAt, sourceStatus: "Hook 完成回报")
         report.sourceTimeUnknown = canonical?.sourceTimeUnknown
         report.hookReceipt = HookReceipt(fileNativeID: canonical?.nativeID); report.requirementContext = completion.context

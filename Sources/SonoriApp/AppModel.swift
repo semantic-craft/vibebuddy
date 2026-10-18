@@ -56,8 +56,13 @@ import Combine
         }.store(in: &sourceSubscriptions)
         sourceMonitor.$notice.dropFirst().sink { [weak self] in self?.notice = $0 }.store(in: &sourceSubscriptions)
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
+        store.availableVoices = { voiceDirectory.snapshot.entries.map { store.defaultVoice.binding($0.binding) } }
+        // Pinning a project speaker keeps its sessions' history, as pinning a platform speaker does.
         store.retentionPins = { [weak store] in
-            Set((store?.snapshot.agents ?? []).filter { ShellPreferences.shared.isPinned($0.id) }.map(\.id))
+            guard let store else { return [] }
+            let speakers = store.speakerMap()
+            return Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id)
+                || ($0.id.usesPlatformSpeaker && speakers[$0.id].map { $0.isProjectSpeaker && ShellPreferences.shared.isPinned($0) } == true) }.map(\.id))
         }
         perform { try store.cleanUpHistory(pinned: store.retentionPins?() ?? []) }
         // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
@@ -149,7 +154,7 @@ import Combine
     /// long-lived bots, pinned and customised sessions always stay visible.
     static let activeSessionWindow = FileSourceMonitor.activeSessionWindow
     func isActive(_ profile: AgentProfile, pinned: Bool, now: Date = .now) -> Bool {
-        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker else { return true }
+        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker, !profile.id.isProjectSpeaker else { return true }
         if pinned || profile.hasSavedChoices(defaultVoice: store.defaultVoice, reports: store.snapshot.reports) { return true }
         guard profile.sessionEnded != true else { return false }
         let activity = latestReportDate(profile.id) ?? profile.joinedAt ?? .distantPast
@@ -187,11 +192,13 @@ import Combine
         let groups = Dictionary(grouping: snapshot.agents) { bases[$0.id] ?? "" }
         displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, base: bases[$0.id] ?? "", peers: groups[bases[$0.id] ?? ""] ?? [$0])) }, uniquingKeysWith: { first, _ in first })
         var latest = byAgent.compactMapValues { $0.max { $0.orderingDate < $1.orderingDate } }
-        // A platform speaker shows the newest report of all sessions merged under it.
-        let speakers = Set(snapshot.agents.map(\.id).filter(\.isPlatformSpeaker))
-        for (agent, report) in latest where agent.usesPlatformSpeaker && speakers.contains(agent.speaker) {
-            if let current = latest[agent.speaker], current.orderingDate >= report.orderingDate { continue }
-            latest[agent.speaker] = report
+        // A platform or project speaker shows the newest report of all sessions merged under it.
+        let speakerOf = store.speakerMap()
+        for (agent, report) in latest where agent.usesPlatformSpeaker {
+            let speaker = speakerOf[agent] ?? agent.speaker
+            guard speaker != agent, speakerOf[speaker] != nil else { continue }
+            if let current = latest[speaker], current.orderingDate >= report.orderingDate { continue }
+            latest[speaker] = report
         }
         latestReports = latest
         latestReportDates = latest.mapValues(\.orderingDate)

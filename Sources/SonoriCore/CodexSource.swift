@@ -8,6 +8,8 @@ public struct CodexBatch: Sendable {
     public let retryAfter: Date?
     public let department: String?
     public let displayName: String?
+    /// The session's working directory when the read saw it (Codex `session_meta.cwd`).
+    public var workingDirectory: String?
     public init(identity: AgentIdentity, reports: [Report], displayName: String? = nil, department: String? = nil, retryAfter: Date? = nil) {
         self.identity = identity; self.reports = reports; self.displayName = displayName; self.department = department; self.retryAfter = retryAfter
     }
@@ -59,6 +61,7 @@ public enum CodexSource {
         var sessionTitle: String?
         var firstUserTitle: String?
         var project: String?
+        var workingDirectory: String?
         let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let plain = ISO8601DateFormatter()
         for line in lines where !line.isEmpty {
@@ -77,6 +80,7 @@ public enum CodexSource {
                     ?? SessionTitle.userMessage(payload["title"] as? String)
                 if let cwd = payload["cwd"] as? String, cwd.hasPrefix("/") {
                     project = URL(fileURLWithPath: cwd).lastPathComponent
+                    workingDirectory = cwd
                 }
             }
             if !sawUser, type == "event_msg", payload["type"] as? String == "user_message" {
@@ -112,7 +116,9 @@ public enum CodexSource {
             reports.append(report)
         }
         guard let identity else { throw CodexSourceFailure.missingIdentity }
-        return CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) },
+        var batch = CodexBatch(identity: identity, reports: reports.filter { !aborted.contains($0.nativeID) },
             displayName: tailIdentity == nil ? SessionTitle.displayName(title: sessionTitle ?? firstUserTitle, project: project) : nil)
+        batch.workingDirectory = workingDirectory
+        return batch
     }
 }

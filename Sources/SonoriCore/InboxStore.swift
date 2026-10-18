@@ -18,6 +18,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     /// Pins the hot zone was last trimmed with; a pin change re-trims.
     private var trimmedPins: Set<AgentIdentity>?
     public var preferredNewSourceVoice: (() -> VoiceProfile?)?
+    /// Installed voices offered to a new project speaker so it can sound different (#176).
+    public var availableVoices: (() -> [VoiceProfile])?
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     public let contentStyle: ContentStyleStore
     private let url: URL
@@ -397,7 +399,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         Logger(subsystem: "Sonori", category: "Inbox").error("Session cleanup failed: \(String(describing: error), privacy: .private)")
     }
     private static func isShortLivedSession(_ id: AgentIdentity) -> Bool {
-        !id.isPlatformSpeaker && (SourceKind(rawValue: id.source)?.isShortLived == true || SourcePreferences.hookSources.contains(id.source))
+        !id.isPlatformSpeaker && !id.isProjectSpeaker && (SourceKind(rawValue: id.source)?.isShortLived == true || SourcePreferences.hookSources.contains(id.source))
     }
     private func applySessionCleanup(now: Date, directPins: Set<AgentIdentity>, effectivePinned: Set<AgentIdentity>,
                                      activeConnections: Set<AgentIdentity>, coldLatest: [AgentIdentity: Date]) throws -> Int {
@@ -424,6 +426,14 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             let age = now.timeIntervalSince(activity)
             if age >= InboxRetention.coldAge { removed.insert(profile.id) }
             else if age >= 7 * 24 * 60 * 60 { ended.insert(profile.id) }
+        }
+        // A project speaker has no reports of its own; it goes with its last session (#176).
+        let liveProjects = Set(snapshot.agents.filter { !removed.contains($0.id) }.compactMap { profile in
+            profile.project.map { AgentIdentity.projectSpeaker(profile.id.source, project: $0) }
+        })
+        for profile in snapshot.agents where profile.id.isProjectSpeaker && !liveProjects.contains(profile.id) {
+            if effectivePinned.contains(profile.id) || profile.hasSavedChoices(defaultVoice: defaultVoice, reports: snapshot.reports) { continue }
+            removed.insert(profile.id)
         }
         guard !removed.isEmpty || !initialize.isEmpty || !retainSticky.isEmpty
             || snapshot.agents.contains(where: { ($0.sessionEnded == true) != ended.contains($0.id) }) else { return 0 }

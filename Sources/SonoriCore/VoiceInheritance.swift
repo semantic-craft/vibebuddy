@@ -13,12 +13,26 @@ public struct PlatformDefaults: Codable, Equatable, Sendable {
     public func resolvedProfile(_ profile: AgentProfile) -> AgentProfile {
         // Merged sessions speak with their platform speaker's voice, style, rule and reading.
         // Only after migration (ensurePlatformSpeakers) has created the speaker.
-        if profile.id.usesPlatformSpeaker, let speaker = snapshot.agents.first(where: { $0.id == profile.id.speaker }) {
+        if profile.id.usesPlatformSpeaker, let speaker = snapshot.agents.first(where: { $0.id == speaker(of: profile.id) }) {
             let voiced = resolvedProfile(speaker)
             var result = profile
             result.voice = voiced.voice; result.catalogVoice = voiced.catalogVoice
             result.milestoneRule = voiced.milestoneRule; result.reading = voiced.reading
             result.chime = voiced.chime
+            return result
+        }
+        // An unedited project speaker speaks like its platform speaker in its own voice.
+        if profile.id.isProjectSpeaker, !profile.hasOverrides,
+           let platform = snapshot.agents.first(where: { $0.id == .platformSpeaker(profile.id.source) }) {
+            let voiced = resolvedProfile(platform)
+            var result = profile
+            result.voice = voiced.voice; result.catalogVoice = voiced.catalogVoice
+            result.milestoneRule = voiced.milestoneRule; result.reading = voiced.reading
+            result.chime = voiced.chime
+            if let voice = profile.automaticVoice, voice.voiceID != result.voice.voiceID,
+               voice.provider == result.voice.provider, voice.language == result.voice.language, voice.model == result.voice.model {
+                result.voice.voiceID = voice.voiceID; result.catalogVoice = nil
+            }
             return result
         }
         let defaults = snapshot.sourcePreferences?.defaults?[profile.id.source]

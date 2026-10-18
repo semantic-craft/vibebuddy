@@ -68,6 +68,9 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var automaticVoice: VoiceProfile?
     public var joinedAt: Date?
     public var isNewSession: Bool?
+    /// Session profiles only: the `ProjectKey.key` fixed at the first report with a working
+    /// directory. Nil keeps the session under its platform speaker.
+    public var project: String?
     public var sessionEnded: Bool?
     /// Sticky exemption after a user customizes the speaker, including rename/group/mute.
     public var retainsSession: Bool?
@@ -109,7 +112,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         }
         return false
     }
-    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession }
+    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession, project }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(AgentIdentity.self, forKey: .id)
@@ -128,6 +131,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         isNewSession = try c.decodeIfPresent(Bool.self, forKey: .isNewSession)
         sessionEnded = try c.decodeIfPresent(Bool.self, forKey: .sessionEnded)
         retainsSession = try c.decodeIfPresent(Bool.self, forKey: .retainsSession)
+        project = try c.decodeIfPresent(String.self, forKey: .project)
     }
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
