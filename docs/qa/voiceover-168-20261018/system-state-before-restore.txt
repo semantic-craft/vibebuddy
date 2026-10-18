@@ -1,0 +1,6 @@
+timestamp=2026-10-18T20:38:37+08:00
+AppleKeyboardUIMode=2
+increaseContrast=0
+reduceMotion=0
+VoiceOver_pid=45198
+VoiceOverUtility_pid=89076

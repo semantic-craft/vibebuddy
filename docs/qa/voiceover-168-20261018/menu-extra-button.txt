@@ -1,0 +1,1 @@
+AXButton, missing value, button, WindowSharingSessionButton, missing value, missing value, WindowSharingSessionButton

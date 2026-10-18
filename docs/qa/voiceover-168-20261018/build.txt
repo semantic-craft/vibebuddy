@@ -1,0 +1,7 @@
+HEAD=36a2769aa4d984995d36ee93461afa0f60b90402
+BRANCH=codex/voiceover-168
+BINARY_SHA256=527c03aed3175de240f19695f5bcee0f49c6bc58afb9989123277cd8081cac2f
+APP_PATH=/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/sonori-app-lifecycle-501/c0b499ef1949400aa384dd5188b361d0/Sonori QA.app
+SESSION=c0b499ef1949400aa384dd5188b361d0
+PID=6100
+BUILD=scripts/build-app.sh

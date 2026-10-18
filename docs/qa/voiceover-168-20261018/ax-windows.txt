@@ -1,0 +1,1 @@
+Window, 平台, Window, 阵容 – 1 位, AXWindow, AXWindow, AXWindow, AXWindow, AXDialog, AXStandardWindow, AXDialog, AXStandardWindow, dialog, standard window, dialog, standard window, 66, 20, 820, 672, 66, 20, 1180, 740, false, true, false, false

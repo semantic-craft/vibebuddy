@@ -1,0 +1,8 @@
+# VoiceOver last phrase readouts (from AppleScript: content of last phrase)
+# Each line is the exact returned string; blank values were "missing value".
+Welcome to macOS. VoiceOver is on.
+搜索说话者或音色 search text field 阵容 – 0 位 window
+Sonori QA 通用 window Sidebar table Row 1 of 4 通用 selected has keyboard focus
+Window dialog WindowSharingSessionButton button
+Sonori QA has new dialog
+application 阵容 – 0 位 window empty table
