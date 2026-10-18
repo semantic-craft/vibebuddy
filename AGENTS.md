@@ -58,7 +58,7 @@ python3 scripts/app-lifecycle.py run --preview lineup
 ## 分支、PR 与禁区
 
 - 一个里程碑一个 PR；正文写 `Closes #n` 关联其实际完成的 issue。没有对应 issue 的独立文档 PR 说明来源，不虚构编号或关闭仍进行中的里程碑。
-- 只经分支与 PR 交付，只用 squash 合并；绝不推送 main、绝不合并自己的 PR，禁止 force push。
+- 只经分支与 PR 交付，只用 squash 合并；绝不推送 main，禁止 force push。复核过差异、构建与测试（文档 PR 查差异与链接）通过后，代理自行 squash 合并，包括自己开的 PR，不再等用户点合并（2026-10-19 用户要求）。
 - 在指定的工作目录里工作（并行任务用 `.worktrees/<名称>` 下的独立 clone，自带 `.git`，可以自行提交、推送、开 PR）；保留已有改动，不进入其他正在开发的工作目录改文件。
 - 不读取、写入或试用真实凭据，不借用其他 App 的钥匙串；用 fixture 和内存凭据验证。
 - 代理不得读取或改动真实 `~/.codex`、`~/.cursor` 数据与配置；来源开发使用仓库 fixture。产品经用户选择读取来源的能力不等于代理验收授权。
