@@ -1,0 +1,54 @@
+[
+  {
+    "label": "cycle1-lineup",
+    "elapsedSeconds": 39.393
+  },
+  {
+    "label": "cycle1-open",
+    "elapsedSeconds": 118.297
+  },
+  {
+    "label": "cycle1-closed",
+    "elapsedSeconds": 173.999
+  },
+  {
+    "label": "cycle1-settled",
+    "elapsedSeconds": 354.054
+  },
+  {
+    "label": "cycle2-open",
+    "elapsedSeconds": 413.698
+  },
+  {
+    "label": "cycle2-closed",
+    "elapsedSeconds": 510.775
+  },
+  {
+    "label": "cycle3-open",
+    "elapsedSeconds": 548.571
+  },
+  {
+    "label": "cycle3-closed",
+    "elapsedSeconds": 573.157
+  },
+  {
+    "label": "cycle4-open",
+    "elapsedSeconds": 634.536
+  },
+  {
+    "label": "cycle4-closed",
+    "elapsedSeconds": 666.688
+  },
+  {
+    "label": "cycle5-open",
+    "elapsedSeconds": 721.229
+  },
+  {
+    "label": "cycle5-closed",
+    "elapsedSeconds": 746.433
+  },
+  {
+    "label": "cycle5-settled",
+    "elapsedSeconds": 926.836
+  }
+]

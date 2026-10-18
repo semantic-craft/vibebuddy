@@ -1,0 +1,117 @@
+{
+  "latestMiB": 112.06355285644531,
+  "sampleCount": 905,
+  "cycles": [
+    {
+      "cycle": 1,
+      "openObserved": {
+        "count": 54,
+        "minMiB": 119.9854507446289,
+        "maxMiB": 129.3292007446289,
+        "medianMiB": 128.4073028564453
+      },
+      "closed10to20Seconds": {
+        "count": 9,
+        "minMiB": 119.50105285644531,
+        "maxMiB": 119.53230285644531,
+        "medianMiB": 119.50105285644531
+      },
+      "closed160to180Seconds": {
+        "count": 19,
+        "minMiB": 107.00105285644531,
+        "maxMiB": 107.00105285644531,
+        "medianMiB": 107.00105285644531
+      }
+    },
+    {
+      "cycle": 2,
+      "openObserved": {
+        "count": 94,
+        "minMiB": 114.5792236328125,
+        "maxMiB": 125.4698486328125,
+        "medianMiB": 122.6807746887207
+      },
+      "closed10to20Seconds": {
+        "count": 9,
+        "minMiB": 118.0635757446289,
+        "maxMiB": 118.1260986328125,
+        "medianMiB": 118.0635757446289
+      }
+    },
+    {
+      "cycle": 3,
+      "openObserved": {
+        "count": 25,
+        "minMiB": 121.1573257446289,
+        "maxMiB": 129.8135986328125,
+        "medianMiB": 128.6417236328125
+      },
+      "closed10to20Seconds": {
+        "count": 10,
+        "minMiB": 121.0635757446289,
+        "maxMiB": 121.0635757446289,
+        "medianMiB": 121.0635757446289
+      }
+    },
+    {
+      "cycle": 4,
+      "openObserved": {
+        "count": 32,
+        "minMiB": 113.8917007446289,
+        "maxMiB": 130.5635986328125,
+        "medianMiB": 128.6729736328125
+      },
+      "closed10to20Seconds": {
+        "count": 9,
+        "minMiB": 113.5635757446289,
+        "maxMiB": 114.5635757446289,
+        "medianMiB": 113.7510757446289
+      }
+    },
+    {
+      "cycle": 5,
+      "openObserved": {
+        "count": 27,
+        "minMiB": 106.8760757446289,
+        "maxMiB": 116.0010757446289,
+        "medianMiB": 113.9854507446289
+      },
+      "closed10to20Seconds": {
+        "count": 9,
+        "minMiB": 109.84480285644531,
+        "maxMiB": 109.9073257446289,
+        "medianMiB": 109.84480285644531
+      },
+      "closed160to180Seconds": {
+        "count": 19,
+        "minMiB": 110.29792785644531,
+        "maxMiB": 112.07917785644531,
+        "medianMiB": 112.06355285644531
+      }
+    }
+  ],
+  "sourceCommit": "0864eba0b9bb9074b854aff0190cc4a446552958",
+  "sourceSHA256": "c4273de0b4449345a885a0697cc6421935819c7ba3dabfe1473d6d4e85265d0c",
+  "durationSeconds": 962.5765099525452,
+  "maximumSampleGapSeconds": 1.1294081211090088,
+  "samplePeakMiB": 130.7198486328125,
+  "heap": {
+    "1": {
+      "nodes": 200026,
+      "bytes": 50605338
+    },
+    "5": {
+      "nodes": 210768,
+      "bytes": 52079140
+    }
+  },
+  "limitations": [
+    "Five complete dual-window rounds; cycle 2 includes extra lineup-only reactivation during accessibility reads.",
+    "First and last close wait 180 seconds; matched window 160-180 seconds.",
+    "External heap/vmmap after first close perturbs subsequent process footprint; no subtraction applied.",
+    "No MallocStackLogging; external process snapshots are still diagnostic interventions.",
+    "Source monitoring disabled; no provider requests, real credentials, or hour acceptance.",
+    "9 expired cold reports cleaned in isolated copy at launch; 2000 hot reports, agents, connections, queue, settings preserved."
+  ],
+  "decision": "Stop speculative window micro-optimization; no monotonic staircase observed, small residual growth remains unproven; original fixed-baseline hour failure remains open."
+}
