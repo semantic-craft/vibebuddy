@@ -45,11 +45,10 @@
   对 `WindowSharingSessionButton` 有同名条目。
 - 在 `Sources/`、`Tests/`、`scripts/` 中没有这个名称，也没有创建
   `WindowSharingSession` 的代码。
-- 同一系统叠层也出现在本机其他 App 此前的 AX 记录中（例如 Responsay），
-  且不止一个窗口实例。该记录不是 Sonori 专属产物。
+- 该名称虽出现在系统 AppKit 资源中，但本轮未证实这个窗口的确切创建者。
 
-因此现有证据指向 macOS AppKit/窗口共享的系统叠层，而不是 Sonori 源码中可定位
-的窗口或按钮；本记录不据此断言 Sonori 存在代码缺陷。原始命令与结果见
+因此现有证据不足以把这个按钮归因于 Sonori 源码或确认修复位置；本记录不据此
+断言 Sonori 存在代码缺陷。原始命令与结果见
 `appkit-windowsharing-evidence.txt`。
 
 ## 菜单栏与设置导航未完成
@@ -116,6 +115,6 @@
 本轮没有代码修改。已确认 VoiceOver 能在隔离 App 的阵容搜索框和设置通用侧栏
 读出名称/角色/选中状态，但菜单栏入口及设置/阵容的连续导航被
 `WindowSharingSessionButton` 系统小窗口阻断，无法完成工单要求的完整 VoiceOver
-路径。证据指向 AppKit/window-sharing 叠层，未发现 Sonori 源码创建该窗口的路径，
+路径。该标签出现在 AppKit 资源中，未发现 Sonori 源码创建该窗口的路径，
 因此本轮不提出未经证实的代码修复。#168 保持未完成，只交付部分阻塞证据；
 需要改用能避开该叠层的方式继续验证菜单栏入口和连续焦点顺序。
