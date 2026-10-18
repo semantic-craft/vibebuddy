@@ -19,8 +19,8 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     public var defaults: [String: PlatformDefaults]?
     public var hookDisabledSources: Set<String>?
     public var hookEnabledSources: Set<String>?
-    public static let optInHooks: Set<String> = ["zcode", "deepseek-harness"]
-    public static let hookSources: Set<String> = ["opencode", "zcode", "deepseek-harness"]
+    public static let optInHooks: Set<String> = ["zcode", "deepseek-harness", "claude-code"]
+    public static let hookSources: Set<String> = ["opencode", "zcode", "deepseek-harness", "claude-code"]
     public func hookIsEnabled(_ source: String) -> Bool {
         Self.hookSources.contains(source) && !(hookDisabledSources ?? []).contains(source)
             && (!Self.optInHooks.contains(source) || hookEnabledSources?.contains(source) == true)

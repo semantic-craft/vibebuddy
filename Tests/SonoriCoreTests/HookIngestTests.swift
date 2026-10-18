@@ -116,7 +116,7 @@ import XCTest
     }
     func testUnsupportedSourceCannotBeRelabeledByPayload() throws {
         let body = Data(#"{"hook_event_name":"afterAgentResponse","conversation_id":"fixture","generation_id":"g1","text":"Synthetic result"}"#.utf8)
-        for agent in ["claude", "claude-code", "gemini", "", "unknown"] {
+        for agent in ["claude", "gemini", "", "unknown"] {
             XCTAssertThrowsError(try HookPayload.decode(body, agent: agent)) { error in
                 guard case HookFailure.unsupported = error else { return XCTFail("Expected unsupported source") }
             }

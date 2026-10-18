@@ -13,6 +13,7 @@ struct BrandMark: Equatable {
     static func platform(_ source: String) -> BrandMark {
         switch source {
         case "grok-bot-cache": return .init(path: Paths.grokBot, symbol: "sparkles", tint: .brand(0x397B84))
+        case "claude-code": return .init(path: nil, symbol: "asterisk", tint: .brand(0xD97757))
         case "zcode": return .init(path: Paths.zcode, symbol: "terminal", tint: .brand(0x1D1D1F))
         case "deepseek-harness": return .init(path: Paths.deepseek, symbol: "terminal", tint: .brand(0x4D6BFE))
         case "codex": return .init(path: Paths.openai, symbol: "terminal", tint: .brand(0x1D1D1F))

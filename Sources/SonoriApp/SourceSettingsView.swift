@@ -136,6 +136,7 @@ private struct PlatformSettingsDetail: View {
                     }
                 }
                 if platform.source == "zcode" { ZCodeQuotaSettings(monitor: model.quota) }
+                if platform.source == ClaudeCodeHook.source { ClaudeCodeHookSection(model: model) }
                 PlatformDefaultSettings(source: platform.source, model: model, store: store, services: model.voiceServices)
                 Section {
                     DisclosureGroup("高级") {
@@ -146,13 +147,40 @@ private struct PlatformSettingsDetail: View {
                         Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: { model.setAutomaticDiscovery($0) }))
                     }
                 } footer: {
-                    Text(["cursor", "grok-build"].contains(platform.source) ? "只读取会话记录，不修改平台设置。" : "只读取回报；首次与离线补收不自动出声。")
+                    Text(["cursor", "grok-build"].contains(platform.source) ? "只读取会话记录，不修改平台设置。" : platform.source == ClaudeCodeHook.source ? "只接收每轮最终回复，不读取会话记录。" : "只读取回报；首次与离线补收不自动出声。")
                 }
                 if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
             }.formStyle(.grouped)
         }.sheet(isPresented: $selecting) {
             PlatformConnectionSheet(platform: platform, model: model, store: store)
         }
+    }
+}
+
+private struct ClaudeCodeHookSection: View {
+    @ObservedObject var model: AppModel
+    @State private var installed: Bool?
+    @State private var result = ""
+    var body: some View {
+        Section {
+            LabeledContent("Hook", value: installed.map { $0 ? "已安装" : "未安装" } ?? "检查中…")
+                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(ClaudeCodeHook.source), "hook"))
+            HStack {
+                Button(installed == true ? "重新安装" : "安装 Hook") { apply(true) }
+                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(ClaudeCodeHook.source), "install"))
+                if installed == true {
+                    Button("移除 Hook") { apply(false) }
+                        .accessibilityIdentifier(AXID.child(AXID.sourceDetail(ClaudeCodeHook.source), "uninstall"))
+                }
+            }
+            if !result.isEmpty { Text(result).font(Theme.Font.body).foregroundStyle(.secondary) }
+        } header: { Text("Claude Code Hook") } footer: {
+            Text("在 ~/.claude/settings.json 加一条 Stop 钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。")
+        }.task { installed = model.claudeHookInstalled() }
+    }
+    private func apply(_ install: Bool) {
+        result = model.setClaudeHookInstalled(install)
+        installed = model.claudeHookInstalled()
     }
 }
 
