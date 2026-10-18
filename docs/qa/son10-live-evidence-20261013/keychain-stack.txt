@@ -1,4 +1,0 @@
-    +                                                                             873 VoiceServices.refresh()  (in Sonori) + 460  [0x10095ebe0]  VoiceServices.swift:124
-    +                                                                                 873 specialized KeychainVoiceCredentials.read(_:)  (in Sonori) + 512  [0x10096379c]  VoiceServices.swift:51
-    +                                                                                   873 SecItemCopyMatching  (in Security) + 344  [0x195c6cdc8]
-    +                                                                                     873 SecItemCopyMatching_osx(__CFDictionary const*, void const**)  (in Security) + 2140  [0x195c6bf68]

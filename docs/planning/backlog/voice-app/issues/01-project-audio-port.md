@@ -19,4 +19,4 @@ Blocked by: 无
 
 ## 交付证据
 
-[声音移植验收](../../../../qa/audio-port.md)；SonoriAudio 与 SonoriUI 均独立编译，19 项检查通过。真实服务、窗口和听音属于后续验收，不计入本票完成声明。
+[声音移植验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/audio-port.md)；SonoriAudio 与 SonoriUI 均独立编译，19 项检查通过。真实服务、窗口和听音属于后续验收，不计入本票完成声明。

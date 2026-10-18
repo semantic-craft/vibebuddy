@@ -76,7 +76,7 @@ await listeners.get('dispose')();'''
             result = {'binarySHA256':hashlib.sha256((app/'Contents/MacOS/Sonori').read_bytes()).hexdigest(),'processID':child.pid,'sources':['zcode','deepseek-harness'],'reports':2,
                 'retriesPerSource':2,'summary':'fixture HTTP response via production pipeline','playback':'silent fixture sink',
                 'realProviders':False,'realAudio':False,'realUpstreamRuntime':False}
-            (ROOT/'docs/qa/zcode-deepseek-20261015/native.json').write_text(json.dumps(result,indent=2)+'\n')
+            (Path(tempfile.gettempdir())/f'sonori-zcode-dsh-native-{child.pid}.json').write_text(json.dumps(result,indent=2)+'\n')
             print(json.dumps(result))
         finally:
             child.terminate(); child.wait(timeout=15)

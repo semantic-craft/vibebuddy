@@ -1,7 +1,0 @@
-Building for debugging...
-[Computing dependencies]
-[4 / 19] Sonori_SonoriCoreTests
-[4 / 18]
-[5 / 19] SonoriAudio
-[8 / 19] SonoriCore
-Build complete! (1.55 sec)

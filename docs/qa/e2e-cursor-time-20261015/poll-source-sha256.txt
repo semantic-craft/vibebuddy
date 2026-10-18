@@ -1,2 +1,0 @@
-2e77d56f3fc692c0742e79110800c3eebace58f5981c2f0fedcd943b8f2b2f3c  Sources/SonoriApp/FileSourceMonitor.swift
-f7a4269f800104cb042cbaae8caa28073745a8bfd530b3abfff03e0556ae8dd2  Tests/SonoriAppTests/SourceSettingsTests.swift

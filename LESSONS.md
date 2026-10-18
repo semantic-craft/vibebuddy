@@ -17,19 +17,19 @@ Format: one-line rule — reason — evidence — Seen N×.
 ### AX 回归先验证观测面，不假设 SwiftUI 行容器标识会透出
 - 出事：历史键盘 smoke 用报告行 identifier 判行存在，但 List/合并无障碍元素不保证透出该 ID，导致过滤与清空结果不能归因于产品。
 - 修复：诊断改读 AX rows，观测不到记 unavailable；随后发现合成快捷键也与实际输入不一致，撤回新增自动检查。保留外部同路径修复前后操作，旧模拟结果不冒充产品红例。
-- Done right: [本轮 QA](docs/qa/review-keyboard-20261018/README.md)使用相同外部逐键操作验证修改前后行为。
+- Done right: [本轮 QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/review-keyboard-20261018/README.md)使用相同外部逐键操作验证修改前后行为。
 - Seen 1x (2026-10-18)
 
 ### 键盘验收要走到输入改变目标内容，不能止于开窗或文本框存在
 - 出事：#9 的历史工具栏在普通 Tab 路径不可达；本轮只补快捷键可打开弹层，仍不足以证明输入进入历史搜索。
 - 修复：补历史快捷键与打开后的焦点迁移，以外部逐键操作确认筛选、清空、选择正文和关闭；最终结果见本轮 QA。
-- Done right: [审查与键盘 QA](docs/qa/review-keyboard-20261018/README.md)分开记录 native 行为、外部 AX 和 VoiceOver 听觉导航，不把 AX 树存在算完整读屏通过。
+- Done right: [审查与键盘 QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/review-keyboard-20261018/README.md)分开记录 native 行为、外部 AX 和 VoiceOver 听觉导航，不把 AX 树存在算完整读屏通过。
 - Seen 1x (2026-10-18)
 
 ### 超时返回不等于钥匙串读取已停止
 - 出事：首版普通读取占住共享写队列；再审发现旧 ACL 二次读取仍有同类问题，且排队修复在读取超时后仍会迟到删除/重建。
 - 修复：普通与复核读取均在写队列外限时运行；排队修复用原子 ticket 撤回过期工作，并用跨 store 写入版本阻止旧结果覆盖新状态。已经开始的系统修改等待真实结果，超过五秒显示等待提示。
-- Done right: [本轮凭据红绿回归](docs/qa/review-keyboard-20261018/README.md)验证二次读堵塞、排队过期、实际修改越过期限、跨实例保存/删除及等待状态，不只测普通 needsRepair=false 读取。
+- Done right: [本轮凭据红绿回归](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/review-keyboard-20261018/README.md)验证二次读堵塞、排队过期、实际修改越过期限、跨实例保存/删除及等待状态，不只测普通 needsRepair=false 读取。
 - Seen 2x (2026-10-17, 2026-10-18)
 
 ### 异步保存期间要隔离依赖凭据的实时使用
@@ -80,18 +80,18 @@ Format: one-line rule — reason — evidence — Seen N×.
 - **Before every release, walk the install as a stranger: no Yobiru, no Grok Bot, no 1Password/op/direnv, no tailscale, no personal paths, only their own API key (or none) — and confirm the App opens, onboards and speaks.** — The v0.3.0 review found first-run blocked without an existing agent session, 1Password wording and env-only Grok keys compiled into the shipping binary, and an Apple Development–signed, un-notarized bundle Gatekeeper rejects; none of it showed on the developer's own Mac. — this PR (`OnboardingSourceStatus`, `#if DEBUG || SONORI_DEVELOPMENT`, `scripts/test-package-distribution.sh`); `spctl` on dist/Sonori.app: rejected. — Seen 1×.
 
 
-- **When introducing a storage envelope, migration tests must compare the reopened domain snapshot as well as the disk commit, not assume report arrays remain at the JSON root.** — The first SONORI-LITE-1 test run crashed on the old top-level `agents`/`reports` assumption after v4 added a manifest; reopening now verifies bodies and state together, with explicit missing-body and failed-commit tests. — `LineupTests`, `LiteStorageTests`, [QA](docs/qa/sonori-lite-1/README.md), 2026-10-14. — Seen 1×.
+- **When introducing a storage envelope, migration tests must compare the reopened domain snapshot as well as the disk commit, not assume report arrays remain at the JSON root.** — The first SONORI-LITE-1 test run crashed on the old top-level `agents`/`reports` assumption after v4 added a manifest; reopening now verifies bodies and state together, with explicit missing-body and failed-commit tests. — `LineupTests`, `LiteStorageTests`, [QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/sonori-lite-1/README.md), 2026-10-14. — Seen 1×.
 
-- **For toolbar search failures, trace event delivery, command invocation and native field-editor focus separately; assert the real first responder after a programmatic window switch.** — In PR #82, replacing only the toolbar field or only routing the menu did not pass; a window-scoped action plus native search field did. A later local event consumer also hid delivery from the earlier smoke observer, so observation order must preserve failure classification. — [QA](docs/qa/sonori-lite-1/README.md), smoke PID 44788 48/48 and CUA input/clear/inspector checks. — Seen 1×.
+- **For toolbar search failures, trace event delivery, command invocation and native field-editor focus separately; assert the real first responder after a programmatic window switch.** — In PR #82, replacing only the toolbar field or only routing the menu did not pass; a window-scoped action plus native search field did. A later local event consumer also hid delivery from the earlier smoke observer, so observation order must preserve failure classification. — [QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/sonori-lite-1/README.md), smoke PID 44788 48/48 and CUA input/clear/inspector checks. — Seen 1×.
 
-- **Removing an extra application must preserve the user’s required reception, hooks and summary workflow; remove the session dashboard only when that is the unwanted surface.** — The 2026-10-14 correction distinguished VibeBuddy UI removal from the completion-reception capability that Sonori must keep. — tracked request `efe103d29e705b7e`; [native hook acceptance](docs/qa/hooks-1/README.md). — First recorded here; historical frequency not counted.
+- **Removing an extra application must preserve the user’s required reception, hooks and summary workflow; remove the session dashboard only when that is the unwanted surface.** — The 2026-10-14 correction distinguished VibeBuddy UI removal from the completion-reception capability that Sonori must keep. — tracked request `efe103d29e705b7e`; [native hook acceptance](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/hooks-1/README.md). — First recorded here; historical frequency not counted.
 
-- **Retiring a source requires removing its installer target, decoder, fallback identity and platform presentation together; retain a negative regression that rejects retired IDs.** — Claude removal in PR #90 also removed the implicit source fallback. A payload cannot revive the retired source by carrying another platform’s fields. Existing user data and real hook configuration remain outside this code-only retirement. — tracked request `e5a99881a4b3b21f`; [QA](docs/qa/hooks-1/README.md). — Seen 1×.
+- **Retiring a source requires removing its installer target, decoder, fallback identity and platform presentation together; retain a negative regression that rejects retired IDs.** — Claude removal in PR #90 also removed the implicit source fallback. A payload cannot revive the retired source by carrying another platform’s fields. Existing user data and real hook configuration remain outside this code-only retirement. — tracked request `e5a99881a4b3b21f`; [QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/hooks-1/README.md). — Seen 1×.
 
-- **A real CLI event with a synthetic local model proves the event contract, not model quality; a missing-key failure in the actual preparation path proves summary triggering, not summary success.** — PR #90 validates each boundary separately and reports the blocked OpenCode plugin startup instead of counting its standalone CLI response as plugin acceptance. — [QA](docs/qa/hooks-1/README.md). — Seen 1×.
+- **A real CLI event with a synthetic local model proves the event contract, not model quality; a missing-key failure in the actual preparation path proves summary triggering, not summary success.** — PR #90 validates each boundary separately and reports the blocked OpenCode plugin startup instead of counting its standalone CLI response as plugin acceptance. — [QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/hooks-1/README.md). — Seen 1×.
 
-- **先核对已安装 CLI 主版本，再用当前原生事件验证插件；不能把旧版本的加载失败当成当前根因。** — OpenCode 已从上轮 1.18.34 变为 2.0.28，先发现 managed service 端口冲突，再确认 V1 入口不兼容；V2 完成事件闭环通过，旧版本超时仍明确未复验。 — [本轮证据](docs/qa/mac-milestone-1/README.md)。 — Seen 1×。
-- **把取消与错误分开，备用只在主服务失败后串行启动；手动重试不能命中失败缓存。** — Qwen/Gemini 路由同时约束费用、手选服务与取消语义；测试核对最大并发为 1 和重试顺序。 — SummaryRoutingTests、[QA](docs/qa/mac-milestone-1/README.md)。 — Seen 1×。
+- **先核对已安装 CLI 主版本，再用当前原生事件验证插件；不能把旧版本的加载失败当成当前根因。** — OpenCode 已从上轮 1.18.34 变为 2.0.28，先发现 managed service 端口冲突，再确认 V1 入口不兼容；V2 完成事件闭环通过，旧版本超时仍明确未复验。 — [本轮证据](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/mac-milestone-1/README.md)。 — Seen 1×。
+- **把取消与错误分开，备用只在主服务失败后串行启动；手动重试不能命中失败缓存。** — Qwen/Gemini 路由同时约束费用、手选服务与取消语义；测试核对最大并发为 1 和重试顺序。 — SummaryRoutingTests、[QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/mac-milestone-1/README.md)。 — Seen 1×。
 
 ### Verification isolation owns cleanup as well as data
 - The 2026-10-15 audit found 41 inactive scratch directories and 149 preference files; PID isolation had no terminal cleanup. Real replay and delayed inspection showed that clearing a defaults domain can leave or recreate an empty plist on disk. Exact introducing commit is unknown.
@@ -108,14 +108,14 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 ### 菜单栏播放计数直接取播放队列，未读状态留在历史
 - PR #82 引入菜单栏未读数，历史补收默认未读且播放与已读独立；2026-10-15 用户截图达到 2,000，看起来像要播放两千条，实际队列仅 10 条。
-- Fix: 本轮菜单栏改用 `PlaybackController.pendingCount`，历史新增全部已读操作；提交与验证见 [QA](docs/qa/menu-queue-read-20261015.md)。
+- Fix: 本轮菜单栏改用 `PlaybackController.pendingCount`，历史新增全部已读操作；提交与验证见 [QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/menu-queue-read-20261015.md)。
 - Done right: `testMenuCountTracksPlaybackQueueInsteadOfUnreadHistory` 用 2,000 条未读复现旧实现的 4 个失败，再验证排队、已读及清空后的数字；活跃播放测试覆盖排除当前项，批量已读测试覆盖最近 50 条之外、跨说话者、持久化与播放内容保留。
 - Seen 1x (2026-10-15).
 
 
 ### 验收入口必须拥有包的注册与回收，构建结束时注销不等于验收结束
 - 2026-10-15 用户再次发现同名 App；此前 #65 只注销当前工作区构建输出，验收重新启动会注册，临时包和已移除工作区的入口仍在；另外有同名手机模拟器入口。不能仅凭构建钩子成功宣称去重完成。
-- Fix: 本 PR `scripts/app-lifecycle.py` 统一隔离启动、按锁回收与显式安装；安装备份压缩，公共入口迁移到同一脚本。具体提交由 PR 历史定位，验证见 [QA](docs/qa/app-lifecycle-20261015/README.md)。
+- Fix: 本 PR `scripts/app-lifecycle.py` 统一隔离启动、按锁回收与显式安装；安装备份压缩，公共入口迁移到同一脚本。具体提交由 PR 历史定位，验证见 [QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/app-lifecycle-20261015/README.md)。
 - Done right: 审阅补上另一标准位置拒绝、路径别名规范化、独立清理包含进程查询失败、报告绑定新 domain/PID 并拒绝 failed；均有先失败后通过的回归。`EntryContractTests` 对主线旧入口失败、对新入口通过；生命周期测试覆盖活跃锁、未归属目录、失败重试、安装拒绝及回退；原生验收先登记真实 QA 包，再核对退出／强杀恢复后的注册表和文件。按 [magpie](https://github.com/yetone/magpie/blob/main/LESSONS.md) 的规则、原因、证据、Seen 记录，并参考 [pstack correct](https://github.com/cursor/plugins/blob/main/pstack/skills/correct/SKILL.md) 将教训落实到工具和检查。
 - Seen 1x (2026-10-15，本轮多次复核属于同一事件；不把同日重试计为多次)。
 
@@ -164,7 +164,7 @@ Format: one-line rule — reason — evidence — Seen N×.
 ### 文件创建时间不是旧会话中每条新答复的发生时间
 - 2026-10-15 E2E 复核发现 Cursor 恢复会话的新答复沿用旧创建时间；旧回退位于 CursorSource，确切引入提交未追溯。Grok Build UUIDv4 同样没有来源时间，正常回报被零日期清理。收窄范围时误把轮询活跃时间消费者当作独立优化撤回，`dccdef6` 初审指出会提前降频。
 - Fix: `codex/e2e-cursor-time-20261015` 明确未知来源时间与接收时间，衔接保留、重启、排序和旧记录去重；不改写历史时间。
-- Done right: 临时转录追加新答复、收件箱落盘重启及最新回报测试先失败后通过；follow-up 补真实 poll 入口的十分钟静止/六小时活跃及到期降频红绿回归，保留标题排序不变。证据见 [QA](docs/qa/e2e-cursor-time-20261015/README.md)。收窄范围不能漏掉依赖该语义的必要消费者。
+- Done right: 临时转录追加新答复、收件箱落盘重启及最新回报测试先失败后通过；follow-up 补真实 poll 入口的十分钟静止/六小时活跃及到期降频红绿回归，保留标题排序不变。证据见 [QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/e2e-cursor-time-20261015/README.md)。收窄范围不能漏掉依赖该语义的必要消费者。
 - Seen 1x (2026-10-15；同轮诊断及修复计一次)。
 
 ### 图标验收核对 Dock 占位比例
@@ -210,7 +210,7 @@ Format: one-line rule — reason — evidence — Seen N×.
 ### 设置标题栏衔接（2026-10-14）
 - 规则：NavigationSplitView 设置窗口的接缝要核对整个原生宿主；统一工具栏配合 fullSizeContentView、透明标题栏和明确分隔线样式，保留安全区。
 - 原因：只有 `.unified` 时右侧仍有独立底板与横线；只去横线仍留下侧边栏边缘台阶。
-- 证据：[本轮基线与浅深色真实窗口](docs/qa/settings-titlebar-1/README.md)，最终隔离 PID 86010 烟测 48/48。Seen **1×**：本轮独立定位到这一类布局问题；四页和多次截图不重复计数。
+- 证据：[本轮基线与浅深色真实窗口](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/settings-titlebar-1/README.md)，最终隔离 PID 86010 烟测 48/48。Seen **1×**：本轮独立定位到这一类布局问题；四页和多次截图不重复计数。
 
 ### 清理进度文档须逐项保留独有验收数据
 - PR #124 首版 `64c42cd` 只检查 QA 链接和原件未变，漏保留交接页独有的真实性能测量与额度提醒测试数；仅能从 Git 历史找回不等于完成证据整理。

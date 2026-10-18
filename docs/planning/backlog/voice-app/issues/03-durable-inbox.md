@@ -20,4 +20,4 @@ Blocked by: 02
 
 原子快照保存、单进程写租约、原文/摘要字段/已读/播放独立状态、冲突拒收、重试去重和静默补收已完成。损坏文件不覆盖；写失败不发布新状态。启动保留队列但暂停。测试覆盖来源范围隔离、容量溢出保留、实时追加、断线与重启补收。
 
-证据：[本机闭环验收](../../../../qa/native-app-loop.md)。
+证据：[本机闭环验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/native-app-loop.md)。

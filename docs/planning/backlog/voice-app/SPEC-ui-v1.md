@@ -2,7 +2,7 @@
 
 > 历史设计规格；实现进度只见 [HANDOFF](../../../HANDOFF.md)。第 2 节旧“代码现状”及第 8 节建仓前置条件已作废；以下已按审阅修复校正。
 
-日期：2026-10-12　依据：`prototype/ui-directions/variant-a.html`（骨架）+ `variant-b.html`（阵容卡片墙；三方案入口 `prototype/ui-directions/index.html`），以及 Sonori 仓库现有代码（只读核对）。
+日期：2026-10-12　依据（原型已归档到 tag `docs-archive-20261019`）：`prototype/ui-directions/variant-a.html`（骨架）+ `variant-b.html`（阵容卡片墙；三方案入口 `prototype/ui-directions/index.html`），以及 Sonori 仓库现有代码（只读核对）。
 
 ## 1. 目标与不做
 

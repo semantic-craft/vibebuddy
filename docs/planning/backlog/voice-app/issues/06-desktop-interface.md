@@ -20,6 +20,6 @@ Blocked by: 02,03
 
 原生三栏、搜索/筛选、原文详情、独立已读操作、系统声音面板、试听、接入与设置已接线。真实窗口完成接入、改名、排队及暂停恢复。音色搜索/收藏、云端 VoicePicker 接线、窄窗与完整 VoiceOver 验收仍待完成。
 
-证据：[本机闭环验收](../../../../qa/native-app-loop.md)。
+证据：[本机闭环验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/native-app-loop.md)。
 
-已新增 Antigravity CLI 与 Bot 缓存原生选择入口，真实窗口完成两种来源接入；历史补收保持静默。专属音色面板真实设置 Reed 并重播通过，见[续接验收](../../../../qa/source-app-continuation.md)。
+已新增 Antigravity CLI 与 Bot 缓存原生选择入口，真实窗口完成两种来源接入；历史补收保持静默。专属音色面板真实设置 Reed 并重播通过，见[续接验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/source-app-continuation.md)。

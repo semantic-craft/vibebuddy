@@ -1,1 +1,0 @@
-3d38170238fa585a2b50f336923e476bdc3cfd926c932bb7eeffbe1f59acab26  Sonori-0.2.0-arm64-preview.zip

@@ -20,4 +20,4 @@ Blocked by: 01
 
 稳定来源/范围/原生 ID、独立昵称及系统声音持久化已完成。同名隔离、改名重启、队列快照及当前配置重播通过测试；原生窗口改名后绑定保留。云端声音编辑与跨来源映射分别随 SON-06/09、SON-05 扩展。
 
-证据：[本机闭环验收](../../../../qa/native-app-loop.md)。
+证据：[本机闭环验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/native-app-loop.md)。

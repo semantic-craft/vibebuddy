@@ -14,22 +14,22 @@
 
 | 检查 | 结果与证据 |
 |---|---|
-| 完整 `swift test` | 129 XCTest，8 个既有 opt-in 跳过，0 失败；46 Swift Testing 通过，[日志](son09-evidence/tests.log) |
-| 引导与登录项回归 | 6 项通过，涵盖重启、历史/他人回报排除、试听忙碌、语言冲突及登录项失败状态，[日志](son09-evidence/onboarding-tests.log) |
-| 语言冲突修复 | 修复前出现 2 个断言失败，[红灯](son09-evidence/language-regression-before.log)；修复后全套通过 |
-| release 构建与 preview 包 | [打包日志](son09-evidence/package.log)、[ZIP 校验值](son09-evidence/package-sha256.txt)；解压到仓库外后 codesign strict 校验通过 |
-| 正式分发门禁 | ad-hoc 包被 `--release` 拒绝，exit 1，[日志](son09-evidence/release-gate.log) |
-| 验收代码身份 | [Sources 与脚本 SHA-256](son09-evidence/source-sha256.txt) |
+| 完整 `swift test` | 129 XCTest，8 个既有 opt-in 跳过，0 失败；46 Swift Testing 通过，[日志](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/tests.log) |
+| 引导与登录项回归 | 6 项通过，涵盖重启、历史/他人回报排除、试听忙碌、语言冲突及登录项失败状态，[日志](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/onboarding-tests.log) |
+| 语言冲突修复 | 修复前出现 2 个断言失败，[红灯](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/language-regression-before.log)；修复后全套通过 |
+| release 构建与 preview 包 | [打包日志](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/package.log)、[ZIP 校验值](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/package-sha256.txt)；解压到仓库外后 codesign strict 校验通过 |
+| 正式分发门禁 | ad-hoc 包被 `--release` 拒绝，exit 1，[日志](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/release-gate.log) |
+| 验收代码身份 | [Sources 与脚本 SHA-256](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/source-sha256.txt) |
 
 本次使用正常宿主构建与测试，非 sandbox 绕行。未加载真实开发凭据、未调用收费语音或模型服务。
 
 ## 原生界面演练
 
-解压后的 App 使用 `--ui-smoke-test --onboarding-preview`，PID 79287，数据与来源均位于该进程临时目录。通过原生 UI 操作确认：扫描默认关闭 → 显式连接样例 → 试听忙碌时确认框保持禁用 → 停止后重试试听 → 模拟确认 → 等待新回报 → 追加样例回报 → 完成后打开阵容。[结构化记录](son09-evidence/onboarding-ui.json) 包含持久化完成状态与历史/新回报标记。
+解压后的 App 使用 `--ui-smoke-test --onboarding-preview`，PID 79287，数据与来源均位于该进程临时目录。通过原生 UI 操作确认：扫描默认关闭 → 显式连接样例 → 试听忙碌时确认框保持禁用 → 停止后重试试听 → 模拟确认 → 等待新回报 → 追加样例回报 → 完成后打开阵容。[结构化记录](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/onboarding-ui.json) 包含持久化完成状态与历史/新回报标记。
 
 试听确认由自动化在明确标注的隔离预览中模拟，不代表用户已听到或认可音色。样例新回报经过实际来源轮询与收件箱路径，但不代表真实 Codex/Cursor/AG/Yobiru 来源验收。
 
-随后以同一解压包运行标准 `--ui-smoke-test --lineup-preview`，PID 82262，47/47 原生检查通过（[原始 JSON](son09-evidence/native-smoke.json)）。解压二进制与已打包 release 构建逐字节相同，SHA-256 为 `d9db5ff81128d4f0086fc3c615bd4ee24005579ab49d1013f5acbf6724b4e2b4`。两个本轮验收实例均已退出。
+随后以同一解压包运行标准 `--ui-smoke-test --lineup-preview`，PID 82262，47/47 原生检查通过（[原始 JSON](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/native-smoke.json)）。解压二进制与已打包 release 构建逐字节相同，SHA-256 为 `d9db5ff81128d4f0086fc3c615bd4ee24005579ab49d1013f5acbf6724b4e2b4`。两个本轮验收实例均已退出。
 
 ## 未完成的正式验收
 
@@ -47,9 +47,9 @@
 
 当前用户明确授权实际安装与登录项验收，覆盖项目默认不安装的约束；不改变长期规则。保留旧 App 供恢复，不操作真实来源与凭据。注销当前桌面和全新账号验收交用户择时进行。后续实际安装证据单独记录，不能由该模式推断登录后自动启动已通过。
 
-修补后完整测试仍为 129 XCTest（8 既有跳过）、46 Swift Testing，0 失败（[日志](son09-evidence/review-tests.log)）；[打包](son09-evidence/review-package.log)、[代码身份](son09-evidence/review-source-sha256.txt)、[新包校验](son09-evidence/review-package-sha256.txt)。[首次红灯日志](son09-evidence/review-refresh-before.log)中第 27 行断言复现旧提示；第 31 行最初误要求失败后也清提示，已修正为必须保留失败错误，最终两项均通过。
+修补后完整测试仍为 129 XCTest（8 既有跳过）、46 Swift Testing，0 失败（[日志](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/review-tests.log)）；[打包](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/review-package.log)、[代码身份](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/review-source-sha256.txt)、[新包校验](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/review-package-sha256.txt)。[首次红灯日志](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/review-refresh-before.log)中第 27 行断言复现旧提示；第 31 行最初误要求失败后也清提示，已修正为必须保留失败错误，最终两项均通过。
 
-修补后 PID 93683 的 47/47 原生检查通过（[JSON](son09-evidence/review-native-smoke.json)），实际窗口可见且已退出。
+修补后 PID 93683 的 47/47 原生检查通过（[JSON](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/review-native-smoke.json)），实际窗口可见且已退出。
 
 并发状态核实：PR #22 在修补推送前已由另一执行端于 2026-10-12 19:48 squash 合并原 head `bb16425`，主线为 `acce4b9`。本轮不重复合并；修补在该主线上单独交付。上述测试所验源文件 SHA-256 保持相同。
 
@@ -57,7 +57,7 @@
 
 PR #22 已合并 `acce4b9`，复核补丁 [PR #23](https://github.com/semantic-craft/sonori/pull/23) 已合并 `7462087`。安装的是该源码对应的 0.2.0 (2) arm64 App，签名及二进制身份核对通过。旧版 build 1 已保留 ZIP 备份，原位置 `~/Applications/Sonori.app` 已替换；日常收件箱的大小/修改时间前后相同，未读取其内容。
 
-通过真实原生 UI 和 SMAppService 验证：安装启动 → 开启登录项 → 退出并重开读到启用 → 关闭读到不启动 → 再开启 → 点击“关闭登录项并退出” → 确认进程退出 → 重开仍为不启动。[结构化记录](son09-evidence/installed-login-item.json)。三个进程 96063、96961、97592 均使用 `--installation-check`，没有来源连接/回报，来源与凭据保持隔离，登录项操作是真实系统操作。未遇到账号或系统批准提示。
+通过真实原生 UI 和 SMAppService 验证：安装启动 → 开启登录项 → 退出并重开读到启用 → 关闭读到不启动 → 再开启 → 点击“关闭登录项并退出” → 确认进程退出 → 重开仍为不启动。[结构化记录](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/son09-evidence/installed-login-item.json)。三个进程 96063、96961、97592 均使用 `--installation-check`，没有来源连接/回报，来源与凭据保持隔离，登录项操作是真实系统操作。未遇到账号或系统批准提示。
 
 本机 App 替换、启动、注册/移除、跨进程读回及卸载前注销登录项已通过。未移除最终安装的 App；未宣称全新账号、真实回报/听感、跨版本数据迁移或注销登录后的自动启动已通过。登录项最终关闭。系统登录重启会中断当前桌面，交用户保存工作并择时验收；正式公证分发仍待发布者身份。
 

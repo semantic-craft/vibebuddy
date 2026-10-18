@@ -31,4 +31,4 @@ A development build reads these variables through direnv. They are kept in memor
 
 For every provider except Grok, an empty variable falls back to the Keychain.
 
-MiMo uses `mimo-v2.5-tts` at `POST /v1/chat/completions`, with the spoken text in an assistant message and an explicit MP3 voice. Only completed base64 audio is accepted; voice cloning/design and automatic text rewriting are not enabled. See [live provider acceptance](qa/providers-live-20261013.md) for API results and the remaining local configuration boundary.
+MiMo uses `mimo-v2.5-tts` at `POST /v1/chat/completions`, with the spoken text in an assistant message and an explicit MP3 voice. Only completed base64 audio is accepted; voice cloning/design and automatic text rewriting are not enabled. See [live provider acceptance](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/providers-live-20261013.md) for API results and the remaining local configuration boundary.

@@ -1,7 +1,0 @@
-{"bytes":182754,"duration":3.6800000000000002,"language":"ja","model":"gemini-3.8-flash-lite-tts","provider":"gemini","status":"passed","voice":"Kore"}
-{"bytes":57216,"duration":3.5760000000000001,"language":"ja","model":"tts","provider":"grok","status":"passed","voice":"ara"}
-{"bytes":63348,"duration":3.8519999999999999,"language":"ja","model":"speech-2.8-turbo","provider":"minimax","status":"passed","voice":"Japanese_DependableWoman"}
-{"failure":"rejected","language":"ja","model":"qwen-audio-3.1-tts-flash","provider":"qwen","status":"failed","voice":"longanfengyue"}
-{"bytes":37293,"duration":4.6559999999999997,"language":"ja","model":"seed-tts-2.0","provider":"doubao","status":"passed","voice":"zh_female_linjianvhai_uranus_bigtts"}
-{"bytes":69120,"duration":4.3200000000000003,"language":"ja","model":"gpt-4o-mini-tts","provider":"openai","status":"passed","voice":"marin"}
-{"bytes":32688,"duration":5.4480000000000004,"language":"ja","model":"edge-neural","provider":"edgeTTS","status":"passed","voice":"ja-JP-NanamiNeural"}

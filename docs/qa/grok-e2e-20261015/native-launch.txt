@@ -1,2 +1,0 @@
-/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/sonori-app-lifecycle-501/46841ebcb7484d7097cbe8c3fa1c736b/Sonori QA.app: replacing existing signature
-{"pid": 47260, "app": "/private/var/folders/xv/10jyfxzd31z2c276gp0597p00000gn/T/sonori-app-lifecycle-501/46841ebcb7484d7097cbe8c3fa1c736b/Sonori QA.app", "session": "46841ebcb7484d7097cbe8c3fa1c736b"}

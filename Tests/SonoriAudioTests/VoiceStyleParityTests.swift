@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SonoriAudio
 
-/// Every pronunciation lever VibeBuddy ships, checked on Sonori's wire (docs/qa/tts-style-parity-20261013.md).
+/// Every pronunciation lever VibeBuddy ships, checked on Sonori's wire (archived: https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/tts-style-parity-20261013.md).
 struct VoiceStyleParityTests {
     @Test func standardSendsNoInstructionAnywhere() {
         #expect(VoiceStyle.standard.persona(.chinese) == nil)
