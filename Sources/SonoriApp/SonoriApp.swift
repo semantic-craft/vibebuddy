@@ -237,7 +237,7 @@ struct MainView: View {
             }
             NavigationSplitView {
                 VStack {
-                    TextField("搜索说话者与回报", text: $search).textFieldStyle(.roundedBorder).padding(.horizontal, Theme.Space.lg)
+                    HistorySearchField(text: $search).padding(.horizontal, Theme.Space.lg)
                     Picker("平台", selection: $selectedPlatform) {
                         Text("全部平台").tag(Optional<String>.none)
                         ForEach(Array(Set(store.snapshot.reports.map { $0.agent.source })).sorted(), id: \.self) { source in

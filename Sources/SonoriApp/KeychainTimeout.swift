@@ -49,4 +49,4 @@ nonisolated func keychainMutation(_ operation: @escaping @Sendable () throws -> 
     }
 }
 
-enum CredentialMutationFailure: Error { case inProgress }
+enum CredentialMutationFailure: Error, Equatable { case inProgress, superseded }

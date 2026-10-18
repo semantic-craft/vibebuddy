@@ -52,36 +52,50 @@ struct VoiceKeychainRead: Sendable {
 @MainActor struct KeychainVoiceCredentials: VoiceCredentialStore {
     /// A read may wait forever on a SecurityAgent dialog that never comes on screen
     /// (#156: after an install the item's ACL can require re-authorization while the
-    /// dialog stays offscreen for this LSUIElement app). Reads run on a worker queue
-    /// and give up after this budget, reporting `keychainTimedOut` instead of hanging.
+    /// dialog stays offscreen for this LSUIElement app). Read-only work and queued
+    /// ACL repair share this budget. Once a repair starts mutating the item, await
+    /// its actual result instead of reporting a timeout followed by a late write.
     static let readTimeout: TimeInterval = 5
     private let rawRead: @Sendable (VoiceProvider) throws -> VoiceKeychainRead
+    private let rawRepairRead: @Sendable (VoiceProvider) throws -> VoiceKeychainRead
+    private let rawRecreate: @Sendable (String, VoiceProvider) throws -> Void
     private let rawSave: @Sendable (String, VoiceProvider) throws -> Void
     private let rawRemove: @Sendable (VoiceProvider) throws -> Void
     private let timeout: TimeInterval
+    private let mutations: VoiceCredentialMutations
     /// `rawRead` is the blocking SecItem path; tests substitute a stub. It always
     /// runs on `withTimeout`'s worker queue, never on the caller's thread.
     init(rawRead: @escaping @Sendable (VoiceProvider) throws -> VoiceKeychainRead = { try Self.copyItem($0) },
+         rawRepairRead: (@Sendable (VoiceProvider) throws -> VoiceKeychainRead)? = nil,
+         rawRecreate: @escaping @Sendable (String, VoiceProvider) throws -> Void = { try Self.recreate($0, for: $1) },
          rawSave: @escaping @Sendable (String, VoiceProvider) throws -> Void = { try Self.saveItem($0, for: $1) },
          rawRemove: @escaping @Sendable (VoiceProvider) throws -> Void = { try Self.removeItem($0) },
-         readTimeout: TimeInterval = Self.readTimeout) {
+         readTimeout: TimeInterval = Self.readTimeout,
+         mutations: VoiceCredentialMutations = .shared) {
         self.rawRead = rawRead
+        self.rawRepairRead = rawRepairRead ?? rawRead; self.rawRecreate = rawRecreate
         self.rawSave = rawSave; self.rawRemove = rawRemove
-        self.timeout = readTimeout
+        self.timeout = readTimeout; self.mutations = mutations
     }
     /// Runs `operation` on the shared timeout helper (`KeychainTimeout.swift`).
     func read(_ provider: VoiceProvider) async throws -> String? {
-        let raw = rawRead
-        let started = ProcessInfo.processInfo.systemUptime
+        let raw = rawRead, confirm = rawRepairRead, recreate = rawRecreate
+        let revision = mutations.revision(provider)
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
         let result = try await withTimeout(timeout, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) { try raw(provider) }
         if result.needsRepair, let key = result.key {
-            // A timed-out read never schedules repair. Recheck the stored value on
-            // the mutation queue: a concurrent save/delete may have superseded it.
-            let remaining = timeout - (ProcessInfo.processInfo.systemUptime - started)
+            // Authorization reads never occupy the write queue. Their late
+            // results cannot submit a repair after the read budget has elapsed.
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
             guard remaining > 0 else { throw SpeechSynthesisFailure.keychainTimedOut }
-            try await withTimeout(remaining, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) {
-                try keychainWorkQueue.sync { try Self.repairIfUnchanged(key, for: provider) }
-            }
+            let current = try await withTimeout(remaining, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) { try confirm(provider) }
+            guard mutations.revision(provider) == revision else { throw CredentialMutationFailure.superseded }
+            guard current.key == key, current.needsRepair else { return current.key }
+            try Task.checkCancellation()
+            // The serial queue rechecks the write revision immediately before
+            // starting. Once destructive work starts, await its actual outcome;
+            // reporting a timeout would leave a misleading late mutation.
+            try await mutations.repair(provider, revision: revision, deadline: deadline) { try recreate(key, provider) }
         }
         return result.key
     }
@@ -102,20 +116,9 @@ struct VoiceKeychainRead: Sendable {
               let key = String(data: data, encoding: .utf8) else { throw failure(for: status) }
         return VoiceKeychainRead(key, needsRepair: item[kSecAttrLabel as String] as? String != Self.ownerLabel)
     }
-    /// Preserve the existing one-time ACL repair without letting an old read
-    /// replace a newer save or resurrect a deleted credential.
-    nonisolated private static func repairIfUnchanged(_ key: String, for provider: VoiceProvider) throws {
-        var query = Self.query(provider)
-        query[kSecReturnData as String] = true; query[kSecReturnAttributes as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return }
-        guard status == errSecSuccess, let item = result as? [String: Any],
-              let current = item[kSecValueData as String] as? Data else { throw failure(for: status) }
-        guard current == Data(key.utf8), item[kSecAttrLabel as String] as? String != Self.ownerLabel else { return }
+    nonisolated private static func recreate(_ key: String, for provider: VoiceProvider) throws {
         guard SecItemDelete(Self.query(provider) as CFDictionary) == errSecSuccess else { throw SpeechSynthesisFailure.configuration }
-        try add(current, for: provider)
+        try add(Data(key.utf8), for: provider)
     }
     /// Denial-family statuses read as "authorization needed"; everything else stays
     /// a generic configuration failure.
@@ -134,11 +137,11 @@ struct VoiceKeychainRead: Sendable {
     }
     func save(_ key: String, for provider: VoiceProvider) async throws {
         let raw = rawSave
-        try await keychainMutation { try raw(key, provider) }
+        try await mutations.write(provider) { try raw(key, provider) }
     }
     func remove(_ provider: VoiceProvider) async throws {
         let raw = rawRemove
-        try await keychainMutation { try raw(provider) }
+        try await mutations.write(provider) { try raw(provider) }
     }
     nonisolated private static func saveItem(_ key: String, for provider: VoiceProvider) throws {
         let query = Self.query(provider), data = Data(key.utf8)
@@ -315,7 +318,30 @@ struct VoiceKeychainRead: Sendable {
             task = running.task
         } else {
             let store = credentials
-            task = Task { try await store.read(provider) }
+            task = Task { [weak self] in
+                var warned = false
+                var finalStatus: String?
+                let warning = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    guard let self, self.generation(provider) == generation, !self.mutating.contains(provider) else { return }
+                    warned = true
+                    self.statuses[provider] = "仍在等待钥匙串，请处理系统授权；结果尚未确认"
+                }
+                defer {
+                    warning.cancel()
+                    if warned, let self, self.generation(provider) == generation, let finalStatus {
+                        self.statuses[provider] = finalStatus
+                    }
+                }
+                do {
+                    let key = try await store.read(provider)
+                    finalStatus = key?.isEmpty == false ? "已保存 · 待测试" : "未连接"
+                    return key
+                } catch {
+                    finalStatus = Self.refreshFailureStatus(error)
+                    throw error
+                }
+            }
             inFlightReads[provider] = (generation: generation, task: task)
         }
         defer {
@@ -336,7 +362,11 @@ struct VoiceKeychainRead: Sendable {
                 if let superseding = credentialCache[provider] { return try superseding.get() }
                 return try await readKey(provider)
             }
-            credentialCache[provider] = .failure(error)
+            // A separate credential-store instance can supersede this read.
+            // Do not cache its old value or make this transient failure permanent.
+            if (error as? CredentialMutationFailure) != .superseded {
+                credentialCache[provider] = .failure(error)
+            }
             throw error
         }
     }
