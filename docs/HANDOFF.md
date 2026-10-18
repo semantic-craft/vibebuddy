@@ -1,6 +1,11 @@
 # Sonori 交接
 
-## 当前状态（2026-10-18 交付拆分）
+## 当前状态（2026-10-18，#166 决策）
+
+- **内存验收口径：** 本版不再把“相对固定启动基线一小时增长 ≤50 MiB”作为硬发布门槛；App 内 [#141](https://github.com/semantic-craft/sonori/issues/141) 的 50 MiB 运行健康告警与原始数据继续保留。此前 [61.02 分钟原生测量](https://github.com/semantic-craft/sonori/blob/4d2587313141b32bb22450b8139e2d075243e3e8/docs/qa/window-allocator-20261017/README.md)相对原始约 39.5–39.7 MiB 基线增长 **67.69–67.89 MiB**，按旧固定基线判据失败，不能改写为通过。末点 107.39 MiB、内核峰值 137.33 MiB；第 10–60 分钟净 -2.95 MiB、末 10 分钟 +5.14 MiB（含重开取数），两个活堆样本 +0.30 MiB。首次使用驻留是真实成本；这些数值不证明零泄漏，也没有把框架缓存、分配器碎片和测量扰动完全分开。发布时结合首次使用成本、暖机后趋势、峰值和用户可感知故障作风险判断；不另设任意替代数字，发现新的持续增长或内存压力证据再定向修复。[决策](DECISIONS.md)、[工单 #166](https://github.com/semantic-craft/sonori/issues/166)。
+- **下一步：** #164（#159–#161）与 #165 已合并，PR #162 已关闭不合并；[#167](https://github.com/semantic-craft/sonori/issues/167) 如需保留其中个别来源读取修复，另开小 PR。[#168](https://github.com/semantic-craft/sonori/issues/168) 补阵容与设置 VoiceOver 实际导航。[#9](https://github.com/semantic-craft/sonori/issues/9) 的真实凭据、断网补收和两位 bot 人耳听感仍待完成。没有新实质性候选时不再跑一小时或重启已停止的窗口微调。
+
+## 2026-10-18 交付拆分（#164，已合并）
 
 - 性能 #135 的 #136–#142 七个子项均已合并；#139 由 PR #153 squash 为 `a150629`。#135 已关闭，表示实现完成，不代表真实常驻验收通过。#143 压缩 24 小时门禁维持 not planned，不恢复。
 - 后续 #156 钥匙串读取卡死修复由 PR #157 合并为 `7a25301`；0.5.0 (6) 发布候选及说明已在 main（#154、#158），尚未打 tag 或发布 GitHub Release。正式 Release 仍为 v0.3.0。
