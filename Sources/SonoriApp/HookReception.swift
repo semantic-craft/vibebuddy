@@ -19,10 +19,10 @@ import SonoriCore
                     state.sourcePreferences = SourcePreferences()
                     if HookPipelineFixture.enabled {
                         var prefs = state.sourcePreferences ?? SourcePreferences()
-                        prefs.setHookEnabled("zcode", true); prefs.setHookEnabled("deepseek-harness", true)
+                        prefs.setHookEnabled("zcode", true); prefs.setHookEnabled("deepseek-harness", true); prefs.setHookEnabled("claude-code", true)
                         state.sourcePreferences = prefs
                     }
-                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "zcode", "deepseek-harness"].map { ($0, defaults) })
+                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "zcode", "deepseek-harness", "claude-code"].map { ($0, defaults) })
                 }
             }
             var tokens: [String]
@@ -102,6 +102,32 @@ import SonoriCore
                                       "sourceMonitoring": false, "automaticPlayback": store.snapshot.automatic]
         if let data = try? JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys]) {
             try? data.write(to: directory.appendingPathComponent("hook-preview-status.json"), options: .atomic)
+        }
+    }
+}
+
+/// The in-app installer for the Claude Code `Stop` hook. Isolated instances point `sourceRoots.home`
+/// at their temporary fixture folder, so verification never edits the user's real settings.
+@MainActor extension AppModel {
+    private var claudeInstaller: ClaudeCodeHook.Installer { .init(home: sourceRoots.home) }
+    func claudeHookInstalled() -> Bool { claudeInstaller.isInstalled() }
+    /// Returns a user-facing result. Installing is an explicit opt-in, so it also turns reception on.
+    func setClaudeHookInstalled(_ install: Bool) -> String {
+        do {
+            if install {
+                guard let url = Bundle.module.url(forResource: "sonori-hook", withExtension: "sh", subdirectory: "Resources") else { return "安装失败：App 内缺少转发脚本" }
+                try claudeInstaller.install(forwarder: Data(contentsOf: url))
+                setPlatformEnabled(ClaudeCodeHook.source, true)
+                return "已安装。新开的 Claude Code 会话每轮结束后会交给 Sonori 播报。"
+            }
+            try claudeInstaller.uninstall()
+            return "已移除 Sonori 的 Claude Code Hook；其他设置未改动。"
+        } catch ClaudeCodeHook.InstallFailure.unreadableSettings {
+            return "未修改：~/.claude/settings.json 不是有效 JSON，请先修正"
+        } catch ClaudeCodeHook.InstallFailure.symlink {
+            return "未修改：settings.json 是符号链接，请手动添加"
+        } catch {
+            return "未修改：\(Self.failureMessage(error))"
         }
     }
 }

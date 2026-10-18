@@ -16,7 +16,7 @@
 ## 已有能力
 
 - 菜单栏常驻：播报状态、暂停／继续、跳过、勿扰、待播数量；阵容 ⌘L、设置 ⌘,、历史 ⇧⌘H；关窗不退出。
-- 来源：Codex、Cursor、Antigravity、Grok Bot、Grok Build、Yobiru、OpenCode、ZCode、DeepSeek Harness；按稳定身份管理，离线补收静默入箱。
+- 来源：Claude Code（Stop hook，默认关闭，App 内安装）、Codex、Cursor、Antigravity、Grok Bot、Grok Build、Yobiru、OpenCode、ZCode、DeepSeek Harness；按稳定身份管理，离线补收静默入箱。
 - 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。
 - 摘要：千问主服务，Gemini 串行备用，约 100 字。
 - 存储与常驻：SQLite 收件箱，热区 2000 条、冷区 30 天，按活跃度分层轮询，状态面板显示运行健康（#135 全部子项已合并）。
@@ -30,7 +30,7 @@
 | [#168](https://github.com/semantic-craft/sonori/issues/168) | 阵容与设置的 VoiceOver 路径。0.5.0 按已知限制发布（2026-10-19 决定）；发版后再做完整读屏走查 | 发版后，代理 |
 | [#167](https://github.com/semantic-craft/sonori/issues/167) | 收束 PR #162。#162 已关闭不合并；没有需要单独保留的修复时可关闭本票 | 用户决定 |
 
-### 用户验收清单（#9 唯一清单，约 10 分钟）
+### 用户验收清单（#9 唯一清单，约 15 分钟）
 
 只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。
 
@@ -39,6 +39,7 @@
 | 打开新安装的 App，给两个 bot 各试听一次 | 两个声音听不出区别，或语言、语速、音量不对 | 原生自动化已播放两个不同音色 | 只有人耳能判断是否可区分、是否好听 | 5 分钟 |
 | 让 Codex 或 Cursor 完成一个小任务，听 Sonori 播报 | 新安装后首次读真实钥匙串或真实来源出错 | 自动化只用内存凭据和 fixture；#161 的真实钥匙串路径未验 | 真实钥匙串授权框和真实来源只在用户账号里出现 | 3 分钟 |
 | 退出再打开，确认设置保留、队列暂停 | 新二进制首次重启丢配置 | 重启保留与暂停有自动化测试，但用内存凭据 | 顺带确认真实钥匙串下的重启；成本低 | 1 分钟 |
+| 设置 → 来源 → Claude Code → 「安装 Hook」，新开一个 Claude Code 会话（桌面 App 的 Code 页或命令行）完成一轮，听 Sonori 播报 | 真实 Claude Code 不加载 hook、桌面 App 不读用户 `settings.json`，或安装器碰坏用户已有设置 | 按官方文档格式的 fixture：安装保留其他设置、重试只存一条、子代理不播报；打包 App 用仓库转发脚本收到并去重（隔离端口） | 代理不得改真实 `~/.claude`，真实 Claude Code 事件只能在用户账号里产生 | 3 分钟 |
 
 ## 已知限制（发版时写进发布说明）
 

@@ -13,6 +13,7 @@ import tempfile
 
 AGENTS = {"zcode": (".zcode/cli/config.json", ["Stop"]),
           "codex": (".codex/hooks.json", ["Stop"]),
+          "claude-code": (".claude/settings.json", ["Stop"]),
           "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
 
 LEGACY_AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"])}
