@@ -12,6 +12,7 @@ import SonoriCore
     @Published private(set) var zcodeStatus = "尚未连接额度服务"
     @Published private(set) var zcodeRefreshing = false
     @Published private(set) var zcodeConfigured = false
+    @Published private(set) var zcodeMutating = false
     private var quotaTask: Task<Void, Never>?
     private var generation = UUID()
     private var quiet = false
@@ -56,11 +57,14 @@ import SonoriCore
         }
     }
 
-    func configureZCode(region: ZCodeQuotaRegion, key: String) {
+    func configureZCode(region: ZCodeQuotaRegion, key: String) async {
+        guard !zcodeMutating else { return }
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, !key.contains("\n"), !key.contains("\r") else { return }
+        zcodeMutating = true; zcodeStatus = "正在更新密钥，请处理系统授权…"
+        defer { zcodeMutating = false }
         do {
-            try credentials.save(key, id: region.credentialID)
+            try await credentials.save(key, id: region.credentialID)
             defaults.set(false, forKey: "zcodeQuotaUsesClient")
             generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
             var tracker = loadTracker(); tracker.reset(provider: "zcode"); saveTracker(tracker)
@@ -70,6 +74,7 @@ import SonoriCore
         } catch { zcodeStatus = "密钥未保存，请重试" }
     }
     func connectZCodeClient(region: ZCodeQuotaRegion) {
+        guard !zcodeMutating else { return }
         generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
         var tracker = loadTracker(); tracker.reset(provider: "zcode"); saveTracker(tracker)
         defaults.set(region.rawValue, forKey: "zcodeQuotaRegion")
@@ -78,15 +83,19 @@ import SonoriCore
         refreshZCode()
     }
     func useSavedZCodeKey(region: ZCodeQuotaRegion) {
+        guard !zcodeMutating else { return }
         generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false; zcodeReadings = []
         defaults.set(region.rawValue, forKey: "zcodeQuotaRegion")
         defaults.set(false, forKey: "zcodeQuotaUsesClient")
         defaults.set(true, forKey: "zcodeQuotaEnabled"); zcodeConfigured = true
         refreshZCode()
     }
-    func disconnectZCode() {
+    func disconnectZCode() async {
+        guard !zcodeMutating else { return }
+        zcodeMutating = true; zcodeStatus = "正在删除密钥，请处理系统授权…"
+        defer { zcodeMutating = false }
         do {
-            for region in ZCodeQuotaRegion.allCases { try credentials.remove(region.credentialID) }
+            for region in ZCodeQuotaRegion.allCases { try await credentials.remove(region.credentialID) }
             generation = UUID(); quotaTask?.cancel(); zcodeRefreshing = false
             defaults.set(false, forKey: "zcodeQuotaEnabled"); zcodeConfigured = false
             zcodeReadings = []; zcodeStatus = "已断开额度服务"

@@ -1,0 +1,29 @@
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/AntigravitySourceTests.swift:84: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityDiscoveryHasNoUnsupportedSessions] : Test skipped - Opt-in real CLI discovery
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testRealAntigravityDiscoveryHasNoUnsupportedSessions]' skipped (0.001 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/AntigravitySourceTests.swift:107: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly] : Test skipped - Opt-in real CLI source
+Test Case '-[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly]' skipped (0.000 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/BotCacheSourceTests.swift:159: -[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly] : Test skipped - Opt-in selected Bot cache
+Test Case '-[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly]' skipped (0.001 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/YobiruSourceTests.swift:40: -[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly] : Test skipped - Opt-in local receiver receipt, no network send
+Test Case '-[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly]' skipped (0.000 seconds).
+Test Suite 'All tests' passed at 2026-10-18 12:06:27.999.
+	 Executed 222 tests, with 4 tests skipped and 0 failures (0 unexpected) in 15.137 (15.156) seconds
+Test Suite 'All tests' passed at 2026-10-18 12:06:28.081.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:101: -[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart] : Test skipped - Opt-in selected Bot cache re-read
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart]' skipped (0.001 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:117: -[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech] : Test skipped - Opt-in synthetic source native audio
+Test Case '-[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech]' skipped (0.000 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/NativeAcceptanceTests.swift:33: -[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay]' skipped (0.000 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/NativeAcceptanceTests.swift:15: -[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+Test Case '-[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance]' skipped (0.000 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/ProgressCuePlaybackTests.swift:42: -[SonoriAppTests.ProgressCuePlaybackTests testNativeAudioPlayerDeliversCompletionForSilentCue] : Test skipped - Opt-in native audio output with volume zero
+Test Case '-[SonoriAppTests.ProgressCuePlaybackTests testNativeAudioPlayerDeliversCompletionForSilentCue]' skipped (0.001 seconds).
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/ReadingPlaybackTests.swift:116: -[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback] : Test skipped - Opt-in audible simulated model output
+Test Case '-[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback]' skipped (0.000 seconds).
+Test Suite 'All tests' passed at 2026-10-18 12:07:00.805.
+	 Executed 215 tests, with 6 tests skipped and 0 failures (0 unexpected) in 32.620 (32.641) seconds
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+✔ Test run with 64 tests in 16 suites passed after 0.305 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.005 seconds.

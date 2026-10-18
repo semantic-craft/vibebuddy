@@ -391,8 +391,8 @@ private struct StubCloudSynth: SpeechSynthesizer {
         let missingKey = try await missing.read(.grok)
         XCTAssertNil(missingKey)
         let credentials = DevelopmentVoiceCredentials(environment: ["XAI_API_KEY": "stub-development"], fallback: fallback)
-        XCTAssertThrowsError(try credentials.save("replacement", for: .grok))
-        XCTAssertThrowsError(try credentials.remove(.grok))
+        do { try await credentials.save("replacement", for: .grok); XCTFail("must reject managed key") } catch {}
+        do { try await credentials.remove(.grok); XCTFail("must reject managed key") } catch {}
         let fallbackKey = try await fallback.read(.grok)
         XCTAssertEqual(fallbackKey, "stub-personal")
         let calls = SynthesisCalls()
@@ -729,12 +729,12 @@ private struct StubCloudSynth: SpeechSynthesizer {
                 let provider: VoiceProvider = change == "region" ? .qwen : .openai
                 let calls = SynthesisCalls()
                 let services = try service(calls: calls, failures: rejects ? [provider.rawValue] : [], delay: true)
-                try services.save("stub-old", provider: provider)
+                try await services.save("stub-old", provider: provider)
                 let task = Task { try await services.synthesize("stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: provider.rawValue), settings: VoiceProviderSettings()) }
                 try await Task.sleep(for: .milliseconds(30))
                 switch change {
-                case "key": try services.save("stub-new", provider: provider)
-                case "disconnect": try services.disconnect(provider)
+                case "key": try await services.save("stub-new", provider: provider)
+                case "disconnect": try await services.disconnect(provider)
                 default: services.routingChanged(provider)
                 }
                 let expected = services.statuses[provider]
@@ -750,7 +750,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
             return StubCloudSynth(provider: config.provider.rawValue, calls: calls)
         })
         for provider in VoiceServices.providers {
-            if provider.requiresApiKey { try services.save("stub-\(provider.rawValue)", provider: provider) }
+            if provider.requiresApiKey { try await services.save("stub-\(provider.rawValue)", provider: provider) }
             var settings = VoiceProviderSettings(); settings.qwenUseIntl = true
             _ = try await services.synthesize("stub", voice: VoiceProfile(voiceID: "explicit", language: "ja-JP", provider: provider.rawValue), settings: settings)
             XCTAssertEqual(services.statuses[provider], "已连接")
@@ -758,7 +758,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
         let providers = await calls.providers, capturedKeys = await calls.keys
         XCTAssertEqual(providers, VoiceServices.providers.map(\.rawValue))
         XCTAssertEqual(capturedKeys, [""] + VoiceServices.providers.dropFirst().map { "stub-\($0.rawValue)" })
-        try services.disconnect(.openai)
+        try await services.disconnect(.openai)
         XCTAssertFalse(services.available("openai")); XCTAssertTrue(services.available("minimax"))
         XCTAssertFalse(VoiceServices.providers.contains(.deepseek))
         let names = VoiceServices.providers.map { KeychainVoiceCredentials.query($0)[kSecAttrService as String] as? String }

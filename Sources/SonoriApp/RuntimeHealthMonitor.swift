@@ -9,6 +9,13 @@ import SonoriCore
 /// It has no reference to the player or queue: breaches are displayed only.
 @MainActor final class RuntimeHealthMonitor {
     let sampler: HealthSampler
+    private final class CountsState {
+        var counts: InboxHistoryCounts?
+        var failure: String?
+    }
+    private let countsState: CountsState
+    private weak var store: InboxStore?
+    private var sampling = false
     private let watchdog: MainThreadWatchdog
     private var diagnostics: MetricDiagnosticsSubscriber?
     private let subscribeMetricKit: Bool
@@ -18,15 +25,29 @@ import SonoriCore
          probes: HealthProbes = ProcessHealthProbes.live, clock: @escaping @MainActor () -> Date = { .now },
          thresholds: HealthThresholds = .standard) {
         self.subscribeMetricKit = subscribeMetricKit
+        self.store = store
+        let countsState = CountsState()
+        self.countsState = countsState
         let watchdog = MainThreadWatchdog()
         self.watchdog = watchdog
         sampler = HealthSampler(probes: probes, readings: { [weak store] in
             guard let store else { return HealthAppReadings(writtenBytes: 0, pollP95: nil, stalls: watchdog.stalls, storageBytes: nil, reports: 0, agents: 0, connections: 0, queue: 0) }
             let snapshot = store.snapshot
-            return HealthAppReadings(writtenBytes: store.writtenBytes, pollP95: pollP95(), stalls: watchdog.stalls,
+            var readings = HealthAppReadings(writtenBytes: store.writtenBytes, pollP95: pollP95(), stalls: watchdog.stalls,
                 storageBytes: ProcessHealthProbes.storageBytes(store: store.fileURL),
-                reports: snapshot.reports.count, agents: snapshot.agents.count, connections: snapshot.connections.count, queue: snapshot.queue.count)
+                reports: countsState.counts?.total ?? snapshot.reports.count, agents: snapshot.agents.count, connections: snapshot.connections.count, queue: snapshot.queue.count)
+            readings.historyCounts = countsState.counts
+            readings.historyFailure = countsState.failure
+            return readings
         }, clock: clock, thresholds: thresholds)
+    }
+    func sampleIfDue() async -> Bool {
+        guard !sampling, sampler.isDue, let store else { return false }
+        sampling = true
+        defer { sampling = false }
+        do { countsState.counts = try await store.historyCounts(); countsState.failure = nil }
+        catch { countsState.counts = nil; countsState.failure = String(describing: error) }
+        return sampler.sampleIfDue()
     }
     func start() {
         watchdog.start()

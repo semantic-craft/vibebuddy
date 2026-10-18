@@ -55,10 +55,13 @@ import SonoriAudio
                 // Stored key reads run on a worker queue with a timeout, so a hung
                 // keychain prompt suspends this closure instead of holding the main
                 // thread (#156); a lapsed budget surfaces as `keychainTimedOut`.
-                var key = try await TextServiceCredentials.shared.read(selected.id)
+                let credentials = await TextServiceCredentials.shared
+                let revision = await credentials.configurationRevision
+                var key = try await credentials.read(selected.id, ifUnchangedSince: revision)
                 if key == nil, selected.id == SummaryRouting.geminiCredentialID {
                     key = await services.storedKey(.gemini)
                 }
+                guard revision == (await credentials.configurationRevision) else { throw TextProcessingFailure.configuration }
                 guard let key else { throw TextProcessingFailure.missingKey }
                 return try await ReportTextService.shared.generate(text: text, reading: reading, service: selected, key: key, requirementContext: context)
             }

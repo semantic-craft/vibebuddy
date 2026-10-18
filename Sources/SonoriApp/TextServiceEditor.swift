@@ -29,6 +29,7 @@ private struct TextServiceConnectionSheet: View {
     @ObservedObject var store: InboxStore
     @Binding var status: String
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var credentials = TextServiceCredentials.shared
     @State private var settings = TextServiceSettings()
     @State private var key = ""
     @State private var fallbackKey = ""
@@ -66,13 +67,22 @@ private struct TextServiceConnectionSheet: View {
                         TextField("HTTPS 服务地址", text: $settings.endpoint).focused($editing, equals: .endpoint).onSubmit(applyExisting)
                         Button("断开并删除密钥", role: .destructive) {
                             guard DestructiveConfirmation.deleteKey(service: (store.snapshot.textService?.provider ?? settings.provider ?? .custom).label).confirm() else { return }
-                            do {
-                                try TextServiceCredentials.shared.disable(store: store)
-                                model.player.cancelTextPreparation(); key = ""; status = "未连接"; message = "已断开。"
-                            } catch { message = "无法断开服务。" }
+                            guard !testing else { return }
+                            testing = true
+                            testTask = Task {
+                                defer { testing = false; testTask = nil }
+                                do {
+                                    try await credentials.disable(store: store)
+                                    model.player.cancelTextPreparation(); key = ""; status = "未连接"; message = "已断开。"
+                                } catch { message = "无法断开服务，请重试。" }
+                            }
                         }.disabled(store.snapshot.textService == nil)
                     }
                 } header: { Text("摘要服务") } footer: { Text("连接后自动测试；豆包使用已开通的模型或接入点 ID；千问留空密钥时沿用千问语音的密钥。") }
+                if credentials.writing {
+                    Text(credentials.waitingForSystem ? "仍在等待钥匙串，请处理系统授权；结果尚未确认" : "正在更新密钥…")
+                        .foregroundStyle(.secondary)
+                }
                 if !message.isEmpty { Text(message).font(Theme.Font.body).accessibilityIdentifier(AXID.summaryResult) }
             }.formStyle(.grouped).disabled(testing)
             HStack {
@@ -82,7 +92,7 @@ private struct TextServiceConnectionSheet: View {
                 }.disabled(testing)
                 Spacer()
                 if testing { ProgressView().controlSize(.regular) }
-                Button(testing ? "测试中…" : "连接并测试", action: connect)
+                Button(testing ? "处理中…" : "连接并测试", action: connect)
                     .keyboardShortcut(.defaultAction)
                     .disabled(testing || (try? settings.validatedURL()) == nil)
             }.padding(Theme.Space.lg)
@@ -97,7 +107,7 @@ private struct TextServiceConnectionSheet: View {
             .onChange(of: editing) { previous, _ in
                 if previous != nil { applyExisting() }
             }
-            .onExitCommand { dismiss() }
+            .onExitCommand { if !testing { dismiss() } }
             .onDisappear { testTask?.cancel(); key = ""; fallbackKey = "" }
     }
     private func applyExisting() {

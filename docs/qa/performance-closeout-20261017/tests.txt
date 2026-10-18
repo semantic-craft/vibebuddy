@@ -1,0 +1,17 @@
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/AntigravitySourceTests.swift:84: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityDiscoveryHasNoUnsupportedSessions] : Test skipped - Opt-in real CLI discovery
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/AntigravitySourceTests.swift:107: -[SonoriCoreTests.AntigravitySourceTests testRealAntigravityReadOnly] : Test skipped - Opt-in real CLI source
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/BotCacheSourceTests.swift:73: -[SonoriCoreTests.BotCacheSourceTests testRealBotCacheReadOnly] : Test skipped - Opt-in selected Bot cache
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriCoreTests/YobiruSourceTests.swift:40: -[SonoriCoreTests.YobiruSourceTests testRealReceiptsReadOnly] : Test skipped - Opt-in local receiver receipt, no network send
+Test Suite 'SonoriCoreTests.xctest' passed at 2026-10-17 15:10:42.160.
+	 Executed 217 tests, with 4 tests skipped and 0 failures (0 unexpected) in 8.945 (8.961) seconds
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:101: -[SonoriAppTests.MultiSourceAcceptanceTests testRealBotRetryAfterRestart] : Test skipped - Opt-in selected Bot cache re-read
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/MultiSourceAcceptanceTests.swift:117: -[SonoriAppTests.MultiSourceAcceptanceTests testSyntheticSourcesNativeSpeech] : Test skipped - Opt-in synthetic source native audio
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/NativeAcceptanceTests.swift:33: -[SonoriAppTests.NativeAcceptanceTests testNativeVoicePlaybackPauseSkipReplay] : Test skipped - Opt-in audible system speech
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/NativeAcceptanceTests.swift:15: -[SonoriAppTests.NativeAcceptanceTests testRealCodexReadOnlyAcceptance] : Test skipped - Opt-in real source acceptance
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/ProgressCuePlaybackTests.swift:42: -[SonoriAppTests.ProgressCuePlaybackTests testNativeAudioPlayerDeliversCompletionForSilentCue] : Test skipped - Opt-in native audio output with volume zero
+/Users/xianweizhang/Projects/sonori/.worktrees/performance-closeout/Tests/SonoriAppTests/ReadingPlaybackTests.swift:116: -[SonoriAppTests.ReadingPlaybackTests testSimulatedSummaryNativePlayback] : Test skipped - Opt-in audible simulated model output
+Test Suite 'SonoriAppTests.xctest' passed at 2026-10-17 15:11:05.077.
+	 Executed 205 tests, with 6 tests skipped and 0 failures (0 unexpected) in 22.534 (22.550) seconds
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+✔ Test run with 64 tests in 16 suites passed after 0.146 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.004 seconds.

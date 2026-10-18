@@ -10,7 +10,7 @@ struct SourceSettingsView: View {
             if let source = preferences.sourceDetail {
                 PlatformSettingsDetail(platform: PlatformInfo.info(for: source), model: model, store: store)
             } else {
-                List {
+                Form {
                     Section("本机 Hook 接收") {
                         Text(model.hookStatus).accessibilityIdentifier("sonori.hooks.status")
                         Text("安装命令见 scripts/sonori-hooks.py；安装不代表已收到回报。")
@@ -37,7 +37,7 @@ struct SourceSettingsView: View {
                                 .accessibilityLabel("接收 " + platform.name).accessibilityValue(model.sourceEnabled(platform.source) ? "已开启" : "已关闭").hitArea()
                         }.padding(.vertical, Theme.Space.sm)
                     }
-                }.listStyle(.inset)
+                }.formStyle(.grouped)
             }
         }.accessibilityIdentifier(AXID.sourceSettings)
     }
