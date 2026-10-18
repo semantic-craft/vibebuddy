@@ -1,6 +1,11 @@
 # Sonori 交接
 
-## 当前状态（2026-10-16 同步）
+## 当前状态（2026-10-18，#166 决策）
+
+- **内存验收口径：** 本版不再把“相对固定启动基线一小时增长 ≤50 MiB”作为硬发布门槛；App 内 [#141](https://github.com/semantic-craft/sonori/issues/141) 的 50 MiB 运行健康告警与原始数据继续保留。此前 [61.02 分钟原生测量](https://github.com/semantic-craft/sonori/blob/4d2587313141b32bb22450b8139e2d075243e3e8/docs/qa/window-allocator-20261017/README.md)相对原始约 39.5–39.7 MiB 基线增长 **67.69–67.89 MiB**，按旧固定基线判据失败，不能改写为通过。末点 107.39 MiB、内核峰值 137.33 MiB；第 10–60 分钟净 -2.95 MiB、末 10 分钟 +5.14 MiB（含重开取数），两个活堆样本 +0.30 MiB。首次使用驻留是真实成本；这些数值不证明零泄漏，也没有把框架缓存、分配器碎片和测量扰动完全分开。发布时结合首次使用成本、暖机后趋势、峰值和用户可感知故障作风险判断；不另设任意替代数字，发现新的持续增长或内存压力证据再定向修复。[决策](DECISIONS.md)、[工单 #166](https://github.com/semantic-craft/sonori/issues/166)。
+- **下一步：** [#167](https://github.com/semantic-craft/sonori/issues/167) 在 #166 完成后收束 [PR #162](https://github.com/semantic-craft/sonori/pull/162)，只保留有证据的独有性能改动，不宣称现有窗口补丁已改善首次开窗；[#159–#161](https://github.com/semantic-craft/sonori/pull/164) 的独立草稿 PR 和 [#165](https://github.com/semantic-craft/sonori/pull/165) 的设置键盘草稿 PR 各自审查。[#168](https://github.com/semantic-craft/sonori/issues/168) 可并行补阵容与设置 VoiceOver 实际导航。[#9](https://github.com/semantic-craft/sonori/issues/9) 的真实凭据、断网补收和两位 bot 人耳听感仍待完成；不安装、不合并、不关闭 #9。没有新实质性候选时不再跑一小时或重启已停止的窗口微调。
+
+## 历史状态快照（2026-10-16；以上方当前状态为准）
 
 - 历史详情 A + C 阅读布局已由 PR #128 squash 合并为 `cf0bc64`；验证与边界见 [本轮 QA](qa/history-detail-ac/README.md)。
 - 播放阶段可见化 #130（子项 #131–#134）已由 PR #144 squash 合并为 `392b31b`：状态灯、限流一次短退避、失败原因归并、清空待播与删除密钥二次确认。合并前在 macOS 本机 `swift build` 与 `swift test` 通过（176 项 XCTest、58 项 Swift Testing，6 项按条件跳过）；VoiceOver 朗读、真实限流倒计时观感与减弱动态静止效果未在真实界面验证。新代码尚未安装。
