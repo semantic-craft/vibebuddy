@@ -500,3 +500,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 架构评审候选 4（凭据保险箱）先做低风险的一段：摘要凭据 `TextServiceCredentials.shared` 原先只把 `--ui-smoke-test`、`--installation-check` 当隔离运行，而语音凭据用 `VerificationRuntime.isIsolated`（另含三个音频冒烟、试听样本、真实链路验收）；这些运行里摘要会读真实钥匙串。改为 `TextServiceCredentials.live()` 也用 `isIsolated`。摘要每次尝试的「读密钥 + 配置未变检查 + Gemini 备用借用语音 Gemini 密钥」从 PlaybackController 移到 `summaryKey(for:voiceGeminiKey:)`。读等配置结束原先 50 ms 轮询，现与语音保存等待共用 `IdleWaiters`。
 
 暂不合并两套栈为一个 `CredentialVault`：语音侧有 ACL 修复、读缓存与按服务商代数，文本侧有配置回滚，两边钥匙串条目名与格式不同；合并要改真实钥匙串路径，而代理不能用真实钥匙串验收（#156、#164 都在这里返过工）。等有真机验收窗口再做。
+
+## 2026-10-19 · 视图按意图改设置；置顶保留规则归 Core
+
+架构评审候选 6 的可确定部分。视图原先直接 `store.update` 改快照字段（新会话标记、平台默认、全局朗读、自动朗读、勿扰时段、千问区域），改为 `InboxStore+Settings.swift` 的具名方法（`acknowledgeNewSession`、`updatePlatformDefaults`、`updateDefaultReading`、`setAutomatic`、`setQuietHours`、`updateVoiceProviderSettings`）。App 原先装一个返回保留集合的闭包，里面写着「项目说话者置顶时保留其会话」；现在 App 只装 `isPinned`（读置顶偏好），保留集合由 Core 的 `SpeakerDirectory.retentionPins` 推出。
+
+不做：把 `defaultVoice`、`preferredNewSourceVoice`、`availableVoices` 改成 `InboxStore` 构造参数。它们依赖 App 层的系统声音、已连接服务商和声音目录，store 在这些对象之前创建；改成构造注入要重排启动顺序并改动大量测试夹具，而目前没有观察到由安装顺序造成的错误。AppModel 对 FileSourceMonitor 的转发属性保留：删掉只是把调用点挪进视图。

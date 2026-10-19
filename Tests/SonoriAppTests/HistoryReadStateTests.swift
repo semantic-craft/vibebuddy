@@ -10,7 +10,7 @@ import SonoriCore
         let json = root.appendingPathComponent("inbox.json"), db = root.appendingPathComponent("inbox.sqlite")
         let store = try InboxStore(url: json, database: db)
         store.persistDelay = 0.01
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let now = Date.now, identity = AgentIdentity(source: "fixture", accountScope: "test", stableAgentID: "cold")
         try store.update { state in
             state.reports = (0..<2001).map { n in

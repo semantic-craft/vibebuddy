@@ -110,7 +110,7 @@ import SonoriCore
         lastCleanup = now
         let active = activeConnections(at: now)
         perform {
-            let pinned = store.retentionPins?() ?? []
+            let pinned = store.retentionPins ?? []
             try store.cleanUpHistory(now: now, pinned: pinned)
             try store.cleanUpSessions(now: now, pinned: pinned, activeConnections: active)
         }

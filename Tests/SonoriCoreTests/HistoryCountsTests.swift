@@ -36,7 +36,7 @@ private final class CountsGate: @unchecked Sendable {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("CountsPending-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"), database: root.appendingPathComponent("inbox.sqlite"))
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         store.persistDelay = 60
         let now = Date.now, identity = AgentIdentity(source: "fixture", accountScope: "test", stableAgentID: "one")
         let reports = (0..<2001).map { Report(nativeID: "\($0)", agent: identity, text: "fixture", occurredAt: now, receivedAt: now.addingTimeInterval(-Double($0))) }

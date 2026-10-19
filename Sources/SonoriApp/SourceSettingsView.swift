@@ -252,13 +252,7 @@ private struct PlatformDefaultSettings: View {
     @ObservedObject var services: VoiceServices
     private var defaults: PlatformDefaults { model.sourcePreferences.defaults?[source] ?? PlatformDefaults() }
     private func update(_ change: (inout PlatformDefaults) -> Void) {
-        var value = defaults; change(&value)
-        model.perform {
-            try store.update {
-                var prefs = $0.sourcePreferences ?? SourcePreferences()
-                var all = prefs.defaults ?? [:]; all[source] = value; prefs.defaults = all; $0.sourcePreferences = prefs
-            }
-        }
+        model.perform { try store.updatePlatformDefaults(for: source, change) }
     }
     private var entries: [LineupCatalog.Entry] { model.voiceDirectory.snapshot.entries }
     private var selectedVoice: String {
@@ -317,17 +311,17 @@ struct GeneralPlaybackSettings: View {
     @ObservedObject var store: InboxStore
     private func readingBinding<Value>(_ keyPath: WritableKeyPath<ReadingSettings, Value>) -> Binding<Value> {
         Binding(get: { (store.snapshot.milestoneReading ?? ReadingSettings())[keyPath: keyPath] }, set: { value in
-            model.perform { try store.update { var reading = $0.milestoneReading ?? ReadingSettings(); reading[keyPath: keyPath] = value; $0.milestoneReading = reading } }
+            model.perform { try store.updateDefaultReading { $0[keyPath: keyPath] = value } }
         })
     }
     var body: some View {
-        Toggle("自动朗读", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.update { $0.automatic = value } } }))
+        Toggle("自动朗读", isOn: Binding(get: { store.snapshot.automatic }, set: { value in model.perform { try store.setAutomatic(value) } }))
             .accessibilityIdentifier(AXID.settings("automatic")).accessibilityValue(store.snapshot.automatic ? "已开启" : "已关闭").hitArea()
-        Toggle("勿扰时段", isOn: Binding(get: { store.snapshot.quietHoursEnabled }, set: { value in model.perform { try store.update { $0.quietHoursEnabled = value } } }))
+        Toggle("勿扰时段", isOn: Binding(get: { store.snapshot.quietHoursEnabled }, set: { value in model.perform { try store.setQuietHours(enabled: value) } }))
             .accessibilityIdentifier(AXID.settings("quietHours")).accessibilityValue(store.snapshot.quietHoursEnabled ? "已开启" : "已关闭").hitArea()
         HStack {
-            Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.update { $0.quietStart = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
-            Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.update { $0.quietEnd = value } } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
+            Picker("从", selection: Binding(get: { store.snapshot.quietStart }, set: { value in model.perform { try store.setQuietHours(start: value) } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
+            Picker("到", selection: Binding(get: { store.snapshot.quietEnd }, set: { value in model.perform { try store.setQuietHours(end: value) } })) { ForEach(0..<24) { Text("\($0):00").tag($0) } }
         }.disabled(!store.snapshot.quietHoursEnabled)
         Picker("默认朗读方式", selection: readingBinding(\.summary)) { Text("读原文").tag(false); Text("读摘要").tag(true) }
         Picker("默认朗读语言", selection: readingBinding(\.language)) { ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) } }

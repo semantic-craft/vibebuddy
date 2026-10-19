@@ -160,10 +160,8 @@ struct LineupWall: View {
         .focusedSceneValue(\.lineupActions, LineupActions(search: focusSearch))
         .onChange(of: selection) { _, _ in selected = nil }
         .onChange(of: selected) { _, identity in
-            guard let identity, store.snapshot.agents.first(where: { $0.id == identity })?.isNewSession == true else { return }
-            model.perform { try store.update { state in
-                if let index = state.agents.firstIndex(where: { $0.id == identity }) { state.agents[index].isNewSession = false }
-            } }
+            guard let identity else { return }
+            model.perform { try store.acknowledgeNewSession(identity) }
         }
         .onChange(of: showEnded) { _, _ in selected = nil }
         .task { LineupPreviewFixture.seed(model: model, store: store) }

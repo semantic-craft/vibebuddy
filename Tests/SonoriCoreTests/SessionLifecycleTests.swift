@@ -75,7 +75,7 @@ import CSQLite
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let store = try InboxStore(url: folder.appendingPathComponent("inbox-v1.json"),
                                    database: folder.appendingPathComponent("inbox.sqlite"))
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
         let oldDate = now.addingTimeInterval(-35 * day)
 
@@ -193,7 +193,7 @@ import CSQLite
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let store = try InboxStore(url: folder.appendingPathComponent("inbox-v1.json"),
                                    database: folder.appendingPathComponent("inbox.sqlite"))
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
 
         var coldRecent = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "cold-recent"),
@@ -229,7 +229,7 @@ import CSQLite
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let dbURL = folder.appendingPathComponent("inbox.sqlite")
         let store = try InboxStore(url: folder.appendingPathComponent("inbox-v1.json"), database: dbURL)
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
 
         var coldRecent = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "cold-recent"),

@@ -117,8 +117,12 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         writer.submit(value)
         try writer.commitNow()
     }
-    /// Installed by the App after loading its isolated or user pin preferences.
-    public var retentionPins: (() -> Set<AgentIdentity>)?
+    /// Whether the user pinned a speaker or session; installed by the App from its isolated or
+    /// user pin preferences. Until it is installed the hot zone is never trimmed.
+    public var isPinned: ((AgentIdentity) -> Bool)?
+    /// Profiles whose history is kept: pinned ones, and sessions whose project speaker is pinned
+    /// (a pinned platform speaker is honoured by `InboxRetention` itself).
+    public var retentionPins: Set<AgentIdentity>? { isPinned.map { speakers.retentionPins($0) } }
     /// Applies `change`, publishes the new snapshot and hands it to the background
     /// writer. Returns the change set this update produced; an empty one triggers
     /// no write at all (the existing "empty change, no write" semantics).
@@ -159,7 +163,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         // Evicted reports go to the writer by value: one evicted in the same update
         // that added it was never committed and is inserted straight into the cold zone.
         var evicted: [Report] = []
-        let pins = explicitPins ?? retentionPins?()
+        let pins = explicitPins ?? retentionPins
         if let pins, now != nil || !changeSet.addedReports.isEmpty || pins != trimmedPins {
             let clock = now ?? .now
             let plan = InboxRetention.hotPlan(index.reports(in: next), now: clock, pinned: pins,
@@ -370,7 +374,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     /// customized, has no report within 30 days in either the hot or cold zone, and has no
     /// active or warm connection. Cold-zone timestamps are queried on the writer queue.
     public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = [], activeConnections: Set<AgentIdentity> = []) throws {
-        let effectivePinned = pinned.union(retentionPins?() ?? [])
+        let effectivePinned = pinned.union(retentionPins ?? [])
         let hotLatest = Dictionary(grouping: snapshot.reports, by: \.agent).mapValues { $0.map(\.receivedAt).max()! }
         var coldCandidates = Set<AgentIdentity>()
         for profile in snapshot.agents {
