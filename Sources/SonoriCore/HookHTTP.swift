@@ -41,16 +41,17 @@ public enum HookHTTP {
     }
 }
 
-/// All socket state lives on one serial queue. Delivery is serial on MainActor.
+/// All socket state lives on one serial queue. Requests are handled on the MainActor;
+/// a handler may suspend (waiting for its receipt to reach disk) without blocking it.
 /// The unchecked conformance is limited to queue-confined NW state.
 public final class HookListener: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Sonori.hooks", qos: .utility)
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
     private let tokens: [String]
-    private let handler: @MainActor @Sendable (HookHTTP.Request) -> Int
+    private let handler: @MainActor @Sendable (HookHTTP.Request) async -> Int
     private let status: @MainActor @Sendable (String) -> Void
-    public init(tokens: [String], handler: @escaping @MainActor @Sendable (HookHTTP.Request) -> Int, status: @escaping @MainActor @Sendable (String) -> Void) {
+    public init(tokens: [String], handler: @escaping @MainActor @Sendable (HookHTTP.Request) async -> Int, status: @escaping @MainActor @Sendable (String) -> Void) {
         self.tokens = tokens; self.handler = handler; self.status = status
     }
     public func start(port: UInt16 = 9876) {
@@ -100,7 +101,7 @@ public final class HookListener: @unchecked Sendable {
             case .rejected(let code): self.respond(connection, id: id, code: code)
             case .request(let request):
                 Task { @MainActor in
-                    let code = self.handler(request)
+                    let code = await self.handler(request)
                     self.queue.async { self.respond(connection, id: id, code: code) }
                 }
             }

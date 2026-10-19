@@ -167,6 +167,33 @@ final class InboxWriterTests: XCTestCase {
         XCTAssertNil(store.persistFailure)
     }
 
+    /// A hook receipt is acknowledged only after it reaches disk, but the main thread
+    /// keeps running while the writer commits it (it used to wait inside `flush`).
+    func testHookReceiptWaitsForDiskWithoutBlockingTheMainThread() throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("inbox.json")
+        let store = try InboxStore(url: url)
+        let writer = GatedWriter(persistence: store.persistence)
+        store.writer = writer
+        store.persistDelay = 0.05
+        let fields: [String: Any] = ["hook_event_name": "Stop", "session_id": "synthetic-session", "turn_id": "turn-one",
+                                     "last_assistant_message": "Synthetic completion", "timestamp": "2026-10-14T00:00:00Z"]
+        let completion = try XCTUnwrap(HookPayload.decode(JSONSerialization.data(withJSONObject: fields), agent: "codex"))
+        let roots = SourceRoots(home: URL(fileURLWithPath: "/fixture"), localScope: "local:fixture")
+        final class Outcome { var inserted: Bool? }
+        let outcome = Outcome()
+        Task { @MainActor in outcome.inserted = try? await HookIngest.receive(completion, in: store, roots: roots, silent: true) }
+
+        spin { writer.commitsStarted > 0 }
+        XCTAssertEqual(writer.commitsFinished, 0, "the main thread regained control while the receipt's commit is blocked")
+        XCTAssertNil(outcome.inserted, "the receipt is not acknowledged before its commit")
+
+        writer.release()
+        spin { outcome.inserted != nil }
+        XCTAssertEqual(outcome.inserted, true)
+        XCTAssertEqual(try InboxStore(url: url).snapshot.reports.count, 1, "acknowledged only once on disk")
+    }
+
     /// A background window commit that fails reports back on the main thread via
     /// `persistFailure`; the disk keeps the previous generation and a later
     /// flush persists the window instead of losing it.

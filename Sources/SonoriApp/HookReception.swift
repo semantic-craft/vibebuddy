@@ -62,7 +62,7 @@ import SonoriCore
                                 }.value
                                 if let final {
                                     do {
-                                        let inserted = try HookIngest.receive(final, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
+                                        let inserted = try await HookIngest.receive(final, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
                                         self.hookStatus = inserted ? "Hook 回报已保存" : "Hook 重试已去重"
                                         self.writeHookPreview(directory, preview: preview, result: inserted ? "received" : "duplicate")
                                     } catch { self.hookStatus = "ZCode 最终回报未保存" }
@@ -74,7 +74,7 @@ import SonoriCore
                         }
                         return 202
                     }
-                    let inserted = try HookIngest.receive(completion, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
+                    let inserted = try await HookIngest.receive(completion, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
                     if inserted { self.notice = "已收到 Hook 回报，可在历史中查看。" }
                     self.hookStatus = inserted ? "Hook 回报已保存" : "Hook 重试已去重"
                     self.writeHookPreview(directory, preview: preview, result: inserted ? "received" : "duplicate")
