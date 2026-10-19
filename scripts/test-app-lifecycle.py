@@ -101,6 +101,20 @@ class LifecycleTests(unittest.TestCase):
 
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister')
+    def test_install_keeps_only_newest_backups(self, unregister, stopped):
+        backups = self.daily.parent / '.Sonori-backups'; backups.mkdir()
+        for index in range(5):
+            old = backups / f'old-{index}.zip'; old.write_text('x')
+            os.utime(old, (1_000_000 + index, 1_000_000 + index))
+        with patch.object(life, 'command', side_effect=self.command):
+            life.install(self.source, self.daily, True)
+        kept = sorted(p.name for p in backups.glob('*.zip'))
+        self.assertEqual(len(kept), life.BACKUPS_KEPT)
+        self.assertIn('old-4.zip', kept, 'the newest older backups stay')
+        self.assertNotIn('old-0.zip', kept)
+
+    @patch.object(life, 'stopped')
+    @patch.object(life, 'unregister')
     def test_registration_failure_restores_old_app(self, unregister, stopped):
         failed = False
         def execute(*args):
@@ -181,7 +195,7 @@ class LifecycleTests(unittest.TestCase):
         command.side_effect = self.command
         with patch.object(life.subprocess, 'Popen', side_effect=spawn), patch.object(life, 'unregister') as unregister:
             self.assertEqual(life.run(self.source, 'lineup'), 0)
-        self.assertEqual(captured['argv'][1:], ['--ui-smoke-test', '--lineup-preview'])
+        self.assertEqual(captured['argv'][1:], ['--ui-smoke-test', '--qa-lifetime-seconds', '1800', '--lineup-preview'])
         self.assertEqual([p.name for p in sessions.iterdir()], ['qa.lock'])
         unregister.assert_called_once()
 

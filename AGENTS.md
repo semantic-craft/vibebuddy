@@ -39,7 +39,7 @@ bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py run --preview lineup
 ```
 
-统一入口会在临时副本设置 Sonori QA 名称和固定标识 `com.sonori.agentvoice.qa`（电脑操作授权跨重启保留），同一时间只允许一个 QA 实例，第二个会被锁拒绝；并强制两项参数一起使用：`--ui-smoke-test` 使用进程独立临时收件箱、关闭来源监控并注入内存语音凭据；`--lineup-preview` 加入示例阵容并保留窗口供人工检查。不要单独用预览参数代替隔离参数。退出该隔离进程会清理本轮临时收件箱和偏好；硬中断遗留由下一次隔离启动按标记和独占锁回收。显式 `--data-directory` 和原生 smoke 报告保留。
+统一入口会在临时副本设置 Sonori QA 名称和固定标识 `com.sonori.agentvoice.qa`（电脑操作授权跨重启保留），同一时间只允许一个 QA 实例，第二个会被锁拒绝；并强制两项参数一起使用：`--ui-smoke-test` 使用进程独立临时收件箱、关闭来源监控并注入内存语音凭据；`--lineup-preview` 加入示例阵容并保留窗口供人工检查。不要单独用预览参数代替隔离参数。隔离进程默认 30 分钟后自己退出（`--minutes` 可调），启动它的进程消失时也会随之退出，Dock 与菜单栏标「QA」；退出会清理本轮临时收件箱和偏好；硬中断遗留由下一次隔离启动按标记和独占锁回收。显式 `--data-directory` 和原生 smoke 报告保留。
 
 首次引导验收使用 `python3 scripts/app-lifecycle.py run --preview onboarding`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。详见 [SON-09 验收](docs/qa/son09-onboarding-distribution.md)。
 

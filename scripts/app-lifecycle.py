@@ -164,10 +164,11 @@ def qa_bundle(app):
             exclusive.close()
 
 
-def run(app, preview):
+def run(app, preview, minutes=30):
     with qa_bundle(app) as (target, locks, directory):
         environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
-        arguments = ['--ui-smoke-test']
+        # The App quits itself after this many seconds, so a forgotten QA copy never lingers.
+        arguments = ['--ui-smoke-test', '--qa-lifetime-seconds', str(int(minutes * 60))]
         if preview != 'smoke':
             arguments.append('--' + preview + '-preview')
         # The child inherits both locks: killing only the wrapper cannot reclaim a live App
@@ -209,6 +210,17 @@ def finish_install(stage, source, remove_stage):
                 failure = error
     if failure is not None:
         raise failure
+
+
+BACKUPS_KEPT = 3
+
+
+def prune_backups(backups):
+    # Keep the newest few install backups; older ones only take space (33 had piled up).
+    zips = sorted((p for p in backups.glob('*.zip') if p.is_file() and not p.is_symlink()),
+                  key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in zips[BACKUPS_KEPT:]:
+        old.unlink()
 
 
 def install(source, destination, apply=False):
@@ -255,6 +267,7 @@ def install(source, destination, apply=False):
                 command('/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', destination, partial)
                 command('/usr/bin/unzip', '-tq', partial)
                 partial.rename(backup)
+                prune_backups(backups)
             stopped(destination)
             if destination.exists():
                 destination.rename(previous)
@@ -286,6 +299,7 @@ def main():
     verify = sub.add_parser('run')
     verify.add_argument('--app', type=Path, default=ROOT / 'dist/Sonori.app')
     verify.add_argument('--preview', choices=['smoke', 'lineup', 'onboarding'], default='lineup')
+    verify.add_argument('--minutes', type=float, default=30, help='the QA App quits itself after this long')
     sub.add_parser('recover')
     installer = sub.add_parser('install')
     installer.add_argument('--app', required=True, type=Path)
@@ -294,7 +308,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == 'run':
-            return run(args.app.absolute(), args.preview)
+            return run(args.app.absolute(), args.preview, args.minutes)
         if args.action == 'recover':
             recover(session_root())
         else:

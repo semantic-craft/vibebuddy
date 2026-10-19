@@ -99,6 +99,7 @@ import SonoriCore
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcutMonitor: Any?
     private var verificationSignals: [DispatchSourceSignal] = []
+    private var lifetimeTimer: Timer?
     private var sleepObserver: NSObjectProtocol?
     func applicationDidFinishLaunching(_ notification: Notification) {
         if VerificationRuntime.isolated {
@@ -109,12 +110,27 @@ import SonoriCore
                 source.resume()
                 verificationSignals.append(source)
             }
+            endWhenLifetimeIsOver()
+            // Tell a QA copy apart from the daily App at a glance.
+            NSApp.dockTile.badgeLabel = "QA"
         }
         ShellPreferences.shared.refreshActivation()
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             ShellShortcutRouter.handle(event)
         }
         sleepObserver = Self.installSleepFlush()
+    }
+    private func endWhenLifetimeIsOver() {
+        let lifetime = IsolatedLifetime(arguments: ProcessInfo.processInfo.arguments, launcher: getppid())
+        let started = Date.now
+        lifetimeTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard lifetime.isOver(elapsed: Date.now.timeIntervalSince(started), parent: getppid()) else { return }
+                NSApp.terminate(nil)
+                // Isolated data is temporary; never linger if termination is held up.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { exit(0) }
+            }
+        }
     }
     static weak var storeToFlush: InboxStore?
     static weak var statusToStop: StatusDashboard?
