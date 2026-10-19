@@ -56,7 +56,7 @@ enum Theme {
         static let onboardingWidth: CGFloat = 720, onboardingHeight: CGFloat = 620
         static let onboardingSourceLabel: CGFloat = 110
         static let fallbackConnectionHeight: CGFloat = 520
-        static let connectionWidth: CGFloat = 530, connectionHeight: CGFloat = 420, receiptHeight: CGFloat = 210
+        static let connectionWidth: CGFloat = 530, connectionHeight: CGFloat = 420
         static let voiceWidth: CGFloat = 490, voiceHeight: CGFloat = 360, editorWidth: CGFloat = 580
         static let capsuleWidth: CGFloat = 520, capsuleHeight: CGFloat = 48, capsuleTop: CGFloat = 80
         static let stroke: CGFloat = 1, highlightedStroke: CGFloat = 1.5

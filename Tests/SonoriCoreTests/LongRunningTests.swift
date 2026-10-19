@@ -6,7 +6,7 @@ import XCTest
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriStress-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appendingPathComponent("inbox.json"), store = try InboxStore(url: url)
-        let identities = ["codex", "cursor", "grok-bot-cache", "yobiru"].map { AgentIdentity(source: $0, accountScope: "fixture", stableAgentID: "synthetic") }
+        let identities = ["codex", "cursor", "grok-bot-cache", "antigravity"].map { AgentIdentity(source: $0, accountScope: "fixture", stableAgentID: "synthetic") }
         for id in identities { try store.save(AgentProfile(id: id, name: id.source, voice: store.defaultVoice)) }
         store.isPinned = { _ in false }
         let start = Date(), before = store.persistence.bodyWrites

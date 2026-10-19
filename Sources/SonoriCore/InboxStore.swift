@@ -92,6 +92,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 snapshot.queue[i].voice = snapshot.queue[i].voice.binding(snapshot.queue[i].catalogVoice)
             }
         } else { snapshot = InboxSnapshot() }
+        needsMigration = Self.dropRetiredPlatforms(&snapshot) || needsMigration
         // One-time backlog fold: history imported on attach got receivedAt = attach time, which
         // kept every old session "recent" for the 7/30-day cleanup. Date it by its source time.
         // Idempotent, so it simply runs on every load.
@@ -111,6 +112,21 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         } else if needsMigration { try persistNow(snapshot) }
         hotIndex = HotIndex(snapshot.reports)
         coldTrim = try? database?.database.lastColdTrim()
+    }
+    /// Platforms this build no longer knows (Yobiru, retired 2026-10-20). Their connections
+    /// would poll into read failures and their speakers would show as 「其他平台」, so the
+    /// whole trace goes; nothing else can produce these identities again.
+    static let retiredPlatforms: Set<String> = ["yobiru"]
+    static func dropRetiredPlatforms(_ snapshot: inout InboxSnapshot) -> Bool {
+        let retired = retiredPlatforms
+        let before = snapshot
+        snapshot.connections.removeAll { retired.contains($0.kind) }
+        snapshot.agents.removeAll { retired.contains($0.id.source) }
+        snapshot.reports.removeAll { retired.contains($0.agent.source) }
+        snapshot.queue.removeAll { $0.source.map(retired.contains) == true }
+        snapshot.sourcePreferences?.disconnectedSessions?.removeAll { retired.contains($0.source) }
+        for key in retired { snapshot.sourcePreferences?.defaults?[key] = nil }
+        return snapshot != before
     }
     /// Synchronous commit for load-time migration; a throw leaves memory unchanged.
     private func persistNow(_ value: InboxSnapshot) throws {

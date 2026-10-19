@@ -11,12 +11,10 @@ import XCTest
         XCTAssertFalse(dashboard.keepAwake); XCTAssertFalse(dashboard.soundEnabled); XCTAssertFalse(dashboard.readConfiguration)
         await dashboard.refresh()
         XCTAssertEqual(dashboard.facts.first { $0.id == "lock" }?.state, .unknown)
-        XCTAssertEqual(dashboard.facts.first { $0.id == "wake" }?.state, .mismatch)
         dashboard.readConfiguration = true; dashboard.keepAwake = true; dashboard.manualTaskActive = true
         await dashboard.refresh()
         XCTAssertTrue(dashboard.facts.first { $0.id == "own-assertion" }?.evidence.contains("未创建真实断言") == true)
         XCTAssertTrue(dashboard.facts.first { $0.id == "magpie" }?.evidence.contains("隔离") == true)
-        XCTAssertEqual(dashboard.facts.first { $0.id == "remote" }?.state, .unknown)
         dashboard.stop()
     }
     /// Status page chips: picking a problem kind lands on the chain that has it and
@@ -30,10 +28,11 @@ import XCTest
         dashboard.stop()
         let health = [HealthMetric(kind: .footprint, title: "内存占用", value: "68 MB", threshold: "≤ 50 MB", breach: "超出 18 MB"),
                       HealthMetric(kind: .stalls, title: "主线程卡顿", value: "0 次", threshold: "≤ 3 次", breach: nil)]
-        let overview = StatusOverview(facts: dashboard.facts, health: health)
+        let backlog = StatusFact("backlog", "接收与桥接", "队列积压", .mismatch, "模拟：待播 12 条", "低于 10 条", "检查暂停与声音服务。", "测试夹具")
+        let overview = StatusOverview(facts: dashboard.facts + [backlog], health: health)
 
         XCTAssertEqual(overview.section(for: .mismatch, from: .host), .bridge)
-        XCTAssertEqual(overview.facts(in: .bridge, filter: .mismatch).map(\.id), ["wake"])
+        XCTAssertEqual(overview.facts(in: .bridge, filter: .mismatch).map(\.id), ["backlog"])
         XCTAssertEqual(overview.section(for: .breach, from: .host), .health)
         XCTAssertEqual(overview.metrics(filter: .breach).map(\.id), ["footprint"])
         // The current chain already has unknown rows, so the chip does not move away.

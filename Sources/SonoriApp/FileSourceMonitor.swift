@@ -37,7 +37,7 @@ import SonoriCore
     private var resumeGrace: TimeInterval = FileSourceMonitor.resumeAllowance
     static let resumeAllowance: TimeInterval = 15
     /// Kinds whose session file is exactly what discovery lists, so discovery can see it change.
-    /// Antigravity follows WAL/transcript files discovery does not stat; Yobiru is not discovered.
+    /// Antigravity follows WAL/transcript files discovery does not stat.
     static let dormancyKinds = Set(SourceKind.allCases.filter { $0 != .antigravity }.map(\.rawValue))
     private var loopTask: Task<Void, Never>?
     private var loopSleep: Task<Void, Never>?
@@ -57,16 +57,15 @@ import SonoriCore
     private var lastDiscovery: Date = .distantPast
     private var discoveryTask: Task<SourceDiscoveryResult, Never>?
     /// Owns file-source observation and receipt. It never creates windows, players or credentials.
-    /// The caller supplies voice availability (for notices only) and the explicit Yobiru confirmation UI.
+    /// The caller supplies voice availability (for notices only).
     init(store: InboxStore, sourceRoots: SourceRoots,
          hasVoice: @escaping () -> Bool = { true },
-         confirmYobiru: @escaping (CodexBatch) -> Bool = { _ in false },
          sourceRead: @escaping @Sendable (SourceConnection, Date) throws -> CodexBatch = { try SourceReader.read($0, now: $1) },
          sourceFingerprint: @escaping @Sendable (SourceConnection) -> String = { SourceReader.fingerprint($0) },
          sourceScan: @escaping @Sendable (SourceRoots, SourcePreferences) -> SourceDiscoveryResult = { SourceDiscovery.scan(roots: $0, preferences: $1) },
          sourceAttach: (@Sendable (URL, String, AgentIdentity?, Date, String?) throws -> CodexBatch)? = nil) {
         self.store = store; self.sourceRoots = sourceRoots
-        self.hasVoice = hasVoice; self.confirmYobiru = confirmYobiru
+        self.hasVoice = hasVoice
         self.sourceRead = sourceRead; self.sourceFingerprint = sourceFingerprint; self.sourceScan = sourceScan
         self.sourceAttach = sourceAttach ?? { url, source, expected, now, scope in
             try SourceReader.readSelected(url, source: source, roots: sourceRoots, expectedIdentity: expected, now: now, allowedGrokScope: scope)
@@ -78,7 +77,6 @@ import SonoriCore
     private let store: InboxStore
     let sourceRoots: SourceRoots
     private let hasVoice: () -> Bool
-    private let confirmYobiru: (CodexBatch) -> Bool
     private var storeObserver: AnyCancellable?
     private var connectionKeys: Set<String>?
     private var reportDates: [AgentIdentity: Date]?
@@ -334,7 +332,7 @@ import SonoriCore
         let liveCandidates = Set(candidates.map { $0.url.path })
         attachAttempts = attachAttempts.filter { liveCandidates.contains($0.key) }
         discoveryNotices = result.notices
-        // Short-lived platforms opt in by default; Grok/Yobiru still require confirmation.
+        // Short-lived platforms opt in by default; Grok still requires confirmation.
         for candidate in result.candidates {
             guard !Task.isCancelled, generation == sourceGeneration else { return }
             guard let kind = SourceKind(rawValue: candidate.identity.source), sourceEnabled(kind.rawValue),
@@ -404,10 +402,6 @@ import SonoriCore
                 notice = "Grok 已固定另一账号范围。不会跨账号接入；请先断开原账号的全部连接并重置范围。"; return
             }
             if source == "codex" { setSessionDisplayName(batch.identity, batch.displayName) }
-            if source == "yobiru" {
-                guard confirmYobiru(batch) else { return }
-                guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(source) else { return }
-            }
             let revived = automatically && everBaselinedPaths.contains(url.path)
             var connection = SourceConnection(path: url.path, scope: batch.identity.accountScope, sessionID: batch.identity.stableAgentID, source: source)
             connection.createdAt = now

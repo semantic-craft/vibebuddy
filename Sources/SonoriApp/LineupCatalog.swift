@@ -66,7 +66,7 @@ enum VoiceFilter: String, CaseIterable {
         let identity = profile.id
         let platform = Platform.display(identity.source)
         // Existing attachment/discovery placeholders are not source-provided display names.
-        let legacyName = identity.source == "antigravity" ? "Antigravity" : identity.source == "yobiru" ? "Yobiru（可选）" : platform.name
+        let legacyName = identity.source == "antigravity" ? "Antigravity" : platform.name
         let prefixes = [platform.name, legacyName]
         let placeholders = prefixes.flatMap { ["\($0) · \(identity.stableAgentID)", "\($0) · \(identity.stableAgentID.suffix(6))"] }
         // A project speaker's name is the platform and project it was created with (#176).

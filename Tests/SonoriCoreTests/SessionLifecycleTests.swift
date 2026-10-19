@@ -25,7 +25,7 @@ import CSQLite
         }
         let ordinary = try add("ordinary"), empty = try add("empty", source: "cursor", report: false)
         let pinned = try add("pinned", source: "antigravity"), override = try add("override")
-        let renamed = try add("renamed"), grok = try add("bot", source: "grok-bot-cache"), yobiru = try add("sender", source: "yobiru")
+        let renamed = try add("renamed"), grok = try add("bot", source: "grok-bot-cache"), bot2 = try add("sender", source: "grok-bot-cache")
         try store.setOverrides(true, for: override.id)
         try store.setOverrides(false, for: override.id) // Ever customized remains protected.
         try store.editAgent(renamed.id, name: "My session", avatar: "", department: "未分组")
@@ -36,7 +36,7 @@ import CSQLite
         try store.cleanUpSessions(now: start.addingTimeInterval(30 * day - 1), pinned: [pinned.id])
         XCTAssertEqual(store.snapshot.agents.count, 7)
         try store.cleanUpSessions(now: start.addingTimeInterval(30 * day), pinned: [pinned.id])
-        XCTAssertEqual(Set(store.snapshot.agents.map(\.id)), [pinned.id, override.id, renamed.id, grok.id, yobiru.id])
+        XCTAssertEqual(Set(store.snapshot.agents.map(\.id)), [pinned.id, override.id, renamed.id, grok.id, bot2.id])
         let restored = try InboxStore(url: url)
         XCTAssertEqual(restored.snapshot.reports.count, 6)
         XCTAssertEqual(restored.historicalName(for: ordinary.id), "ordinary")

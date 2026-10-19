@@ -45,9 +45,9 @@ import XCTest
         var defaults = PlatformDefaults(); defaults.voice = platform
         reading.language = .voice; defaults.reading = reading
         var rule = MilestoneRule(); rule.announcement = .chimeOnly; defaults.milestoneRule = rule
-        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["codex": defaults, "yobiru": defaults] }
-        let yobiru = store.newProfile(id: identity("sender", source: "yobiru"), name: "Sender", availableVoices: [])
-        XCTAssertEqual(store.resolvedProfile(yobiru).voice, platform)
+        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["codex": defaults, "grok-bot-cache": defaults] }
+        let bot = store.newProfile(id: identity("sender", source: "grok-bot-cache"), name: "Sender", availableVoices: [])
+        XCTAssertEqual(store.resolvedProfile(bot).voice, platform)
         try store.receive(Report(nativeID: "cue", agent: a.id, text: "★ 完成", occurredAt: .now), historical: false)
         let frozen = try XCTUnwrap(store.snapshot.queue.first)
         XCTAssertEqual(frozen.voice, platform); XCTAssertEqual(frozen.tier, .cue)
@@ -72,7 +72,7 @@ import XCTest
         XCTAssertEqual(store.snapshot.queue.last?.tier, .milestone)
         let reopened = try InboxStore(url: url)
         XCTAssertEqual(reopened.snapshot.agents[0].overridesDefaults, false)
-        XCTAssertEqual(reopened.snapshot.sourcePreferences?.defaults?["yobiru"], store.snapshot.sourcePreferences?.defaults?["yobiru"])
+        XCTAssertEqual(reopened.snapshot.sourcePreferences?.defaults?["grok-bot-cache"], store.snapshot.sourcePreferences?.defaults?["grok-bot-cache"])
         XCTAssertEqual(reopened.snapshot.queue.map(\.voice), store.snapshot.queue.map(\.voice))
     }
 
@@ -88,9 +88,9 @@ import XCTest
         XCTAssertEqual(store.snapshot.agents.map { store.resolvedProfile($0).voice }, [global, global])
         XCTAssertEqual(store.snapshot.agents.map(\.chime), ["bell", "bell"])
         var defaults = PlatformDefaults(); defaults.automaticallySeparateVoices = true
-        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["yobiru": defaults] }
+        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["grok-bot-cache": defaults] }
         for n in 0..<2 {
-            var profile = store.newProfile(id: identity("sender-\(n)", source: "yobiru"), name: "Same", availableVoices: [global, other])
+            var profile = store.newProfile(id: identity("sender-\(n)", source: "grok-bot-cache"), name: "Same", availableVoices: [global, other])
             profile.department = n == 0 ? "Group" : "Other"; try store.save(profile)
         }
         XCTAssertEqual(store.snapshot.agents.suffix(2).map { store.resolvedProfile($0).voice.voiceID }, [global.voiceID, other.voiceID])
@@ -99,7 +99,7 @@ import XCTest
         try store.moveAgent(store.snapshot.agents[3].id, to: "Group")
         XCTAssertEqual(store.resolvedProfile(store.snapshot.agents[3]).voice, other)
         defaults.automaticallySeparateVoices = false
-        try store.update { $0.sourcePreferences?.defaults?["yobiru"] = defaults }
+        try store.update { $0.sourcePreferences?.defaults?["grok-bot-cache"] = defaults }
         XCTAssertEqual(store.resolvedProfile(store.snapshot.agents[3]).voice, global)
     }
 

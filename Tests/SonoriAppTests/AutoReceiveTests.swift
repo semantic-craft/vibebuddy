@@ -54,7 +54,7 @@ import SonoriCore
         let (home, roots, store) = try fixture.setup()
         defer { try? FileManager.default.removeItem(at: home) }
         try store.update { $0.sourcePreferences = SourcePreferences() }
-        let identities = ["codex", "cursor", "antigravity", "grok-bot-cache", "yobiru"].map {
+        let identities = ["codex", "cursor", "antigravity", "grok-bot-cache"].map {
             AgentIdentity(source: $0, accountScope: "fixture", stableAgentID: "fixture-\($0)")
         }
         let model = FileSourceMonitor(store: store, sourceRoots: roots,

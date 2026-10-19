@@ -96,7 +96,7 @@ struct StatusPanel: View {
                 }
                 Section {
                     Toggle("状态变化时提示音", isOn: $dashboard.soundEnabled).accessibilityIdentifier("sonori.status.sound")
-                    Toggle("只读本机 Yobiru 与 Magpie 配置", isOn: $dashboard.readConfiguration).accessibilityIdentifier("sonori.status.config")
+                    Toggle("只读本机 Magpie 配置", isOn: $dashboard.readConfiguration).accessibilityIdentifier("sonori.status.config")
                     if dashboard.isolated {
                         Toggle("深色隔离外观", isOn: $darkPreview)
                             .onChange(of: darkPreview) { _, dark in NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }

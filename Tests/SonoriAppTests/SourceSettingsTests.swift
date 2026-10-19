@@ -438,18 +438,6 @@ private final class ReadCounter: @unchecked Sendable {
         gate.signal()
     }
 
-    func testYobiruPanelUsesInjectedInboxAndDedicatedInstructions() throws {
-        let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
-        let directory = roots.home.appendingPathComponent(".tailmsg/inbox")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: roots)
-        let panel = model.makeSourcePanel(source: "yobiru")
-        XCTAssertEqual(panel.directoryURL?.resolvingSymlinksInPath(), directory.resolvingSymlinksInPath())
-        XCTAssertTrue(panel.message.contains("发送者")); XCTAssertTrue(panel.message.contains("批量和静默"))
-        XCTAssertEqual(panel.allowedContentTypes.first?.preferredFilenameExtension, "json")
-        XCTAssertFalse(panel.canChooseDirectories); XCTAssertFalse(panel.allowsMultipleSelection)
-    }
-
     func testReadFailureDoesNotExposeErrorPathInUI() async throws {
         let (home, roots, store) = try setup(); defer { try? FileManager.default.removeItem(at: home) }
         let file = roots.directory(.codex).appendingPathComponent("session.jsonl")

@@ -75,8 +75,8 @@ import SonoriCore
     }
 
     func testRegistryCoversExistingSourcesWithDistinctSymbolsAndUnknownFallback() {
-        XCTAssertEqual(Set(Platform.all.map(\.id)), ["grok-bot-cache", "codex", "cursor", "grok-build", "antigravity", "yobiru", "opencode", "zcode", "deepseek-harness", "claude-code"])
-        XCTAssertEqual(Set(Platform.all.map(\.symbol)).count, 7)
+        XCTAssertEqual(Set(Platform.all.map(\.id)), ["grok-bot-cache", "codex", "cursor", "grok-build", "antigravity", "opencode", "zcode", "deepseek-harness", "claude-code"])
+        XCTAssertEqual(Set(Platform.all.map(\.symbol)).count, 6)
         XCTAssertEqual(Set(Platform.all.filter(\.isShortLived).map(\.id)), ["codex", "cursor", "grok-build", "antigravity", "opencode", "zcode", "deepseek-harness", "claude-code"])
         XCTAssertEqual(Platform.display("fixture-unknown").name, "其他平台")
         XCTAssertEqual(LineupCatalog.baseName(of: profile("grok-bot-cache", "fixture", "bot-name", name: "bot-name"), reports: []), "bot-name")

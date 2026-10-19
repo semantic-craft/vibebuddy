@@ -27,8 +27,7 @@ import SonoriCore
         defer { try? FileManager.default.removeItem(at:root) }
         let db = root.appendingPathComponent("conversations/\(session).db")
         let transcript = root.appendingPathComponent("brain/\(session)/.system_generated/logs/transcript_full.jsonl")
-        let receiver = root.appendingPathComponent("inbox")
-        for dir in [db.deletingLastPathComponent(),transcript.deletingLastPathComponent(),receiver] { try FileManager.default.createDirectory(at:dir, withIntermediateDirectories:true) }
+        for dir in [db.deletingLastPathComponent(),transcript.deletingLastPathComponent()] { try FileManager.default.createDirectory(at:dir, withIntermediateDirectories:true) }
         try sql(db, "CREATE TABLE trajectory_meta(cascade_id TEXT); INSERT INTO trajectory_meta VALUES('\(session)'); CREATE TABLE steps(idx INTEGER,step_type INTEGER,status INTEGER); INSERT INTO steps VALUES(1,1,3); CREATE TABLE executor_metadata(idx INTEGER,data BLOB); INSERT INTO executor_metadata VALUES(0,X'08041801');")
         try sql(root.appendingPathComponent("conversation_summaries.db"), "CREATE TABLE conversation_summaries(conversation_id TEXT,workspace_uris TEXT,title TEXT,not_fully_idle INTEGER); INSERT INTO conversation_summaries VALUES('\(session)','[]','Synthetic',0);")
         let prefix = "sand.client.slice.account.synthetic"
@@ -39,12 +38,10 @@ import SonoriCore
             try sql(db,"UPDATE steps SET idx=\(step); UPDATE executor_metadata SET data=X'0804180\(step)';")
             var line = try JSONSerialization.data(withJSONObject:["step_index":step,"type":"PLANNER_RESPONSE","status":"DONE","content":"Antigravity 模拟回报。", "created_at":stamp]); line.append(10); try line.write(to:transcript)
             try json(["value":["entries":[["id":"bot-\(step)","kind":"send-message","requestId":"fixture","seq":step,"timestampMs":Date().timeIntervalSince1970 * 1000,"message":["type":"text","content":"Bot simulated report."]]]]],bot)
-            try json(["envelope":["v":1,"id":"receipt-\(step)","from":"fixture.example","from_agent":"bot","agent":"codex","ts":stamp,"kind":"text","text":"Yobiru 模拟回报。"],"received":["at":stamp,"peer":["node":"fixture.example"],"agent":"codex","agent_status":"known","wake":["effective":"now"]]],receiver.appendingPathComponent("receipt-\(step).json"))
         }
         try write(1)
-        let seed = receiver.appendingPathComponent("receipt-1.json")
-        let batches = [try AntigravitySource.read(database:db,scope:"fixture"), try BotCacheSource.read(url:bot), try YobiruSource.read(url:seed)]
-        let paths = [db,bot,seed]
+        let batches = [try AntigravitySource.read(database:db,scope:"fixture"), try BotCacheSource.read(url:bot)]
+        let paths = [db,bot]
         let storeURL = root.appendingPathComponent("sonori.json")
         let store = try InboxStore(url:storeURL)
         let primary = try XCTUnwrap(PlaybackController.defaultVoice)
@@ -65,26 +62,26 @@ import SonoriCore
             try store.save(speaker)
         }
         await model.poll()
-        XCTAssertEqual(store.snapshot.reports.count,3); XCTAssertTrue(store.snapshot.queue.isEmpty)
+        XCTAssertEqual(store.snapshot.reports.count,2); XCTAssertTrue(store.snapshot.queue.isEmpty)
         try write(2); await model.poll()
-        XCTAssertEqual(store.snapshot.reports.count,6); XCTAssertEqual(store.snapshot.queue.count,3)
+        XCTAssertEqual(store.snapshot.reports.count,4); XCTAssertEqual(store.snapshot.queue.count,2)
         XCTAssertTrue(store.snapshot.queue.allSatisfy { $0.tier == .milestone })
         XCTAssertNotEqual(store.snapshot.queue[0].voice.voiceID,store.snapshot.queue[1].voice.voiceID)
         // Rewrite identical bytes to exercise delivery retry through adapters, not only store.receive.
-        for file in [transcript,bot,receiver.appendingPathComponent("receipt-2.json")] { try Data(contentsOf:file).write(to:file,options:.atomic) }
+        for file in [transcript,bot] { try Data(contentsOf:file).write(to:file,options:.atomic) }
         await model.poll()
-        XCTAssertEqual(store.snapshot.reports.count,6); XCTAssertEqual(store.snapshot.queue.count,3)
+        XCTAssertEqual(store.snapshot.reports.count,4); XCTAssertEqual(store.snapshot.queue.count,2)
         let restored = try InboxStore(url:storeURL)
         let restarted = AppModel(store:restored,startMonitoring:false)
         await restarted.poll()
-        XCTAssertEqual(restored.snapshot.reports.count,6); XCTAssertEqual(restored.snapshot.queue.count,3); XCTAssertTrue(restored.snapshot.paused)
+        XCTAssertEqual(restored.snapshot.reports.count,4); XCTAssertEqual(restored.snapshot.queue.count,2); XCTAssertTrue(restored.snapshot.paused)
         if audible {
             restarted.player.togglePause()
             let deadline = Date().addingTimeInterval(60)
             while !restored.snapshot.queue.isEmpty && Date() < deadline { try await Task.sleep(for:.milliseconds(100)) }
             XCTAssertTrue(restored.snapshot.queue.isEmpty)
             let played = restored.snapshot.reports.filter { $0.playback == .played }
-            XCTAssertEqual(played.count,3)
+            XCTAssertEqual(played.count,2)
             for report in played { XCTAssertFalse(report.isRead); XCTAssertEqual(report.actualVoice,restored.snapshot.agents.first { $0.id == report.agent }?.voice) }
             let actualVoices = Set(played.compactMap { $0.actualVoice?.voiceID }).sorted()
             XCTAssertEqual(actualVoices.count, 2)
@@ -93,9 +90,9 @@ import SonoriCore
         try write(3)
         let offline = AppModel(store:try InboxStore(url:storeURL),startMonitoring:false)
         await offline.poll()
-        XCTAssertEqual(offline.store.snapshot.reports.count,9)
-        XCTAssertEqual(offline.store.snapshot.queue.count,audible ? 0 : 3)
-        print("SYNTHETIC_SOURCE_LOOP_OBSERVATION sources=antigravity,bot,yobiru reports=\(offline.store.snapshot.reports.count) pending=\(offline.store.snapshot.queue.count) paused=\(offline.store.snapshot.paused)")
+        XCTAssertEqual(offline.store.snapshot.reports.count,6)
+        XCTAssertEqual(offline.store.snapshot.queue.count,audible ? 0 : 2)
+        print("SYNTHETIC_SOURCE_LOOP_OBSERVATION sources=antigravity,bot reports=\(offline.store.snapshot.reports.count) pending=\(offline.store.snapshot.queue.count) paused=\(offline.store.snapshot.paused)")
     }
     func testRealBotRetryAfterRestart() throws {
         guard let path = ProcessInfo.processInfo.environment["SONORI_BOT_ACCEPTANCE_PATH"] else { throw XCTSkip("Opt-in selected Bot cache re-read") }

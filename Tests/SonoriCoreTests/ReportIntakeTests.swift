@@ -25,15 +25,15 @@ import XCTest
         XCTAssertNotNil(session.joinedAt)
     }
 
-    /// Before intake, `receive` only knew file platforms, so a paused Yobiru or a hook
-    /// platform the user never enabled still queued live reports for speech.
+    /// Before intake, `receive` only knew file platforms, so a hook platform the user
+    /// never enabled still queued live reports for speech.
     func testDisabledNonFilePlatformsNeverQueue() throws {
         let store = try store()
         try store.update { state in
             state.automatic = true
-            var prefs = SourcePreferences(); prefs.yobiruEnabled = false; state.sourcePreferences = prefs
+            state.sourcePreferences = SourcePreferences()
         }
-        for source in ["yobiru", "zcode"] {
+        for source in ["zcode", "deepseek-harness"] {
             let id = AgentIdentity(source: source, accountScope: "fixture", stableAgentID: "s")
             try store.save(store.newProfile(id: id, name: source, availableVoices: []))
             XCTAssertTrue(try store.receive(Report(nativeID: "n", agent: id, text: "done", occurredAt: .now, sourceStatus: "fixture"), historical: false))
@@ -50,7 +50,7 @@ import XCTest
         XCTAssertTrue(store.snapshot.agents.isEmpty)
     }
 
-    /// Grok Bot and Yobiru reports older than 30 s on a live poll are kept as history.
+    /// Grok Bot reports older than 30 s on a live poll are kept as history.
     func testPollKeepsStaleBotReportsAsHistory() throws {
         let store = try store()
         try store.update { $0.automatic = true }

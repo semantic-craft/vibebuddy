@@ -11,7 +11,6 @@ extension Platform {
         case "cursor": "cursorarrow"
         case "grok-build": "hammer"
         case "antigravity": "paperplane"
-        case "yobiru": "antenna.radiowaves.left.and.right"
         default: "app.dashed"
         }
     }
@@ -23,7 +22,6 @@ extension Platform {
         case "grok-bot-cache": .purple
         case "grok-build": .indigo
         case "antigravity": .teal
-        case "yobiru": .green
         default: .secondary
         }
     }
