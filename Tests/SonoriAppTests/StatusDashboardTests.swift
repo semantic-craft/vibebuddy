@@ -1,5 +1,5 @@
 import XCTest
-import SonoriCore
+@testable import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class StatusDashboardTests: XCTestCase {
@@ -18,6 +18,30 @@ import SonoriCore
         XCTAssertTrue(dashboard.facts.first { $0.id == "magpie" }?.evidence.contains("隔离") == true)
         XCTAssertEqual(dashboard.facts.first { $0.id == "remote" }?.state, .unknown)
         dashboard.stop()
+    }
+    /// Status page chips: picking a problem kind lands on the chain that has it and
+    /// shows only those rows; chain tabs count their own problems.
+    func testFilterChipsJumpToTheChainWithMatchingRows() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("StatusPanel-\(UUID())")
+        let suite = "StatusPanel-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let dashboard = StatusDashboard(directory: root, isolated: true, defaults: defaults, writerOwned: true, activity: { (0,false,false) })
+        await dashboard.refresh()
+        dashboard.stop()
+        let health = [HealthMetric(kind: .footprint, title: "内存占用", value: "68 MB", threshold: "≤ 50 MB", breach: "超出 18 MB"),
+                      HealthMetric(kind: .stalls, title: "主线程卡顿", value: "0 次", threshold: "≤ 3 次", breach: nil)]
+        let overview = StatusOverview(facts: dashboard.facts, health: health)
+
+        XCTAssertEqual(overview.section(for: .mismatch, from: .host), .bridge)
+        XCTAssertEqual(overview.facts(in: .bridge, filter: .mismatch).map(\.id), ["wake"])
+        XCTAssertEqual(overview.section(for: .breach, from: .host), .health)
+        XCTAssertEqual(overview.metrics(filter: .breach).map(\.id), ["footprint"])
+        // The current chain already has unknown rows, so the chip does not move away.
+        XCTAssertEqual(overview.section(for: .unknown, from: .host), .host)
+        XCTAssertTrue(overview.facts(in: .host, filter: .unknown).allSatisfy { $0.state == .unknown })
+        XCTAssertEqual(overview.issues(in: .bridge), 1)
+        XCTAssertEqual(overview.issues(in: .health), 1)
+        XCTAssertEqual(overview.issues(in: .host), 0)
     }
     /// #137: when SQLite cannot take over, the store keeps running on JSON and the
     /// status panel names the reason instead of claiming SQLite.
