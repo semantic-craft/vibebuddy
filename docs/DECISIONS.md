@@ -506,3 +506,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 架构评审候选 6 的可确定部分。视图原先直接 `store.update` 改快照字段（新会话标记、平台默认、全局朗读、自动朗读、勿扰时段、千问区域），改为 `InboxStore+Settings.swift` 的具名方法（`acknowledgeNewSession`、`updatePlatformDefaults`、`updateDefaultReading`、`setAutomatic`、`setQuietHours`、`updateVoiceProviderSettings`）。App 原先装一个返回保留集合的闭包，里面写着「项目说话者置顶时保留其会话」；现在 App 只装 `isPinned`（读置顶偏好），保留集合由 Core 的 `SpeakerDirectory.retentionPins` 推出。
 
 不做：把 `defaultVoice`、`preferredNewSourceVoice`、`availableVoices` 改成 `InboxStore` 构造参数。它们依赖 App 层的系统声音、已连接服务商和声音目录，store 在这些对象之前创建；改成构造注入要重排启动顺序并改动大量测试夹具，而目前没有观察到由安装顺序造成的错误。AppModel 对 FileSourceMonitor 的转发属性保留：删掉只是把调用点挪进视图。
+
+## 2026-10-19 · 播报进行中的状态收进一个 `PlaybackSession`
+
+架构评审候选 3「单次播报会话」第三步（前两步 #208、#209）。`PlaybackController` 原先用 `current`、`preview`、`cloudActive`、`cloudGeneration`、`activeUtterance`、`remaining`、`preparation`、`announcedJobID`、`fallbackNote` 九个字段描述「正在播什么、用什么在播」，结束时要逐个清零，漏清一个就会把上一条的状态带进下一条。改为一个可选的 `PlaybackSession`：`owner`（回报或试听）、`engine`（pending／preparing／cloud(generation)／system(utterance, remaining)）、`announced`、`fallbackNote`。结束一律 `session = nil`；云端异步回调按 `owns(cloud:)` 判断自己是否还属于当前会话。`current` 保留为发布属性，随会话同步，界面不变。
+
+不做：暂停前阶段 `phaseBeforePause`、待重试的写盘结果 `pendingFinish` 仍留在控制器，它们跨越会话（暂停可在两条之间、写盘失败后会话已结束）；音频路径与 `AudioExecution` 不动。

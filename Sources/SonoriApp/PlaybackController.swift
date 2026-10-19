@@ -9,12 +9,12 @@ import SonoriAudio
     private let services: VoiceServices
     private let audioExecution: AudioExecution
     private let cloudQueue = CompletionSpeechQueue()
-    private var cloudActive = false
-    private var cloudGeneration = UUID()
-    private var fallbackNote: String?
-    private var announcedJobID: UUID?
     var doNotDisturb = false { didSet { updateAudioGate(); if !doNotDisturb { pump() } } }
+    /// The report being read; mirrors `session` for observers.
     @Published private(set) var current: SpeechJob?
+    private var session: PlaybackSession? {
+        didSet { if session?.job != current { current = session?.job } }
+    }
     @Published private(set) var status = "等待朗读"
     /// Lifecycle source for the menu panel, capsule and VoiceOver (#130).
     @Published private(set) var phase: PlaybackPhase = .idle
@@ -23,13 +23,7 @@ import SonoriAudio
     @Published private(set) var fallbackNotice: String?
     private let store: InboxStore
     private let synthesizer: AVSpeechSynthesizer
-    private var activeUtterance: ObjectIdentifier?
-    private var remaining: [String] = []
     private var subscription: AnyCancellable?
-    /// A voice preview in progress. Previews never touch the inbox and pause on their own.
-    private struct Preview { var voice: VoiceProfile; var paused = false }
-    private var preview: Preview?
-    private var preparation: Task<Void, Never>?
     private let processText: @Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText
     /// Rate-limit backoff seams (#133): delay before the single retry, the clock, and the tick sleeper.
     private let retryDelay: @MainActor () -> TimeInterval
@@ -87,10 +81,10 @@ import SonoriAudio
             Task { @MainActor [weak self] in self?.pump() }
         }
     }
-    var isPreviewing: Bool { preview != nil }
+    var isPreviewing: Bool { session?.preview != nil }
     var pendingCount: Int { store.snapshot.queue.filter { $0.id != current?.id }.count }
-    var isPaused: Bool { preview?.paused ?? store.snapshot.paused }
-    var isPlatformPaused: Bool { cloudActive ? isPaused : synthesizer.isPaused }
+    var isPaused: Bool { session?.preview?.paused ?? store.snapshot.paused }
+    var isPlatformPaused: Bool { session?.isCloud == true ? isPaused : synthesizer.isPaused }
     static var voices: [AVSpeechSynthesisVoice] { AVSpeechSynthesisVoice.speechVoices().sorted { ($0.language, $0.name) < ($1.language, $1.name) } }
     static var defaultVoice: VoiceProfile? {
         guard let voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? voices.first else { return nil }
@@ -117,12 +111,12 @@ import SonoriAudio
     /// With nothing in flight, the phase follows the queue without touching notices.
     /// A failure stays visible until the next report enters a lifecycle phase.
     private func settlePhase() {
-        guard current == nil, preview == nil, !cloudActive, activeUtterance == nil, preparation == nil else { return }
+        guard session == nil else { return }
         if case .failed = phase { return }
         phase = restingPhase
     }
     private func updateAudioGate() {
-        audioExecution.update(paused: isPaused, startBlocked: preview == nil && doNotDisturb)
+        audioExecution.update(paused: isPaused, startBlocked: session?.preview == nil && doNotDisturb)
     }
     func pump() {
         updateAudioGate()
@@ -136,24 +130,25 @@ import SonoriAudio
         // Scheduled quiet hours only suppress automatic receipt, as before M1;
         // explicitly queued history replays remain available.
         guard !doNotDisturb, !store.snapshot.paused else { return }
-        if let job = current {
-            guard !cloudActive, preparation == nil, let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else { return }
-            if activeUtterance == nil { speakNext(voice: voice, profile: job.voice) }
-            else if announcedJobID == nil && synthesizer.isPaused { _ = synthesizer.continueSpeaking() }
+        if let active = session {
+            // Only a system voice report waits here for pause or quiet hours to lift.
+            guard let job = active.job, case .system(let utterance, _) = active.engine,
+                  let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else { return }
+            if utterance == nil { speakNext(voice: voice, profile: job.voice) }
+            else if !active.announced && synthesizer.isPaused { _ = synthesizer.continueSpeaking() }
             return
         }
-        guard preview == nil, var job = store.snapshot.queue.first else { return }
+        guard var job = store.snapshot.queue.first else { return }
         job.voice = job.voice.binding(job.catalogVoice).forReading(job.reading?.language ?? .original)
-        fallbackNote = nil; fallbackNotice = nil
+        fallbackNotice = nil
         if job.tier == .cue {
-            current = job; startChime(job); return
+            session = PlaybackSession(owner: .report(job)); startChime(job); return
         }
         if let refusal = SpeechPlan.admit(job) { finish(job, .failed, refusal.message); return }
         let reading = job.reading ?? ReadingSettings()
-        current = job
         guard SpeechPlan.needsPreparation(job) else { begin(job); return }
         enter(.preparing)
-        preparation = Task { [weak self] in
+        session = PlaybackSession(owner: .report(job), engine: .preparing(Task { [weak self] in
             guard let self else { return }
             do {
                 guard let service = job.textService else { throw TextProcessingFailure.configuration }
@@ -175,13 +170,12 @@ import SonoriAudio
                 catch { self.finish(job, .failed, "文本处理结果无法保存。"); return }
             }
             guard let prepared = self.store.snapshot.queue.first(where: { $0.id == job.id }), self.current?.id == job.id else { return }
-            self.preparation = nil
+            self.session?.engine = .pending
             self.begin(prepared)
-        }
+        }))
     }
     private func startChime(_ job: SpeechJob) {
-        cloudActive = true
-        let generation = UUID(); cloudGeneration = generation
+        let generation = UUID(); session?.engine = .cloud(generation: generation)
         cloudQueue.enqueue(id: job.id.uuidString) { [weak self] in
             guard let self else { return }
             do {
@@ -191,14 +185,14 @@ import SonoriAudio
                 }, beforeStart: {
                     try self.store.started(job)
                 }, onStart: {
-                    self.announcedJobID = job.id
+                    self.session?.announced = true
                     self.enter(.cue(label: (job.chime ?? .bell).label))
                     self.onReportPlayback?(job)
                 })
-                guard self.cloudGeneration == generation else { return }
+                guard self.session?.owns(cloud: generation) == true else { return }
                 self.finish(job, .played)
             } catch {
-                guard !Task.isCancelled, self.cloudGeneration == generation else { return }
+                guard !Task.isCancelled, self.session?.owns(cloud: generation) == true else { return }
                 self.finish(job, .failed, "提示音播放失败；回报已保留。")
             }
         }
@@ -211,7 +205,9 @@ import SonoriAudio
         case .success(let text): spoken = text
         case .failure(let refusal): finish(job, .failed, refusal.message); return
         }
-        current = job
+        // A fallback from a cloud voice keeps the session and its note.
+        if session?.job?.id == job.id { session?.owner = .report(job) }
+        else { session = PlaybackSession(owner: .report(job)) }
         if job.voice.provider != "system" {
             startCloud(text: spoken, voice: job.voice, job: job)
             return
@@ -219,27 +215,28 @@ import SonoriAudio
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else {
             finish(job, .failed, "指定系统声音不可用"); return
         }
-        remaining = SpeechPlan.chunks(spoken)
+        session?.engine = .system(utterance: nil, remaining: SpeechPlan.chunks(spoken))
         speakNext(voice: voice, profile: job.voice)
     }
     private func speakNext(voice: AVSpeechSynthesisVoice, profile: VoiceProfile) {
+        guard let active = session, case .system(_, var remaining) = active.engine else { return }
         guard !remaining.isEmpty else {
-            if let job = current { finish(job, .played) }
-            else { preview = nil; fallbackNote = nil; status = "试听播放结束"; pump() }
+            if let job = active.job { finish(job, .played) }
+            else { session = nil; status = "试听播放结束"; pump() }
             return
         }
         if isPaused { enter(.paused); return }
-        if let job = current {
-            if doNotDisturb && announcedJobID != job.id { enter(.held); return }
-            if announcedJobID != job.id {
+        if let job = active.job {
+            if doNotDisturb && !active.announced { enter(.held); return }
+            if !active.announced {
                 // Preserve the inbox's existing write-before-speech failure boundary.
-                do { try store.started(job, fallback: fallbackNote) }
-                catch { current = nil; remaining = []; status = "无法保存播放状态，已停止"; phase = restingPhase; return }
+                do { try store.started(job, fallback: active.fallbackNote) }
+                catch { session = nil; status = "无法保存播放状态，已停止"; phase = restingPhase; return }
             }
         }
         let utterance = AVSpeechUtterance(string: remaining.removeFirst())
         utterance.voice = voice; utterance.rate = profile.rate; utterance.volume = profile.volume
-        activeUtterance = ObjectIdentifier(utterance)
+        session?.engine = .system(utterance: ObjectIdentifier(utterance), remaining: remaining)
         enter(.awaitingSystemVoice)
         synthesizer.speak(utterance)
     }
@@ -263,8 +260,8 @@ import SonoriAudio
         var profile = store.resolvedProfile(selected)
         let reading = profile.reading ?? store.inheritedReading(for: profile.id.source)
         profile.voice = profile.voice.binding(profile.catalogVoice).forReading(reading.language)
-        guard current == nil, preview == nil else { status = "请先停止当前播放再试听"; return false }
-        preview = Preview(voice: profile.voice); fallbackNotice = nil
+        guard session == nil else { status = "请先停止当前播放再试听"; return false }
+        session = PlaybackSession(owner: .preview(.init(voice: profile.voice))); fallbackNotice = nil
         var sample: String
         if profile.voice.language.hasPrefix("en") { sample = "This is a voice preview for \(profile.name). Receiving a report does not mean the task is complete." }
         else if profile.voice.language.hasPrefix("ja") { sample = "これは \(profile.name) の音声サンプルです。報告の受信はタスクの完了を意味しません。" }
@@ -276,9 +273,9 @@ import SonoriAudio
             startCloud(text: sample, voice: profile.voice, job: nil); return true
         }
         guard let voice = AVSpeechSynthesisVoice(identifier: profile.voice.voiceID), voice.language == profile.voice.language else {
-            preview = nil; status = "指定系统声音不可用"; return false
+            session = nil; status = "指定系统声音不可用"; return false
         }
-        remaining = [sample]
+        session?.engine = .system(utterance: nil, remaining: [sample])
         speakNext(voice: voice, profile: profile.voice)
         return true
     }
@@ -286,7 +283,7 @@ import SonoriAudio
         do {
             let pause = !isPaused
             try store.update { $0.paused = pause }
-            preview?.paused = pause
+            session?.preview?.paused = pause
             updateAudioGate()
             if pause {
                 isSpeaking = false; _ = synthesizer.pauseSpeaking(at: .immediate)
@@ -297,8 +294,9 @@ import SonoriAudio
                 // Resume where the lifecycle was; a later transition overrides this.
                 phase = Self.resumedPhase(phaseBeforePause, resting: restingPhase)
                 phaseBeforePause = nil
-                if preview != nil || !doNotDisturb || announcedJobID != nil { _ = synthesizer.continueSpeaking() }
-                if let profile = preview?.voice, !cloudActive, activeUtterance == nil,
+                if session?.preview != nil || !doNotDisturb || session?.announced == true { _ = synthesizer.continueSpeaking() }
+                if let active = session, let profile = active.preview?.voice,
+                   case .system(nil, _) = active.engine,
                    let voice = AVSpeechSynthesisVoice(identifier: profile.voiceID) {
                     speakNext(voice: voice, profile: profile)
                 }
@@ -308,17 +306,14 @@ import SonoriAudio
     }
     func skip() {
         let job = current
-        cancelCloud()
-        preparation?.cancel(); preparation = nil
+        endSession()
         isSpeaking = false
-        activeUtterance = nil; remaining = []; preview = nil
         _ = synthesizer.stopSpeaking(at: .immediate)
         if let job { finish(job, .skipped) }
-        else { fallbackNote = nil; status = "已停止试听"; pump() }
+        else { status = "已停止试听"; pump() }
     }
     func cancelTextPreparation() {
-        guard preparation != nil, let job = current else { return }
-        preparation?.cancel(); preparation = nil
+        guard session?.isPreparing == true, let job = current else { return }
         finish(job, .failed, "文本服务已关闭，当前处理已取消；原文保留。")
     }
     func stopAll() {
@@ -326,11 +321,8 @@ import SonoriAudio
         catch { status = "停止状态保存失败" }
     }
     private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil, reason: PlaybackFailureReason = .other) {
-        cancelCloud()
-        fallbackNote = nil
-        preparation?.cancel(); preparation = nil
+        endSession()
         isSpeaking = false
-        current = nil; announcedJobID = nil; activeUtterance = nil; remaining = []
         phaseBeforePause = nil
         phase = state == .failed ? .failed(provider: job.voice.provider, reason: reason) : restingPhase
         do {
@@ -342,14 +334,15 @@ import SonoriAudio
             status = "播放结果无法保存；磁盘恢复后可暂停／继续重试"
         }
     }
-    private func cancelCloud() {
-        cloudGeneration = UUID(); cloudQueue.cancel()
-        audioExecution.cancel(); cloudActive = false
+    /// Stops whatever the session started and drops it; late callbacks then match nothing.
+    private func endSession() {
+        session?.cancelPreparation()
+        session = nil
+        cloudQueue.cancel(); audioExecution.cancel()
     }
     private struct PlaybackPersistenceFailure: Error {}
     private func startCloud(text: String, voice: VoiceProfile, job: SpeechJob?) {
-        cloudActive = true
-        let generation = UUID(); cloudGeneration = generation
+        let generation = UUID(); session?.engine = .cloud(generation: generation)
         cloudQueue.enqueue(id: job?.id.uuidString ?? generation.uuidString) { [weak self] in
             guard let self else { return }
             let candidates = SpeechPlan.cloudCandidates(for: voice)
@@ -364,20 +357,22 @@ import SonoriAudio
                     let settings = self.store.snapshot.voiceProviderSettings?[candidate.provider] ?? VoiceProviderSettings()
                     var actual = job
                     actual?.voice = candidate; actual?.catalogVoice = nil
-                    self.fallbackNote = SpeechPlan.fallbackNote(failures: failures, candidate: candidate)
+                    let note = SpeechPlan.fallbackNote(failures: failures, candidate: candidate)
+                    self.session?.fallbackNote = note
                     // A rate-limited primary is the one switch users cannot infer; surface it (#133).
-                    if retriedRateLimit, index > 0 { self.fallbackNotice = self.fallbackNote }
+                    if retriedRateLimit, index > 0 { self.fallbackNotice = note }
                     self.updateAudioGate()
                     let rate = max(0.5, min(2, candidate.rate / 0.5))
                     let beforeStart = {
                         if let actual {
-                            do { try self.store.started(actual, fallback: self.fallbackNote) }
+                            do { try self.store.started(actual, fallback: note) }
                             catch { throw PlaybackPersistenceFailure() }
                         }
                     }
                     let onStart = {
                         if let actual {
-                            self.current = actual; self.announcedJobID = actual.id; self.onReportPlayback?(actual)
+                            self.session?.owner = .report(actual); self.session?.announced = true
+                            self.onReportPlayback?(actual)
                         }
                         self.enter(.playing(voice: candidate.voiceID))
                     }
@@ -390,12 +385,12 @@ import SonoriAudio
                             try await self.services.synthesize(text, voice: candidate, settings: settings)
                         }, beforeStart: beforeStart, onStart: onStart)
                     }
-                    guard self.cloudGeneration == generation else { return }
+                    guard self.session?.owns(cloud: generation) == true else { return }
                     if let actual { self.finish(actual, .played) }
                     else { self.endCloudPreview("试听播放结束") }
                     return
                 } catch {
-                    guard !Task.isCancelled, self.cloudGeneration == generation else { return }
+                    guard !Task.isCancelled, self.session?.owns(cloud: generation) == true else { return }
                     if error is PlaybackPersistenceFailure {
                         if let job { self.finish(job, .failed, "无法保存播放状态，已停止") }
                         return
@@ -431,17 +426,18 @@ import SonoriAudio
                     index += 1
                 }
             }
-            guard !Task.isCancelled, self.cloudGeneration == generation else { return }
+            guard !Task.isCancelled, self.session?.owns(cloud: generation) == true else { return }
             switch SpeechPlan.afterCloudFailures(voice: voice, failures: failures) {
             case let .system(system, fallback, note):
-                self.cloudActive = false
-                self.fallbackNote = note
+                self.session?.fallbackNote = note
                 self.fallbackNotice = note
                 if var actual = job {
                     actual.voice = fallback; actual.catalogVoice = nil
+                    self.session?.engine = .pending
                     self.begin(actual)
                 } else {
-                    self.preview?.voice = fallback; self.remaining = [text]
+                    self.session?.preview?.voice = fallback
+                    self.session?.engine = .system(utterance: nil, remaining: [text])
                     self.speakNext(voice: system, profile: fallback)
                 }
             case .failed(let message):
@@ -457,33 +453,32 @@ import SonoriAudio
         enter(.backingOff(provider: provider, retryAt: retryAt))
         var pausedMeanwhile = false
         while true {
-            guard !Task.isCancelled, cloudGeneration == generation else { return false }
+            guard !Task.isCancelled, session?.owns(cloud: generation) == true else { return false }
             if isPaused { pausedMeanwhile = true }
             else if pausedMeanwhile || now() >= retryAt { return true }
             do { try await sleep(Self.backoffTick) } catch { return false }
         }
     }
     private func endCloudPreview(_ message: String) {
-        cancelCloud(); preview = nil; fallbackNote = nil
+        endSession()
         isSpeaking = false; status = message; phase = restingPhase; pump()
     }
     private func began(_ identifier: ObjectIdentifier) {
-        guard activeUtterance == identifier else { return }
+        guard let active = session, active.utterance == identifier else { return }
         if isPaused {
             _ = synthesizer.pauseSpeaking(at: .immediate)
             return
         }
-        if let job = current, announcedJobID != job.id {
+        if let job = active.job, !active.announced {
             guard !doNotDisturb else {
                 _ = synthesizer.pauseSpeaking(at: .immediate)
                 return
             }
-            announcedJobID = job.id
+            session?.announced = true
             onReportPlayback?(job)
         }
         isSpeaking = true
-        let profile = current?.voice ?? preview?.voice
-        let voiceName = profile.flatMap { AVSpeechSynthesisVoice(identifier: $0.voiceID)?.name }
+        let voiceName = AVSpeechSynthesisVoice(identifier: active.voice.voiceID)?.name
         enter(.playing(voice: voiceName))
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
@@ -497,7 +492,7 @@ import SonoriAudio
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didPause utterance: AVSpeechUtterance) {
         let identifier = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self, self.activeUtterance == identifier else { return }
+            guard let self, self.session?.utterance == identifier else { return }
             self.isSpeaking = false
         }
     }
@@ -508,16 +503,16 @@ import SonoriAudio
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         let identifier = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self, self.activeUtterance == identifier else { return }
+            guard let self, self.session?.utterance == identifier else { return }
             if let job = self.current { self.finish(job, .failed, "系统语音意外取消，可重试") }
-            else { self.isSpeaking = false; self.preview = nil; self.activeUtterance = nil; self.status = "试听已取消"; self.settlePhase() }
+            else { self.isSpeaking = false; self.session = nil; self.status = "试听已取消"; self.settlePhase() }
         }
     }
     private func completed(_ identifier: ObjectIdentifier) {
-        guard activeUtterance == identifier else { return }
+        guard let active = session, active.utterance == identifier, case .system(_, let remaining) = active.engine else { return }
         isSpeaking = false
-        activeUtterance = nil
-        guard let profile = current?.voice ?? preview?.voice, let voice = AVSpeechSynthesisVoice(identifier: profile.voiceID) else { return }
-        speakNext(voice: voice, profile: profile)
+        session?.engine = .system(utterance: nil, remaining: remaining)
+        guard let voice = AVSpeechSynthesisVoice(identifier: active.voice.voiceID) else { return }
+        speakNext(voice: voice, profile: active.voice)
     }
 }
