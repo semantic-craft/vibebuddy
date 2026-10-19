@@ -456,3 +456,7 @@ OpenCode 界面启用与上游插件接线分别验收：本机缺少 Sonori V2 
 删除语音凭据（`VoiceServices.disconnect`）时移除全部语音会话条目，旧会话改用 `finishTasksAndInvalidate()`：正在进行的合成（包括其他服务商的）照常完成，之后会话才作废，下一次请求重新建连，代价只是一次握手。停用文本服务（`TextServiceCredentials.disable`）时作废全部文本会话，仍用 `invalidateAndCancel()`。整体移除的原因是会话按服务地址分组，没法从服务商可靠反查到地址。取消单条回报只取消当前任务，不作废会话。Qwen 每次合成仍新建 socket，只复用底层会话；Qwen 池与 HTTP 语音共用同一套无存储配置（`urlCache`、`httpCookieStorage`、`urlCredentialStorage` 置空，关闭 `httpShouldSetCookies`），只是超时用 Qwen 自己的 15 秒，避免长期复用的会话在多次握手之间保留 Cookie 或凭据（原先每次合成也是 15 秒上限）。HTTP 语音的超时、失败分类和测试替身 `sessionOverride`（每次新建、用完作废）不变。
 
 PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败：`withValue` 闭包里的 `try` 全在 `#expect` 宏展开内，编译器推断不出闭包会 throw。修正为显式 `() async throws -> Void`，与 `ProviderWireTests` 的写法一致；同文件四处 `withValue` 闭包一并标注。本工单不做耗时对比（#143 门禁已以 not planned 关闭）。见 [PR #146](https://github.com/semantic-craft/sonori/pull/146)、[#142](https://github.com/semantic-craft/sonori/issues/142)。
+
+## 2026-10-19 · 0.5.0 发版收口：build 7、main 冻结、#167 关闭
+
+用户把推进决定交给代理。决定：#175–#180 并入 0.5.0，不另起 0.6.0（0.5.0 从未发布）；构建号升到 7，与本机已装、来源不明的 build 6 区分。发版前 main 只收发版阻塞修复，#168 VoiceOver 改到发版后作为 0.5.1。#167 关闭：#162 的凭据与键盘修复已由 #164、#165 合入，窗口与内存改动没有测得收益，来源读取改动没有出现过需要它的真实问题；分支 `codex/performance-closeout` 保留，出现问题时再按 PR #162 关闭说明单独拣选。验收由 Codex 用 computer use 按一份统一提示词完成，人耳听感由用户试听时确认。

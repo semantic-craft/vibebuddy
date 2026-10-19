@@ -4,14 +4,14 @@
 
 ## 现状（2026-10-19）
 
-功能开发已完成，main 是 0.5.0（build 6）发布候选。剩下的是 [#9 发布验收](https://github.com/semantic-craft/sonori/issues/9) 和正式发版，其中几项只能由用户本人完成。
+功能开发已冻结，main 是 0.5.0（build 7）发布候选，比 build 6 多了 Claude Code 来源（#175）、按项目分说话者（#176、#177）和固定签名安装（#180）。剩下的是 [#9 发布验收](https://github.com/semantic-craft/sonori/issues/9) 和正式发版。发版前 main 只收发版阻塞修复。
 
 | 层次 | 状态 |
 |---|---|
-| main | 0.5.0 (6) 候选，含 #164（冷热统计、冷区未读、凭据后台读写）、#165（设置键盘焦点）、#169（内存口径） |
+| main | 0.5.0 (7) 候选 |
 | GitHub Release | 最新仍是 v0.3.0；0.5.0 尚未打 tag，[发布说明草稿](releases/v0.5.0.md) |
-| 本机安装 | `~/Applications/Sonori.app` 是 0.5.0 (6)，但构建自已关闭的 PR #162 候选，不是当前 main；发版前须从 main 重新安装 |
-| 签名 | ad-hoc 本机签名，不是 Developer ID 签名或公证版 |
+| 本机安装 | `~/Applications/Sonori.app` 是 0.5.0 (6)，Apple Development 证书签名；验收时从 main 重装为 build 7 |
+| 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包未做 Developer ID 签名与公证 |
 
 ## 已有能力
 
@@ -28,7 +28,6 @@
 |---|---|---|
 | [#9](https://github.com/semantic-craft/sonori/issues/9) | 发布验收，剩余项见下 | 代理准备，用户确认 |
 | [#168](https://github.com/semantic-craft/sonori/issues/168) | 阵容与设置的 VoiceOver 路径。0.5.0 按已知限制发布（2026-10-19 决定）；发版后再做完整读屏走查 | 发版后，代理 |
-| [#167](https://github.com/semantic-craft/sonori/issues/167) | 收束 PR #162。#162 已关闭不合并；没有需要单独保留的修复时可关闭本票 | 用户决定 |
 
 ### 用户验收清单（#9 唯一清单，约 15 分钟）
 
@@ -52,9 +51,11 @@
 
 ## 下一步（按顺序）
 
-1. 发版准备：从 main 构建并安装，跑隔离检查，整理 #9 的人工验收清单（约 15 分钟：听两个 bot、重启一次、断网一次）。
-2. 用户完成人工验收后：打 `v0.5.0` tag、发 GitHub Release（附上方已知限制），带限制关闭 #9。
-3. 可选：Developer ID 签名与公证，需要用户的 Apple 开发者账号。
+1. 代理：本 PR 同步发布说明与 build 7，从 main 跑测试、打包和隔离检查。
+2. Codex（computer use）：按 PR 评论里的统一验收提示词，从 main 安装 build 7，走用户验收清单里机器能做的部分，回报每项结论；人耳听感部分留给用户在试听时顺带确认。
+3. 代理：验收无阻塞问题后打 `v0.5.0` tag、发 GitHub Release（附已知限制），带限制关闭 #9。
+4. 发版后：新开会话做 #168 VoiceOver 走查，作为 0.5.1。
+5. 可选：Release 下载包改用 Developer ID 签名并公证（本机已有 Developer ID 证书，公证需要用户的 Apple ID 凭据）。
 
 ## 常用入口
 
