@@ -50,3 +50,28 @@ nonisolated func keychainMutation(_ operation: @escaping @Sendable () throws -> 
 }
 
 enum CredentialMutationFailure: Error, Equatable { case inProgress, superseded }
+
+/// Callers suspended until a keyed operation (a credential save or configuration) ends.
+/// The owner keeps its own busy state and calls `resumeAll` when it clears.
+@MainActor final class IdleWaiters<Key: Hashable & Sendable> {
+    private var waiters: [Key: [UUID: CheckedContinuation<Void, Never>]] = [:]
+    /// Returns once `isBusy()` is false; throws `CancellationError` if the task is cancelled first.
+    func wait(for key: Key, while isBusy: () -> Bool) async throws {
+        while isBusy() {
+            let id = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    if !isBusy() || Task.isCancelled { continuation.resume() }
+                    else { waiters[key, default: [:]][id] = continuation }
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in self?.waiters[key]?.removeValue(forKey: id)?.resume() }
+            }
+            try Task.checkCancellation()
+        }
+        try Task.checkCancellation()
+    }
+    func resumeAll(_ key: Key) {
+        for waiter in (waiters.removeValue(forKey: key) ?? [:]).values { waiter.resume() }
+    }
+}

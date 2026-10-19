@@ -30,4 +30,29 @@ import SonoriCore
         XCTAssertNil(stored)
         XCTAssertNil(store.snapshot.textService)
     }
+
+    /// Every isolated verification run keeps summary keys in memory, as voice keys already do.
+    /// Before: only --ui-smoke-test and --installation-check did; audio smokes, listen samples
+    /// and live-chain acceptance read the real keychain for summaries.
+    func testEveryIsolatedRunKeepsSummaryKeysInMemory() {
+        for flag in ["--ui-smoke-test", "--installation-check", "--grok-audio-smoke", "--edge-audio-smoke",
+                     "--korean-audio-smoke", ListenSamples.flag, LiveChainAcceptance.flag] {
+            XCTAssertTrue(TextServiceCredentials.live(arguments: ["Sonori", flag]).isInMemory, flag)
+        }
+        XCTAssertFalse(TextServiceCredentials.live(arguments: ["Sonori"]).isInMemory)
+    }
+
+    func testGeminiBackupFallsBackToTheGeminiVoiceKey() async throws {
+        let credentials = TextServiceCredentials(inMemory: true)
+        var backup = TextServiceSettings(); backup.id = SummaryRouting.geminiCredentialID
+        let fallback = try await credentials.summaryKey(for: backup) { "voice-gemini" }
+        XCTAssertEqual(fallback, "voice-gemini")
+        try await credentials.save("summary-gemini", id: SummaryRouting.geminiCredentialID)
+        let own = try await credentials.summaryKey(for: backup) { "voice-gemini" }
+        XCTAssertEqual(own, "summary-gemini")
+        do {
+            _ = try await credentials.summaryKey(for: TextServiceSettings()) { "voice-gemini" }
+            XCTFail("only the Gemini backup borrows the voice key")
+        } catch { XCTAssertEqual(error as? TextProcessingFailure, .missingKey) }
+    }
 }

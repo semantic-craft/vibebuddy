@@ -494,3 +494,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 会话归并到哪个说话者原先拆在 `speaker(of:)`、`speakerMap()`、静态批量版 `speaker(of:projects:)`、`mergedSessions(of:)` 四处，App 的保留置顶和「最新回报」汇总又各自按 `speakerMap` 重算一遍。改为 `SonoriCore/SpeakerDirectory.swift`：由快照里的档案构造，提供 `speaker(of:)`、`members(of:)`、`rollUp(_:)`（说话者行显示其下所有会话最新的一条）和 `retentionPins(_:)`（项目说话者置顶时保留其会话历史）；`InboxStore.speakers` 每次快照变化后重建一次。
 
 改名：`AgentIdentity.usesPlatformSpeaker` → `isMergedSession`（项目说话者下的会话也是 true，旧名误导）；`AgentIdentity.speaker` → `platformSpeakerID`（只给平台说话者，不看项目说话者）。`resolvedProfile` 两支相同的继承代码合为 `AgentProfile.speaking(like:)`，新会话与新项目说话者共用 `voiceChoices(like:among:)` 选同服务商、同语言、同模型的候选声音；两者的挑选规则（新会话按序轮换，项目说话者优先选平台内未用的）保持不变。不改行为、不改落盘格式。
+
+## 2026-10-19 · 凭据：隔离判定只有一份，摘要取密钥收进凭据层
+
+架构评审候选 4（凭据保险箱）先做低风险的一段：摘要凭据 `TextServiceCredentials.shared` 原先只把 `--ui-smoke-test`、`--installation-check` 当隔离运行，而语音凭据用 `VerificationRuntime.isIsolated`（另含三个音频冒烟、试听样本、真实链路验收）；这些运行里摘要会读真实钥匙串。改为 `TextServiceCredentials.live()` 也用 `isIsolated`。摘要每次尝试的「读密钥 + 配置未变检查 + Gemini 备用借用语音 Gemini 密钥」从 PlaybackController 移到 `summaryKey(for:voiceGeminiKey:)`。读等配置结束原先 50 ms 轮询，现与语音保存等待共用 `IdleWaiters`。
+
+暂不合并两套栈为一个 `CredentialVault`：语音侧有 ACL 修复、读缓存与按服务商代数，文本侧有配置回滚，两边钥匙串条目名与格式不同；合并要改真实钥匙串路径，而代理不能用真实钥匙串验收（#156、#164 都在这里返过工）。等有真机验收窗口再做。

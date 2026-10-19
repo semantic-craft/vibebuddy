@@ -186,30 +186,14 @@ struct VoiceKeychainRead: Sendable {
     /// Generation per provider: save/disconnect only invalidate their own provider,
     /// so a pending read for one provider still lands while another is saved (#157 审查).
     private var credentialGenerations: [VoiceProvider: Int] = [:]
-    private var mutationWaiters: [VoiceProvider: [UUID: CheckedContinuation<Void, Never>]] = [:]
+    private let mutationWaiters = IdleWaiters<VoiceProvider>()
     private func generation(_ provider: VoiceProvider) -> Int { credentialGenerations[provider] ?? 0 }
     private func finishMutation(_ provider: VoiceProvider) {
         mutating.remove(provider)
-        let waiters = mutationWaiters.removeValue(forKey: provider) ?? [:]
-        for waiter in waiters.values { waiter.resume() }
-    }
-    private func cancelMutationWait(_ provider: VoiceProvider, id: UUID) {
-        mutationWaiters[provider]?.removeValue(forKey: id)?.resume()
+        mutationWaiters.resumeAll(provider)
     }
     private func awaitMutation(_ provider: VoiceProvider) async throws {
-        while mutating.contains(provider) {
-            let id = UUID()
-            await withTaskCancellationHandler {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    if !mutating.contains(provider) || Task.isCancelled { continuation.resume() }
-                    else { mutationWaiters[provider, default: [:]][id] = continuation }
-                }
-            } onCancel: {
-                Task { @MainActor [weak self] in self?.cancelMutationWait(provider, id: id) }
-            }
-            try Task.checkCancellation()
-        }
-        try Task.checkCancellation()
+        try await mutationWaiters.wait(for: provider) { mutating.contains(provider) }
     }
     init(credentials: (any VoiceCredentialStore)? = nil,
          confirmEdge: @escaping @MainActor () -> Bool = VoiceServices.requestEdgeConsent,
