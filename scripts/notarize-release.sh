@@ -1,0 +1,30 @@
+#!/bin/bash
+# Re-signs a built App with Developer ID (hardened runtime, secure timestamp),
+# notarizes and staples it, then hands it to package-distribution.sh --release.
+# Notary credentials come from a notarytool keychain profile the publisher set up
+# (`xcrun notarytool store-credentials`); this script never reads or prints them.
+#   bash scripts/notarize-release.sh [--app /absolute/Sonori.app]
+# SONORI_NOTARY_PROFILE overrides the profile name (default xw-notary).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source_app="$PWD/dist/Sonori.app"
+if [[ "${1:-}" == --app && $# == 2 ]]; then
+  source_app="$2"
+elif [[ $# != 0 ]]; then
+  echo "Usage: $0 [--app /absolute/Sonori.app]" >&2; exit 2
+fi
+[[ "$source_app" == /* && -d "$source_app" ]] || { echo 'Expected an absolute App bundle path' >&2; exit 2; }
+profile="${SONORI_NOTARY_PROFILE:-xw-notary}"
+identity=$(security find-identity -v -p codesigning | sed -nE 's/.*"(Developer ID Application: [^"]+)".*/\1/p' | head -1)
+[[ -n "$identity" ]] || { echo 'No Developer ID Application identity in the keychain.' >&2; exit 2; }
+
+work="$PWD/dist/notarize"
+rm -rf "$work"; mkdir -p "$work"
+app="$work/Sonori.app"
+ditto "$source_app" "$app"
+codesign --force --options runtime --timestamp --sign "$identity" "$app"
+codesign --verify --strict "$app"
+ditto -c -k --keepParent "$app" "$work/submit.zip"
+xcrun notarytool submit "$work/submit.zip" --keychain-profile "$profile" --wait
+xcrun stapler staple "$app"
+bash scripts/package-distribution.sh --release --app "$app"

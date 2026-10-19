@@ -38,7 +38,9 @@ while IFS= read -r dependency; do
   esac
 done < <(otool -L "$app/Contents/MacOS/Sonori" | tail -n +2 | awk '{print $1}')
 if [[ "$mode" == release ]]; then
-  if ! codesign -dv --verbose=4 "$app" 2>&1 | /usr/bin/grep -q '^Authority=Developer ID Application:'; then
+  # Capture first: grep -q exits on the first match and, under pipefail, codesign's SIGPIPE fails the pipeline.
+  signature=$(codesign -dv --verbose=4 "$app" 2>&1)
+  if ! /usr/bin/grep -q '^Authority=Developer ID Application:' <<<"$signature"; then
     echo 'Release requires a Developer ID Application signature; preview bundle rejected.' >&2
     exit 1
   fi

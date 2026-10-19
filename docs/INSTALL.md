@@ -2,7 +2,7 @@
 
 Sonori 适用于 macOS 14 及以上。安装包名称标明版本和架构：arm64 用于 Apple 芯片，x86_64 用于 Intel；不要使用不匹配的安装包。运行 App 不需要 Xcode、Swift、Python、源码或开发者个人凭据。
 
-当前提供本地 **preview** 包：ad-hoc 签名，**未做 Developer ID 签名和公证**，不保证通过 Gatekeeper。公开分发需先完成签名、公证和全新账号验收。系统阻止预览包时，请使用发布者提供的公证版本；安装流程不要求关闭系统安全保护。
+GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Developer ID 签名并经 Apple 公证，Gatekeeper 直接放行。本地 `scripts/package-distribution.sh` 生成的 **preview** 包是 ad-hoc 签名，不保证通过 Gatekeeper；系统阻止预览包时，请改用 Release 下载包。安装流程不要求关闭系统安全保护。
 
 ## 安装
 
@@ -30,7 +30,7 @@ Sonori 适用于 macOS 14 及以上。安装包名称标明版本和架构：arm
 
 ## 发布者的签名与验收
 
-本地开发使用 `bash scripts/package-distribution.sh` 生成 preview ZIP 与 SHA256。已由发布者完成 Developer ID 签名、公证并 staple 的 App，使用 `bash scripts/package-distribution.sh --release --app /绝对路径/Sonori.app` 生成 release 包；脚本会验证签名、公证票据与 Gatekeeper，不能把 ad-hoc 包标成 release。
+本地开发使用 `bash scripts/package-distribution.sh` 生成 preview ZIP 与 SHA256。发版用 `bash scripts/notarize-release.sh`：把 `dist/Sonori.app` 复制后以 Developer ID（hardened runtime、时间戳）重签，经 `notarytool` 钥匙串配置（默认 `xw-notary`，可用 `SONORI_NOTARY_PROFILE` 覆盖）公证并 staple，再调用 `package-distribution.sh --release` 生成 release 包与 SHA256；后者会验证签名、公证票据与 Gatekeeper，不能把 ad-hoc 包标成 release。
 
 开发者账号登录、证书授权和公证身份由发布者本人处理，不在聊天提供密码或凭据。按 Apple 的 [签名与公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)进行，并在 `docs/qa/` 单独记录结果。最后还需在全新 macOS 用户账号验证安装 → 登录项开关 → 第一条真实回报 → 升级 → 关闭登录项并卸载；本机隔离样例不能替代此验收。
 

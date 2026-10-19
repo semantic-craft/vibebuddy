@@ -11,7 +11,7 @@
 | main | 0.5.0 (8)，tag `v0.5.0` |
 | GitHub Release | v0.5.0，附 Apple Development 签名的 zip，[发布说明](releases/v0.5.0.md) |
 | 本机安装 | `~/Applications/Sonori.app` 是 0.5.0 (8)，Apple Development 证书签名 |
-| 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包未做 Developer ID 签名与公证 |
+| 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
 
 ## 已有能力
 
@@ -41,13 +41,12 @@
 - VoiceOver（#168）：读屏可操作路径已修——能展开选择音色和各「高级」、历史、状态页折叠组，开关平台接收，从说话者行的操作菜单试听（有回归测试）；未用真实 VoiceOver 朗读完整走查焦点顺序；阵容里按项目归组的文件夹行没有样例可验。
 - 整机断网后补收：未测。已有：四个来源 App 离线补收静默入箱、Sonori 单进程断网后不换声且恢复后新回报正常播放；整机 Wi-Fi 断开只多出系统网络切换这一点差别（2026-10-19 用户决定跳过）。
 - 未测：注销后登录项自启、系统字号／增强对比度／减弱动态效果、顶部胶囊关闭与切换 Space。都有设置开关或局部证据，没有完整走查。
-- 非公证版本，陌生用户首次打开需要在系统设置里放行。
+- 下载包已公证，但没有在全新 macOS 用户账号上做安装验收。
 
 ## 下一步
 
 1. 用户试听后若听不出区别或听不到声音，开 issue 作为 0.5.1。
-2. 可选：Release 下载包改用 Developer ID 签名并公证（本机已有 Developer ID 证书，公证需要用户的 Apple ID 凭据）。
-3. 新功能需求由用户提出后另开里程碑。
+2. 新功能需求由用户提出后另开里程碑。
 4. 实验：Edge 边合成边播保持默认关闭（`defaults write com.sonori.agentvoice experimentalEdgeStreaming -bool YES` 后重启 App 开启）。现在的做法是每段一个播放器，段间会有停顿；要默认开启，得先改成社区通行的连续播放（AVAudioEngine + AVAudioPlayerNode 排队 PCM），见 DECISIONS 2026-10-19。
 
 ## 常用入口
