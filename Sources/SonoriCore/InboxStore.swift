@@ -120,6 +120,10 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     /// Whether the user pinned a speaker or session; installed by the App from its isolated or
     /// user pin preferences. Until it is installed the hot zone is never trimmed.
     public var isPinned: ((AgentIdentity) -> Bool)?
+    /// Live-listening retention (`InboxRetention.SessionLimits.live`, set by the App): only
+    /// the newest reports of the most recent sessions are kept, and a session without a
+    /// report left leaves the lineup. Nil keeps the 30-day history.
+    public var sessionLimits: InboxRetention.SessionLimits?
     /// Profiles whose history is kept: pinned ones, and sessions whose project speaker is pinned
     /// (a pinned platform speaker is honoured by `InboxRetention` itself).
     public var retentionPins: Set<AgentIdentity>? { isPinned.map { speakers.retentionPins($0) } }
@@ -167,7 +171,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         if let pins, now != nil || !changeSet.addedReports.isEmpty || pins != trimmedPins {
             let clock = now ?? .now
             let plan = InboxRetention.hotPlan(index.reports(in: next), now: clock, pinned: pins,
-                                              queued: Set(next.queue.map(\.reportID)))
+                                              queued: Set(next.queue.map(\.reportID)), sessionLimits: sessionLimits)
             if !plan.evicted.isEmpty { evicted = next.reports.filter { plan.evicted.contains($0.id) } }
             if InboxRetention.apply(plan, to: &next, now: clock, pinned: pins) {
                 changeSet = InboxChangeSet.diff(snapshot, next)
@@ -371,8 +375,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         return additions.count
     }
     /// Short-lived session cleanup (#139). Deletes a session profile only when it was never
-    /// customized, has no report within 30 days in either the hot or cold zone, and has no
-    /// active or warm connection. Cold-zone timestamps are queried on the writer queue.
+    /// customized, has no active or warm connection, and has no report within 30 days in the
+    /// hot or cold zone; with `sessionLimits`, already once no report is left and it joined
+    /// at least `warmWindow` ago (the lineup is for live progress). Cold-zone timestamps are queried on the writer queue.
     public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = [], activeConnections: Set<AgentIdentity> = []) throws {
         let effectivePinned = pinned.union(retentionPins ?? [])
         let hotLatest = Dictionary(grouping: snapshot.reports, by: \.agent).mapValues { $0.map(\.receivedAt).max()! }
@@ -446,7 +451,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             if latestReport == nil && profile.joinedAt == nil { initialize.insert(profile.id) }
             if liveConnections.contains(profile.id) { continue }
             let age = now.timeIntervalSince(activity)
-            if age >= InboxRetention.coldAge { removed.insert(profile.id) }
+            if age >= InboxRetention.coldAge || (sessionLimits != nil && latestReport == nil && age >= SourceActivityPolicy.warmWindow) {
+                removed.insert(profile.id)
+            }
             else if age >= 7 * 24 * 60 * 60 { ended.insert(profile.id) }
         }
         // A project speaker has no reports of its own; it goes with its last session (#176).

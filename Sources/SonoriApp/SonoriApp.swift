@@ -31,6 +31,7 @@ import SonoriCore
             else { acquiredLease = try StoreLease(directory: directory) }
             let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"), database: directory.appendingPathComponent("inbox.sqlite"))
             store.persistDelay = 2
+            store.sessionLimits = .live
             if hookPreview { try store.update { $0.automatic = false; $0.paused = true } }
             AppDelegate.storeToFlush = store
             #if DEBUG || SONORI_DEVELOPMENT

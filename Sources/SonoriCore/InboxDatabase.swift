@@ -602,29 +602,22 @@ final class InboxDatabase: @unchecked Sendable {
 
     /// Deletes cold rows by `InboxRetention.coldRemovals` and records the trim in
     /// `meta`. Returns nil when nothing was removed (the previous record stays).
-    func pruneCold(now: Date, pinned: Set<AgentIdentity>, rowLimit: Int = InboxRetention.coldRowLimit,
-                   byteLimit: Int = InboxRetention.coldByteLimit) throws -> InboxColdTrim? {
+    func pruneCold(now: Date, pinned: Set<AgentIdentity>, sessionLimits: InboxRetention.SessionLimits? = nil,
+                   rowLimit: Int = InboxRetention.coldRowLimit, byteLimit: Int = InboxRetention.coldByteLimit) throws -> InboxColdTrim? {
         let cutoff = now.addingTimeInterval(-InboxRetention.coldAge)
         let totalRows = Int(try scalarInt("SELECT count(*) FROM reports") ?? 0)
         let totalBytes = try usedBytes()
-        var sessions: [AgentIdentity] = []
-        try rows("SELECT identity FROM reports GROUP BY identity ORDER BY max(received_at) DESC", []) { statement in
-            if let identity = Self.identity(columnText(statement, 0) ?? "") { sessions.append(identity) }
-            return true
-        }
-        let kept = InboxRetention.keptSessions(newestFirst: sessions, pinned: pinned)
-        // Within both caps only rows past the age limit or outside the kept sessions
+        // Within both caps and without session limits only rows past the age limit
         // can go; otherwise the whole cold zone is a candidate, oldest first.
-        let overCaps = totalRows > rowLimit || totalBytes > byteLimit
-        let dropped = sessions.filter { !kept.contains($0) && !InboxRetention.isProtected($0, pinned: pinned) }
+        let everyRow = totalRows > rowLimit || totalBytes > byteLimit || sessionLimits != nil
         var candidates: [InboxRetention.ColdRow] = []
         let sql = """
             SELECT r.id, r.identity, r.received_at,
                    length(r.metadata) + coalesce(length(CAST(b.text AS BLOB)), 0) + coalesce(length(CAST(b.requirement_context AS BLOB)), 0)
             FROM reports r LEFT JOIN report_bodies b ON b.seq = r.seq
-            WHERE r.hot = 0\(overCaps || !dropped.isEmpty ? "" : " AND r.received_at < ?1") ORDER BY r.received_at ASC, r.id DESC
+            WHERE r.hot = 0\(everyRow ? "" : " AND r.received_at < ?1") ORDER BY r.received_at ASC, r.id DESC
             """
-        try rows(sql, overCaps || !dropped.isEmpty ? [] : [.real(cutoff.timeIntervalSinceReferenceDate)]) { statement in
+        try rows(sql, everyRow ? [] : [.real(cutoff.timeIntervalSinceReferenceDate)]) { statement in
             guard let identity = Self.identity(columnText(statement, 1) ?? "") else { return true }
             candidates.append(.init(id: columnText(statement, 0) ?? "", agent: identity,
                                     receivedAt: Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 2)),
@@ -632,7 +625,7 @@ final class InboxDatabase: @unchecked Sendable {
             return true
         }
         let removed = InboxRetention.coldRemovals(candidates, totalRows: totalRows, totalBytes: totalBytes, now: now,
-                                                  pinned: pinned, keptSessions: kept, rowLimit: rowLimit, byteLimit: byteLimit)
+                                                  pinned: pinned, sessionLimits: sessionLimits, rowLimit: rowLimit, byteLimit: byteLimit)
         guard !removed.isEmpty else { return nil }
         let previous = try lastColdTrim()
         let inheritedProfiles = previous?.at == now ? previous?.removedProfiles ?? 0 : 0
