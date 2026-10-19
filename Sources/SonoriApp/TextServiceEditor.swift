@@ -48,13 +48,17 @@ private struct TextServiceConnectionSheet: View {
                     })) {
                         ForEach(SummaryProvider.allCases, id: \.self) { Text($0.label).tag($0) }
                     }.accessibilityIdentifier(AXID.summaryProvider)
-                    HStack {
-                        TextField("模型名称", text: $settings.model).focused($editing, equals: .model).onSubmit(applyExisting)
-                        Menu("推荐模型") {
-                            ForEach((settings.provider ?? .custom).models, id: \.self) { name in
-                                Button(name) { settings.model = name; applyExisting() }
-                            }
-                        }.disabled((settings.provider ?? .custom).models.isEmpty)
+                    LabeledContent("模型名称") {
+                        HStack {
+                            TextField("模型名称", text: $settings.model, prompt: Text("模型或接入点 ID"))
+                                .labelsHidden().textFieldStyle(.roundedBorder).frame(minWidth: 220)
+                                .focused($editing, equals: .model).onSubmit(applyExisting)
+                            Menu("推荐模型") {
+                                ForEach((settings.provider ?? .custom).models, id: \.self) { name in
+                                    Button(name) { settings.model = name; applyExisting() }
+                                }
+                            }.fixedSize().disabled((settings.provider ?? .custom).models.isEmpty)
+                        }
                     }
                     SonoriKeyField(title: "API 密钥", text: $key, hasSavedKey: store.snapshot.textService != nil, onSubmit: connect)
                     if settings.provider == .qwen {
