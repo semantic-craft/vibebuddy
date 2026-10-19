@@ -6,6 +6,8 @@
 
 0.6.0（build 9）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.6.0)）：状态页、菜单栏和阵容按参考设计改版（#196、#197、#199），设置输入框更醒目（#193、#195），另有若干性能修复，见[发布说明](releases/v0.6.0.md)。0.5.0 的 [#9 发布验收](https://github.com/semantic-craft/sonori/issues/9) 已带已知限制关闭。没有开放的里程碑。
 
+2026-10-19 架构评审（6 个候选）已按 DECISIONS 当日条目落地到 main，均为不改行为的重构，另修了一处隔离运行读真实钥匙串的漏洞（#207）：回报收件入口（#203）、平台注册表（#204）、说话者目录（#206）、凭据隔离与摘要取密钥（#207）、SpeechPlan 与试听状态（#208、#209）、具名设置方法（#210）、Hook 状态码测试。尚未发版。
+
 | 层次 | 状态 |
 |---|---|
 | main | 0.6.0 (9)，tag `v0.6.0` |
@@ -47,6 +49,7 @@
 
 1. 用户试听后若听不出区别或听不到声音，开 issue 作为 0.5.1。
 2. 新功能需求由用户提出后另开里程碑。
+3. 架构评审剩余两项，都需要真机窗口再做：播报控制器的显式状态机（`PlaybackSession`，剩余旗标仍在 `PlaybackController`，需人耳回归）；两套凭据栈合为一个 `CredentialVault`（要改真实钥匙串路径）。理由见 DECISIONS 2026-10-19。
 4. 实验：Edge 边合成边播保持默认关闭（`defaults write com.sonori.agentvoice experimentalEdgeStreaming -bool YES` 后重启 App 开启）。现在的做法是每段一个播放器，段间会有停顿；要默认开启，得先改成社区通行的连续播放（AVAudioEngine + AVAudioPlayerNode 排队 PCM），见 DECISIONS 2026-10-19。
 
 ## 常用入口
