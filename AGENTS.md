@@ -31,6 +31,8 @@ bash scripts/build-app.sh
 
 需要已有 macOS 14+ 与 Swift 6 工具链。打包产物为当前工作区 `dist/Sonori.app`，使用 ad-hoc 签名，不是公证发行版；不复制到 Applications。
 
+更新本机日常 App 时，用 `SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh` 构建，再走 `scripts/app-lifecycle.py install`。安装入口会拒绝 ad hoc 签名的包，否则每次安装都会让用户输入钥匙串密码（LESSONS，3 次）。
+
 界面验收使用隔离实例：
 
 ```sh

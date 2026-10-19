@@ -32,7 +32,13 @@ if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Conte
 cp -R "$bin_dir/Sonori_SonoriApp.bundle" "$app_dir/Contents/Resources/"
 cp LICENSE "$app_dir/Contents/Resources/LICENSE"
 if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
-codesign --force --sign - "$app_dir"
+# Default ad hoc for packaging and verification. A build meant for the daily install
+# passes SONORI_SIGN_IDENTITY=auto (or a name); app-lifecycle.py install refuses ad hoc.
+if [[ -n "${SONORI_SIGN_IDENTITY:-}" ]]; then
+  codesign --force --sign "$(bash scripts/stable-sign-identity.sh)" "$app_dir"
+else
+  codesign --force --sign - "$app_dir"
+fi
 codesign --verify --strict "$app_dir"
 if [[ -z "${SONORI_APP_DIR:-}" ]] && ! python3 scripts/finish-app-registration.py --generated standard; then
   echo "warning: App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation." >&2

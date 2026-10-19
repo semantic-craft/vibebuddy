@@ -42,6 +42,31 @@ def stopped(app):
         raise ValueError(f'App is running; quit it yourself before installation: {app}')
 
 
+def requirement(app):
+    """The designated requirement Keychain items and privacy grants trust."""
+    result = subprocess.run(['/usr/bin/codesign', '-d', '-r-', str(app)], capture_output=True, text=True, check=True)
+    text = result.stdout + result.stderr
+    # Ad hoc signatures print an implicit requirement: `# designated => cdhash H"…"`.
+    lines = (line.removeprefix('# ') for line in text.splitlines())
+    return next((line.split('=>', 1)[1].strip() for line in lines if line.startswith('designated =>')), '')
+
+
+STABLE_BUILD = 'SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh (or bash scripts/build-development-app.sh <project>)'
+
+
+def require_stable_signature(source, destination):
+    # Ad hoc requirements are the per-build cdhash: every install would ask for the
+    # login keychain password again (#156, 2026-10-19).
+    candidate = requirement(source)
+    if not candidate or candidate.startswith('cdhash'):
+        raise ValueError(f'{source} is ad hoc signed; Keychain would ask for the login password after every install. Build it with {STABLE_BUILD}')
+    if destination.exists():
+        installed = requirement(destination)
+        if installed and not installed.startswith('cdhash') and installed != candidate:
+            raise ValueError(f'{source} is signed by a different identity than {destination}; Keychain grants would be lost. '
+                             f'Sign with the installed identity: {installed}')
+
+
 def unregister(app):
     # Not-registered is already the desired state. Other errors keep recovery evidence.
     result = subprocess.run([LS, '-u', str(app)], capture_output=True, text=True)
@@ -178,6 +203,7 @@ def install(source, destination, apply=False):
     stopped(source)
     stopped(destination)
     command('/usr/bin/codesign', '--verify', '--strict', source)
+    require_stable_signature(source, destination)
     print(f'{"Install" if apply else "Preview only"}: {source} -> {destination} ({metadata.get("CFBundleShortVersionString")})', flush=True)
     if not apply:
         return
