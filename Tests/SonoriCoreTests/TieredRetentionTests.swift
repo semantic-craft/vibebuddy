@@ -93,51 +93,68 @@ import CSQLite
                        ["zero", "pinned", "platform", "day31"], "without pins the same rows are ordinary")
     }
 
-    /// Session rule: only the 15 most recently active sessions keep reports. An
-    /// older session's report leaves (deleted, not kept cold) unless a pending job
-    /// still references it; pinned sessions neither count nor go.
-    func testHotPlanKeepsOnlyLatestSessionsExceptQueuedAndPinned() {
+    /// Live session limits: only the 15 most recently active sessions keep reports,
+    /// each its newest 2. Anything else leaves (deleted, not kept cold) unless a
+    /// pending job still references it; pinned sessions neither count nor go.
+    func testLiveLimitsKeepNewestTwoOfLatestSessionsExceptQueuedAndPinned() {
         let pinned = profile("pinned")
         let sessions = (0..<17).map { profile("s\($0)") }
         var reports = sessions.enumerated().map { n, session in
             Report(nativeID: "r\(n)", agent: session.id, text: "r", occurredAt: now, receivedAt: now.addingTimeInterval(-Double(n) * 60))
         }
-        reports.append(Report(nativeID: "pinned", agent: pinned.id, text: "r", occurredAt: now, receivedAt: now.addingTimeInterval(-3600)))
+        let earlier = (1...3).map { n in
+            Report(nativeID: "s0-\(n)", agent: sessions[0].id, text: "r", occurredAt: now, receivedAt: now.addingTimeInterval(-Double(n) * 3600))
+        }
+        reports += earlier
+        reports += (0..<3).map { n in
+            Report(nativeID: "pinned-\(n)", agent: pinned.id, text: "r", occurredAt: now, receivedAt: now.addingTimeInterval(-Double(n) * 3600))
+        }
         let ordered = historyOrder(reports).map { key in reports.first { $0.id == key }! }
-        let plan = InboxRetention.hotPlan(ordered, now: now, pinned: [pinned.id], queued: [reports[16].id])
-        XCTAssertEqual(plan.expired, [reports[15].id])
+        let plan = InboxRetention.hotPlan(ordered, now: now, pinned: [pinned.id], queued: [reports[16].id, earlier[2].id],
+                                          sessionLimits: .live)
+        XCTAssertEqual(plan.expired, [reports[15].id, earlier[1].id])
         XCTAssertEqual(plan.evicted, [])
     }
 
-    /// The session rule reaches SQLite: once 15 newer sessions report, the oldest
-    /// session's hot reports and its cold rows are gone, also after a restart.
-    func testOlderSessionLeavesMemoryAndDatabase() async throws {
+    /// Live limits reach SQLite and the lineup: on upgrade from the 30-day history,
+    /// cold rows go; a session's older reports and a session pushed out by 15 newer
+    /// ones are gone after a restart, and the pushed-out session leaves the lineup.
+    func testLiveLimitsTrimDatabaseAndLineup() async throws {
         let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
         let received = Date()
-        let old = profile("old"), newer = (0..<15).map { profile("new\($0)") }
         let store = try open(root)
+        var old = profile("old"); old.joinedAt = received.addingTimeInterval(-7200); old.voice = store.defaultVoice
+        let newer = (0..<15).map { profile("new\($0)") }
         store.isPinned = { _ in false }
         try store.save(old)
         for session in newer { try store.save(session) }
-        // 2100 reports: 100 are evicted to the cold zone.
+        // Before live limits, 2100 reports: 100 are evicted to the cold zone.
         let oldReports = (0..<2100).map { n in
             let at = received.addingTimeInterval(-3600 - Double(n))
             return Report(nativeID: "\(n)", agent: old.id, text: "旧 \(n)", occurredAt: at, receivedAt: at)
         }
         try store.update { $0.reports += oldReports }
-        let beforeNewer = await allPages(store)
-        XCTAssertEqual(beforeNewer.count, 2100)
+        let beforeLimits = await allPages(store)
+        XCTAssertEqual(beforeLimits.count, 2100)
 
-        let newReports = newer.enumerated().map { n, session in
-            Report(nativeID: "n\(n)", agent: session.id, text: "新 \(n)", occurredAt: received, receivedAt: received.addingTimeInterval(-Double(n)))
+        store.sessionLimits = .live
+        let newReports = newer.enumerated().flatMap { n, session in
+            (0..<3).map { k in
+                Report(nativeID: "n\(n)-\(k)", agent: session.id, text: "新 \(n)", occurredAt: received,
+                       receivedAt: received.addingTimeInterval(-Double(n * 3 + k)))
+            }
         }
         try store.update { $0.reports += newReports }
         try store.cleanUpHistory(now: received, pinned: [])
-        XCTAssertEqual(Set(store.snapshot.reports.map(\.id)), Set(newReports.map(\.id)))
+        let kept = newReports.filter { !$0.nativeID.hasSuffix("-2") }
+        XCTAssertEqual(Set(store.snapshot.reports.map(\.id)), Set(kept.map(\.id)))
         XCTAssertEqual(store.coldTrim?.removed, 100)
+        try store.cleanUpSessions(now: received, pinned: [])
+        XCTAssertFalse(store.snapshot.agents.contains { $0.id == old.id })
+        XCTAssertEqual(store.snapshot.agents.filter { newer.map(\.id).contains($0.id) }.count, 15)
         let reopened = try open(root)
         let afterRestart = await allPages(reopened)
-        XCTAssertEqual(afterRestart, historyOrder(newReports))
+        XCTAssertEqual(afterRestart, historyOrder(kept))
     }
 
     /// Reports evicted from the 2000-report hot zone stay in SQLite: history pages

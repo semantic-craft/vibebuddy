@@ -40,11 +40,12 @@ extension InboxStore {
         }
     }
 
-    /// Trims the cold zone (latest 15 sessions, 30 days, 200,000 rows or 512 MB) and records the
+    /// Trims the cold zone (30 days, 200,000 rows or 512 MB; with session limits every
+    /// unprotected row) and records the
     /// trim for the status panel. A no-op on JSON, which has no cold zone. In the
     /// cooperative mode a failure is left to the next minute's cleanup.
-    func pruneColdZone(now: Date, pinned: Set<AgentIdentity>) throws {
-        try onColdZone({ (database: InboxDatabase) -> InboxColdTrim? in try database.pruneCold(now: now, pinned: pinned) }) { [weak self] (result: Result<InboxColdTrim?, Error>) in
+    func pruneColdZone(now: Date, pinned: Set<AgentIdentity>, sessionLimits: InboxRetention.SessionLimits?) throws {
+        try onColdZone({ (database: InboxDatabase) -> InboxColdTrim? in try database.pruneCold(now: now, pinned: pinned, sessionLimits: sessionLimits) }) { [weak self] (result: Result<InboxColdTrim?, Error>) in
             guard let self, case .success(let trim?) = result else { return }
             coldTrim = trim
             revision &+= 1
