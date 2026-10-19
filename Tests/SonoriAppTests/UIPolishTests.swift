@@ -4,28 +4,16 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class UIPolishTests: XCTestCase {
-    func testAvailableVoicesPrecedeCollapsedProvidersAndReconnectMovesRows() {
+    /// Tiles count voices in the chosen language, so a provider with none is greyed out instead of hidden.
+    func testProviderTilesCountVoicesInTheChosenLanguage() throws {
         let entries = LineupCatalog.makeEntries(systemVoices: [LineupVoice(provider: "system", voiceID: "stub", name: "系统示例", language: "zh-CN")])
-        let disconnected = LineupCatalog.presentation(query: "", filter: .all, favorites: [], configured: [], entries: entries)
-        XCTAssertTrue(disconnected.available.flatMap(\.1).allSatisfy(\.selectable))
-        XCTAssertTrue(disconnected.available.flatMap(\.1).contains { $0.binding.provider == "system" })
-        XCTAssertTrue(disconnected.available.flatMap(\.1).contains { $0.binding.provider == "edgeTTS" })
-        XCTAssertTrue(disconnected.locked.flatMap(\.1).allSatisfy { !$0.selectable })
-        let connected = LineupCatalog.presentation(query: "", filter: .all, favorites: [], configured: ["doubao"], entries: entries)
-        XCTAssertTrue(connected.available.flatMap(\.1).contains { $0.binding.provider == "doubao" })
-        XCTAssertFalse(connected.locked.contains { $0.0 == "doubao" })
-        XCTAssertTrue(connected.available.contains { $0.0.contains("豆包") })
-        XCTAssertFalse(connected.available.contains { $0.0.contains("system") || $0.0.contains("zh-CN") })
-        XCTAssertEqual(disconnected.available.flatMap(\.1).count + disconnected.locked.flatMap(\.1).count, entries.count)
-    }
-
-    func testFilteringAppliesToLockedCountsAndFavorites() throws {
-        let entries = LineupCatalog.makeEntries(systemVoices: [])
+        let korean = LineupCatalog.providerTiles(language: .korean, favorites: [], in: entries)
+        XCTAssertEqual(korean.first { $0.provider == "system" }?.count, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(korean.first { $0.provider == "openai" }).count, 0)
+        XCTAssertFalse(korean.contains { $0.provider == VoicePicker.favoritesTile })
         let favorite = try XCTUnwrap(entries.first { $0.binding.provider == "grok" })
-        let presentation = LineupCatalog.presentation(query: "", filter: .favorites, favorites: [favorite.id], configured: [], entries: entries)
-        XCTAssertTrue(presentation.available.isEmpty)
-        XCTAssertEqual(presentation.locked.flatMap(\.1).map(\.id), [favorite.id])
-        XCTAssertTrue(LineupCatalog.presentation(query: "no-such-voice-xyz", filter: .all, favorites: [], configured: [], entries: entries).locked.isEmpty)
+        let withFavorite = LineupCatalog.providerTiles(language: .japanese, favorites: [favorite.id], in: entries)
+        XCTAssertEqual(withFavorite.first, LineupCatalog.ProviderTile(provider: VoicePicker.favoritesTile, count: 1))
     }
 
     func testSettingsPanelAndMenuBarPreferenceSurviveRecreation() {

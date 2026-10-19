@@ -21,9 +21,6 @@ struct LineupVoiceDrawer: View {
     @State private var choosingVoice = false
     @ObservedObject private var preferences = ShellPreferences.shared
     @State private var query = ""
-    @State private var tab: VoiceFilter = .all
-    /// Empty shows every provider.
-    @State private var providerFilter = ""
     @Environment(\.openSettings) private var openSettings
     private func connectProvider() {
         ShellPreferences.shared.panel = .voices
@@ -56,31 +53,16 @@ struct LineupVoiceDrawer: View {
                 LabeledContent("当前音色", value: LineupCatalog.voice(of: effectiveProfile).name).accessibilityIdentifier(ax("currentVoice"))
                 styleControls
                 TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
-                Picker("音色筛选", selection: $tab) {
-                    ForEach(VoiceFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.accessibilityIdentifier(ax("voiceFilter"))
-                Picker("声音服务", selection: $providerFilter) {
-                    Text("全部").tag("")
-                    ForEach(LineupCatalog.providers(in: catalogEntries), id: \.self) { Text(LineupCatalog.providerName($0)).tag($0) }
-                }.accessibilityIdentifier(ax("providerFilter"))
                 SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
-                    let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: providerFilter.isEmpty ? catalogEntries : catalogEntries.filter { $0.binding.provider == providerFilter })
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: Theme.Space.xs) {
-                            ForEach(presentation.available, id: \.0) { name, rows in
-                                SectionHeader(title: name).accessibilityIdentifier(AXID.child(ax("voiceSection"), name))
-                                ForEach(rows) { entry in voiceRow(entry) }
-                            }
-                            ForEach(presentation.locked, id: \.0) { provider, _ in
-                                Button("连接 \(LineupCatalog.providerName(provider))…") { connectProvider() }.accessibilityIdentifier(AXID.child(ax("connectProvider"), provider))
-                            }
-                            if presentation.available.isEmpty && presentation.locked.isEmpty {
-                                EmptyState(title: "没有匹配音色", symbol: "magnifyingglass", detail: "调整搜索、语言或服务筛选。", identifier: ax("emptyVoices")) {
-                                    Button("重置音色筛选") { query = ""; tab = .all; providerFilter = "" }.accessibilityIdentifier(ax("resetVoices"))
-                                }
-                            }
-                        }
-                    }.frame(height: Theme.Size.voiceListHeight)
+                    VoicePicker(entries: catalogEntries, current: LineupCatalog.voice(of: effectiveProfile), configured: Set(services.configured.map(\.rawValue)), identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "inspector"), query: query,
+                                favorites: store.snapshot.favoriteVoices ?? [], select: choose, connect: { _ in connectProvider() },
+                                preview: { entry in
+                                    var preview = effectiveProfile; preview.overridesDefaults = true; preview.catalogVoice = entry.binding
+                                    preview.voice = preview.voice.binding(entry.binding)
+                                    player.preview(preview)
+                                },
+                                toggleFavorite: { entry in model.perform { try store.toggleFavorite(entry.binding) } },
+                                resetQuery: { query = "" })
                 }
                 .accessibilityIdentifier(ax("voiceDisclosure"))
                 .onChange(of: query) { _, _ in choosingVoice = true }
@@ -200,34 +182,12 @@ struct LineupVoiceDrawer: View {
             }
         })
     }
-    private func voiceRow(_ entry: LineupCatalog.Entry) -> some View {
-        let identifier = AXID.child(ax("voices"), entry.id)
-        let isCurrent = LineupCatalog.voice(of: effectiveProfile).id == entry.id
-        let favorite = (store.snapshot.favoriteVoices ?? []).contains(entry.id)
-        return SonoriActionRow(identifier: identifier, title: "选择 \(entry.binding.name)", selected: isCurrent, value: isCurrent ? "当前音色" : favorite ? "已收藏" : "未收藏", activate: {
-            if services.available(entry.binding.provider) {
-                do {
-                    try model.voiceDirectory.ensureAvailable([entry.binding])
-                    try store.assignVoice(entry.binding, to: profile.id)
-                    errorMessage = nil
-                } catch { errorMessage = error.localizedDescription }
-            } else { connectProvider() }
-        }, actions: [
-            SonoriRowAction(id: AXID.child(identifier, "favorite"), title: "\(favorite ? "取消收藏" : "收藏") \(entry.binding.name)", symbol: favorite ? "star.fill" : "star") {
-                model.perform { try store.toggleFavorite(entry.binding) }
-            },
-            SonoriRowAction(id: AXID.child(identifier, "preview"), title: "试听 \(entry.binding.name)", symbol: "play.circle", enabled: services.available(entry.binding.provider)) {
-                var preview = effectiveProfile; preview.overridesDefaults = true; preview.catalogVoice = entry.binding
-                preview.voice = preview.voice.binding(entry.binding)
-                player.preview(preview)
-            }
-        ]) {
-            BrandTile(mark: .provider(entry.binding.provider), size: Theme.Size.tileInline)
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                Text(entry.binding.name).font(Theme.Font.body)
-                Text(LineupCatalog.providerName(entry.binding.provider)).font(Theme.Font.body).foregroundStyle(.secondary)
-            }
-        }.accessibilityValue(isCurrent ? "当前音色" : favorite ? "已收藏" : "未选择")
+    private func choose(_ entry: LineupCatalog.Entry) {
+        do {
+            try model.voiceDirectory.ensureAvailable([entry.binding])
+            try store.assignVoice(entry.binding, to: profile.id)
+            errorMessage = nil
+        } catch { errorMessage = error.localizedDescription }
     }
     private func ax(_ element: String) -> String {
         AXID.child(AXID.lineupRow(profile.id.dragToken), "inspector.\(element)")

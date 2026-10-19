@@ -158,19 +158,18 @@ enum VoiceFilter: String, CaseIterable {
         default: VoiceProvider(rawValue: provider)?.display ?? "其他声音服务"
         }
     }
-    struct Presentation {
-        let available: [(String, [Entry])]
-        let locked: [(String, [Entry])]
+    struct ProviderTile: Equatable {
+        let provider: String
+        /// Voices in the language; 0 tiles stay visible but disabled.
+        let count: Int
     }
-    static func presentation(query: String, filter: VoiceFilter, favorites: [String], configured: Set<String>, entries: [Entry]) -> Presentation {
-        let groups = groups(query: query, filter: filter, favorites: favorites, entries: entries)
-        let available = groups.compactMap { name, rows -> (String, [Entry])? in
-            let selectable = rows.filter { $0.selectable || configured.contains($0.binding.provider) }
-            return selectable.isEmpty ? nil : (name, selectable)
+    /// One tile per provider, plus a leading favorites tile when favorites are offered and speak the language.
+    static func providerTiles(language: VoiceLanguage, favorites: [String]?, in entries: [Entry]) -> [ProviderTile] {
+        let providers = providers(in: entries).map { provider in
+            ProviderTile(provider: provider, count: entries.filter { $0.binding.provider == provider && speaks($0, language) }.count)
         }
-        let lockedRows = groups.flatMap(\.1).filter { !$0.selectable && !configured.contains($0.binding.provider) }
-        let providers = Array(Set(lockedRows.map { $0.binding.provider })).sorted()
-        return Presentation(available: available, locked: providers.map { provider in (provider, lockedRows.filter { $0.binding.provider == provider }) })
+        let favoriteCount = entries.filter { (favorites ?? []).contains($0.id) && speaks($0, language) }.count
+        return (favoriteCount > 0 ? [ProviderTile(provider: VoicePicker.favoritesTile, count: favoriteCount)] : []) + providers
     }
     static func languageLabel(_ language: VoiceLanguage) -> String { languageLabel(language.rawValue) }
     static func languageLabel(_ language: String) -> String {

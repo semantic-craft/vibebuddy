@@ -256,53 +256,25 @@ private struct PlatformDefaultSettings: View {
         model.perform { try store.updatePlatformDefaults(for: source, change) }
     }
     private var entries: [LineupCatalog.Entry] { model.voiceDirectory.snapshot.entries }
-    /// Browsing choices; nil follows the saved voice so reopening shows where it lives.
-    @State private var pickedProvider: String?
-    @State private var pickedLanguage: VoiceLanguage?
-    private var provider: String? { pickedProvider ?? defaults.voice?.provider }
-    private var language: VoiceLanguage? {
-        guard let provider else { return nil }
-        let offered = LineupCatalog.languages(of: provider, in: entries)
-        let saved = defaults.voice.flatMap { voice in voice.provider == provider ? VoiceLanguage(rawValue: String(voice.language.prefix(2))) : nil }
-        return [pickedLanguage, saved].compactMap { $0 }.first { offered.contains($0) } ?? offered.first
-    }
-    private var selectedVoice: String {
-        guard let voice = defaults.voice else { return "" }
-        return voice.provider + ":" + voice.voiceID + ":" + voice.language
-    }
-    private func voiceKey(_ entry: LineupCatalog.Entry) -> String { entry.binding.provider + ":" + entry.binding.voiceID + ":" + entry.binding.language }
+    /// Turning "follow global" off only reveals the picker; nothing is saved until a voice is chosen.
+    @State private var choosing = false
     var body: some View {
-        let selection = selectedVoice
-        let voices = provider.flatMap { provider in language.map { LineupCatalog.voices(of: provider, language: $0, in: entries) } } ?? []
         Section {
-            Picker("声音服务", selection: Binding(get: { provider ?? "global" }, set: { value in
-                if value == "global" { pickedProvider = nil; pickedLanguage = nil; update { $0.voice = nil } }
-                else { pickedProvider = value; pickedLanguage = nil }
-            })) {
-                Text("跟随全局（系统声音）").tag("global")
-                ForEach(LineupCatalog.providers(in: entries), id: \.self) { provider in
-                    Text(services.available(provider) ? LineupCatalog.providerName(provider) : "\(LineupCatalog.providerName(provider))（未连接）").tag(provider)
-                }
-            }.accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "voiceProvider"))
-            if let provider {
-                Picker("语言", selection: Binding(get: { language ?? .chinese }, set: { pickedLanguage = $0 })) {
-                    ForEach(LineupCatalog.languages(of: provider, in: entries), id: \.self) { Text(LineupCatalog.languageLabel($0)).tag($0) }
-                }.accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "voiceLanguage"))
-                Picker("音色", selection: Binding(get: { selection }, set: { id in
-                    guard let entry = voices.first(where: { voiceKey($0) == id }) else { return }
-                    model.perform {
-                        try model.voiceDirectory.ensureAvailable([entry.binding])
-                        update { $0.voice = store.defaultVoice.binding(entry.binding) }
-                    }
-                })) {
-                    if !voices.contains(where: { voiceKey($0) == selection }) {
-                        Text(defaults.voice.map { "当前：\(LineupCatalog.voiceName($0))" } ?? "请选择音色").tag(selection)
-                    }
-                    ForEach(voices, id: \.selfKey) { entry in Text(entry.binding.name).tag(voiceKey(entry)) }
-                }.disabled(!services.available(provider)).accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "voice"))
-                if !services.available(provider) {
-                    Text("先在“声音服务”里连接\(LineupCatalog.providerName(provider))，再选音色。").font(Theme.Font.body).foregroundStyle(.secondary)
-                }
+            Toggle("跟随全局（系统声音）", isOn: Binding(get: { defaults.voice == nil && !choosing }, set: { follow in
+                choosing = !follow
+                if follow { update { $0.voice = nil } }
+            })).accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "followGlobalVoice"))
+            if defaults.voice != nil || choosing {
+                VoicePicker(entries: entries, current: defaults.voice.map { LineupVoice(provider: $0.provider, voiceID: $0.voiceID, name: LineupCatalog.voiceName($0), language: $0.language, model: $0.model) },
+                            configured: Set(services.configured.map(\.rawValue)), identifier: AXID.child(AXID.sourceDetail(source), "defaultVoice"),
+                            select: { entry in
+                                model.perform {
+                                    try model.voiceDirectory.ensureAvailable([entry.binding])
+                                    update { $0.voice = store.defaultVoice.binding(entry.binding) }
+                                }
+                            }, connect: { _ in
+                                ShellPreferences.shared.panel = .voices
+                            })
             }
             Picker("提示规则", selection: Binding(get: { defaults.milestoneRule?.effectiveAnnouncement ?? .milestones }, set: { rule in
                 update { var value = $0.milestoneRule ?? MilestoneRule(); value.announcement = rule; $0.milestoneRule = value }
@@ -323,12 +295,8 @@ private struct PlatformDefaultSettings: View {
             Text("影响后续任务；自动错开仅用于新接入的说话者。")
         }.onAppear {
             services.refresh()
-        }.onChange(of: source) { _, _ in pickedProvider = nil; pickedLanguage = nil }
+        }.onChange(of: source) { _, _ in choosing = false }
     }
-}
-
-private extension LineupCatalog.Entry {
-    var selfKey: String { id + ":" + binding.language }
 }
 
 struct GeneralPlaybackSettings: View {
