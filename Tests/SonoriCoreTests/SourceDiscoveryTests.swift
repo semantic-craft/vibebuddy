@@ -33,6 +33,26 @@ final class SourceDiscoveryTests: XCTestCase {
         prefs.disabledSources = [.codex, .cursor]
         XCTAssertEqual(SourceDiscovery.scan(roots: roots, preferences: prefs).candidates.map { $0.identity.source }, ["antigravity"])
     }
+    /// More transcripts than the old 1024-entry cache held: a rescan must not reopen any
+    /// header it already identified. Unreadable files make a reopen visible as a skip.
+    func testRescanOfManyTranscriptsDoesNotReopenKnownHeaders() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("ManyDiscovery-\(UUID())")
+        let roots = SourceRoots(home: home, localScope: "fixture")
+        let files = (0..<1100).map { roots.directory(.codex).appendingPathComponent("2026/10/19/rollout-\($0).jsonl") }
+        defer {
+            for file in files { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+            try? FileManager.default.removeItem(at: home)
+        }
+        for (index, file) in files.enumerated() {
+            try write("{\"type\":\"session_meta\",\"payload\":{\"id\":\"session-\(index)\"}}\n", file)
+        }
+        var prefs = SourcePreferences(); prefs.automaticDiscovery = true
+        XCTAssertEqual(SourceDiscovery.scan(roots: roots, preferences: prefs).candidates.count, files.count)
+        for file in files { try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path) }
+        let rescan = SourceDiscovery.scan(roots: roots, preferences: prefs)
+        XCTAssertEqual(rescan.candidates.count, files.count)
+        XCTAssertTrue(rescan.notices.isEmpty, "\(rescan.notices)")
+    }
     func testGrokAmbiguityAndPinnedScopeDoNotFollowOtherAccount() throws {
         let helper = BotCacheSourceTests()
         let a = try helper.fixture(account: "a")

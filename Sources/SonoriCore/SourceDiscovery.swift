@@ -116,6 +116,26 @@ public struct SourceDiscoveryResult: Sendable {
     public init() {}
 }
 
+/// Codex session ids of the transcripts the latest scan listed. A fixed-size FIFO cache
+/// hit nothing once the scan, which walks the same files in the same order every minute,
+/// listed more files than it held: every scan then re-read every header. Here each scan
+/// keeps exactly the files it listed, so the index is bounded by the transcripts on disk
+/// (a few hundred bytes each) and an unchanged file is never reopened.
+final class CodexSessionIndex: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String: (inode: UInt64, id: String)] = [:]
+    func id(path: String, inode: UInt64) -> String? {
+        lock.withLock { entries[path].flatMap { $0.inode == inode ? $0.id : nil } }
+    }
+    func record(_ id: String, path: String, inode: UInt64) {
+        lock.withLock { entries[path] = (inode, id) }
+    }
+    /// Drops files the scan no longer lists (archived, deleted).
+    func retain(paths: Set<String>) {
+        lock.withLock { entries = entries.filter { paths.contains($0.key) } }
+    }
+}
+
 public enum SourceDiscovery {
     static func isDirectory(_ url: URL) -> Bool {
         guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
@@ -127,7 +147,9 @@ public enum SourceDiscovery {
     }
     static func children(_ directory: URL) -> [URL] {
         guard !Task.isCancelled, isDirectory(directory) else { return [] }
-        return (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])) ?? []
+        // Prefetch every key the scan asks each child for, so classification and the
+        // candidate's modification time cost no further stat per file.
+        return (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey, .contentModificationDateKey])) ?? []
     }
     static func codexFiles(_ root: URL) -> [URL] {
         var directories = [root]
@@ -140,15 +162,14 @@ public enum SourceDiscovery {
         }
         return files
     }
-    /// A transcript's first record never changes, so its session id is cached per file
+    /// A transcript's first record never changes, so its session id is kept per file
     /// (path + inode); every scan used to reopen and decode every transcript header.
-    private static let sessionCache = BoundedCache<String, String>(capacity: 1024)
+    private static let sessionIndex = CodexSessionIndex()
     static func codexSession(_ url: URL) throws -> String {
-        let inode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber
-        let key = "\(url.path)#\(inode?.stringValue ?? "-")"
-        if inode != nil, let cached = sessionCache.value(for: key) { return cached }
+        let inode = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber)?.uint64Value
+        if let inode, let cached = sessionIndex.id(path: url.path, inode: inode) { return cached }
         let id = try readCodexSession(url)
-        if inode != nil { sessionCache.insert(id, for: key) }
+        if let inode { sessionIndex.record(id, path: url.path, inode: inode) }
         return id
     }
     static func readCodexSession(_ url: URL) throws -> String {
@@ -253,6 +274,7 @@ public enum SourceDiscovery {
                 } catch { skipped += 1 }
             }
             if skipped > 0 { result.notices.append("\(kind.title)：\(skipped) 个文件暂不可识别，未接入。") }
+            if kind == .codex { sessionIndex.retain(paths: Set(files.map(\.path))) }
         }
         // Newest files first. Rotations of one stable identity remain a single candidate.
         var seen: Set<AgentIdentity> = []

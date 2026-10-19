@@ -408,7 +408,12 @@ import SonoriCore
         let allowedGrokScope = effectiveGrokScope
         do {
             let reader = sourceAttach
-            let batch = try await Task.detached { try reader(url, source, expectedIdentity, now, allowedGrokScope) }.value
+            // A Codex size is taken before the read: bytes appended in between are re-checked
+            // by the next quiet test instead of being marked as seen. Off the main actor.
+            let (batch, codexSize) = try await Task.detached {
+                let size = source == "codex" ? Self.fileSize(url.path) : nil
+                return (try reader(url, source, expectedIdentity, now, allowedGrokScope), size)
+            }.value
             guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(source) else { return }
             if let expectedIdentity, batch.identity != expectedIdentity { throw CodexSourceFailure.changedIdentity }
             if source == "grok-bot-cache", let scope = effectiveGrokScope, scope != batch.identity.accountScope {
@@ -459,9 +464,7 @@ import SonoriCore
             if revived {
                 baselinedPaths.insert(connection.path); everBaselinedPaths.insert(connection.path)
                 stamps[connection.path] = sourceFingerprint(connection)
-                if source == "codex" {
-                    codexSizes[connection.path] = (try? FileManager.default.attributesOfItem(atPath: connection.path)[.size] as? NSNumber)?.uint64Value
-                }
+                if source == "codex" { codexSizes[connection.path] = codexSize }
                 setSourceState(connection.path, .connected(batch.reports.count))
                 notice = count > 0 ? "收到 \(count) 条新回报。" : "已接入，补收 0 条（不自动播放）。"
             } else {
@@ -710,8 +713,11 @@ import SonoriCore
                 // A first baseline read is not activity; its file time seeds the tier instead.
                 let seeding = !baselinedPaths.contains(connection.path) && activitySeed[connection.path] == nil
                 if !seeding { lastChange[connection.path] = now }
-                let (batch, modified) = try await Task.detached {
-                    (try read(connection, now), seeding ? Self.modificationDate(connection.path) : nil)
+                let isCodex = connection.kind == "codex"
+                let (batch, modified, codexSize) = try await Task.detached {
+                    // Size before the read, as in `attach`; both stats stay off the main actor.
+                    let size = isCodex ? Self.fileSize(connection.path) : nil
+                    return (try read(connection, now), seeding ? Self.modificationDate(connection.path) : nil, size)
                 }.value
                 guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { continue }
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
@@ -722,10 +728,9 @@ import SonoriCore
                 let hadProfile = store.snapshot.agents.contains(where: { $0.id == batch.identity })
                 let incomingReports: [Report]
                 if !hadProfile {
-                    let candidateReports = batch.reports.filter { report in
-                        store.snapshot.reports.contains(where: { $0.id == report.id }) || report.orderingDate >= cutoff
-                    }
-                    if candidateReports.contains(where: { report in !store.snapshot.reports.contains(where: { $0.id == report.id }) }) {
+                    let stored = Set(store.snapshot.reports.map(\.id))
+                    let candidateReports = batch.reports.filter { stored.contains($0.id) || $0.orderingDate >= cutoff }
+                    if candidateReports.contains(where: { !stored.contains($0.id) }) {
                         var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? store.historicalName(for: batch.identity),
                             availableVoices: availableVoices())
                         profile.joinedAt = now; profile.isNewSession = true
@@ -751,9 +756,7 @@ import SonoriCore
                     setSourceState(connection.path, .connected(batch.reports.count))
                 }
                 stamps[connection.path] = stamp
-                if connection.kind == "codex" {
-                    codexSizes[connection.path] = (try? FileManager.default.attributesOfItem(atPath: connection.path)[.size] as? NSNumber)?.uint64Value
-                }
+                if isCodex { codexSizes[connection.path] = codexSize }
                 cursorRetryAfter[connection.path] = batch.retryAfter
                 if added > 0 { notice = historical ? "离线补收 \(added) 条，未自动朗读。" : "收到 \(added) 条新回报。" }
             } catch {
@@ -773,6 +776,9 @@ import SonoriCore
             }
         }
         finishRound(checked: checked, now: now)
+    }
+    private nonisolated static func fileSize(_ path: String) -> UInt64? {
+        (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.uint64Value
     }
     private nonisolated static func modificationDate(_ path: String) -> Date? {
         try? URL(fileURLWithPath: path).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
