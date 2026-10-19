@@ -56,10 +56,10 @@ private struct TextServiceConnectionSheet: View {
                             }
                         }.disabled((settings.provider ?? .custom).models.isEmpty)
                     }
-                    SecureField("API 密钥（留空保留现有密钥）", text: $key).onSubmit(connect)
+                    SonoriKeyField(title: "API 密钥", text: $key, hasSavedKey: store.snapshot.textService != nil, onSubmit: connect)
                     if settings.provider == .qwen {
                         Toggle("千问失败时使用 Gemini", isOn: Binding(get: { settings.geminiFallback != false }, set: { settings.geminiFallback = $0 }))
-                        SecureField("Gemini 备用密钥（留空保留）", text: $fallbackKey)
+                        SonoriKeyField(title: "Gemini 备用密钥", text: $fallbackKey, prompt: "留空保留已有密钥")
                         Text("仅千问出错后向 Gemini 发送同一正文；取消不切换。手选其他服务时不切换。")
                             .foregroundStyle(.secondary)
                     }
