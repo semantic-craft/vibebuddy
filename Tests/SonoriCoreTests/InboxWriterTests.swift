@@ -182,7 +182,7 @@ final class InboxWriterTests: XCTestCase {
         let roots = SourceRoots(home: URL(fileURLWithPath: "/fixture"), localScope: "local:fixture")
         final class Outcome { var inserted: Bool? }
         let outcome = Outcome()
-        Task { @MainActor in outcome.inserted = try? await HookIngest.receive(completion, in: store, roots: roots, silent: true) }
+        Task { @MainActor in outcome.inserted = (try? await HookIngest.receive(completion, in: store, roots: roots, silent: true)).map { $0.count > 0 } }
 
         spin { writer.commitsStarted > 0 }
         XCTAssertEqual(writer.commitsFinished, 0, "the main thread regained control while the receipt's commit is blocked")

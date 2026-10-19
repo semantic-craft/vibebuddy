@@ -21,16 +21,16 @@ import XCTest
         XCTAssertEqual(completion.text, "I've completed the refactoring. Here's a summary...")
         XCTAssertNil(try HookPayload.decode(fixture("claude-code-subagent-stop"), agent: "claude-code"))
 
-        XCTAssertThrowsError(try HookIngest.receive(completion, in: store, roots: roots)) // new source is off by default
+        XCTAssertEqual(.disabled, try HookIngest.receive(completion, in: store, roots: roots)) // new source is off by default
         try store.update { var prefs = $0.sourcePreferences ?? SourcePreferences(); prefs.setHookEnabled("claude-code", true); $0.sourcePreferences = prefs }
-        XCTAssertTrue(try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+        XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
         let retry = try XCTUnwrap(HookPayload.decode(fixture("claude-code-stop"), agent: "claude-code"))
-        XCTAssertFalse(try HookIngest.receive(retry, in: store, roots: roots, silent: true))
+        XCTAssertEqual(.duplicate, try HookIngest.receive(retry, in: store, roots: roots, silent: true))
 
         var next = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("claude-code-stop")) as? [String: Any])
         next["last_assistant_message"] = "Second turn finished."
         let second = try XCTUnwrap(HookPayload.decode(JSONSerialization.data(withJSONObject: next), agent: "claude-code"))
-        XCTAssertTrue(try HookIngest.receive(second, in: store, roots: roots, silent: true))
+        XCTAssertEqual(.received(1), try HookIngest.receive(second, in: store, roots: roots, silent: true))
         XCTAssertEqual(store.snapshot.reports.count, 2)
         XCTAssertEqual(Set(store.snapshot.reports.map(\.agent)).count, 1, "one session keeps one identity")
         XCTAssertEqual(store.snapshot.reports.first?.agent.speaker, .platformSpeaker("claude-code"))

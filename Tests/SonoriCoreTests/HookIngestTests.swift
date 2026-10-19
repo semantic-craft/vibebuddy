@@ -18,14 +18,14 @@ import XCTest
         try withStore { store, url in
             for agent in ["codex", "cursor", "opencode"] {
                 let completion = try fixture(agent)
-                XCTAssertTrue(try HookIngest.receive(completion, in: store, roots: roots, silent: true))
-                XCTAssertFalse(try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
             }
             XCTAssertEqual(store.snapshot.reports.count, 3)
             XCTAssertTrue(store.snapshot.queue.isEmpty)
             let reopened = try InboxStore(url: url)
             for agent in ["codex", "cursor", "opencode"] {
-                XCTAssertFalse(try HookIngest.receive(fixture(agent), in: reopened, roots: roots, silent: true))
+                XCTAssertEqual(.duplicate, try HookIngest.receive(fixture(agent), in: reopened, roots: roots, silent: true))
             }
             XCTAssertEqual(reopened.snapshot.reports.count, 3)
             XCTAssertTrue(reopened.snapshot.reports.allSatisfy { $0.requirementContext == "Synthetic requirement" })
@@ -39,28 +39,28 @@ import XCTest
                 try store.save(AgentProfile(id: id, name: "Fixture", voice: store.defaultVoice))
                 let file = Report(nativeID: source == "codex" ? completion.nativeID : "byte:10:fixture", agent: id, text: completion.text, occurredAt: completion.occurredAt, sourceStatus: "File completion")
                 if hookFirst {
-                    XCTAssertTrue(try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                    XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                     XCTAssertFalse(try store.receive(file, historical: true))
                 } else {
                     if !store.snapshot.agents.contains(where: { $0.id == file.agent }) {
                         try store.save(AgentProfile(id: file.agent, name: "Fixture", voice: store.defaultVoice))
                     }
                     XCTAssertTrue(try store.receive(file, historical: true))
-                    XCTAssertFalse(try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                    XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                 }
                 let reopened = try InboxStore(url: url)
                 XCTAssertFalse(try reopened.receive(file, historical: true))
-                XCTAssertFalse(try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
+                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
                 XCTAssertEqual(reopened.snapshot.reports.count, 1)
             }
         }}
     }
     func testIdenticalTextDifferentTurnsAndDifferentSessionsAreNotCollapsed() throws {
         try withStore { store, _ in
-            XCTAssertTrue(try HookIngest.receive(fixture("codex", id: "first"), in: store, roots: roots, silent: true))
-            XCTAssertTrue(try HookIngest.receive(fixture("codex", id: "second"), in: store, roots: roots, silent: true))
+            XCTAssertEqual(.received(1), try HookIngest.receive(fixture("codex", id: "first"), in: store, roots: roots, silent: true))
+            XCTAssertEqual(.received(1), try HookIngest.receive(fixture("codex", id: "second"), in: store, roots: roots, silent: true))
             var another = try fixture("codex"); another.session = "different-session"
-            XCTAssertTrue(try HookIngest.receive(another, in: store, roots: roots, silent: true))
+            XCTAssertEqual(.received(1), try HookIngest.receive(another, in: store, roots: roots, silent: true))
             XCTAssertEqual(store.snapshot.reports.count, 3)
         }
     }
@@ -80,17 +80,17 @@ import XCTest
                 let completion = try XCTUnwrap(HookPayload.decode(body, agent: "cursor"))
                 let file = try XCTUnwrap(CursorSource.read(url: path, scope: roots.scope(.cursor), now: Date().addingTimeInterval(31)).reports.first)
                 if hookFirst {
-                    XCTAssertTrue(try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                    XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                     XCTAssertFalse(try store.receive(file, historical: true))
                 } else {
                     if !store.snapshot.agents.contains(where: { $0.id == file.agent }) {
                         try store.save(AgentProfile(id: file.agent, name: "Fixture", voice: store.defaultVoice))
                     }
                     XCTAssertTrue(try store.receive(file, historical: true))
-                    XCTAssertFalse(try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                    XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                 }
                 let reopened = try InboxStore(url: url)
-                XCTAssertFalse(try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
+                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
                 XCTAssertEqual(reopened.snapshot.reports.count, 1)
                 XCTAssertEqual(reopened.snapshot.reports.first?.sourceTimeUnknown, true)
                 try reopened.cleanUpHistory(now: .now)
@@ -103,7 +103,7 @@ import XCTest
             _ = try HookIngest.receive(fixture("codex"), in: store, roots: roots, silent: true)
             XCTAssertThrowsError(try HookIngest.receive(fixture("codex", text: "Conflicting result"), in: store, roots: roots))
             try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.hookDisabledSources = ["opencode"] }
-            XCTAssertThrowsError(try HookIngest.receive(fixture("opencode"), in: store, roots: roots))
+            XCTAssertEqual(.disabled, try HookIngest.receive(fixture("opencode"), in: store, roots: roots))
             XCTAssertEqual(store.snapshot.reports.count, 1)
         }
     }

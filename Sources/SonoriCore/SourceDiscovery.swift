@@ -54,6 +54,13 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     public func isEnabled(_ kind: SourceKind) -> Bool {
         !disabledSources.contains(kind) && (!kind.requiresOptIn || enabledSources?.contains(kind) == true)
     }
+    /// The platform master switch for any platform: file kinds, Yobiru and hook-only platforms.
+    /// A platform without a switch is on; readers and the hook decoder only produce known ones.
+    public func isEnabled(platform: String) -> Bool {
+        if let kind = SourceKind(rawValue: platform) { return isEnabled(kind) }
+        if platform == "yobiru" { return yobiruEnabled != false }
+        return !Self.hookSources.contains(platform) || hookIsEnabled(platform)
+    }
     /// The platform-level master switch; above automatic reception.
     public mutating func setEnabled(_ kind: SourceKind, _ enabled: Bool) {
         if enabled { disabledSources.remove(kind) } else { disabledSources.insert(kind) }

@@ -11,7 +11,7 @@ import CSQLite
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         let roots = SourceRoots(home: root)
-        XCTAssertThrowsError(try HookIngest.receive(completion, in: store, roots: roots))
+        XCTAssertEqual(.disabled, try HookIngest.receive(completion, in: store, roots: roots))
         // Existing unrelated hooks must not implicitly enable either new platform.
         XCTAssertTrue(store.snapshot.reports.isEmpty)
         try store.update { state in
@@ -21,14 +21,14 @@ import CSQLite
         }
         for source in ["zcode", "deepseek-harness"] {
             var c = completion; c.source = source
-            XCTAssertTrue(try HookIngest.receive(c, in: store, roots: roots, silent: true))
-            XCTAssertFalse(try HookIngest.receive(c, in: store, roots: roots, silent: true))
+            XCTAssertEqual(.received(1), try HookIngest.receive(c, in: store, roots: roots, silent: true))
+            XCTAssertEqual(.duplicate, try HookIngest.receive(c, in: store, roots: roots, silent: true))
         }
         let reopened = try InboxStore(url: root.appendingPathComponent("inbox.json"))
-        XCTAssertFalse(try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
+        XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
         XCTAssertEqual(reopened.snapshot.reports.count, 2)
         try reopened.update { $0.sourcePreferences?.setHookEnabled("zcode", false) }
-        XCTAssertThrowsError(try HookIngest.receive(completion, in: reopened, roots: roots))
+        XCTAssertEqual(.disabled, try HookIngest.receive(completion, in: reopened, roots: roots))
     }
     func testStopWaitsForFinalAnchorAndExcludesChildren() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
