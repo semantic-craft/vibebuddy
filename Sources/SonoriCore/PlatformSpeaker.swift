@@ -10,7 +10,7 @@ extension AgentIdentity {
     /// Sources whose every agent is its own speaker.
     public static let perAgentSpeakerSources: Set<String> = ["grok-bot-cache"]
     /// Sources whose sessions are voiced by the speaker of their project.
-    public static let projectSpeakerSources: Set<String> = ["codex"]
+    public static let projectSpeakerSources: Set<String> = ["codex", "claude-code"]
     public static func platformSpeaker(_ source: String) -> AgentIdentity {
         AgentIdentity(source: source, accountScope: platformSpeakerScope, stableAgentID: source)
     }
