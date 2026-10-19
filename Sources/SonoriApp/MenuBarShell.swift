@@ -369,6 +369,8 @@ struct MenuBarPanel: View {
             }
         }.font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle()).padding(Theme.Space.md).frame(width: Theme.Size.menuWidth).tint(.accentColor)
             .onChange(of: model.notice) { _, notice in actionNotice = notice }
+            // Focus starts on the recent list, so arrow keys work as soon as the panel opens.
+            .defaultFocus($recentFocused, true)
     }
     private func replay(_ id: String) { model.perform { try store.enqueue(id) } }
     private func speakerName(_ identity: AgentIdentity) -> String {
