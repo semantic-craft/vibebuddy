@@ -52,6 +52,8 @@ public enum TextProcessingFailure: String, Error, Sendable {
     /// Reading the stored service key from the keychain gave up within its budget
     /// (#156): callers surface this instead of hanging on an off-screen dialog.
     case keychainTimedOut
+    /// The keychain refused to hand over the stored key; it is still there.
+    case keychainDenied
     public var message: String {
         switch self {
         case .configuration: "请先配置摘要与翻译服务。"
@@ -63,6 +65,7 @@ public enum TextProcessingFailure: String, Error, Sendable {
         case .invalidOutput: "文本服务未返回完整有效结果；原文已保留。"
         case .languageMismatch: "返回文本与目标语言不匹配；未用于播报。"
         case .keychainTimedOut: "钥匙串读取超时；请稍后重试。"
+        case .keychainDenied: "钥匙串未允许 Sonori 读取摘要凭据；请在系统提示中允许后重试。"
         }
     }
 }

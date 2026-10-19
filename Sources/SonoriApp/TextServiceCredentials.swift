@@ -1,5 +1,4 @@
 import Foundation
-import Security
 import Combine
 import SonoriAudio
 import SonoriCore
@@ -25,11 +24,11 @@ import SonoriCore
     private let timeout: TimeInterval
     /// `rawRead` is the blocking SecItem path; tests substitute a stub. It always
     /// runs on `withTimeout`'s worker queue, never on the caller's thread.
-    private let rawRead: @Sendable (UUID) -> String?
+    private let rawRead: @Sendable (UUID) throws -> String?
     private let rawSave: @Sendable (String, UUID) throws -> Void
     private let rawRemove: @Sendable (UUID) throws -> Void
     init(inMemory: Bool = false,
-         rawRead: @escaping @Sendable (UUID) -> String? = { TextServiceCredentials.readItem($0) },
+         rawRead: @escaping @Sendable (UUID) throws -> String? = { try TextServiceCredentials.readItem($0) },
          rawSave: @escaping @Sendable (String, UUID) throws -> Void = { try TextServiceCredentials.saveItem($0, id: $1) },
          rawRemove: @escaping @Sendable (UUID) throws -> Void = { try TextServiceCredentials.removeItem($0) },
          readTimeout: TimeInterval = TextServiceCredentials.readTimeout) {
@@ -37,9 +36,6 @@ import SonoriCore
         self.rawRead = rawRead
         self.rawSave = rawSave; self.rawRemove = rawRemove
         self.timeout = readTimeout
-    }
-    nonisolated static func query(_ id: UUID) -> [String: Any] {
-        [kSecClass as String:kSecClassGenericPassword, kSecAttrService as String:"com.sonori.agentvoice.text-service", kSecAttrAccount as String:id.uuidString]
     }
     private var fixtureKeys: [UUID: String] = [:]
     var isInMemory: Bool { inMemory }
@@ -69,16 +65,17 @@ import SonoriCore
     private func readUnblocked(_ id: UUID) async throws -> String? {
         if inMemory { return fixtureKeys[id] }
         let raw = rawRead
-        return try await withTimeout(timeout, timingOutWith: TextProcessingFailure.keychainTimedOut) { raw(id) }
+        return try await withTimeout(timeout, timingOutWith: TextProcessingFailure.keychainTimedOut) { try raw(id) }
     }
-    /// Reads the item with blocking SecItem calls; entry format unchanged.
-    nonisolated private static func readItem(_ id: UUID) -> String? {
-        var q = query(id); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data:data, encoding:.utf8)
+    /// A denied read is not an absent key: callers would report a missing credential,
+    /// and a configuration rollback would delete the key it could not see. Other failures
+    /// (an unreadable item) still read as absent, so entering a new key replaces it.
+    nonisolated private static func readItem(_ id: UUID) throws -> String? {
+        do { return try CredentialVault.copy(.textService(id)).key }
+        catch CredentialVault.Failure.denied { throw TextProcessingFailure.keychainDenied }
+        catch { return nil }
     }
-    private func mutate(_ body: @escaping @Sendable () throws -> Void) async throws {
+    private func mutate(_ body: () async throws -> Void) async throws {
         guard !writing else { throw CredentialMutationFailure.inProgress }
         writing = true; waitingForSystem = false
         let warning = Task { [weak self] in
@@ -86,30 +83,25 @@ import SonoriCore
             self?.waitingForSystem = true
         }
         defer { warning.cancel(); writing = false; waitingForSystem = false }
-        try await keychainMutation(body)
+        try await body()
     }
     func save(_ value: String, id: UUID) async throws {
         if inMemory { fixtureKeys[id] = value; return }
         let raw = rawSave
-        try await mutate { try raw(value, id) }
+        try await mutate { try await CredentialVault.mutations.write(.textService(id)) { try raw(value, id) } }
     }
     func remove(_ id: UUID) async throws {
         if inMemory { fixtureKeys[id] = nil; return }
         let raw = rawRemove
-        try await mutate { try raw(id) }
+        try await mutate { try await CredentialVault.mutations.write(.textService(id)) { try raw(id) } }
     }
     nonisolated private static func saveItem(_ value: String, id: UUID) throws {
-        let q = Self.query(id), data = Data(value.utf8)
-        let update = SecItemUpdate(q as CFDictionary, [kSecValueData as String:data] as CFDictionary)
-        if update == errSecSuccess { return }
-        guard update == errSecItemNotFound else { throw TextProcessingFailure.configuration }
-        var insert = q; insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        guard SecItemAdd(insert as CFDictionary,nil) == errSecSuccess else { throw TextProcessingFailure.configuration }
+        do { try CredentialVault.upsert(value, .textService(id), label: nil) }
+        catch { throw TextProcessingFailure.configuration }
     }
     nonisolated private static func removeItem(_ id: UUID) throws {
-        let status = SecItemDelete(Self.query(id) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw TextProcessingFailure.configuration }
+        do { try CredentialVault.delete(.textService(id)) }
+        catch { throw TextProcessingFailure.configuration }
     }
     func configure(_ proposed: TextServiceSettings, key: String, reading: ReadingSettings, store: InboxStore, fallbackKey: String? = nil) async throws {
         guard !configuring else { throw CredentialMutationFailure.inProgress }

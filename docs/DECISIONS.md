@@ -514,3 +514,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 没有照评审草案把 `synthesizing / backingOff / playing / paused / finished` 做成会话状态：这些是用户看到的阶段，已由 `PlaybackPhase` 发布，再存一份就是两处真相。暂停由收件箱的 `paused`（试听用 `Preview.paused`）决定，与正在跑哪一段正交；「已结束」就是会话为 `nil`。结果落盘失败时待重试的 `pendingFinish` 发生在会话结束之后，留在控制器。
 
 不改行为与文案；唯一新增的是云端 `onStart` 先核对代数，而 `AudioExecution` 在回调前已检查取消，旧代数的回调本就到不了这里。因为是用户能听到的路径，HANDOFF「用户验收清单」加一项人耳回归。
+
+## 2026-10-19 · 两套凭据栈共用一个钥匙串层 `CredentialVault`
+
+推翻同日「暂不合并两套栈」的保留部分。合并的是钥匙串层，不是缓存与配置规则：`CredentialVault.swift` 收拢条目地址 `CredentialItem`（`.voice(provider)`、`.textService(id)`）、阻塞的 SecItem 读／写／重建／删除、拒绝类状态的归类，以及所有凭据写入共用的有序队列与修订号（原 `VoiceCredentialMutations`，改为按条目计）。语音的会话缓存与按服务商代数、摘要的配置回滚与等待仍留在 `VoiceServices`、`TextServiceCredentials`：它们是两种不同的使用规则，硬合会把一边的规则强加给另一边。
+
+钥匙串条目的服务名、账户名、`Sonori` 标签（只给语音条目）与访问级别都和之前逐字相同，不迁移数据。唯一的行为变化：摘要凭据读取被钥匙串拒绝时，原先当作「没有密钥」，摘要报缺凭据，配置失败回滚时还会删掉这把看不见的密钥；现在报 `keychainDenied`，配置在任何写入前停下。摘要条目不加语音那样的 ACL 修复：重建条目要改真实钥匙串，等出现实际问题再做。
