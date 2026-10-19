@@ -32,7 +32,7 @@ import SonoriCore
         codexSessions = home.appendingPathComponent(".codex/sessions")
         self.defaults = defaults
         isolated = VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments)
-        self.credentials = credentials ?? TextServiceCredentials(inMemory: VerificationRuntime.isIsolated(ProcessInfo.processInfo.arguments))
+        self.credentials = credentials ?? TextServiceCredentials.live()
         zcodeConfigured = defaults.bool(forKey: "zcodeQuotaEnabled")
     }
 

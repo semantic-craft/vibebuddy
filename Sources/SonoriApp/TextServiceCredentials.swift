@@ -9,8 +9,14 @@ import SonoriCore
     @Published private(set) var writing = false
     @Published private(set) var waitingForSystem = false
     private var configuring = false
+    private let configurationWaiters = IdleWaiters<Int>()
     private(set) var configurationRevision = 0
-    static let shared = TextServiceCredentials()
+    static let shared = TextServiceCredentials.live()
+    /// Isolated verification runs keep keys in memory, decided by the same rule as voice
+    /// credentials (`VerificationRuntime.isIsolated`), so no isolated run reads the real keychain.
+    static func live(arguments: [String] = ProcessInfo.processInfo.arguments) -> TextServiceCredentials {
+        TextServiceCredentials(inMemory: VerificationRuntime.isIsolated(arguments))
+    }
     /// Same budget as `KeychainVoiceCredentials`: a read may wait on a SecurityAgent
     /// dialog that never comes on screen (#156), so reads run on a worker queue via
     /// the shared `withTimeout` and give up with `keychainTimedOut` instead.
@@ -22,7 +28,7 @@ import SonoriCore
     private let rawRead: @Sendable (UUID) -> String?
     private let rawSave: @Sendable (String, UUID) throws -> Void
     private let rawRemove: @Sendable (UUID) throws -> Void
-    init(inMemory: Bool = ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") || ProcessInfo.processInfo.arguments.contains("--installation-check"),
+    init(inMemory: Bool = false,
          rawRead: @escaping @Sendable (UUID) -> String? = { TextServiceCredentials.readItem($0) },
          rawSave: @escaping @Sendable (String, UUID) throws -> Void = { try TextServiceCredentials.saveItem($0, id: $1) },
          rawRemove: @escaping @Sendable (UUID) throws -> Void = { try TextServiceCredentials.removeItem($0) },
@@ -36,11 +42,9 @@ import SonoriCore
         [kSecClass as String:kSecClassGenericPassword, kSecAttrService as String:"com.sonori.agentvoice.text-service", kSecAttrAccount as String:id.uuidString]
     }
     private var fixtureKeys: [UUID: String] = [:]
+    var isInMemory: Bool { inMemory }
     func read(_ id: UUID) async throws -> String? {
-        while configuring {
-            try Task.checkCancellation()
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await configurationWaiters.wait(for: 0) { configuring }
         return try await readUnblocked(id)
     }
     /// A queued summary may already hold the old destination. If configuration
@@ -49,6 +53,17 @@ import SonoriCore
     func read(_ id: UUID, ifUnchangedSince revision: Int) async throws -> String? {
         let key = try await read(id)
         guard revision == configurationRevision else { throw TextProcessingFailure.configuration }
+        return key
+    }
+    /// The key for one summary attempt with `service`. A configuration change during the
+    /// read fails the attempt rather than pairing an old destination with a new key; the
+    /// Gemini backup falls back to the Gemini voice key.
+    func summaryKey(for service: TextServiceSettings, voiceGeminiKey: () async -> String?) async throws -> String {
+        let revision = configurationRevision
+        var key = try await read(service.id, ifUnchangedSince: revision)
+        if key == nil, service.id == SummaryRouting.geminiCredentialID { key = await voiceGeminiKey() }
+        guard revision == configurationRevision else { throw TextProcessingFailure.configuration }
+        guard let key else { throw TextProcessingFailure.missingKey }
         return key
     }
     private func readUnblocked(_ id: UUID) async throws -> String? {
@@ -100,7 +115,7 @@ import SonoriCore
         guard !configuring else { throw CredentialMutationFailure.inProgress }
         configuring = true
         configurationRevision &+= 1
-        defer { configuring = false; configurationRevision &+= 1 }
+        defer { configuring = false; configurationRevision &+= 1; configurationWaiters.resumeAll(0) }
         _ = try proposed.validatedURL()
         let old = store.snapshot.textService
         var settings = proposed
@@ -133,7 +148,7 @@ import SonoriCore
         guard !configuring else { throw CredentialMutationFailure.inProgress }
         configuring = true
         configurationRevision &+= 1
-        defer { configuring = false; configurationRevision &+= 1 }
+        defer { configuring = false; configurationRevision &+= 1; configurationWaiters.resumeAll(0) }
         // Delete first: a failed inbox write leaves a retryable configuration without a usable key.
         let ids = Set(([store.snapshot.textService] + store.snapshot.queue.map(\.textService)).compactMap { $0?.id })
         for id in ids { try await remove(id) }
