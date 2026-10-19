@@ -271,4 +271,19 @@ import SonoriCore
         XCTAssertFalse(model.player.doNotDisturb)
         XCTAssertEqual(store.snapshot.reports.first?.playback, .failed, "结束勿扰后队列恢复并明确报告 stub 声音缺失")
     }
+
+    /// Recent list keyboard: a report arriving at the top while one is highlighted must not
+    /// move Return onto a different report; a highlight that drops out of the list clears.
+    func testRecentHighlightFollowsTheReportNotItsRow() {
+        var cursor = RecentCursor()
+        cursor.move(up: false, in: ["b", "a"])
+        XCTAssertEqual(cursor.resolved(in: ["b", "a"]), "b", "first press lands on the newest report")
+        cursor.move(up: false, in: ["b", "a"])
+        cursor.move(up: false, in: ["b", "a"])
+        XCTAssertEqual(cursor.resolved(in: ["b", "a"]), "a", "stops at the bottom")
+        XCTAssertEqual(cursor.resolved(in: ["c", "b", "a"]), "a", "a new arrival keeps the highlighted report")
+        cursor.move(up: true, in: ["c", "b", "a"])
+        XCTAssertEqual(cursor.resolved(in: ["c", "b", "a"]), "b")
+        XCTAssertNil(cursor.resolved(in: ["e", "d", "c"]), "a report that left the recent list is not replayed")
+    }
 }
