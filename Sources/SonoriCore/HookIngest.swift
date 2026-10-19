@@ -60,7 +60,23 @@ public enum HookPayload {
 }
 
 @MainActor public enum HookIngest {
+    /// The listener's path: the receipt is acknowledged only once it is on disk, and the
+    /// main thread keeps running while the writer commits (it used to wait in `flush`,
+    /// behind any background commit or cold-zone query on the same writer queue).
+    @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) async throws -> Bool {
+        let received = try accept(completion, in: store, roots: roots, silent: silent)
+        guard await store.commitDurably() == nil else { throw HookFailure.invalid }
+        return received
+    }
+    /// Synchronous variant that waits for the commit on the calling thread (tests, CLI checks).
     @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) throws -> Bool {
+        let received = try accept(completion, in: store, roots: roots, silent: silent)
+        store.flush()
+        guard store.persistFailure == nil else { throw HookFailure.invalid }
+        return received
+    }
+    /// Validates the completion and applies it to memory; persistence is the caller's.
+    private static func accept(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool) throws -> Bool {
         if (store.snapshot.sourcePreferences?.hookDisabledSources ?? []).contains(completion.source) { throw HookFailure.disabled }
         if let kind = SourceKind(rawValue: completion.source), !(store.snapshot.sourcePreferences ?? SourcePreferences()).isEnabled(kind) { throw HookFailure.disabled }
         if SourcePreferences.hookSources.contains(completion.source),
@@ -88,9 +104,6 @@ public enum HookPayload {
         report.sourceTimeUnknown = canonical?.sourceTimeUnknown
         report.hookReceipt = HookReceipt(fileNativeID: canonical?.nativeID); report.requirementContext = completion.context
         if silent { report.automaticEligible = false }
-        let received = try store.receive(report, historical: false)
-        store.flush()
-        guard store.persistFailure == nil else { throw HookFailure.invalid }
-        return received
+        return try store.receive(report, historical: false)
     }
 }

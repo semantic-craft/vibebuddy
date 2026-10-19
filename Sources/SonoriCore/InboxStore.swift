@@ -223,6 +223,22 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             persistFailure = nil
         } catch { persistFailure = "\(error)" }
     }
+    /// Writes any pending change now and suspends until the writer committed it,
+    /// without blocking the main thread (hook acknowledgement). Returns the commit
+    /// failure, or nil once the change is on disk. Synchronous persist mode has
+    /// already committed inside `update`, so it only re-offers the snapshot.
+    public func commitDurably() async -> String? {
+        guard persistDelay > 0 else { flush(); return persistFailure }
+        pendingPersist?.cancel(); pendingPersist = nil
+        commitTicket += 1
+        let ticket = commitTicket
+        writer.submit(snapshot)
+        let failure = await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
+            writer.commitInBackground { continuation.resume(returning: $0) }
+        }
+        finishBackgroundCommit(ticket, failure: failure)
+        return failure
+    }
     /// Coalescing window elapsed (cooperative mode): hand the latest snapshot to
     /// the writer queue and return at once. The outcome comes back to the main
     /// thread and lands in `persistFailure`; a failed generation stays staged
