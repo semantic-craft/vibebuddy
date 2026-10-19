@@ -30,3 +30,27 @@ import SonoriCore
         }
     }
 }
+
+/// An isolated QA process ends on its own instead of relying on whoever launched it to quit it:
+/// a `--ui-smoke-test` window lives at most `--qa-lifetime-seconds` (default 30 minutes), and any
+/// isolated run ends once the launcher that started it is gone. Two forgotten QA copies once sat
+/// in the menu bar and Dock beside the daily App for hours (2026-10-19).
+struct IsolatedLifetime: Equatable {
+    static let flag = "--qa-lifetime-seconds"
+    static let defaultLimit: TimeInterval = 30 * 60
+    /// nil: no time limit (isolated runs other than the UI smoke window end by themselves).
+    let limit: TimeInterval?
+    let launcher: pid_t
+    init(arguments: [String], launcher: pid_t) {
+        self.launcher = launcher
+        if let index = arguments.firstIndex(of: Self.flag), index + 1 < arguments.count, let seconds = TimeInterval(arguments[index + 1]), seconds > 0 {
+            limit = seconds
+        } else {
+            limit = arguments.contains("--ui-smoke-test") ? Self.defaultLimit : nil
+        }
+    }
+    /// The launcher check compares parents: a launcher that exits re-parents us to launchd.
+    func isOver(elapsed: TimeInterval, parent: pid_t) -> Bool {
+        parent != launcher || limit.map { elapsed >= $0 } ?? false
+    }
+}

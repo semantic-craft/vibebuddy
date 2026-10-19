@@ -34,6 +34,7 @@ struct MenuBarIcon: View {
                     }
                 }
             if pending > 0 { Text("\(pending)").font(Theme.Font.menuCount) }
+            if VerificationRuntime.isolated { Text("QA").font(Theme.Font.menuCount) }
         }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("打开 Sonori 菜单")
