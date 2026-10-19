@@ -19,7 +19,7 @@ public enum InboxRetention {
     public static let coldByteLimit = 512 * 1024 * 1024
 
     public static func isProtected(_ agent: AgentIdentity, pinned: Set<AgentIdentity>) -> Bool {
-        pinned.contains(agent) || pinned.contains(agent.speaker)
+        pinned.contains(agent) || pinned.contains(agent.platformSpeakerID)
     }
 
     /// Unprotected reports with an unusable date or older than `cutoff` belong nowhere.

@@ -20,7 +20,7 @@ import XCTest
     func testHookCreatedSessionIsNewLikeFileCreatedOne() throws {
         let store = try store()
         try HookIngest.receive(hook("opencode"), in: store, roots: roots, silent: true)
-        let session = try XCTUnwrap(store.snapshot.agents.first { $0.id.source == "opencode" && $0.id.usesPlatformSpeaker })
+        let session = try XCTUnwrap(store.snapshot.agents.first { $0.id.source == "opencode" && $0.id.isMergedSession })
         XCTAssertEqual(session.isNewSession, true)
         XCTAssertNotNil(session.joinedAt)
     }

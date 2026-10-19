@@ -56,7 +56,7 @@ struct LineupWall: View {
                             openPlatformSettings(platform.id)
                         }
                     ], listSelection: true) {
-                        SidebarEntry(mark: .platform(platform.id), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.id && !$0.id.usesPlatformSpeaker }.count) { platformStatus(platform) }
+                        SidebarEntry(mark: .platform(platform.id), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.id && !$0.id.isMergedSession }.count) { platformStatus(platform) }
                     }.tag(LineupSelection.platform(platform.id))
                 }
                 if !store.lineupGroups.isEmpty {

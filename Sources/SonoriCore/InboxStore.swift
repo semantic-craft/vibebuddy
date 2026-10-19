@@ -7,7 +7,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
 /// One writer per application. On SQLite (#137) each commit is one transaction over
 /// the changed rows; on JSON an atomic manifest commits metadata and immutable report bodies.
 @MainActor public final class InboxStore: ObservableObject {
-    @Published public private(set) var snapshot: InboxSnapshot
+    @Published public private(set) var snapshot: InboxSnapshot { didSet { speakerCache = nil } }
     /// Bumped on every published change, including cold-zone changes that leave
     /// `snapshot` alone (#138); paged history views reload on it.
     @Published public internal(set) var revision = 0
@@ -17,6 +17,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     private(set) var hotIndex = HotIndex()
     /// Pins the hot zone was last trimmed with; a pin change re-trims.
     private var trimmedPins: Set<AgentIdentity>?
+    /// `speakers` for the current snapshot; cleared on every snapshot change.
+    var speakerCache: SpeakerDirectory?
     public var preferredNewSourceVoice: (() -> VoiceProfile?)?
     /// Installed voices offered to a new project speaker so it can sound different (#176).
     public var availableVoices: (() -> [VoiceProfile])?
@@ -274,8 +276,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
             if let i = state.agents.firstIndex(where: { $0.id == profile.id }) { state.agents[i] = profile }
             else { state.agents.append(profile) }
-            if profile.id.usesPlatformSpeaker, state.agents.contains(where: \.id.isPlatformSpeaker),
-               !state.agents.contains(where: { $0.id == profile.id.speaker }) {
+            if profile.id.isMergedSession, state.agents.contains(where: \.id.isPlatformSpeaker),
+               !state.agents.contains(where: { $0.id == profile.id.platformSpeakerID }) {
                 state.agents.append(Self.platformSpeakerProfile(profile.id.source, voice: defaultVoice))
             }
         }

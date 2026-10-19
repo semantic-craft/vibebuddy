@@ -100,7 +100,7 @@ import XCTest
         renamed.name = "笔记"; try store.save(renamed)
 
         try store.cleanUpSessions(now: Date().addingTimeInterval(31 * 86_400))
-        XCTAssertFalse(store.snapshot.agents.contains { $0.id.source == "codex" && $0.id.usesPlatformSpeaker }, "both idle sessions removed")
+        XCTAssertFalse(store.snapshot.agents.contains { $0.id.source == "codex" && $0.id.isMergedSession }, "both idle sessions removed")
         XCTAssertFalse(store.snapshot.agents.contains { $0.id == .projectSpeaker("codex", project: "remote:github.com/Acme/App") })
         XCTAssertTrue(store.snapshot.agents.contains { $0.id == notes }, "an edited project speaker stays")
         XCTAssertTrue(store.snapshot.agents.contains { $0.id == .platformSpeaker("codex") })

@@ -13,22 +13,13 @@ public struct PlatformDefaults: Codable, Equatable, Sendable {
     public func resolvedProfile(_ profile: AgentProfile) -> AgentProfile {
         // Merged sessions speak with their platform speaker's voice, style, rule and reading.
         // Only after migration (ensurePlatformSpeakers) has created the speaker.
-        if profile.id.usesPlatformSpeaker, let speaker = snapshot.agents.first(where: { $0.id == speaker(of: profile.id) }) {
-            let voiced = resolvedProfile(speaker)
-            var result = profile
-            result.voice = voiced.voice; result.catalogVoice = voiced.catalogVoice
-            result.milestoneRule = voiced.milestoneRule; result.reading = voiced.reading
-            result.chime = voiced.chime
-            return result
+        if profile.id.isMergedSession, let speaker = snapshot.agents.first(where: { $0.id == speaker(of: profile.id) }) {
+            return profile.speaking(like: resolvedProfile(speaker))
         }
         // An unedited project speaker speaks like its platform speaker in its own voice.
         if profile.id.isProjectSpeaker, !profile.hasOverrides,
            let platform = snapshot.agents.first(where: { $0.id == .platformSpeaker(profile.id.source) }) {
-            let voiced = resolvedProfile(platform)
-            var result = profile
-            result.voice = voiced.voice; result.catalogVoice = voiced.catalogVoice
-            result.milestoneRule = voiced.milestoneRule; result.reading = voiced.reading
-            result.chime = voiced.chime
+            var result = profile.speaking(like: resolvedProfile(platform))
             if let voice = profile.automaticVoice, voice.voiceID != result.voice.voiceID,
                voice.provider == result.voice.provider, voice.language == result.voice.language, voice.model == result.voice.model {
                 result.voice.voiceID = voice.voiceID; result.catalogVoice = nil
@@ -70,16 +61,30 @@ public struct PlatformDefaults: Codable, Equatable, Sendable {
         let defaults = snapshot.sourcePreferences?.defaults?[id.source]
         let base = defaults?.voice ?? defaultVoice
         if defaults?.automaticallySeparateVoices == true {
-            var seen = Set<String>()
-            let choices = ([base] + availableVoices).filter {
-                $0.provider == base.provider && $0.language == base.language && $0.model == base.model
-                    && seen.insert($0.voiceID).inserted
-            }
+            let choices = Self.voiceChoices(like: base, among: availableVoices)
             let count = snapshot.agents.filter { $0.id.source == id.source }.count
             var assigned = base
             assigned.voiceID = choices[count % choices.count].voiceID
             profile.automaticVoice = assigned
         }
         return profile
+    }
+    /// `base` first, then each other voice of the same provider, language and model, without repeats.
+    static func voiceChoices(like base: VoiceProfile, among voices: [VoiceProfile]) -> [VoiceProfile] {
+        var seen = Set<String>()
+        return ([base] + voices).filter {
+            $0.provider == base.provider && $0.language == base.language && $0.model == base.model && seen.insert($0.voiceID).inserted
+        }
+    }
+}
+
+extension AgentProfile {
+    /// This profile with `speaker`'s voice, style, rule, reading and chime.
+    func speaking(like speaker: AgentProfile) -> AgentProfile {
+        var result = self
+        result.voice = speaker.voice; result.catalogVoice = speaker.catalogVoice
+        result.milestoneRule = speaker.milestoneRule; result.reading = speaker.reading
+        result.chime = speaker.chime
+        return result
     }
 }

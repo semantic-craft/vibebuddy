@@ -59,8 +59,8 @@ import SonoriCore
         }
         let model = AppModel(store:store,startMonitoring:false)
         // Migration made one speaker per platform; the speaker now carries voice and rule.
-        for session in store.snapshot.agents where session.id.usesPlatformSpeaker {
-            var speaker = try XCTUnwrap(store.snapshot.agents.first { $0.id == session.id.speaker })
+        for session in store.snapshot.agents where session.id.isMergedSession {
+            var speaker = try XCTUnwrap(store.snapshot.agents.first { $0.id == session.id.platformSpeakerID })
             speaker.voice = session.voice; speaker.overridesDefaults = true; speaker.milestoneRule.alwaysRead = true
             try store.save(speaker)
         }
