@@ -47,6 +47,27 @@ python3 scripts/app-lifecycle.py run --preview lineup
 
 默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收写在 PR 正文或 #9 评论里，不得把历史验收结果当作新提交的验证证据。
 
+## 参考代码检索（XERJ）
+
+写语音服务商、来源适配、菜单栏／登录项或配额读取前，先查同类开源项目怎么做，再动手。本机 XERJ 节点（`http://127.0.0.1:9200`）上有两组索引：
+
+| 前缀 | 内容 |
+|---|---|
+| `sonori` | 本仓库源码、文档与测试 |
+| `sonoriref` | 固定提交的参考仓库：`edge-tts`（Edge 朗读协议、Sec-MS-GEC）、`CodexBar`（Swift 菜单栏、读 Codex／Claude 用量）、`ccusage`（Claude Code／Codex 会话日志解析）、`MenuBarExtraAccess`、`LaunchAtLogin-Modern`、`claude-code-hooks-mastery`（Hook 事件与朗读）、`codex`（仅协议与 rollout 目录） |
+
+```sh
+xerj search --prefix sonoriref-edge-tts "sec-ms-gec clock skew"   # 限定单个参考仓库，按描述找实现
+xerj def --prefix sonoriref "DRM"                                  # 已知名字，跨全部参考仓库查定义
+xerj def --prefix sonori "InboxRetention"                          # 本仓库内查定义
+```
+
+- 单仓前缀为 `sonoriref-<仓库名小写>`。`CodexBar` 体量占参考索引大半，宽泛查询用 `sonoriref` 时它会淹没小仓库，先限定单仓。
+- 结果引用为 `仓库/路径:行号` 再写代码；检索不到就直说，回到常规阅读，不凭记忆补。熟悉的系统 API 不必检索。
+- 借鉴机制可以，复制代码先看许可：本仓库 MIT；`edge-tts` 主体为 LGPL-3.0、`claude-code-hooks-mastery` 无许可文件，两者只读不抄；`codex` 为 Apache-2.0，其余 MIT，复制时保留版权声明。
+- `bash scripts/xerj-refs.sh` 按固定提交同步克隆（`~/.cache/xerj-ref/sonori`）并增量重建索引；改参考仓库只改脚本里的清单。脚本不安装 xerj、不启动节点，缺少时报告阻塞。
+- 已知限制：节点为默认词法嵌入，换个说法、无共享词时搜不到；Swift 定义提取会漏部分顶层类型（如 `ChunkedSpeechSynthesizer`），`def` 无结果时改用 `search`。
+
 ## 界面约定
 
 实现或审阅界面前读 [UI v1 规格](docs/planning/backlog/voice-app/SPEC-ui-v1.md)，结合 [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) 检查以下事项；规格中的“代码现状”和前置条件是制定时的快照，当前进度以 HANDOFF 和代码为准。
