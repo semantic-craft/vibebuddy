@@ -143,7 +143,7 @@ import Combine
     func pruneMonitorState() { sourceMonitor.pruneMonitorState() }
     func disconnect(_ connection: SourceConnection) { sourceMonitor.disconnect(connection) }
     func isConnected(_ profile: AgentProfile) -> Bool { sourceMonitor.isConnected(profile) }
-    func sourceLabel(_ source: String) -> String { PlatformInfo.info(for: source).name }
+    func sourceLabel(_ source: String) -> String { Platform.display(source).name }
     func poll(now: Date = .now) async { await sourceMonitor.poll(now: now) }
     func displayName(_ profile: AgentProfile) -> String {
         refreshLineupCache()
@@ -153,7 +153,7 @@ import Combine
     /// long-lived bots, pinned and customised sessions always stay visible.
     static let activeSessionWindow = FileSourceMonitor.activeSessionWindow
     func isActive(_ profile: AgentProfile, pinned: Bool, now: Date = .now) -> Bool {
-        guard SourceKind(rawValue: profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker, !profile.id.isProjectSpeaker else { return true }
+        guard Platform.named(profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker, !profile.id.isProjectSpeaker else { return true }
         if pinned || profile.hasSavedChoices(defaultVoice: store.defaultVoice, reports: store.snapshot.reports) { return true }
         guard profile.sessionEnded != true else { return false }
         let activity = latestReportDate(profile.id) ?? profile.joinedAt ?? .distantPast

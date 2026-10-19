@@ -111,7 +111,7 @@ struct OnboardingView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Image(systemName: status.isDetected ? "checkmark.circle.fill" : "circle.dashed")
                         .foregroundStyle(status.isDetected ? .green : .secondary).accessibilityHidden(true)
-                    Text(status.kind.title).frame(width: Theme.Size.onboardingSourceLabel, alignment: .leading)
+                    Text(status.kind.platform.name).frame(width: Theme.Size.onboardingSourceLabel, alignment: .leading)
                     Text(status.path).font(Theme.Font.meta.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
                     Text(status.label).font(Theme.Font.meta).foregroundStyle(status.isDetected ? .primary : .secondary)

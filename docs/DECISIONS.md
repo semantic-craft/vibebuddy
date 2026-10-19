@@ -482,3 +482,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 文件接入（attach）、文件轮询（poll）、Hook 三条路径原先各自拼装「启用检查 → 建档 → 归项目 → 判定历史 → receive」，已经漂移。改为都调用 `InboxStore.admit(batch, origin:, now:)`：调用方只说明来源事实（`IntakeOrigin`：hook / attach(automatic:revived:) / poll(baselined:)），收件规则在一处；预期结果用 `IntakeOutcome`（received / duplicate / disabled）返回，只有证据冲突和存储错误才抛出。连接记录、基线、Cursor 转录核对、会话匹配和 ZCode 等待循环仍留在各自路径。
 
 行为变化：自动收下的会话（含 Hook 建的）一律标为新会话并记接入时间，只有用户手动确认的不算；会话名统一为「显示名，否则旧名，否则平台名 · 会话尾号」。平台启用统一为 `SourcePreferences.isEnabled(platform:)`，`receive` 不再让已关闭的 Yobiru 或 Hook 平台自动排队；没有开关的平台视为开启。没有可用声音时不再拒绝接入（回报是证据，丢了比暂时播不了更糟），只在接入提示里说明。保留的差异：只有 Hook 路径建档后立即补齐平台说话者，文件平台仍在启动迁移时补齐，改成立即生效会改变阵容，另行处理。领域用语见 [GLOSSARY.md](../GLOSSARY.md)。
+
+## 2026-10-19 · 平台元数据收进 Core 的一张注册表（`Platform`）
+
+平台的名称、传输方式、是否需要用户打开、是否短会话、说话者归并方式原先散在三张名称表（`SourceKind.title`、`PlatformSpeakerNames`、App 的 `PlatformInfo`）、两份 `isShortLived` 和七八处硬编码平台列表里，加一个平台要改十处。改为 `SonoriCore/Platform.swift` 的 `Platform.all` 一处登记：`id`、`name`、`transport`（file / hook / yobiru）、`acceptsHooks`（Codex、Cursor 是文件平台但也收 Hook）、`requiresOptIn`、`isShortLived`、`speakerPolicy`（perAgent / platform / project），并由它提供 `isEnabled(in:)`、`setEnabled(_:in:)`、`awaitsOptIn(in:)`，`FileSourceMonitor` 不再按三种平台分支。`SourceKind` 只留作文件平台的持久化键；App 的 `PlatformInfo` 只剩图标和颜色，未知平台的「其他平台」占位也留在 App。
+
+不改行为，不改 `SourcePreferences` 落盘格式（`disabledSources` / `enabledSources` / `hookDisabledSources` / `hookEnabledSources` / `yobiruEnabled` 原样读写）。「新平台默认关闭」的守门从 `SourceKind.legacy` 改为 `SourceOptInTests` 断言不需打开的平台恰为上线规则前的六个。`FileSourceMonitor.dormancyKinds` 仍是文件监视器自己的知识（Antigravity 跟随 WAL，不可休眠），只改为从 `SourceKind` 推出。

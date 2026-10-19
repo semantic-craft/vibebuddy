@@ -28,7 +28,7 @@ public enum HookPayload {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
         let source = agent
-        guard ["codex", "cursor", "opencode", "zcode", "deepseek-harness", "claude-code"].contains(source) else { throw HookFailure.unsupported }
+        guard let platform = Platform.named(source), platform.acceptsHooks else { throw HookFailure.unsupported }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
         guard ["Stop", "stop", "afterAgentResponse", "task_complete", "session.idle"].contains(event) else { return nil }
         guard let session = object["session_id"] as? String ?? object["conversation_id"] as? String,
@@ -38,7 +38,7 @@ public enum HookPayload {
         if event == "afterAgentResponse" { text = object["text"] as? String ?? text }
         var native = object["turn_id"] as? String ?? object["generation_id"] as? String
             ?? object["completion_id"] as? String ?? object["event_id"] as? String
-        if SourcePreferences.optInHooks.contains(source), event != "Stop" { return nil }
+        if platform.transport == .hook, platform.requiresOptIn, event != "Stop" { return nil }
         if source == "zcode" { native = object["turnId"] as? String ?? native }
         if source == "claude-code", let text { native = ClaudeCodeHook.turnID(object, text: text) }
         let date = date(object["timestamp"])

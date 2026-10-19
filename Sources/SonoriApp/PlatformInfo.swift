@@ -1,29 +1,35 @@
+import SonoriCore
 import SwiftUI
 
-/// Display metadata only; source identity and persistence remain in SonoriCore.
-struct PlatformInfo {
-    enum SpeakerKind: String { case bot = "Bot", session = "会话" }
-    let source: String
-    let name: String
-    let symbol: String
-    let color: Color
-    let speakerKind: SpeakerKind
-    let isShortLived: Bool
-
-    static let all: [PlatformInfo] = [
-        .init(source: "claude-code", name: "Claude Code", symbol: "asterisk", color: .orange, speakerKind: .session, isShortLived: true),
-        .init(source: "zcode", name: "ZCode", symbol: "terminal", color: .primary, speakerKind: .session, isShortLived: true),
-        .init(source: "deepseek-harness", name: "DeepSeek Harness", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),
-        .init(source: "grok-bot-cache", name: "Grok Bot", symbol: "sparkles", color: .purple, speakerKind: .bot, isShortLived: false),
-        .init(source: "opencode", name: "OpenCode", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),
-        .init(source: "codex", name: "Codex", symbol: "terminal", color: .blue, speakerKind: .session, isShortLived: true),
-        .init(source: "cursor", name: "Cursor", symbol: "cursorarrow", color: .orange, speakerKind: .session, isShortLived: true),
-        .init(source: "grok-build", name: "Grok Build", symbol: "hammer", color: .indigo, speakerKind: .session, isShortLived: true),
-        .init(source: "antigravity", name: "Antigravity CLI", symbol: "paperplane", color: .teal, speakerKind: .session, isShortLived: true),
-        .init(source: "yobiru", name: "Yobiru", symbol: "antenna.radiowaves.left.and.right", color: .green, speakerKind: .bot, isShortLived: false)
-    ]
-    static func info(for source: String) -> PlatformInfo {
-        all.first { $0.source == source } ?? .init(source: source, name: "其他平台", symbol: "app.dashed", color: .secondary, speakerKind: .bot, isShortLived: false)
+/// Icon and colour only; every other platform fact lives in `SonoriCore.Platform`.
+extension Platform {
+    var symbol: String {
+        switch id {
+        case "claude-code": "asterisk"
+        case "zcode", "deepseek-harness", "opencode", "codex": "terminal"
+        case "grok-bot-cache": "sparkles"
+        case "cursor": "cursorarrow"
+        case "grok-build": "hammer"
+        case "antigravity": "paperplane"
+        case "yobiru": "antenna.radiowaves.left.and.right"
+        default: "app.dashed"
+        }
+    }
+    var color: Color {
+        switch id {
+        case "claude-code", "cursor": .orange
+        case "zcode": .primary
+        case "deepseek-harness", "opencode", "codex": .blue
+        case "grok-bot-cache": .purple
+        case "grok-build": .indigo
+        case "antigravity": .teal
+        case "yobiru": .green
+        default: .secondary
+        }
+    }
+    /// The known platform, else a long-lived 「其他平台」 placeholder for display.
+    static func display(_ id: String) -> Platform {
+        named(id) ?? Platform(id: id, name: "其他平台", transport: .file, requiresOptIn: false, isShortLived: false, speakerPolicy: .platform)
     }
 }
 
@@ -31,7 +37,7 @@ struct PlatformBadge: View {
     let source: String
     var size: CGFloat = Theme.Size.tile
     var body: some View {
-        let platform = PlatformInfo.info(for: source)
+        let platform = Platform.display(source)
         BrandTile(mark: .platform(source), size: size)
             .accessibilityElement().accessibilityLabel(platform.name)
             .help(platform.name)

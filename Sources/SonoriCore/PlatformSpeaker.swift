@@ -1,16 +1,12 @@
 import Foundation
 
-/// One fixed speaker per platform, except Grok Bot, whose bots (roles) are separate speakers.
-/// Sources in `projectSpeakerSources` add one speaker per platform × project (#176).
+/// One fixed speaker per platform, as `Platform.speakerPolicy` says: per-agent platforms
+/// (Grok Bot roles) keep every agent, project platforms add one speaker per platform × project (#176).
 /// Session-level profiles stay stored untouched; they are shown under their speaker
 /// and take voice, style, rule and reading from it.
 extension AgentIdentity {
     public static let platformSpeakerScope = "platform"
     public static let projectSpeakerScope = "project"
-    /// Sources whose every agent is its own speaker.
-    public static let perAgentSpeakerSources: Set<String> = ["grok-bot-cache"]
-    /// Sources whose sessions are voiced by the speaker of their project.
-    public static let projectSpeakerSources: Set<String> = ["codex", "claude-code"]
     public static func platformSpeaker(_ source: String) -> AgentIdentity {
         AgentIdentity(source: source, accountScope: platformSpeakerScope, stableAgentID: source)
     }
@@ -20,28 +16,10 @@ extension AgentIdentity {
     public var isPlatformSpeaker: Bool { accountScope == Self.platformSpeakerScope && stableAgentID == source }
     public var isProjectSpeaker: Bool { accountScope == Self.projectSpeakerScope }
     /// True for a session/agent that is merged into a platform or project speaker.
-    public var usesPlatformSpeaker: Bool { !Self.perAgentSpeakerSources.contains(source) && !isPlatformSpeaker && !isProjectSpeaker }
+    public var usesPlatformSpeaker: Bool { Platform.named(source)?.speakerPolicy != .perAgent && !isPlatformSpeaker && !isProjectSpeaker }
     /// The platform speaker that voices this identity when it has no project speaker.
     /// Use `InboxStore.speaker(of:)` for the speaker that actually voices a session.
     public var speaker: AgentIdentity { usesPlatformSpeaker ? .platformSpeaker(source) : self }
-}
-
-public enum PlatformSpeakerNames {
-    public static func name(_ source: String) -> String {
-        switch source {
-        case "zcode": "ZCode"
-        case "deepseek-harness": "DeepSeek Harness"
-        case "opencode": "OpenCode"
-        case "claude-code": "Claude Code"
-        case "codex": "Codex"
-        case "cursor": "Cursor"
-        case "grok-build": "Grok Build"
-        case "grok-bot-cache": "Grok Bot"
-        case "antigravity": "Antigravity CLI"
-        case "yobiru": "Yobiru"
-        default: source
-        }
-    }
 }
 
 @MainActor extension InboxStore {
@@ -56,7 +34,7 @@ public enum PlatformSpeakerNames {
         }
     }
     static func platformSpeakerProfile(_ source: String, voice: VoiceProfile) -> AgentProfile {
-        var profile = AgentProfile(id: .platformSpeaker(source), name: PlatformSpeakerNames.name(source), voice: voice)
+        var profile = AgentProfile(id: .platformSpeaker(source), name: Platform.name(of: source), voice: voice)
         profile.overridesDefaults = false
         profile.retainsSession = true
         return profile
@@ -96,7 +74,7 @@ public enum PlatformSpeakerNames {
     /// project speaker with a voice no other speaker of the platform uses yet. Later
     /// directories never move the session. No-op for other sources and unknown sessions.
     public func assignProject(workingDirectory: String?, to identity: AgentIdentity) throws {
-        guard AgentIdentity.projectSpeakerSources.contains(identity.source), identity.usesPlatformSpeaker,
+        guard Platform.named(identity.source)?.speakerPolicy == .project, identity.usesPlatformSpeaker,
               let workingDirectory, let index = snapshot.agents.firstIndex(where: { $0.id == identity }),
               snapshot.agents[index].project == nil, let project = ProjectKey.resolve(workingDirectory) else { return }
         try ensurePlatformSpeakers()
@@ -109,7 +87,7 @@ public enum PlatformSpeakerNames {
         }
     }
     private func projectSpeakerProfile(_ id: AgentIdentity, name: String) -> AgentProfile {
-        var profile = AgentProfile(id: id, name: "\(PlatformSpeakerNames.name(id.source)) · \(name)", voice: defaultVoice)
+        var profile = AgentProfile(id: id, name: "\(Platform.name(of: id.source)) · \(name)", voice: defaultVoice)
         profile.overridesDefaults = false
         let platform = snapshot.agents.first(where: { $0.id == .platformSpeaker(id.source) }).map(resolvedProfile)
         let base = platform?.voice ?? defaultVoice

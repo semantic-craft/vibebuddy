@@ -16,7 +16,7 @@ import CSQLite
         XCTAssertTrue(store.snapshot.reports.isEmpty)
         try store.update { state in
             var prefs = state.sourcePreferences ?? SourcePreferences()
-            prefs.setHookEnabled("zcode", true); prefs.setHookEnabled("deepseek-harness", true)
+            prefs.setEnabled(platform: "zcode", true); prefs.setEnabled(platform: "deepseek-harness", true)
             state.sourcePreferences = prefs
         }
         for source in ["zcode", "deepseek-harness"] {
@@ -27,7 +27,7 @@ import CSQLite
         let reopened = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
         XCTAssertEqual(reopened.snapshot.reports.count, 2)
-        try reopened.update { $0.sourcePreferences?.setHookEnabled("zcode", false) }
+        try reopened.update { $0.sourcePreferences?.setEnabled(platform: "zcode", false) }
         XCTAssertEqual(.disabled, try HookIngest.receive(completion, in: reopened, roots: roots))
     }
     func testStopWaitsForFinalAnchorAndExcludesChildren() throws {

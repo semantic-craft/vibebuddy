@@ -1,37 +1,16 @@
 import Foundation
 
+/// The file platforms; persisted by raw value. Platform metadata lives in `Platform`.
 public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
     case codex, antigravity, grok = "grok-bot-cache", cursor, grokBuild = "grok-build"
-    public var isShortLived: Bool { self != .grok }
-    /// Platforms that shipped before the opt-in rule (2026-10-13). They stay enabled unless the
-    /// user turned them off. Every platform added later is off until the user enables it, and
-    /// migration never turns one on. Do not add new kinds to this list.
-    public static let legacy: Set<SourceKind> = [.codex, .antigravity, .grok, .cursor]
-    public var requiresOptIn: Bool { !Self.legacy.contains(self) }
     public var id: String { rawValue }
-    public var title: String {
-        switch self { case .codex: "Codex"; case .antigravity: "Antigravity CLI"; case .grok: "Grok Bot"; case .cursor: "Cursor"; case .grokBuild: "Grok Build" }
-    }
 }
 
 public struct SourcePreferences: Codable, Equatable, Sendable {
-    /// Platform keys include SourceKind.rawValue and "yobiru". Absent entries inherit globally.
+    /// Keyed by `Platform.id`. Absent entries inherit globally.
     public var defaults: [String: PlatformDefaults]?
     public var hookDisabledSources: Set<String>?
     public var hookEnabledSources: Set<String>?
-    public static let optInHooks: Set<String> = ["zcode", "deepseek-harness", "claude-code"]
-    public static let hookSources: Set<String> = ["opencode", "zcode", "deepseek-harness", "claude-code"]
-    public func hookIsEnabled(_ source: String) -> Bool {
-        Self.hookSources.contains(source) && !(hookDisabledSources ?? []).contains(source)
-            && (!Self.optInHooks.contains(source) || hookEnabledSources?.contains(source) == true)
-    }
-    public mutating func setHookEnabled(_ source: String, _ enabled: Bool) {
-        var disabled = hookDisabledSources ?? []
-        var opted = hookEnabledSources ?? []
-        if enabled { disabled.remove(source); opted.insert(source) }
-        else { disabled.insert(source); opted.remove(source) }
-        hookDisabledSources = disabled; hookEnabledSources = opted
-    }
     /// Absent in older inboxes: Yobiru remains enabled.
     public var yobiruEnabled: Bool?
     /// Missing entries enable automatic reception for short-lived platforms only.
@@ -39,7 +18,7 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     /// Explicitly disconnected identities stay disconnected until manually reattached.
     public var disconnectedSessions: [AgentIdentity]?
     public func automaticallyReceives(_ kind: SourceKind) -> Bool {
-        kind.isShortLived && (autoReceive?[kind.rawValue] ?? true)
+        kind.platform.isShortLived && (autoReceive?[kind.rawValue] ?? true)
     }
     public var needsDiscovery: Bool {
         automaticDiscovery || SourceKind.allCases.contains { isEnabled($0) && automaticallyReceives($0) }
@@ -51,25 +30,13 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     /// A user-confirmed cache scope. Never switch it based on cache timestamps.
     public var grokScope: String?
     public init() {}
-    public func isEnabled(_ kind: SourceKind) -> Bool {
-        !disabledSources.contains(kind) && (!kind.requiresOptIn || enabledSources?.contains(kind) == true)
-    }
-    /// The platform master switch for any platform: file kinds, Yobiru and hook-only platforms.
-    /// A platform without a switch is on; readers and the hook decoder only produce known ones.
-    public func isEnabled(platform: String) -> Bool {
-        if let kind = SourceKind(rawValue: platform) { return isEnabled(kind) }
-        if platform == "yobiru" { return yobiruEnabled != false }
-        return !Self.hookSources.contains(platform) || hookIsEnabled(platform)
-    }
-    /// The platform-level master switch; above automatic reception.
-    public mutating func setEnabled(_ kind: SourceKind, _ enabled: Bool) {
-        if enabled { disabledSources.remove(kind) } else { disabledSources.insert(kind) }
-        if kind.requiresOptIn {
-            var opted = enabledSources ?? []
-            if enabled { opted.insert(kind) } else { opted.remove(kind) }
-            enabledSources = opted
-        }
-    }
+    public func isEnabled(_ kind: SourceKind) -> Bool { kind.platform.isEnabled(in: self) }
+    /// The platform master switch by id. A platform this build does not know has no switch
+    /// and is on; readers and the hook decoder only produce known ones.
+    public func isEnabled(platform: String) -> Bool { Platform.named(platform)?.isEnabled(in: self) ?? true }
+    public mutating func setEnabled(_ kind: SourceKind, _ enabled: Bool) { kind.platform.setEnabled(enabled, in: &self) }
+    /// Ignores ids this build does not know.
+    public mutating func setEnabled(platform: String, _ enabled: Bool) { Platform.named(platform)?.setEnabled(enabled, in: &self) }
 }
 
 public struct SourceCandidate: Identifiable, Hashable, Sendable {
@@ -200,7 +167,7 @@ public enum SourceDiscovery {
                 parent.deleteLastPathComponent()
             }
             guard !linked else {
-                result.notices.append("\(kind.title)：来源目录含符号链接，请使用明确的手动接入。")
+                result.notices.append("\(kind.platform.name)：来源目录含符号链接，请使用明确的手动接入。")
                 continue
             }
             var files: [URL]
@@ -280,7 +247,7 @@ public enum SourceDiscovery {
                     result.candidates.append(SourceCandidate(identity: identity, url: url, name: name, modifiedAt: modified))
                 } catch { skipped += 1 }
             }
-            if skipped > 0 { result.notices.append("\(kind.title)：\(skipped) 个文件暂不可识别，未接入。") }
+            if skipped > 0 { result.notices.append("\(kind.platform.name)：\(skipped) 个文件暂不可识别，未接入。") }
             if kind == .codex { sessionIndex.retain(paths: Set(files.map(\.path))) }
         }
         // Newest files first. Rotations of one stable identity remain a single candidate.

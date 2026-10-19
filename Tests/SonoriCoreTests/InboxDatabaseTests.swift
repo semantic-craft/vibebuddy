@@ -95,7 +95,7 @@ import CSQLite
             state.reports[0].text += "（补充）"
             var preferences = state.sourcePreferences ?? SourcePreferences()
             preferences.setEnabled(.antigravity, false)
-            preferences.setHookEnabled("opencode", false)
+            preferences.setEnabled(platform: "opencode", false)
             preferences.autoReceive = ["cursor": false]
             preferences.disconnectedSessions = [AgentIdentity(source: "cursor", accountScope: "fixture", stableAgentID: "gone")]
             state.sourcePreferences = preferences

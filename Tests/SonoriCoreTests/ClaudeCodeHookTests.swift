@@ -22,7 +22,7 @@ import XCTest
         XCTAssertNil(try HookPayload.decode(fixture("claude-code-subagent-stop"), agent: "claude-code"))
 
         XCTAssertEqual(.disabled, try HookIngest.receive(completion, in: store, roots: roots)) // new source is off by default
-        try store.update { var prefs = $0.sourcePreferences ?? SourcePreferences(); prefs.setHookEnabled("claude-code", true); $0.sourcePreferences = prefs }
+        try store.update { var prefs = $0.sourcePreferences ?? SourcePreferences(); prefs.setEnabled(platform: "claude-code", true); $0.sourcePreferences = prefs }
         XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
         let retry = try XCTUnwrap(HookPayload.decode(fixture("claude-code-stop"), agent: "claude-code"))
         XCTAssertEqual(.duplicate, try HookIngest.receive(retry, in: store, roots: roots, silent: true))

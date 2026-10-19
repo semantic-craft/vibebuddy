@@ -19,10 +19,10 @@ import SonoriCore
                     state.sourcePreferences = SourcePreferences()
                     if HookPipelineFixture.enabled {
                         var prefs = state.sourcePreferences ?? SourcePreferences()
-                        prefs.setHookEnabled("zcode", true); prefs.setHookEnabled("deepseek-harness", true); prefs.setHookEnabled("claude-code", true)
+                        for platform in Platform.all where platform.transport == .hook && platform.requiresOptIn { platform.setEnabled(true, in: &prefs) }
                         state.sourcePreferences = prefs
                     }
-                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: ["codex", "cursor", "opencode", "zcode", "deepseek-harness", "claude-code"].map { ($0, defaults) })
+                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: Platform.all.filter(\.acceptsHooks).map { ($0.id, defaults) })
                 }
             }
             var tokens: [String]

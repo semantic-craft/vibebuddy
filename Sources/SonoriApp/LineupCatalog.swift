@@ -14,7 +14,7 @@ enum VoiceFilter: String, CaseIterable {
 
 @MainActor enum LineupCatalog {
     static func identityTooltip(_ identity: AgentIdentity) -> String {
-        "平台：\(PlatformInfo.info(for: identity.source).name)\n账号／工作区：\(identity.accountScope)\n身份：\(identity.stableAgentID)"
+        "平台：\(Platform.display(identity.source).name)\n账号／工作区：\(identity.accountScope)\n身份：\(identity.stableAgentID)"
     }
 
     // Cursor's existing scope carries the workspace. Other adapters do not persist a project.
@@ -59,19 +59,19 @@ enum VoiceFilter: String, CaseIterable {
         let ids = peers.map(\.id.stableAgentID)
         var length = 6
         while length < profile.id.stableAgentID.count && ids.filter({ $0.suffix(length) == profile.id.stableAgentID.suffix(length) }).count > 1 { length += 1 }
-        return "\(qualified) · \(PlatformInfo.info(for: profile.id.source).name) #\(profile.id.stableAgentID.suffix(length))"
+        return "\(qualified) · \(Platform.display(profile.id.source).name) #\(profile.id.stableAgentID.suffix(length))"
     }
 
     static func baseName(of profile: AgentProfile, reports: [Report], sourceName: String? = nil) -> String {
         let identity = profile.id
-        let platform = PlatformInfo.info(for: identity.source)
+        let platform = Platform.display(identity.source)
         // Existing attachment/discovery placeholders are not source-provided display names.
         let legacyName = identity.source == "antigravity" ? "Antigravity" : identity.source == "yobiru" ? "Yobiru（可选）" : platform.name
         let prefixes = [platform.name, legacyName]
         let placeholders = prefixes.flatMap { ["\($0) · \(identity.stableAgentID)", "\($0) · \(identity.stableAgentID.suffix(6))"] }
         // A project speaker's name is the platform and project it was created with (#176).
         if identity.isProjectSpeaker, let name = clean(profile.name) { return name }
-        if platform.speakerKind == .session {
+        if platform.isShortLived {
             if let name = SessionTitle.userMessage(profile.name), !placeholders.contains(name),
                name != identity.stableAgentID, !name.hasSuffix(" · 会话") { return name }
             if profile.retainsSession == true, let name = SessionTitle.userMessage(profile.name), !placeholders.contains(name) { return name }
@@ -82,7 +82,7 @@ enum VoiceFilter: String, CaseIterable {
             let name = SessionTitle.displayName(title: title, project: workspace(of: identity))
             return title == nil ? name : [workspace(of: identity), name].compactMap { $0 }.joined(separator: " · ")
         }
-        if let name = clean(profile.name), (platform.speakerKind == .bot || name != identity.stableAgentID), !placeholders.contains(name) { return name }
+        if let name = clean(profile.name), (!platform.isShortLived || name != identity.stableAgentID), !placeholders.contains(name) { return name }
         return "#\(identity.stableAgentID.suffix(6))"
     }
 

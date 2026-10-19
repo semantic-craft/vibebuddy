@@ -90,7 +90,7 @@ struct LineupVoiceDrawer: View {
                 Section("会话 · \(sessions.count)") {
                     Text(profile.id.isProjectSpeaker
                          ? "\(model.sourceLabel(profile.id.source)) 在这个项目里的会话都用它的音色和风格朗读。"
-                         : AgentIdentity.projectSpeakerSources.contains(profile.id.source)
+                         : Platform.named(profile.id.source)?.speakerPolicy == .project
                          ? "\(model.sourceLabel(profile.id.source)) 按项目分说话者；下面是认不出项目的会话。"
                          : "\(model.sourceLabel(profile.id.source)) 只有这一位说话者；下面的会话都用它的音色和风格朗读。").font(Theme.Font.body).foregroundStyle(.secondary)
                     // Shown inline, newest first: the list is the point of this section.
