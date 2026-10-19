@@ -605,6 +605,14 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             state.reports[i].playback = .playing; state.reports[i].actualVoice = job.tier == .cue ? nil : job.voice; state.reports[i].voiceFallback = fallback
         }
     }
+    /// Undoes `started` when the audio never began (the player refused to start): the job
+    /// stays queued and the report forgets the voice it was about to use.
+    public func notStarted(_ job: SpeechJob) throws {
+        try update { state in
+            guard let i = state.reports.firstIndex(where: { $0.id == job.reportID }) else { throw InboxFailure.missingReport }
+            state.reports[i].actualVoice = nil; state.reports[i].voiceFallback = nil; state.reports[i].playback = .queued
+        }
+    }
     public func finish(_ job: SpeechJob, state result: PlaybackState, failure: String? = nil) throws {
         try update { state in
             state.queue.removeAll { $0.id == job.id }
