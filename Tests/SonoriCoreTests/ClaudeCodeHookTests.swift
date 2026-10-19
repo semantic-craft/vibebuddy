@@ -33,7 +33,7 @@ import XCTest
         XCTAssertEqual(.received(1), try HookIngest.receive(second, in: store, roots: roots, silent: true))
         XCTAssertEqual(store.snapshot.reports.count, 2)
         XCTAssertEqual(Set(store.snapshot.reports.map(\.agent)).count, 1, "one session keeps one identity")
-        XCTAssertEqual(store.snapshot.reports.first?.agent.speaker, .platformSpeaker("claude-code"))
+        XCTAssertEqual(store.snapshot.reports.first?.agent.platformSpeakerID, .platformSpeaker("claude-code"))
     }
 
     func testInstallerKeepsOtherSettingsAndRemovesOnlyItsEntry() throws {

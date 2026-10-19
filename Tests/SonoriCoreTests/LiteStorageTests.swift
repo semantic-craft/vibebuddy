@@ -36,7 +36,7 @@ import XCTest
         let reopened = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         XCTAssertEqual(reopened.snapshot.reports.count, 2001)
         // A platform pin protects every session, including zero-date legacy reports.
-        try reopened.cleanUpHistory(now: now.addingTimeInterval(100 * 86_400), pinned: [ordinary.id.speaker, pinned.id])
+        try reopened.cleanUpHistory(now: now.addingTimeInterval(100 * 86_400), pinned: [ordinary.id.platformSpeakerID, pinned.id])
         XCTAssertEqual(reopened.snapshot.reports.count, 2001)
     }
     func testMigrationPreservesBodiesStateAndRejectsMissingGeneration() throws {

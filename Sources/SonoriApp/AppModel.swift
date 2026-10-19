@@ -59,9 +59,7 @@ import Combine
         // Pinning a project speaker keeps its sessions' history, as pinning a platform speaker does.
         store.retentionPins = { [weak store] in
             guard let store else { return [] }
-            let speakers = store.speakerMap()
-            return Set(store.snapshot.agents.filter { ShellPreferences.shared.isPinned($0.id)
-                || ($0.id.usesPlatformSpeaker && speakers[$0.id].map { $0.isProjectSpeaker && ShellPreferences.shared.isPinned($0) } == true) }.map(\.id))
+            return store.speakers.retentionPins(ShellPreferences.shared.isPinned)
         }
         perform { try store.cleanUpHistory(pinned: store.retentionPins?() ?? []) }
         // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
@@ -105,7 +103,7 @@ import Combine
     /// everywhere (「全部」, groups, search) and not counted. Their data is kept.
     /// Speakers only: merged sessions appear under their platform speaker.
     func lineupAgents() -> [AgentProfile] {
-        store.snapshot.agents.filter { sourceEnabled($0.id.source) && !$0.id.usesPlatformSpeaker }
+        store.snapshot.agents.filter { sourceEnabled($0.id.source) && !$0.id.isMergedSession }
     }
     func awaitsOptIn(_ source: String) -> Bool { sourceMonitor.awaitsOptIn(source) }
     func connectionState(_ connection: SourceConnection) -> SourceConnectionState { sourceMonitor.connectionState(connection) }
@@ -190,15 +188,8 @@ import Combine
         displayNameBases = bases
         let groups = Dictionary(grouping: snapshot.agents) { bases[$0.id] ?? "" }
         displayNames = Dictionary(snapshot.agents.map { ($0.id, LineupCatalog.displayName(of: $0, base: bases[$0.id] ?? "", peers: groups[bases[$0.id] ?? ""] ?? [$0])) }, uniquingKeysWith: { first, _ in first })
-        var latest = byAgent.compactMapValues { $0.max { $0.orderingDate < $1.orderingDate } }
         // A platform or project speaker shows the newest report of all sessions merged under it.
-        let speakerOf = store.speakerMap()
-        for (agent, report) in latest where agent.usesPlatformSpeaker {
-            let speaker = speakerOf[agent] ?? agent.speaker
-            guard speaker != agent, speakerOf[speaker] != nil else { continue }
-            if let current = latest[speaker], current.orderingDate >= report.orderingDate { continue }
-            latest[speaker] = report
-        }
+        let latest = store.speakers.rollUp(byAgent.compactMapValues { $0.max { $0.orderingDate < $1.orderingDate } })
         latestReports = latest
         latestReportDates = latest.mapValues(\.orderingDate)
     }

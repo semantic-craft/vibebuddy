@@ -15,18 +15,19 @@ extension AgentIdentity {
     }
     public var isPlatformSpeaker: Bool { accountScope == Self.platformSpeakerScope && stableAgentID == source }
     public var isProjectSpeaker: Bool { accountScope == Self.projectSpeakerScope }
-    /// True for a session/agent that is merged into a platform or project speaker.
-    public var usesPlatformSpeaker: Bool { Platform.named(source)?.speakerPolicy != .perAgent && !isPlatformSpeaker && !isProjectSpeaker }
-    /// The platform speaker that voices this identity when it has no project speaker.
-    /// Use `InboxStore.speaker(of:)` for the speaker that actually voices a session.
-    public var speaker: AgentIdentity { usesPlatformSpeaker ? .platformSpeaker(source) : self }
+    /// True for a session or agent merged into a platform or project speaker; false for the
+    /// speakers themselves and for per-agent platforms (Grok Bot roles).
+    public var isMergedSession: Bool { Platform.named(source)?.speakerPolicy != .perAgent && !isPlatformSpeaker && !isProjectSpeaker }
+    /// The platform speaker of a merged session, else the identity itself. It ignores project
+    /// speakers: `InboxStore.speaker(of:)` gives the speaker that actually voices a session.
+    public var platformSpeakerID: AgentIdentity { isMergedSession ? .platformSpeaker(source) : self }
 }
 
 @MainActor extension InboxStore {
     /// Creates the missing platform speaker for every merged source. Never removes or edits
     /// session profiles. A new speaker follows the platform defaults until it is edited.
     public func ensurePlatformSpeakers() throws {
-        let missing = Set(snapshot.agents.filter(\.id.usesPlatformSpeaker).map(\.id.source))
+        let missing = Set(snapshot.agents.filter(\.id.isMergedSession).map(\.id.source))
             .filter { source in !snapshot.agents.contains { $0.id == .platformSpeaker(source) } }
         guard !missing.isEmpty else { return }
         try update { state in
@@ -39,42 +40,23 @@ extension AgentIdentity {
         profile.retainsSession = true
         return profile
     }
-        /// True once the one-speaker-per-platform migration has run on this store.
-    public var usesPlatformSpeakers: Bool { snapshot.agents.contains(where: \.id.isPlatformSpeaker) }
+    /// Who voices which profile in the current snapshot; built once per snapshot change.
+    public var speakers: SpeakerDirectory {
+        if let speakerCache { return speakerCache }
+        let directory = SpeakerDirectory(agents: snapshot.agents)
+        speakerCache = directory
+        return directory
+    }
     /// Sessions merged under a platform or project speaker, for display.
-    public func mergedSessions(of speaker: AgentIdentity) -> [AgentProfile] {
-        guard speaker.isPlatformSpeaker || speaker.isProjectSpeaker else { return [] }
-        let projects = Set(snapshot.agents.lazy.filter(\.id.isProjectSpeaker).map(\.id))
-        return snapshot.agents.filter { $0.id.usesPlatformSpeaker && $0.id.source == speaker.source && Self.speaker(of: $0, projects: projects) == speaker }
-    }
-
+    public func mergedSessions(of speaker: AgentIdentity) -> [AgentProfile] { speakers.members(of: speaker) }
     /// The speaker that voices `identity`: its project speaker when it has one, else its platform speaker.
-    public func speaker(of identity: AgentIdentity) -> AgentIdentity {
-        guard identity.usesPlatformSpeaker else { return identity }
-        guard let project = snapshot.agents.first(where: { $0.id == identity })?.project else { return identity.speaker }
-        let speaker = AgentIdentity.projectSpeaker(identity.source, project: project)
-        return snapshot.agents.contains(where: { $0.id == speaker }) ? speaker : identity.speaker
-    }
-    /// Batch form of `speaker(of:)` for one pass over many profiles.
-    static func speaker(of profile: AgentProfile, projects: Set<AgentIdentity>) -> AgentIdentity {
-        guard profile.id.usesPlatformSpeaker else { return profile.id }
-        if let project = profile.project {
-            let speaker = AgentIdentity.projectSpeaker(profile.id.source, project: project)
-            if projects.contains(speaker) { return speaker }
-        }
-        return profile.id.speaker
-    }
-    /// Speaker for every profile, for callers that walk all reports or agents.
-    public func speakerMap() -> [AgentIdentity: AgentIdentity] {
-        let projects = Set(snapshot.agents.lazy.filter(\.id.isProjectSpeaker).map(\.id))
-        return Dictionary(snapshot.agents.map { ($0.id, Self.speaker(of: $0, projects: projects)) }, uniquingKeysWith: { first, _ in first })
-    }
+    public func speaker(of identity: AgentIdentity) -> AgentIdentity { speakers.speaker(of: identity) }
 
     /// Fixes a session's project at the first working directory seen (#176) and creates the
     /// project speaker with a voice no other speaker of the platform uses yet. Later
     /// directories never move the session. No-op for other sources and unknown sessions.
     public func assignProject(workingDirectory: String?, to identity: AgentIdentity) throws {
-        guard Platform.named(identity.source)?.speakerPolicy == .project, identity.usesPlatformSpeaker,
+        guard Platform.named(identity.source)?.speakerPolicy == .project, identity.isMergedSession,
               let workingDirectory, let index = snapshot.agents.firstIndex(where: { $0.id == identity }),
               snapshot.agents[index].project == nil, let project = ProjectKey.resolve(workingDirectory) else { return }
         try ensurePlatformSpeakers()
@@ -91,10 +73,7 @@ extension AgentIdentity {
         profile.overridesDefaults = false
         let platform = snapshot.agents.first(where: { $0.id == .platformSpeaker(id.source) }).map(resolvedProfile)
         let base = platform?.voice ?? defaultVoice
-        var seen = Set<String>()
-        let choices = ([base] + (availableVoices?() ?? [])).filter {
-            $0.provider == base.provider && $0.language == base.language && $0.model == base.model && seen.insert($0.voiceID).inserted
-        }
+        let choices = Self.voiceChoices(like: base, among: availableVoices?() ?? [])
         let siblings = snapshot.agents.filter { $0.id.source == id.source && ($0.id.isPlatformSpeaker || $0.id.isProjectSpeaker) }
         let used = Set(siblings.map { resolvedProfile($0).voice.voiceID })
         var assigned = base

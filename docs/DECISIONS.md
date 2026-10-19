@@ -488,3 +488,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 平台的名称、传输方式、是否需要用户打开、是否短会话、说话者归并方式原先散在三张名称表（`SourceKind.title`、`PlatformSpeakerNames`、App 的 `PlatformInfo`）、两份 `isShortLived` 和七八处硬编码平台列表里，加一个平台要改十处。改为 `SonoriCore/Platform.swift` 的 `Platform.all` 一处登记：`id`、`name`、`transport`（file / hook / yobiru）、`acceptsHooks`（Codex、Cursor 是文件平台但也收 Hook）、`requiresOptIn`、`isShortLived`、`speakerPolicy`（perAgent / platform / project），并由它提供 `isEnabled(in:)`、`setEnabled(_:in:)`、`awaitsOptIn(in:)`，`FileSourceMonitor` 不再按三种平台分支。`SourceKind` 只留作文件平台的持久化键；App 的 `PlatformInfo` 只剩图标和颜色，未知平台的「其他平台」占位也留在 App。
 
 不改行为，不改 `SourcePreferences` 落盘格式（`disabledSources` / `enabledSources` / `hookDisabledSources` / `hookEnabledSources` / `yobiruEnabled` 原样读写）。「新平台默认关闭」的守门从 `SourceKind.legacy` 改为 `SourceOptInTests` 断言不需打开的平台恰为上线规则前的六个。`FileSourceMonitor.dormancyKinds` 仍是文件监视器自己的知识（Antigravity 跟随 WAL，不可休眠），只改为从 `SourceKind` 推出。
+
+## 2026-10-19 · 「谁在说这条回报」收进说话者目录（`SpeakerDirectory`）
+
+会话归并到哪个说话者原先拆在 `speaker(of:)`、`speakerMap()`、静态批量版 `speaker(of:projects:)`、`mergedSessions(of:)` 四处，App 的保留置顶和「最新回报」汇总又各自按 `speakerMap` 重算一遍。改为 `SonoriCore/SpeakerDirectory.swift`：由快照里的档案构造，提供 `speaker(of:)`、`members(of:)`、`rollUp(_:)`（说话者行显示其下所有会话最新的一条）和 `retentionPins(_:)`（项目说话者置顶时保留其会话历史）；`InboxStore.speakers` 每次快照变化后重建一次。
+
+改名：`AgentIdentity.usesPlatformSpeaker` → `isMergedSession`（项目说话者下的会话也是 true，旧名误导）；`AgentIdentity.speaker` → `platformSpeakerID`（只给平台说话者，不看项目说话者）。`resolvedProfile` 两支相同的继承代码合为 `AgentProfile.speaking(like:)`，新会话与新项目说话者共用 `voiceChoices(like:among:)` 选同服务商、同语言、同模型的候选声音；两者的挑选规则（新会话按序轮换，项目说话者优先选平台内未用的）保持不变。不改行为、不改落盘格式。

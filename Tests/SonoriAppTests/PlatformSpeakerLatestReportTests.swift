@@ -18,8 +18,8 @@ import XCTest
         let model = AppModel(store: store, startMonitoring: false)
         XCTAssertEqual(model.latestReport(id)?.id, fresh.id)
         XCTAssertEqual(model.latestReportDate(id), now)
-        XCTAssertEqual(model.latestReport(id.speaker)?.id, fresh.id)
-        XCTAssertEqual(model.latestReportDate(id.speaker), now)
+        XCTAssertEqual(model.latestReport(id.platformSpeakerID)?.id, fresh.id)
+        XCTAssertEqual(model.latestReportDate(id.platformSpeakerID), now)
         XCTAssertEqual(model.latestReport(id)?.occurredAt, Date(timeIntervalSince1970: 0))
     }
 

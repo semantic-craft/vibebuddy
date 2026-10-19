@@ -58,7 +58,7 @@ import CSQLite
         let id = Dictionary(uniqueKeysWithValues: reports.map { ($0.nativeID, $0.id) })
         let ordered = historyOrder(reports).map { key in reports.first { $0.id == key }! }
 
-        let plan = InboxRetention.hotPlan(ordered, now: now, pinned: [pinned.id, platform.id.speaker],
+        let plan = InboxRetention.hotPlan(ordered, now: now, pinned: [pinned.id, platform.id.platformSpeakerID],
                                           queued: [id["2002"]!, id["old"]!])
 
         XCTAssertEqual(plan.evicted, [id["2000"]!, id["2001"]!, id["unknown-time"]!])
@@ -81,7 +81,7 @@ import CSQLite
                            row("a", now.addingTimeInterval(-10 * day)),
                            row("b", now.addingTimeInterval(-5 * day)),
                            row("c", now.addingTimeInterval(-1 * day))]
-        let pins: Set<AgentIdentity> = [pinned.id, platform.id.speaker]
+        let pins: Set<AgentIdentity> = [pinned.id, platform.id.platformSpeakerID]
         func removals(rows: Int = 1_000, bytes: Int = 1_000_000) -> [String] {
             InboxRetention.coldRemovals(oldestFirst, totalRows: 8, totalBytes: 800, now: now, pinned: pins, rowLimit: rows, byteLimit: bytes)
         }

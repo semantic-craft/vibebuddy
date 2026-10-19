@@ -20,9 +20,9 @@ import XCTest
         try store.ensurePlatformSpeakers() // idempotent
         let codex = store.snapshot.agents.filter { $0.id.source == "codex" }
         XCTAssertEqual(codex.count, 4, "three sessions kept, plus one speaker")
-        XCTAssertEqual(codex.filter { !$0.id.usesPlatformSpeaker }.map(\.id), [.platformSpeaker("codex")], "Codex counts as 1 speaker")
+        XCTAssertEqual(codex.filter { !$0.id.isMergedSession }.map(\.id), [.platformSpeaker("codex")], "Codex counts as 1 speaker")
         XCTAssertEqual(store.mergedSessions(of: .platformSpeaker("codex")).map(\.voice.voiceID), ["old-a", "old-b", "old-c"], "session data untouched")
-        XCTAssertEqual(store.snapshot.agents.filter { $0.id.source == "grok-bot-cache" && !$0.id.usesPlatformSpeaker }.count, 2, "Grok Bot keeps one speaker per bot")
+        XCTAssertEqual(store.snapshot.agents.filter { $0.id.source == "grok-bot-cache" && !$0.id.isMergedSession }.count, 2, "Grok Bot keeps one speaker per bot")
         XCTAssertFalse(store.snapshot.agents.contains { $0.id == .platformSpeaker("grok-bot-cache") })
     }
 
