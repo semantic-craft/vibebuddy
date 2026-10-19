@@ -103,7 +103,7 @@ import CSQLite
         let received = Date()
         let agent = profile("ordinary")
         let store = try open(root)
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         try store.save(agent)
         // Three reports per minute, so 50-report pages split equal-time ties.
         let reports = (0..<2100).map { n in
@@ -142,7 +142,7 @@ import CSQLite
         let received = Date()
         let agent = profile("ordinary")
         let store = try open(root)
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         try store.update { $0.automatic = false }
         try store.save(agent)
         let reports = (0..<2001).map { n in
@@ -177,7 +177,7 @@ import CSQLite
         let received = Date()
         let agent = profile("ordinary")
         let store = try open(root)
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         try store.save(agent)
         func report(_ n: Int, seconds: Double, zero: Bool = false) -> Report {
             Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: zero ? Date(timeIntervalSince1970: 0) : received,
@@ -207,7 +207,7 @@ import CSQLite
         let received = Date()
         let agent = profile("ordinary")
         let store = try open(root)
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         try store.save(agent)
         let reports = (0..<2005).map { n in
             Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: received.addingTimeInterval(-Double(n)), receivedAt: received.addingTimeInterval(-Double(n)))
@@ -229,7 +229,7 @@ import CSQLite
         let received = Date()
         let agent = profile("ordinary")
         let store = try open(root)
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         try store.save(agent)
         let reports = (0..<2005).map { n in
             Report(nativeID: "\(n)", agent: agent.id, text: "回报 \(n)", occurredAt: received.addingTimeInterval(-Double(n)), receivedAt: received.addingTimeInterval(-Double(n)))
@@ -261,7 +261,7 @@ import CSQLite
         let received = Date()
         let agent = profile("ordinary")
         let store = try open(root)
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         try store.update { $0.automatic = false }
         try store.save(agent)
         store.persistDelay = 3600

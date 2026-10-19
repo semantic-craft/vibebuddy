@@ -9,7 +9,7 @@ import SonoriCore
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"), database: root.appendingPathComponent("inbox.sqlite"))
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let identity = AgentIdentity(source: "fixture", accountScope: "test", stableAgentID: "cold")
         let now = Date.now
         try store.update { state in

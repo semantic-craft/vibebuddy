@@ -57,11 +57,8 @@ import Combine
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
         store.availableVoices = { voiceDirectory.snapshot.entries.map { store.defaultVoice.binding($0.binding) } }
         // Pinning a project speaker keeps its sessions' history, as pinning a platform speaker does.
-        store.retentionPins = { [weak store] in
-            guard let store else { return [] }
-            return store.speakers.retentionPins(ShellPreferences.shared.isPinned)
-        }
-        perform { try store.cleanUpHistory(pinned: store.retentionPins?() ?? []) }
+        store.isPinned = { ShellPreferences.shared.isPinned($0) }
+        perform { try store.cleanUpHistory(pinned: store.retentionPins ?? []) }
         // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
         try? store.ensurePlatformSpeakers()
         player.onReportPlayback = { [weak self] job in

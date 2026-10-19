@@ -68,11 +68,7 @@ private struct VoiceConnectionSheet: View {
                         if provider == .qwen {
                             Picker("服务区域", selection: Binding(get: { store.snapshot.voiceProviderSettings?[provider.rawValue]?.qwenUseIntl ?? false }, set: { value in
                                 do {
-                                    try store.update {
-                                        var settings = $0.voiceProviderSettings ?? [:]
-                                        var item = settings[provider.rawValue] ?? VoiceProviderSettings(); item.qwenUseIntl = value
-                                        settings[provider.rawValue] = item; $0.voiceProviderSettings = settings
-                                    }
+                                    try store.updateVoiceProviderSettings(provider.rawValue) { $0.qwenUseIntl = value }
                                     services.routingChanged(provider)
                                     if services.configured.contains(provider) { connect() }
                                 } catch { message = "区域设置未生效。" }

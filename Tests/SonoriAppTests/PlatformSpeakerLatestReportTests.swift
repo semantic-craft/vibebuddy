@@ -66,7 +66,7 @@ import XCTest
 
         ShellPreferences.shared.setPinned(true, for: project)
         defer { ShellPreferences.shared.setPinned(false, for: project) }
-        let pins = try XCTUnwrap(store.retentionPins?())
+        let pins = try XCTUnwrap(store.retentionPins)
         XCTAssertTrue(pins.contains(inProject))
         XCTAssertFalse(pins.contains(elsewhere))
     }

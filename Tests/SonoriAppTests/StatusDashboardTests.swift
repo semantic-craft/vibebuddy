@@ -74,7 +74,7 @@ import XCTest
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = try InboxStore(url: root.appendingPathComponent("inbox-v1.json"), database: root.appendingPathComponent("inbox.sqlite"))
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let agent = AgentProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "trim"), name: "trim",
                                  voice: VoiceProfile(voiceID: "stub", language: "zh-CN"))
         try store.save(agent)
@@ -105,7 +105,7 @@ import XCTest
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = try InboxStore(url: root.appendingPathComponent("inbox-v1.json"), database: root.appendingPathComponent("inbox.sqlite"))
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
         for id in ["stale-1", "stale-2"] {
             var profile = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: id), name: id, availableVoices: [])

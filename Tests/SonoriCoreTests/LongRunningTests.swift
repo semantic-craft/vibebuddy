@@ -8,7 +8,7 @@ import XCTest
         let url = root.appendingPathComponent("inbox.json"), store = try InboxStore(url: url)
         let identities = ["codex", "cursor", "grok-bot-cache", "yobiru"].map { AgentIdentity(source: $0, accountScope: "fixture", stableAgentID: "synthetic") }
         for id in identities { try store.save(AgentProfile(id: id, name: id.source, voice: store.defaultVoice)) }
-        store.retentionPins = { [] }
+        store.isPinned = { _ in false }
         let start = Date(), before = store.persistence.bodyWrites
         let epoch = Date().addingTimeInterval(-30_000)
         for wave in 0..<20 {

@@ -82,12 +82,12 @@ final class GrokBuildSourceTests: XCTestCase {
                 preferences.setEnabled(.grokBuild, true)
                 $0.sourcePreferences = preferences
             }
-            store.retentionPins = { [] }
+            store.isPinned = { _ in false }
             XCTAssertTrue(try store.receive(first, historical: historical))
             XCTAssertEqual(store.snapshot.reports.count, 1, "Default retention must not discard a valid UUIDv4 turn")
             let saved = try XCTUnwrap(store.snapshot.reports.first)
             let reopened = try InboxStore(url: url)
-            reopened.retentionPins = { [] }
+            reopened.isPinned = { _ in false }
             XCTAssertEqual(reopened.snapshot.reports.first?.receivedAt, saved.receivedAt)
             let connection = SourceConnection(path: file.path, scope: first.agent.accountScope,
                                               sessionID: session, source: "grok-build")
