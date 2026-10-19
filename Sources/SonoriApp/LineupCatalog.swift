@@ -110,17 +110,34 @@ enum VoiceFilter: String, CaseIterable {
             Entry(binding: LineupVoice(provider: provider.rawValue, voiceID: voice.id, name: voice.name, language: voice.language?.bcp47 ?? "zh-CN", model: voice.requiredModel), catalog: voice)
         }
     }
+    /// System voices speak their own locale; catalog voices speak every language they list.
+    static func speaks(_ entry: Entry, _ language: VoiceLanguage) -> Bool {
+        entry.binding.provider == "system" ? entry.binding.language.hasPrefix(language.rawValue) : entry.catalog.speaks(language)
+    }
+    /// Multilingual catalog voices carry a placeholder language until a language is picked.
+    static func bound(_ entry: Entry, to language: VoiceLanguage) -> Entry {
+        guard entry.binding.provider != "system" else { return entry }
+        return Entry(binding: LineupVoice(provider: entry.binding.provider, voiceID: entry.binding.voiceID, name: entry.binding.name, language: language.bcp47, model: entry.binding.model), catalog: entry.catalog)
+    }
+    /// Providers in catalog order (system, then read-aloud providers).
+    static func providers(in entries: [Entry]) -> [String] {
+        var seen = Set<String>()
+        return entries.map(\.binding.provider).filter { seen.insert($0).inserted }
+    }
+    static func languages(of provider: String, in entries: [Entry]) -> [VoiceLanguage] {
+        let rows = entries.filter { $0.binding.provider == provider }
+        return VoiceLanguage.allCases.filter { language in rows.contains { speaks($0, language) } }
+    }
+    /// The voices a provider offers in one language, bound to that language.
+    static func voices(of provider: String, language: VoiceLanguage, in entries: [Entry]) -> [Entry] {
+        entries.filter { $0.binding.provider == provider && speaks($0, language) }.map { bound($0, to: language) }
+    }
     static func groups(query: String, filter: VoiceFilter, favorites: [String], entries: [Entry]) -> [(String, [Entry])] {
         let requestedLanguage = filter.language
-        let language = requestedLanguage?.rawValue ?? ""
         let matched = entries.filter { entry in
-            let languageMatches = filter == .all || (filter == .favorites ? favorites.contains(entry.id) :
-                entry.binding.provider == "system" ? entry.binding.language.hasPrefix(language) : requestedLanguage.map { entry.catalog.speaks($0) } ?? false)
+            let languageMatches = filter == .all || (filter == .favorites ? favorites.contains(entry.id) : requestedLanguage.map { speaks(entry, $0) } ?? false)
             return languageMatches && !VoiceCatalog.search(query, in: [entry.catalog]).isEmpty
-        }.map { entry in
-            guard let requestedLanguage, entry.binding.provider != "system" else { return entry }
-            return Entry(binding: LineupVoice(provider: entry.binding.provider, voiceID: entry.binding.voiceID, name: entry.binding.name, language: requestedLanguage.bcp47, model: entry.binding.model), catalog: entry.catalog)
-        }
+        }.map { entry in requestedLanguage.map { bound(entry, to: $0) } ?? entry }
         // Use vendor grouping within each language; qualified keys prevent cross-provider collisions.
         let languages = Array(Set(matched.map { String($0.binding.language.prefix(2)) })).sorted()
         return languages.flatMap { language in
@@ -155,6 +172,7 @@ enum VoiceFilter: String, CaseIterable {
         let providers = Array(Set(lockedRows.map { $0.binding.provider })).sorted()
         return Presentation(available: available, locked: providers.map { provider in (provider, lockedRows.filter { $0.binding.provider == provider }) })
     }
+    static func languageLabel(_ language: VoiceLanguage) -> String { languageLabel(language.rawValue) }
     static func languageLabel(_ language: String) -> String {
         switch String(language.prefix(2)) { case "zh": "中文"; case "ja": "日语"; case "en": "英语"; case "ko": "韩语"; default: language }
     }
