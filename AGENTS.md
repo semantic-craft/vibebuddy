@@ -14,7 +14,6 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
 | `Tests/` | App、Core、Audio 测试及迁移 fixtures |
 | `docs/planning/` | 产品需求、UI v1 规格和历史票据 |
-| `docs/qa/` | 仍在使用的验收矩阵；历史证据已归档到 tag [`docs-archive-20261019`](https://github.com/semantic-craft/sonori/tree/docs-archive-20261019/docs/qa) |
 | `scripts/` | 本地 App 打包、隔离验收与 hook 脚本 |
 
 界面修改按入口定位：`SonoriApp.swift` 定义场景和历史页；`MenuBarShell.swift` 管理菜单栏、设置外壳、窗口生命周期与胶囊；`LineupWall.swift` 与 `LineupVoiceDrawer.swift` 管理阵容和声音侧栏；`VoiceProviderSettingsView.swift` 管理声音服务商页；`PlaybackController.swift` 管理播放状态。
@@ -41,9 +40,9 @@ python3 scripts/app-lifecycle.py run --preview lineup
 
 统一入口会在临时副本设置 Sonori QA 名称和固定标识 `com.sonori.agentvoice.qa`（电脑操作授权跨重启保留），同一时间只允许一个 QA 实例，第二个会被锁拒绝；并强制两项参数一起使用：`--ui-smoke-test` 使用进程独立临时收件箱、关闭来源监控并注入内存语音凭据；`--lineup-preview` 加入示例阵容并保留窗口供人工检查。不要单独用预览参数代替隔离参数。隔离进程默认 30 分钟后自己退出（`--minutes` 可调），启动它的进程消失时也会随之退出，Dock 与菜单栏标「QA」；退出会清理本轮临时收件箱和偏好；硬中断遗留由下一次隔离启动按标记和独占锁回收。显式 `--data-directory` 和原生 smoke 报告保留。
 
-首次引导验收使用 `python3 scripts/app-lifecycle.py run --preview onboarding`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。详见 [SON-09 验收](docs/qa/son09-onboarding-distribution.md)。
+首次引导验收使用 `python3 scripts/app-lifecycle.py run --preview onboarding`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。
 
-原生检查写入系统临时目录的 `sonori-m1-smoke-<PID>.json`；核对 `processID` 和 `checks`。结果为 `passed`、`failed`、`skipped`，跳过原因在 `skipReasons`；跳过不算通过。隔离模式使用进程专属 UserDefaults、内存凭据与临时收件箱，不保存真实服务配置。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。重放见 [审阅修复验收](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/review-fixes-20261012.md)。
+原生检查写入系统临时目录的 `sonori-m1-smoke-<PID>.json`；核对 `processID` 和 `checks`。结果为 `passed`、`failed`、`skipped`，跳过原因在 `skipReasons`；跳过不算通过。隔离模式使用进程专属 UserDefaults、内存凭据与临时收件箱，不保存真实服务配置。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。
 
 默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收写在 PR 正文或 #9 评论里，不得把历史验收结果当作新提交的验证证据。
 
@@ -96,6 +95,12 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 - HANDOFF 控制在 80 行内，只写当前状态、开放工单、已知限制和下一步；已合并工作的细节留在 PR，不在 HANDOFF 里罗列提交哈希。
 - 不为复盘、补记教训单独开 PR；教训随相关的修复 PR 一起提交。
 - 交给用户的手动验收只在 HANDOFF「用户验收清单」一处维护，每项必须写明防什么、已有证据、为什么必须人做、约几分钟。已有证据覆盖大部分风险、剩余差别小的项写进「已知限制」，不让用户做；不要从 issue、矩阵或旧清单直接照抄验收项（2026-10-16、10-18、10-19 三次出现，自 LESSONS 升级）。
+
+## 仓库整洁（2026-10-19 用户要求，硬规则）
+
+- 仓库只放产品现行需要的代码和文档。原型、截图、渲染图、临时测试、调研草稿、验收日志这类一次性产物放 scratchpad 或系统临时目录，用完删除；有价值的结论写进代码、DECISIONS 或 PR 正文，产物本身不入库。
+- 不留历史文档：做完的票据、验收矩阵、调研报告、移植记录不进仓库，也不建归档 tag 或 `archive/*` 分支；证据只写在 PR。
+- PR 合并后删除本地和远程分支；临时 worktree、`.worktrees/` 下的克隆在任务交付后立即移除，不长期保留。
 
 ## 验收记录与错题本（硬规则）
 

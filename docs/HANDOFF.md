@@ -1,6 +1,6 @@
 # Sonori 交接
 
-本文件是唯一当前进度入口，控制在 80 行内（规则见 [AGENTS](../AGENTS.md)）。已合并工作的细节在各 PR；2026-10-19 之前的长版交接与全部验收证据在 tag [`docs-archive-20261019`](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/HANDOFF.md)。
+本文件是唯一当前进度入口，控制在 80 行内（规则见 [AGENTS](../AGENTS.md)）。已合并工作的细节与验收证据在各 PR。
 
 ## 现状（2026-10-19）
 
@@ -62,4 +62,4 @@ bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py run --preview lineup
 ```
 
-安装、升级与卸载见 [INSTALL](INSTALL.md)；验收矩阵见 [SON-10](qa/son10-release-acceptance.md)；产品取舍按工单号搜索 [DECISIONS](DECISIONS.md)；返工教训见 [LESSONS](../LESSONS.md)。
+安装、升级与卸载见 [INSTALL](INSTALL.md)；产品取舍按工单号搜索 [DECISIONS](DECISIONS.md)；返工教训见 [LESSONS](../LESSONS.md)。
