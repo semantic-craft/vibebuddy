@@ -168,10 +168,11 @@ class LifecycleTests(unittest.TestCase):
             captured.update(argv=argv, **kwargs)
             target = Path(argv[0]).parents[2]
             metadata = plistlib.loads((target / 'Contents/Info.plist').read_bytes())
-            self.assertTrue(metadata['CFBundleIdentifier'].startswith(life.IDENTITY + '.qa.'))
+            # Fixed across runs so computer-use grants survive restarts (2026-10-19).
+            self.assertEqual(metadata['CFBundleIdentifier'], 'com.sonori.agentvoice.qa')
             self.assertEqual(metadata['CFBundleDisplayName'], 'Sonori QA')
             self.assertNotIn('XAI_API_KEY', kwargs['env'])
-            self.assertTrue(kwargs['pass_fds'])
+            self.assertEqual(len(kwargs['pass_fds']), 2)
             class Child:
                 pid = 123
                 def wait(self): return 0
@@ -181,8 +182,24 @@ class LifecycleTests(unittest.TestCase):
         with patch.object(life.subprocess, 'Popen', side_effect=spawn), patch.object(life, 'unregister') as unregister:
             self.assertEqual(life.run(self.source, 'lineup'), 0)
         self.assertEqual(captured['argv'][1:], ['--ui-smoke-test', '--lineup-preview'])
-        self.assertEqual(list(sessions.iterdir()), [])
+        self.assertEqual([p.name for p in sessions.iterdir()], ['qa.lock'])
         unregister.assert_called_once()
+
+    @patch.object(life, 'session_root')
+    @patch.object(life, 'command')
+    def test_second_qa_instance_is_refused_while_first_runs(self, command, session_root):
+        # With one fixed QA bundle ID, two live copies would be ambiguous targets.
+        sessions = self.root / 'sessions'; sessions.mkdir()
+        session_root.return_value = sessions
+        command.side_effect = self.command
+        with patch.object(life, 'unregister'):
+            with life.qa_bundle(self.source) as (first, _, _):
+                with self.assertRaisesRegex(ValueError, 'Another Sonori QA instance'):
+                    with life.qa_bundle(self.source):
+                        pass
+                self.assertTrue(first.exists())
+            with life.qa_bundle(self.source):
+                pass
 
 
 class ReviewRegressions(unittest.TestCase):
