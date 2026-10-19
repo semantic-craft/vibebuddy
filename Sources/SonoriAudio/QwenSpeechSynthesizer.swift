@@ -30,7 +30,12 @@ public struct QwenSpeechSynthesizer: SpeechSynthesizer {
                                          "enable_ssml": false]
         // 指令控制: Qwen-Audio-TTS spells it `instruction` (≤100 units, Han = 2).
         if let persona { parameters["instruction"] = persona.speaker }
-        if language == .japanese { parameters["language_hints"] = ["ja"] }
+        // run-task `language_hints`: only the first element counts; ja and ko are documented values.
+        switch language {
+        case .japanese: parameters["language_hints"] = ["ja"]
+        case .korean: parameters["language_hints"] = ["ko"]
+        default: break
+        }
         return parameters
     }
 

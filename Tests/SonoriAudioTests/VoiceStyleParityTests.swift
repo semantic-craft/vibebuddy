@@ -63,6 +63,7 @@ struct VoiceStyleParityTests {
         let object = try #require(JSONSerialization.jsonObject(with: Data(additions.utf8)) as? [String: Any])
         #expect(object["explicit_language"] as? String == "ko")
         #expect(MiniMaxSpeechSynthesizer(language: .korean).requestBody("x")["language_boost"] as? String == "Korean")
+        #expect(QwenSpeechSynthesizer(workspaceID: nil, useIntl: false, language: .korean).parameters()["language_hints"] as? [String] == ["ko"])
     }
 
     @Test func minimaxGrokEdgeProsody() {

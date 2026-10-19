@@ -63,13 +63,6 @@ public struct VoiceGroup: Sendable, Equatable, Identifiable {
 }
 
 public enum VoiceCatalog {
-    /// Keep custom IDs; replace a known incompatible preset for Japanese reading.
-    public static func readingVoice(_ id: String, provider: VoiceProvider, language: VoiceLanguage) -> String {
-        guard language == .japanese,
-              let selected = voices(.readAloud, provider).first(where: { $0.id == id }),
-              !selected.speaks(language) else { return id }
-        return defaultVoice(.readAloud, provider, language: language) ?? id
-    }
     /// Past this many, a dropdown stops being a way to choose and the control
     /// becomes a shortlist plus a searchable list of everything.
     public static let tierLimit = 15
