@@ -78,12 +78,12 @@ import SonoriAudio
     }
 
     func testOnlyRateLimitTriggersBackoffAndNamesItself() {
-        XCTAssertTrue(PlaybackController.isRateLimited(SpeechSynthesisFailure.rateLimited))
+        XCTAssertTrue(SpeechPlan.isRateLimited(SpeechSynthesisFailure.rateLimited))
         for other: SpeechSynthesisFailure in [.quotaExceeded, .rejected, .configuration, .unreachable, .timedOut, .transport, .emptyAudio, .excessiveAudio] {
-            XCTAssertFalse(PlaybackController.isRateLimited(other), "\(other)")
+            XCTAssertFalse(SpeechPlan.isRateLimited(other), "\(other)")
         }
-        XCTAssertEqual(PlaybackController.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.rateLimited), "MiniMax 限流")
-        XCTAssertEqual(PlaybackController.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.quotaExceeded), "minimax：额度或余额不足")
+        XCTAssertEqual(SpeechPlan.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.rateLimited), "MiniMax 限流")
+        XCTAssertEqual(SpeechPlan.failureEntry(provider: "minimax", error: SpeechSynthesisFailure.quotaExceeded), "minimax：额度或余额不足")
     }
 
     func testFailureReasonGroupsEverySynthesisFailure() {

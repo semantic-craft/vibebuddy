@@ -73,9 +73,9 @@ import SonoriCore
         let identity = AgentIdentity(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "bot")
         let profile = AgentProfile(id: identity, name: "Sonori", voice: VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini"))
         var job = SpeechJob(report: Report(nativeID: "one", agent: identity, text: "変更しました。", occurredAt: .now), profile: profile)
-        XCTAssertEqual(PlaybackController.spokenText("変更しました。", job: job), "Sonori、Grok Botから、変更しました。との通知です。")
+        XCTAssertEqual(SpeechPlan.spokenText("変更しました。", job: job), "Sonori、Grok Botから、変更しました。との通知です。")
         job.source = nil
-        XCTAssertEqual(PlaybackController.spokenText("変更しました。", job: job), "Sonoriから、変更しました。との通知です。")
+        XCTAssertEqual(SpeechPlan.spokenText("変更しました。", job: job), "Sonoriから、変更しました。との通知です。")
     }
     func testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService() async throws {
         let (store, root) = try fixture()

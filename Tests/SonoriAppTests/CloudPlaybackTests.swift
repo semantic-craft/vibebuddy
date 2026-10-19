@@ -519,7 +519,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
         // Edge is the keyless tier: even without the per-voice fallback opt-in, a failure
         // must reach the built-in system voice so a user with no API key still hears it.
         let (store, root) = try fixture(fallback: false, provider: "edgeTTS"); defer { try? FileManager.default.removeItem(at: root) }
-        try XCTSkipIf(PlaybackController.systemFallbackVoice(language: "zh-CN") == nil, "No zh system voice on this Mac")
+        try XCTSkipIf(SpeechPlan.systemFallbackVoice(language: "zh-CN") == nil, "No zh system voice on this Mac")
         let calls = SynthesisCalls(), speech = StubSpeechSynthesizer()
         let player = PlaybackController(store: store, synthesizer: speech, services: try service(calls: calls, failures: ["edgeTTS"]))
         player.togglePause()
@@ -532,10 +532,10 @@ private struct StubCloudSynth: SpeechSynthesizer {
         player.skip()
     }
     func testSystemFallbackPolicy() {
-        XCTAssertTrue(PlaybackController.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "edgeTTS", allowsFallback: false)))
-        XCTAssertFalse(PlaybackController.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "openai", allowsFallback: false)))
-        XCTAssertTrue(PlaybackController.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "openai", allowsFallback: true)))
-        let edge = PlaybackController.systemFallbackNote(voice: VoiceProfile(voiceID: "v", language: "zh-CN", provider: "edgeTTS"), failures: ["edgeTTS：网络"])
+        XCTAssertTrue(SpeechPlan.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "edgeTTS", allowsFallback: false)))
+        XCTAssertFalse(SpeechPlan.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "openai", allowsFallback: false)))
+        XCTAssertTrue(SpeechPlan.usesSystemFallback(VoiceProfile(voiceID: "v", language: "zh-CN", provider: "openai", allowsFallback: true)))
+        let edge = SpeechPlan.systemFallbackNote(voice: VoiceProfile(voiceID: "v", language: "zh-CN", provider: "edgeTTS"), failures: ["edgeTTS：网络"])
         XCTAssertEqual(edge, "Edge TTS 暂不可用，已改用系统声音朗读（edgeTTS：网络）")
     }
     func testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle() {
