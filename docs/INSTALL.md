@@ -32,7 +32,7 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 
 本地开发使用 `bash scripts/package-distribution.sh` 生成 preview ZIP 与 SHA256。发版用 `bash scripts/notarize-release.sh`：把 `dist/Sonori.app` 复制后以 Developer ID（hardened runtime、时间戳）重签，经 `notarytool` 钥匙串配置（默认 `xw-notary`，可用 `SONORI_NOTARY_PROFILE` 覆盖）公证并 staple，再调用 `package-distribution.sh --release` 生成 release 包与 SHA256；后者会验证签名、公证票据与 Gatekeeper，不能把 ad-hoc 包标成 release。
 
-开发者账号登录、证书授权和公证身份由发布者本人处理，不在聊天提供密码或凭据。按 Apple 的 [签名与公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)进行，并在 `docs/qa/` 单独记录结果。最后还需在全新 macOS 用户账号验证安装 → 登录项开关 → 第一条真实回报 → 升级 → 关闭登录项并卸载；本机隔离样例不能替代此验收。
+开发者账号登录、证书授权和公证身份由发布者本人处理，不在聊天提供密码或凭据。按 Apple 的 [签名与公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)进行，结果写在发布 PR 里。最后还需在全新 macOS 用户账号验证安装 → 登录项开关 → 第一条真实回报 → 升级 → 关闭登录项并卸载；本机隔离样例不能替代此验收。
 
 ## 本机安装验收模式
 
