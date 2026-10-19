@@ -18,7 +18,7 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 出事：2026-10-19 阵容改版（#199）时，`bash scripts/build-app.sh | tail -1 && app-lifecycle.py run` 在构建失败后照样启动了上一次的旧包；这个 QA 实例占住 `qa.lock` 约 20 分钟，还被误当成别的会话的实例，去打扰了另一个会话。
 - 修复：先单独构建并检查退出码（或 `set -o pipefail`），通过后再启动；在 #199 里关掉了这个误开的实例，重跑后取得截图与警告计数。
 - Done right: `bash scripts/build-app.sh > build.log 2>&1 || { tail build.log; exit 1; }` 再启动；遇到占锁的实例，先用父进程和 `app-lifecycle` 日志里的 pid 核对是不是自己开的。
-- Seen 1x (2026-10-19)
+- Seen 1x (2026-10-19)。已由机制强制：`app-lifecycle.py run` 发现 dist 里的 App 比 `Sources/`、`Package.*` 旧时拒绝启动并提示先构建；QA 实例到期或启动者消失时自己退出（#201），已交付工作区由 xw-tooling `reap` 自动回收。
 
 ### 验收工具的授权绑在什么标识上，隔离副本就不能每次换这个标识
 - 出事：2026-10-19 修设置输入框（#193、#195）时，`app-lifecycle.py run` 每次把 QA bundle ID 设为 `com.sonori.agentvoice.qa.<会话>`，电脑操作授权随之失效、同轮重复申请也不再弹窗，#195 合并前没能目视验收。

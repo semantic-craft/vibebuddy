@@ -172,6 +172,23 @@ class LifecycleTests(unittest.TestCase):
             life.install(self.source, self.daily, True)
         command.assert_not_called()
 
+    def test_run_refuses_a_dist_app_older_than_its_sources(self):
+        root = self.root / 'checkout'
+        app = root / 'dist/Sonori.app'
+        (app / 'Contents/MacOS').mkdir(parents=True)
+        (app / 'Contents/MacOS/Sonori').write_text('old build')
+        (root / 'Sources/SonoriApp').mkdir(parents=True)
+        source = root / 'Sources/SonoriApp/View.swift'; source.write_text('new code')
+        os.utime(app / 'Contents/MacOS/Sonori', (1_000_000, 1_000_000))
+        self.assertEqual(life.stale_build(app, root), source)
+        os.utime(source, (999_000, 999_000))
+        self.assertIsNone(life.stale_build(app, root), 'a build newer than every source runs')
+        self.assertIsNone(life.stale_build(self.source, root), 'Apps outside dist/ are not checked')
+        with patch.object(life, 'stale_build', return_value=source), patch.object(life, 'qa_bundle') as bundle:
+            with self.assertRaisesRegex(ValueError, 'build-app.sh'):
+                life.run(app, 'lineup')
+            bundle.assert_not_called()
+
     @patch.object(life, 'session_root')
     @patch.object(life, 'command')
     def test_qa_arguments_identity_environment_and_cleanup(self, command, session_root):
