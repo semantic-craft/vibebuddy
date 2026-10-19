@@ -73,12 +73,26 @@ import SonoriCore
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                try? await Task.sleep(for: .seconds(3))
+                guard let interval = self?.refreshInterval else { return }
+                let nap = Task { _ = try? await Task.sleep(for: .seconds(interval)) }
+                self?.nap = nap
+                await nap.value
             }
         }
     }
+    /// 3 s while the status panel is on screen; 15 s otherwise, which still keeps the
+    /// awake assertion and change sounds within seconds of the queue changing, while the
+    /// menu-bar app no longer wakes every 3 s for a panel nobody is looking at.
+    static let visibleInterval: TimeInterval = 3
+    static let hiddenInterval: TimeInterval = 15
+    private var visiblePanels = 0
+    private var nap: Task<Void, Never>?
+    var refreshInterval: TimeInterval { visiblePanels > 0 ? Self.visibleInterval : Self.hiddenInterval }
+    /// An opened panel refreshes at once instead of showing facts up to 15 s old.
+    func panelAppeared() { visiblePanels += 1; nap?.cancel() }
+    func panelDisappeared() { visiblePanels = max(0, visiblePanels - 1) }
     func stop() {
-        task?.cancel(); task = nil; awake.stop(); healthMonitor?.stop()
+        task?.cancel(); task = nil; nap?.cancel(); awake.stop(); healthMonitor?.stop()
         for token in tokens { NSWorkspace.shared.notificationCenter.removeObserver(token); DistributedNotificationCenter.default().removeObserver(token) }
         tokens = []
     }

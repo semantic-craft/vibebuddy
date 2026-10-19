@@ -76,6 +76,8 @@ struct StatusPanel: View {
                 }
             }
         }.padding(Theme.Space.lg).font(Theme.Font.body)
+            .onAppear { dashboard.panelAppeared() }
+            .onDisappear { dashboard.panelDisappeared() }
     }
     private var breachedHealth: [HealthMetric] { dashboard.health.filter(\.isBreached) }
     private var healthSummary: String {
