@@ -350,7 +350,7 @@ struct VoiceEditor: View {
         Form {
             Text("专属声音").font(Theme.Font.title)
             TextField("昵称", text: $profile.name)
-            DisclosureGroup("高级") {
+            SonoriDisclosure("高级") {
                 LabeledContent("原始身份", value: LineupCatalog.identityTooltip(profile.id)).textSelection(.enabled)
             }.accessibilityIdentifier(AXID.editor("identity"))
             if let selected = profile.catalogVoice {

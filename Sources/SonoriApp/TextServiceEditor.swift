@@ -63,7 +63,7 @@ private struct TextServiceConnectionSheet: View {
                         Text("仅千问出错后向 Gemini 发送同一正文；取消不切换。手选其他服务时不切换。")
                             .foregroundStyle(.secondary)
                     }
-                    DisclosureGroup("高级") {
+                    SonoriDisclosure("高级") {
                         TextField("HTTPS 服务地址", text: $settings.endpoint).focused($editing, equals: .endpoint).onSubmit(applyExisting)
                         Button("断开并删除密钥", role: .destructive) {
                             guard DestructiveConfirmation.deleteKey(service: (store.snapshot.textService?.provider ?? settings.provider ?? .custom).label).confirm() else { return }

@@ -64,7 +64,7 @@ private struct VoiceConnectionSheet: View {
                     }
                     #endif
                     LabeledContent("状态", value: services.statuses[provider] ?? "待连接")
-                    DisclosureGroup("高级") {
+                    SonoriDisclosure("高级") {
                         if provider == .qwen {
                             Picker("服务区域", selection: Binding(get: { store.snapshot.voiceProviderSettings?[provider.rawValue]?.qwenUseIntl ?? false }, set: { value in
                                 do {

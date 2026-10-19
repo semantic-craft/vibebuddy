@@ -57,7 +57,7 @@ struct LineupVoiceDrawer: View {
                 Picker("音色筛选", selection: $tab) {
                     ForEach(VoiceFilter.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.accessibilityIdentifier(ax("voiceFilter"))
-                DisclosureGroup("选择音色", isExpanded: $choosingVoice) {
+                SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
                     let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: catalogEntries)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: Theme.Space.xs) {
@@ -99,7 +99,7 @@ struct LineupVoiceDrawer: View {
                         Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
                     }
                     if sessions.count > 8 {
-                        DisclosureGroup("其余 \(sessions.count - 8) 个会话") {
+                        SonoriDisclosure("其余 \(sessions.count - 8) 个会话") {
                             ForEach(recent.dropFirst(8).prefix(200), id: \.id) { session in
                                 Text(model.displayName(session)).font(Theme.Font.body).lineLimit(1).truncationMode(.middle)
                             }
@@ -125,7 +125,7 @@ struct LineupVoiceDrawer: View {
                 }
             }
             Section {
-                DisclosureGroup("高级") {
+                SonoriDisclosure("高级") {
                     Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in update { $0.voice.allowsFallback = value } })).accessibilityIdentifier(ax("fallback")).accessibilityValue(effectiveProfile.voice.allowsFallback ? "已开启" : "已关闭").hitArea()
                     Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("fallbackHelp"))
                     Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) })).accessibilityIdentifier(ax("pin")).accessibilityValue(preferences.isPinned(profile.id) ? "已钉住" : "未钉住").hitArea()

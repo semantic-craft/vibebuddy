@@ -199,7 +199,7 @@ struct ShellSettingsView: View {
                         Section("胶囊") { Toggle("显示顶部胶囊", isOn: $showTopCapsule).accessibilityIdentifier(AXID.settings("capsule")).accessibilityValue(showTopCapsule ? "已开启" : "已关闭").hitArea() }
                         LoginItemSettingsView(controller: model.loginItem)
                         Section {
-                            DisclosureGroup("高级") {
+                            SonoriDisclosure("高级") {
                                 Toggle("隐藏菜单栏图标", isOn: Binding(get: { !preferences.showMenuBar }, set: { preferences.showMenuBar = !$0 })).accessibilityIdentifier(AXID.settings("hideMenuBar")).accessibilityValue(preferences.showMenuBar ? "已关闭" : "已开启").hitArea()
                             }
                         } footer: { Text("隐藏菜单栏图标后，可从 Dock 打开 Sonori。") }

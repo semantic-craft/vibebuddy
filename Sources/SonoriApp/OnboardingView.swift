@@ -147,7 +147,7 @@ struct LoginItemSettingsView: View {
             })).disabled(controller.busy || (!controller.registrationAllowed && controller.state == .off))
                 .accessibilityIdentifier(AXID.loginItemToggle)
             if controller.state == .needsApproval { Button("打开系统登录项设置") { controller.openSettings() } }
-            DisclosureGroup("安装与卸载") {
+            SonoriDisclosure("安装与卸载") {
                 Button("重新打开安装引导") { ShellWindowOpener.open(id: "onboarding", using: openWindow) }
                     .accessibilityIdentifier(AXID.openOnboarding)
                 Button("关闭登录项并退出") {
