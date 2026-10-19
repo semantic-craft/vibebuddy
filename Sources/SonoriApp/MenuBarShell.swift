@@ -242,8 +242,12 @@ struct MenuBarPanel: View {
     @ObservedObject var store: InboxStore
     @ObservedObject var player: PlaybackController
     @State private var actionNotice = ""
+    @State private var cursor = RecentCursor()
+    @FocusState private var recentFocused: Bool
     var body: some View {
+        let recent = store.recentReports(6)
         VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            NowPlayingStack(pending: player.pendingCount, key: player.current?.id.uuidString) {
             HStack(spacing: Theme.Space.sm) {
                 if let job = player.current,
                    let report = store.snapshot.reports.first(where: { $0.id == job.reportID }) {
@@ -280,15 +284,27 @@ struct MenuBarPanel: View {
                     .accessibilityValue(player.isPaused ? "已暂停" : "未暂停")
                 IconButton(title: "跳过当前回报", symbol: "forward.end.fill", identifier: AXID.panelSkip) { player.skip() }
                     .disabled(player.current == nil)
-            }.padding(.horizontal, Theme.Space.sm)
+            }
+            }
+            if player.pendingCount > 1 {
+                HStack(spacing: Theme.Space.xs) {
+                    Text("还有 \(player.pendingCount) 条待播 ·")
+                    Button("清空") {
+                        guard DestructiveConfirmation.clearPending(count: player.pendingCount).confirm() else { return }
+                        model.perform { try store.removePending(except: player.current?.id) }
+                    }.buttonStyle(.link).foregroundStyle(Color.accentColor).accessibilityIdentifier(AXID.menuClearPending)
+                }.font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm)
+            }
             Divider()
             if store.snapshot.reports.isEmpty {
                 EmptyState(title: "等待第一条回报", symbol: "tray", detail: "连接平台，接收第一条回报。", identifier: AXID.menuEmpty) {
                     Button("连接平台…", action: openSources).accessibilityIdentifier(AXID.menuConnect)
                 }
             } else {
-                ForEach(store.recentReports(6)) { report in
-                    Button { model.perform { try store.enqueue(report.id) } } label: {
+                Text("最近").font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm)
+                VStack(spacing: Theme.Space.none) {
+                ForEach(recent) { report in
+                    Button { replay(report.id) } label: {
                         SonoriRow {
                             PlatformBadge(source: report.agent.source)
                             VStack(alignment: .leading, spacing: Theme.Space.xs) {
@@ -300,7 +316,7 @@ struct MenuBarPanel: View {
                                 Text(report.title).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(Theme.Space.sm).contentShape(Rectangle())
-                    }.buttonStyle(SonoriRowStyle())
+                    }.buttonStyle(SonoriRowStyle(selected: recentFocused && cursor.resolved(in: recent.map(\.id)) == report.id))
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("重播 " + speakerName(report.agent) + "：" + report.title)
                         .accessibilityIdentifier(AXID.report(report.id))
@@ -318,15 +334,27 @@ struct MenuBarPanel: View {
                             }
                         }
                 }
-            }
-            if player.pendingCount > 1 {
-                HStack {
-                    Text("还有 \(player.pendingCount) 条 ·")
-                    Button("清空") {
-                        guard DestructiveConfirmation.clearPending(count: player.pendingCount).confirm() else { return }
-                        model.perform { try store.removePending(except: player.current?.id) }
-                    }.accessibilityIdentifier(AXID.menuClearPending)
-                }.font(Theme.Font.body).padding(.horizontal, Theme.Space.sm)
+                }
+                // Arrow keys move a highlight kept by report id, so a new arrival does not shift it;
+                // Return replays and ⌘C copies the highlighted report, like the row's own actions.
+                .focusable().focused($recentFocused).focusEffectDisabled()
+                .onMoveCommand { direction in
+                    guard direction == .up || direction == .down else { return }
+                    cursor.move(up: direction == .up, in: recent.map(\.id))
+                }
+                .onKeyPress(.return) {
+                    guard let id = cursor.resolved(in: recent.map(\.id)) else { return .ignored }
+                    replay(id); return .handled
+                }
+                .onCopyCommand {
+                    guard let id = cursor.resolved(in: recent.map(\.id)), let report = recent.first(where: { $0.id == id }) else { return [] }
+                    return [NSItemProvider(object: report.text as NSString)]
+                }
+                .accessibilityIdentifier(AXID.menuRecent)
+                HStack(spacing: Theme.Space.md) {
+                    Text("↑↓ 选择"); Text("↩ 重播"); Text("⌘C 复制原文")
+                }.font(Theme.Font.meta).foregroundStyle(.tertiary).padding(.horizontal, Theme.Space.sm)
+                    .accessibilityHidden(true)
             }
             if !actionNotice.isEmpty { Text(actionNotice).font(Theme.Font.body).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm) }
             Divider()
@@ -342,6 +370,7 @@ struct MenuBarPanel: View {
         }.font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle()).padding(Theme.Space.md).frame(width: Theme.Size.menuWidth).tint(.accentColor)
             .onChange(of: model.notice) { _, notice in actionNotice = notice }
     }
+    private func replay(_ id: String) { model.perform { try store.enqueue(id) } }
     private func speakerName(_ identity: AgentIdentity) -> String {
         guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return store.historicalName(for: identity) }
         return model.displayName(profile)
@@ -349,6 +378,61 @@ struct MenuBarPanel: View {
     private func openSources() {
         ShellPreferences.shared.panel = .sources
         ShellWindowOpener.settings(using: openSettings)
+    }
+}
+
+/// Keyboard highlight in the menu's recent list. It holds a report id, not an index,
+/// so a report arriving at the top keeps Return and ⌘C on the one the user picked.
+struct RecentCursor: Equatable {
+    private(set) var id: String?
+    /// The highlighted id while it is still listed; nil once it scrolled out of the recent six.
+    func resolved(in ids: [String]) -> String? { id.flatMap { ids.contains($0) ? $0 : nil } }
+    /// The first press lands on the newest report; later presses stop at either end.
+    mutating func move(up: Bool, in ids: [String]) {
+        guard let current = resolved(in: ids), let index = ids.firstIndex(of: current) else { id = ids.first; return }
+        id = ids[up ? max(index - 1, 0) : min(index + 1, ids.count - 1)]
+    }
+}
+
+/// The report being read as a card; queued reports peek out beneath it (up to two edges),
+/// and a skipped card slides away while the next one takes its place.
+private struct NowPlayingStack<Content: View>: View {
+    let pending: Int
+    let key: String?
+    @ViewBuilder let content: Content
+    private static var peek: CGFloat { Theme.Space.xs }
+    var body: some View {
+        let depth = min(pending, 2)
+        content
+            .padding(Theme.Space.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { card() }
+            .id(key)
+            .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
+            // Peeks are sized by the card itself, then shifted down and inset so only their edges show.
+            .background {
+                ZStack {
+                    ForEach(Array((0..<depth).reversed()), id: \.self) { level in
+                        let step = CGFloat(level + 1)
+                        card()
+                            .padding(.horizontal, Theme.Space.sm * step)
+                            .offset(y: Self.peek * step)
+                            .opacity(level == 0 ? 0.8 : 0.5)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .padding(.bottom, Self.peek * CGFloat(depth))
+            .animation(Theme.Motion.panel, value: key)
+            .animation(Theme.Motion.normal, value: depth)
+    }
+    private func card() -> some View {
+        RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+            .fill(Theme.Surface.card)
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke)
+            }
     }
 }
 

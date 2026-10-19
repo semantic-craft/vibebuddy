@@ -55,6 +55,7 @@ enum AXID {
     static let previewRetry = "sonori.preview.retry"
     static let capsuleClose = "sonori.capsule.close"
     static let menuEmpty = "sonori.menu.empty"
+    static let menuRecent = "sonori.menu.recent"
     static let menuConnect = "sonori.menu.connect"
     static let historyEmpty = "sonori.history.empty"
     static let historyReset = "sonori.history.reset"
