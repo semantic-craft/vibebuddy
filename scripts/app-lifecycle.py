@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parent.parent
 LS = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 IDENTITY = 'com.sonori.agentvoice'
 OWNER = 'sonori-app-lifecycle-v1'
+# Fixed so computer-use grants (bound to the bundle ID) survive QA restarts.
+# Data isolation does not depend on it: each process makes its own
+# SonoriUISmoke-<UUID> defaults domain and inbox (VerificationSession).
+QA_IDENTITY = IDENTITY + '.qa'
 SYSTEM_APP = Path('/Applications/Sonori.app')
 
 
@@ -112,11 +116,28 @@ def recover(root):
         raise failure
 
 
+def exclusive_qa(root):
+    # One QA bundle at a time: two copies sharing QA_IDENTITY would be ambiguous
+    # to LaunchServices and to grants that target the bundle ID.
+    lock = (root / 'qa.lock').open('a')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.close()
+        raise ValueError('Another Sonori QA instance is running; quit it first') from None
+    return lock
+
+
 @contextmanager
 def qa_bundle(app):
     info(app)
     root = session_root()
-    recover(root)
+    exclusive = exclusive_qa(root)
+    try:
+        recover(root)
+    except BaseException:
+        exclusive.close()
+        raise
     directory = root / uuid.uuid4().hex
     directory.mkdir(mode=0o700)
     lease = (directory / 'lease').open('w')
@@ -126,31 +147,33 @@ def qa_bundle(app):
     try:
         command('/usr/bin/ditto', app, target)
         metadata = info(target)
-        metadata.update(CFBundleIdentifier=IDENTITY + '.qa.' + directory.name,
+        metadata.update(CFBundleIdentifier=QA_IDENTITY,
                         CFBundleName='Sonori QA', CFBundleDisplayName='Sonori QA')
         (target / 'Contents/Info.plist').write_bytes(plistlib.dumps(metadata))
         # QA never loads the development environment, even if its source was a dev bundle.
         (target / 'Contents/Resources/DevelopmentEnvironment.plist').unlink(missing_ok=True)
         command('/usr/bin/codesign', '--force', '--sign', '-', target)
         command('/usr/bin/codesign', '--verify', '--strict', target)
-        yield target, lease, directory
+        yield target, (lease, exclusive), directory
     finally:
         try:
             unregister(target)
             shutil.rmtree(directory)
         finally:
             lease.close()
+            exclusive.close()
 
 
 def run(app, preview):
-    with qa_bundle(app) as (target, lease, directory):
+    with qa_bundle(app) as (target, locks, directory):
         environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
         arguments = ['--ui-smoke-test']
         if preview != 'smoke':
             arguments.append('--' + preview + '-preview')
-        # The child inherits the lease: killing only the wrapper cannot reclaim a live App.
+        # The child inherits both locks: killing only the wrapper cannot reclaim a live App
+        # or let a second QA instance start beside it.
         child = subprocess.Popen([str(target / 'Contents/MacOS/Sonori'), *arguments],
-                                 env=environment, pass_fds=(lease.fileno(),))
+                                 env=environment, pass_fds=tuple(lock.fileno() for lock in locks))
         handlers = {}
         try:
             print(json.dumps({'pid': child.pid, 'app': str(target), 'session': directory.name}), flush=True)
