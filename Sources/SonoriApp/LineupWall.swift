@@ -26,7 +26,8 @@ struct LineupWall: View {
         let sources = Set(store.snapshot.agents.map { $0.id.source } + store.snapshot.connections.map(\.kind))
         return PlatformInfo.all.filter { sources.contains($0.source) }
     }
-    private var members: [AgentProfile] {
+    private var members: [AgentProfile] { members(ended: showEnded) }
+    private func members(ended: Bool) -> [AgentProfile] {
         model.lineupAgents().filter { profile in
             let matches: Bool
             switch selection {
@@ -34,7 +35,7 @@ struct LineupWall: View {
             case .group(let name): matches = profile.department == name
             default: matches = true
             }
-            return matches && (model.isActive(profile, pinned: preferences.isPinned(profile.id)) != showEnded) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
+            return matches && (model.isActive(profile, pinned: preferences.isPinned(profile.id)) != ended) && (query.isEmpty || "\(model.displayName(profile)) \(model.sourceLabel(profile.id.source)) \(LineupCatalog.voice(of: store.resolvedProfile(profile)).name)".localizedCaseInsensitiveContains(query))
         }
         // Resolve each name once; comparing inside sort recomputed titles O(n log n) times.
         .map { (profile: $0, pinned: preferences.isPinned($0.id), name: model.displayName($0)) }
@@ -50,10 +51,9 @@ struct LineupWall: View {
                     SidebarEntry(mark: BrandMark(path: nil, symbol: "person.2.fill", tint: .accentColor), title: "全部", count: model.lineupAgents().count) { Text("所有平台") }
                 }.tag(LineupSelection.all)
                 ForEach(platforms, id: \.source) { platform in
-                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformState(platform).label, activate: { selection = .platform(platform.source) }, actions: [
+                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformLink(platform).label, activate: { selection = .platform(platform.source) }, actions: [
                         SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.source), "settings"), title: "打开 \(platform.name) 平台设置", symbol: "info.circle") {
-                            preferences.panel = .sources; preferences.sourceDetail = platform.source
-                            ShellWindowOpener.settings(using: openSettings)
+                            openPlatformSettings(platform.source)
                         }
                     ], listSelection: true) {
                         SidebarEntry(mark: .platform(platform.source), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.source && !$0.id.usesPlatformSpeaker }.count) { platformStatus(platform) }
@@ -74,10 +74,14 @@ struct LineupWall: View {
                     }
                 }
             }.buttonStyle(RegularButtonStyle()).accessibilityIdentifier(AXID.lineup("sidebar")).listStyle(.sidebar).environment(\.defaultMinListRowHeight, Theme.Size.row)
+                // Above the table rather than a row in it: the card is not selectable and changes height.
+                .safeAreaInset(edge: .top, spacing: Theme.Space.none) { setupProgress.padding(.horizontal, Theme.Space.sm).padding(.bottom, Theme.Space.sm) }
                 .navigationSplitViewColumnWidth(min: Theme.Size.lineupSidebarMin, ideal: Theme.Size.lineupSidebarIdeal, max: Theme.Size.lineupSidebarMax)
         } detail: {
             // Title, subtitle and search live in the window toolbar; no self-drawn header band.
             VStack(spacing: Theme.Space.none) {
+                lifecycleBar(visible: visible.count)
+                Divider()
                 List(selection: $selected) {
                     ForEach(LineupSessionGroup.groups(visible), id: \.id) { group in
                         if let title = group.title {
@@ -113,28 +117,7 @@ struct LineupWall: View {
                             }
                         }
                     }
-                Divider()
-                HStack(spacing: Theme.Space.sm) {
-                    Picker("会话状态", selection: $showEnded) {
-                        Text("活跃").tag(false); Text("已结束").tag(true)
-                    }.accessibilityIdentifier(AXID.lineup("lifecycleFilter")).pickerStyle(.segmented).frame(width: Theme.Size.lineupFilterWidth)
-                    StatusDot(color: store.snapshot.paused ? .orange : .green)
-                    Text(store.snapshot.paused ? "队列已暂停 · \(store.snapshot.queue.count)" : "队列 \(store.snapshot.queue.count)").font(Theme.Font.meta).foregroundStyle(.secondary)
-                        .accessibilityIdentifier(AXID.lineup("queueStatus"))
-                    Spacer()
-                    if player.isPreviewing {
-                        Button("停止试听") { if player.isPreviewing { player.skip() } }
-                            .accessibilityLabel("停止声音试听").accessibilityIdentifier(AXID.lineup("stopPreview"))
-                    } else if player.current != nil {
-                        Text(player.status).accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status).font(Theme.Font.meta).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let notice = player.fallbackNotice {
-                        Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(Theme.Font.meta).lineLimit(2).help(notice)
-                            .accessibilityLabel("备用声音提示").accessibilityValue(notice).accessibilityIdentifier(AXID.lineup("fallbackNotice"))
-                    }
-                }.padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
-                if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.bottom, Theme.Space.md) }
+                if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm) }
             }.buttonStyle(RegularButtonStyle()).frame(minWidth: Theme.Size.lineupContentMin)
         }
         // Bordered style is scoped to the columns: on the root it also restyles the
@@ -189,22 +172,85 @@ struct LineupWall: View {
         if selected == nil { searchRequest += 1 } else { searchField = .voice }
     }
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
-    private func platformState(_ platform: PlatformInfo) -> (label: String, symbol: String) {
-        let states = store.snapshot.connections.filter { $0.kind == platform.source }.map { model.connectionState($0) }
-        if !model.sourceEnabled(platform.source) { return (model.awaitsOptIn(platform.source) ? "未启用" : "已停用", "pause.circle") }
-        let health = PlatformHealth(states)
-        if health.isFailing { return ("出错", "exclamationmark.triangle") }
-        if health.connected > 0 { return (health.failed > 0 ? "已连接 · \(health.failed) 条异常" : "已连接", "checkmark.circle") }
-        if health.pending > 0 { return ("等待连接", "clock") }
-        if store.snapshot.reports.contains(where: { $0.agent.source == platform.source && $0.hookReceipt != nil }) {
-            return ("已收到 Hook 回报", "antenna.radiowaves.left.and.right")
-        }
-        return ("未连接", "minus.circle")
+    private func platformLink(_ platform: PlatformInfo) -> PlatformLink {
+        if !model.sourceEnabled(platform.source) { return model.awaitsOptIn(platform.source) ? .awaitingOptIn : .turnedOff }
+        let health = PlatformHealth(store.snapshot.connections.filter { $0.kind == platform.source }.map { model.connectionState($0) })
+        if health.isFailing { return .failing }
+        if health.connected > 0 { return .connected(failed: health.failed) }
+        if health.pending > 0 { return .pending }
+        let reports = store.snapshot.reports.filter { $0.agent.source == platform.source }
+        if reports.contains(where: { $0.hookReceipt != nil }) { return .hookReceived }
+        return .unlinked(delivered: !reports.isEmpty)
     }
     private func platformStatus(_ platform: PlatformInfo) -> some View {
-        let state = platformState(platform)
-        let color: Color = state.symbol == "exclamationmark.triangle" ? .orange : state.symbol == "checkmark.circle" ? .green : .secondary
-        return HStack(spacing: Theme.Space.xs) { StatusDot(color: color); Text(state.label) }
+        let link = platformLink(platform)
+        let color: Color = switch link { case .failing: .orange; case .connected: .green; default: .secondary }
+        return HStack(spacing: Theme.Space.xs) { StatusDot(color: color); Text(link.label) }
+    }
+    /// Above the list: active/ended with counts, then what is being read and the queue.
+    private func lifecycleBar(visible: Int) -> some View {
+        let other = members(ended: !showEnded).count
+        return HStack(spacing: Theme.Space.md) {
+            CountSegmented(selection: $showEnded, items: [
+                .init(id: false, title: "活跃", count: showEnded ? other : visible, spokenCount: "\(showEnded ? other : visible) 位", identifier: AXID.child(AXID.lineup("lifecycleFilter"), "active")),
+                .init(id: true, title: "已结束", count: showEnded ? visible : other, spokenCount: "\(showEnded ? visible : other) 位", identifier: AXID.child(AXID.lineup("lifecycleFilter"), "ended"))
+            ], countStyle: .plain, label: "会话状态", identifier: AXID.lineup("lifecycleFilter"))
+            .frame(width: Theme.Size.lineupFilterWidth)
+            Spacer(minLength: Theme.Space.sm)
+            if let notice = player.fallbackNotice {
+                Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(Theme.Font.meta).lineLimit(2).help(notice)
+                    .accessibilityLabel("备用声音提示").accessibilityValue(notice).accessibilityIdentifier(AXID.lineup("fallbackNotice"))
+            }
+            if player.isPreviewing {
+                Button("停止试听") { if player.isPreviewing { player.skip() } }
+                    .accessibilityLabel("停止声音试听").accessibilityIdentifier(AXID.lineup("stopPreview"))
+            } else if player.current != nil {
+                HStack(spacing: Theme.Space.xs) {
+                    PhaseDot(indicator: player.phase.indicator)
+                    Text(player.status).lineLimit(1).truncationMode(.middle)
+                }
+                .font(Theme.Font.meta).foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status)
+            }
+            HStack(spacing: Theme.Space.xs) {
+                StatusDot(color: store.snapshot.paused ? .orange : .green)
+                Text(store.snapshot.paused ? "队列已暂停 · \(store.snapshot.queue.count)" : "队列 \(store.snapshot.queue.count)")
+            }
+            .font(Theme.Font.meta).foregroundStyle(.secondary).fixedSize()
+            .accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineup("queueStatus"))
+        }
+        .padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
+    }
+    private func openPlatformSettings(_ source: String) {
+        preferences.panel = .sources; preferences.sourceDetail = source
+        ShellWindowOpener.settings(using: openSettings)
+    }
+    /// Sidebar card while some listed platform still needs a step (affectui progress-tracker).
+    @ViewBuilder private var setupProgress: some View {
+        if let progress = LineupSetupProgress(platforms.map { ($0, platformLink($0)) }) {
+            VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("已接入 \(progress.linked)/\(progress.total) 个平台").font(Theme.Font.emphasis)
+                    Spacer()
+                    Text("\(progress.linked * 100 / progress.total)%").font(Theme.Font.meta).monospacedDigit().foregroundStyle(.secondary)
+                }
+                ProgressView(value: Double(progress.linked), total: Double(progress.total)).progressViewStyle(.linear)
+                    .accessibilityLabel("平台接入进度").accessibilityValue("已接入 \(progress.linked) 个，共 \(progress.total) 个")
+                Button { openPlatformSettings(progress.next.platform.source) } label: {
+                    Label(progress.nextStep, systemImage: "chevron.right").labelStyle(TrailingIconLabelStyle())
+                }
+                .buttonStyle(.link).font(Theme.Font.meta)
+                .accessibilityIdentifier(AXID.lineup("setupNext"))
+            }
+            .padding(Theme.Space.md)
+            .background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke)
+            }
+            .accessibilityElement(children: .contain).accessibilityIdentifier(AXID.lineup("setup"))
+        }
     }
     private func row(_ profile: AgentProfile) -> some View {
         let effective = store.resolvedProfile(profile)
@@ -230,7 +276,10 @@ struct LineupWall: View {
             Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(Theme.Font.meta).foregroundStyle(.secondary)
                 .padding(.horizontal, Theme.Space.sm).padding(.vertical, Theme.Space.xxs)
                 .overlay { RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous).strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke) }
-            if isCurrent { Label(playback, systemImage: player.isPaused ? "pause.circle" : "waveform").font(Theme.Font.body) }
+            if isCurrent {
+                HStack(spacing: Theme.Space.xs) { PhaseDot(indicator: player.phase.indicator); Text(playback) }
+                    .font(Theme.Font.meta).foregroundStyle(Color.accentColor)
+            }
             if !profile.automatic { Label("已静音", systemImage: "speaker.slash").font(Theme.Font.body) }
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
             // Fixed trailing columns keep rule icons and times aligned across rows.
@@ -245,6 +294,9 @@ struct LineupWall: View {
                 .frame(width: Theme.Size.lineupTimeColumn, alignment: .trailing)
         }
             .listRowInsets(Self.rowInsets)
+            // The speaker being read keeps a faint accent band, so it is found without scanning for the label.
+            .listRowBackground(isCurrent ? RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous)
+                .fill(Color.accentColor.opacity(Theme.Opacity.hover)).padding(.horizontal, Theme.Space.sm) : nil)
             .listRowSeparator(.hidden).tag(profile.id).help(LineupCatalog.identityTooltip(profile.id))
             .draggable(profile.id.dragToken)
             .contextMenu {
@@ -327,5 +379,60 @@ struct DepartmentPresets: View {
             if !embedded { Button("关闭") { dismiss() }.accessibilityIdentifier(AXID.lineup("closePresets")) }
         }.padding(embedded ? Theme.Space.none : Theme.Space.xl).frame(width: embedded ? nil : Theme.Size.presetWidth).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
             .sheet(item: $editingReading) { VoiceEditor(profile: store.resolvedProfile($0), model: model) }
+    }
+}
+
+/// A platform's connection standing in the lineup sidebar, from typed states only.
+enum PlatformLink: Equatable {
+    /// `unlinked(delivered:)`: no live connection now; `delivered` when reports arrived before,
+    /// e.g. every Codex session has ended.
+    case awaitingOptIn, turnedOff, failing, connected(failed: Int), pending, hookReceived, unlinked(delivered: Bool)
+    /// Set up: reports reach, or have reached, Sonori from this platform.
+    var isLinked: Bool {
+        switch self {
+        case .connected, .hookReceived, .unlinked(delivered: true): true
+        default: false
+        }
+    }
+    var label: String {
+        switch self {
+        case .awaitingOptIn: "未启用"
+        case .turnedOff: "已停用"
+        case .failing: "出错"
+        case .connected(let failed): failed > 0 ? "已连接 · \(failed) 条异常" : "已连接"
+        case .pending: "等待连接"
+        case .hookReceived: "已收到 Hook 回报"
+        case .unlinked: "未连接"
+        }
+    }
+}
+
+/// "已接入 N/M 个平台" over the sidebar's platforms. A platform the user turned off is left
+/// out, so switching one off on purpose does not leave a step that never goes away.
+struct LineupSetupProgress {
+    let linked: Int
+    let total: Int
+    let next: (platform: PlatformInfo, link: PlatformLink)
+    /// nil once every counted platform is linked, which hides the card.
+    init?(_ platforms: [(PlatformInfo, PlatformLink)]) {
+        let counted = platforms.filter { $0.1 != .turnedOff }
+        guard let next = counted.first(where: { !$0.1.isLinked }) else { return nil }
+        linked = counted.filter { $0.1.isLinked }.count; total = counted.count; self.next = next
+    }
+    var nextStep: String {
+        let name = next.platform.name
+        switch next.link {
+        case .awaitingOptIn: return "下一步：在设置里启用 \(name)"
+        case .failing: return "下一步：检查 \(name) 的连接"
+        case .pending: return "下一步：等待 \(name) 连接"
+        default: return "下一步：连接 \(name)"
+        }
+    }
+}
+
+/// Title first, icon after, for "下一步 ›" links.
+struct TrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Theme.Space.xxs) { configuration.title; configuration.icon.imageScale(.small) }
     }
 }
