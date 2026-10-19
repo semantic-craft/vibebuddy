@@ -24,9 +24,7 @@
 
 ## 开放工单
 
-| 工单 | 内容 | 谁来做 |
-|---|---|---|
-| [#9](https://github.com/semantic-craft/sonori/issues/9) | 发布验收，剩余项见下 | 代理准备，用户确认 |
+无。[#9](https://github.com/semantic-craft/sonori/issues/9) 已于 2026-10-19 带已知限制关闭；下面的试听是可选项，听出问题再开 issue。
 
 ### 用户验收清单（约 5 分钟，可选）
 
