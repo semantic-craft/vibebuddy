@@ -58,4 +58,11 @@ public actor EdgeTTSTokenStore {
         self.cached = nil
         self.inFlightFetch = nil
     }
+
+    /// Drops the cached token only if it is still `token`: two pieces rejected with the
+    /// same stale token refresh it once, and a later rejection never drops a newer token.
+    public func invalidate(token: String) {
+        guard cached?.token == token else { return }
+        invalidate()
+    }
 }
