@@ -93,6 +93,53 @@ import CSQLite
                        ["zero", "pinned", "platform", "day31"], "without pins the same rows are ordinary")
     }
 
+    /// Session rule: only the 15 most recently active sessions keep reports. An
+    /// older session's report leaves (deleted, not kept cold) unless a pending job
+    /// still references it; pinned sessions neither count nor go.
+    func testHotPlanKeepsOnlyLatestSessionsExceptQueuedAndPinned() {
+        let pinned = profile("pinned")
+        let sessions = (0..<17).map { profile("s\($0)") }
+        var reports = sessions.enumerated().map { n, session in
+            Report(nativeID: "r\(n)", agent: session.id, text: "r", occurredAt: now, receivedAt: now.addingTimeInterval(-Double(n) * 60))
+        }
+        reports.append(Report(nativeID: "pinned", agent: pinned.id, text: "r", occurredAt: now, receivedAt: now.addingTimeInterval(-3600)))
+        let ordered = historyOrder(reports).map { key in reports.first { $0.id == key }! }
+        let plan = InboxRetention.hotPlan(ordered, now: now, pinned: [pinned.id], queued: [reports[16].id])
+        XCTAssertEqual(plan.expired, [reports[15].id])
+        XCTAssertEqual(plan.evicted, [])
+    }
+
+    /// The session rule reaches SQLite: once 15 newer sessions report, the oldest
+    /// session's hot reports and its cold rows are gone, also after a restart.
+    func testOlderSessionLeavesMemoryAndDatabase() async throws {
+        let root = try folder(); defer { try? FileManager.default.removeItem(at: root) }
+        let received = Date()
+        let old = profile("old"), newer = (0..<15).map { profile("new\($0)") }
+        let store = try open(root)
+        store.isPinned = { _ in false }
+        try store.save(old)
+        for session in newer { try store.save(session) }
+        // 2100 reports: 100 are evicted to the cold zone.
+        let oldReports = (0..<2100).map { n in
+            let at = received.addingTimeInterval(-3600 - Double(n))
+            return Report(nativeID: "\(n)", agent: old.id, text: "旧 \(n)", occurredAt: at, receivedAt: at)
+        }
+        try store.update { $0.reports += oldReports }
+        let beforeNewer = await allPages(store)
+        XCTAssertEqual(beforeNewer.count, 2100)
+
+        let newReports = newer.enumerated().map { n, session in
+            Report(nativeID: "n\(n)", agent: session.id, text: "新 \(n)", occurredAt: received, receivedAt: received.addingTimeInterval(-Double(n)))
+        }
+        try store.update { $0.reports += newReports }
+        try store.cleanUpHistory(now: received, pinned: [])
+        XCTAssertEqual(Set(store.snapshot.reports.map(\.id)), Set(newReports.map(\.id)))
+        XCTAssertEqual(store.coldTrim?.removed, 100)
+        let reopened = try open(root)
+        let afterRestart = await allPages(reopened)
+        XCTAssertEqual(afterRestart, historyOrder(newReports))
+    }
+
     /// Reports evicted from the 2000-report hot zone stay in SQLite: history pages
     /// (50 each, ties split across page boundaries) list all of them in history
     /// order, also after a restart that loads only the hot zone. A later cold trim

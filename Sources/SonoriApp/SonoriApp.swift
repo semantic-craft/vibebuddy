@@ -295,7 +295,7 @@ struct MainView: View {
                             Spacer()
                             Button("较早") { pageStarts.append(page.next) }
                                 .disabled(page.next == nil)
-                                .help("查看更早的 \(Self.pageSize) 条回报，包括超过内存保留范围、30 天以内的回报")
+                                .help("查看更早的 \(Self.pageSize) 条回报，包括超过内存保留范围的回报")
                                 .accessibilityIdentifier(AXID.history("olderPage")).hitArea()
                         }.padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
                     }
