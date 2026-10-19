@@ -41,8 +41,7 @@ import Combine
         self.store = store; self.voiceServices = voiceServices; player = HookPipelineFixture.enabled ? HookPipelineFixture.player(store: store) : PlaybackController(store: store, services: voiceServices)
         self.sourceRoots = sourceRoots
         sourceMonitor = FileSourceMonitor(store: store, sourceRoots: sourceRoots,
-            availableVoices: { voiceDirectory.snapshot.entries.map { store.defaultVoice.binding($0.binding) } },
-            canCreateProfile: { PlaybackController.defaultVoice != nil || store.preferredNewSourceVoice?() != nil },
+            hasVoice: { PlaybackController.defaultVoice != nil || store.preferredNewSourceVoice?() != nil },
             confirmYobiru: { batch in
                 let alert = NSAlert(); alert.messageText = "确认 Yobiru 声音身份"
                 alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此发送者。发送者自行填写的名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"

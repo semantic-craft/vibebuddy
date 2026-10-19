@@ -1,6 +1,6 @@
 import Foundation
 
-public enum HookFailure: Error { case invalid, unsupported, missingCompletion, disabled, conflict }
+public enum HookFailure: Error { case invalid, unsupported, missingCompletion, conflict }
 
 /// A receipt is optional in old stores; it distinguishes transport from source identity.
 public struct HookReceipt: Codable, Equatable, Sendable {
@@ -63,24 +63,23 @@ public enum HookPayload {
     /// The listener's path: the receipt is acknowledged only once it is on disk, and the
     /// main thread keeps running while the writer commits (it used to wait in `flush`,
     /// behind any background commit or cold-zone query on the same writer queue).
-    @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) async throws -> Bool {
-        let received = try accept(completion, in: store, roots: roots, silent: silent)
+    @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) async throws -> IntakeOutcome {
+        let outcome = try accept(completion, in: store, roots: roots, silent: silent)
         guard await store.commitDurably() == nil else { throw HookFailure.invalid }
-        return received
+        return outcome
     }
     /// Synchronous variant that waits for the commit on the calling thread (tests, CLI checks).
-    @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) throws -> Bool {
-        let received = try accept(completion, in: store, roots: roots, silent: silent)
+    @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) throws -> IntakeOutcome {
+        let outcome = try accept(completion, in: store, roots: roots, silent: silent)
         store.flush()
         guard store.persistFailure == nil else { throw HookFailure.invalid }
-        return received
+        return outcome
     }
-    /// Validates the completion and applies it to memory; persistence is the caller's.
-    private static func accept(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool) throws -> Bool {
-        if (store.snapshot.sourcePreferences?.hookDisabledSources ?? []).contains(completion.source) { throw HookFailure.disabled }
-        if let kind = SourceKind(rawValue: completion.source), !(store.snapshot.sourcePreferences ?? SourcePreferences()).isEnabled(kind) { throw HookFailure.disabled }
-        if SourcePreferences.hookSources.contains(completion.source),
-           !(store.snapshot.sourcePreferences ?? SourcePreferences()).hookIsEnabled(completion.source) { throw HookFailure.disabled }
+    /// Resolves the hook's session, then hands the report to intake. Persistence is the caller's.
+    private static func accept(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool) throws -> IntakeOutcome {
+        let preferences = store.snapshot.sourcePreferences ?? SourcePreferences()
+        // The hook transport of a file platform can be switched off on its own.
+        if (preferences.hookDisabledSources ?? []).contains(completion.source) || !preferences.isEnabled(platform: completion.source) { return .disabled }
         var canonical: Report?
         if completion.source == "cursor", let path = completion.transcriptPath {
             let url = URL(fileURLWithPath: path).standardizedFileURL
@@ -94,16 +93,13 @@ public enum HookPayload {
         let matched = store.snapshot.agents.filter { $0.id.source == completion.source && $0.id.stableAgentID == completion.session && $0.id.accountScope.hasPrefix(scope) }
         guard matched.count <= 1 else { throw HookFailure.conflict }
         let identity = canonical?.agent ?? matched.first?.id ?? AgentIdentity(source: completion.source, accountScope: scope, stableAgentID: completion.session)
-        if (store.snapshot.sourcePreferences?.disconnectedSessions ?? []).contains(identity) { throw HookFailure.disabled }
-        if store.snapshot.agents.allSatisfy({ $0.id != identity }) {
-            try store.save(store.newProfile(id: identity, name: PlatformSpeakerNames.name(completion.source), availableVoices: []))
-            try store.ensurePlatformSpeakers()
-        }
-        try store.assignProject(workingDirectory: completion.workspace, to: identity)
+        if (preferences.disconnectedSessions ?? []).contains(identity) { return .disabled }
         var report = Report(nativeID: completion.nativeID, agent: identity, text: completion.text, occurredAt: canonical?.occurredAt ?? completion.occurredAt, sourceStatus: "Hook 完成回报")
         report.sourceTimeUnknown = canonical?.sourceTimeUnknown
         report.hookReceipt = HookReceipt(fileNativeID: canonical?.nativeID); report.requirementContext = completion.context
         if silent { report.automaticEligible = false }
-        return try store.receive(report, historical: false)
+        var batch = CodexBatch(identity: identity, reports: [report])
+        batch.workingDirectory = completion.workspace
+        return try store.admit(batch, origin: .hook)
     }
 }

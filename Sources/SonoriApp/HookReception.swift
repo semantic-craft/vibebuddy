@@ -46,7 +46,7 @@ import SonoriCore
                         return 202
                     }
                     if completion.source == "zcode" {
-                        guard (self.store.snapshot.sourcePreferences ?? SourcePreferences()).hookIsEnabled("zcode") else { return 403 }
+                        guard (self.store.snapshot.sourcePreferences ?? SourcePreferences()).isEnabled(platform: "zcode") else { return 403 }
                         let key = completion.session + "\u{0}" + completion.nativeID
                         if self.pendingZCode[key] != nil { return 202 }
                         guard self.pendingZCode.count < 64 else { return 503 }
@@ -56,15 +56,14 @@ import SonoriCore
                             // Hooks return immediately; continuation can take several minutes.
                             for _ in 0..<1200 {
                                 guard !Task.isCancelled, let self,
-                                      (self.store.snapshot.sourcePreferences ?? SourcePreferences()).hookIsEnabled("zcode") else { return }
+                                      (self.store.snapshot.sourcePreferences ?? SourcePreferences()).isEnabled(platform: "zcode") else { return }
                                 let final = await Task.detached(priority: .utility) {
                                     try? ZCodeCompletion.resolve(completion, database: database)
                                 }.value
                                 if let final {
                                     do {
-                                        let inserted = try await HookIngest.receive(final, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
-                                        self.hookStatus = inserted ? "Hook 回报已保存" : "Hook 重试已去重"
-                                        self.writeHookPreview(directory, preview: preview, result: inserted ? "received" : "duplicate")
+                                        let outcome = try await HookIngest.receive(final, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
+                                        self.recordHookOutcome(outcome, directory: directory, preview: preview)
                                     } catch { self.hookStatus = "ZCode 最终回报未保存" }
                                     return
                                 }
@@ -74,13 +73,11 @@ import SonoriCore
                         }
                         return 202
                     }
-                    let inserted = try await HookIngest.receive(completion, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
-                    if inserted { self.notice = "已收到 Hook 回报，可在历史中查看。" }
-                    self.hookStatus = inserted ? "Hook 回报已保存" : "Hook 重试已去重"
-                    self.writeHookPreview(directory, preview: preview, result: inserted ? "received" : "duplicate")
-                    return inserted ? 201 : 200
-                } catch HookFailure.disabled { return 403 }
-                catch InboxFailure.conflict { return 409 }
+                    let outcome = try await HookIngest.receive(completion, in: self.store, roots: self.sourceRoots, silent: preview && !summaryPreview)
+                    if case .received = outcome { self.notice = "已收到 Hook 回报，可在历史中查看。" }
+                    self.recordHookOutcome(outcome, directory: directory, preview: preview)
+                    switch outcome { case .received: return 201; case .duplicate: return 200; case .disabled: return 403 }
+                } catch InboxFailure.conflict { return 409 }
                 catch HookFailure.missingCompletion { return 422 }
                 catch {
                     self.hookStatus = "Hook 回报未保存：载荷、身份或存储检查失败"
@@ -94,6 +91,13 @@ import SonoriCore
             hookListener?.start(port: port)
             AppDelegate.hooksToStop = hookListener
         } catch { hookStatus = "Hook 接收不可用：本机鉴权文件无效" }
+    }
+    private func recordHookOutcome(_ outcome: IntakeOutcome, directory: URL, preview: Bool) {
+        switch outcome {
+        case .received: hookStatus = "Hook 回报已保存"; writeHookPreview(directory, preview: preview, result: "received")
+        case .duplicate: hookStatus = "Hook 重试已去重"; writeHookPreview(directory, preview: preview, result: "duplicate")
+        case .disabled: hookStatus = "Hook 回报未保存：该平台已关闭"; writeHookPreview(directory, preview: preview, result: "disabled")
+        }
     }
     private func writeHookPreview(_ directory: URL, preview: Bool, result: String) {
         guard preview else { return }

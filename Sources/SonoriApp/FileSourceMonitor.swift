@@ -57,17 +57,16 @@ import SonoriCore
     private var lastDiscovery: Date = .distantPast
     private var discoveryTask: Task<SourceDiscoveryResult, Never>?
     /// Owns file-source observation and receipt. It never creates windows, players or credentials.
-    /// The caller supplies platform voice availability and the explicit Yobiru confirmation UI.
+    /// The caller supplies voice availability (for notices only) and the explicit Yobiru confirmation UI.
     init(store: InboxStore, sourceRoots: SourceRoots,
-         availableVoices: @escaping () -> [VoiceProfile] = { [] },
-         canCreateProfile: @escaping () -> Bool = { true },
+         hasVoice: @escaping () -> Bool = { true },
          confirmYobiru: @escaping (CodexBatch) -> Bool = { _ in false },
          sourceRead: @escaping @Sendable (SourceConnection, Date) throws -> CodexBatch = { try SourceReader.read($0, now: $1) },
          sourceFingerprint: @escaping @Sendable (SourceConnection) -> String = { SourceReader.fingerprint($0) },
          sourceScan: @escaping @Sendable (SourceRoots, SourcePreferences) -> SourceDiscoveryResult = { SourceDiscovery.scan(roots: $0, preferences: $1) },
          sourceAttach: (@Sendable (URL, String, AgentIdentity?, Date, String?) throws -> CodexBatch)? = nil) {
         self.store = store; self.sourceRoots = sourceRoots
-        self.availableVoices = availableVoices; self.canCreateProfile = canCreateProfile; self.confirmYobiru = confirmYobiru
+        self.hasVoice = hasVoice; self.confirmYobiru = confirmYobiru
         self.sourceRead = sourceRead; self.sourceFingerprint = sourceFingerprint; self.sourceScan = sourceScan
         self.sourceAttach = sourceAttach ?? { url, source, expected, now, scope in
             try SourceReader.readSelected(url, source: source, roots: sourceRoots, expectedIdentity: expected, now: now, allowedGrokScope: scope)
@@ -78,8 +77,7 @@ import SonoriCore
     }
     private let store: InboxStore
     let sourceRoots: SourceRoots
-    private let availableVoices: () -> [VoiceProfile]
-    private let canCreateProfile: () -> Bool
+    private let hasVoice: () -> Bool
     private let confirmYobiru: (CodexBatch) -> Bool
     private var storeObserver: AnyCancellable?
     private var connectionKeys: Set<String>?
@@ -261,9 +259,7 @@ import SonoriCore
         do { try action() } catch { notice = "操作未保存：\(Self.failureMessage(error))" }
     }
     var sourcePreferences: SourcePreferences { store.snapshot.sourcePreferences ?? SourcePreferences() }
-    func sourceEnabled(_ source: String) -> Bool {
-        SourceKind(rawValue: source).map { sourcePreferences.isEnabled($0) } ?? (SourcePreferences.hookSources.contains(source) ? sourcePreferences.hookIsEnabled(source) : (source == "yobiru" && sourcePreferences.yobiruEnabled != false))
-    }
+    func sourceEnabled(_ source: String) -> Bool { sourcePreferences.isEnabled(platform: source) }
     /// Stop the remaining metadata reads as well as rejecting their eventual results.
     private func invalidateReads() {
         sourceGeneration += 1
@@ -425,28 +421,10 @@ import SonoriCore
                 guard !Task.isCancelled, generation == sourceGeneration, sourceEnabled(source) else { return }
             }
             let revived = automatically && everBaselinedPaths.contains(url.path)
-            let referenceNow = max(now, batch.reports.map(\.orderingDate).max() ?? now)
-            let incoming: [Report]
-            if revived {
-                let cutoff = referenceNow.addingTimeInterval(-InboxRetention.coldAge)
-                incoming = batch.reports.filter { $0.orderingDate >= cutoff }
-            } else {
-                incoming = batch.reports
-            }
-            if !store.snapshot.agents.contains(where: { $0.id == batch.identity }) {
-                guard canCreateProfile() else { notice = "未检测到系统声音，请先配置可用声音。"; return }
-                var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? "\(SourceKind(rawValue: source)?.title ?? "Yobiru（可选）") · \(batch.identity.stableAgentID.suffix(6))",
-                    availableVoices: availableVoices())
-                profile.joinedAt = now
-                profile.isNewSession = automatically
-                if let department = batch.department, !department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { profile.department = department }
-                try store.save(profile)
-            }
-            try store.assignProject(workingDirectory: batch.workingDirectory, to: batch.identity)
             var connection = SourceConnection(path: url.path, scope: batch.identity.accountScope, sessionID: batch.identity.stableAgentID, source: source)
             connection.createdAt = now
             if let existing = store.snapshot.connections.first(where: { $0.path == url.path }), existing.identity != connection.identity { throw CodexSourceFailure.changedIdentity }
-            let count = try store.receive(incoming, historical: { _ in !revived })
+            let count = try store.admit(batch, origin: .attach(automatic: automatically, revived: revived), now: now).count
             try store.update { state in
                 state.connections.removeAll { $0.identity == connection.identity }
                 state.connections.append(connection)
@@ -471,6 +449,7 @@ import SonoriCore
                 clearBaseline(connection.path); setSourceState(connection.path, .pending)
                 notice = "已接入，补收 \(count) 条（不自动播放）。"
             }
+            if !hasVoice() { notice += "还没有可用声音，回报已保存但暂时无法播报。" }
         } catch { notice = "无法接入：\(Self.failureMessage(error))。文件可能不支持、无权限或身份已变化。" }
     }
     func resetGrokScope() {
@@ -723,30 +702,8 @@ import SonoriCore
                 guard batch.identity == connection.identity else { throw CodexSourceFailure.changedIdentity }
                 if seeding { activitySeed[connection.path] = modified ?? now }
                 if connection.kind == "codex" { setSessionDisplayName(batch.identity, batch.displayName) }
-                // A retained connection must not resurrect a removed profile for duplicate or expired history.
-                let cutoff = now.addingTimeInterval(-InboxRetention.coldAge)
-                let hadProfile = store.snapshot.agents.contains(where: { $0.id == batch.identity })
-                let incomingReports: [Report]
-                if !hadProfile {
-                    let stored = Set(store.snapshot.reports.map(\.id))
-                    let candidateReports = batch.reports.filter { stored.contains($0.id) || $0.orderingDate >= cutoff }
-                    if candidateReports.contains(where: { !stored.contains($0.id) }) {
-                        var profile = store.newProfile(id: batch.identity, name: batch.displayName ?? store.historicalName(for: batch.identity),
-                            availableVoices: availableVoices())
-                        profile.joinedAt = now; profile.isNewSession = true
-                        try store.save(profile)
-                        incomingReports = candidateReports
-                    } else {
-                        incomingReports = []
-                    }
-                } else {
-                    incomingReports = batch.reports
-                }
-                try store.assignProject(workingDirectory: batch.workingDirectory, to: batch.identity)
                 let historical = resumed || !baselinedPaths.contains(connection.path)
-                let added = try store.receive(incomingReports) { report in
-                    historical || (["grok-bot-cache", "yobiru"].contains(connection.kind) && now.timeIntervalSince(connection.kind == "yobiru" ? report.receivedAt : report.occurredAt) > 30)
-                }
+                let added = try store.admit(batch, origin: .poll(baselined: !historical), now: now).count
                 if connection.kind == "cursor", batch.reports.isEmpty {
                     // Do not turn an unsettled initial attachment into a live completion at t+30.
                     if resumed { baselinedPaths.remove(connection.path) }

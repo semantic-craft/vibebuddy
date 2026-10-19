@@ -476,3 +476,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 ## 2026-10-19 · Edge 边合成边播保持默认关闭
 
 用户规则：社区没有成熟方案就默认关闭。调查结论：社区有成熟做法，但和 #188 不是一回事。成熟做法是单次请求、服务商流式返回音频，用一个连续的解码或播放器边收边播，例如 edge-tts 的 `Communicate.stream()`（参考仓库 `edge-tts/src/edge_tts/communicate.py:566`）、claude-code-hooks-mastery 的 OpenAI `with_streaming_response` 加 `LocalAudioPlayer`（`.claude/hooks/utils/tts/openai_tts.py:68-75`）。在 Apple 平台上，通行做法是把各段转成同一格式的 PCM，在 `AVAudioEngine` 上用 `AVAudioPlayerNode.scheduleBuffer` 连续排队，实现无缝播放。#188 用的是多次独立请求，每段一个 `AVAudioPlayer`，段间会有停顿，不属于上述成熟做法，因此保持默认关闭。要默认开启，需要另开工单，改成 `AVAudioPlayerNode` 排队播放，并让人耳确认没有段间停顿。
+
+## 2026-10-19 · 回报收件合成一个入口（`InboxStore.admit`）
+
+文件接入（attach）、文件轮询（poll）、Hook 三条路径原先各自拼装「启用检查 → 建档 → 归项目 → 判定历史 → receive」，已经漂移。改为都调用 `InboxStore.admit(batch, origin:, now:)`：调用方只说明来源事实（`IntakeOrigin`：hook / attach(automatic:revived:) / poll(baselined:)），收件规则在一处；预期结果用 `IntakeOutcome`（received / duplicate / disabled）返回，只有证据冲突和存储错误才抛出。连接记录、基线、Cursor 转录核对、会话匹配和 ZCode 等待循环仍留在各自路径。
+
+行为变化：自动收下的会话（含 Hook 建的）一律标为新会话并记接入时间，只有用户手动确认的不算；会话名统一为「显示名，否则旧名，否则平台名 · 会话尾号」。平台启用统一为 `SourcePreferences.isEnabled(platform:)`，`receive` 不再让已关闭的 Yobiru 或 Hook 平台自动排队；没有开关的平台视为开启。没有可用声音时不再拒绝接入（回报是证据，丢了比暂时播不了更糟），只在接入提示里说明。保留的差异：只有 Hook 路径建档后立即补齐平台说话者，文件平台仍在启动迁移时补齐，改成立即生效会改变阵容，另行处理。领域用语见 [GLOSSARY.md](../GLOSSARY.md)。

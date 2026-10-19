@@ -355,7 +355,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 var value = report
                 value.speakerName = profile.name; value.isLiveReceipt = !isHistorical
                 value.tier = effective.milestoneRule.tier(for: report.text)
-                let platformEnabled = SourceKind(rawValue: report.agent.source).map { (state.sourcePreferences ?? SourcePreferences()).isEnabled($0) } ?? true
+                let platformEnabled = (state.sourcePreferences ?? SourcePreferences()).isEnabled(platform: report.agent.source)
                 if !isHistorical && platformEnabled && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
                     state.queue.append(SpeechJob(report: report, profile: effective, textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
                 }
