@@ -45,7 +45,7 @@ struct ReportDetailView: View {
                             }
                         } else {
                             generatedContent(generated)
-                            DisclosureGroup("查看原文", isExpanded: $originalExpanded) {
+                            SonoriDisclosure("查看原文", isExpanded: $originalExpanded) {
                                 originalText.padding(.top, Theme.Space.md)
                             }
                             .accessibilityIdentifier(AXID.history("originalDisclosure"))
@@ -54,7 +54,7 @@ struct ReportDetailView: View {
                         originalContent
                     }
                     Divider()
-                    DisclosureGroup("处理记录", isExpanded: $processingExpanded) {
+                    SonoriDisclosure("处理记录", isExpanded: $processingExpanded) {
                         processingRecord.padding(.top, Theme.Space.md)
                     }
                     .accessibilityIdentifier(AXID.history("processingDisclosure"))

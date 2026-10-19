@@ -4,13 +4,13 @@
 
 ## 现状（2026-10-19）
 
-功能开发已冻结，main 是 0.5.0（build 7）发布候选，比 build 6 多了 Claude Code 来源（#175）、按项目分说话者（#176、#177）和固定签名安装（#180）。剩下的是 [#9 发布验收](https://github.com/semantic-craft/sonori/issues/9) 和正式发版。发版前 main 只收发版阻塞修复。
+功能开发已冻结，main 是 0.5.0（build 8）发布候选，比 build 6 多了 Claude Code 来源（#175）、按项目分说话者（#176、#177）、固定签名安装（#180）和读屏可操作路径（#168 并入，PR #182）。剩下的是 [#9 发布验收](https://github.com/semantic-craft/sonori/issues/9) 和正式发版。发版前 main 只收发版阻塞修复。
 
 | 层次 | 状态 |
 |---|---|
-| main | 0.5.0 (7) 候选 |
+| main | 0.5.0 (8) 候选 |
 | GitHub Release | 最新仍是 v0.3.0；0.5.0 尚未打 tag，[发布说明草稿](releases/v0.5.0.md) |
-| 本机安装 | `~/Applications/Sonori.app` 是 0.5.0 (6)，Apple Development 证书签名；验收时从 main 重装为 build 7 |
+| 本机安装 | `~/Applications/Sonori.app` 是 0.5.0 (6)，Apple Development 证书签名；验收时从 main 重装为 build 8 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包未做 Developer ID 签名与公证 |
 
 ## 已有能力
@@ -27,7 +27,6 @@
 | 工单 | 内容 | 谁来做 |
 |---|---|---|
 | [#9](https://github.com/semantic-craft/sonori/issues/9) | 发布验收，剩余项见下 | 代理准备，用户确认 |
-| [#168](https://github.com/semantic-craft/sonori/issues/168) | 阵容与设置的 VoiceOver 路径。修复在草稿 PR，v0.5.0 发版后升 0.5.1 (8) 再合并 | 代理 |
 
 ### 用户验收清单（#9 唯一清单，约 15 分钟）
 
@@ -44,18 +43,16 @@
 
 - 内存：一小时常驻相对启动基线增长约 68 MiB，超过旧的 50 MiB 门槛；按 #166 不再阻塞发布，App 内 50 MiB 健康提醒保留。
 - MiMo ASR 返回 HTTP 402（不属于播报主功能）；日语摘要有措辞偏差；韩语未经人耳确认。
-- VoiceOver（#168）：阵容和设置的辅助功能树已逐页读过，读屏「按下」能展开选择音色和各「高级」组、开关平台接收、从说话者行的操作菜单试听（有回归测试）。没开真 VoiceOver 听过朗读和焦点顺序；历史页、状态页的折叠组未改；按项目归组的文件夹行没有样例可验。
+- VoiceOver（#168）：读屏可操作路径已修——能展开选择音色和各「高级」、历史、状态页折叠组，开关平台接收，从说话者行的操作菜单试听（有回归测试）；未用真实 VoiceOver 朗读完整走查焦点顺序；阵容里按项目归组的文件夹行没有样例可验。
 - 整机断网后补收：未测。已有：四个来源 App 离线补收静默入箱、Sonori 单进程断网后不换声且恢复后新回报正常播放；整机 Wi-Fi 断开只多出系统网络切换这一点差别（2026-10-19 用户决定跳过）。
 - 未测：注销后登录项自启、系统字号／增强对比度／减弱动态效果、顶部胶囊关闭与切换 Space。都有设置开关或局部证据，没有完整走查。
 - 非公证版本，陌生用户首次打开需要在系统设置里放行。
 
 ## 下一步（按顺序）
 
-1. 代理：本 PR 同步发布说明与 build 7，从 main 跑测试、打包和隔离检查。
-2. Codex（computer use）：按 PR 评论里的统一验收提示词，从 main 安装 build 7，走用户验收清单里机器能做的部分，回报每项结论；人耳听感部分留给用户在试听时顺带确认。
-3. 代理：验收无阻塞问题后打 `v0.5.0` tag、发 GitHub Release（附已知限制），带限制关闭 #9。
-4. 发版后：#168 草稿 PR 同步 main、升 0.5.1 (8)、补 `docs/releases/v0.5.1.md`，复核后合并。
-5. 可选：Release 下载包改用 Developer ID 签名并公证（本机已有 Developer ID 证书，公证需要用户的 Apple ID 凭据）。
+1. Codex（computer use）：按统一验收提示词从 main 安装 build 8，走用户验收清单里机器能做的部分，并抽查 VoiceOver 路径（展开选择音色、开关平台、行操作菜单试听），回报每项结论；人耳听感留给用户试听时确认。
+2. 代理：据报告无阻塞问题后打 `v0.5.0` tag、发 GitHub Release（附已知限制），带限制关闭 #9。
+3. 可选：Release 下载包改用 Developer ID 签名并公证（本机已有 Developer ID 证书，公证需要用户的 Apple ID 凭据）。
 
 ## 常用入口
 
