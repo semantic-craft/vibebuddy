@@ -472,3 +472,7 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 ## 2026-10-19 · 实验：Edge 边合成边播（默认关闭）
 
 性能审阅第 3 项：原来长回报要等全部分段合成、拼接后才出声。新增实验开关 `experimentalEdgeStreaming`（默认关闭，只作用于 Edge）：分段仍按 180 字切、两段并发，按顺序一段一段播放，第一段到了就开始。暂停在段与段之间同样生效；勿扰只拦第一段的开始。取舍：已经开始出声后，后面某一段合成失败就停止并标为失败，不换声、不用系统声音从头重读，以免同一条回报被重复播报；开始出声前失败，仍走原来的换声逻辑。段间可能有短暂停顿，需要人耳确认后再决定是否默认开启。
+
+## 2026-10-19 · Edge 边合成边播保持默认关闭
+
+用户规则：社区没有成熟方案就默认关闭。调查结论：社区有成熟做法，但和 #188 不是一回事。成熟做法是单次请求、服务商流式返回音频，用一个连续的解码或播放器边收边播，例如 edge-tts 的 `Communicate.stream()`（参考仓库 `edge-tts/src/edge_tts/communicate.py:566`）、claude-code-hooks-mastery 的 OpenAI `with_streaming_response` 加 `LocalAudioPlayer`（`.claude/hooks/utils/tts/openai_tts.py:68-75`）。在 Apple 平台上，通行做法是把各段转成同一格式的 PCM，在 `AVAudioEngine` 上用 `AVAudioPlayerNode.scheduleBuffer` 连续排队，实现无缝播放。#188 用的是多次独立请求，每段一个 `AVAudioPlayer`，段间会有停顿，不属于上述成熟做法，因此保持默认关闭。要默认开启，需要另开工单，改成 `AVAudioPlayerNode` 排队播放，并让人耳确认没有段间停顿。
