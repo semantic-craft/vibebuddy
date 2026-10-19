@@ -4,7 +4,6 @@ public enum SourceReader {
     public static func readSelected(_ url: URL, source: String, roots: SourceRoots, expectedIdentity: AgentIdentity? = nil, now: Date = .now, allowedGrokScope: String? = nil) throws -> CodexBatch {
         guard SourceDiscovery.isRegularFile(url) || (source == "grok-bot-cache" && expectedIdentity != nil && !FileManager.default.fileExists(atPath: url.path)) else { throw CodexSourceFailure.malformed }
         switch source {
-        case "yobiru": return try YobiruSource.read(url: url)
         case "grok-bot-cache":
             if let allowedGrokScope, try BotCacheSource.contextScope(url) != allowedGrokScope { throw BotCacheSource.Failure.changedIdentity }
             return try BotCacheSource.read(url: url, expectedIdentity: expectedIdentity, allowMissingTranscript: expectedIdentity != nil)
@@ -21,7 +20,6 @@ public enum SourceReader {
     }
     public static func fingerprint(_ connection: SourceConnection) -> String {
         let url = URL(fileURLWithPath: connection.path)
-        if connection.kind == "yobiru" { return YobiruSource.fingerprint(url) }
         if connection.kind == "grok-bot-cache" { return BotCacheSource.fingerprint(url) }
         let paths: [URL]
         if connection.kind == "antigravity" {
@@ -39,7 +37,6 @@ public enum SourceReader {
             let workspace = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
             guard connection.scope.hasSuffix(":" + workspace) else { throw CursorSource.Failure.changedIdentity }
             return try CursorSource.read(url: url, scope: String(connection.scope.dropLast(workspace.count + 1)), expectedIdentity: AgentIdentity(source: "cursor", accountScope: connection.scope, stableAgentID: connection.sessionID), now: now)
-        case "yobiru": return try YobiruSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: "yobiru", accountScope: connection.scope, stableAgentID: connection.sessionID))
         case "codex": return try CodexSource.read(url: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)
         case "grok-bot-cache": return try BotCacheSource.read(url: URL(fileURLWithPath: connection.path), expectedIdentity: AgentIdentity(source: connection.kind, accountScope: connection.scope, stableAgentID: connection.sessionID))
         case "antigravity": return try AntigravitySource.read(database: URL(fileURLWithPath: connection.path), scope: connection.scope, expectedSession: connection.sessionID)

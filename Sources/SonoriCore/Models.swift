@@ -86,9 +86,9 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
             || trimmed.hasSuffix(" · 会话") {
             return true
         }
-        let title = id.source == "yobiru" ? "Yobiru（可选）" : Platform.name(of: id.source)
+        let title = Platform.name(of: id.source)
         let legacy = id.source == "antigravity" ? "Antigravity" : title
-        for prefix in Set([title, legacy, Platform.name(of: id.source)]) {
+        for prefix in Set([title, legacy]) {
             if trimmed == "\(prefix) · \(id.stableAgentID)" || trimmed == "\(prefix) · \(id.stableAgentID.suffix(6))" {
                 return true
             }

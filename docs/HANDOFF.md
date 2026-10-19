@@ -16,7 +16,7 @@
 ## 已有能力
 
 - 菜单栏常驻：播报状态、暂停／继续、跳过、勿扰、待播数量；阵容 ⌘L、设置 ⌘,、历史 ⇧⌘H；关窗不退出。
-- 来源：Claude Code（Stop hook，默认关闭，App 内安装）、Codex、Cursor、Antigravity、Grok Bot、Grok Build、Yobiru、OpenCode、ZCode、DeepSeek Harness；按稳定身份管理，离线补收静默入箱。
+- 来源：Claude Code（Stop hook，默认关闭，App 内安装）、Codex、Cursor、Antigravity、Grok Bot、Grok Build、OpenCode、ZCode、DeepSeek Harness；按稳定身份管理，离线补收静默入箱。
 - 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。Codex 和 Claude Code 按「平台 × 项目」分说话者，每个项目默认一个不同音色（#176、#177）；其他平台仍是一个平台一个说话者。
 - 摘要：千问主服务，Gemini 串行备用，约 100 字。
 - 存储与常驻：SQLite 收件箱，热区 2000 条、冷区 30 天，按活跃度分层轮询，状态面板显示运行健康（#135 全部子项已合并）。

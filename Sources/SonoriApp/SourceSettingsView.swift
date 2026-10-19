@@ -111,7 +111,7 @@ private struct PlatformSettingsDetail: View {
                         .disabled(!model.sourceEnabled(platform.id))
                     }
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
-                    if SourceKind(rawValue: platform.id) != nil || platform.id == "yobiru" {
+                    if SourceKind(rawValue: platform.id) != nil {
                         Button(platform.isShortLived ? "手动选择会话…" : "确认账号…") { selecting = true }
                             .disabled(!model.sourceEnabled(platform.id))
                     }
@@ -202,7 +202,7 @@ private struct PlatformConnectionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             Text(platform.isShortLived ? "选择 \(platform.name) 会话" : "确认 \(platform.name) 账号").font(Theme.Font.headline)
-            if platform.id != "yobiru" {
+            do {
                 Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: {
                     model.setAutomaticDiscovery($0)
                     if $0 { Task { await model.refreshCandidates() } }
@@ -219,21 +219,19 @@ private struct PlatformConnectionSheet: View {
                     .disabled(model.discovering || !model.sourcePreferences.automaticDiscovery)
                 ForEach(model.discoveryNotices, id: \.self) { Text($0).font(Theme.Font.body).lineLimit(1).help($0) }
             }
-            Text(platform.id == "yobiru" ? "选择已认证回报后，确认主机和发送者。" : "仅接收所选说话者；Grok 固定首次确认的账号。")
+            Text("仅接收所选说话者；Grok 固定首次确认的账号。")
                 .font(Theme.Font.body).foregroundStyle(.secondary)
             Text(model.notice).font(Theme.Font.body).lineLimit(1).help(model.notice)
             HStack {
                 Button("选择文件…") { chooseFile() }
                 Spacer()
                 Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
-                if platform.id != "yobiru" {
-                    Button(connecting ? "接入中…" : "接收所选") {
-                        connecting = true
-                        Task { await model.confirmCandidates(selection); selection = []; connecting = false }
-                    }.disabled(connecting || selection.isEmpty).keyboardShortcut(.defaultAction)
-                }
+                Button(connecting ? "接入中…" : "接收所选") {
+                    connecting = true
+                    Task { await model.confirmCandidates(selection); selection = []; connecting = false }
+                }.disabled(connecting || selection.isEmpty).keyboardShortcut(.defaultAction)
             }
-        }.padding(Theme.Space.xxl).frame(width: Theme.Size.connectionWidth, height: platform.id == "yobiru" ? Theme.Size.receiptHeight : Theme.Size.connectionHeight)
+        }.padding(Theme.Space.xxl).frame(width: Theme.Size.connectionWidth, height: Theme.Size.connectionHeight)
             .disabled(connecting)
     }
     private func chooseFile() {

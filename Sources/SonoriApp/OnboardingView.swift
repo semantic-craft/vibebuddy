@@ -27,7 +27,7 @@ struct OnboardingView: View {
             switch flow.step {
             case .sources:
                 Text("1 · 选择你允许接收的平台").font(Theme.Font.headline)
-                Text("先在平台应用中登录并完成一次对话。Codex、Cursor 和 Antigravity 的新会话默认自动接收，可在平台详情中关闭；Grok Bot 和 Yobiru 需首次确认账号。").font(Theme.Font.body)
+                Text("先在平台应用中登录并完成一次对话。Codex、Cursor 和 Antigravity 的新会话默认自动接收，可在平台详情中关闭；Grok Bot 需首次确认账号。").font(Theme.Font.body)
                 sourcePaths
                 SourceSettingsView(model: model, store: store)
                 Button(connectedAgents.isEmpty ? "暂不接入，先试听声音" : "下一步：选择声音") { flow.step = .voice }

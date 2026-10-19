@@ -11,8 +11,6 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     public var defaults: [String: PlatformDefaults]?
     public var hookDisabledSources: Set<String>?
     public var hookEnabledSources: Set<String>?
-    /// Absent in older inboxes: Yobiru remains enabled.
-    public var yobiruEnabled: Bool?
     /// Missing entries enable automatic reception for short-lived platforms only.
     public var autoReceive: [String: Bool]?
     /// Explicitly disconnected identities stay disconnected until manually reattached.

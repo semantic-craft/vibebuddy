@@ -8,7 +8,32 @@ final class SourceOptInTests: XCTestCase {
         XCTAssertFalse(prefs.isEnabled(.grokBuild))
         for kind in [SourceKind.codex, .cursor, .antigravity, .grok] { XCTAssertTrue(prefs.isEnabled(kind), "\(kind)") }
         // Only platforms that shipped before the rule skip opt-in; never add to this list.
-        XCTAssertEqual(Set(Platform.all.filter { !$0.requiresOptIn }.map(\.id)), ["codex", "antigravity", "grok-bot-cache", "cursor", "opencode", "yobiru"])
+        XCTAssertEqual(Set(Platform.all.filter { !$0.requiresOptIn }.map(\.id)), ["codex", "antigravity", "grok-bot-cache", "cursor", "opencode"])
+    }
+    /// Before 2026-10-20 a Yobiru connection in an old inbox kept polling into read failures
+    /// and its speaker stayed in the lineup as 「其他平台」.
+    @MainActor func testRetiredYobiruTraceIsDroppedOnLoad() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Retired-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("inbox.json")
+        let yobiru = AgentIdentity(source: "yobiru", accountScope: "host", stableAgentID: "sender")
+        let codex = AgentIdentity(source: "codex", accountScope: "local", stableAgentID: "a")
+        do {
+            let old = try InboxStore(url: url)
+            for id in [yobiru, codex] { try old.save(AgentProfile(id: id, name: id.source, voice: old.defaultVoice)) }
+            try old.update { state in
+                state.reports = [Report(nativeID: "n", agent: yobiru, text: "t", occurredAt: .now, sourceStatus: "s")]
+                state.connections = [SourceConnection(path: "/x/.tailmsg/inbox/r.json", scope: "host", sessionID: "sender", source: "yobiru"),
+                                     SourceConnection(path: "/x/.codex/sessions/a.jsonl", scope: "local", sessionID: "a")]
+                var prefs = SourcePreferences(); prefs.defaults = ["yobiru": PlatformDefaults()]; state.sourcePreferences = prefs
+            }
+        }
+        let store = try InboxStore(url: url)
+        XCTAssertEqual(store.snapshot.agents.map(\.id.source), ["codex"])
+        XCTAssertEqual(store.snapshot.connections.map(\.kind), ["codex"])
+        XCTAssertTrue(store.snapshot.reports.isEmpty)
+        XCTAssertNil(store.snapshot.sourcePreferences?.defaults?["yobiru"])
+        XCTAssertEqual(try InboxStore(url: url).snapshot.connections.count, 1, "the cleanup is persisted")
     }
     func testUpgradeFromOldInboxKeepsLegacyAndLeavesGrokBuildOff() throws {
         // Shape of the real pre-rule inbox: no `enabledSources`, 94 auto-attached grok-build connections.

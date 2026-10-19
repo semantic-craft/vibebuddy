@@ -1,5 +1,4 @@
 import XCTest
-import CSQLite
 @testable import SonoriCore
 
 @MainActor final class StatusEvidenceTests: XCTestCase {
@@ -59,26 +58,6 @@ import CSQLite
         XCTAssertEqual(decoded.items[0].state, .unknown)
         XCTAssertFalse(decoded.items[0].expected.isEmpty); XCTAssertFalse(decoded.items[0].fixHint.isEmpty)
     }
-    func testBridgeCountReadsMetadataOnlyAndRefusesWAL() throws {
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent("BridgeStatus-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: home) }
-        let folder = home.appendingPathComponent(".tailmsg/codex-bridge")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent("bridge.sqlite3")
-        var db: OpaquePointer?
-        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
-        XCTAssertEqual(sqlite3_exec(db, "CREATE TABLE messages(state TEXT, secret TEXT); INSERT INTO messages VALUES('pending','DO_NOT_EXPORT'),('retry','DO_NOT_EXPORT'),('delivered','DO_NOT_EXPORT');", nil, nil, nil), SQLITE_OK)
-        sqlite3_close(db)
-        try JSONSerialization.data(withJSONObject: ["bridge_home":folder.path]).write(to: home.appendingPathComponent(".tailmsg/codex-bridge.json"))
-        let before = try Data(contentsOf: url)
-        let facts = StatusConfigReader.read(home: home)
-        XCTAssertTrue(facts.first { $0.id == "bridge-queue" }?.actual.contains("共 2 条") == true)
-        XCTAssertEqual(try Data(contentsOf: url), before)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["bridge.sqlite3"])
-        XCTAssertFalse(String(decoding: try JSONEncoder().encode(facts), as: UTF8.self).contains("DO_NOT_EXPORT"))
-        try Data().write(to: URL(fileURLWithPath: url.path + "-wal"))
-        XCTAssertEqual(StatusConfigReader.read(home: home).first { $0.id == "bridge-queue" }?.state, .unknown)
-    }
     func testSafeProjectionSecretRedactionRevisionAndSymlinkRefusal() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("StatusConfig-\(UUID())")
         defer { try? FileManager.default.removeItem(at: home) }
@@ -88,20 +67,18 @@ import CSQLite
             try JSONSerialization.data(withJSONObject: object).write(to: url)
         }
         let secret = "DO_NOT_EXPORT_CREDENTIAL_OR_PRIVATE_MESSAGE"
-        try write(".tailmsg/config.json", ["wake_rate": 60,"agents": ["codex": ["secret":secret]], "message":secret])
-        try write(".tailmsg/codex-bridge.json", ["dispatcher_thread_id":UUID().uuidString, "instructions":secret])
         let group: [String: Any] = ["groups": [["id":"subscription-fallback", "members":["gpt-6", "cursor-grok"], "secret": secret]], "apiKey":secret]
         try write(".config/magpie/providers.json", group)
         let first = StatusConfigReader.sample(home: home)
         let encoded = String(decoding: try JSONEncoder().encode(first.facts), as: UTF8.self)
         XCTAssertFalse(encoded.contains(secret)); XCTAssertFalse(encoded.contains(home.path))
-        XCTAssertTrue(first.facts.contains { $0.id == "wake" && $0.actual.contains("60 次 now／小时") })
         XCTAssertTrue(first.facts.contains { $0.id == "magpie" && $0.actual.contains("GPT → Cursor Grok") })
-        try write(".tailmsg/codex-bridge.json", ["dispatcher_thread_id":UUID().uuidString, "instructions":secret])
-        XCTAssertNotEqual(StatusConfigReader.sample(home: home).revision, first.revision, "entry changes are detected without exporting the ID")
-        let cfg = home.appendingPathComponent(".tailmsg/config.json")
+        try write(".config/magpie/providers.json", ["groups": [["id":"subscription-fallback", "members":["gpt-6"]]]])
+        XCTAssertNotEqual(StatusConfigReader.sample(home: home).revision, first.revision, "member changes are detected")
+        let cfg = home.appendingPathComponent(".config/magpie/providers.json")
         try FileManager.default.removeItem(at: cfg)
-        try FileManager.default.createSymbolicLink(at: cfg, withDestinationURL: home.appendingPathComponent(".config/magpie/providers.json"))
+        try write(".config/magpie/target.json", group)
+        try FileManager.default.createSymbolicLink(at: cfg, withDestinationURL: home.appendingPathComponent(".config/magpie/target.json"))
         XCTAssertEqual(StatusConfigReader.read(home: home).first?.state, .unknown)
     }
 }

@@ -14,11 +14,11 @@
 
 Sonori 是智能体回报的声音应用：让每个智能体拥有指定音色，统一接收、阅读、排队播报回报。首发平台建议 macOS 14+，SwiftUI；将来可增加其他客户端。
 
-品牌、主导航不绑定 Grok。来源包括 Codex、Antigravity 和 Bot 平台；来源名称仅在接入选择及诊断中如实展示。Yobiru 是可选传输，不是用户使用本地声音的前提。不包含任务执行、审批、终端控制、配额看板、实时语音对话或麦克风录音。
+品牌、主导航不绑定 Grok。来源包括 Codex、Antigravity 和 Bot 平台；来源名称仅在接入选择及诊断中如实展示。不包含任务执行、审批、终端控制、配额看板、实时语音对话或麦克风录音。
 
 ## 核心模型
 
-- AgentIdentity：source + accountScope + stableAgentID。原生稳定 ID 优先；Yobiru 使用接收端确认的主机身份与已绑定 from_agent。名字只用于显示。
+- AgentIdentity：source + accountScope + stableAgentID。原生稳定 ID 优先。名字只用于显示。
 - AgentProfile：身份、本地昵称、头像、来源状态、VoiceProfile、自动播报偏好。改名保留声音；同名不同 ID 分开。
 - Report：原生事件 ID、agent 身份、会话、原文、可选摘要、来源发生时间、本机接收时间、来源明确报告的状态。没有终态证据时只称回报。
 - ReceiptState：已读与播放状态分别存储；播放状态包含未播、排队、播放中、已播、跳过、失败。播放完成不自动等于已读。
@@ -63,7 +63,7 @@ Sonori 是智能体回报的声音应用：让每个智能体拥有指定音色�
 
 本地 Codex/Antigravity 适配器只观察可确认的回报；Bot 客户端缓存解析隔离版本变化与账号范围。安装 Sonori 不自动授权读取所有应用和所有历史。回报与配置使用 Sonori 自己的目录、bundle ID、凭据命名空间。
 
-Yobiru 作为可选跨机渠道。检测已有安装；不覆盖现有 receiver、agents、wake adapter。提供可审阅的接入配置和撤销路径。远端首次安装、登录和配对仍需授权；收到 Yobiru 消息不是执行消息内容的授权。接收端策略的 none/batch/now 和勿扰不得被播放器绕过。
+跨机渠道 Yobiru 已于 2026-10-20 随基础设施淘汰而移除；不再保留可选传输。
 
 首版技术方向：可用的系统语音用于无 API Key 的基础体验（需真机验证），高级供应商使用用户凭据。统一云端代付、订阅、声音克隆与商业模式尚未决定，不作为本轮基础设施。配置缺失不暗中借用 VibeBuddy 或开发机凭据。
 

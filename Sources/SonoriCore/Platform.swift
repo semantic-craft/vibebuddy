@@ -4,7 +4,7 @@ import Foundation
 /// place that lists platforms; everything else asks it instead of keeping its own list.
 public struct Platform: Hashable, Sendable, Identifiable {
     /// How reports reach Sonori. File platforms are a `SourceKind`.
-    public enum Transport: Sendable { case file, hook, yobiru }
+    public enum Transport: Sendable { case file, hook }
     /// Which speaker voices a session (#176).
     public enum SpeakerPolicy: Sendable {
         /// Every agent is its own speaker (Grok Bot roles).
@@ -42,8 +42,7 @@ public struct Platform: Hashable, Sendable, Identifiable {
         .init(id: "codex", name: "Codex", transport: .file, acceptsHooks: true, requiresOptIn: false, isShortLived: true, speakerPolicy: .project),
         .init(id: "cursor", name: "Cursor", transport: .file, acceptsHooks: true, requiresOptIn: false, isShortLived: true, speakerPolicy: .platform),
         .init(id: "grok-build", name: "Grok Build", transport: .file, requiresOptIn: true, isShortLived: true, speakerPolicy: .platform),
-        .init(id: "antigravity", name: "Antigravity CLI", transport: .file, requiresOptIn: false, isShortLived: true, speakerPolicy: .platform),
-        .init(id: "yobiru", name: "Yobiru", transport: .yobiru, requiresOptIn: false, isShortLived: false, speakerPolicy: .platform)
+        .init(id: "antigravity", name: "Antigravity CLI", transport: .file, requiresOptIn: false, isShortLived: true, speakerPolicy: .platform)
     ]
     private static let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
     public static func named(_ id: String) -> Platform? { byID[id] }
@@ -58,7 +57,6 @@ public struct Platform: Hashable, Sendable, Identifiable {
         case .file:
             guard let kind else { return true }
             return !preferences.disabledSources.contains(kind) && (!requiresOptIn || preferences.enabledSources?.contains(kind) == true)
-        case .yobiru: return preferences.yobiruEnabled != false
         case .hook:
             return !(preferences.hookDisabledSources ?? []).contains(id)
                 && (!requiresOptIn || preferences.hookEnabledSources?.contains(id) == true)
@@ -70,7 +68,6 @@ public struct Platform: Hashable, Sendable, Identifiable {
             guard let kind else { return }
             if enabled { preferences.disabledSources.remove(kind) } else { preferences.disabledSources.insert(kind) }
             if requiresOptIn { preferences.enabledSources = Self.toggled(preferences.enabledSources, kind, enabled) }
-        case .yobiru: preferences.yobiruEnabled = enabled
         case .hook:
             preferences.hookDisabledSources = Self.toggled(preferences.hookDisabledSources, id, !enabled)
             preferences.hookEnabledSources = Self.toggled(preferences.hookEnabledSources, id, enabled)
@@ -83,7 +80,6 @@ public struct Platform: Hashable, Sendable, Identifiable {
         case .file:
             guard let kind else { return false }
             return preferences.enabledSources?.contains(kind) != true && !preferences.disabledSources.contains(kind)
-        case .yobiru: return false
         case .hook:
             return preferences.hookEnabledSources?.contains(id) != true && preferences.hookDisabledSources?.contains(id) != true
         }

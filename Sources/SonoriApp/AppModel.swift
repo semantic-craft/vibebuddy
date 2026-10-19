@@ -42,12 +42,7 @@ import Combine
         self.sourceRoots = sourceRoots
         sourceMonitor = FileSourceMonitor(store: store, sourceRoots: sourceRoots,
             hasVoice: { PlaybackController.defaultVoice != nil || store.preferredNewSourceVoice?() != nil },
-            confirmYobiru: { batch in
-                let alert = NSAlert(); alert.messageText = "确认 Yobiru 声音身份"
-                alert.informativeText = "绑定：\(batch.displayName ?? batch.identity.stableAgentID)；仅接收此已认证主机的此发送者。发送者自行填写的名称不是额外身份认证。首次及离线补收静默，不执行消息内容。"
-                alert.addButton(withTitle: "绑定并接入"); alert.addButton(withTitle: "取消")
-                return alert.runModal() == .alertFirstButtonReturn
-            }, sourceRead: sourceRead, sourceFingerprint: sourceFingerprint, sourceScan: sourceScan, sourceAttach: sourceAttach)
+            sourceRead: sourceRead, sourceFingerprint: sourceFingerprint, sourceScan: sourceScan, sourceAttach: sourceAttach)
         voiceDirectory.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &sourceSubscriptions)
         sourceMonitor.objectWillChange.sink { [weak self] in
             self?.lineupCacheValid = false
@@ -122,13 +117,9 @@ import Combine
         let panel = NSOpenPanel()
         panel.title = "连接 \(sourceLabel(source))"
         panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 请选择会话记录文件夹中的记录。"
-        panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" || source == "grok-build" ? "jsonl" : source == "antigravity" ? "db" : source == "yobiru" ? "json" : "blob") ?? .data]
+        panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" || source == "grok-build" ? "jsonl" : source == "antigravity" ? "db" : "blob") ?? .data]
         panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         if let kind = SourceKind(rawValue: source) { panel.directoryURL = sourceRoots.directory(kind) }
-        if source == "yobiru" {
-            panel.message = "选择 Yobiru 收件箱中的已认证回报，再确认主机和发送者。只读取回报，不更改接收设置；批量和静默回报不自动出声。"
-            panel.directoryURL = sourceRoots.home.appendingPathComponent(".tailmsg/inbox")
-        }
         return panel
     }
     func attach(_ url: URL, source: String = "codex", expectedIdentity: AgentIdentity? = nil, now: Date = .now, automatically: Bool = false) async {

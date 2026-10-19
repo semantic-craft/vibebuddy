@@ -71,10 +71,9 @@ public enum IntakeOutcome: Equatable, Sendable {
         case .attach(_, let revived): return !revived
         case .poll(let baselined):
             // Long-lived bots replay their backlog; a report already 30 s old is not news.
-            // Grok Bot counts from occurrence, Yobiru from receipt.
             guard baselined else { return true }
             guard let platform = Platform.named(report.agent.source), !platform.isShortLived else { return false }
-            return now.timeIntervalSince(platform.transport == .yobiru ? report.receivedAt : report.occurredAt) > 30
+            return now.timeIntervalSince(report.occurredAt) > 30
         }
     }
 }

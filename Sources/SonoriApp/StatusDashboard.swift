@@ -23,7 +23,6 @@ import SonoriCore
     private let storage: (database: Bool, notice: String?)
     /// The latest cold-zone trim of the inbox (#138); nil hides the row.
     private let coldTrim: () -> InboxColdTrim?
-    private let localYobiru: () -> (configured: Int, readable: Int, failed: Int)
     private let awake: ActivityAwakeController
     private var gate = StatusChangeGate()
     private var task: Task<Void, Never>?
@@ -35,7 +34,6 @@ import SonoriCore
     private var lockState: Bool?
     private var powerEvent = "尚未观察到本进程启动后的睡眠事件"
     init(directory: URL, isolated: Bool, defaults: UserDefaults, writerOwned: Bool,
-         localYobiru: @escaping () -> (configured: Int, readable: Int, failed: Int) = { (0,0,0) },
          health: RuntimeHealthMonitor? = nil,
          storage: (database: Bool, notice: String?) = (false, nil),
          coldTrim: @escaping () -> InboxColdTrim? = { nil },
@@ -43,7 +41,7 @@ import SonoriCore
         self.healthMonitor = health
         self.storage = storage
         self.coldTrim = coldTrim
-        self.isolated = isolated; self.defaults = defaults; self.activity = activity; self.writerOwned = writerOwned; self.localYobiru = localYobiru
+        self.isolated = isolated; self.defaults = defaults; self.activity = activity; self.writerOwned = writerOwned
         journal = StatusJournal(url: directory.appendingPathComponent("status/status.json"))
         awake = ActivityAwakeController(acquire: {
             if isolated { return 1 }
@@ -129,10 +127,6 @@ import SonoriCore
         if !isolated {
             items += readConfiguration ? configuration : Self.configUnknown
         }
-        let local = localYobiru()
-        items.append(StatusFact("yobiru-local", "接收与桥接", "Yobiru 本机读取视角", local.failed > 0 ? .mismatch : local.readable > 0 ? .observed : .unknown,
-            "Sonori 配置 \(local.configured) 个连接；最近可读 \(local.readable)，失败 \(local.failed)",
-            "本机读取与远端投递分别验证", "连接配置本身不是健康证明；此处不代表 receiver 或远端状态。", isolated ? "隔离 fixture 计数" : "已有 Sonori 来源适配器状态计数；面板不追加正文读取"))
         items += Self.unverified
         facts = items
         let decision = gate.sample(items, now: now)
@@ -194,18 +188,12 @@ import SonoriCore
     }()
     static let configUnknown = [StatusFact("config", "接收与桥接", "本机配置观察", .disabled, "只读配置观察已关闭", "用户开启后读取固定白名单", "可开启本机配置观察；不会读取正文、密钥或真实会话。", "产品开关状态")]
     static let unverified = [
-        StatusFact("remote", "接收与桥接", "Yobiru 远端视角", .unknown, "未取得远端确认", "本地接收与远端投递分别有证据", "需来自对应接收端的证据；不从本机配置或缺失心跳推断。", "没有远端采样或消息读取"),
-        StatusFact("network", "接收与桥接", "Tailnet / DERP", .unknown, "未验证当前直连或中继路径", "实际路径与端到端可达性分开验证", "本面板不发网络探针；检查实际传输时的双方证据。", "配置和进程存在均不作为网络健康证明"),
         StatusFact("codex-permission", "模型与执行", "Codex 实际权限", .unknown, "未读取当前会话权限", "以执行会话实际授权为准", "配置文件不能证明正在运行的会话权限；不自动提权。", "未读取真实 Codex 会话或配置")]
     static let fixture: [StatusFact] = [
         StatusFact("power", "本机与保活", "Mac 电源与睡眠", .observed, "外接电源；已观察到唤醒通知", "电源和睡眠事件有本机证据", "心跳缺失不等于睡眠。", "隔离合成事件"),
         StatusFact("lock", "本机与保活", "锁屏", .unknown, "启动后尚未观察到屏幕事件", "只有事件到达才报告", "未知不等于已锁屏。", "隔离合成事件"),
         StatusFact("assertions", "本机与保活", "系统睡眠断言", .observed, "模拟：其他程序持有断言", "只释放自己的断言", "不接管其他程序。", "隔离 mock"),
         StatusFact("amphetamine", "本机与保活", "Amphetamine", .observed, "模拟：已有外部会话；不接管", "外部会话保持原样", "使用 Sonori 独立系统断言。", "隔离 mock，无 Apple Events"),
-        StatusFact("receiver", "接收与桥接", "接收身份", .observed, "模拟：已配置 Codex agent", "实际接收身份匹配", "配置不代表真实投递。", "隔离配置夹具"),
-        StatusFact("wake", "接收与桥接", "Wake 限流", .mismatch, "模拟：投递等待限流窗口", "允许后再唤醒", "等待窗口，不提高权限。", "隔离明确限流事件"),
-        StatusFact("bridge", "接收与桥接", "Helios 桥接与入口", .observed, "模拟：入口形状有效，运行未验证", "有效入口且实际接受投递", "分别检查桥接与入口。", "隔离配置夹具"),
-        StatusFact("bridge-lock", "接收与桥接", "桥接写锁", .unknown, "持有者未验证", "实际单写入者", "不以锁文件存在推断。", "隔离夹具"),
         StatusFact("magpie", "模型与执行", "Magpie 兜底", .observed, "模拟配置：GPT → Cursor Grok → Grok", "配置与实际兜底分别验证", "配置变化进入台账，不宣称真实切换。", "隔离非秘密路由类别")]
     /// Status ledger plus the same runtime health rows the panel shows (#141).
     var exportText: String {
