@@ -164,7 +164,27 @@ def qa_bundle(app):
             exclusive.close()
 
 
+SOURCE_INPUTS = ('Sources', 'Package.swift', 'Package.resolved')
+
+
+def stale_build(app, root=ROOT):
+    """A source file newer than the built executable, or None. Only for this checkout's dist/."""
+    if not app.resolve().is_relative_to((root / 'dist').resolve()):
+        return None
+    built = (app / 'Contents/MacOS/Sonori').stat().st_mtime
+    for name in SOURCE_INPUTS:
+        base = root / name
+        for path in ([base] if base.is_file() else base.rglob('*.swift') if base.is_dir() else []):
+            if path.stat().st_mtime > built:
+                return path
+    return None
+
+
 def run(app, preview, minutes=30):
+    # A failed build leaves the previous App in dist/; running it would test old code (2026-10-19).
+    newer = stale_build(app)
+    if newer is not None:
+        raise ValueError(f'{app} is older than {newer}; run bash scripts/build-app.sh first')
     with qa_bundle(app) as (target, locks, directory):
         environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
         # The App quits itself after this many seconds, so a forgotten QA copy never lingers.
