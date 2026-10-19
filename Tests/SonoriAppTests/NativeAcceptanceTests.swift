@@ -6,7 +6,7 @@ import SonoriCore
 @MainActor final class NativeAcceptanceTests: XCTestCase {
     func testFullTextChunksPreserveAllCharacters() {
         let text = String(repeating: "这是一条超过两千字符的完整回报。🌍", count: 220)
-        let chunks = PlaybackController.chunks(text)
+        let chunks = SpeechPlan.chunks(text)
         XCTAssertGreaterThan(chunks.count, 3)
         XCTAssertEqual(chunks.joined(), text)
         XCTAssertTrue(chunks.allSatisfy { $0.count <= 700 })

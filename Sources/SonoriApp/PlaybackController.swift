@@ -1,6 +1,5 @@
 import AVFoundation
 import Combine
-import NaturalLanguage
 import SonoriCore
 import SonoriAudio
 
@@ -148,22 +147,10 @@ import SonoriAudio
         if job.tier == .cue {
             current = job; startChime(job); return
         }
-        if job.voice.provider == "system" {
-            guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID), voice.language == job.voice.language else {
-                finish(job, .failed, "指定系统声音缺失或语言不匹配；请重新选择音色。"); return
-            }
-        }
+        if let refusal = SpeechPlan.admit(job) { finish(job, .failed, refusal.message); return }
         let reading = job.reading ?? ReadingSettings()
-        guard reading.language != .voice else {
-            finish(job, .failed, "跟随音色仅支持中、日、韩、英；请明确选择原语言或更换朗读语言。"); return
-        }
-        guard reading.language.accepts(job.voice.language, provider: job.voice.provider) else {
-            finish(job, .failed, "朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。"); return
-        }
         current = job
-        if job.preparedText != nil || (!reading.summary && reading.language == .original) {
-            begin(job); return
-        }
+        guard SpeechPlan.needsPreparation(job) else { begin(job); return }
         enter(.preparing)
         preparation = Task { [weak self] in
             guard let self else { return }
@@ -218,15 +205,10 @@ import SonoriAudio
 
     private func begin(_ queuedJob: SpeechJob) {
         var job = queuedJob; job.voice = job.voice.binding(job.catalogVoice).forReading(job.reading?.language ?? .original)
-        let text = job.preparedText ?? job.text
-        guard text.count <= 11800 else { finish(job, .failed, "朗读文本超过 11800 字符；原文已保留，未截断朗读。"); return }
-        // Guard the final payload, including original-language and persisted prepared jobs.
-        guard !job.voice.language.hasPrefix("ja") || NLLanguageRecognizer.dominantLanguage(for: text) == .japanese else {
-            finish(job, .failed, "原文已保留；非日语文本不会发送给日语音色。"); return
-        }
-        let spoken = Self.spokenText(text, job: job)
-        guard job.reading?.summary != true || spoken.count <= 900 else {
-            finish(job, .failed, "摘要加来源前缀超过 900 字；原文已保留，未截断播报。"); return
+        let spoken: String
+        switch SpeechPlan.utterance(for: job) {
+        case .success(let text): spoken = text
+        case .failure(let refusal): finish(job, .failed, refusal.message); return
         }
         current = job
         if job.voice.provider != "system" {
@@ -236,23 +218,8 @@ import SonoriAudio
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else {
             finish(job, .failed, "指定系统声音不可用"); return
         }
-        remaining = Self.chunks(spoken)
+        remaining = SpeechPlan.chunks(spoken)
         speakNext(voice: voice, profile: job.voice)
-    }
-    static func spokenText(_ text: String, job: SpeechJob) -> String {
-        // The spoken prefix names file and Yobiru platforms only, never hook platforms.
-        let source = job.source.flatMap(Platform.named).flatMap { $0.transport == .hook ? nil : $0.name }
-        let origin = source.map { $0 == job.name ? job.name : "\(job.name)、\($0)" } ?? job.name
-        if job.voice.language.hasPrefix("ja") { return "\(origin)から、\(text)との通知です。" }
-        return "\(origin)。\(text)"
-    }
-    static func chunks(_ text: String) -> [String] {
-        var result: [String] = []; var rest = text[...]
-        while !rest.isEmpty {
-            let end = rest.index(rest.startIndex, offsetBy: min(700, rest.count))
-            result.append(String(rest[..<end])); rest = rest[end...]
-        }
-        return result
     }
     private func speakNext(voice: AVSpeechSynthesisVoice, profile: VoiceProfile) {
         guard !remaining.isEmpty else {
@@ -385,8 +352,7 @@ import SonoriAudio
         let generation = UUID(); cloudGeneration = generation
         cloudQueue.enqueue(id: job?.id.uuidString ?? generation.uuidString) { [weak self] in
             guard let self else { return }
-            var candidates = [voice]
-            if voice.allowsFallback, voice.provider != "edgeTTS", let edge = VoiceServices.edgeFallback(for: voice) { candidates.append(edge) }
+            let candidates = SpeechPlan.cloudCandidates(for: voice)
             var failures: [String] = []
             var retriedRateLimit = false
             var lastError: Error?
@@ -398,7 +364,7 @@ import SonoriAudio
                     let settings = self.store.snapshot.voiceProviderSettings?[candidate.provider] ?? VoiceProviderSettings()
                     var actual = job
                     actual?.voice = candidate; actual?.catalogVoice = nil
-                    self.fallbackNote = failures.isEmpty ? nil : "已使用备用声音：" + failures.joined(separator: "；") + " → " + candidate.provider + " / " + candidate.voiceID
+                    self.fallbackNote = SpeechPlan.fallbackNote(failures: failures, candidate: candidate)
                     // A rate-limited primary is the one switch users cannot infer; surface it (#133).
                     if retriedRateLimit, index > 0 { self.fallbackNotice = self.fallbackNote }
                     self.updateAudioGate()
@@ -461,24 +427,22 @@ import SonoriAudio
                         }
                     }
                     // Only the primary voice, only before any audio, only once (#133).
-                    if index == 0, !retriedRateLimit, Self.isRateLimited(error) {
+                    if index == 0, !retriedRateLimit, SpeechPlan.isRateLimited(error) {
                         retriedRateLimit = true
                         guard await self.backOff(provider: candidate.provider, generation: generation) else { return }
                         continue
                     }
-                    failures.append(Self.failureEntry(provider: candidate.provider, error: error))
+                    failures.append(SpeechPlan.failureEntry(provider: candidate.provider, error: error))
                     lastError = error
                     index += 1
                 }
             }
             guard !Task.isCancelled, self.cloudGeneration == generation else { return }
-            // Edge TTS is the keyless, unofficial tier: when it fails, always switch to the
-            // built-in system voice so a user without any API key still hears the report.
-            if Self.usesSystemFallback(voice), let system = Self.systemFallbackVoice(language: voice.language) {
-                let fallback = VoiceProfile(voiceID: system.identifier, language: system.language, rate: voice.rate, volume: voice.volume)
+            switch SpeechPlan.afterCloudFailures(voice: voice, failures: failures) {
+            case let .system(system, fallback, note):
                 self.cloudActive = false
-                self.fallbackNote = Self.systemFallbackNote(voice: voice, failures: failures)
-                self.fallbackNotice = self.fallbackNote
+                self.fallbackNote = note
+                self.fallbackNotice = note
                 if var actual = job {
                     actual.voice = fallback; actual.catalogVoice = nil
                     self.begin(actual)
@@ -486,19 +450,11 @@ import SonoriAudio
                     self.previewProfile = fallback; self.remaining = [text]
                     self.speakNext(voice: system, profile: fallback)
                 }
-            } else {
-                let message = failures.joined(separator: "；") + (Self.usesSystemFallback(voice) ? "；没有可用的同语言备用声音。" : "；未开启备用声音，未换声。")
+            case .failed(let message):
                 if let job { self.finish(job, .failed, message, reason: PlaybackFailureReason(lastError)) }
                 else { self.endCloudPreview(message) }
             }
         }
-    }
-    nonisolated static func isRateLimited(_ error: Error) -> Bool {
-        (error as? SpeechSynthesisFailure) == .rateLimited
-    }
-    /// Fallback reason per candidate; a rate limit names itself so the switch is explainable.
-    static func failureEntry(provider: String, error: Error) -> String {
-        isRateLimited(error) ? LineupCatalog.providerName(provider) + " 限流" : provider + "：" + VoiceServices.message(error)
     }
     /// Waits for the retry while showing a countdown. Pause suspends the wait and resuming retries
     /// at once; skip or cancel ends it. Returns false when the attempt is no longer current.
@@ -512,20 +468,6 @@ import SonoriAudio
             else if pausedMeanwhile || now() >= retryAt { return true }
             do { try await sleep(Self.backoffTick) } catch { return false }
         }
-    }
-    static func usesSystemFallback(_ voice: VoiceProfile) -> Bool {
-        voice.allowsFallback || voice.provider == VoiceProvider.edgeTTS.rawValue
-    }
-    static func systemFallbackVoice(language: String) -> AVSpeechSynthesisVoice? {
-        guard let system = AVSpeechSynthesisVoice(language: language), system.language.prefix(2) == language.prefix(2) else { return nil }
-        return system
-    }
-    static func systemFallbackNote(voice: VoiceProfile, failures: [String]) -> String {
-        let reason = failures.joined(separator: "；")
-        if voice.provider == VoiceProvider.edgeTTS.rawValue {
-            return "Edge TTS 暂不可用，已改用系统声音朗读" + (reason.isEmpty ? "" : "（" + reason + "）")
-        }
-        return "已使用系统备用声音：" + reason
     }
     private func endCloudPreview(_ message: String) {
         cancelCloud(); previewing = false; previewProfile = nil; fallbackNote = nil
