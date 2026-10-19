@@ -22,6 +22,12 @@ import SonoriCore
         #expect(ReadingLanguage.ko.accepts("ko-KR"))
         #expect(VoiceLanguage.korean.bcp47 == "ko-KR")
     }
+    @Test func koreanTilesOfferVoicesFromQwenDoubaoAndMiniMax() {
+        let tiles = LineupCatalog.providerTiles(language: .korean, favorites: nil, in: LineupCatalog.makeEntries(systemVoices: []))
+        for provider in ["qwen", "doubao", "minimax"] {
+            #expect((tiles.first { $0.provider == provider }?.count ?? 0) > 0, "\(provider)")
+        }
+    }
     @Test func koreanSummaryPrompt() throws {
         var reading = ReadingSettings(); reading.language = .ko; reading.summary = true
         var service = TextServiceSettings(); service.endpoint = "https://example.test/v1/chat/completions"; service.model = "stub"

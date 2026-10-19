@@ -25,7 +25,11 @@ public struct MiniMaxSpeechSynthesizer: SpeechSynthesizer {
         var body: [String: Any] = ["model": model, "text": text, "stream": false, "output_format": "hex",
                 "voice_setting": ["voice_id": voice, "speed": prosody.speed, "vol": 1, "pitch": prosody.pitchSteps],
                 "audio_setting": ["sample_rate": 32000, "bitrate": 128000, "format": "mp3", "channel": 1]]
-        if language == .japanese { body["language_boost"] = "Japanese" }
+        switch language {
+        case .japanese: body["language_boost"] = "Japanese"
+        case .korean: body["language_boost"] = "Korean"
+        default: break
+        }
         return body
     }
 

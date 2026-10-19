@@ -47,7 +47,12 @@ public struct DoubaoSpeechSynthesizer: SpeechSynthesizer {
         var options: [String: Any] = [:]
         // 语音指令: TTS 2.0 `additions.context_texts`, framed as a stage direction.
         if let persona { options["context_texts"] = [persona.cue] }
-        if language == .japanese { options["explicit_language"] = "ja" }
+        // Without it TTS 2.0 stays on its Chinese-English front end.
+        switch language {
+        case .japanese: options["explicit_language"] = "ja"
+        case .korean: options["explicit_language"] = "ko"
+        default: break
+        }
         if !options.isEmpty,
            let additions = try? JSONSerialization.data(withJSONObject: options) {
             params["additions"] = String(decoding: additions, as: UTF8.self)
