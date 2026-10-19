@@ -20,6 +20,9 @@ native = importlib.util.module_from_spec(native_spec)
 native_spec.loader.exec_module(native)
 
 
+STABLE = 'identifier "com.sonori.agentvoice" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Fixture"'
+
+
 class LifecycleTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -35,7 +38,29 @@ class LifecycleTests(unittest.TestCase):
                 'CFBundleShortVersionString': '0.4.0'}))
         p = patch.object(Path, 'home', return_value=self.root)
         p.start(); self.addCleanup(p.stop)
+        self.requirements = {}
+        signed = patch.object(life, 'requirement', create=True, side_effect=lambda app: self.requirements.get(app, STABLE))
+        signed.start(); self.addCleanup(signed.stop)
         self.commands = []
+
+    @patch.object(life, 'stopped')
+    @patch.object(life, 'unregister')
+    def test_ad_hoc_candidate_is_refused_before_mutation(self, unregister, stopped):
+        # #156 / 2026-10-19: `build-app.sh` output (ad hoc) installed as the daily App
+        # made Keychain ask for the login password after every install.
+        self.requirements[self.source.absolute()] = 'cdhash H"0123456789abcdef0123456789abcdef01234567"'
+        with patch.object(life, 'command', side_effect=self.command), self.assertRaisesRegex(ValueError, 'ad hoc.*SONORI_SIGN_IDENTITY=auto'):
+            life.install(self.source, self.daily, True)
+        self.assertEqual([a for a in self.commands if a[0] != '/usr/bin/codesign'], [])
+        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+
+    @patch.object(life, 'stopped')
+    @patch.object(life, 'unregister')
+    def test_switching_away_from_installed_identity_is_refused(self, unregister, stopped):
+        self.requirements[self.daily.absolute()] = STABLE.replace('Fixture', 'Someone Else')
+        with patch.object(life, 'command', side_effect=self.command), self.assertRaisesRegex(ValueError, 'different identity'):
+            life.install(self.source, self.daily, True)
+        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
 
     def command(self, *args):
         self.commands.append(args)

@@ -241,3 +241,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：本 PR 备份名加随机后缀；坏 JSON 样例改为真正无法解析的截断文本。
 - Done right: `ClaudeCodeHookTests` 连装两次只留一份备份，无法解析的设置文件字节不变。
 - Seen 1x (2026-10-19)
+
+### 装成日常 App 的包必须用固定证书签名，由安装入口强制
+- 出事：同一根因出现 3 次。2026-10-13 开发版每次重建都是 ad hoc 签名，钥匙串反复弹窗（DECISIONS「开发版用固定身份签名」）。2026-10-16 #156 的复现步骤就是 `build-app.sh && app-lifecycle.py install --app dist/Sonori.app --apply`：ad hoc 包换掉日常 App，触发钥匙串授权，主线程卡死。#157 只修了卡死，没堵住 ad hoc 包被安装。2026-10-19 代理照文档的构建命令装了 ad hoc 包，用户被要求输入登录钥匙串密码。
+- 修复：本 PR `scripts/app-lifecycle.py` 安装前读候选包的指定要求，`cdhash` 一律拒绝，已安装包是证书签名时也拒绝换签名身份；报错给出正确的构建命令。`scripts/stable-sign-identity.sh` 是唯一的身份解析入口，`build-app.sh`（`SONORI_SIGN_IDENTITY`）和 `build-development-app.sh` 都用它，后者不再静默退回 ad hoc。
+- Done right: `test-app-lifecycle.py` 的 `test_ad_hoc_candidate_is_refused_before_mutation` 在旧安装入口上失败（ad hoc 包被装上），修复后通过；本机已安装的 ad hoc 包和 main 的 `dist/Sonori.app` 都被识别为 `cdhash`。
+- Seen 3x (2026-10-13, 2026-10-16, 2026-10-19)。已升为 AGENTS「构建与验证」硬规则，由安装入口强制执行。
