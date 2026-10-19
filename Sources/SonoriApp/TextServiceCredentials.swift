@@ -68,10 +68,12 @@ import SonoriCore
         return try await withTimeout(timeout, timingOutWith: TextProcessingFailure.keychainTimedOut) { try raw(id) }
     }
     /// A denied read is not an absent key: callers would report a missing credential,
-    /// and a configuration rollback would delete the key it could not see.
+    /// and a configuration rollback would delete the key it could not see. Other failures
+    /// (an unreadable item) still read as absent, so entering a new key replaces it.
     nonisolated private static func readItem(_ id: UUID) throws -> String? {
         do { return try CredentialVault.copy(.textService(id)).key }
-        catch { throw (error as? CredentialVault.Failure) == .denied ? TextProcessingFailure.keychainDenied : TextProcessingFailure.configuration }
+        catch CredentialVault.Failure.denied { throw TextProcessingFailure.keychainDenied }
+        catch { return nil }
     }
     private func mutate(_ body: () async throws -> Void) async throws {
         guard !writing else { throw CredentialMutationFailure.inProgress }
