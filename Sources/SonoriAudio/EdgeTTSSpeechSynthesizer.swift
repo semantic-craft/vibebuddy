@@ -83,6 +83,17 @@ public struct EdgeTTSSpeechSynthesizer: SpeechSynthesizer, Sendable {
             throw SpeechSynthesisFailure.configuration
         }
 
+        // A rejected token (expired early, revoked) is refreshed and the request sent once
+        // more, as edge-tts retries once after a 403; a second rejection is final.
+        do {
+            return try await post(ssmlData)
+        } catch SpeechSynthesisFailure.rejected {
+            try Task.checkCancellation()
+            return try await post(ssmlData)
+        }
+    }
+
+    private func post(_ ssmlData: Data) async throws -> Data {
         let endpointInfo = try await tokenStore.token()
         guard let url = URL(string: "https://\(endpointInfo.region).tts.speech.microsoft.com/cognitiveservices/v1") else {
             throw SpeechSynthesisFailure.configuration
@@ -99,7 +110,7 @@ public struct EdgeTTSSpeechSynthesizer: SpeechSynthesizer, Sendable {
             return try await postHandler(url, headers, ssmlData)
         } catch let failure as SpeechSynthesisFailure {
             if failure == .rejected {
-                await tokenStore.invalidate()
+                await tokenStore.invalidate(token: endpointInfo.token)
             }
             throw failure
         } catch {

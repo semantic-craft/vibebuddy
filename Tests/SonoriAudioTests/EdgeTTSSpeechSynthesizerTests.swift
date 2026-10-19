@@ -50,36 +50,50 @@ struct EdgeTTSSpeechSynthesizerTests {
         }
     }
 
-    @Test("Invalidates token when HTTP returns 401 rejected")
-    func invalidatesTokenOn401() async throws {
+    @Test("A rejected token is refreshed and the request retried once")
+    func retriesOnceWithFreshTokenAfterRejection() async throws {
         let tokenFetchCount = LockIsolated(0)
         let tokenStore = EdgeTTSTokenStore {
             tokenFetchCount.withValue { $0 += 1 }
-            return EdgeTTSTokenStore.EndpointInfo(
-                region: "eastus",
-                token: "token-\(tokenFetchCount.value)",
-                expiresAt: Date().addingTimeInterval(3600)
-            )
+            return EdgeTTSTokenStore.EndpointInfo(region: "eastus", token: "token-\(tokenFetchCount.value)",
+                                                  expiresAt: Date().addingTimeInterval(3600))
         }
+        let sentTokens = LockIsolated<[String]>([])
+        let audio = Data([0xFF, 0xF3])
+        let synthesizer = EdgeTTSSpeechSynthesizer(voice: "zh-CN-XiaoxiaoNeural", tokenStore: tokenStore, postHandler: { _, headers, _ in
+            let token = headers["Authorization"] ?? ""
+            sentTokens.withValue { $0.append(token) }
+            if token == "token-1" { throw SpeechSynthesisFailure.rejected } // The service no longer accepts the cached token.
+            return audio
+        })
 
-        let synthesizer = EdgeTTSSpeechSynthesizer(
-            voice: "zh-CN-XiaoxiaoNeural",
-            tokenStore: tokenStore,
-            postHandler: { _, _, _ in
-                throw SpeechSynthesisFailure.rejected
-            }
-        )
+        let result = try await synthesizer.synthesize("测试文本", apiKey: "")
+        #expect(result == audio, "the report is still read with Edge instead of falling back")
+        #expect(sentTokens.value == ["token-1", "token-2"])
+    }
+
+    @Test("A request rejected twice gives up after one retry")
+    func givesUpAfterSecondRejection() async throws {
+        let tokenFetchCount = LockIsolated(0)
+        let tokenStore = EdgeTTSTokenStore {
+            tokenFetchCount.withValue { $0 += 1 }
+            return EdgeTTSTokenStore.EndpointInfo(region: "eastus", token: "token-\(tokenFetchCount.value)",
+                                                  expiresAt: Date().addingTimeInterval(3600))
+        }
+        let posts = LockIsolated(0)
+        let synthesizer = EdgeTTSSpeechSynthesizer(voice: "zh-CN-XiaoxiaoNeural", tokenStore: tokenStore, postHandler: { _, _, _ in
+            posts.withValue { $0 += 1 }
+            throw SpeechSynthesisFailure.rejected
+        })
 
         await #expect(throws: SpeechSynthesisFailure.rejected) {
             _ = try await synthesizer.synthesize("测试文本", apiKey: "")
         }
-
-        // Token should have been fetched once
-        #expect(tokenFetchCount.value == 1)
-
-        // Since 401 invalidates the store, the next call should trigger a re-fetch
-        _ = try? await synthesizer.synthesize("测试文本", apiKey: "")
+        #expect(posts.value == 2)
         #expect(tokenFetchCount.value == 2)
+        // The rejected token is not reused: the next reading fetches a new one.
+        _ = try? await synthesizer.synthesize("测试文本", apiKey: "")
+        #expect(tokenFetchCount.value == 4)
     }
 
     @Test("Integrates cleanly with ChunkedSpeechSynthesizer for multi-piece texts")
