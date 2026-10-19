@@ -26,4 +26,16 @@ import SonoriCore
         XCTAssertEqual(LineupCatalog.groups(query: "", filter: .favorites, favorites: [favorite.id], entries: entries).flatMap(\.1).map(\.id), [favorite.id])
         XCTAssertTrue(entries.filter { !$0.selectable }.allSatisfy { !$0.previewable })
     }
+    /// Platform defaults used to list multilingual voices only once, under the zh-CN placeholder.
+    func testProviderVoicesFilterByLanguageAndBindToIt() {
+        let entries = LineupCatalog.makeEntries(systemVoices: [.init(provider: "system", voiceID: "fixture", name: "Fixture", language: "ja-JP")])
+        XCTAssertEqual(LineupCatalog.providers(in: entries).first, "system")
+        XCTAssertTrue(LineupCatalog.providers(in: entries).contains("openai"))
+        XCTAssertEqual(LineupCatalog.languages(of: "system", in: entries), [.japanese])
+        XCTAssertTrue(LineupCatalog.languages(of: "openai", in: entries).contains(.english))
+        let english = LineupCatalog.voices(of: "openai", language: .english, in: entries)
+        XCTAssertTrue(english.contains { $0.binding.voiceID == "alloy" })
+        XCTAssertTrue(english.allSatisfy { $0.binding.provider == "openai" && $0.binding.language == "en-US" })
+        XCTAssertTrue(LineupCatalog.voices(of: "system", language: .english, in: entries).isEmpty)
+    }
 }

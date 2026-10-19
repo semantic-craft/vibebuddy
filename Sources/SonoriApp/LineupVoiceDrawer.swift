@@ -22,6 +22,8 @@ struct LineupVoiceDrawer: View {
     @ObservedObject private var preferences = ShellPreferences.shared
     @State private var query = ""
     @State private var tab: VoiceFilter = .all
+    /// Empty shows every provider.
+    @State private var providerFilter = ""
     @Environment(\.openSettings) private var openSettings
     private func connectProvider() {
         ShellPreferences.shared.panel = .voices
@@ -57,8 +59,12 @@ struct LineupVoiceDrawer: View {
                 Picker("音色筛选", selection: $tab) {
                     ForEach(VoiceFilter.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.accessibilityIdentifier(ax("voiceFilter"))
+                Picker("声音服务", selection: $providerFilter) {
+                    Text("全部").tag("")
+                    ForEach(LineupCatalog.providers(in: catalogEntries), id: \.self) { Text(LineupCatalog.providerName($0)).tag($0) }
+                }.accessibilityIdentifier(ax("providerFilter"))
                 SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
-                    let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: catalogEntries)
+                    let presentation = LineupCatalog.presentation(query: query, filter: tab, favorites: store.snapshot.favoriteVoices ?? [], configured: Set(services.configured.map(\.rawValue)), entries: providerFilter.isEmpty ? catalogEntries : catalogEntries.filter { $0.binding.provider == providerFilter })
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: Theme.Space.xs) {
                             ForEach(presentation.available, id: \.0) { name, rows in
@@ -69,8 +75,8 @@ struct LineupVoiceDrawer: View {
                                 Button("连接 \(LineupCatalog.providerName(provider))…") { connectProvider() }.accessibilityIdentifier(AXID.child(ax("connectProvider"), provider))
                             }
                             if presentation.available.isEmpty && presentation.locked.isEmpty {
-                                EmptyState(title: "没有匹配音色", symbol: "magnifyingglass", detail: "调整搜索或语言筛选。", identifier: ax("emptyVoices")) {
-                                    Button("重置音色筛选") { query = ""; tab = .all }.accessibilityIdentifier(ax("resetVoices"))
+                                EmptyState(title: "没有匹配音色", symbol: "magnifyingglass", detail: "调整搜索、语言或服务筛选。", identifier: ax("emptyVoices")) {
+                                    Button("重置音色筛选") { query = ""; tab = .all; providerFilter = "" }.accessibilityIdentifier(ax("resetVoices"))
                                 }
                             }
                         }
