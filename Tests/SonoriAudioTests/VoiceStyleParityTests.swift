@@ -57,6 +57,14 @@ struct VoiceStyleParityTests {
         #expect(styled.effectiveVoice == "zh_female_zhixingnv_uranus_bigtts")
     }
 
+    @Test func koreanReadingNamesTheLanguageOnTheWire() throws {
+        let params = try #require(DoubaoSpeechSynthesizer(language: .korean).requestBody("x")["req_params"] as? [String: Any])
+        let additions = try #require(params["additions"] as? String)
+        let object = try #require(JSONSerialization.jsonObject(with: Data(additions.utf8)) as? [String: Any])
+        #expect(object["explicit_language"] as? String == "ko")
+        #expect(MiniMaxSpeechSynthesizer(language: .korean).requestBody("x")["language_boost"] as? String == "Korean")
+    }
+
     @Test func minimaxGrokEdgeProsody() {
         let mm = MiniMaxSpeechSynthesizer(style: .sultry, language: .japanese).requestBody("x")
         let setting = mm["voice_setting"] as? [String: Any]
