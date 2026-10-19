@@ -50,6 +50,7 @@
 1. 用户试听后若听不出区别或听不到声音，开 issue 作为 0.5.1。
 2. 可选：Release 下载包改用 Developer ID 签名并公证（本机已有 Developer ID 证书，公证需要用户的 Apple ID 凭据）。
 3. 新功能需求由用户提出后另开里程碑。
+4. 实验：Edge 边合成边播（默认关闭，`defaults write com.sonori.agentvoice experimentalEdgeStreaming -bool YES` 后重启 App 开启）。用户试听长回报，确认首句出声更快、段间停顿可接受后，再决定是否默认开启并推广到其他服务商。
 
 ## 常用入口
 

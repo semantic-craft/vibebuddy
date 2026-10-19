@@ -786,3 +786,87 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertEqual(VoiceServices.edgeFallback(for: voice)?.style, "sultry")
     }
 }
+
+/// Edge streaming experiment: the first piece returns at once; later pieces wait for
+/// `release()` or fail, so a test can observe playback before the report is complete.
+private actor PieceGate {
+    private var released = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private(set) var synthesized: [String] = []
+    let failing: String?
+    init(failing: String? = nil) { self.failing = failing }
+    func release() { released = true; for waiter in waiters { waiter.resume() }; waiters = [] }
+    func piece(_ text: String) async throws -> Data {
+        let mark = text.first { "甲乙丙".contains($0) }.map(String.init) ?? ""
+        if mark != "甲" && !released { await withCheckedContinuation { waiters.append($0) } }
+        if mark == failing { throw SpeechSynthesisFailure.rejected }
+        synthesized.append(mark)
+        return Data(mark.utf8)
+    }
+}
+private struct PieceSynth: SpeechSynthesizer {
+    let gate: PieceGate
+    func synthesize(_ text: String, apiKey: String) async throws -> Data { try await gate.piece(text) }
+}
+/// One player per piece, finished by the test.
+@MainActor private final class PieceAudio {
+    var players: [StubAudioPlayer] = []
+    var pieces: [String] = []
+    func make(_ data: Data) -> any SpeechAudioPlayer {
+        let player = StubAudioPlayer(); players.append(player); pieces.append(String(decoding: data, as: UTF8.self)); return player
+    }
+}
+extension CloudPlaybackTests {
+    private func streamingFixture(gate: PieceGate) throws -> (InboxStore, URL, VoiceServices) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriStream-\(UUID())")
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "stub", stableAgentID: "a"), name: "Stub",
+                                   voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: "edgeTTS"))
+        try store.save(profile)
+        // A milestone (★, no progress chime) of three 150-character sentences: three pieces of at most 180.
+        let text = "★ " + ["甲", "乙", "丙"].map { String(repeating: $0, count: 150) + "。" }.joined()
+        try store.receive(Report(nativeID: "long", agent: profile.id, text: text, occurredAt: .now), historical: false)
+        let services = VoiceServices(credentials: MemoryVoiceCredentials(), confirmEdge: { true }, makeSynthesizer: { _ in PieceSynth(gate: gate) })
+        return (store, root, services)
+    }
+    func testEdgeStreamingStartsOnTheFirstPieceAndPlaysPiecesInOrder() async throws {
+        let gate = PieceGate()
+        let (store, root, services) = try streamingFixture(gate: gate); defer { try? FileManager.default.removeItem(at: root) }
+        let audio = PieceAudio()
+        let player = PlaybackController(store: store, services: services, makeAudioPlayer: audio.make, streamingProviders: ["edgeTTS"])
+        player.togglePause()
+        try await wait { audio.players.first?.isPlaying == true }
+        let pending = await gate.synthesized
+        XCTAssertEqual(pending, ["甲"], "the first piece plays while later pieces are still being synthesized")
+        XCTAssertEqual(store.snapshot.reports[0].playback, .playing)
+        XCTAssertEqual(player.phase, .playing(voice: "stub"))
+
+        // Pause holds the next piece even after it is ready; resume plays it.
+        await gate.release()
+        player.togglePause()
+        audio.players[0].onCompletion?(true)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertFalse(audio.players.dropFirst().contains { $0.isPlaying }, "no piece starts while paused")
+        player.togglePause()
+        try await wait { audio.players.count == 2 && audio.players[1].isPlaying }
+        audio.players[1].onCompletion?(true)
+        try await wait { audio.players.count == 3 && audio.players[2].isPlaying }
+        audio.players[2].onCompletion?(true)
+        try await wait { store.snapshot.reports[0].playback == .played }
+        XCTAssertEqual(audio.pieces, ["甲", "乙", "丙"])
+    }
+    func testEdgeStreamingFailureAfterStartStopsWithoutReplayingInAnotherVoice() async throws {
+        let gate = PieceGate(failing: "乙")
+        let (store, root, services) = try streamingFixture(gate: gate); defer { try? FileManager.default.removeItem(at: root) }
+        let audio = PieceAudio(), speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: services, makeAudioPlayer: audio.make, streamingProviders: ["edgeTTS"])
+        player.togglePause()
+        try await wait { audio.players.first?.isPlaying == true }
+        await gate.release()
+        audio.players[0].onCompletion?(true)
+        try await wait { store.snapshot.reports[0].playback == .failed }
+        XCTAssertEqual(audio.players.count, 1)
+        XCTAssertTrue(speech.submitted.isEmpty, "a half-read report is not replayed with the system voice")
+        XCTAssertNil(store.snapshot.reports[0].voiceFallback)
+    }
+}
