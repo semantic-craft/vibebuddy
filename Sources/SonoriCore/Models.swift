@@ -82,13 +82,13 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed.caseInsensitiveCompare(id.stableAgentID) == .orderedSame
             || trimmed == "#\(id.stableAgentID.suffix(6))"
-            || trimmed == PlatformSpeakerNames.name(id.source)
+            || trimmed == Platform.name(of: id.source)
             || trimmed.hasSuffix(" · 会话") {
             return true
         }
-        let title = SourceKind(rawValue: id.source)?.title ?? (id.source == "yobiru" ? "Yobiru（可选）" : PlatformSpeakerNames.name(id.source))
+        let title = id.source == "yobiru" ? "Yobiru（可选）" : Platform.name(of: id.source)
         let legacy = id.source == "antigravity" ? "Antigravity" : title
-        for prefix in Set([title, legacy, PlatformSpeakerNames.name(id.source)]) {
+        for prefix in Set([title, legacy, Platform.name(of: id.source)]) {
             if trimmed == "\(prefix) · \(id.stableAgentID)" || trimmed == "\(prefix) · \(id.stableAgentID.suffix(6))" {
                 return true
             }

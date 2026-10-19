@@ -22,9 +22,9 @@ struct LineupWall: View {
     @State private var presetDepartment: String?
     @State private var showEnded = false
 
-    private var platforms: [PlatformInfo] {
+    private var platforms: [Platform] {
         let sources = Set(store.snapshot.agents.map { $0.id.source } + store.snapshot.connections.map(\.kind))
-        return PlatformInfo.all.filter { sources.contains($0.source) }
+        return Platform.all.filter { sources.contains($0.id) }
     }
     private var members: [AgentProfile] { members(ended: showEnded) }
     private func members(ended: Bool) -> [AgentProfile] {
@@ -50,14 +50,14 @@ struct LineupWall: View {
                 SonoriActionRow(identifier: AXID.lineup("all"), title: "全部", selected: selection == .all, activate: { selection = .all }, listSelection: true) {
                     SidebarEntry(mark: BrandMark(path: nil, symbol: "person.2.fill", tint: .accentColor), title: "全部", count: model.lineupAgents().count) { Text("所有平台") }
                 }.tag(LineupSelection.all)
-                ForEach(platforms, id: \.source) { platform in
-                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.source), title: "筛选 \(platform.name)", selected: selection == .platform(platform.source), value: platformLink(platform).label, activate: { selection = .platform(platform.source) }, actions: [
-                        SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.source), "settings"), title: "打开 \(platform.name) 平台设置", symbol: "info.circle") {
-                            openPlatformSettings(platform.source)
+                ForEach(platforms) { platform in
+                    SonoriActionRow(identifier: AXID.lineupPlatform(platform.id), title: "筛选 \(platform.name)", selected: selection == .platform(platform.id), value: platformLink(platform).label, activate: { selection = .platform(platform.id) }, actions: [
+                        SonoriRowAction(id: AXID.child(AXID.lineupPlatform(platform.id), "settings"), title: "打开 \(platform.name) 平台设置", symbol: "info.circle") {
+                            openPlatformSettings(platform.id)
                         }
                     ], listSelection: true) {
-                        SidebarEntry(mark: .platform(platform.source), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.source && !$0.id.usesPlatformSpeaker }.count) { platformStatus(platform) }
-                    }.tag(LineupSelection.platform(platform.source))
+                        SidebarEntry(mark: .platform(platform.id), title: platform.name, count: store.snapshot.agents.filter { $0.id.source == platform.id && !$0.id.usesPlatformSpeaker }.count) { platformStatus(platform) }
+                    }.tag(LineupSelection.platform(platform.id))
                 }
                 if !store.lineupGroups.isEmpty {
                     Section("我的分组") {
@@ -103,7 +103,7 @@ struct LineupWall: View {
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
                         if case .platform(let source) = selection, !model.sourceEnabled(source) {
-                            let platform = PlatformInfo.info(for: source)
+                            let platform = Platform.display(source)
                             EmptyState(title: model.awaitsOptIn(source) ? "未启用 · 在设置里打开" : "已停用 · 在设置里打开", symbol: "pause.circle", detail: "\(platform.name) 关闭时不扫描、不接收、不播报，成员不在阵容中显示。", identifier: AXID.lineup("platformDisabled")) {
                                 Button("打开 \(platform.name) 设置") { preferences.panel = .sources; preferences.sourceDetail = source; ShellWindowOpener.settings(using: openSettings) }
                                     .accessibilityIdentifier(AXID.lineup("enablePlatform"))
@@ -172,17 +172,17 @@ struct LineupWall: View {
         if selected == nil { searchRequest += 1 } else { searchField = .voice }
     }
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
-    private func platformLink(_ platform: PlatformInfo) -> PlatformLink {
-        if !model.sourceEnabled(platform.source) { return model.awaitsOptIn(platform.source) ? .awaitingOptIn : .turnedOff }
-        let health = PlatformHealth(store.snapshot.connections.filter { $0.kind == platform.source }.map { model.connectionState($0) })
+    private func platformLink(_ platform: Platform) -> PlatformLink {
+        if !model.sourceEnabled(platform.id) { return model.awaitsOptIn(platform.id) ? .awaitingOptIn : .turnedOff }
+        let health = PlatformHealth(store.snapshot.connections.filter { $0.kind == platform.id }.map { model.connectionState($0) })
         if health.isFailing { return .failing }
         if health.connected > 0 { return .connected(failed: health.failed) }
         if health.pending > 0 { return .pending }
-        let reports = store.snapshot.reports.filter { $0.agent.source == platform.source }
+        let reports = store.snapshot.reports.filter { $0.agent.source == platform.id }
         if reports.contains(where: { $0.hookReceipt != nil }) { return .hookReceived }
         return .unlinked(delivered: !reports.isEmpty)
     }
-    private func platformStatus(_ platform: PlatformInfo) -> some View {
+    private func platformStatus(_ platform: Platform) -> some View {
         let link = platformLink(platform)
         let color: Color = switch link { case .failing: .orange; case .connected: .green; default: .secondary }
         return HStack(spacing: Theme.Space.xs) { StatusDot(color: color); Text(link.label) }
@@ -237,7 +237,7 @@ struct LineupWall: View {
                 }
                 ProgressView(value: Double(progress.linked), total: Double(progress.total)).progressViewStyle(.linear)
                     .accessibilityLabel("平台接入进度").accessibilityValue("已接入 \(progress.linked) 个，共 \(progress.total) 个")
-                Button { openPlatformSettings(progress.next.platform.source) } label: {
+                Button { openPlatformSettings(progress.next.platform.id) } label: {
                     Label(progress.nextStep, systemImage: "chevron.right").labelStyle(TrailingIconLabelStyle())
                 }
                 .buttonStyle(.link).font(Theme.Font.meta)
@@ -325,7 +325,7 @@ struct LineupSessionGroup: Identifiable {
         var result: [Self] = []
         var indexByKey: [String: Int] = [:]
         for profile in profiles {
-            let workspace = PlatformInfo.info(for: profile.id.source).isShortLived ? LineupCatalog.workspace(of: profile.id) : nil
+            let workspace = Platform.display(profile.id.source).isShortLived ? LineupCatalog.workspace(of: profile.id) : nil
             let key = workspace == nil ? profile.id.dragToken : AgentIdentity(source: profile.id.source, accountScope: profile.id.accountScope, stableAgentID: "").dragToken
             if let index = indexByKey[key] { result[index].members.append(profile) }
             else { indexByKey[key] = result.count; result.append(Self(id: key, title: workspace, members: [profile])) }
@@ -412,9 +412,9 @@ enum PlatformLink: Equatable {
 struct LineupSetupProgress {
     let linked: Int
     let total: Int
-    let next: (platform: PlatformInfo, link: PlatformLink)
+    let next: (platform: Platform, link: PlatformLink)
     /// nil once every counted platform is linked, which hides the card.
-    init?(_ platforms: [(PlatformInfo, PlatformLink)]) {
+    init?(_ platforms: [(Platform, PlatformLink)]) {
         let counted = platforms.filter { $0.1 != .turnedOff }
         guard let next = counted.first(where: { !$0.1.isLinked }) else { return nil }
         linked = counted.filter { $0.1.isLinked }.count; total = counted.count; self.next = next

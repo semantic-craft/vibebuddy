@@ -10,7 +10,7 @@ import SonoriCore
         let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), sourceRoots: SourceRoots(home: root))
         for source in ["zcode", "deepseek-harness"] {
             XCTAssertFalse(model.sourceEnabled(source))
-            XCTAssertNotEqual(PlatformInfo.info(for: source).name, "其他平台")
+            XCTAssertNotEqual(Platform.display(source).name, "其他平台")
             let mark = BrandMark.platform(source)
             XCTAssertNotNil(mark.path)
             XCTAssertFalse(SVGPathParser.path(mark.path!).isEmpty)

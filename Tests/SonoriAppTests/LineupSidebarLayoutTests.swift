@@ -44,13 +44,13 @@ import SwiftUI
     /// Sidebar setup card: counts linked platforms, leaves out ones the user switched off
     /// (so it can disappear), and points at the first platform still needing a step.
     func testSetupProgressSkipsTurnedOffPlatformsAndHidesWhenDone() throws {
-        let info = PlatformInfo.info(for:)
+        let info = Platform.display
         let progress = try XCTUnwrap(LineupSetupProgress([
             (info("codex"), .connected(failed: 0)), (info("claude-code"), .awaitingOptIn),
             (info("grok-build"), .turnedOff), (info("cursor"), .pending)]))
         XCTAssertEqual(progress.linked, 1)
         XCTAssertEqual(progress.total, 3, "a platform the user turned off is not a pending step")
-        XCTAssertEqual(progress.next.platform.source, "claude-code")
+        XCTAssertEqual(progress.next.platform.id, "claude-code")
         XCTAssertEqual(progress.nextStep, "下一步：在设置里启用 Claude Code")
         XCTAssertNil(LineupSetupProgress([(info("codex"), .unlinked(delivered: true)), (info("claude-code"), .hookReceived),
                                           (info("cursor"), .connected(failed: 2)), (info("grok-build"), .turnedOff)]),

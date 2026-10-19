@@ -329,7 +329,7 @@ struct MenuBarPanel: View {
                                 NSPasteboard.general.setString(report.text, forType: .string)
                             }
                             Button("调整此说话者…") { ShellWindowOpener.open(id: "lineup", using: openWindow) }
-                            Button("调整 \(PlatformInfo.info(for: report.agent.source).name) 默认…") {
+                            Button("调整 \(Platform.display(report.agent.source).name) 默认…") {
                                 ShellPreferences.shared.sourceDetail = report.agent.source
                                 openSources()
                             }

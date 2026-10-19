@@ -112,7 +112,7 @@ import XCTest
         try write("../..\n", to: "main/.git/worktrees/bold-oak/commondir")
         try write("gitdir: \(folder.path)/main/.git/worktrees/bold-oak\n", to: "main/.claude/worktrees/bold-oak/.git")
         let store = try InboxStore(url: folder.appendingPathComponent("inbox.json"))
-        try store.update { var prefs = $0.sourcePreferences ?? SourcePreferences(); prefs.setHookEnabled("claude-code", true); $0.sourcePreferences = prefs }
+        try store.update { var prefs = $0.sourcePreferences ?? SourcePreferences(); prefs.setEnabled(platform: "claude-code", true); $0.sourcePreferences = prefs }
         func stop(_ session: String, _ text: String, cwd: String) throws -> HookCompletion {
             let fields: [String: Any] = ["session_id": session, "transcript_path": "/fixture/\(session).jsonl", "cwd": cwd,
                                          "permission_mode": "default", "hook_event_name": "Stop", "stop_hook_active": false,

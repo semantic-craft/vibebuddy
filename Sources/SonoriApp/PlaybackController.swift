@@ -247,8 +247,8 @@ import SonoriAudio
         speakNext(voice: voice, profile: job.voice)
     }
     static func spokenText(_ text: String, job: SpeechJob) -> String {
-        let knownSources = ["codex", "cursor", "grok-build", "grok-bot-cache", "yobiru", "antigravity"]
-        let source = job.source.flatMap { knownSources.contains($0) ? PlatformSpeakerNames.name($0) : nil }
+        // The spoken prefix names file and Yobiru platforms only, never hook platforms.
+        let source = job.source.flatMap(Platform.named).flatMap { $0.transport == .hook ? nil : $0.name }
         let origin = source.map { $0 == job.name ? job.name : "\(job.name)、\($0)" } ?? job.name
         if job.voice.language.hasPrefix("ja") { return "\(origin)から、\(text)との通知です。" }
         return "\(origin)。\(text)"

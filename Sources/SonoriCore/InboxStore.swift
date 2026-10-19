@@ -415,7 +415,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         Logger(subsystem: "Sonori", category: "Inbox").error("Session cleanup failed: \(String(describing: error), privacy: .private)")
     }
     private static func isShortLivedSession(_ id: AgentIdentity) -> Bool {
-        !id.isPlatformSpeaker && !id.isProjectSpeaker && (SourceKind(rawValue: id.source)?.isShortLived == true || SourcePreferences.hookSources.contains(id.source))
+        !id.isPlatformSpeaker && !id.isProjectSpeaker && Platform.named(id.source)?.isShortLived == true
     }
     private func applySessionCleanup(now: Date, directPins: Set<AgentIdentity>, effectivePinned: Set<AgentIdentity>,
                                      activeConnections: Set<AgentIdentity>, coldLatest: [AgentIdentity: Date]) throws -> Int {

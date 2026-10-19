@@ -38,7 +38,7 @@ import SonoriCore
     static let resumeAllowance: TimeInterval = 15
     /// Kinds whose session file is exactly what discovery lists, so discovery can see it change.
     /// Antigravity follows WAL/transcript files discovery does not stat; Yobiru is not discovered.
-    static let dormancyKinds: Set<String> = ["codex", "cursor", "grok-build", "grok-bot-cache"]
+    static let dormancyKinds = Set(SourceKind.allCases.filter { $0 != .antigravity }.map(\.rawValue))
     private var loopTask: Task<Void, Never>?
     private var loopSleep: Task<Void, Never>?
     private var maintenanceScheduler: NSBackgroundActivityScheduler?
@@ -274,14 +274,7 @@ import SonoriCore
         dormant.removeAll(); discoveredModified.removeAll()
     }
     /// A new platform the user has never enabled (as opposed to one they paused).
-    func awaitsOptIn(_ source: String) -> Bool {
-        if SourcePreferences.optInHooks.contains(source) {
-            return sourcePreferences.hookEnabledSources?.contains(source) != true
-                && sourcePreferences.hookDisabledSources?.contains(source) != true
-        }
-        guard let kind = SourceKind(rawValue: source), kind.requiresOptIn else { return false }
-        return sourcePreferences.enabledSources?.contains(kind) != true && !sourcePreferences.disabledSources.contains(kind)
-    }
+    func awaitsOptIn(_ source: String) -> Bool { Platform.named(source)?.awaitsOptIn(in: sourcePreferences) ?? false }
     func connectionState(_ connection: SourceConnection) -> SourceConnectionState {
         guard sourceEnabled(connection.kind) else { return .disabled }
         return pendingSourceStates?[connection.path] ?? sourceStates[connection.path] ?? .pending
@@ -290,15 +283,10 @@ import SonoriCore
         setPlatformEnabled(kind.rawValue, enabled)
     }
     func setPlatformEnabled(_ source: String, _ enabled: Bool) {
-        guard SourceKind(rawValue: source) != nil || source == "yobiru" || SourcePreferences.hookSources.contains(source) else { return }
+        guard let platform = Platform.named(source) else { return }
         do {
             var prefs = sourcePreferences
-            if let kind = SourceKind(rawValue: source) {
-                prefs.setEnabled(kind, enabled)
-            } else if source == "yobiru" { prefs.yobiruEnabled = enabled }
-            else {
-                prefs.setHookEnabled(source, enabled)
-            }
+            platform.setEnabled(enabled, in: &prefs)
             try store.update { $0.sourcePreferences = prefs }
             invalidateReads(); resumeDormantPolling()
             candidates.removeAll { $0.identity.source == source }
@@ -310,7 +298,7 @@ import SonoriCore
         } catch { notice = "来源开关保存失败：\(Self.failureMessage(error))" }
     }
     func setAutoReceive(_ kind: SourceKind, _ enabled: Bool) {
-        guard kind.isShortLived else { return }
+        guard kind.platform.isShortLived else { return }
         do {
             var prefs = sourcePreferences
             var values = prefs.autoReceive ?? [:]; values[kind.rawValue] = enabled; prefs.autoReceive = values
@@ -504,7 +492,7 @@ import SonoriCore
         do {
             try store.update { state in
                 state.connections.removeAll { $0.path == connection.path }
-                if SourceKind(rawValue: connection.kind)?.isShortLived == true {
+                if SourceKind(rawValue: connection.kind)?.platform.isShortLived == true {
                     var prefs = state.sourcePreferences ?? SourcePreferences()
                     var excluded = prefs.disconnectedSessions ?? []
                     if !excluded.contains(connection.identity) { excluded.append(connection.identity) }

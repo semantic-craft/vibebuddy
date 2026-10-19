@@ -7,8 +7,8 @@ final class SourceOptInTests: XCTestCase {
         let prefs = SourcePreferences()
         XCTAssertFalse(prefs.isEnabled(.grokBuild))
         for kind in [SourceKind.codex, .cursor, .antigravity, .grok] { XCTAssertTrue(prefs.isEnabled(kind), "\(kind)") }
-        // Any kind added after the rule must require opt-in.
-        XCTAssertEqual(Set(SourceKind.allCases.filter(\.requiresOptIn)), Set(SourceKind.allCases).subtracting(SourceKind.legacy))
+        // Only platforms that shipped before the rule skip opt-in; never add to this list.
+        XCTAssertEqual(Set(Platform.all.filter { !$0.requiresOptIn }.map(\.id)), ["codex", "antigravity", "grok-bot-cache", "cursor", "opencode", "yobiru"])
     }
     func testUpgradeFromOldInboxKeepsLegacyAndLeavesGrokBuildOff() throws {
         // Shape of the real pre-rule inbox: no `enabledSources`, 94 auto-attached grok-build connections.

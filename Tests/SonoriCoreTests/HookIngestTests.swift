@@ -125,7 +125,7 @@ import XCTest
     func testGeminiCLIIsRetired() throws {
         let body = Data(#"{"hook_event_name":"AfterAgent","session_id":"fixture","timestamp":"2026-10-14T00:00:00Z","prompt_response":"Synthetic response"}"#.utf8)
         XCTAssertThrowsError(try HookPayload.decode(body, agent: "gemini"))
-        XCTAssertFalse(SourcePreferences.hookSources.contains("gemini"))
+        XCTAssertNil(Platform.named("gemini"))
     }
 }
 

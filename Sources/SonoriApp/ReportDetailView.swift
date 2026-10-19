@@ -74,7 +74,7 @@ struct ReportDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Space.md) {
-            Text("\(speakerName) · \(PlatformInfo.info(for: report.agent.source).name)")
+            Text("\(speakerName) · \(Platform.display(report.agent.source).name)")
                 .foregroundStyle(.secondary)
             Text(report.title).font(Theme.Font.title).textSelection(.enabled)
                 .accessibilityIdentifier(AXID.history("detailTitle"))

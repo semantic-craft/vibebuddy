@@ -62,7 +62,7 @@ public enum IntakeOutcome: Equatable, Sendable {
     /// The name a removed session had, else the platform name with a short session suffix.
     private func sessionName(_ identity: AgentIdentity) -> String {
         snapshot.reports.last(where: { $0.agent == identity && $0.speakerName != nil })?.speakerName
-            ?? "\(PlatformSpeakerNames.name(identity.source)) · \(identity.stableAgentID.suffix(6))"
+            ?? "\(Platform.name(of: identity.source)) · \(identity.stableAgentID.suffix(6))"
     }
 
     static func isHistorical(_ report: Report, origin: IntakeOrigin, now: Date) -> Bool {
@@ -70,13 +70,11 @@ public enum IntakeOutcome: Equatable, Sendable {
         case .hook: return false
         case .attach(_, let revived): return !revived
         case .poll(let baselined):
-            // Bot caches replay their backlog; a report already 30 s old is not news.
+            // Long-lived bots replay their backlog; a report already 30 s old is not news.
+            // Grok Bot counts from occurrence, Yobiru from receipt.
             guard baselined else { return true }
-            switch report.agent.source {
-            case "grok-bot-cache": return now.timeIntervalSince(report.occurredAt) > 30
-            case "yobiru": return now.timeIntervalSince(report.receivedAt) > 30
-            default: return false
-            }
+            guard let platform = Platform.named(report.agent.source), !platform.isShortLived else { return false }
+            return now.timeIntervalSince(platform.transport == .yobiru ? report.receivedAt : report.occurredAt) > 30
         }
     }
 }

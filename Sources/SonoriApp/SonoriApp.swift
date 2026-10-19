@@ -255,7 +255,7 @@ struct MainView: View {
                     Picker("平台", selection: $selectedPlatform) {
                         Text("全部平台").tag(Optional<String>.none)
                         ForEach(Array(Set(store.snapshot.reports.map { $0.agent.source })).sorted(), id: \.self) { source in
-                            Text(PlatformInfo.info(for: source).name).tag(Optional(source))
+                            Text(Platform.display(source).name).tag(Optional(source))
                         }
                     }.pickerStyle(.menu).padding(.horizontal, Theme.Space.lg).accessibilityIdentifier(AXID.historyPlatformFilter)
                     Picker("筛选", selection: $filter) { ForEach(HistoryFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal, Theme.Space.lg)
