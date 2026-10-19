@@ -506,3 +506,11 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 架构评审候选 6 的可确定部分。视图原先直接 `store.update` 改快照字段（新会话标记、平台默认、全局朗读、自动朗读、勿扰时段、千问区域），改为 `InboxStore+Settings.swift` 的具名方法（`acknowledgeNewSession`、`updatePlatformDefaults`、`updateDefaultReading`、`setAutomatic`、`setQuietHours`、`updateVoiceProviderSettings`）。App 原先装一个返回保留集合的闭包，里面写着「项目说话者置顶时保留其会话」；现在 App 只装 `isPinned`（读置顶偏好），保留集合由 Core 的 `SpeakerDirectory.retentionPins` 推出。
 
 不做：把 `defaultVoice`、`preferredNewSourceVoice`、`availableVoices` 改成 `InboxStore` 构造参数。它们依赖 App 层的系统声音、已连接服务商和声音目录，store 在这些对象之前创建；改成构造注入要重排启动顺序并改动大量测试夹具，而目前没有观察到由安装顺序造成的错误。AppModel 对 FileSourceMonitor 的转发属性保留：删掉只是把调用点挪进视图。
+
+## 2026-10-19 · 单次播报会话收进 `PlaybackSession`
+
+架构评审候选 3 的最后一步（前两步为 #208 `SpeechPlan`、#209 试听 `Preview`）。`PlaybackController` 原先用十个互相牵连的变量记「正在放什么」：`current`、`preview`、`cloudActive`、`cloudGeneration`、`activeUtterance`、`remaining`、`preparation`、`announcedJobID`、`fallbackNote`、`phaseBeforePause`，开始、结束、跳过、换声各自清一遍，漏清一处就会让下一条卡住或重复播报。改为一个可选值 `PlaybackSession`：对象是回报或试听（`Subject`），进行到哪一段是 `Stage`（`preparing` 摘要／翻译、`cloud(generation)` 云端或提示音、`system(utterance, remaining)` 系统声音），外加已播报、换声说明、暂停前阶段三个随会话走的字段。`nil` 即空闲；结束统一走 `endSession()`。`current` 仍发布给界面，由会话派生。
+
+没有照评审草案把 `synthesizing / backingOff / playing / paused / finished` 做成会话状态：这些是用户看到的阶段，已由 `PlaybackPhase` 发布，再存一份就是两处真相。暂停由收件箱的 `paused`（试听用 `Preview.paused`）决定，与正在跑哪一段正交；「已结束」就是会话为 `nil`。结果落盘失败时待重试的 `pendingFinish` 发生在会话结束之后，留在控制器。
+
+不改行为与文案；唯一新增的是云端 `onStart` 先核对代数，而 `AudioExecution` 在回调前已检查取消，旧代数的回调本就到不了这里。因为是用户能听到的路径，HANDOFF「用户验收清单」加一项人耳回归。
