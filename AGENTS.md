@@ -23,8 +23,7 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 在当前工作区根目录、非 login shell 中执行，不加载开发凭据：
 
 ```sh
-swift build
-swift test
+scripts/check              # swift build、swift test 与离线脚本回归；全局 `check` 会找到它
 bash scripts/build-app.sh
 ```
 
