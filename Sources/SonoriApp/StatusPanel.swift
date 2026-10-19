@@ -71,7 +71,11 @@ struct StatusPanel: View {
                     // A mismatch is what the user came to fix, so open its expected/fix details (#194).
                     if picked == .mismatch { expandedFacts.formUnion(overview.facts(in: section, filter: .mismatch).map(\.id)) }
                 }), count: overview.count)
-                StatusSectionPicker(selection: $section, issues: overview.issues)
+                CountSegmented(selection: $section, items: StatusSection.allCases.map { section in
+                    let n = overview.issues(in: section)
+                    return .init(id: section, title: section.rawValue, count: n, spokenCount: n > 0 ? "\(n) 项需要注意" : "",
+                                 identifier: "sonori.status.section." + String(describing: section))
+                }, label: "查看链路", identifier: "sonori.status.section")
             }
             .padding(.horizontal, Theme.Space.xl).padding(.top, Theme.Space.md).padding(.bottom, Theme.Space.xs)
             Form {
@@ -240,58 +244,6 @@ private struct StatusFilterChips: View {
     }
     private func symbol(_ filter: StatusFilter) -> String? {
         switch filter { case .all: nil; case .mismatch, .breach: "exclamationmark.triangle.fill"; case .unknown: "questionmark.circle" }
-    }
-}
-
-/// A segmented track with a raised pill and per-chain problem counts, which the
-/// native segmented picker cannot show. Arrow keys move between chains.
-private struct StatusSectionPicker: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Binding var selection: StatusSection
-    let issues: (StatusSection) -> Int
-    var body: some View {
-        HStack(spacing: Theme.Space.none) {
-            ForEach(StatusSection.allCases) { section in
-                let picked = selection == section, n = issues(section)
-                Button { selection = section } label: {
-                    HStack(spacing: Theme.Space.xs + Theme.Space.xxs) {
-                        Text(section.rawValue).fontWeight(picked ? .medium : .regular)
-                        if n > 0 {
-                            Text("\(n)").font(Theme.Font.meta).monospacedDigit().foregroundStyle(.orange)
-                                .padding(.horizontal, Theme.Space.xs + Theme.Space.xxs)
-                                .background(Capsule().fill(Color.orange.opacity(Theme.Opacity.selected)))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: Theme.Size.hitMin)
-                    .background {
-                        if picked {
-                            // The raised pill sits lighter than the track in both appearances.
-                            RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous)
-                                .fill(colorScheme == .dark ? Color.primary.opacity(Theme.Opacity.selected) : Theme.Surface.card)
-                                .shadow(color: .black.opacity(Theme.Opacity.border), radius: 1, y: 0.5)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onMoveCommand { direction in move(direction) }
-                .accessibilityLabel(section.rawValue + (n > 0 ? "，\(n) 项需要注意" : ""))
-                .accessibilityAddTraits(picked ? .isSelected : [])
-                .accessibilityIdentifier("sonori.status.section." + String(describing: section))
-            }
-        }
-        .padding(Theme.Space.xxs)
-        .background(Color.primary.opacity(Theme.Opacity.hover), in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
-        .accessibilityElement(children: .contain).accessibilityLabel("查看链路")
-        .accessibilityIdentifier("sonori.status.section")
-    }
-    private func move(_ direction: MoveCommandDirection) {
-        let all = StatusSection.allCases, index = all.firstIndex(of: selection) ?? 0
-        switch direction {
-        case .left: selection = all[(index + all.count - 1) % all.count]
-        case .right: selection = all[(index + 1) % all.count]
-        default: break
-        }
     }
 }
 

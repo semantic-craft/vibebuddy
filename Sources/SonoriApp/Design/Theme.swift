@@ -30,7 +30,7 @@ enum Theme {
         // S9 sidebar width reserves body text plus a 28pt action (inferred).
         // S6 existing split-view and picker geometry (product layout, inferred).
         static let lineupSidebarMin: CGFloat = 260, lineupSidebarIdeal: CGFloat = 280, lineupSidebarMax: CGFloat = 300
-        static let lineupContentMin: CGFloat = 360, lineupFilterWidth: CGFloat = 160
+        static let lineupContentMin: CGFloat = 360, lineupFilterWidth: CGFloat = 200
         static let inspectorMin: CGFloat = 320, inspectorIdeal: CGFloat = 380, inspectorMax: CGFloat = 440
         static let voiceListHeight: CGFloat = 220, presetWidth: CGFloat = 520
         // S8 preview fits all shared components without clipping (inferred).
