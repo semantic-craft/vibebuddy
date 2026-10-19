@@ -40,7 +40,7 @@ extension InboxStore {
         }
     }
 
-    /// Trims the cold zone (30 days, 200,000 rows or 512 MB) and records the
+    /// Trims the cold zone (latest 15 sessions, 30 days, 200,000 rows or 512 MB) and records the
     /// trim for the status panel. A no-op on JSON, which has no cold zone. In the
     /// cooperative mode a failure is left to the next minute's cleanup.
     func pruneColdZone(now: Date, pinned: Set<AgentIdentity>) throws {

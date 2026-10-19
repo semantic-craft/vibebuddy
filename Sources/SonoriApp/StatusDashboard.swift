@@ -182,7 +182,7 @@ import SonoriCore
         let earliest = trim.earliest.map { "最早保留到 " + trimDate.string(from: $0) } ?? "目前没有保留的回报"
         let profiles = trim.removedProfiles > 0 ? "，清理 \(trim.removedProfiles) 个档案" : ""
         return StatusFact("inbox-trim", "接收与桥接", "历史裁剪", .observed, "已裁剪 \(trim.removed) 条\(profiles)，\(earliest)",
-            "保留 30 天内的回报，上限 200,000 条或 512 MB", "超过 30 天或达到上限时从最旧一侧裁剪；置顶说话者的回报不受影响。",
+            "只保留最近 \(InboxRetention.sessionLimit) 个会话、30 天内的回报", "更早会话的回报会删除，超过 30 天或达到容量上限时从最旧一侧裁剪；待播回报和置顶说话者的回报不受影响。",
             "收件箱最近一次冷区裁剪记录")
     }
     private static let trimDate: DateFormatter = {

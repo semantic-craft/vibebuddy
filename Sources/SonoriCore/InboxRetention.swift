@@ -3,16 +3,21 @@ import Foundation
 /// Hot/cold retention rules (#138), as pure functions over values so the rules
 /// are tested without a store, a clock or a database.
 ///
+/// - Sessions: only the `sessionLimit` most recently active unprotected sessions
+///   keep reports; Sonori is for hearing reports live, not for archiving them.
+///   Reports of older sessions leave both zones, except while a pending job
+///   still references one, so trimming never cuts off speech.
 /// - Hot zone (memory, `InboxStore.snapshot`): the newest `hotLimit` unprotected
 ///   reports. Pinned speakers (session or platform pin) are exempt, and so is a
 ///   report while a pending job still references it (replay of an older report).
 ///   Reports beyond the limit are *evicted*: they leave memory but stay in SQLite.
 /// - Expired reports (invalid dates, or received more than `coldAge` ago) leave
 ///   both zones; expiry also cancels a pending job (unchanged since LITE-1).
-/// - Cold zone (SQLite): every report received within `coldAge`, capped at
+/// - Cold zone (SQLite): every report of a kept session received within `coldAge`, capped at
 ///   `coldRowLimit` rows or `coldByteLimit` bytes, whichever is reached first;
 ///   the oldest unprotected rows go first.
 public enum InboxRetention {
+    public static let sessionLimit = 15
     public static let hotLimit = 2000
     public static let coldAge: TimeInterval = 30 * 86_400
     public static let coldRowLimit = 200_000
@@ -39,12 +44,20 @@ public enum InboxRetention {
     /// `ordered` is the hot zone in history order (newest `receivedAt` first, ties
     /// by ID ascending). `queued` holds the report IDs pending jobs reference.
     public static func hotPlan(_ ordered: [Report], now: Date, pinned: Set<AgentIdentity>, queued: Set<String>,
-                               limit: Int = hotLimit) -> HotPlan {
+                               limit: Int = hotLimit, sessionLimit: Int = sessionLimit) -> HotPlan {
         let cutoff = now.addingTimeInterval(-coldAge)
         var plan = HotPlan()
         var kept = 0
+        var sessions: Set<AgentIdentity> = []
         for report in ordered where !isProtected(report.agent, pinned: pinned) {
             if isExpired(report, cutoff: cutoff) { plan.expired.insert(report.id); continue }
+            if !sessions.contains(report.agent) {
+                guard sessions.count < sessionLimit else {
+                    if !queued.contains(report.id) { plan.expired.insert(report.id) }
+                    continue
+                }
+                sessions.insert(report.agent)
+            }
             if kept < limit { kept += 1; continue }
             if queued.contains(report.id) { continue }
             plan.evicted.insert(report.id)
@@ -94,20 +107,30 @@ public enum InboxRetention {
     /// (cold rows; hot rows are owned by memory) oldest first: `receivedAt`
     /// ascending, ties by ID descending, the exact reverse of history order.
     /// `totalRows` and `totalBytes` describe the whole database, hot rows included.
+    /// `keptSessions` are the `sessionLimit` most recently active unprotected
+    /// sessions (`keptSessions(newestFirst:pinned:)`); nil keeps every session.
     public static func coldRemovals(_ oldestFirst: [ColdRow], totalRows: Int, totalBytes: Int, now: Date,
-                                    pinned: Set<AgentIdentity>, rowLimit: Int = coldRowLimit,
-                                    byteLimit: Int = coldByteLimit) -> [String] {
+                                    pinned: Set<AgentIdentity>, keptSessions: Set<AgentIdentity>? = nil,
+                                    rowLimit: Int = coldRowLimit, byteLimit: Int = coldByteLimit) -> [String] {
         let cutoff = now.addingTimeInterval(-coldAge)
         var rows = totalRows, bytes = totalBytes
         var removed: [String] = []
         for row in oldestFirst where !isProtected(row.agent, pinned: pinned) {
             let expired = row.receivedAt.timeIntervalSince1970 <= 0 || row.receivedAt < cutoff
-            guard expired || rows > rowLimit || bytes > byteLimit else { break }
+                || keptSessions.map { !$0.contains(row.agent) } == true
+            guard expired || rows > rowLimit || bytes > byteLimit else { continue }
             removed.append(row.id)
             rows -= 1
             bytes -= row.bytes
         }
         return removed
+    }
+
+    /// The first `limit` unprotected sessions of `newestFirst` (sessions ordered by
+    /// their newest report).
+    public static func keptSessions(newestFirst: [AgentIdentity], pinned: Set<AgentIdentity>,
+                                    limit: Int = sessionLimit) -> Set<AgentIdentity> {
+        Set(newestFirst.lazy.filter { !isProtected($0, pinned: pinned) }.prefix(limit))
     }
 }
 
