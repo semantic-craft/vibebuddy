@@ -24,9 +24,14 @@ import SonoriCore
         await state.refresh(store: store)
         XCTAssertEqual(state.counts?.unread, 1)
         XCTAssertTrue(state.canMarkAllRead)
+        // The coalescing window may still be committing the 2001-row fixture and
+        // hold the write lock; drain it so the trigger below is not SQLITE_BUSY.
+        store.flush()
+        XCTAssertNil(store.persistFailure)
         var connection: OpaquePointer?
         XCTAssertEqual(sqlite3_open(db.path, &connection), SQLITE_OK)
         defer { sqlite3_close(connection) }
+        sqlite3_busy_timeout(connection, 2_000)
         XCTAssertEqual(sqlite3_exec(connection, "CREATE TRIGGER reject_cold BEFORE UPDATE ON reports WHEN OLD.hot=0 BEGIN SELECT RAISE(ABORT, 'fixture'); END", nil, nil, nil), SQLITE_OK)
         await state.markAllRead(store: store)
         XCTAssertNotNil(state.failure, "async submission must not hide the write failure")
