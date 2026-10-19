@@ -432,6 +432,67 @@ struct VoiceKeychainRead: Sendable {
         statuses[provider] = configured.contains(provider) ? "已保存 · 待测试" : "未连接"
     }
     func synthesize(_ text: String, voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> Data {
+        let (provider, synth, key) = try await prepareSynthesis(voice: voice, settings: settings)
+        let revision = configurationRevisions[provider]
+        do {
+            let data = try await synth.synthesize(text, apiKey: key)
+            try Task.checkCancellation()
+            guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
+            if configurationRevisions[provider] == revision { statuses[provider] = "已连接" }
+            return data
+        } catch {
+            if !Task.isCancelled, configurationRevisions[provider] == revision { statuses[provider] = "出错 · " + Self.message(error) }
+            throw error
+        }
+    }
+    /// Streaming experiment (off by default): the same pieces `ChunkedSpeechSynthesizer`
+    /// would join, yielded in reading order as soon as each is ready, two requests in
+    /// flight, so playback can start on the first piece instead of after the last.
+    /// Consent, key and configuration are checked before the stream is returned.
+    func synthesizePieces(_ text: String, voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> AsyncThrowingStream<Data, Error> {
+        guard text.count <= ChunkedSpeechSynthesizer.totalLimit else { throw SpeechSynthesisFailure.configuration }
+        let pieces = ChunkedSpeechSynthesizer.pieces(text)
+        guard !pieces.isEmpty else { throw SpeechSynthesisFailure.configuration }
+        let (provider, synth, key) = try await prepareSynthesis(voice: voice, settings: settings)
+        let revision = configurationRevisions[provider]
+        let report: @MainActor (Error?) -> Void = { [weak self] error in
+            guard let self, self.configurationRevisions[provider] == revision else { return }
+            if let error { if !(error is CancellationError) { self.statuses[provider] = "出错 · " + Self.message(error) } }
+            else { self.statuses[provider] = "已连接" }
+        }
+        return AsyncThrowingStream { continuation in
+            let producer = Task {
+                do {
+                    try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+                        var next = 0, emitted = 0
+                        var ready: [Int: Data] = [:]
+                        func start() {
+                            let index = next, piece = pieces[index]
+                            group.addTask { (index, try await synth.synthesize(piece, apiKey: key)) }
+                            next += 1
+                        }
+                        while next < min(ChunkedSpeechSynthesizer.concurrency, pieces.count) { start() }
+                        while let (index, data) = try await group.next() {
+                            guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
+                            ready[index] = data
+                            while let piece = ready.removeValue(forKey: emitted) {
+                                if emitted == 0 { await report(nil) }
+                                continuation.yield(piece); emitted += 1
+                            }
+                            try Task.checkCancellation()
+                            if next < pieces.count { start() }
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    report(error)
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in producer.cancel() }
+        }
+    }
+    private func prepareSynthesis(voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> (VoiceProvider, any SpeechSynthesizer, String) {
         guard let provider = VoiceProvider(rawValue: voice.provider), let support = SpeechSynthesis.support(provider),
               let language = VoiceLanguage.allCases.first(where: { voice.language.hasPrefix($0.rawValue) }) else { throw SpeechSynthesisFailure.configuration }
         if provider == .edgeTTS && !edgeConfirmed {
@@ -445,17 +506,7 @@ struct VoiceKeychainRead: Sendable {
             voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language,
             style: SpeechSynthesis.supportsStyle(provider) ? VoiceStyle(stored: voice.style) : .standard)
         guard let synth = makeSynthesizer(config) else { throw SpeechSynthesisFailure.configuration }
-        let revision = configurationRevisions[provider]
-        do {
-            let data = try await synth.synthesize(text, apiKey: key)
-            try Task.checkCancellation()
-            guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
-            if configurationRevisions[provider] == revision { statuses[provider] = "已连接" }
-            return data
-        } catch {
-            if !Task.isCancelled, configurationRevisions[provider] == revision { statuses[provider] = "出错 · " + Self.message(error) }
-            throw error
-        }
+        return (provider, synth, key)
     }
     static func message(_ error: Error) -> String {
         if error is CancellationError { return "已取消发送朗读文本" }

@@ -6,21 +6,21 @@ import Foundation
 /// A spoken summary is up to 900 characters plus its title, but a single
 /// request has to stay short: Doubao took 39 s for 880 characters (past the
 /// 15 s request timeout) and Qwen stops after about two minutes of audio.
-struct ChunkedSpeechSynthesizer: SpeechSynthesizer {
-    static let pieceLimit = 180
+public struct ChunkedSpeechSynthesizer: SpeechSynthesizer {
+    public static let pieceLimit = 180
     /// Bounds the complete report before splitting requests.
-    static let totalLimit = 12_000
+    public static let totalLimit = 12_000
     static let maximumBytes = 32_000_000
     /// Two at a time: enough to halve the wait without tripping a low
     /// per-key concurrency quota, which would fail the whole reading.
-    static let concurrency = 2
+    public static let concurrency = 2
 
     let base: any SpeechSynthesizer
     /// Gemini returns complete WAV files; concatenating those leaves a player
     /// reading only the first RIFF. Other vendors retain their MP3 join path.
     var joinsWAV = false
 
-    func synthesize(_ text: String, apiKey: String) async throws -> Data {
+    public func synthesize(_ text: String, apiKey: String) async throws -> Data {
         guard text.count <= Self.totalLimit else { throw SpeechSynthesisFailure.configuration }
         let pieces = Self.pieces(text)
         guard !pieces.isEmpty else { throw SpeechSynthesisFailure.configuration }
@@ -59,7 +59,7 @@ struct ChunkedSpeechSynthesizer: SpeechSynthesizer {
 
     /// Pieces of at most `pieceLimit` characters, cut after a sentence end
     /// where possible, then after a clause mark, and only then mid-clause.
-    static func pieces(_ text: String) -> [String] {
+    public static func pieces(_ text: String) -> [String] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         var pieces: [String] = []

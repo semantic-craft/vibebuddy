@@ -36,6 +36,12 @@ import SonoriAudio
     private let now: @MainActor () -> Date
     private let sleep: @Sendable (TimeInterval) async throws -> Void
     static let backoffTick: TimeInterval = 0.1
+    /// Providers whose readings play piece by piece as they are synthesized. Experiment,
+    /// off by default: `defaults write <bundle id> experimentalEdgeStreaming -bool YES`.
+    private let streamingProviders: Set<String>
+    static func experimentalStreamingProviders() -> Set<String> {
+        ShellPreferences.runtimeDefaults.bool(forKey: "experimentalEdgeStreaming") ? ["edgeTTS"] : []
+    }
     /// 2.5 s ± 20 % jitter: short enough that a report stays close to the agent's progress.
     static func defaultRetryDelay() -> TimeInterval { 2.5 * Double.random(in: 0.8...1.2) }
 
@@ -46,8 +52,10 @@ import SonoriAudio
          }, processText: (@Sendable (String, ReadingSettings, TextServiceSettings, String?) async throws -> ProcessedText)? = nil,
          retryDelay: @escaping @MainActor () -> TimeInterval = PlaybackController.defaultRetryDelay,
          now: @escaping @MainActor () -> Date = Date.init,
-         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
+         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
+         streamingProviders: Set<String> = PlaybackController.experimentalStreamingProviders()) {
         self.services = services; self.audioExecution = AudioExecution(makePlayer: makeAudioPlayer)
+        self.streamingProviders = streamingProviders
         self.retryDelay = retryDelay; self.now = now; self.sleep = sleep
         self.synthesizer = synthesizer
         self.processText = processText ?? { text, reading, service, context in
@@ -401,20 +409,28 @@ import SonoriAudio
                     // A rate-limited primary is the one switch users cannot infer; surface it (#133).
                     if retriedRateLimit, index > 0 { self.fallbackNotice = self.fallbackNote }
                     self.updateAudioGate()
-                    try await self.audioExecution.run(volume: candidate.volume,
-                        rate: max(0.5, min(2, candidate.rate / 0.5)), generate: {
+                    let rate = max(0.5, min(2, candidate.rate / 0.5))
+                    let beforeStart = {
+                        if let actual {
+                            do { try self.store.started(actual, fallback: self.fallbackNote) }
+                            catch { throw PlaybackPersistenceFailure() }
+                        }
+                    }
+                    let onStart = {
+                        if let actual {
+                            self.current = actual; self.announcedJobID = actual.id; self.onReportPlayback?(actual)
+                        }
+                        self.enter(.playing(voice: candidate.voiceID))
+                    }
+                    if self.streamingProviders.contains(candidate.provider) {
+                        try await self.audioExecution.runPieces(volume: candidate.volume, rate: rate, pieces: {
+                            try await self.services.synthesizePieces(text, voice: candidate, settings: settings)
+                        }, beforeStart: beforeStart, onStart: onStart)
+                    } else {
+                        try await self.audioExecution.run(volume: candidate.volume, rate: rate, generate: {
                             try await self.services.synthesize(text, voice: candidate, settings: settings)
-                        }, beforeStart: {
-                            if let actual {
-                                do { try self.store.started(actual, fallback: self.fallbackNote) }
-                                catch { throw PlaybackPersistenceFailure() }
-                            }
-                        }, onStart: {
-                            if let actual {
-                                self.current = actual; self.announcedJobID = actual.id; self.onReportPlayback?(actual)
-                            }
-                            self.enter(.playing(voice: candidate.voiceID))
-                        })
+                        }, beforeStart: beforeStart, onStart: onStart)
+                    }
                     guard self.cloudGeneration == generation else { return }
                     if let actual { self.finish(actual, .played) }
                     else { self.endCloudPreview("试听播放结束") }
@@ -423,6 +439,12 @@ import SonoriAudio
                     guard !Task.isCancelled, self.cloudGeneration == generation else { return }
                     if error is PlaybackPersistenceFailure {
                         if let job { self.finish(job, .failed, "无法保存播放状态，已停止") }
+                        return
+                    }
+                    if let interrupted = error as? AudioExecution.StreamInterrupted {
+                        let message = "朗读中途生成失败，已停止：" + VoiceServices.message(interrupted.underlying)
+                        if let actual = self.current { self.finish(actual, .failed, message, reason: PlaybackFailureReason(interrupted.underlying)) }
+                        else { self.endCloudPreview(message) }
                         return
                     }
                     if let failure = error as? AudioExecution.Failure {
