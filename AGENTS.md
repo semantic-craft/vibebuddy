@@ -112,3 +112,17 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 - 不加凑数、重复已有覆盖、或只测实现细节（内部常量、调用次数、复杂度、源码字符串）的测试；不加与风险不相称的性能基准、长时间压测或多轮循环。
 - `## 本机待办` 和 `## 需要真机` 只列这次改动真正碰到、而 CI/已列的门禁覆盖不到的内容；一个命令已包含另一个时只列外层那一个。
 - 花钱或丢数据的路径、只能在真机上验的项、安全扫描照常保留。
+
+## Agent skills
+
+### Issue tracker
+
+工单在 GitHub Issues（`semantic-craft/sonori`），用 `gh` 操作。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+沿用默认五个标签（`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`），仓库已建好。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+单上下文：根目录 `GLOSSARY.md`，决策记录在 `docs/DECISIONS.md`（代替 `docs/adr/`）。见 `docs/agents/domain.md`。
