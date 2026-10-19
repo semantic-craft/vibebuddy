@@ -26,6 +26,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Done right: [本轮 QA](https://github.com/semantic-craft/sonori/blob/docs-archive-20261019/docs/qa/review-keyboard-20261018/README.md)使用相同外部逐键操作验证修改前后行为。
 - Seen 1x (2026-10-18)
 
+### 读屏验收要按下控件再读回状态，标签齐全不代表能操作
+- 出事：#168 走查前，阵容与设置的 AX 标签都在，但 Form 折叠组和平台开关收到 AXPress 返回成功却不变化，List 行里悬停才出现的试听按钮不在 AX 树里；读屏用户换不了音色、关不了来源。
+- 修复：#168 用 `SonoriDisclosure` 和开关的辅助功能动作走同一状态，行操作挂到行的辅助功能动作；`VoiceOverPathTests` 经系统 AX 接口按下后读回结果。
+- Done right: 先用 AXUIElement 对自己的测试窗口执行 AXPress，确认值或子元素真的改变，再判断读屏能否完成任务。
+- Seen 1x (2026-10-19)
+
 ### 键盘验收要走到输入改变目标内容，不能止于开窗或文本框存在
 - 出事：#9 的历史工具栏在普通 Tab 路径不可达；本轮只补快捷键可打开弹层，仍不足以证明输入进入历史搜索。
 - 修复：补历史快捷键与打开后的焦点迁移，以外部逐键操作确认筛选、清空、选择正文和关闭；最终结果见本轮 QA。

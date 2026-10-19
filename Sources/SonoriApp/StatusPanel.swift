@@ -44,7 +44,7 @@ struct StatusPanel: View {
                     if section == "运行健康" { healthSection }
                     ForEach(dashboard.facts.filter { $0.section == section }) { fact in
                         GroupBox {
-                            DisclosureGroup {
+                            SonoriDisclosure {
                                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
                                     Text("预期：" + fact.expected)
                                     Text("可做：" + fact.fixHint)

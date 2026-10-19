@@ -41,6 +41,10 @@ struct SonoriActionRow<Content: View>: View {
             .accessibilityLabel(title)
             .accessibilityValue([selected ? "已选择" : "未选择", value].filter { !$0.isEmpty }.joined(separator: "，"))
             .accessibilityIdentifier(AXID.child(identifier, "select"))
+            // Hidden trailing buttons drop out of List rows' AX tree; VoiceOver reaches them here (#168).
+            .accessibilityActions {
+                ForEach(actions.filter(\.enabled)) { action in Button(action.title, action: action.perform) }
+            }
             if !listSelection { actionButtons }
         }
         // Sidebar rows: hover actions float over the trailing edge instead of reserving

@@ -35,6 +35,8 @@ struct SourceSettingsView: View {
                                 .labelsHidden().toggleStyle(.switch)
                                 .accessibilityIdentifier(AXID.sourceToggle(platform.source))
                                 .accessibilityLabel("接收 " + platform.name).accessibilityValue(model.sourceEnabled(platform.source) ? "已开启" : "已关闭").hitArea()
+                                // The switch style reports AXPress without toggling, so VoiceOver could not change it (#168).
+                                .accessibilityAction { model.setPlatformEnabled(platform.source, !model.sourceEnabled(platform.source)) }
                         }.padding(.vertical, Theme.Space.sm)
                     }
                 }.formStyle(.grouped)
@@ -139,7 +141,7 @@ private struct PlatformSettingsDetail: View {
                 if platform.source == ClaudeCodeHook.source { ClaudeCodeHookSection(model: model) }
                 PlatformDefaultSettings(source: platform.source, model: model, store: store, services: model.voiceServices)
                 Section {
-                    DisclosureGroup("高级") {
+                    SonoriDisclosure("高级") {
                         if platform.source == "grok-bot-cache", let scope = model.sourcePreferences.grokScope {
                             LabeledContent("固定账号", value: String(scope.suffix(12)))
                             Button("重置账号范围") { model.resetGrokScope() }.disabled(!connections.isEmpty)
