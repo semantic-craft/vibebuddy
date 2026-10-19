@@ -62,7 +62,7 @@ struct VoiceKeychainRead: Sendable {
     private let rawSave: @Sendable (String, VoiceProvider) throws -> Void
     private let rawRemove: @Sendable (VoiceProvider) throws -> Void
     private let timeout: TimeInterval
-    private let mutations: VoiceCredentialMutations
+    private let mutations: CredentialMutations
     /// `rawRead` is the blocking SecItem path; tests substitute a stub. It always
     /// runs on `withTimeout`'s worker queue, never on the caller's thread.
     init(rawRead: @escaping @Sendable (VoiceProvider) throws -> VoiceKeychainRead = { try Self.copyItem($0) },
@@ -71,7 +71,7 @@ struct VoiceKeychainRead: Sendable {
          rawSave: @escaping @Sendable (String, VoiceProvider) throws -> Void = { try Self.saveItem($0, for: $1) },
          rawRemove: @escaping @Sendable (VoiceProvider) throws -> Void = { try Self.removeItem($0) },
          readTimeout: TimeInterval = Self.readTimeout,
-         mutations: VoiceCredentialMutations = .shared) {
+         mutations: CredentialMutations = CredentialVault.mutations) {
         self.rawRead = rawRead
         self.rawRepairRead = rawRepairRead ?? rawRead; self.rawRecreate = rawRecreate
         self.rawSave = rawSave; self.rawRemove = rawRemove
@@ -80,7 +80,8 @@ struct VoiceKeychainRead: Sendable {
     /// Runs `operation` on the shared timeout helper (`KeychainTimeout.swift`).
     func read(_ provider: VoiceProvider) async throws -> String? {
         let raw = rawRead, confirm = rawRepairRead, recreate = rawRecreate
-        let revision = mutations.revision(provider)
+        let item = CredentialItem.voice(provider)
+        let revision = mutations.revision(item)
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         let result = try await withTimeout(timeout, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) { try raw(provider) }
         if result.needsRepair, let key = result.key {
@@ -89,70 +90,47 @@ struct VoiceKeychainRead: Sendable {
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
             guard remaining > 0 else { throw SpeechSynthesisFailure.keychainTimedOut }
             let current = try await withTimeout(remaining, timingOutWith: SpeechSynthesisFailure.keychainTimedOut) { try confirm(provider) }
-            guard mutations.revision(provider) == revision else { throw CredentialMutationFailure.superseded }
+            guard mutations.revision(item) == revision else { throw CredentialMutationFailure.superseded }
             guard current.key == key, current.needsRepair else { return current.key }
             try Task.checkCancellation()
             // The serial queue rechecks the write revision immediately before
             // starting. Once destructive work starts, await its actual outcome;
             // reporting a timeout would leave a misleading late mutation.
-            try await mutations.repair(provider, revision: revision, deadline: deadline) { try recreate(key, provider) }
+            try await mutations.repair(item, revision: revision, deadline: deadline) { try recreate(key, provider) }
         }
         return result.key
     }
-    nonisolated static func query(_ provider: VoiceProvider) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "com.sonori.agentvoice.voice.\(provider.rawValue)",
-         kSecAttrAccount as String: "api-key"]
+    nonisolated static func query(_ provider: VoiceProvider) -> [String: Any] { CredentialItem.voice(provider).query }
+    nonisolated static func failure(for status: OSStatus) -> SpeechSynthesisFailure { failure(CredentialVault.failure(for: status)) }
+    nonisolated private static func failure(_ error: Error) -> SpeechSynthesisFailure {
+        (error as? CredentialVault.Failure) == .denied ? .keychainDenied : .configuration
     }
     /// Read-only portion; a late result cannot recreate an item after deletion.
     nonisolated private static func copyItem(_ provider: VoiceProvider) throws -> VoiceKeychainRead {
-        var query = Self.query(provider)
-        query[kSecReturnData as String] = true; query[kSecReturnAttributes as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return VoiceKeychainRead(nil) }
-        guard status == errSecSuccess, let item = result as? [String: Any], let data = item[kSecValueData as String] as? Data,
-              let key = String(data: data, encoding: .utf8) else { throw failure(for: status) }
-        return VoiceKeychainRead(key, needsRepair: item[kSecAttrLabel as String] as? String != Self.ownerLabel)
+        do {
+            let read = try CredentialVault.copy(.voice(provider))
+            return VoiceKeychainRead(read.key, needsRepair: read.key != nil && read.label != CredentialVault.ownerLabel)
+        } catch { throw failure(error) }
     }
     nonisolated private static func recreate(_ key: String, for provider: VoiceProvider) throws {
-        guard SecItemDelete(Self.query(provider) as CFDictionary) == errSecSuccess else { throw SpeechSynthesisFailure.configuration }
-        try add(Data(key.utf8), for: provider)
-    }
-    /// Denial-family statuses read as "authorization needed"; everything else stays
-    /// a generic configuration failure.
-    nonisolated static func failure(for status: OSStatus) -> SpeechSynthesisFailure {
-        switch status {
-        case errSecAuthFailed, errSecUserCanceled, errSecInteractionNotAllowed: return .keychainDenied
-        default: return .configuration
-        }
-    }
-    nonisolated static let ownerLabel = "Sonori"
-    nonisolated private static func add(_ data: Data, for provider: VoiceProvider) throws {
-        var insert = Self.query(provider); insert[kSecValueData as String] = data
-        insert[kSecAttrLabel as String] = Self.ownerLabel
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { throw SpeechSynthesisFailure.configuration }
+        do { try CredentialVault.recreate(key, .voice(provider), label: CredentialVault.ownerLabel) }
+        catch { throw SpeechSynthesisFailure.configuration }
     }
     func save(_ key: String, for provider: VoiceProvider) async throws {
         let raw = rawSave
-        try await mutations.write(provider) { try raw(key, provider) }
+        try await mutations.write(.voice(provider)) { try raw(key, provider) }
     }
     func remove(_ provider: VoiceProvider) async throws {
         let raw = rawRemove
-        try await mutations.write(provider) { try raw(provider) }
+        try await mutations.write(.voice(provider)) { try raw(provider) }
     }
     nonisolated private static func saveItem(_ key: String, for provider: VoiceProvider) throws {
-        let query = Self.query(provider), data = Data(key.utf8)
-        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecSuccess { return }
-        guard status == errSecItemNotFound else { throw SpeechSynthesisFailure.configuration }
-        try Self.add(data, for: provider)
+        do { try CredentialVault.upsert(key, .voice(provider), label: CredentialVault.ownerLabel) }
+        catch { throw SpeechSynthesisFailure.configuration }
     }
     nonisolated private static func removeItem(_ provider: VoiceProvider) throws {
-        let status = SecItemDelete(Self.query(provider) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw SpeechSynthesisFailure.configuration }
+        do { try CredentialVault.delete(.voice(provider)) }
+        catch { throw SpeechSynthesisFailure.configuration }
     }
 }
 

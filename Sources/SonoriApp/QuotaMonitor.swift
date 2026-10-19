@@ -147,6 +147,8 @@ import SonoriCore
                     self.zcodeStatus = "客户端额度不可用：请在 ZCode 登录并打开 Coding Plan 额度，或切换手动输入使用已保存密钥"
                 } else if (error as? TextProcessingFailure) == .keychainTimedOut {
                     self.zcodeStatus = "钥匙串读取超时；请稍后重试"
+                } else if (error as? TextProcessingFailure) == .keychainDenied {
+                    self.zcodeStatus = "钥匙串未允许读取已保存密钥；请在系统提示中允许后重试"
                 } else { self.zcodeStatus = "额度未知：请求失败，请检查区域、密钥和网络" }
             }
         }

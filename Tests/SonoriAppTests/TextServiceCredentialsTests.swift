@@ -55,4 +55,37 @@ import SonoriCore
             XCTFail("only the Gemini backup borrows the voice key")
         } catch { XCTAssertEqual(error as? TextProcessingFailure, .missingKey) }
     }
+
+    /// A summary key the keychain refuses to hand over is still stored. Before the vault the
+    /// text read turned every failure into "no key": summaries said the credential was missing,
+    /// and a failed configuration rolled back by deleting the key it could not see.
+    func testDeniedSummaryReadIsNotAMissingKeyAndRollbackKeepsTheKey() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        var settings = TextServiceSettings()
+        settings.endpoint = "https://example.test/fixture"; settings.model = "fixture"
+        try store.update { $0.textService = settings }
+        let removed = LockedIDs()
+        let credentials = TextServiceCredentials(inMemory: false,
+            rawRead: { _ in throw TextProcessingFailure.keychainDenied },
+            rawSave: { _, id in if id == SummaryRouting.geminiCredentialID { throw TextProcessingFailure.configuration } },
+            rawRemove: { removed.append($0) })
+        do {
+            _ = try await credentials.summaryKey(for: settings) { "voice-gemini" }
+            XCTFail("a denied read must not succeed")
+        } catch { XCTAssertEqual(error as? TextProcessingFailure, .keychainDenied) }
+        do {
+            try await credentials.configure(settings, key: "new", reading: ReadingSettings(), store: store, fallbackKey: "reject")
+            XCTFail("configuration cannot proceed without seeing the current key")
+        } catch { XCTAssertEqual(error as? TextProcessingFailure, .keychainDenied) }
+        XCTAssertEqual(removed.ids, [], "the unreadable key must not be deleted")
+    }
+}
+
+private final class LockedIDs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [UUID] = []
+    var ids: [UUID] { lock.withLock { stored } }
+    func append(_ id: UUID) { lock.withLock { stored.append(id) } }
 }
