@@ -4,13 +4,13 @@
 
 ## 现状（2026-10-19）
 
-0.5.0（build 8）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.5.0)），比 build 6 多了 Claude Code 来源（#175）、按项目分说话者（#176、#177）、固定签名安装（#180）和读屏可操作路径（#168 并入，PR #182）。[#9 发布验收](https://github.com/semantic-craft/sonori/issues/9) 已带已知限制关闭，验收报告在 #9 评论。没有开放的里程碑。
+0.6.0（build 9）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.6.0)）：状态页、菜单栏和阵容按参考设计改版（#196、#197、#199），设置输入框更醒目（#193、#195），另有若干性能修复，见[发布说明](releases/v0.6.0.md)。0.5.0 的 [#9 发布验收](https://github.com/semantic-craft/sonori/issues/9) 已带已知限制关闭。没有开放的里程碑。
 
 | 层次 | 状态 |
 |---|---|
-| main | 0.5.0 (8)，tag `v0.5.0` |
-| GitHub Release | v0.5.0，附 Apple Development 签名的 zip，[发布说明](releases/v0.5.0.md) |
-| 本机安装 | `~/Applications/Sonori.app` 是 0.5.0 (8)，Apple Development 证书签名 |
+| main | 0.6.0 (9)，tag `v0.6.0` |
+| GitHub Release | v0.6.0，附 Developer ID 签名并公证的 zip，[发布说明](releases/v0.6.0.md) |
+| 本机安装 | `~/Applications/Sonori.app` 是 0.6.0 (9)，Apple Development 证书签名 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
 
 ## 已有能力

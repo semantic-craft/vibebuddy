@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${SONORI_VERSION:-0.5.0}"
-build="${SONORI_BUILD:-8}"
+version="${SONORI_VERSION:-0.6.0}"
+build="${SONORI_BUILD:-9}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]] || { echo "Invalid version or build" >&2; exit 2; }
 swift build -c release "$@"
 bin_dir="$(swift build -c release "$@" --show-bin-path)"
