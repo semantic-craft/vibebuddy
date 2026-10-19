@@ -105,4 +105,36 @@ import XCTest
         XCTAssertTrue(store.snapshot.agents.contains { $0.id == notes }, "an edited project speaker stays")
         XCTAssertTrue(store.snapshot.agents.contains { $0.id == .platformSpeaker("codex") })
     }
+
+    /// #177: Claude Code `Stop` payloads (shape from the hooks reference) join project speakers too.
+    func testClaudeCodeSessionsFollowTheirRepositoryIncludingClaudeWorktrees() throws {
+        try repositories()
+        try write("../..\n", to: "main/.git/worktrees/bold-oak/commondir")
+        try write("gitdir: \(folder.path)/main/.git/worktrees/bold-oak\n", to: "main/.claude/worktrees/bold-oak/.git")
+        let store = try InboxStore(url: folder.appendingPathComponent("inbox.json"))
+        try store.update { var prefs = $0.sourcePreferences ?? SourcePreferences(); prefs.setHookEnabled("claude-code", true); $0.sourcePreferences = prefs }
+        func stop(_ session: String, _ text: String, cwd: String) throws -> HookCompletion {
+            let fields: [String: Any] = ["session_id": session, "transcript_path": "/fixture/\(session).jsonl", "cwd": cwd,
+                                         "permission_mode": "default", "hook_event_name": "Stop", "stop_hook_active": false,
+                                         "last_assistant_message": text, "background_tasks": [], "session_crons": []]
+            return try XCTUnwrap(HookPayload.decode(JSONSerialization.data(withJSONObject: fields), agent: "claude-code"))
+        }
+        try HookIngest.receive(stop("c1", "first", cwd: folder.path + "/main/.claude/worktrees/bold-oak"), in: store, roots: roots, silent: true)
+        try HookIngest.receive(stop("c2", "second", cwd: folder.path + "/main/Sources"), in: store, roots: roots, silent: true)
+        try HookIngest.receive(stop("c3", "third", cwd: folder.path + "/plain/notes"), in: store, roots: roots, silent: true)
+        // c1 later cd's into another repository; it keeps its first project.
+        try HookIngest.receive(stop("c1", "later", cwd: folder.path + "/plain/notes"), in: store, roots: roots, silent: true)
+        try HookIngest.receive(completion(session: "x1", turn: "t1", cwd: folder.path + "/main"), in: store, roots: roots, silent: true)
+
+        func speaker(_ source: String, _ session: String) throws -> AgentIdentity {
+            store.speaker(of: try XCTUnwrap(store.snapshot.agents.first { $0.id.source == source && $0.id.stableAgentID == session }).id)
+        }
+        let app = AgentIdentity.projectSpeaker("claude-code", project: "remote:github.com/Acme/App")
+        XCTAssertEqual(try speaker("claude-code", "c1"), app, "a .claude/worktrees session joins the main project")
+        XCTAssertEqual(try speaker("claude-code", "c2"), app)
+        XCTAssertEqual(try speaker("claude-code", "c3"), .projectSpeaker("claude-code", project: "path:" + folder.path + "/plain/notes"))
+        XCTAssertEqual(store.snapshot.agents.first { $0.id == app }?.name, "Claude Code · App")
+        XCTAssertEqual(try speaker("codex", "x1"), .projectSpeaker("codex", project: "remote:github.com/Acme/App"), "platforms are not merged")
+        XCTAssertEqual(store.snapshot.reports.filter { $0.agent.source == "claude-code" }.count, 4)
+    }
 }
