@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 构建后接启动，不要用管道末端的退出码判断构建成败
+- 出事：2026-10-19 阵容改版（#199）时，`bash scripts/build-app.sh | tail -1 && app-lifecycle.py run` 在构建失败后照样启动了上一次的旧包；这个 QA 实例占住 `qa.lock` 约 20 分钟，还被误当成别的会话的实例，去打扰了另一个会话。
+- 修复：先单独构建并检查退出码（或 `set -o pipefail`），通过后再启动；在 #199 里关掉了这个误开的实例，重跑后取得截图与警告计数。
+- Done right: `bash scripts/build-app.sh > build.log 2>&1 || { tail build.log; exit 1; }` 再启动；遇到占锁的实例，先用父进程和 `app-lifecycle` 日志里的 pid 核对是不是自己开的。
+- Seen 1x (2026-10-19)
+
 ### 验收工具的授权绑在什么标识上，隔离副本就不能每次换这个标识
 - 出事：2026-10-19 修设置输入框（#193、#195）时，`app-lifecycle.py run` 每次把 QA bundle ID 设为 `com.sonori.agentvoice.qa.<会话>`，电脑操作授权随之失效、同轮重复申请也不再弹窗，#195 合并前没能目视验收。
 - 修复：本 PR 固定为 `com.sonori.agentvoice.qa`；数据隔离本来由进程内 `SonoriUISmoke-<UUID>` 偏好域和临时收件箱承担，不依赖 bundle ID；会话根目录加 `qa.lock`，子进程继承，第二个 QA 实例被拒绝。
