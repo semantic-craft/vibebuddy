@@ -4,7 +4,7 @@
 
 ## 现状（2026-10-20）
 
-main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes 里程碑前三步（DECISIONS 2026-10-20）：人设改成 Markdown 文件（内置五个，用户目录可改可加），全局人设在设置页切换、说话者可单独覆盖；两点播报：三平台在智能体接到任务时先说一句开场（人设 `## 开场` 可改口吻，设置 › 播报可关），结束再播完成回报；前缀语、会话自我介绍与项目级静音（设置 › 播报定全局规则，说话者可覆盖前缀与自我介绍）；去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。以上随 0.8.0（build 18）发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.8.0)，[发布说明](releases/v0.8.0.md)），等用户真机试听。0.8.0 之后接入第四个平台 Antigravity 桌面版（#256）：`~/.gemini/config/hooks.json` 的 `PreInvocation`／`Stop` 钩子，正文按钩子给的路径读一次 transcript（DECISIONS 2026-10-20），未发版、未在真机听过。
+main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes 里程碑前三步（DECISIONS 2026-10-20）：人设改成 Markdown 文件（内置五个，用户目录可改可加），全局人设在设置页切换、说话者可单独覆盖；两点播报：三平台在智能体接到任务时先说一句开场（人设 `## 开场` 可改口吻，设置 › 播报可关），结束再播完成回报；前缀语、会话自我介绍与项目级静音（设置 › 播报定全局规则，说话者可覆盖前缀与自我介绍）；去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。以上随 0.8.0（build 18）发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.8.0)，[发布说明](releases/v0.8.0.md)），等用户真机试听。0.8.0 之后接入第四个平台 Antigravity 桌面版（#256）：`~/.gemini/config/hooks.json` 的 `PreInvocation`／`Stop` 钩子，正文按钩子给的路径读一次 transcript（DECISIONS 2026-10-20），已装本机 build 19，未发版、未在真机听过。
 
 0.7.0（build 11）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.7.0)）：选音色改为「语言 → 服务商磁贴 → 音色网格」（#216、#217），按官方音色表补齐韩语等音色（#218、#220），见[发布说明](releases/v0.7.0.md)。
 
@@ -12,7 +12,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 |---|---|
 | main | 0.8.0 (18)，已发版 |
 | GitHub Release | v0.8.0，附 Developer ID 签名并公证的 zip，[发布说明](releases/v0.8.0.md) |
-| 本机安装 | `~/Applications/Sonori.app` 是 0.8.0 (18)，与 v0.8.0 发行包同一 main（0996dc9），Apple Development 证书签名（安装入口不允许换成 Developer ID 身份），2026-10-20 安装 |
+| 本机安装 | `~/Applications/Sonori.app` 是 0.8.0 (19)，main b683bb6（含 Antigravity 接入 #257，发行包 v0.8.0 不含），Apple Development 证书签名（安装入口不允许换成 Developer ID 身份），2026-10-20 安装 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
 
 ## 已有能力
@@ -31,7 +31,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 ### 用户验收清单（约 13 分钟，真机试听）
 
-只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 build 18（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
+只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 build 19（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 ## 下一步
 
-0. Antigravity 接入（#256）合并后装本机，按验收清单第二项真机试听；听不到或念错再开 issue。AgentVibes 里程碑 ①②③ 全部合并并装成本机 build 12。三平台两点播报与前缀语只在隔离实例（fixture 合成器）验过，未在真实 Claude Code／Codex／dsh 会话里听过，按上面的试听清单做；四个界面只截图核对，未用鼠标走完每个控件。
+0. Antigravity 接入（#256）已合并并装成本机 build 19，按验收清单第二项真机试听；听不到或念错再开 issue。AgentVibes 里程碑 ①②③ 全部合并并装成本机 build 12。三平台两点播报与前缀语只在隔离实例（fixture 合成器）验过，未在真实 Claude Code／Codex／dsh 会话里听过，按上面的试听清单做；四个界面只截图核对，未用鼠标走完每个控件。
 1. 用户试听后若听不出区别或听不到声音，开 issue 作为 0.5.1。
 2. 新功能需求由用户提出后另开里程碑。
 3. 架构评审已全部落地；剩下的是上面两项人工回归。摘要条目暂不加语音那样的 ACL 修复，出现实际授权问题再做（DECISIONS 2026-10-19）。
