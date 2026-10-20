@@ -15,7 +15,7 @@ import SonoriCore
     private var diagnostics: MetricDiagnosticsSubscriber?
     private let subscribeMetricKit: Bool
 
-    init(store: InboxStore, pollP95: @escaping @MainActor () -> TimeInterval?, subscribeMetricKit: Bool,
+    init(store: InboxStore, subscribeMetricKit: Bool,
          probes: HealthProbes = ProcessHealthProbes.live, clock: @escaping @MainActor () -> Date = { .now },
          thresholds: HealthThresholds = .standard) {
         self.subscribeMetricKit = subscribeMetricKit
@@ -23,10 +23,10 @@ import SonoriCore
         let watchdog = MainThreadWatchdog()
         self.watchdog = watchdog
         sampler = HealthSampler(probes: probes, readings: { [weak store] in
-            guard let store else { return HealthAppReadings(pollP95: nil, stalls: watchdog.stalls, reports: 0, agents: 0, connections: 0, queue: 0) }
+            guard let store else { return HealthAppReadings(stalls: watchdog.stalls, reports: 0, agents: 0, queue: 0) }
             let snapshot = store.snapshot
-            return HealthAppReadings(pollP95: pollP95(), stalls: watchdog.stalls,
-                reports: snapshot.reports.count, agents: snapshot.agents.count, connections: snapshot.connections.count, queue: snapshot.queue.count)
+            return HealthAppReadings(stalls: watchdog.stalls,
+                reports: snapshot.reports.count, agents: snapshot.agents.count, queue: snapshot.queue.count)
         }, clock: clock, thresholds: thresholds)
     }
     func sampleIfDue() -> Bool {

@@ -38,7 +38,7 @@ import XCTest
 
     func testInstallerKeepsOtherSettingsAndRemovesOnlyItsEntry() throws {
         let home = temporary()
-        let installer = ClaudeCodeHook.Installer(home: home)
+        let installer = try HookInstaller(home: home, platform: ClaudeCodeHook.source)
         try FileManager.default.createDirectory(at: installer.settings.deletingLastPathComponent(), withIntermediateDirectories: true)
         let original: [String: Any] = [
             "model": "opus", "env": ["FOO": "1"], "futureKey": ["nested": [1, 2.5, true]],
@@ -70,11 +70,11 @@ import XCTest
     }
 
     func testInstallerRefusesUnreadableSettings() throws {
-        let installer = ClaudeCodeHook.Installer(home: temporary())
+        let installer = try HookInstaller(home: temporary(), platform: ClaudeCodeHook.source)
         try FileManager.default.createDirectory(at: installer.settings.deletingLastPathComponent(), withIntermediateDirectories: true)
         let broken = Data(#"{"model": "opus""#.utf8)
         try broken.write(to: installer.settings)
-        XCTAssertThrowsError(try installer.install(forwarder: Data())) { XCTAssertEqual($0 as? ClaudeCodeHook.InstallFailure, .unreadableSettings) }
+        XCTAssertThrowsError(try installer.install(forwarder: Data())) { XCTAssertEqual($0 as? HookInstallFailure, .unreadableSettings) }
         XCTAssertEqual(try Data(contentsOf: installer.settings), broken)
     }
 }

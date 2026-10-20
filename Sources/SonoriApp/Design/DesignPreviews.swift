@@ -23,7 +23,6 @@ struct DesignPreview: View {
                 Spacer()
                 Label("正在朗读", systemImage: "waveform")
             }
-            AutoReceiveToggle(isOn: .constant(true))
             HStack {
                 IconButton(title: "暂停示例朗读", symbol: "pause.fill", identifier: AXID.previewPause) {}
                 IconButton(title: "跳过示例回报", symbol: "forward.end.fill", identifier: AXID.previewSkip) {}.disabled(true)

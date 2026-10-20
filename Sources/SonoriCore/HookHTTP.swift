@@ -34,7 +34,7 @@ public enum HookHTTP {
         let available = data.count - end.upperBound
         guard available >= count else { return .incomplete }
         guard available == count else { return .rejected(400) }
-        guard ["/hook", "/terminal", "/statusline", "/cursor-followup"].contains(url.path) else { return .rejected(404) }
+        guard url.path == "/hook" else { return .rejected(404) }
         let agents = url.queryItems?.filter { $0.name == "agent" } ?? []
         guard agents.count <= 1 else { return .rejected(400) }
         return .request(Request(agent: agents.first?.value ?? "", body: Data(data[end.upperBound...]), path: url.path))
@@ -109,7 +109,6 @@ public final class HookListener: @unchecked Sendable {
     }
     private func respond(_ connection: NWConnection, id: UUID, code: Int) {
         guard connections[id] != nil else { return }
-        // Legacy cursor-followup must never receive a fabricated followup_message.
         let response = "HTTP/1.1 \(code) Result\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
         connection.send(content: Data(response.utf8), completion: .contentProcessed { [weak self] _ in self?.finish(id) })
     }

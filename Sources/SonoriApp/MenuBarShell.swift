@@ -259,8 +259,8 @@ struct MenuBarPanel: View {
             }
             Divider()
             if store.snapshot.reports.isEmpty {
-                EmptyState(title: "等待第一条回报", symbol: "tray", detail: "连接平台，接收第一条回报。", identifier: AXID.menuEmpty) {
-                    Button("连接平台…", action: openSources).accessibilityIdentifier(AXID.menuConnect)
+                EmptyState(title: "等待第一条回报", symbol: "tray", detail: "安装平台 Hook，接收第一条回报。", identifier: AXID.menuEmpty) {
+                    Button("设置平台…", action: openSources).accessibilityIdentifier(AXID.menuConnect)
                 }
             } else {
                 Text("最近").font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm)

@@ -9,7 +9,7 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | 路径 | 职责 |
 |---|---|
 | `Sources/SonoriApp/` | 应用入口、菜单栏、窗口、阵容、设置与播放协调 |
-| `Sources/SonoriCore/` | 身份、内存收件箱与状态文件、来源适配、摘要与朗读配置 |
+| `Sources/SonoriCore/` | 身份、内存收件箱与状态文件、Hook 接收与安装器、摘要与朗读配置 |
 | `Sources/SonoriAudio/` | 音色目录、语音供应商、分块合成与播放队列 |
 | `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
 | `Tests/` | App、Core、Audio 测试及迁移 fixtures |
@@ -82,7 +82,7 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 - 只经分支与 PR 交付，只用 squash 合并；绝不推送 main，禁止 force push。复核过差异、构建与测试（文档 PR 查差异与链接）通过后，代理自行 squash 合并，包括自己开的 PR，不再等用户点合并（2026-10-19 用户要求）。
 - 在指定的工作目录里工作（并行任务用 `.worktrees/<名称>` 下的独立 clone，自带 `.git`，可以自行提交、推送、开 PR）；保留已有改动，不进入其他正在开发的工作目录改文件。
 - 不读取、写入或试用真实凭据，不借用其他 App 的钥匙串；用 fixture 和内存凭据验证。
-- 代理不得读取或改动真实 `~/.codex`、`~/.cursor` 数据与配置；来源开发使用仓库 fixture。产品经用户选择读取来源的能力不等于代理验收授权。
+- 代理不得读取或改动真实 `~/.codex`、`~/.claude` 数据与配置；Hook 开发使用仓库 fixture 和隔离实例的临时 home。产品经用户授权写入 hook 文件的能力不等于代理验收授权。
 - 不安装任何软件、依赖、系统声音或 App；所需工具缺失时报告具体阻塞。
 
 ## 工作节奏（2026-10-19 用户要求，硬规则）

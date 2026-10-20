@@ -3,7 +3,7 @@
 
 No provider credentials, real CLI homes, dependency installs or production hooks.
 Codex's one-invocation hook trust override applies only to the vetted temporary
-hook below; model tool execution remains read-only. OpenCode uses bundled SDKs.
+hook below; model tool execution remains read-only.
 """
 import argparse
 import http.client
@@ -25,7 +25,6 @@ import time
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--app', type=Path, required=True)
 parser.add_argument('--codex', type=Path, required=True)
-parser.add_argument('--opencode', type=Path)
 parser.add_argument('--pipeline-fixture', action='store_true')
 args = parser.parse_args()
 repo = Path(__file__).resolve().parent.parent
@@ -68,7 +67,7 @@ class FixtureServer(BaseHTTPRequestHandler):
             return
         assert self.path in ['/v1/responses','/v1/chat/completions'], self.path
         model_requests.append(self.path)
-        source = 'Codex' if self.path.endswith('/responses') else 'OpenCode'
+        source = 'Codex'
         text = '★ Synthetic '+source+' completion from local response fixture'
         if source == 'Codex':
             item = {'id':'msg_fixture','type':'message','role':'assistant','status':'completed',
@@ -144,16 +143,7 @@ try:
     run_cli('codex',[str(args.codex.resolve()),'exec','--skip-git-repo-check','--sandbox','read-only',
                     '--dangerously-bypass-hook-trust','--json','Return the synthetic completion; use no tools.'])
     wait_until(lambda: any(r['source']=='codex' for r in receipts))
-    if args.opencode:
-        config = home/'.config/opencode'; config.mkdir(parents=True)
-        plugin = config/'plugins/sonori.js'; plugin.parent.mkdir(); shutil.copyfile(repo/'scripts/hooks/sonori-v2.js',plugin)
-        (config/'opencode.json').write_text(json.dumps({'model':'fixture/synthetic','small_model':'fixture/synthetic',
-            'share':'disabled','autoupdate':False,'permission':{'*':'deny'},'provider':{'fixture':{
-                'npm':'@ai-sdk/openai-compatible','name':'Local fixture','options':{'baseURL':base},
-                'models':{'synthetic':{'name':'Synthetic fixture','limit':{'context':32000,'output':512}}}}}}))
-        run_cli('opencode',[str(args.opencode.resolve()),'run','--standalone','--print-logs','--format','json','Return the synthetic completion; use no tools.'])
-        wait_until(lambda: any(r['source']=='opencode' for r in receipts))
-    expected = 2 if args.opencode else 1
+    expected = 1
     def prepared():
         try: snap = inbox_snapshot.load(appdata)[0]
         except (OSError, ValueError, KeyError): return False

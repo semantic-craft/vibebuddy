@@ -53,8 +53,6 @@ import SonoriCore
         let identity = AgentIdentity(source: "fixture", accountScope: "local", stableAgentID: "selected")
         let profile = AgentProfile(id: identity, name: "Fixture", voice: .init(voiceID: "fixture", language: "en"))
         try store.save(profile)
-        XCTAssertFalse(flow.confirmVoice(profile), "An unconfirmed source must not qualify")
-        try store.update { $0.connections.append(.init(path: "fixture", scope: "local", sessionID: "selected", source: "fixture")) }
         try store.receive(.init(nativeID: "before", agent: identity, text: "already received", occurredAt: .now), historical: false)
         XCTAssertTrue(flow.confirmVoice(profile)); XCTAssertNil(flow.firstNewReport)
         try store.receive(.init(nativeID: "history", agent: identity, text: "old imported report", occurredAt: .now), historical: true)
@@ -91,7 +89,6 @@ import SonoriCore
         let profile = AgentProfile(id: identity, name: "Fixture", voice: .init(voiceID: "fixture-en", language: "en"))
         try store.save(profile)
         try store.update {
-            $0.connections.append(.init(path: "fixture", scope: "local", sessionID: "a", source: "fixture"))
             var reading = ReadingSettings(); reading.language = .ja; $0.milestoneReading = reading
         }
         let flow = OnboardingController(store: store)
@@ -107,28 +104,28 @@ import SonoriCore
         let reopened = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         XCTAssertFalse(reopened.snapshot.shouldOfferOnboarding)
         var old = InboxSnapshot()
-        old.connections = [.init(path: "fixture", scope: "local", sessionID: "existing")]
+        old.agents = [AgentProfile(id: .init(source: "codex", accountScope: "local", stableAgentID: "existing"), name: "Existing", voice: store.defaultVoice)]
         XCTAssertFalse(old.shouldOfferOnboarding)
     }
 }
 
 final class OnboardingSourceStatusTests: XCTestCase {
-    func testListsEveryPlatformPathWithDetectionState() throws {
+    @MainActor func testListsEveryPlatformWithHookState() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-onboard-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
-        let roots = SourceRoots(home: home, localScope: "local:test")
-        try FileManager.default.createDirectory(at: roots.directory(.codex), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: roots.directory(.cursor), withIntermediateDirectories: true)
-        let statuses = OnboardingSourceStatus.scan(roots: roots, sessionCounts: ["cursor": 3])
-        XCTAssertEqual(statuses.map(\.kind), SourceKind.allCases)
-        let byKind = Dictionary(uniqueKeysWithValues: statuses.map { ($0.kind, $0) })
-        XCTAssertEqual(byKind[.codex]?.state, .empty)
-        XCTAssertEqual(byKind[.codex]?.label, "未检测到会话")
-        XCTAssertEqual(byKind[.codex]?.path, "~/.codex/sessions")
-        XCTAssertEqual(byKind[.cursor]?.state, .detected(3))
-        XCTAssertEqual(byKind[.antigravity]?.state, .missing)
-        XCTAssertTrue(byKind[.antigravity]?.label.hasPrefix("未检测到会话") == true)
-        XCTAssertEqual(byKind[.grokBuild]?.path, "~/.grok/sessions")
+        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let model = AppModel(store: store, housekeeping: false, sourceRoots: SourceRoots(home: home.appendingPathComponent("home"), localScope: "local:test"))
+        var statuses = OnboardingHookStatus.scan(model: model)
+        XCTAssertEqual(statuses.map(\.platform.id), Platform.all.map(\.id))
+        XCTAssertEqual(statuses.map(\.state), [.missing, .missing, .plugin])
+        XCTAssertEqual(statuses.map(\.label), ["未安装 Hook", "未安装 Hook", "未启用"])
+        XCTAssertFalse(statuses.contains(where: \.isReady))
+        _ = model.setHookInstalled("codex", true)
+        statuses = OnboardingHookStatus.scan(model: model)
+        XCTAssertEqual(statuses[1].state, .installed)
+        XCTAssertTrue(statuses[1].isReady)
+        model.setPlatformEnabled("codex", false)
+        XCTAssertEqual(OnboardingHookStatus.scan(model: model)[1].label, "Hook 已安装 · 接收已关闭")
     }
 
     @MainActor func testNoSourceUserCanAuditionSystemVoiceAndDefer() throws {
@@ -138,8 +135,7 @@ final class OnboardingSourceStatusTests: XCTestCase {
         guard let voice = AVSpeechSynthesisVoice.speechVoices().first else { throw XCTSkip("No system voice") }
         let speech = StubSpeechSynthesizer()
         let player = PlaybackController(store: store, synthesizer: speech, services: VoiceServices(credentials: MemoryVoiceCredentials()))
-        let profile = AgentProfile(id: OnboardingSourceStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.identifier, language: voice.language))
-        XCTAssertTrue(store.snapshot.connections.isEmpty)
+        let profile = AgentProfile(id: OnboardingHookStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.identifier, language: voice.language))
         XCTAssertTrue(player.preview(profile))
         XCTAssertEqual(speech.submitted.count, 1)
         XCTAssertTrue(store.snapshot.agents.isEmpty, "Audition must not create a speaker")

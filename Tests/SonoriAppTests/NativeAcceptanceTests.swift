@@ -11,24 +11,6 @@ import SonoriCore
         XCTAssertEqual(chunks.joined(), text)
         XCTAssertTrue(chunks.allSatisfy { $0.count <= 700 })
     }
-    func testRealCodexReadOnlyAcceptance() throws {
-        guard let path = ProcessInfo.processInfo.environment["SONORI_CODEX_ACCEPTANCE_PATH"] else { throw XCTSkip("Opt-in real source acceptance") }
-        let batch = try CodexSource.read(url: URL(fileURLWithPath: path), scope: "acceptance-isolated")
-        guard !batch.reports.isEmpty else { XCTFail("A real completed report is required"); return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriRealSource-\(UUID())/inbox.json")
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let store = try InboxStore(url: url)
-        let voice = try XCTUnwrap(PlaybackController.defaultVoice)
-        try store.save(AgentProfile(id: batch.identity, name: "Codex acceptance", voice: voice))
-        for report in batch.reports { try store.receive(report, historical: true) }
-        XCTAssertTrue(store.snapshot.queue.isEmpty)
-        let count = store.snapshot.reports.count
-        let recovered = try InboxStore(url: url)
-        for report in batch.reports { XCTAssertFalse(try recovered.receive(report, historical: false)) }
-        XCTAssertEqual(recovered.snapshot.reports.count, count)
-        XCTAssertTrue(recovered.snapshot.queue.isEmpty)
-        print("REAL_SOURCE_PASS reports=\(count) restart=pass duplicate=pass historical_queue=0")
-    }
     func testNativeVoicePlaybackPauseSkipReplay() async throws {
         guard ProcessInfo.processInfo.environment["SONORI_NATIVE_ACCEPTANCE"] == "1" else { throw XCTSkip("Opt-in audible system speech") }
         let voice = try XCTUnwrap(PlaybackController.defaultVoice)

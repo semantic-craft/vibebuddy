@@ -34,7 +34,7 @@ import SwiftUI
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         let a = AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "a")
         try store.save(AgentProfile(id: a, name: "a", voice: store.defaultVoice))
-        let model = AppModel(store: store, startMonitoring: false)
+        let model = AppModel(store: store, housekeeping: false)
         XCTAssertNil(model.latestReportSubtitle(.platformSpeaker("codex")))
         try store.receive(Report(nativeID: "r", agent: a, text: "修好了侧栏\n细节", occurredAt: .now), historical: true)
         XCTAssertEqual(model.latestReportSubtitle(.platformSpeaker("codex")), "修好了侧栏")
@@ -46,15 +46,14 @@ import SwiftUI
     func testSetupProgressSkipsTurnedOffPlatformsAndHidesWhenDone() throws {
         let info = Platform.display
         let progress = try XCTUnwrap(LineupSetupProgress([
-            (info("codex"), .connected(failed: 0)), (info("claude-code"), .awaitingOptIn),
-            (info("grok-build"), .turnedOff), (info("cursor"), .pending)]))
+            (info("codex"), .hookReceived), (info("claude-code"), .awaitingOptIn),
+            (info("deepseek-harness"), .turnedOff)]))
         XCTAssertEqual(progress.linked, 1)
-        XCTAssertEqual(progress.total, 3, "a platform the user turned off is not a pending step")
+        XCTAssertEqual(progress.total, 2, "a platform the user turned off is not a pending step")
         XCTAssertEqual(progress.next.platform.id, "claude-code")
         XCTAssertEqual(progress.nextStep, "下一步：在设置里启用 Claude Code")
-        XCTAssertNil(LineupSetupProgress([(info("codex"), .unlinked(delivered: true)), (info("claude-code"), .hookReceived),
-                                          (info("cursor"), .connected(failed: 2)), (info("grok-build"), .turnedOff)]),
-                     "the card hides once every counted platform has delivered, even with all its sessions ended")
-        XCTAssertEqual(LineupSetupProgress([(info("codex"), .unlinked(delivered: false))])?.nextStep, "下一步：连接 Codex")
+        XCTAssertNil(LineupSetupProgress([(info("codex"), .hookInstalled), (info("claude-code"), .hookReceived), (info("deepseek-harness"), .turnedOff)]),
+                     "the card hides once every counted platform has its hook or has delivered")
+        XCTAssertEqual(LineupSetupProgress([(info("codex"), .unlinked)])?.nextStep, "下一步：安装 Codex 的 Hook")
     }
 }

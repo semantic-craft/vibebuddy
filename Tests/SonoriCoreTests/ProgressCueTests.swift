@@ -103,14 +103,4 @@ import XCTest
         XCTAssertNil(store.snapshot.reports.first?.processed)
         XCTAssertEqual(store.snapshot.queue.first?.preparedText, report.text)
     }
-    func testCursorKeepsOnlyFirstUserMessage() throws {
-        let rows: [[String: Any]] = [
-            ["role":"user", "message":["content":[["type":"text", "text":String(repeating: "a", count: 2100)]]]],
-            ["role":"user", "message":["content":[["type":"text", "text":"NEVER SEND SECOND"]]]],
-            ["role":"assistant", "message":["content":[["type":"text", "text":"★ done"]]]]
-        ]
-        let data = try rows.reduce(into: Data()) { $0.append(try JSONSerialization.data(withJSONObject: $1)); $0.append(10) }
-        let batch = try CursorSource.parse(data, identity: .init(source: "cursor", accountScope: "fixture", stableAgentID: "a"), modifiedAt: .distantPast, now: .now)
-        XCTAssertEqual(batch.reports.first?.requirementContext, String(repeating: "a", count: 2000))
-    }
 }

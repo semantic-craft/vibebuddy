@@ -3,7 +3,7 @@ import Foundation
 public enum HookToken {
     public static func read(_ url: URL) throws -> String {
         guard url.resolvingSymlinksInPath() == url.standardizedFileURL,
-              SourceDiscovery.isRegularFile(url) else { throw HookFailure.invalid }
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { throw HookFailure.invalid }
         let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
         let bytes = try handle.read(upToCount: 257) ?? Data()
         guard let text = String(data: bytes, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),

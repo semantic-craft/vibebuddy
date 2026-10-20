@@ -1,7 +1,7 @@
 import Foundation
 
-/// One fixed speaker per platform, as `Platform.speakerPolicy` says: per-agent platforms
-/// (Grok Bot roles) keep every agent, project platforms add one speaker per platform × project (#176).
+/// One fixed speaker per platform, as `Platform.speakerPolicy` says; project platforms add one
+/// speaker per platform × project (#176).
 /// Session-level profiles stay stored untouched; they are shown under their speaker
 /// and take voice, style, rule and reading from it.
 extension AgentIdentity {
@@ -15,9 +15,8 @@ extension AgentIdentity {
     }
     public var isPlatformSpeaker: Bool { accountScope == Self.platformSpeakerScope && stableAgentID == source }
     public var isProjectSpeaker: Bool { accountScope == Self.projectSpeakerScope }
-    /// True for a session or agent merged into a platform or project speaker; false for the
-    /// speakers themselves and for per-agent platforms (Grok Bot roles).
-    public var isMergedSession: Bool { Platform.named(source)?.speakerPolicy != .perAgent && !isPlatformSpeaker && !isProjectSpeaker }
+    /// True for a session merged into a platform or project speaker; false for the speakers themselves.
+    public var isMergedSession: Bool { !isPlatformSpeaker && !isProjectSpeaker }
     /// The platform speaker of a merged session, else the identity itself. It ignores project
     /// speakers: `InboxStore.speaker(of:)` gives the speaker that actually voices a session.
     public var platformSpeakerID: AgentIdentity { isMergedSession ? .platformSpeaker(source) : self }

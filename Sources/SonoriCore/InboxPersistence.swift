@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// The state file: speakers, connections and settings as one JSON document (version 5).
+/// The state file: speakers and settings as one JSON document (version 5).
 /// Reports and the playback queue live in memory only; Sonori reads progress live and
 /// keeps no history. Confined to the owning writer's serial queue.
 final class InboxPersistence: @unchecked Sendable {

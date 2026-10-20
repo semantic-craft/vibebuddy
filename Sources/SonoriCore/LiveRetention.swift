@@ -46,10 +46,8 @@ public enum LiveRetention {
         return dropped
     }
 
-    /// Applies the rule and the dependent cleanup: jobs whose report is gone, connections no
-    /// profile or report has referred to for `maxAge` (a bot cache connection serves several
-    /// agents, so an unreferenced connection is not an orphan yet), aliases to reports no
-    /// longer in memory. Returns whether anything changed.
+    /// Applies the rule and the dependent cleanup: jobs whose report is gone and aliases to
+    /// reports no longer in memory. Returns whether anything changed.
     @discardableResult
     static func apply(to state: inout InboxSnapshot, now: Date, pinned: Set<AgentIdentity>, limits: Limits = .live) -> Bool {
         let gone = dropped(state.reports, now: now, pinned: pinned, queued: Set(state.queue.map(\.reportID)), limits: limits)
@@ -58,15 +56,9 @@ public enum LiveRetention {
         let reportIDs = Set(state.reports.map(\.id))
         let queueCount = state.queue.count
         state.queue.removeAll { !reportIDs.contains($0.reportID) }
-        let cutoff = now.addingTimeInterval(-maxAge)
-        let referenced = Set(state.agents.map(\.id)).union(state.reports.map(\.agent)).union(pinned)
-        let connectionCount = state.connections.count
-        state.connections.removeAll {
-            !referenced.contains($0.identityValue) && !isProtected($0.identityValue, pinned: pinned) && ($0.createdAt == nil || $0.createdAt! < cutoff)
-        }
         let aliases = state.sourceReportAliases?.filter { reportIDs.contains($0.value) }
         let aliasesChanged = aliases?.count != state.sourceReportAliases?.count
         state.sourceReportAliases = aliases
-        return changed || queueCount != state.queue.count || connectionCount != state.connections.count || aliasesChanged
+        return changed || queueCount != state.queue.count || aliasesChanged
     }
 }

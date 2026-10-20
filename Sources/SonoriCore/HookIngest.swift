@@ -17,40 +17,33 @@ public struct HookCompletion: Sendable {
     public var context: String?
     public var occurredAt: Date
     public var workspace: String?
-    public var transcriptPath: String? = nil
 }
 
-/// Decodes final results only. Tool/status/idle-without-text events are acknowledged,
-/// never promoted to invented completions. No network requests or source discovery.
+/// Decodes final results only: a `Stop` with a final message. Lifecycle events without text are
+/// acknowledged, never promoted to invented completions. No network requests, no file reads.
 public enum HookPayload {
     public static let maximumBytes = 512 * 1024
-    public static func decode(_ data: Data, agent: String, home: URL? = nil) throws -> HookCompletion? {
+    /// Claude Code and Codex post the same `Stop` shape (`session_id`, `turn_id`,
+    /// `last_assistant_message`, `cwd`); the DeepSeek Harness plugin mirrors it with `completion_id`.
+    public static func decode(_ data: Data, agent: String) throws -> HookCompletion? {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
         let source = agent
-        guard let platform = Platform.named(source), platform.acceptsHooks else { throw HookFailure.unsupported }
+        guard Platform.named(source) != nil else { throw HookFailure.unsupported }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
-        guard ["Stop", "stop", "afterAgentResponse", "task_complete", "session.idle"].contains(event) else { return nil }
-        guard let session = object["session_id"] as? String ?? object["conversation_id"] as? String,
-              !session.isEmpty, session.utf8.count <= 512 else { throw HookFailure.invalid }
-        var text = object["last_assistant_message"] as? String ?? object["last_agent_message"] as? String
-            ?? object["final_text"] as? String
-        if event == "afterAgentResponse" { text = object["text"] as? String ?? text }
-        var native = object["turn_id"] as? String ?? object["generation_id"] as? String
-            ?? object["completion_id"] as? String ?? object["event_id"] as? String
-        if platform.transport == .hook, platform.requiresOptIn, event != "Stop" { return nil }
-        if source == "zcode" { native = object["turnId"] as? String ?? native }
-        if source == "claude-code", let text { native = ClaudeCodeHook.turnID(object, text: text) }
+        guard event == "Stop" else { return nil }
+        guard let session = object["session_id"] as? String, !session.isEmpty, session.utf8.count <= 512 else { throw HookFailure.invalid }
+        let text = object["last_assistant_message"] as? String
+        var native = object["turn_id"] as? String ?? object["completion_id"] as? String
+        if source == ClaudeCodeHook.source, let text { native = ClaudeCodeHook.turnID(object, text: text) }
         let date = date(object["timestamp"])
         let context = object["requirement_context"] as? String ?? object["prompt"] as? String
-
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         guard text.utf8.count <= 256 * 1024 else { throw HookFailure.invalid }
-        if source == "cursor", home != nil, !(object["transcript_path"] is String) { throw HookFailure.missingCompletion }
         guard let native, !native.isEmpty, native.utf8.count <= 1024 else { throw HookFailure.missingCompletion }
         return HookCompletion(source: source, session: session, nativeID: source == "codex" ? native : "hook:" + native,
                               text: text, context: context.map { String($0.prefix(16_384)) },
-                              occurredAt: date ?? Date(), workspace: object["cwd"] as? String, transcriptPath: object["transcript_path"] as? String)
+                              occurredAt: date ?? Date(), workspace: object["cwd"] as? String)
     }
     private static func date(_ value: Any?) -> Date? {
         guard let value = value as? String else { return nil }
@@ -60,9 +53,8 @@ public enum HookPayload {
 }
 
 @MainActor public enum HookIngest {
-    /// The listener's path: the receipt is acknowledged only once it is on disk, and the
-    /// main thread keeps running while the writer commits (it used to wait in `flush`,
-    /// behind any background commit or cold-zone query on the same writer queue).
+    /// The listener's path: the receipt is acknowledged once the state file is current, and the
+    /// main thread keeps running while the writer commits.
     @discardableResult public static func receive(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool = false) async throws -> IntakeOutcome {
         let outcome = try accept(completion, in: store, roots: roots, silent: silent)
         guard await store.commitDurably() == nil else { throw HookFailure.invalid }
@@ -78,28 +70,16 @@ public enum HookPayload {
     /// Resolves the hook's session, then hands the report to intake. Persistence is the caller's.
     private static func accept(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool) throws -> IntakeOutcome {
         let preferences = store.snapshot.sourcePreferences ?? SourcePreferences()
-        // The hook transport of a file platform can be switched off on its own.
-        if (preferences.hookDisabledSources ?? []).contains(completion.source) || !preferences.isEnabled(platform: completion.source) { return .disabled }
-        var canonical: Report?
-        if completion.source == "cursor", let path = completion.transcriptPath {
-            let url = URL(fileURLWithPath: path).standardizedFileURL
-            let root = roots.directory(.cursor).standardizedFileURL
-            guard url.path.hasPrefix(root.path + "/"), url.resolvingSymlinksInPath() == url else { throw HookFailure.invalid }
-            let batch = try CursorSource.read(url: url, scope: roots.scope(.cursor), now: Date().addingTimeInterval(30))
-            guard batch.identity.stableAgentID == completion.session, let last = batch.reports.last, last.text == completion.text else { throw HookFailure.conflict }
-            canonical = last
-        }
-        let scope = completion.source == "codex" ? roots.scope(.codex) : completion.source == "cursor" ? roots.scope(.cursor) : roots.localScope + ":" + completion.source
+        guard preferences.isEnabled(platform: completion.source) else { return .disabled }
+        let scope = roots.scope(for: completion.source)
         let matched = store.snapshot.agents.filter { $0.id.source == completion.source && $0.id.stableAgentID == completion.session && $0.id.accountScope.hasPrefix(scope) }
         guard matched.count <= 1 else { throw HookFailure.conflict }
-        let identity = canonical?.agent ?? matched.first?.id ?? AgentIdentity(source: completion.source, accountScope: scope, stableAgentID: completion.session)
-        if (preferences.disconnectedSessions ?? []).contains(identity) { return .disabled }
-        var report = Report(nativeID: completion.nativeID, agent: identity, text: completion.text, occurredAt: canonical?.occurredAt ?? completion.occurredAt, sourceStatus: "Hook 完成回报")
-        report.sourceTimeUnknown = canonical?.sourceTimeUnknown
-        report.hookReceipt = HookReceipt(fileNativeID: canonical?.nativeID); report.requirementContext = completion.context
+        let identity = matched.first?.id ?? AgentIdentity(source: completion.source, accountScope: scope, stableAgentID: completion.session)
+        var report = Report(nativeID: completion.nativeID, agent: identity, text: completion.text, occurredAt: completion.occurredAt, sourceStatus: "Hook 完成回报")
+        report.hookReceipt = HookReceipt(); report.requirementContext = completion.context
         if silent { report.automaticEligible = false }
-        var batch = CodexBatch(identity: identity, reports: [report])
+        var batch = ReportBatch(identity: identity, reports: [report])
         batch.workingDirectory = completion.workspace
-        return try store.admit(batch, origin: .hook)
+        return try store.admit(batch)
     }
 }

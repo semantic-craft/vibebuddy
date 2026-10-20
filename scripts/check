@@ -9,5 +9,5 @@ swift test
 for test in test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py; do
   python3 -I "scripts/${test}"
 done
-node --test scripts/test-sonori-dsh.mjs scripts/test-sonori-plugin.mjs scripts/test-sonori-plugin-v2.mjs
+node --test scripts/test-sonori-dsh.mjs
 echo "check: passed"

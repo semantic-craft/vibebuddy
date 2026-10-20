@@ -19,6 +19,7 @@ REPOS=(
   "LaunchAtLogin-Modern|https://github.com/sindresorhus/LaunchAtLogin-Modern|a04ec1c363be3627734f6dad757d82f5d4fa8fcc||MIT"
   "claude-code-hooks-mastery|https://github.com/disler/claude-code-hooks-mastery|052ad1cbd5aeb1ec4a1def22012d1293c6225625||none"
   "codex|https://github.com/openai/codex|89461ea6833832b0551ce24ee32205824d5c108d|codex-rs/protocol codex-rs/rollout codex-rs/core/src/rollout docs|Apache-2.0"
+  "AgentVibes|https://github.com/paulpreibisch/AgentVibes|f62c8ff7d53e449243537a241024b19f855cea80||Apache-2.0"
 )
 
 sync_repo() {

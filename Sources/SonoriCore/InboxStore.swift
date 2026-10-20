@@ -4,9 +4,9 @@ import OSLog
 
 public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, conflict, missingAgent, missingReport, queueFull }
 
-/// One writer per application. Speakers, connections and settings persist in the state
-/// file; reports and the playback queue are memory only (`LiveRetention`): Sonori reads
-/// progress live and keeps no history.
+/// One writer per application. Speakers and settings persist in the state file; reports and
+/// the playback queue are memory only (`LiveRetention`): Sonori reads progress live and keeps
+/// no history.
 @MainActor public final class InboxStore: ObservableObject {
     @Published public private(set) var snapshot: InboxSnapshot { didSet { speakerCache = nil } }
     /// `speakers` for the current snapshot; cleared on every snapshot change.
@@ -20,24 +20,16 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     private let persistence: InboxPersistence
     private let writer: BackgroundInboxWriter
     /// Every report ID received in this process, including those trimmed from memory, so a
-    /// re-read source tail or a retried hook never speaks the same report twice.
+    /// retried hook delivery never speaks the same report twice.
     private(set) var seenReportIDs = Set<String>()
-    /// When this process opened the store. A file report dated before it happened while Sonori
-    /// was not listening and is history, never live progress (`IntakeOrigin.poll`).
-    public let launchedAt: Date
-    /// Modification date of the state file when it was opened (nil for a new store): a source
-    /// file older than this changed nothing since the last run and needs no parse at launch.
-    public private(set) var loadedFileDate: Date?
 
-    public init(url: URL, launchedAt: Date = .now) throws {
+    public init(url: URL) throws {
         self.url = url
-        self.launchedAt = launchedAt
         contentStyle = ContentStyleStore(url: url.deletingLastPathComponent().appendingPathComponent("content-style.json"))
         persistence = InboxPersistence(url: url)
         writer = BackgroundInboxWriter(persistence: persistence)
         var needsSave = false
         if FileManager.default.fileExists(atPath: url.path) {
-            loadedFileDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
             snapshot = try persistence.load()
             for i in snapshot.agents.indices {
                 snapshot.agents[i].voice = snapshot.agents[i].voice.binding(snapshot.agents[i].catalogVoice)
@@ -49,18 +41,16 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         needsSave = needsSave || previousChimes != snapshot.agents.map(\.chime)
         if needsSave { try persistNow(snapshot) }
     }
-    /// Platforms this build no longer knows (Yobiru, retired 2026-10-20). Their connections
-    /// would poll into read failures and their speakers would show as 「其他平台」, so the
-    /// whole trace goes; nothing else can produce these identities again.
-    static let retiredPlatforms: Set<String> = ["yobiru"]
+    /// Platforms this build no longer knows: Yobiru (retired 2026-10-20) and the file-read
+    /// platforms dropped with the file sources (2026-10-20). Their speakers would show as
+    /// 「其他平台」 and nothing can produce these identities again, so the whole trace goes.
+    static let retiredPlatforms: Set<String> = ["yobiru", "zcode", "grok-bot-cache", "opencode", "cursor", "grok-build", "antigravity"]
     static func dropRetiredPlatforms(_ snapshot: inout InboxSnapshot) -> Bool {
         let retired = retiredPlatforms
         let before = snapshot
-        snapshot.connections.removeAll { retired.contains($0.kind) }
         snapshot.agents.removeAll { retired.contains($0.id.source) }
         snapshot.reports.removeAll { retired.contains($0.agent.source) }
         snapshot.queue.removeAll { $0.source.map(retired.contains) == true }
-        snapshot.sourcePreferences?.disconnectedSessions?.removeAll { retired.contains($0.source) }
         for key in retired { snapshot.sourcePreferences?.defaults?[key] = nil }
         return snapshot != before
     }
@@ -283,20 +273,15 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public func trim(now: Date = .now) throws {
         try update(now: now) { _ in }
     }
+    /// How long a session with no report left stays in the lineup after it joined.
+    public static let warmWindow: TimeInterval = 30 * 60
     /// Short-lived session cleanup (#139). A session profile leaves the lineup once it was never
-    /// customized, has no active or warm connection, and has no report left in memory for
-    /// `SourceActivityPolicy.warmWindow` since it joined (the lineup is for live progress);
-    /// after seven days without a report it is marked ended. Session IDs the user pinned stay.
-    public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = [], activeConnections: Set<AgentIdentity> = []) throws {
+    /// customized and has no report left in memory for `warmWindow` since it joined (the lineup
+    /// is for live progress); after seven days without a report it is marked ended. Session IDs
+    /// the user pinned stay.
+    public func cleanUpSessions(now: Date = .now, pinned: Set<AgentIdentity> = []) throws {
         let effectivePinned = pinned.union(retentionPins)
         let latest = Dictionary(grouping: snapshot.reports, by: \.agent).mapValues { $0.map(\.receivedAt).max()! }
-        var liveConnections = activeConnections
-        for connection in snapshot.connections {
-            if let created = connection.createdAt,
-               SourceActivityPolicy.schedule(lastChange: created, now: now).tier <= .warm {
-                liveConnections.insert(connection.identityValue)
-            }
-        }
         var ended = Set<AgentIdentity>(), removed = Set<AgentIdentity>(), initialize = Set<AgentIdentity>(), retainSticky = Set<AgentIdentity>()
         for profile in snapshot.agents {
             guard Self.isShortLivedSession(profile.id) else { continue }
@@ -308,9 +293,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             let latestReport = latest[profile.id]
             let activity = latestReport ?? profile.joinedAt ?? now
             if latestReport == nil && profile.joinedAt == nil { initialize.insert(profile.id) }
-            if liveConnections.contains(profile.id) { continue }
             let age = now.timeIntervalSince(activity)
-            if age >= LiveRetention.maxAge || (latestReport == nil && age >= SourceActivityPolicy.warmWindow) {
+            if age >= LiveRetention.maxAge || (latestReport == nil && age >= Self.warmWindow) {
                 removed.insert(profile.id)
             } else if age >= 7 * 24 * 60 * 60 { ended.insert(profile.id) }
         }

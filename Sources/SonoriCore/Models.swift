@@ -87,12 +87,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
             return true
         }
         let title = Platform.name(of: id.source)
-        let legacy = id.source == "antigravity" ? "Antigravity" : title
-        for prefix in Set([title, legacy]) {
-            if trimmed == "\(prefix) · \(id.stableAgentID)" || trimmed == "\(prefix) · \(id.stableAgentID.suffix(6))" {
-                return true
-            }
-        }
+        if trimmed == "\(title) · \(id.stableAgentID)" || trimmed == "\(title) · \(id.stableAgentID.suffix(6))" { return true }
         if let firstContext = reports.filter({ $0.agent == id }).min(by: { $0.occurredAt < $1.occurredAt })?.requirementContext,
            let derived = SessionTitle.userMessage(firstContext),
            trimmed == derived || trimmed == SessionTitle.displayName(title: derived) {
@@ -204,19 +199,6 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public struct SourceConnection: Codable, Equatable, Identifiable, Sendable {
-    public var id: String { path }
-    public let path: String
-    public let source: String?
-    public var kind: String { source ?? "codex" }
-    public let scope: String
-    public let sessionID: String
-    public var createdAt: Date?
-    public init(path: String, scope: String, sessionID: String, source: String = "codex") {
-        self.path = path; self.scope = scope; self.sessionID = sessionID; self.source = source; self.createdAt = .now
-    }
-}
-
 public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var onboarding: OnboardingProgress?
     public var textService: TextServiceSettings?
@@ -230,7 +212,6 @@ public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []
     public var queue: [SpeechJob] = []
-    public var connections: [SourceConnection] = []
     public var paused = true
     public var automatic = true
     public var quietHoursEnabled = false

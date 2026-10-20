@@ -69,13 +69,15 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.agents.first?.voice,voice)
         XCTAssertNil(store.snapshot.reports.first?.actualVoice)
     }
-    func testSourcePrefixUsesRecordedNameAndLegacyJobsHaveNoEmptySource() throws {
-        let identity = AgentIdentity(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "bot")
+    func testSpokenPrefixIsTheSpeakerNameOnly() throws {
+        let identity = AgentIdentity(source: "deepseek-harness", accountScope: "fixture", stableAgentID: "bot")
         let profile = AgentProfile(id: identity, name: "Sonori", voice: VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini"))
         var job = SpeechJob(report: Report(nativeID: "one", agent: identity, text: "変更しました。", occurredAt: .now), profile: profile)
-        XCTAssertEqual(SpeechPlan.spokenText("変更しました。", job: job), "Sonori、Grok Botから、変更しました。との通知です。")
+        XCTAssertEqual(SpeechPlan.spokenText("変更しました。", job: job), "Sonoriから、変更しました。との通知です。", "the platform is not read out")
         job.source = nil
         XCTAssertEqual(SpeechPlan.spokenText("変更しました。", job: job), "Sonoriから、変更しました。との通知です。")
+        job.voice.language = "zh-CN"
+        XCTAssertEqual(SpeechPlan.spokenText("改好了。", job: job), "Sonori。改好了。")
     }
     func testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService() async throws {
         let (store, root) = try fixture()
