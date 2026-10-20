@@ -1,6 +1,6 @@
 import AppKit
 
-/// C variant: long-haired girl with headphones and a side hair clip.
+/// Flat logo-style side profile of the Sonori girl with headphones, rasterized from Resources/MenuAvatar.png.
 /// Mac App/Dock uses the separate B artwork.
 /// Alpha-only template rendering lets the actual menu bar choose its foreground.
 @MainActor enum AvatarGlyph {
