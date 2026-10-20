@@ -23,7 +23,7 @@ public struct ReportTextService: Sendable {
     }
     public func generate(text: String, reading: ReadingSettings, service: TextServiceSettings, key: String, requirementContext: String? = nil) async throws -> ProcessedText {
         let request = try Self.request(text: text, reading: reading, service: service, key: key, requirementContext: requirementContext)
-        let id = ReportTextCache.fingerprint(["report-editor-v3", service.provider?.rawValue ?? "custom", text, reading.summary ? "summary" : "translation", reading.language.rawValue,
+        let id = ReportTextCache.fingerprint(["report-editor-v4", service.provider?.rawValue ?? "custom", text, reading.summary ? "summary" : "translation", reading.language.rawValue,
             service.id.uuidString, service.endpoint, service.model, key, requirementContext ?? "",
             reading.contentStyle.style.rawValue, reading.contentStyle.customPrompt, reading.styleWording ?? ""])
         return try await ReportTextCache.shared.value(for: id, cacheFailures: false) {

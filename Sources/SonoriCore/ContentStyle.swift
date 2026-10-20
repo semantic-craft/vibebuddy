@@ -12,7 +12,7 @@ public enum ContentStyle: String, Codable, CaseIterable, Sendable {
         switch self {
         case .concise: "两到三句：做了什么、结果、要不要你处理。"
         case .detailed: "展开原文里的经过、依据、结果和取舍；没有的不补。"
-        case .action: "第一句就是你下一步能做的事，再说刚完成什么、还有几件待你决定。按 i-have-adhd 规则整形。"
+        case .action: "第一句就是你下一步能做的事，再说刚完成什么，最后只留一件待你决定的事。"
         case .custom: "你的表达偏好；事实、语言和长度约束仍然生效。"
         }
     }
@@ -22,7 +22,7 @@ public enum ContentStyle: String, Codable, CaseIterable, Sendable {
         case .concise: (150, 600)
         case .detailed: (500, 2000)
         case .action: (200, 800)
-        case .custom: (300, 1200)
+        case .custom: (150, 600)
         }
     }
     public init(from decoder: Decoder) throws {
