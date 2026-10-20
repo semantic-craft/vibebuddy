@@ -17,8 +17,6 @@ struct LineupWall: View {
     @State private var query = ""
     @State private var searchRequest = 0
     @FocusState private var searchField: LineupSearchField?
-    /// Keyboard focus starts on the speaker list, not on the setup card's link (#239).
-    @FocusState private var listFocused: Bool
     @State private var groupName = ""
     @State private var addingGroup = false
     @State private var presetDepartment: String?
@@ -99,7 +97,7 @@ struct LineupWall: View {
                             }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineupPlatformSection(section.source))
                         }
                     }
-                }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row).focused($listFocused)
+                }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
                     .overlay {
                         if case .platform(let source) = selection, !model.sourceEnabled(source) {
                             let platform = Platform.display(source)
@@ -156,7 +154,6 @@ struct LineupWall: View {
             if let department = presetDepartment { DepartmentPresets(department: department, model: model, store: store) }
         }
         .background(LineupSearchShortcut(search: focusSearch))
-        .defaultFocus($listFocused, true)
         .focusedSceneValue(\.lineupActions, LineupActions(search: focusSearch))
         .onChange(of: selection) { _, _ in selected = nil }
         .onChange(of: selected) { _, identity in
@@ -234,7 +231,8 @@ struct LineupWall: View {
                 Button { openPlatformSettings(progress.next.platform.id) } label: {
                     Label(progress.nextStep, systemImage: "chevron.right").labelStyle(TrailingIconLabelStyle())
                 }
-                .buttonStyle(.link).font(Theme.Font.meta)
+                // A link in a sidebar card must not be where keyboard focus starts (#239).
+                .buttonStyle(.link).font(Theme.Font.meta).focusable(false)
                 .accessibilityIdentifier(AXID.lineup("setupNext"))
             }
             .padding(Theme.Space.md)
