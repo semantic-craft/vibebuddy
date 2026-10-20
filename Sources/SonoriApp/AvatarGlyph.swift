@@ -1,6 +1,6 @@
 import AppKit
 
-/// C variant: long-haired girl with headphones and a side hair clip.
+/// Solid silhouette of a hime-cut girl with a hair bow, rasterized from Resources/MenuAvatar.svg.
 /// Mac App/Dock uses the separate B artwork.
 /// Alpha-only template rendering lets the actual menu bar choose its foreground.
 @MainActor enum AvatarGlyph {
