@@ -120,7 +120,7 @@ struct PersonaSettingsView: View {
     }
     static func bindingSummary(_ persona: Persona) -> String {
         let voices = persona.voices.keys.map { LineupCatalog.providerName($0.rawValue) }.sorted()
-        let voiceText = voices.isEmpty ? "不换音色" : "配套音色：" + voices.joined(separator: "、")
+        let voiceText = voices.isEmpty ? "不推荐音色" : "推荐音色：" + voices.joined(separator: "、")
         let languages = Set(persona.tones.keys).union(persona.wordings.keys).map(\.rawValue).sorted().joined(separator: " ")
         return voiceText + " · 语言：" + (languages.isEmpty ? "无" : languages)
     }

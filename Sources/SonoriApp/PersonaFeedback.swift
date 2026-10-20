@@ -9,19 +9,25 @@ enum PersonaFeedback {
         let result = PersonaResolution(voice: voice, reading: reading, catalog: catalog,
                                       qwenUseIntl: store.snapshot.voiceProviderSettings?["qwen"]?.qwenUseIntl ?? false)
         let provider = LineupCatalog.providerName(voice.provider)
-        let voiceName = result.delivery.voice?.voice ?? LineupCatalog.voice(of: profile).name
+        let voiceName = LineupCatalog.voice(of: profile).name
         var parts = ["实际声音：\(provider) · \(voiceName) · \(voice.language)。"]
-        guard let persona = result.persona else { return parts[0] + " 标准播报，不应用人设。" }
-        if result.delivery.voice != nil { parts.append("「\(persona.name)」使用配套音色。") }
-        else { parts.append("保留当前音色。") }
-        if result.delivery.persona != nil { parts.append("向声音服务发送此语言的人设声线指令。") }
-        if result.delivery.prosody != .neutral { parts.append("应用人设语速／音高（以服务支持项为准）。") }
-        if result.delivery.voice == nil && result.delivery.persona == nil && result.delivery.prosody == .neutral {
-            parts.append("当前服务和语言不改变声线。")
+        let cueIsEmpty = voice.deliveryCue?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+        let chosen = voice.delivery == DeliveryPreset.customID ? (cueIsEmpty ? "自定义指令还没写，先跟随人设" : "自定义指令") : DeliveryCatalog[voice.delivery]?.name
+        guard let persona = result.persona else {
+            if let chosen { parts.append(deliveryLine(chosen: chosen, delivery: result.delivery)) }
+            return parts.joined(separator: " ") + " 标准播报，不应用人设。"
         }
+        parts.append(deliveryLine(chosen: chosen ?? "跟随人设「\(persona.name)」", delivery: result.delivery))
         if result.wording != nil { parts.append("摘要口吻随人设变化；需要已连接的摘要服务。") }
         else { parts.append("当前读原文，正文措辞不随人设改变。") }
         return parts.joined(separator: " ")
+    }
+    /// 「演绎：沉稳成熟，发送语气指令。」 or what the vendor can actually do with it.
+    private static func deliveryLine(chosen: String, delivery: SpeechDelivery) -> String {
+        var effects: [String] = []
+        if delivery.persona != nil { effects.append("发送语气指令") }
+        if delivery.prosody != .neutral { effects.append("调整语速／音高") }
+        return "演绎：\(chosen)，" + (effects.isEmpty ? "当前服务和语言不改变声线。" : effects.joined(separator: "、") + "，音色不变。")
     }
 
     @MainActor static func previewProfile(_ persona: Persona, store: InboxStore) -> AgentProfile {

@@ -1,14 +1,13 @@
 import Foundation
 
-/// How one read-aloud request is delivered: the persona's note to the vendor, the voice the
-/// persona speaks with (when it has one for this vendor), and its numeric prosody. Built by
-/// `SonoriCore.Persona` from a persona file; `.plain` is exactly the request before personas existed.
+/// How one read-aloud request is delivered: the delivery note to the vendor and its numeric
+/// prosody. The voice itself is never part of it (#261): a persona or delivery colours the
+/// voice the user chose, it does not replace it. `.plain` is exactly the request before personas existed.
 public struct SpeechDelivery: Sendable, Equatable {
     public var persona: VoicePersona?
-    public var voice: StyledVoice?
     public var prosody: VoiceProsody
-    public init(persona: VoicePersona? = nil, voice: StyledVoice? = nil, prosody: VoiceProsody = .neutral) {
-        self.persona = persona; self.voice = voice; self.prosody = prosody
+    public init(persona: VoicePersona? = nil, prosody: VoiceProsody = .neutral) {
+        self.persona = persona; self.prosody = prosody
     }
     public static let plain = SpeechDelivery()
 }
@@ -23,17 +22,25 @@ public struct VoicePersona: Sendable, Equatable {
     /// so every Chinese one stays under 50 characters.
     public let speaker: String
     public let language: VoiceLanguage
+    /// True when `tone` is already a complete direction the user wrote; it goes out verbatim.
+    public let verbatim: Bool
 
     public init(tone: String, speaker: String, language: VoiceLanguage) {
         self.tone = tone
         self.speaker = speaker
         self.language = language
+        verbatim = false
+    }
+    /// A user's own direction, sent as written to every vendor shape.
+    public init(instruction: String, language: VoiceLanguage) {
+        tone = instruction; speaker = instruction; self.language = language; verbatim = true
     }
 
     /// A stage direction before the line, for a vendor whose examples frame
     /// the instruction as one ("用最悲伤的语气演绎下面这句话：").
     public var cue: String {
-        switch language {
+        if verbatim { return tone }
+        return switch language {
         case .chinese: "用\(tone)的语气演绎下面这句话："
         case .english: "Perform the next lines in a \(tone) voice:"
         case .japanese: "次の文章を、\(tone)口調で読んでください："
@@ -42,8 +49,8 @@ public struct VoicePersona: Sendable, Equatable {
     }
 }
 
-/// The voice a persona speaks with, and the model that voice needs — pinned,
-/// because a hand-set model (a cloning resource, TTS 1.0) would reject it.
+/// A voice a persona file recommends for one vendor, with the model that voice needs. Shown
+/// as a suggestion (#264); never applied to a request behind the user's back (#261).
 public struct StyledVoice: Sendable, Equatable {
     public let model: String
     public let voice: String

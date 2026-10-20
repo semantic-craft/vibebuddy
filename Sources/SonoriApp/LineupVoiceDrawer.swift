@@ -56,7 +56,7 @@ struct LineupVoiceDrawer: View {
                     model.perform { try store.setOverrides(!profile.hasOverrides, for: profile.id) }
                 }.accessibilityIdentifier(ax("inheritance"))
                 LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: LineupCatalog.voice(of: effectiveProfile).name, speakerName: speakerName)).accessibilityIdentifier(ax("currentVoice"))
-                Text("音色、朗读方式、提示规则跟随平台；人设跟随全局。改哪项只固定哪项。").font(Theme.Font.meta).foregroundStyle(.secondary)
+                Text("音色、朗读方式、提示规则跟随平台；人设跟随全局，演绎跟随人设。改哪项只固定哪项。").font(Theme.Font.meta).foregroundStyle(.secondary)
                 styleControls
                 TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
@@ -169,12 +169,37 @@ struct LineupVoiceDrawer: View {
             }
             Text(voice.style == nil ? "跟随设置里的全局人设；在面板里一键切换时它会一起变。" : "这个说话者固定用「\(catalog[voice.style]?.name ?? "")」，换全局人设不影响它。").font(Theme.Font.meta).foregroundStyle(.secondary)
         }.padding(.vertical, Theme.Space.xs)
+        deliveryControls(voice)
         Text(PersonaFeedback.describe(profile: effectiveProfile, store: store, catalog: catalog))
             .font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
         Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in updateVoice { $0.rate = value } }), in: 0.25...0.75) { Text("语速") }
             .accessibilityIdentifier(ax("rate"))
         Slider(value: Binding(get: { effectiveProfile.voice.volume }, set: { value in updateVoice { $0.volume = value } }), in: 0...1) { Text("音量") }
             .accessibilityIdentifier(ax("volume"))
+    }
+    /// Delivery (#261): how the chosen voice performs, independent of the persona and the voice.
+    @ViewBuilder private func deliveryControls(_ voice: VoiceProfile) -> some View {
+        let capability = DeliveryCapability.of(provider: voice.provider)
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Text("演绎").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary)
+            ChipFlow {
+                Chip(title: "跟随人设", selected: voice.delivery == nil, identifier: ax("delivery.none")) { updateVoice { $0.delivery = nil; $0.deliveryCue = nil } }
+                ForEach(DeliveryCatalog.presets) { preset in
+                    Chip(title: preset.name, selected: voice.delivery == preset.id, identifier: ax("delivery.\(preset.id)")) { updateVoice { $0.delivery = preset.id; $0.deliveryCue = nil } }
+                }
+                Chip(title: "自定义指令", selected: voice.delivery == DeliveryPreset.customID, identifier: ax("delivery.custom")) { updateVoice { $0.delivery = DeliveryPreset.customID } }
+            }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("delivery"))
+            if voice.delivery == DeliveryPreset.customID {
+                TextField("", text: Binding(get: { voice.deliveryCue ?? "" }, set: { value in updateVoice { $0.deliveryCue = value } }), prompt: Text("例：像资深同事汇报，不急不躁"))
+                    .textFieldStyle(.roundedBorder).accessibilityLabel("自定义语气指令").accessibilityIdentifier(ax("deliveryCue"))
+            }
+            Text(voice.delivery == nil ? "用人设文件里的声线和语速音高。换人设、换音色都不动这里。"
+                 : DeliveryCatalog[voice.delivery]?.description ?? "指令原样发给声音服务，放在正文前面。")
+                .font(Theme.Font.meta).foregroundStyle(.secondary)
+            if let limitation = capability.limitation {
+                Label(limitation, systemImage: "info.circle").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("deliveryLimit"))
+            }
+        }.padding(.vertical, Theme.Space.xs)
     }
     // Each control sets only its own field (#238); the store ignores a choice equal to what is inherited.
     private func updateVoice(_ change: @escaping (inout VoiceProfile) -> Void) { model.perform { try store.adjustVoice(for: profile.id, change) } }

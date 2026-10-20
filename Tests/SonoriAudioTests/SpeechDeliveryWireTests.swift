@@ -10,7 +10,7 @@ struct SpeechDeliveryWireTests {
     static let sultryJa = VoicePersona(tone: "低く息混じりで、ゆったりとした", speaker: "穏やかで柔らかな声。", language: .japanese)
 
     @Test func plainSendsNoInstructionAnywhere() {
-        #expect(SpeechDelivery.plain.persona == nil && SpeechDelivery.plain.voice == nil)
+        #expect(SpeechDelivery.plain.persona == nil && SpeechDelivery.plain.prosody == .neutral)
         #expect(QwenSpeechSynthesizer(workspaceID: nil, useIntl: false).parameters()["instruction"] == nil)
         #expect(OpenAISpeechSynthesizer().requestBody("x")["instructions"] == nil)
         #expect(GrokSpeechSynthesizer().requestBody("x")["speed"] == nil)
@@ -20,17 +20,15 @@ struct SpeechDeliveryWireTests {
         #expect(minimax?["speed"] as? Double == 1 && minimax?["pitch"] as? Int == 0)
     }
 
-    @Test func qwenInstructionAndStyledVoice() {
-        let delivery = SpeechDelivery(persona: Self.sweet, voice: StyledVoice(model: QwenSpeechSynthesizer.styledModel, voice: "anyuqing_v3.1"))
+    @Test func qwenInstructionKeepsTheChosenVoice() {
+        let delivery = SpeechDelivery(persona: Self.sweet)
         let config = SpeechSynthesisConfiguration(provider: .qwen, model: QwenSpeechSynthesizer.defaultModel, voice: "longanfengyue", language: .chinese, delivery: delivery)
-        #expect(config.effectiveVoice == "anyuqing_v3.1")
-        #expect(config.effectiveModel == QwenSpeechSynthesizer.styledModel)
+        #expect(config.voice == "longanfengyue")
+        #expect(config.effectiveModel == QwenSpeechSynthesizer.defaultModel)
         let params = QwenSpeechSynthesizer(workspaceID: nil, useIntl: false, persona: config.persona, language: .chinese).parameters()
         #expect(params["instruction"] as? String == Self.sweet.speaker)
         // Alibaba caps `instruction` at 100 units with each Han character counting two.
         #expect(Self.sweet.speaker.count < 50)
-        let plain = SpeechSynthesisConfiguration(provider: .qwen, model: "", voice: "longanfengyue", language: .chinese)
-        #expect(plain.effectiveVoice == "longanfengyue")
     }
 
     @Test func doubaoContextTextsIsAJSONString() throws {
@@ -40,9 +38,6 @@ struct SpeechDeliveryWireTests {
         let object = try #require(JSONSerialization.jsonObject(with: Data(additions.utf8)) as? [String: Any])
         #expect((object["context_texts"] as? [String])?.first?.hasPrefix("次の文章を") == true)
         #expect(object["explicit_language"] as? String == "ja")
-        let styled = SpeechSynthesisConfiguration(provider: .doubao, model: "", voice: "zh_female_vv_uranus_bigtts", language: .chinese,
-                                                  delivery: SpeechDelivery(voice: StyledVoice(model: DoubaoSpeechSynthesizer.defaultModel, voice: "zh_female_zhixingnv_uranus_bigtts")))
-        #expect(styled.effectiveVoice == "zh_female_zhixingnv_uranus_bigtts")
     }
 
     @Test func koreanReadingNamesTheLanguageOnTheWire() throws {
@@ -60,9 +55,6 @@ struct SpeechDeliveryWireTests {
         let setting = mm["voice_setting"] as? [String: Any]
         #expect(setting?["speed"] as? Double == 0.9 && setting?["pitch"] as? Int == -1)
         #expect(mm["language_boost"] as? String == "Japanese")
-        let styled = SpeechSynthesisConfiguration(provider: .minimax, model: "", voice: "x", language: .chinese,
-                                                  delivery: SpeechDelivery(voice: StyledVoice(model: MiniMaxSpeechSynthesizer.defaultModel, voice: "wumei_yujie"), prosody: slow))
-        #expect(styled.effectiveVoice == "wumei_yujie")
         #expect(GrokSpeechSynthesizer(language: .japanese, speed: quick.speed).requestBody("x")["speed"] as? Double == 1.05)
         #expect(GrokSpeechSynthesizer(speed: 9).requestBody("x")["speed"] as? Double == 1.5)
         #expect(quick.edgeRate == "+5%" && quick.edgePitch == "+4%")

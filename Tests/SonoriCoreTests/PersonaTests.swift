@@ -28,21 +28,18 @@ final class PersonaTests: XCTestCase {
         XCTAssertNil(catalog[nil]); XCTAssertNil(catalog["girlNextDoor"]); XCTAssertNil(catalog[" "])
     }
 
-    func testDeliveryUsesTheBoundVoiceOnlyForChineseAndNotOnQwenIntl() throws {
+    func testDeliveryCarriesToneAndProsodyPerLanguage() throws {
         let sultry = try XCTUnwrap(PersonaLibraryLoader.bundled()["sultry"])
-        let qwen = sultry.delivery(for: .qwen, language: .chinese)
-        XCTAssertEqual(qwen.voice?.voice, "anruorou_v3.1")
-        XCTAssertEqual(qwen.persona?.speaker, sultry.tones[.chinese]?.speaker)
-        XCTAssertEqual(qwen.prosody, VoiceProsody(speed: 0.9, pitchSteps: -1))
-        XCTAssertNil(sultry.delivery(for: .qwen, language: .chinese, qwenUseIntl: true).voice, "persona voices were verified on the Beijing endpoint only")
-        let japanese = sultry.delivery(for: .minimax, language: .japanese)
-        XCTAssertNil(japanese.voice, "the bound voices speak Chinese")
-        XCTAssertEqual(japanese.persona?.cue.hasPrefix("次の文章を"), true)
-        XCTAssertNil(sultry.delivery(for: .gemini, language: .korean).persona, "no note in a language the file does not write")
+        let chinese = sultry.delivery(language: .chinese)
+        XCTAssertEqual(chinese.persona?.speaker, sultry.tones[.chinese]?.speaker)
+        XCTAssertEqual(chinese.prosody, VoiceProsody(speed: 0.9, pitchSteps: -1))
+        XCTAssertEqual(sultry.voices[.qwen]?.voice, "anruorou_v3.1", "the file still recommends a voice; #264 shows it, nothing applies it")
+        XCTAssertEqual(sultry.delivery(language: .japanese).persona?.cue.hasPrefix("次の文章を"), true)
+        XCTAssertNil(sultry.delivery(language: .korean).persona, "no note in a language the file does not write")
         // A Chinese-only persona still rewords an English summary (the editor fixes the language) but sends no delivery note.
         let huola = try XCTUnwrap(PersonaLibraryLoader.bundled()["huola"])
         XCTAssertEqual(huola.wording(.english), huola.wording(.chinese))
-        XCTAssertNil(huola.delivery(for: .openai, language: .english).persona)
+        XCTAssertNil(huola.delivery(language: .english).persona)
     }
 
     func testUserFolderIsSeededOnceAndUserEditsWin() throws {
