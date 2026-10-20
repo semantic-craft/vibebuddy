@@ -26,7 +26,7 @@ private struct VoiceProviderRow: View {
             BrandTile(mark: .provider(provider.rawValue), size: Theme.Size.tileInline)
             Text(LineupCatalog.providerName(provider.rawValue))
             Spacer()
-            Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : "无需密钥 · 待测试"))
+            Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : ConnectionStatus.keyless(verifiedAt: store.connectionVerified(InboxStore.voiceConnectionKey(provider.rawValue)))))
                 .font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
                 .accessibilityLabel(LineupCatalog.providerName(provider.rawValue) + "连接状态")
                 .accessibilityValue(services.statuses[provider] ?? "待连接")

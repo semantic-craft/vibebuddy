@@ -239,6 +239,8 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
 public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var onboarding: OnboardingProgress?
     public var textService: TextServiceSettings?
+    /// When each connection last passed its test (`voice:<provider>` or `summary`); cleared when its configuration changes (#237).
+    public var verifiedConnections: [String: Date]?
     public var milestoneReading: ReadingSettings?
     public var sourcePreferences: SourcePreferences?
     public var favoriteVoices: [String]?

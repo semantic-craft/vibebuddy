@@ -79,6 +79,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     func update(now: Date, _ change: (inout InboxSnapshot) throws -> Void) throws {
         var next = snapshot
         try change(&next)
+        if next.textService != snapshot.textService { next.verifiedConnections?[Self.summaryConnectionKey] = nil }
         let previous = Dictionary(uniqueKeysWithValues: snapshot.agents.map { ($0.id, $0) })
         for i in next.agents.indices {
             let new = next.agents[i]

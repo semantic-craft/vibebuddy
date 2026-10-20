@@ -132,3 +132,23 @@ import XCTest
         XCTAssertEqual(store.snapshot.reports[1].playback, .unplayed)
     }
 }
+
+extension InboxTests {
+    /// #237: a passed connection test survives a relaunch; a changed summary configuration voids its own.
+    func testVerifiedConnectionsPersistAndSummaryChangeVoidsItsOwn() throws {
+        let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = try InboxStore(url: url)
+        let when = Date(timeIntervalSince1970: 1_760_000_000)
+        try store.setConnectionVerified(InboxStore.voiceConnectionKey("grok"), at: when)
+        try store.setConnectionVerified(InboxStore.summaryConnectionKey, at: when)
+        let reopened = try InboxStore(url: url)
+        XCTAssertEqual(reopened.connectionVerified(InboxStore.voiceConnectionKey("grok")), when, "the voice test is kept across launches")
+        XCTAssertEqual(reopened.connectionVerified(InboxStore.summaryConnectionKey), when)
+        var service = TextServiceSettings(); service.endpoint = "https://example.invalid/"; service.model = "m"
+        try reopened.update { $0.textService = service }
+        XCTAssertNil(reopened.connectionVerified(InboxStore.summaryConnectionKey), "a new summary configuration is untested")
+        XCTAssertEqual(reopened.connectionVerified(InboxStore.voiceConnectionKey("grok")), when, "the voice test is untouched")
+        try reopened.setConnectionVerified(InboxStore.voiceConnectionKey("grok"), at: nil)
+        XCTAssertNil(try InboxStore(url: url).snapshot.verifiedConnections)
+    }
+}

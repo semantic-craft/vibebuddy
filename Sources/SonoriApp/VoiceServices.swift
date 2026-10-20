@@ -134,9 +134,35 @@ struct VoiceKeychainRead: Sendable {
     }
 }
 
+/// Where a provider's last successful test is kept across launches (#237); the App hands in the store.
+@MainActor protocol ConnectionLedger: AnyObject {
+    func verifiedAt(_ provider: VoiceProvider) -> Date?
+    func setVerified(_ provider: VoiceProvider, at date: Date?)
+}
+
+/// Status wording shared by the voice providers and the summary service.
+enum ConnectionStatus {
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "zh_CN"); formatter.dateFormat = "M月d日 HH:mm"; return formatter
+    }()
+    static func tested(_ date: Date) -> String { "上次测试 " + formatter.string(from: date) }
+    /// A saved key: 「已连接 · 上次测试 10月20日 11:02」 while its last test still stands, else 「已保存 · 待测试」.
+    static func saved(verifiedAt: Date?) -> String { verifiedAt.map { "已连接 · " + tested($0) } ?? "已保存 · 待测试" }
+    static func keyless(verifiedAt: Date?) -> String { verifiedAt.map { "已连接 · " + tested($0) } ?? "无需密钥 · 待测试" }
+}
+
 @MainActor final class VoiceServices: ObservableObject {
     /// The personas a voice's `style` id can name; set by the App from `PersonaLibrary`.
     var personaCatalog = PersonaCatalog.empty
+    /// Last successful tests, kept across launches; nil keeps them in memory only (tests).
+    weak var ledger: (any ConnectionLedger)?
+    private func savedStatus(_ provider: VoiceProvider) -> String { ConnectionStatus.saved(verifiedAt: ledger?.verifiedAt(provider)) }
+    /// A passed request is the test: the status says so and the ledger keeps the time.
+    private func markVerified(_ provider: VoiceProvider) {
+        statuses[provider] = "已连接"; ledger?.setVerified(provider, at: .now)
+    }
+    /// A failed request or a changed configuration voids the last test.
+    private func voidVerification(_ provider: VoiceProvider) { ledger?.setVerified(provider, at: nil) }
     static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao, .mimo]
     @Published private(set) var mutating: Set<VoiceProvider> = []
     @Published private(set) var configured: Set<VoiceProvider> = []
@@ -210,6 +236,7 @@ struct VoiceKeychainRead: Sendable {
     /// `keychainTimedOut` outcomes so 「钥匙串读取超时，请重试」 really can retry;
     /// denials stay cached to avoid re-raising the same authorization prompt.
     func refresh() {
+        if statuses[.edgeTTS] == nil, let verifiedAt = ledger?.verifiedAt(.edgeTTS) { statuses[.edgeTTS] = ConnectionStatus.keyless(verifiedAt: verifiedAt) }
         for provider in Self.providers where provider.requiresApiKey {
             if case .failure(let error)? = credentialCache[provider],
                (error as? SpeechSynthesisFailure) == .keychainTimedOut {
@@ -256,7 +283,7 @@ struct VoiceKeychainRead: Sendable {
         guard !mutating.contains(provider) else { return }
         if let key, !key.isEmpty {
             configured.insert(provider)
-            if statuses[provider] == nil || statuses[provider] == "读取中…" { statuses[provider] = "已保存 · 待测试" }
+            if statuses[provider] == nil || statuses[provider] == "读取中…" { statuses[provider] = savedStatus(provider) }
         } else {
             configured.remove(provider)
             statuses[provider] = "未连接"
@@ -301,7 +328,7 @@ struct VoiceKeychainRead: Sendable {
                 }
                 do {
                     let key = try await store.read(provider)
-                    finalStatus = key?.isEmpty == false ? "已保存 · 待测试" : "未连接"
+                    finalStatus = key?.isEmpty == false ? self?.savedStatus(provider) ?? "已保存 · 待测试" : "未连接"
                     return key
                 } catch {
                     finalStatus = Self.refreshFailureStatus(error)
@@ -376,6 +403,7 @@ struct VoiceKeychainRead: Sendable {
         inFlightReads[provider] = nil
         credentialCache[provider] = .success(key)
         configurationRevisions[provider] = UUID()
+        voidVerification(provider)
         configured.insert(provider); statuses[provider] = "已保存 · 待测试"
     }
     func disconnect(_ provider: VoiceProvider) async throws {
@@ -391,10 +419,12 @@ struct VoiceKeychainRead: Sendable {
         inFlightReads[provider] = nil
         credentialCache[provider] = .success(nil)
         configurationRevisions[provider] = UUID()
+        voidVerification(provider)
         configured.remove(provider); statuses[provider] = "未连接"
     }
     func routingChanged(_ provider: VoiceProvider) {
         configurationRevisions[provider] = UUID()
+        voidVerification(provider)
         statuses[provider] = configured.contains(provider) ? "已保存 · 待测试" : "未连接"
     }
     func synthesize(_ text: String, voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> Data {
@@ -404,10 +434,10 @@ struct VoiceKeychainRead: Sendable {
             let data = try await synth.synthesize(text, apiKey: key)
             try Task.checkCancellation()
             guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
-            if configurationRevisions[provider] == revision { statuses[provider] = "已连接" }
+            if configurationRevisions[provider] == revision { markVerified(provider) }
             return data
         } catch {
-            if !Task.isCancelled, configurationRevisions[provider] == revision { statuses[provider] = "出错 · " + Self.message(error) }
+            if !Task.isCancelled, configurationRevisions[provider] == revision { statuses[provider] = "出错 · " + Self.message(error); voidVerification(provider) }
             throw error
         }
     }
@@ -423,8 +453,8 @@ struct VoiceKeychainRead: Sendable {
         let revision = configurationRevisions[provider]
         let report: @MainActor (Error?) -> Void = { [weak self] error in
             guard let self, self.configurationRevisions[provider] == revision else { return }
-            if let error { if !(error is CancellationError) { self.statuses[provider] = "出错 · " + Self.message(error) } }
-            else { self.statuses[provider] = "已连接" }
+            if let error { if !(error is CancellationError) { self.statuses[provider] = "出错 · " + Self.message(error); self.voidVerification(provider) } }
+            else { self.markVerified(provider) }
         }
         return AsyncThrowingStream { continuation in
             let producer = Task {
@@ -540,5 +570,14 @@ extension SpeechAudioPlayer { var failed: Bool { false } }
     }
     nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
         Task { @MainActor [weak self] in self?.failed = true; self?.onCompletion?(false) }
+    }
+}
+
+/// The state file keeps each provider's last passed test (#237).
+extension InboxStore: ConnectionLedger {
+    func verifiedAt(_ provider: VoiceProvider) -> Date? { connectionVerified(Self.voiceConnectionKey(provider.rawValue)) }
+    func setVerified(_ provider: VoiceProvider, at date: Date?) {
+        guard connectionVerified(Self.voiceConnectionKey(provider.rawValue)) != date else { return }
+        try? setConnectionVerified(Self.voiceConnectionKey(provider.rawValue), at: date)
     }
 }

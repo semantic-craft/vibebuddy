@@ -25,6 +25,18 @@ import Foundation
         }
     }
     public func setAutomatic(_ enabled: Bool) throws { try update { $0.automatic = enabled } }
+    /// Keys of `verifiedConnections`: one per voice provider, one for the summary service.
+    public static func voiceConnectionKey(_ provider: String) -> String { "voice:" + provider }
+    public static let summaryConnectionKey = "summary"
+    /// When the connection last passed its test, or nil when never or since its configuration changed (#237).
+    public func connectionVerified(_ key: String) -> Date? { snapshot.verifiedConnections?[key] }
+    public func setConnectionVerified(_ key: String, at date: Date?) throws {
+        try update { state in
+            var all = state.verifiedConnections ?? [:]
+            all[key] = date
+            state.verifiedConnections = all.isEmpty ? nil : all
+        }
+    }
     /// Whether the start of a turn is spoken as well as its end.
     public func setAnnouncesTurnStart(_ enabled: Bool) throws {
         try update { state in

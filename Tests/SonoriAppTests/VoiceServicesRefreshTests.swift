@@ -264,3 +264,37 @@ import SonoriCore
         }
     }
 }
+
+/// #237: the last passed test lives in the ledger, so a new `VoiceServices` (a relaunch) shows it.
+@MainActor private final class MemoryLedger: ConnectionLedger {
+    var dates: [VoiceProvider: Date] = [:]
+    func verifiedAt(_ provider: VoiceProvider) -> Date? { dates[provider] }
+    func setVerified(_ provider: VoiceProvider, at date: Date?) { dates[provider] = date }
+}
+private struct PassingSynth: SpeechSynthesizer {
+    func synthesize(_ text: String, apiKey: String) async throws -> Data { Data([1]) }
+}
+
+extension VoiceServicesRefreshTests {
+    func testPassedTestIsKeptForTheNextLaunchUntilTheKeyChanges() async throws {
+        let credentials = MemoryVoiceCredentials()
+        try credentials.save("grok-key", for: .grok)
+        let ledger = MemoryLedger()
+        let voice = VoiceProfile(voiceID: "eve", language: "ja-JP", provider: "grok")
+        let first = VoiceServices(credentials: credentials, confirmEdge: { true }, makeSynthesizer: { _ in PassingSynth() })
+        first.ledger = ledger
+        _ = try await first.synthesize("测试", voice: voice, settings: VoiceProviderSettings())
+        XCTAssertEqual(first.statuses[.grok], "已连接")
+        XCTAssertNotNil(ledger.dates[.grok], "a passed request is the test and is recorded")
+
+        let relaunched = VoiceServices(credentials: credentials, confirmEdge: { true }, makeSynthesizer: { _ in PassingSynth() })
+        relaunched.ledger = ledger
+        await relaunched.refreshNow()
+        XCTAssertTrue(relaunched.statuses[.grok]?.hasPrefix("已连接 · 上次测试 ") == true, "the next launch shows the kept test, not 待测试: \(relaunched.statuses[.grok] ?? "nil")")
+        XCTAssertEqual(relaunched.statuses[.qwen], "未连接", "a provider without a key is unaffected")
+
+        try await relaunched.save("new-grok-key", provider: .grok)
+        XCTAssertEqual(relaunched.statuses[.grok], "已保存 · 待测试", "a replaced key is untested")
+        XCTAssertNil(ledger.dates[.grok])
+    }
+}
