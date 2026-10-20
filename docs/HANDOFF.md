@@ -10,7 +10,7 @@
 
 | 层次 | 状态 |
 |---|---|
-| main | 当前发行目标 0.9.0 (24)，等待发布准备 PR 合并 |
+| main | 0.9.0 (24) 发行候选，构建／公证／原生隔离检查通过，待正式发布 |
 | GitHub Release | v0.8.0，附 Developer ID 签名并公证的 zip，[发布说明](releases/v0.8.0.md) |
 | 本机安装 | `~/Applications/Sonori.app` 是 0.8.0 (23)，含平台音色统一 #274 与 Grok Build #276（发行包 v0.8.0 不含），沿用相同 Apple Development 签名；2026-10-20 备份后升级，13 个平台／项目声音配置及其他设置保留；真实界面已安装并启用 Grok Build Hook，中文开场与完成获用户确认 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
