@@ -4,14 +4,14 @@
 
 ## 现状（2026-10-20）
 
-0.9.0（build 24）发行候选已准备，包含 Grok Build 原生 Hook 恢复、Antigravity 接入、平台音色统一、人设／音色／演绎／播报内容解耦与神社铃图标（[发布说明](releases/v0.9.0.md)）。Grok Build 的真实中文开场与完成已获用户听感确认，正式签名、公证与发布状态见下表。0.8.0（build 18）是上一公开版本。
+0.9.0（build 24）已正式发布，包含 Grok Build 原生 Hook 恢复、Antigravity 接入、平台音色统一、人设／音色／演绎／播报内容解耦与神社铃图标（[发布说明](releases/v0.9.0.md)）。Grok Build 的真实中文开场与完成已获用户听感确认，正式签名、公证与发布状态见下表。0.8.0（build 18）是上一公开版本。
 
 0.7.0（build 11）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.7.0)）：选音色改为「语言 → 服务商磁贴 → 音色网格」（#216、#217），按官方音色表补齐韩语等音色（#218、#220），见[发布说明](releases/v0.7.0.md)。
 
 | 层次 | 状态 |
 |---|---|
-| main | 0.9.0 (24) 发行候选，构建／公证／原生隔离检查通过，待正式发布 |
-| GitHub Release | v0.8.0，附 Developer ID 签名并公证的 zip，[发布说明](releases/v0.8.0.md) |
+| main | 0.9.0 (24)，已发版；构建／公证／原生隔离检查通过 |
+| GitHub Release | [v0.9.0](https://github.com/semantic-craft/sonori/releases/tag/v0.9.0)，arm64 ZIP 与 SHA256 已上传并回下载核对；Developer ID／公证／Gatekeeper 通过，[发布说明](releases/v0.9.0.md) |
 | 本机安装 | `~/Applications/Sonori.app` 是 0.8.0 (23)，含平台音色统一 #274 与 Grok Build #276（发行包 v0.8.0 不含），沿用相同 Apple Development 签名；2026-10-20 备份后升级，13 个平台／项目声音配置及其他设置保留；真实界面已安装并启用 Grok Build Hook，中文开场与完成获用户确认 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
 
