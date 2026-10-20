@@ -4,7 +4,7 @@
 
 ## 现状（2026-10-20）
 
-main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes 里程碑前三步（DECISIONS 2026-10-20）：人设改成 Markdown 文件（内置五个，用户目录可改可加），全局人设在设置页切换、说话者可单独覆盖；两点播报：三平台在智能体接到任务时先说一句开场（人设 `## 开场` 可改口吻，设置 › 播报可关），结束再播完成回报；前缀语、会话自我介绍与项目级静音（设置 › 播报定全局规则，说话者可覆盖前缀与自我介绍）；去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。以上随 0.8.0（build 18）发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.8.0)，[发布说明](releases/v0.8.0.md)），等用户真机试听。0.8.0 之后接入第四个平台 Antigravity 桌面版（#256）：`~/.gemini/config/hooks.json` 的 `PreInvocation`／`Stop` 钩子，正文按钩子给的路径读一次 transcript（DECISIONS 2026-10-20），已装本机 build 19，未发版、未在真机听过。
+main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes 里程碑前三步（DECISIONS 2026-10-20）：人设改成 Markdown 文件（内置五个，用户目录可改可加），全局人设在设置页切换、说话者可单独覆盖；两点播报：三平台在智能体接到任务时先说一句开场（人设 `## 开场` 可改口吻，设置 › 播报可关），结束再播完成回报；前缀语、会话自我介绍与项目级静音（设置 › 播报定全局规则，说话者可覆盖前缀与自我介绍）；去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。以上随 0.8.0（build 18）发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.8.0)，[发布说明](releases/v0.8.0.md)），等用户真机试听。0.8.0 之后接入第四个平台 Antigravity 桌面版（#256）：`~/.gemini/config/hooks.json` 的 `PreInvocation`／`Stop` 钩子，正文按钩子给的路径读一次 transcript（DECISIONS 2026-10-20），已装本机 build 19，未发版、未在真机听过。菜单栏图标随后改为神社铃（#268），本机已装 build 20。
 
 0.7.0（build 11）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.7.0)）：选音色改为「语言 → 服务商磁贴 → 音色网格」（#216、#217），按官方音色表补齐韩语等音色（#218、#220），见[发布说明](releases/v0.7.0.md)。
 
@@ -29,11 +29,11 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 人设／播报内容／音色／演绎解耦（用户 2026-10-20 批准）：#261 固定音色、独立演绎（已合并，#265）；#262 播报形态简短／详细／行动优先／自定义各有上限（已合并，#266）；#263 演绎转供应商指令、对比试听（本 PR）；#264 预设拆解界面（三个原型变体中用户选定）。#261 之后人设不再换音色，演绎在阵容侧栏「人设」下方选，供应商不接受指令时只调语速音高并有说明。#262 之后设置 › 摘要的「播报内容」有四种形态，详细不再被 150 字上限拒绝。#263 之后侧栏演绎下方可对比试听（同句同音色只换演绎，不保存），豆包旧资源 id 不发指令并说明。
 
-#259 已修复人设生效反馈、项目级声音范围和 Antigravity 首次引导；回归、构建与隔离 Computer Use 证据见关联 PR。本机日常 App 仍为 build 19，未安装本轮构建。[#9](https://github.com/semantic-craft/sonori/issues/9) 已于 2026-10-19 带已知限制关闭；下面的试听是可选项，听出问题再开 issue。
+#259 已修复人设生效反馈、项目级声音范围和 Antigravity 首次引导；回归、构建与隔离 Computer Use 证据见关联 PR。本机日常 App 现为 build 20（含 #268 神社铃菜单栏图标）。[#9](https://github.com/semantic-craft/sonori/issues/9) 已于 2026-10-19 带已知限制关闭；下面的试听是可选项，听出问题再开 issue。
 
 ### 用户验收清单（约 13 分钟，真机试听）
 
-只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 build 19（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
+只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 build 20（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
