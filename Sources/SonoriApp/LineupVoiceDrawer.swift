@@ -181,7 +181,7 @@ struct LineupVoiceDrawer: View {
     }
     /// Delivery (#261): how the chosen voice performs, independent of the persona and the voice.
     @ViewBuilder private func deliveryControls(_ voice: VoiceProfile) -> some View {
-        let capability = DeliveryCapability.of(provider: voice.provider)
+        let capability = DeliveryCapability.of(provider: voice.provider, model: voice.model)
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             Text("演绎").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary)
             ChipFlow {
@@ -200,8 +200,20 @@ struct LineupVoiceDrawer: View {
             Text(voice.delivery == nil ? "用人设文件里的声线和语速音高。换人设、换音色都不动这里。"
                  : DeliveryCatalog[voice.delivery]?.description ?? "指令原样发给声音服务，放在正文前面。")
                 .font(Theme.Font.meta).foregroundStyle(.secondary)
-            if let limitation = capability.limitation {
+            if let limitation = capability.limitation(provider: voice.provider) {
                 Label(limitation, systemImage: "info.circle").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("deliveryLimit"))
+            }
+            if capability != .none {
+                // Same text, same voice, same persona; only the direction differs. Nothing is saved.
+                Text("对比试听 · 当前：\(voice.delivery == DeliveryPreset.customID ? "自定义指令" : DeliveryCatalog[voice.delivery]?.name ?? "跟随人设")")
+                    .font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("compareCurrent"))
+                ChipFlow {
+                    Chip(title: "跟随人设", selected: false, identifier: ax("compare.none")) { player.preview(profile, delivery: "") }
+                    ForEach(DeliveryCatalog.presets) { preset in
+                        Chip(title: preset.name, selected: false, identifier: ax("compare.\(preset.id)")) { player.preview(profile, delivery: preset.id) }
+                    }
+                }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("compare"))
+                Text("点一个就用同一句、同一音色试听那种演绎；不改保存的选择。").font(Theme.Font.meta).foregroundStyle(.secondary)
             }
         }.padding(.vertical, Theme.Space.xs)
     }

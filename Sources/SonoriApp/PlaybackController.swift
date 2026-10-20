@@ -262,11 +262,14 @@ import SonoriAudio
     static func styledPreview(_ voice: VoiceProfile, personas: PersonaCatalog) -> String? {
         PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: personas).previewLine
     }
-    @discardableResult func preview(_ selected: AgentProfile) -> Bool {
+    /// Hears the speaker as it is, or (#263 对比试听) with another delivery on the same voice and
+    /// persona: `delivery` is a preset id, `""` for the persona's own, nil for what is saved.
+    @discardableResult func preview(_ selected: AgentProfile, delivery: String? = nil) -> Bool {
         var profile = store.resolvedProfile(selected)
         let reading = profile.reading ?? store.inheritedReading(for: profile.id.source)
         profile.voice = profile.voice.binding(profile.catalogVoice).forReading(reading.language)
         if profile.voice.style == nil { profile.voice.style = store.snapshot.persona }
+        if let delivery { profile.voice.delivery = delivery.isEmpty ? nil : delivery; profile.voice.deliveryCue = nil }
         guard session == nil else { status = "请先停止当前播放再试听"; return false }
         fallbackNotice = nil
         var sample: String
