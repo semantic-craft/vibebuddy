@@ -265,3 +265,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：本 PR `scripts/app-lifecycle.py` 安装前读候选包的指定要求，`cdhash` 一律拒绝，已安装包是证书签名时也拒绝换签名身份；报错给出正确的构建命令。`scripts/stable-sign-identity.sh` 是唯一的身份解析入口，`build-app.sh`（`SONORI_SIGN_IDENTITY`）和 `build-development-app.sh` 都用它，后者不再静默退回 ad hoc。
 - Done right: `test-app-lifecycle.py` 的 `test_ad_hoc_candidate_is_refused_before_mutation` 在旧安装入口上失败（ad hoc 包被装上），修复后通过；本机已安装的 ad hoc 包和 main 的 `dist/Sonori.app` 都被识别为 `cdhash`。
 - Seen 3x (2026-10-13, 2026-10-16, 2026-10-19)。已升为 AGENTS「构建与验证」硬规则，由安装入口强制执行。
+
+### 测试进程里的默认凭据存储必须是内存替身，由进程判定强制
+- 出事：`swift test` 把 App 模块装进 `xctest`，而钥匙串条目的 ACL 只列了签过名的 `Sonori.app`；`VoiceOverPathTests`（在有辅助功能授权的 Claude Code 里不再跳过）把 `LineupVoiceDrawer` 挂进真窗口，`onAppear` 走 `VoiceServices()` 默认的 `KeychainVoiceCredentials` 读真实密钥，每跑一次测试就弹一次「xctest wants to use your confidential information stored in "Sonori"」要登录钥匙串密码。隔离判定只看启动参数，测试进程没有这些参数。
+- 修复：本 PR `VerificationRuntime.isTestHost`（进程名 `xctest` 或 Xcode 的 `XCTestConfigurationFilePath`）让 `VoiceServices.defaultCredentials()` 与 `TextServiceCredentials.live()` 在测试进程返回内存存储；没显式注入凭据的测试不再碰钥匙串。
+- Done right: `CloudPlaybackTests.testTestHostDefaultsToMemoryCredentials` 改前失败（默认是 `KeychainVoiceCredentials`），改后通过；`testEveryIsolatedRunKeepsSummaryKeysInMemory` 同时覆盖 `live()` 在测试进程为内存。凡是 `AppModel`/`PlaybackController`/`VoiceServices` 的默认参数会走系统授权的，默认值本身要认出测试进程，不靠每个测试记得注入。
+- Seen 1x (2026-10-20)

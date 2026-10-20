@@ -12,9 +12,11 @@ import SonoriCore
     private(set) var configurationRevision = 0
     static let shared = TextServiceCredentials.live()
     /// Isolated verification runs keep keys in memory, decided by the same rule as voice
-    /// credentials (`VerificationRuntime.isIsolated`), so no isolated run reads the real keychain.
-    static func live(arguments: [String] = ProcessInfo.processInfo.arguments) -> TextServiceCredentials {
-        TextServiceCredentials(inMemory: VerificationRuntime.isIsolated(arguments))
+    /// credentials (`VerificationRuntime.isIsolated`), so no isolated run reads the real
+    /// keychain; neither does a test host (`VerificationRuntime.isTestHost`).
+    static func live(arguments: [String] = ProcessInfo.processInfo.arguments,
+                     testHost: Bool = VerificationRuntime.isTestHost) -> TextServiceCredentials {
+        TextServiceCredentials(inMemory: VerificationRuntime.isIsolated(arguments) || testHost)
     }
     /// Same budget as `KeychainVoiceCredentials`: a read may wait on a SecurityAgent
     /// dialog that never comes on screen (#156), so reads run on a worker queue via
