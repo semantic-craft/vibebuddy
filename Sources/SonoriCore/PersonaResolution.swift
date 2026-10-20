@@ -22,11 +22,14 @@ public enum DeliveryCapability: Sendable, Equatable {
         case .mimo, .deepseek: .none
         }
     }
+    static func vendorName(_ provider: String?) -> String {
+        provider == "system" ? "系统声音" : provider.flatMap(VoiceProvider.init(rawValue:))?.display ?? "这个服务"
+    }
     /// The line the drawer shows under the delivery picker when the vendor cannot perform it.
     public func limitation(provider: String?) -> String? {
         switch self {
         case .instructions: nil
-        case .prosodyOnly: "这个服务不接受语气指令，演绎只调整语速和音高，音色不变。"
+        case .prosodyOnly: "\(Self.vendorName(provider)) 不支持语气指令；这里只有语速和音高会变，音色不变。"
         case .none: provider == VoiceProvider.doubao.rawValue
             ? "豆包只有 2.0 音色（seed-tts-2.0）接受语气指令；这个音色用的是旧资源，演绎在这里不生效。"
             : "这个服务不接受语气指令，也不调语速；演绎在这里不生效。"

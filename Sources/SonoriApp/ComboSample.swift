@@ -12,19 +12,22 @@ enum ComboSample {
         let text: String
         /// nil when the original is read: no rewrite, no ceiling.
         let limit: Int?
+        /// True when the persona has no hand-written wording here and the standard one stands in.
+        let standardWording: Bool
         var count: Int { text.count }
     }
 
     /// `persona` nil is the standard editor; `shape` nil reads the original.
     static func render(persona: String?, shape: ContentStyle?) -> Rendering {
-        guard let shape else { return Rendering(text: report, limit: nil) }
-        let wording = texts[persona ?? ""] ?? texts[""]!
+        guard let shape else { return Rendering(text: report, limit: nil, standardWording: false) }
+        let known = persona.flatMap { texts[$0] }
+        let wording = known ?? texts[""]!
         let text: String = switch shape {
         case .concise, .custom: wording.concise
         case .detailed: wording.detailed
         case .action: wording.action
         }
-        return Rendering(text: text, limit: shape.limits.cjk)
+        return Rendering(text: text, limit: shape.limits.cjk, standardWording: persona != nil && known == nil)
     }
 
     private struct Wording { let concise: String; let detailed: String; let action: String }
@@ -66,7 +69,7 @@ enum ComboSample {
             return capability == .prosodyOnly ? "不发语音指令：\(LineupCatalog.providerName(voice.provider)) 只调语速和音高。" : "不发语音指令：\(LineupCatalog.providerName(voice.provider)) 这个音色不接受。"
         }
         guard let persona = resolution.delivery.persona else {
-            return voice.delivery == "natural" ? "不发语音指令：演绎「自然」按音色本来的样子念。"
+            return voice.delivery == DeliveryPreset.naturalID ? "不发语音指令：演绎「自然」按音色本来的样子念。"
                 : "不发语音指令：当前人设和演绎没有\(languageName(resolution.language))声线指令。"
         }
         let sent = voice.provider == VoiceProvider.doubao.rawValue ? persona.cue : persona.speaker

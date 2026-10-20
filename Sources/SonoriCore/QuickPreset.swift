@@ -41,6 +41,8 @@ public struct QuickPreset: Identifiable, Equatable, Sendable {
         personas.personas.map { QuickPreset(id: $0.id, name: $0.name, description: $0.description, persona: $0.id, shape: nil) }
             + [QuickPreset(id: actionID, name: ContentStyle.action.label, description: "只改播报内容：第一句就是你下一步能做的事", persona: nil, shape: .action)]
     }
+    /// The one shape-only card; its origin shows next to 播报内容 whichever card owns the title.
+    public static var shapeCard: QuickPreset { catalog(personas: .empty).last! }
     public static func named(_ id: String?, personas: PersonaCatalog) -> QuickPreset? {
         guard let id else { return nil }
         return catalog(personas: personas).first { $0.id == id }
@@ -69,17 +71,22 @@ public struct QuickPresetPlan: Equatable, Sendable {
 }
 
 extension AgentProfile {
-    /// How `field` reads next to its selector: from the preset, edited since, or the speaker's own.
-    /// The shape is a global preference, so a value other than what the preset filled in counts as edited
-    /// wherever it was changed.
-    public func comboSource(_ field: ComboField, preset: QuickPreset?, globalShape: ContentStyle) -> ComboSource {
+    /// How `field` reads next to its selector: from the card that filled it, edited since, or the
+    /// speaker's own. `globalShape` is nil while this speaker reads the original. The shape is a
+    /// global preference, so a value other than what the card filled in counts as edited wherever
+    /// it was changed; the shape card keeps its origin under a persona card's title and vice versa.
+    public func comboSource(_ field: ComboField, preset: QuickPreset?, globalShape: ContentStyle?) -> ComboSource {
         guard let preset, preset.id == presetID, (presetFields ?? preset.fields).contains(field) else { return .custom }
         if (presetEdits ?? []).contains(field) { return .edited }
-        if field == .shape, let shape = preset.shape, shape != globalShape { return .edited }
+        if field == .shape {
+            let card = preset.shape == nil ? QuickPreset.shapeCard : preset
+            guard let globalShape, let shape = card.shape else { return .custom }
+            return shape == globalShape ? .preset(card.name) : .edited
+        }
         return .preset(preset.name)
     }
     /// The 「当前组合」 title: the preset's name, 「X（已改 N 项）」, or 「自定组合」.
-    public func comboTitle(preset: QuickPreset?, globalShape: ContentStyle) -> String {
+    public func comboTitle(preset: QuickPreset?, globalShape: ContentStyle?) -> String {
         guard let preset, preset.id == presetID else { return "自定组合" }
         let edited = ComboField.allCases.filter { comboSource($0, preset: preset, globalShape: globalShape) == .edited }.count
         return edited == 0 ? preset.name : "\(preset.name)（已改 \(edited) 项）"
@@ -110,7 +117,8 @@ extension AgentProfile {
         let currentShape = reading.summary ? contentStyle.configuration.style.label : "读原文"
         let currentVoice = voiceName(resolved)
         let currentDelivery = resolved.voice.delivery == DeliveryPreset.customID ? "自定义指令" : DeliveryCatalog[resolved.voice.delivery]?.name ?? "跟随人设"
-        if let id = preset.persona, let persona = personas[id] {
+        let persona = preset.persona.flatMap { personas[$0] }
+        if let persona {
             items.append(.init(field: .persona, before: currentPersona, after: persona.name, note: nil))
         } else {
             items.append(.init(field: .persona, before: currentPersona, after: nil, note: nil))
@@ -120,7 +128,7 @@ extension AgentProfile {
         } else {
             items.append(.init(field: .shape, before: currentShape, after: nil, note: nil))
         }
-        if let id = preset.persona, let persona = personas[id] {
+        if let persona {
             if let recommended = recommendedVoice(of: persona, like: resolved.voice.binding(resolved.catalogVoice), reading: reading) {
                 voice = recommended
                 items.append(.init(field: .voice, before: currentVoice, after: recommended.name, note: "人设文件推荐的音色，会固定给这个说话者"))
@@ -142,25 +150,34 @@ extension AgentProfile {
     public func applyQuickPreset(_ plan: QuickPresetPlan, to identity: AgentIdentity) throws {
         guard let profile = snapshot.agents.first(where: { $0.id == identity }) else { throw InboxFailure.missingAgent }
         let changed = Set(plan.changedFields)
+        var updated = profile
+        if updated.overridesDefaults == nil { updated.overridesDefaults = profile.overridesVoice }
+        let resolved = resolvedProfile(profile)
+        if changed.contains(.shape), resolved.reading?.summary == false {
+            var reading = resolved.reading ?? ReadingSettings(); reading.summary = true; updated.reading = reading
+        }
+        // The voice first: binding it starts from the resolved voice, which would reset the two fields below.
+        if changed.contains(.voice), let voice = plan.voice {
+            updated.voice = resolved.voice
+            Self.assign(voice, to: &updated)
+        }
+        if changed.contains(.persona) { updated.voice.style = plan.preset.persona }
+        if changed.contains(.delivery) { updated.voice.delivery = nil; updated.voice.deliveryCue = nil }
+        // A persona card and the shape card fill different fields: applying one keeps what the
+        // other filled, and the persona card owns the title.
+        let previous = QuickPreset.named(profile.presetID, personas: personas)
+        let keepsPersonaCard = plan.preset.persona == nil && previous?.persona != nil
+        let keepsShapeCard = plan.preset.persona != nil && (profile.presetFields ?? []).contains(.shape) && !changed.contains(.shape)
+        updated.presetID = keepsPersonaCard ? profile.presetID : plan.preset.id
+        updated.presetFields = keepsPersonaCard ? Array(Set((profile.presetFields ?? []) + plan.changedFields)).sorted { $0.rawValue < $1.rawValue }
+            : plan.changedFields + (keepsShapeCard ? [.shape] : [])
+        updated.presetEdits = keepsPersonaCard ? (profile.presetEdits ?? []).filter { !changed.contains($0) } : []
+        // The global preference first: if it cannot be written nothing else changes; the profile
+        // write is the last step, so a failure there leaves at most a shape the badge shows as edited.
         if changed.contains(.shape), let shape = plan.preset.shape {
             var configuration = contentStyle.configuration; configuration.style = shape
             try contentStyle.save(configuration)
-            if resolvedProfile(profile).reading?.summary == false {
-                var reading = resolvedProfile(profile).reading ?? ReadingSettings(); reading.summary = true
-                try setReading(reading, for: identity)
-            }
         }
-        var updated = snapshot.agents.first(where: { $0.id == identity }) ?? profile
-        if updated.overridesDefaults == nil { updated.overridesDefaults = profile.overridesVoice }
-        if changed.contains(.persona) { updated.voice.style = plan.preset.persona }
-        if changed.contains(.delivery) { updated.voice.delivery = nil; updated.voice.deliveryCue = nil }
-        if changed.contains(.voice), let voice = plan.voice {
-            updated.voice = resolvedProfile(updated).voice
-            Self.assign(voice, to: &updated)
-        }
-        updated.presetID = plan.preset.id
-        updated.presetFields = plan.changedFields
-        updated.presetEdits = []
         try save(updated)
     }
 

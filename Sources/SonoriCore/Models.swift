@@ -158,8 +158,9 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         prefix = try c.decodeIfPresent(String.self, forKey: .prefix)
         introducesSession = try c.decodeIfPresent(Bool.self, forKey: .introducesSession)
         presetID = try c.decodeIfPresent(String.self, forKey: .presetID)
-        presetFields = try c.decodeIfPresent([ComboField].self, forKey: .presetFields)
-        presetEdits = try c.decodeIfPresent([ComboField].self, forKey: .presetEdits)
+        // A field a newer build adds must not make the whole state file undecodable here.
+        presetFields = try c.decodeIfPresent([String].self, forKey: .presetFields)?.compactMap(ComboField.init(rawValue:))
+        presetEdits = try c.decodeIfPresent([String].self, forKey: .presetEdits)?.compactMap(ComboField.init(rawValue:))
     }
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice

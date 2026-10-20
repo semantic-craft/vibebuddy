@@ -139,7 +139,8 @@ struct LineupVoiceDrawer: View {
     private var catalog: PersonaCatalog { PersonaLibrary.shared.catalog }
     private var presets: [QuickPreset] { QuickPreset.catalog(personas: catalog) }
     private var currentPreset: QuickPreset? { QuickPreset.named(profile.presetID, personas: catalog) }
-    private var globalShape: ContentStyle { store.contentStyle.configuration.style }
+    /// nil while this speaker reads the original: the shape does not apply.
+    private var globalShape: ContentStyle? { effectiveReading.summary ? store.contentStyle.configuration.style : nil }
     private var effectiveReading: ReadingSettings { effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source) }
     private func source(_ field: ComboField) -> ComboSource { profile.comboSource(field, preset: currentPreset, globalShape: globalShape) }
     private func reveal(_ change: @escaping () -> Void) {
@@ -161,7 +162,7 @@ struct LineupVoiceDrawer: View {
                     }
                     .buttonStyle(PresetCardStyle(selected: pendingPreset?.id == preset.id || (pendingPreset == nil && profile.presetID == preset.id)))
                     .accessibilityLabel("预设 \(preset.name)").accessibilityHint(preset.description)
-                    .accessibilityValue(profile.presetID == preset.id ? "当前组合来自它" : pendingPreset?.id == preset.id ? "待确认" : "")
+                    .accessibilityValue(profile.presetID == preset.id ? "当前组合来自它" : pendingPreset?.id == preset.id ? "待确认" : "未应用")
                     .accessibilityIdentifier(ax("preset.\(preset.id)"))
                 }
             }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("preset"))
@@ -188,10 +189,10 @@ struct LineupVoiceDrawer: View {
             HStack(spacing: Theme.Space.sm) {
                 Button("取消") { reveal { pendingPreset = nil } }.accessibilityIdentifier(ax("preset.cancel"))
                 Button("应用") {
-                    model.perform { try store.applyQuickPreset(plan, to: profile.id) }
-                    errorMessage = nil
-                    reveal { pendingPreset = nil }
-                }.keyboardShortcut(.defaultAction).accessibilityIdentifier(ax("preset.apply"))
+                    // The block closes only when the write went through; a failure shows in the notice and keeps it open.
+                    do { try store.applyQuickPreset(plan, to: profile.id); reveal { pendingPreset = nil } }
+                    catch { model.perform { throw error } }
+                }.accessibilityIdentifier(ax("preset.apply"))
             }
         }.padding(Theme.Space.sm)
             .background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
@@ -300,7 +301,7 @@ struct LineupVoiceDrawer: View {
         let reading = effectiveReading
         let voice = sampleVoice
         let persona = catalog[voice.style]
-        let shape: ContentStyle? = reading.summary ? globalShape : nil
+        let shape = globalShape
         let rendering = ComboSample.render(persona: persona?.id, shape: shape)
         let resolution = PersonaResolution(voice: voice, reading: reading, catalog: catalog, qwenUseIntl: store.snapshot.voiceProviderSettings?["qwen"]?.qwenUseIntl ?? false)
         Section("这条回报会这样播") {
@@ -319,6 +320,7 @@ struct LineupVoiceDrawer: View {
                 Text(ComboSample.instructionLine(resolution: resolution, voice: voice)).font(Theme.Font.meta).foregroundStyle(.secondary).textSelection(.enabled).accessibilityIdentifier(ax("sample.instruction"))
                 Text("speaker 保持「\(LineupCatalog.voice(of: effectiveProfile).name)」").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("sample.speaker"))
                 Text(shape == nil ? "读原文：正文不改写，人设「\(persona?.name ?? "标准")」只管声线。"
+                     : rendering.standardWording ? "「\(persona?.name ?? "")」没有手写示例，这里按标准措辞示意；结构来自「\(shape?.label ?? "")」。示例是手写的，不是模型实时生成。"
                      : "措辞来自人设「\(persona?.name ?? "标准")」，结构来自「\(shape?.label ?? "")」，二者互不影响。示例是手写的，不是模型实时生成。").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("sample.rule"))
             }.padding(Theme.Space.sm)
                 .background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
@@ -342,9 +344,12 @@ struct LineupVoiceDrawer: View {
                     .textFieldStyle(.roundedBorder).accessibilityLabel("自定义语气指令").accessibilityIdentifier(ax("deliveryCue"))
                     .onSubmit(commitCue).onDisappear(perform: commitCue)
             }
-            Text(voice.delivery == nil ? "用人设文件里的声线和语速音高。换人设、换音色都不动这里。"
-                 : DeliveryCatalog[voice.delivery]?.description ?? "指令原样发给声音服务，放在正文前面。")
-                .font(Theme.Font.meta).foregroundStyle(.secondary)
+            // A vendor that performs nothing gets only the limitation line, never a claim of effect.
+            if capability != .none {
+                Text(voice.delivery == nil ? "用人设文件里的声线和语速音高。换人设、换音色都不动这里。"
+                     : DeliveryCatalog[voice.delivery]?.description ?? "指令原样发给声音服务，放在正文前面。")
+                    .font(Theme.Font.meta).foregroundStyle(.secondary)
+            }
             if let limitation = capability.limitation(provider: voice.provider) {
                 Label(limitation, systemImage: "info.circle").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("deliveryLimit"))
             }

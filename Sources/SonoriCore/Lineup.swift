@@ -133,7 +133,7 @@ extension AgentIdentity {
         try update { state in
             for (index, voice) in zip(members, unique) {
                 state.agents[index] = resolvedProfile(state.agents[index])
-                markComboEdit(.voice, in: &state.agents[index])
+                if voice.voiceID != state.agents[index].voice.voiceID || voice.provider != state.agents[index].voice.provider { markComboEdit(.voice, in: &state.agents[index]) }
                 Self.assign(voice, to: &state.agents[index])
             }
         }
