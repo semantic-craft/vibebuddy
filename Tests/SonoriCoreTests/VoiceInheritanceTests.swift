@@ -86,7 +86,9 @@ import XCTest
         XCTAssertFalse(store.snapshot.agents[0].hasOverrides)
         try store.assignVoice(.init(provider: "system", voiceID: "ja", name: "Japanese", language: "ja-JP"), to: a.id)
         XCTAssertEqual(store.snapshot.agents[0].overridesDefaults, true)
-        XCTAssertEqual(store.snapshot.agents[0].milestoneRule.effectiveAnnouncement, .chimeOnly)
-        XCTAssertEqual(store.snapshot.agents[0].reading?.language, .ja)
+        // Only the voice became its own (#238): rule and reading still come from the platform.
+        XCTAssertEqual(store.snapshot.agents[0].overriddenFields, [.voice])
+        XCTAssertEqual(store.resolvedProfile(store.snapshot.agents[0]).milestoneRule.effectiveAnnouncement, .chimeOnly)
+        XCTAssertEqual(store.resolvedProfile(store.snapshot.agents[0]).reading?.language, .ja)
     }
 }

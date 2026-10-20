@@ -78,10 +78,18 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var prefix: String?
     /// Whether a session under this speaker introduces itself first; nil follows the global switch.
     public var introducesSession: Bool?
-    public var hasOverrides: Bool {
-        if let overridesDefaults { return overridesDefaults }
-        return hasSavedChoices()
+    /// Whether this profile chose its own voice (the `overridesDefaults` flag); a legacy profile
+    /// without the flag counts as having chosen when it saved anything (#244).
+    public var overridesVoice: Bool { overridesDefaults ?? hasSavedChoices() }
+    /// The fields this profile sets itself; every other field follows its speaker or platform (#238).
+    public var overriddenFields: [OverriddenField] {
+        var fields: [OverriddenField] = []
+        if overridesVoice { fields.append(.voice) }
+        if reading != nil { fields.append(.reading) }
+        if milestoneRule != MilestoneRule() { fields.append(.rule) }
+        return fields
     }
+    public var hasOverrides: Bool { !overriddenFields.isEmpty }
     public func hasDefaultName(reports: [Report] = []) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed.caseInsensitiveCompare(id.stableAgentID) == .orderedSame
@@ -112,6 +120,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         return false
     }
     enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession, project, prefix, introducesSession }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(AgentIdentity.self, forKey: .id)
@@ -137,6 +146,12 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
     }
+}
+
+/// A speaker setting that can be set on the speaker itself instead of inherited.
+public enum OverriddenField: String, CaseIterable, Sendable {
+    case voice, reading, rule
+    public var label: String { switch self { case .voice: "音色"; case .reading: "朗读方式"; case .rule: "提示规则" } }
 }
 
 public enum PlaybackState: String, Codable, Sendable {

@@ -83,6 +83,7 @@ import ApplicationServices
         AXUIElementCopyActionNames(row, &names)
         // The hover-only preview button is absent from List rows, so this was the only route.
         XCTAssertTrue(((names as? [String]) ?? []).contains { $0.contains("试听 Codex") }, "\(names as? [String] ?? [])")
-        XCTAssertTrue((attribute(row, "AXValue") as? String)?.contains("跟随默认音色") == true)
+        let value = (attribute(row, "AXValue") as? String) ?? ""
+        XCTAssertTrue(value.contains("跟随平台默认 · "), "the row names where the voice comes from (#244): \(value)")
     }
 }

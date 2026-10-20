@@ -264,12 +264,14 @@ struct LineupWall: View {
     }
     private func row(_ profile: AgentProfile) -> some View {
         let effective = store.resolvedProfile(profile)
+        let voiceSource = store.voiceSource(of: profile)
+        let speakerName: (AgentIdentity) -> String = { id in store.snapshot.agents.first { $0.id == id }.map(model.displayName) ?? model.sourceLabel(id.source) }
         let muted = store.isMuted(profile.id)
         let rule = effective.milestoneRule.effectiveAnnouncement
         let isCurrent = player.current.flatMap { job in store.snapshot.reports.first { $0.id == job.reportID }?.agent } == profile.id
         let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : muted ? "项目已静音，回报只记不播" : profile.automatic ? "自动朗读已开启" : "已静音"
         return HStack(spacing: Theme.Space.xs) {
-        SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", profile.hasOverrides ? "音色 \(LineupCatalog.voice(of: effective).name)" : "跟随默认音色", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
+        SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", InheritanceCopy.voiceValue(source: voiceSource, voice: LineupCatalog.voice(of: effective).name, speakerName: speakerName), rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
             PlatformBadge(source: profile.id.source, size: Theme.Size.tileInline)
@@ -285,7 +287,7 @@ struct LineupWall: View {
                     .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))
                     .accessibilityLabel("新接收的会话")
             }
-            Text(profile.hasOverrides ? LineupCatalog.voice(of: effective).name : "跟随默认").font(Theme.Font.meta).foregroundStyle(.secondary)
+            Text(InheritanceCopy.voiceChip(source: voiceSource, voice: LineupCatalog.voice(of: effective).name, speakerName: speakerName)).font(Theme.Font.meta).foregroundStyle(.secondary)
                 .padding(.horizontal, Theme.Space.sm).padding(.vertical, Theme.Space.xxs)
                 .overlay { RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous).strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke) }
             if isCurrent {

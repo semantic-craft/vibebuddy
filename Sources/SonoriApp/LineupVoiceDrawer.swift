@@ -29,6 +29,7 @@ struct LineupVoiceDrawer: View {
         NSApp.activate(ignoringOtherApps: true)
     }
     private var effectiveProfile: AgentProfile { store.resolvedProfile(profile) }
+    private func speakerName(_ id: AgentIdentity) -> String { store.snapshot.agents.first { $0.id == id }.map(model.displayName) ?? model.sourceLabel(id.source) }
     private var grokCatalogLanguage: String {
         let reading = effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)
         let current = effectiveProfile.voice.binding(effectiveProfile.catalogVoice)
@@ -46,11 +47,12 @@ struct LineupVoiceDrawer: View {
                 }
             }
             Section("声音") {
-                LabeledContent("设置", value: profile.hasOverrides ? "单独设置" : "跟随 \(model.sourceLabel(profile.id.source)) 默认").accessibilityIdentifier(ax("settingSummary"))
+                LabeledContent("设置", value: InheritanceCopy.settingSummary(fields: profile.overriddenFields, platformName: model.sourceLabel(profile.id.source))).accessibilityIdentifier(ax("settingSummary"))
                 Button(profile.hasOverrides ? "恢复跟随" : "改为单独设置") {
                     model.perform { try store.setOverrides(!profile.hasOverrides, for: profile.id) }
                 }.accessibilityIdentifier(ax("inheritance"))
-                LabeledContent("当前音色", value: LineupCatalog.voice(of: effectiveProfile).name).accessibilityIdentifier(ax("currentVoice"))
+                LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: LineupCatalog.voice(of: effectiveProfile).name, speakerName: speakerName)).accessibilityIdentifier(ax("currentVoice"))
+                Text("音色、朗读方式、提示规则各自跟随或单独设置；改哪项只固定哪项。").font(Theme.Font.meta).foregroundStyle(.secondary)
                 styleControls
                 TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
@@ -107,11 +109,11 @@ struct LineupVoiceDrawer: View {
                 }
             }
             Section("什么时候出声") {
-                Picker("提示规则", selection: Binding(get: { effectiveProfile.milestoneRule.effectiveAnnouncement }, set: { value in update { $0.milestoneRule.announcement = value } })) {
+                Picker("提示规则", selection: Binding(get: { effectiveProfile.milestoneRule.effectiveAnnouncement }, set: { value in updateRule { $0.announcement = value } })) {
                     ForEach(AnnouncementRule.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.accessibilityIdentifier(ax("rule"))
                 TextField("关键词（逗号分隔）", text: Binding(get: { effectiveProfile.milestoneRule.keywords.joined(separator: ", ") }, set: { value in
-                    update { $0.milestoneRule.keywords = value.components(separatedBy: CharacterSet(charactersIn: ",，")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+                    updateRule { $0.keywords = value.components(separatedBy: CharacterSet(charactersIn: ",，")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
                 })).accessibilityIdentifier(ax("keywords")).disabled(effectiveProfile.milestoneRule.effectiveAnnouncement != .milestones)
             }
             Section("朗读方式") {
@@ -125,7 +127,7 @@ struct LineupVoiceDrawer: View {
             }
             Section {
                 SonoriDisclosure("高级") {
-                    Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in update { $0.voice.allowsFallback = value } })).accessibilityIdentifier(ax("fallback")).accessibilityValue(effectiveProfile.voice.allowsFallback ? "已开启" : "已关闭").hitArea()
+                    Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in updateVoice { $0.allowsFallback = value } })).accessibilityIdentifier(ax("fallback")).accessibilityValue(effectiveProfile.voice.allowsFallback ? "已开启" : "已关闭").hitArea()
                     Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("fallbackHelp"))
                     Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) })).accessibilityIdentifier(ax("pin")).accessibilityValue(preferences.isPinned(profile.id) ? "已钉住" : "未钉住").hitArea()
                     Text("钉住的说话者优先显示。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("pinHelp"))
@@ -160,7 +162,7 @@ struct LineupVoiceDrawer: View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             Text("人设").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary)
             PersonaChips(personas: catalog.personas, selection: catalog[voice.style]?.id ?? "", firstTitle: "跟随全局（\(globalName)）", identifier: ax("style")) { value in
-                update { $0.voice.style = value.isEmpty ? nil : value }
+                updateVoice { $0.style = value.isEmpty ? nil : value }
             }
             Text(voice.style == nil ? "跟随设置里的全局人设；在面板里一键切换时它会一起变。" : "这个说话者固定用「\(catalog[voice.style]?.name ?? "")」，换全局人设不影响它。").font(Theme.Font.meta).foregroundStyle(.secondary)
         }.padding(.vertical, Theme.Space.xs)
@@ -175,24 +177,22 @@ struct LineupVoiceDrawer: View {
         } else if voice.provider != "system" {
             Text("此声音服务不支持人设。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
         }
-        Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in update { $0.voice.rate = value } }), in: 0.25...0.75) { Text("语速") }
+        Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in updateVoice { $0.rate = value } }), in: 0.25...0.75) { Text("语速") }
             .accessibilityIdentifier(ax("rate"))
-        Slider(value: Binding(get: { effectiveProfile.voice.volume }, set: { value in update { $0.voice.volume = value } }), in: 0...1) { Text("音量") }
+        Slider(value: Binding(get: { effectiveProfile.voice.volume }, set: { value in updateVoice { $0.volume = value } }), in: 0...1) { Text("音量") }
             .accessibilityIdentifier(ax("volume"))
     }
-    private func update(_ change: (inout AgentProfile) -> Void) {
-        model.perform {
-            var value = effectiveProfile
-            change(&value); value.overridesDefaults = true
-            try store.save(value)
-        }
+    // Each control sets only its own field (#238); the store ignores a choice equal to what is inherited.
+    private func updateVoice(_ change: @escaping (inout VoiceProfile) -> Void) { model.perform { try store.adjustVoice(for: profile.id, change) } }
+    private func updateRule(_ change: (inout MilestoneRule) -> Void) {
+        var rule = effectiveProfile.milestoneRule; change(&rule)
+        model.perform { try store.setMilestoneRule(rule, for: profile.id) }
     }
     private func readingBinding<Value>(_ keyPath: WritableKeyPath<ReadingSettings, Value>) -> Binding<Value> {
         Binding(get: { (effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source))[keyPath: keyPath] }, set: { value in
-            update { profile in
-                var reading = profile.reading ?? store.inheritedReading(for: profile.id.source)
-                reading[keyPath: keyPath] = value; profile.reading = reading
-            }
+            var reading = effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)
+            reading[keyPath: keyPath] = value
+            model.perform { try store.setReading(reading, for: profile.id) }
         })
     }
     private func choose(_ entry: LineupCatalog.Entry) {

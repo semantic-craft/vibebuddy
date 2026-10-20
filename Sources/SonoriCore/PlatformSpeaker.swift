@@ -70,6 +70,7 @@ extension AgentIdentity {
     private func projectSpeakerProfile(_ id: AgentIdentity, name: String) -> AgentProfile {
         var profile = AgentProfile(id: id, name: "\(Platform.name(of: id.source)) · \(name)", voice: defaultVoice)
         profile.overridesDefaults = false
+        guard separatesVoices(for: id.source) else { return profile }
         let platform = snapshot.agents.first(where: { $0.id == .platformSpeaker(id.source) }).map(resolvedProfile)
         let base = platform?.voice ?? defaultVoice
         let choices = Self.voiceChoices(like: base, among: availableVoices?() ?? [])

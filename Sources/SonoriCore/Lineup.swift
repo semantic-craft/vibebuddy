@@ -106,7 +106,7 @@ extension AgentIdentity {
         try update { state in
             guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw LineupFailure.missingAgent }
             guard (resolvedProfile(state.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language, provider: voice.provider) else { throw LineupFailure.languageConflict([identity]) }
-            state.agents[index] = resolvedProfile(state.agents[index])
+            state.agents[index].voice = resolvedProfile(state.agents[index]).voice
             Self.assign(voice, to: &state.agents[index])
         }
     }
