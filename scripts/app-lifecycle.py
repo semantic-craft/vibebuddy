@@ -180,7 +180,7 @@ def stale_build(app, root=ROOT):
     return None
 
 
-def run(app, preview, minutes=30, open_windows=()):
+def run(app, preview, minutes=30, open_windows=(), data_directory=None):
     # A failed build leaves the previous App in dist/; running it would test old code (2026-10-19).
     newer = stale_build(app)
     if newer is not None:
@@ -193,6 +193,10 @@ def run(app, preview, minutes=30, open_windows=()):
             arguments.append('--' + preview + '-preview')
         # QA-only windows to open at launch (settings, a hosted copy of the menu bar panel).
         arguments.extend('--open-' + name for name in open_windows)
+        # Restart-recovery checks (#264): keep the isolated state between two QA launches. The
+        # directory is the caller's; the credentials and preferences stay in memory as always.
+        if data_directory is not None:
+            arguments.extend(['--data-directory', str(data_directory)])
         # The child inherits both locks: killing only the wrapper cannot reclaim a live App
         # or let a second QA instance start beside it.
         child = subprocess.Popen([str(target / 'Contents/MacOS/Sonori'), *arguments],
@@ -323,6 +327,7 @@ def main():
     verify.add_argument('--preview', choices=['smoke', 'lineup', 'onboarding'], default='lineup')
     verify.add_argument('--minutes', type=float, default=30, help='the QA App quits itself after this long')
     verify.add_argument('--open', action='append', default=[], choices=['settings', 'menu-panel'], help='also open this window at launch (repeatable)')
+    verify.add_argument('--data-directory', type=Path, help='keep the isolated state here so a second QA launch finds it (restart checks)')
     sub.add_parser('recover')
     installer = sub.add_parser('install')
     installer.add_argument('--app', required=True, type=Path)
@@ -331,7 +336,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == 'run':
-            return run(args.app.absolute(), args.preview, args.minutes, args.open)
+            return run(args.app.absolute(), args.preview, args.minutes, args.open, args.data_directory and args.data_directory.absolute())
         if args.action == 'recover':
             recover(session_root())
         else:

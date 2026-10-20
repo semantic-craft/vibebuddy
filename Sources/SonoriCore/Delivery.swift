@@ -13,6 +13,8 @@ public struct DeliveryPreset: Identifiable, Equatable, Sendable {
     public let prosody: VoiceProsody
     /// The id a speaker stores when its direction is `VoiceProfile.deliveryCue` verbatim.
     public static let customID = "custom"
+    /// 自然: an explicit "no direction, neutral prosody" choice.
+    public static let naturalID = "natural"
     /// Alibaba caps `instruction` at 100 units with a Han character counting two, so a direction
     /// stays within 50 characters; the drawer enforces it and resolution trims to it.
     public static let customCueLimit = 50
@@ -20,7 +22,7 @@ public struct DeliveryPreset: Identifiable, Equatable, Sendable {
 
 public enum DeliveryCatalog {
     public static let presets: [DeliveryPreset] = [
-        DeliveryPreset(id: "natural", name: "自然", description: "不加指令，按音色本来的样子念", tones: [:], prosody: .neutral),
+        DeliveryPreset(id: DeliveryPreset.naturalID, name: "自然", description: "不加指令，按音色本来的样子念", tones: [:], prosody: .neutral),
         DeliveryPreset(id: "mature", name: "沉稳成熟", description: "从容、笃定，语速略慢", tones: [
             .chinese: .init(tone: "沉稳、成熟、从容", speaker: "沉稳成熟的声音，从容笃定，语速略慢，吐字清楚。"),
             .english: .init(tone: "calm, mature, composed", speaker: "A calm, mature voice: composed and assured, slightly slower, clear diction."),

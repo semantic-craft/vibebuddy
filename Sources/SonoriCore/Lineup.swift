@@ -106,7 +106,9 @@ extension AgentIdentity {
         try update { state in
             guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw LineupFailure.missingAgent }
             guard (resolvedProfile(state.agents[index]).reading ?? ReadingSettings()).language.accepts(voice.language, provider: voice.provider) else { throw LineupFailure.languageConflict([identity]) }
-            state.agents[index].voice = resolvedProfile(state.agents[index]).voice
+            let current = resolvedProfile(state.agents[index]).voice
+            state.agents[index].voice = current
+            if voice.voiceID != current.voiceID || voice.provider != current.provider { markComboEdit(.voice, in: &state.agents[index]) }
             Self.assign(voice, to: &state.agents[index])
         }
     }
@@ -131,11 +133,12 @@ extension AgentIdentity {
         try update { state in
             for (index, voice) in zip(members, unique) {
                 state.agents[index] = resolvedProfile(state.agents[index])
+                if voice.voiceID != state.agents[index].voice.voiceID || voice.provider != state.agents[index].voice.provider { markComboEdit(.voice, in: &state.agents[index]) }
                 Self.assign(voice, to: &state.agents[index])
             }
         }
     }
-    private static func assign(_ voice: LineupVoice, to profile: inout AgentProfile) {
+    static func assign(_ voice: LineupVoice, to profile: inout AgentProfile) {
         profile.overridesDefaults = true
         profile.voice = profile.voice.binding(voice)
         if voice.provider == "system" {

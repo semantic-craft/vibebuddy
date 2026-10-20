@@ -87,7 +87,7 @@ public struct ResolvedSpeaker: Equatable, Sendable {
         guard let profile = snapshot.agents.first(where: { $0.id == identity }) else { throw InboxFailure.missingAgent }
         var updated = enabled ? resolvedProfile(profile) : profile
         updated.overridesDefaults = enabled
-        if !enabled { updated.automaticVoice = nil; updated.catalogVoice = nil; updated.reading = nil; updated.milestoneRule = MilestoneRule(); updated.voice.style = nil; updated.voice.delivery = nil; updated.voice.deliveryCue = nil }
+        if !enabled { updated.automaticVoice = nil; updated.catalogVoice = nil; updated.reading = nil; updated.milestoneRule = MilestoneRule(); updated.voice.style = nil; updated.voice.delivery = nil; updated.voice.deliveryCue = nil; updated.presetID = nil; updated.presetFields = nil; updated.presetEdits = nil }
         try save(updated)
     }
 
@@ -113,11 +113,14 @@ public struct ResolvedSpeaker: Equatable, Sendable {
             // Persona and delivery are their own fields: changing only them is not a voice choice.
             var withoutStyle = voice; withoutStyle.style = resolved.voice.style
             withoutStyle.delivery = resolved.voice.delivery; withoutStyle.deliveryCue = resolved.voice.deliveryCue
+            if voice.style != resolved.voice.style { markComboEdit(.persona, in: &profile) }
+            if voice.delivery != resolved.voice.delivery || voice.deliveryCue != resolved.voice.deliveryCue { markComboEdit(.delivery, in: &profile) }
             if withoutStyle == resolved.voice {
                 profile.voice.style = voice.style
                 profile.voice.delivery = voice.delivery; profile.voice.deliveryCue = voice.deliveryCue
                 return
             }
+            if voice.voiceID != resolved.voice.voiceID || voice.provider != resolved.voice.provider { markComboEdit(.voice, in: &profile) }
             profile.voice = voice; profile.catalogVoice = resolved.catalogVoice; profile.overridesDefaults = true
         }
     }
@@ -127,7 +130,7 @@ public struct ResolvedSpeaker: Equatable, Sendable {
         // A legacy profile without the flag decides now whether its voice is its own, so saving a field cannot flip it.
         if updated.overridesDefaults == nil { updated.overridesDefaults = profile.overridesVoice }
         change(&updated, resolvedProfile(profile))
-        guard resolvedProfile(updated) != resolvedProfile(profile) || updated.overriddenFields != profile.overriddenFields else { return }
+        guard resolvedProfile(updated) != resolvedProfile(profile) || updated.overriddenFields != profile.overriddenFields || updated.presetEdits != profile.presetEdits else { return }
         try save(updated)
     }
 
