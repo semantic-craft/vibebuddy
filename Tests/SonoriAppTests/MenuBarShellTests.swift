@@ -55,26 +55,32 @@ import SonoriCore
         XCTAssertEqual(icon.pendingCount, 1, "Pausing must preserve the distinction between current and waiting reports")
     }
 
-    func testAvatarTemplateAndPendingStatusPriority() {
-        XCTAssertTrue(AvatarGlyph.menu.isTemplate)
-        XCTAssertEqual(AvatarGlyph.menu.size, NSSize(width: 17, height: 17))
-        XCTAssertNotNil(AvatarGlyph.menu.tiffRepresentation)
-        let rasters = AvatarGlyph.menu.representations.compactMap { $0 as? NSBitmapImageRep }
-        XCTAssertEqual(rasters.map(\.pixelsWide).sorted(), [17, 34])
-        for raster in rasters {
-            let alphas = (0..<raster.pixelsHigh).flatMap { y in
-                (0..<raster.pixelsWide).compactMap { x in raster.colorAt(x: x, y: y)?.alphaComponent }
-            }
-            XCTAssertTrue(alphas.contains { $0 < 0.05 }, "Template must have transparent negative space")
-            XCTAssertTrue(alphas.contains { $0 > 0.95 }, "Template must contain a visible silhouette")
+    func testMenuGlyphGivesEachStateItsOwnTemplateShape() {
+        let states: [MenuBarState] = [.quiet, .speaking, .doNotDisturb, .pending, .paused]
+        let masks = states.map { state -> [UInt8] in
+            let image = SuzuGlyph.image(for: state)
+            XCTAssertTrue(image.isTemplate, "\(state) must follow the menu bar foreground")
+            XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 36, pixelsHigh: 36, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            image.draw(in: NSRect(x: 0, y: 0, width: 36, height: 36))
+            NSGraphicsContext.restoreGraphicsState()
+            let alphas = (0..<36).flatMap { y in (0..<36).map { x in rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 } }
+            XCTAssertTrue(alphas.contains { $0 < 0.05 } && alphas.contains { $0 > 0.95 }, "\(state) needs a visible silhouette on transparency")
+            return alphas.map { $0 > 0.5 ? 1 : 0 }
         }
+        // Template images are one colour, so a state that only differed by colour would be invisible (#236).
+        XCTAssertEqual(Set(masks).count, states.count, "every menu bar state must be told apart by shape")
+    }
+
+    func testPendingStatusPriority() {
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: true), .pending)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true, hasPending: true), .speaking)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true, hasPending: true), .doNotDisturb)
-        // Paused with reports waiting is its own state (#236): orange dot, pause symbol, and the card says what to press.
+        // Paused with reports waiting is its own state (#236): its own bell shape, and the card says what to press.
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: true, isPaused: true), .paused)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: false, isPaused: true), .quiet, "paused with nothing waiting holds nothing back")
-        XCTAssertEqual(MenuBarState.paused.symbol, "pause.fill")
         XCTAssertEqual(MenuBarState.paused.accessibilityText, "已暂停")
         XCTAssertEqual(MenuBarState.restingText(paused: true, pending: 3, manualDoNotDisturb: false, quietUntilHour: nil), "已暂停，3 条待播；按「继续」播放")
         XCTAssertEqual(MenuBarState.restingText(paused: true, pending: 0, manualDoNotDisturb: false, quietUntilHour: nil), "安静，等下一条回报")
@@ -83,10 +89,10 @@ import SonoriCore
     }
 
     func testThreeStatesAndQuietPrecedence() {
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false).symbol, "speaker.wave.2")
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true).symbol, "waveform")
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: false).symbol, "moon.fill")
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true).symbol, "moon.fill")
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false), .quiet)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true), .speaking)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: false), .doNotDisturb)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true), .doNotDisturb)
         XCTAssertFalse(AppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
     }
 
@@ -175,7 +181,7 @@ import SonoriCore
         speech.emitStart(utterance)
         await Task.yield()
         XCTAssertTrue(player.isSpeaking)
-        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: player.isSpeaking).symbol, "waveform")
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: player.isSpeaking), .speaking)
         player.togglePause() // Pause the active preview even when the report queue starts paused.
         XCTAssertFalse(player.isSpeaking)
         player.togglePause()

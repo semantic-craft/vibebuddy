@@ -10,9 +10,6 @@ enum MenuBarState {
     static func resolve(isQuiet: Bool, isSpeaking: Bool, hasPending: Bool = false, isPaused: Bool = false) -> Self {
         isQuiet ? .doNotDisturb : isSpeaking ? .speaking : isPaused && hasPending ? .paused : hasPending ? .pending : .quiet
     }
-    var symbol: String {
-        switch self { case .quiet: "speaker.wave.2"; case .speaking: "waveform"; case .doNotDisturb: "moon.fill"; case .pending: "circle.fill"; case .paused: "pause.fill" }
-    }
     var accessibilityText: String {
         switch self { case .quiet: "安静"; case .speaking: "正在朗读"; case .doNotDisturb: "勿扰"; case .pending: "等待播放"; case .paused: "已暂停" }
     }
@@ -37,14 +34,8 @@ struct MenuBarIcon: View {
         let pending = pendingCount
         let accessibilityValue = state.accessibilityText + (pending > 0 ? "，\(pending) 条待播放回报" : "")
         HStack(spacing: Theme.Size.menuStatusGap) {
-            Image(nsImage: AvatarGlyph.menu).resizable().renderingMode(.template)
-                .frame(width: Theme.Size.menuAvatar, height: Theme.Size.menuAvatar)
-                .overlay(alignment: .topTrailing) {
-                    if state != .quiet {
-                        Circle().fill(state == .doNotDisturb || state == .paused ? Color.orange : state == .speaking ? Color.blue : Color.purple)
-                            .frame(width: Theme.Size.statusDot, height: Theme.Size.statusDot).offset(x: 1.5, y: -0.5)
-                    }
-                }
+            Image(nsImage: SuzuGlyph.image(for: state)).renderingMode(.template)
+                .frame(width: Theme.Size.menuGlyph, height: Theme.Size.menuGlyph)
             if pending > 0 { Text("\(pending)").font(Theme.Font.menuCount) }
             if VerificationRuntime.isolated { Text("QA").font(Theme.Font.menuCount) }
         }
