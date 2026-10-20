@@ -1,6 +1,6 @@
 import AppKit
 
-/// Solid silhouette of a hime-cut girl with a hair bow, rasterized from Resources/MenuAvatar.svg.
+/// Side-profile silhouette of the Sonori girl with headphones, rasterized from Resources/MenuAvatar.png.
 /// Mac App/Dock uses the separate B artwork.
 /// Alpha-only template rendering lets the actual menu bar choose its foreground.
 @MainActor enum AvatarGlyph {
