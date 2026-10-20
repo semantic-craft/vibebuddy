@@ -8,6 +8,26 @@ import XCTest
     private let global = VoiceProfile(voiceID: "fixture-system", language: "zh-CN")
     private let platform = VoiceProfile(voiceID: "fixture-platform", language: "ja-JP", provider: "openai")
 
+    func testPersonaChoiceKeepsFollowingPlatformVoiceAfterReload() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("state.json")
+        let store = try InboxStore(url: url)
+        let profile = store.newProfile(id: identity("persona"), name: "Fixture", availableVoices: [])
+        try store.save(profile)
+        try store.adjustVoice(for: profile.id) { $0.style = "sajiao" }
+        var defaults = PlatformDefaults(); defaults.voice = platform
+        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["codex": defaults] }
+        let reloaded = try InboxStore(url: url)
+        let saved = try XCTUnwrap(reloaded.snapshot.agents.first { $0.id == profile.id })
+        XCTAssertFalse(saved.overridesVoice)
+        XCTAssertEqual(reloaded.resolvedProfile(saved).voice.voiceID, platform.voiceID)
+        XCTAssertEqual(reloaded.resolvedProfile(saved).voice.style, "sajiao")
+        try reloaded.adjustVoice(for: profile.id) { $0.style = nil }
+        let restored = try XCTUnwrap(reloaded.snapshot.agents.first { $0.id == profile.id })
+        XCTAssertNil(reloaded.resolvedProfile(restored).voice.style)
+        XCTAssertEqual(reloaded.resolvedProfile(restored).voice.voiceID, platform.voiceID)
+    }
     func testOldSnapshotRetainsExplicitBindingsAndFrozenJobs() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

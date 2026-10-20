@@ -92,7 +92,7 @@ import SonoriCore
         let speaker = AgentProfile(id: .projectSpeaker("claude-code", project: "p"), name: "Claude Code · sonori", voice: AgentProfile.defaultSystemVoice)
         var preferences = AnnouncementPreferences(); preferences.prefixMode = .platformProject
         XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, persona: "撒娇少女", turnStart: true),
-                       "「我是Claude Code · sonori，用撒娇少女的声音。收到，开始处理。」…… 「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")
+                       "「我是Claude Code · sonori，使用撒娇少女人设。收到，开始处理。」…… 「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")
         preferences.introducesSessions = false
         XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, persona: nil, turnStart: false),
                        "「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")

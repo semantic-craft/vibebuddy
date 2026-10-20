@@ -17,6 +17,55 @@ import SonoriCore
 }
 
 @MainActor final class OnboardingTests: XCTestCase {
+    func testPlatformVoiceCanBeSavedBeforeAnyReportAndOnlyCompletionVerifies() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("state.json")
+        let store = try InboxStore(url: url)
+        let directory = VoiceDirectory(enumerate: { [.init(binding: .init(provider: "system", voiceID: "fixture", name: "Fixture", language: "zh-CN"))] })
+        let flow = OnboardingController(store: store, voiceDirectory: directory)
+        XCTAssertTrue(flow.confirmPlatformVoice(.init(voiceID: "fixture", language: "zh-CN"), source: "antigravity"))
+        XCTAssertTrue(store.snapshot.agents.isEmpty)
+        XCTAssertEqual(store.snapshot.sourcePreferences?.defaults?["antigravity"]?.voice?.voiceID, "fixture")
+        XCTAssertEqual(store.snapshot.sourcePreferences?.defaults?["antigravity"]?.milestoneRule?.announcement, .all)
+        let resumedStore = try InboxStore(url: url)
+        let resumed = OnboardingController(store: resumedStore, voiceDirectory: directory)
+        resumed.begin(); XCTAssertEqual(resumed.step, .report)
+        let id = AgentIdentity(source: "antigravity", accountScope: "fixture", stableAgentID: "new-session")
+        var start = Report(nativeID: "start", agent: id, text: "开始", occurredAt: .now)
+        start.phase = .started; start.isLiveReceipt = true
+        try resumedStore.update { $0.reports.append(start) }
+        XCTAssertNil(resumed.firstNewReport)
+        var other = Report(nativeID: "other", agent: .platformSpeaker("codex"), text: "别的平台", occurredAt: .now)
+        other.isLiveReceipt = true
+        try resumedStore.update { $0.reports.append(other) }
+        XCTAssertFalse(resumed.finish())
+        var finish = Report(nativeID: "finish", agent: id, text: "Sonori 接入测试完成。", occurredAt: .now)
+        finish.isLiveReceipt = true; finish.playback = .failed
+        try resumedStore.update { $0.reports.append(finish) }
+        XCTAssertEqual(resumed.firstNewReport?.playback, .failed, "Reception must not claim successful playback")
+        XCTAssertTrue(resumed.finish())
+    }
+
+    func testProjectWizardRecognizesItsSessionReport() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("state.json"))
+        let sessionID = AgentIdentity(source: "antigravity", accountScope: "fixture", stableAgentID: "session")
+        var session = AgentProfile(id: sessionID, name: "Task", voice: .init(voiceID: "fixture", language: "zh-CN"))
+        session.project = "path:/fixture/project"
+        try store.save(session)
+        let projectID = AgentIdentity.projectSpeaker("antigravity", project: "path:/fixture/project")
+        var speaker = AgentProfile(id: projectID, name: "Project", voice: session.voice)
+        speaker.overridesDefaults = true
+        try store.save(speaker)
+        let flow = OnboardingController(store: store, voiceDirectory: VoiceDirectory(enumerate: { [.init(binding: .init(provider: "system", voiceID: "fixture", name: "Fixture", language: "zh-CN"))] }))
+        XCTAssertTrue(flow.confirmVoice(speaker))
+        var report = Report(nativeID: "new", agent: sessionID, text: "测试完成", occurredAt: .now)
+        report.isLiveReceipt = true
+        try store.update { $0.reports.append(report) }
+        XCTAssertEqual(flow.firstNewReport?.text, "测试完成")
+    }
     func testApprovalAndUninstallReadBackSystemState() async {
         let service = FakeLoginItem(); service.requiresApproval = true
         let controller = LoginItemController(service: service, registrationAllowed: true)

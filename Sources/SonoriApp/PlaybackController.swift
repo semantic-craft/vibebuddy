@@ -241,13 +241,15 @@ import SonoriAudio
         }
         let utterance = AVSpeechUtterance(string: remaining.removeFirst())
         utterance.voice = voice; utterance.rate = profile.rate; utterance.volume = profile.volume
+        let effects = PersonaResolution(voice: profile, reading: ReadingSettings(), catalog: PersonaLibrary.shared.catalog)
+        utterance.rate = effects.systemRate(profile.rate)
+        utterance.pitchMultiplier = effects.systemPitch
         self.session?.stage = .system(utterance: ObjectIdentifier(utterance), remaining: remaining)
         enter(.awaitingSystemVoice)
         synthesizer.speak(utterance)
     }
-    /// The persona a voice speaks with; system speech and vendors without a style channel take none.
+    /// The selected persona; delivery capabilities are resolved separately.
     static func persona(for voice: VoiceProfile, personas: PersonaCatalog) -> Persona? {
-        guard let provider = VoiceProvider(rawValue: voice.provider), SpeechSynthesis.supportsStyle(provider) else { return nil }
         return personas[voice.style]
     }
     static func voiceLanguage(_ code: String) -> VoiceLanguage? {
@@ -255,12 +257,10 @@ import SonoriAudio
     }
     /// Summary wording follows the spoken language: the target, or the voice's when reading the original language.
     static func styleWording(for voice: VoiceProfile, reading: ReadingSettings, personas: PersonaCatalog) -> String? {
-        guard reading.summary else { return nil }
-        let code = [.zh, .en, .ja, .ko].contains(reading.language) ? reading.language.rawValue : voice.language
-        return voiceLanguage(code).flatMap { persona(for: voice, personas: personas)?.wording($0) }
+        PersonaResolution(voice: voice, reading: reading, catalog: personas).wording
     }
     static func styledPreview(_ voice: VoiceProfile, personas: PersonaCatalog) -> String? {
-        voiceLanguage(voice.language).flatMap { persona(for: voice, personas: personas)?.previewLine($0) }
+        PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: personas).previewLine
     }
     @discardableResult func preview(_ selected: AgentProfile) -> Bool {
         var profile = store.resolvedProfile(selected)

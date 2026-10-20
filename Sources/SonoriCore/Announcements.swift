@@ -77,10 +77,10 @@ public enum SpeechPrefix {
     /// What a session says the first time it speaks: who it is and whose voice it borrows.
     public static func introduction(name: String, persona: String?, language: VoiceLanguage) -> String {
         switch language {
-        case .english: persona.map { "I'm \(name), speaking in the \($0) voice. " } ?? "I'm \(name). "
-        case .japanese: persona.map { "\(name)です。\($0)の声で話します。" } ?? "\(name)です。"
-        case .korean: persona.map { "저는 \(name)입니다. \($0) 목소리로 말합니다. " } ?? "저는 \(name)입니다. "
-        case .chinese: persona.map { "我是\(name)，用\($0)的声音。" } ?? "我是\(name)。"
+        case .english: persona.map { "I'm \(name), using the \($0) persona. " } ?? "I'm \(name). "
+        case .japanese: persona.map { "\(name)です。\($0)のスタイルで話します。" } ?? "\(name)です。"
+        case .korean: persona.map { "저는 \(name)입니다. \($0) 스타일로 말합니다. " } ?? "저는 \(name)입니다. "
+        case .chinese: persona.map { "我是\(name)，使用\($0)人设。" } ?? "我是\(name)。"
         }
     }
 }
