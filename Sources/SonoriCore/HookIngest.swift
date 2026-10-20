@@ -9,7 +9,12 @@ public struct HookReceipt: Codable, Equatable, Sendable {
     public init(transport: String = "hook", fileNativeID: String? = nil) { self.transport = transport; self.fileNativeID = fileNativeID }
 }
 
+/// Which end of a turn a hook reported (AgentVibes' two-point protocol): the agent took the
+/// prompt, or it finished answering.
+public enum TurnPhase: String, Codable, Sendable { case started, finished }
+
 public struct HookCompletion: Sendable {
+    public var phase: TurnPhase = .finished
     public var source: String
     public var session: String
     public var nativeID: String
@@ -19,24 +24,28 @@ public struct HookCompletion: Sendable {
     public var workspace: String?
 }
 
-/// Decodes final results only: a `Stop` with a final message. Lifecycle events without text are
-/// acknowledged, never promoted to invented completions. No network requests, no file reads.
+/// Decodes the two ends of a turn: a `UserPromptSubmit` (the agent took the prompt) and a `Stop`
+/// with a final message. Other lifecycle events are acknowledged, never promoted to invented
+/// completions. No network requests, no file reads.
 public enum HookPayload {
     public static let maximumBytes = 512 * 1024
     /// Claude Code and Codex post the same `Stop` shape (`session_id`, `turn_id`,
-    /// `last_assistant_message`, `cwd`); the DeepSeek Harness plugin mirrors it with `completion_id`.
+    /// `last_assistant_message`, `cwd`) and the same `UserPromptSubmit` shape (`session_id`,
+    /// `turn_id`, `prompt`, `cwd`; Claude Code has no `turn_id`); the DeepSeek Harness plugin
+    /// mirrors both with `completion_id`.
     public static func decode(_ data: Data, agent: String) throws -> HookCompletion? {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
         let source = agent
         guard Platform.named(source) != nil else { throw HookFailure.unsupported }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
-        guard event == "Stop" else { return nil }
+        guard event == "Stop" || event == "UserPromptSubmit" else { return nil }
         guard let session = object["session_id"] as? String, !session.isEmpty, session.utf8.count <= 512 else { throw HookFailure.invalid }
+        let date = date(object["timestamp"])
+        if event == "UserPromptSubmit" { return try start(object, source: source, session: session, date: date) }
         let text = object["last_assistant_message"] as? String
         var native = object["turn_id"] as? String ?? object["completion_id"] as? String
         if source == ClaudeCodeHook.source, let text { native = ClaudeCodeHook.turnID(object, text: text) }
-        let date = date(object["timestamp"])
         let context = object["requirement_context"] as? String ?? object["prompt"] as? String
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         guard text.utf8.count <= 256 * 1024 else { throw HookFailure.invalid }
@@ -44,6 +53,20 @@ public enum HookPayload {
         return HookCompletion(source: source, session: session, nativeID: source == "codex" ? native : "hook:" + native,
                               text: text, context: context.map { String($0.prefix(16_384)) },
                               occurredAt: date ?? Date(), workspace: object["cwd"] as? String)
+    }
+    /// The start of a turn carries no assistant text; its spoken line is Sonori's own (see
+    /// `TurnOpening`). The prompt is kept as context only. Claude Code sends no turn ID, so the
+    /// turn is keyed by its prompt within the session, like its `Stop` is keyed by its text.
+    private static func start(_ object: [String: Any], source: String, session: String, date: Date?) throws -> HookCompletion? {
+        let prompt = (object["prompt"] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        guard prompt?.utf8.count ?? 0 <= 256 * 1024 else { throw HookFailure.invalid }
+        var native = object["turn_id"] as? String ?? object["completion_id"] as? String
+        if source == ClaudeCodeHook.source { native = ClaudeCodeHook.turnID(object, text: prompt ?? "") }
+        guard let native, !native.isEmpty, native.utf8.count <= 1024 else { throw HookFailure.missingCompletion }
+        var completion = HookCompletion(source: source, session: session, nativeID: "start:" + native, text: "",
+                                        context: prompt.map { String($0.prefix(16_384)) }, occurredAt: date ?? Date(), workspace: object["cwd"] as? String)
+        completion.phase = .started
+        return completion
     }
     private static func date(_ value: Any?) -> Date? {
         guard let value = value as? String else { return nil }
@@ -71,12 +94,16 @@ public enum HookPayload {
     private static func accept(_ completion: HookCompletion, in store: InboxStore, roots: SourceRoots, silent: Bool) throws -> IntakeOutcome {
         let preferences = store.snapshot.sourcePreferences ?? SourcePreferences()
         guard preferences.isEnabled(platform: completion.source) else { return .disabled }
+        if completion.phase == .started, !preferences.announcesTurnStart { return .ignored }
         let scope = roots.scope(for: completion.source)
         let matched = store.snapshot.agents.filter { $0.id.source == completion.source && $0.id.stableAgentID == completion.session && $0.id.accountScope.hasPrefix(scope) }
         guard matched.count <= 1 else { throw HookFailure.conflict }
         let identity = matched.first?.id ?? AgentIdentity(source: completion.source, accountScope: scope, stableAgentID: completion.session)
-        var report = Report(nativeID: completion.nativeID, agent: identity, text: completion.text, occurredAt: completion.occurredAt, sourceStatus: "Hook 完成回报")
+        let started = completion.phase == .started
+        var report = Report(nativeID: completion.nativeID, agent: identity, text: started ? TurnOpening.line(nil, .chinese, seed: completion.nativeID) : completion.text,
+                            occurredAt: completion.occurredAt, sourceStatus: started ? "Hook 开始回报" : "Hook 完成回报")
         report.hookReceipt = HookReceipt(); report.requirementContext = completion.context
+        if started { report.phase = .started }
         if silent { report.automaticEligible = false }
         var batch = ReportBatch(identity: identity, reports: [report])
         batch.workingDirectory = completion.workspace

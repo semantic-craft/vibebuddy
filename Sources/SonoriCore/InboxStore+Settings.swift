@@ -25,6 +25,12 @@ import Foundation
         }
     }
     public func setAutomatic(_ enabled: Bool) throws { try update { $0.automatic = enabled } }
+    /// Whether the start of a turn is spoken as well as its end.
+    public func setAnnouncesTurnStart(_ enabled: Bool) throws {
+        try update { state in
+            var prefs = state.sourcePreferences ?? SourcePreferences(); prefs.turnStartAnnouncements = enabled; state.sourcePreferences = prefs
+        }
+    }
     /// The global persona; nil reads plainly. Speakers with their own persona keep it.
     public func setPersona(_ id: String?) throws { try update { $0.persona = id?.isEmpty == true ? nil : id } }
     /// Changes only the parts given.

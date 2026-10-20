@@ -34,8 +34,8 @@ import Combine
         self.store = store; self.voiceServices = voiceServices; player = HookPipelineFixture.enabled ? HookPipelineFixture.player(store: store) : PlaybackController(store: store, services: voiceServices)
         self.sourceRoots = sourceRoots
         voiceDirectory.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
-        voiceServices.personaCatalog = PersonaLibrary.shared.catalog
-        PersonaLibrary.shared.$catalog.dropFirst().sink { [weak voiceServices] in voiceServices?.personaCatalog = $0 }.store(in: &subscriptions)
+        voiceServices.personaCatalog = PersonaLibrary.shared.catalog; store.personas = PersonaLibrary.shared.catalog
+        PersonaLibrary.shared.$catalog.dropFirst().sink { [weak voiceServices, weak store] in voiceServices?.personaCatalog = $0; store?.personas = $0 }.store(in: &subscriptions)
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
         store.availableVoices = { voiceDirectory.snapshot.entries.map { store.defaultVoice.binding($0.binding) } }
         // Pinning a project speaker keeps its sessions' reports, as pinning a platform speaker does.

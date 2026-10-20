@@ -17,22 +17,27 @@ try {
     emit('turn/end', {turn:n,reason:{kind:reason}});
   };
   turn(1); await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(sent.length, 1); assert.equal(sent[0].body.last_assistant_message, '最终正文');
+  // Two points per turn: the start as the prompt is taken, the result at the end, same completion_id.
+  assert.equal(sent.length, 2); assert.equal(sent[0].body.hook_event_name, 'UserPromptSubmit'); assert.equal(sent[0].body.completion_id, 'turn:1');
+  assert.equal(sent[0].body.last_assistant_message, undefined); assert.equal(sent[1].body.hook_event_name, 'Stop'); assert.equal(sent[1].body.last_assistant_message, '最终正文');
+  const stops = () => sent.filter(s => s.body.hook_event_name === 'Stop');
   emit('turn/end', {turn:1,reason:{kind:'completed'}}); turn(2,'interrupted'); turn(3,'error'); turn(4,'completed','');
   turn(5,'completed','x'.repeat(256*1024+1));
-  assert.equal(sent.length, 1);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(stops().length, 1, 'interrupted, failed, empty and oversized turns send no result');
+  assert.equal(sent.length, 6, 'but every top-level turn start is announced');
   turn(6); await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(sent.length, 2); assert.notEqual(sent[0].body.completion_id, sent[1].body.completion_id);
+  assert.equal(stops().length, 2); assert.notEqual(stops()[0].body.completion_id, stops()[1].body.completion_id);
   emit('turn/start',{turn:7},{id:'child',header:{origin:'subagent'}});
   emit('assistant/message',{turn:7,message:{content:[{type:'text',text:'child'}]}},{id:'child',header:{origin:'subagent'}});
   emit('turn/end',{turn:7,reason:{kind:'completed'}},{id:'child',header:{origin:'subagent'}});
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 8, 'subagent turns send neither point');
   const beforeBurst = sent.length;
   globalThis.fetch = async (url, options) => { await new Promise(r=>setTimeout(r,20)); sent.push({body:JSON.parse(options.body)}); };
   for (let n=10; n<18; n++) turn(n);
   await events.get('dispose')();
-  assert.equal(sent.length-beforeBurst, 8, 'concurrent completions must queue');
+  assert.equal(sent.length-beforeBurst, 16, 'concurrent starts and completions must queue');
   globalThis.fetch = async () => { throw Error('offline'); }; turn(8);
   await events.get('dispose')();
-  console.log('DeepSeek plugin: completion, retry, cancellation, reasoning, oversized text, child isolation and offline checks passed');
+  console.log('DeepSeek plugin: start, completion, retry, cancellation, reasoning, oversized text, child isolation and offline checks passed');
 } finally { globalThis.fetch = previousFetch; delete process.env.SONORI_HOOK_TOKEN_FILE; rmSync(dir,{recursive:true,force:true}); }

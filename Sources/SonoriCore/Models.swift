@@ -150,6 +150,8 @@ public struct Report: Codable, Equatable, Identifiable, Sendable {
     public internal(set) var receivedAt: Date
     public let sourceStatus: String
     public var hookReceipt: HookReceipt?
+    /// `.started` for the short line spoken when the agent took the prompt; nil is a finished turn.
+    public var phase: TurnPhase?
     public var speakerName: String?
     public var requirementContext: String?
     public var isLiveReceipt: Bool?
@@ -186,9 +188,11 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
     public var chime: ProgressChime?
     public var preparedText: String?
     public var catalogVoice: LineupVoice?
-    public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil, automatic: Bool = false, defaultReading: ReadingSettings? = nil, defaultPersona: String? = nil) {
+    public var phase: TurnPhase?
+    public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil, automatic: Bool = false, defaultReading: ReadingSettings? = nil, defaultPersona: String? = nil, personas: PersonaCatalog = .empty) {
         source = report.agent.source
-        tier = automatic ? profile.milestoneRule.tier(for: report.text) : .milestone
+        phase = report.phase
+        tier = automatic ? profile.milestoneRule.tier(for: report) : .milestone
         chime = ProgressChime(rawValue: profile.chime) ?? .bell
         requirementContext = RequirementContext.bounded(report.requirementContext)
         catalogVoice = profile.catalogVoice
@@ -198,6 +202,12 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
         id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice.binding(profile.catalogVoice)
         // The job freezes the persona it was queued with, like its voice and reading.
         if voice.style == nil { voice.style = defaultPersona }
+        if report.phase == .started {
+            // Spoken as is, in the reading language: no summary, no translation, no model call.
+            let language = TurnOpening.language(reading: reading, voiceLanguage: voice.language)
+            preparedText = TurnOpening.line(personas[voice.style], language, seed: report.nativeID)
+            reading?.summary = false
+        }
     }
 }
 

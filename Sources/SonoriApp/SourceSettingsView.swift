@@ -16,6 +16,11 @@ struct SourceSettingsView: View {
                         Text(model.hookStatus).accessibilityIdentifier("sonori.hooks.status")
                         Text("每个平台的 Hook 在它自己的详情页安装；安装不代表已收到回报。")
                             .font(Theme.Font.meta).foregroundStyle(.secondary)
+                        Toggle("任务开始时也播报", isOn: Binding(get: { model.sourcePreferences.announcesTurnStart }, set: { value in model.perform { try store.setAnnouncesTurnStart(value) } }))
+                            .hitArea().accessibilityIdentifier(AXID.settings("sources.turnStart"))
+                            .accessibilityValue(model.sourcePreferences.announcesTurnStart ? "已开启" : "已关闭")
+                        Text("开启时，智能体接到任务就先说一句「收到，开始处理」（人设可改口吻），结束再播完成回报；关闭只播完成回报。")
+                            .font(Theme.Font.meta).foregroundStyle(.secondary)
                     }
                     ForEach(Platform.all) { platform in
                         HStack {
@@ -91,26 +96,27 @@ private struct PlatformSettingsDetail: View {
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
                 else { PluginInstructions(platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
-                Section { EmptyView() } footer: { Text("只接收每轮最终回复，不读取会话记录。") }
+                Section { EmptyView() } footer: { Text("只接收每轮的开始信号和最终回复，不读取会话记录。") }
                 if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
             }.formStyle(.grouped)
         }
     }
 }
 
-/// Claude Code and Codex: Sonori writes one `Stop` entry into the agent's own hook file.
+/// Claude Code and Codex: Sonori writes one `UserPromptSubmit` and one `Stop` entry into the agent's own hook file.
 private struct HookInstallSection: View {
     let platform: Platform
     @ObservedObject var model: AppModel
     @State private var installed: Bool?
+    @State private var needsUpgrade = false
     @State private var result = ""
     private var file: String { "~/" + (HookInstaller.hookFile(for: platform.id) ?? "") }
     var body: some View {
         Section {
-            LabeledContent("Hook", value: installed.map { $0 ? "已安装" : "未安装" } ?? "检查中…")
+            LabeledContent("Hook", value: installed.map { $0 ? "已安装" : (needsUpgrade ? "需更新（只有结束钩子）" : "未安装") } ?? "检查中…")
                 .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "hook"))
             HStack {
-                Button(installed == true ? "重新安装" : "安装 Hook") { apply(true) }
+                Button(installed == true ? "重新安装" : needsUpgrade ? "更新 Hook" : "安装 Hook") { apply(true) }
                     .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "install"))
                 if installed == true {
                     Button("移除 Hook") { apply(false) }
@@ -120,13 +126,17 @@ private struct HookInstallSection: View {
             if !result.isEmpty { Text(result).font(Theme.Font.body).foregroundStyle(.secondary) }
         } header: { Text("\(platform.name) Hook") } footer: {
             Text(platform.id == CodexHook.source
-                 ? "在 \(file) 加一条 Stop 钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
-                 : "在 \(file) 加一条 Stop 钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。")
-        }.task(id: platform.id) { installed = model.hookInstalled(platform.id) }
+                 ? "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
+                 : "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。")
+        }.task(id: platform.id) { refresh() }
+    }
+    private func refresh() {
+        installed = model.hookInstalled(platform.id)
+        needsUpgrade = (try? HookInstaller(home: model.sourceRoots.home, platform: platform.id))?.needsUpgrade() ?? false
     }
     private func apply(_ install: Bool) {
         result = model.setHookInstalled(platform.id, install)
-        installed = model.hookInstalled(platform.id)
+        refresh()
     }
 }
 
