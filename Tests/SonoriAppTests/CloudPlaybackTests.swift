@@ -888,3 +888,30 @@ extension CloudPlaybackTests {
         XCTAssertNil(store.snapshot.reports[0].voiceFallback)
     }
 }
+
+extension CloudPlaybackTests {
+    /// #263 对比试听: the preview carries the chosen direction on the saved voice and persona, and the store is untouched.
+    func testComparePreviewSendsTheChosenDeliveryWithoutSavingIt() async throws {
+        let (store, root) = try fixture(provider: "doubao"); defer { try? FileManager.default.removeItem(at: root) }
+        try store.removePending(except: nil)
+        try store.adjustVoice(for: store.snapshot.agents[0].id) { $0.style = "sajiao" }
+        let audio = StubAudioPlayer()
+        let seen = SynthesisCalls()
+        let keys = MemoryVoiceCredentials(); try keys.save("stub-doubao", for: .doubao)
+        let services = VoiceServices(credentials: keys, confirmEdge: { true }, makeSynthesizer: { configuration in
+            StubCloudSynth(provider: configuration.delivery.persona?.tone ?? "plain", calls: seen)
+        })
+        services.personaCatalog = PersonaLibraryLoader.bundled()
+        let player = PlaybackController(store: store, services: services, makeAudioPlayer: { _ in audio })
+        XCTAssertTrue(player.preview(store.snapshot.agents[0], delivery: "mature"))
+        try await wait { audio.isPlaying }
+        player.skip()
+        try await wait { !audio.isPlaying }
+        XCTAssertTrue(player.preview(store.snapshot.agents[0], delivery: ""))
+        try await wait { audio.isPlaying }
+        player.skip()
+        let tones = await seen.providers
+        XCTAssertEqual(tones, [DeliveryCatalog["mature"]?.tones[.chinese]?.tone, PersonaLibraryLoader.bundled()["sajiao"]?.tones[.chinese]?.tone].map { $0 ?? "?" })
+        XCTAssertNil(store.snapshot.agents[0].voice.delivery, "comparing does not save")
+    }
+}
