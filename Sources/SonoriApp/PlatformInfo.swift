@@ -6,7 +6,7 @@ extension Platform {
     var symbol: String {
         switch id {
         case "claude-code": "asterisk"
-        case "deepseek-harness", "codex": "terminal"
+        case "deepseek-harness", "codex", "grok-build": "terminal"
         case "antigravity": "sparkles"
         default: "app.dashed"
         }
@@ -16,6 +16,7 @@ extension Platform {
         case "claude-code": .orange
         case "deepseek-harness", "codex": .blue
         case "antigravity": .indigo
+        case "grok-build": .primary
         default: .secondary
         }
     }

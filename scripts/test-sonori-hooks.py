@@ -12,6 +12,17 @@ installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
 class InstallerTests(unittest.TestCase):
+    def test_grok_custom_home_is_used_without_touching_default(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root); custom = home / "custom-grok"
+            installer.configure(home, "install", ["grok-build"], custom)
+            path = custom / "hooks/sonori.json"
+            hooks = json.loads(path.read_text())["hooks"]
+            self.assertEqual(set(hooks), {"UserPromptSubmit", "Stop"})
+            self.assertFalse((home / ".grok").exists())
+            installer.configure(home, "uninstall", ["grok-build"], custom)
+            self.assertNotIn("sonori-hook.sh", path.read_text())
+
     def test_retired_zcode_uninstall_cleans_only_owned_entry(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root).resolve()

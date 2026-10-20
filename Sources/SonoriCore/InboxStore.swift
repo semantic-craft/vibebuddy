@@ -52,7 +52,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     /// Platforms this build no longer knows: Yobiru (retired 2026-10-20) and the file-read
     /// platforms dropped with the file sources (2026-10-20). Their speakers would show as
     /// 「其他平台」 and nothing can produce these identities again, so the whole trace goes.
-    static let retiredPlatforms: Set<String> = ["yobiru", "zcode", "grok-bot-cache", "opencode", "cursor", "grok-build"]
+    static let retiredPlatforms: Set<String> = ["yobiru", "zcode", "grok-bot-cache", "opencode", "cursor"]
     static func dropRetiredPlatforms(_ snapshot: inout InboxSnapshot) -> Bool {
         let retired = retiredPlatforms
         let before = snapshot

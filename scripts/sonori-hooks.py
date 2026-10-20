@@ -14,7 +14,8 @@ import tempfile
 
 AGENTS = {"codex": (".codex/hooks.json", ["UserPromptSubmit", "Stop"]),
           "claude-code": (".claude/settings.json", ["UserPromptSubmit", "Stop"]),
-          "antigravity": (".gemini/config/hooks.json", ["PreInvocation", "Stop"])}
+          "antigravity": (".gemini/config/hooks.json", ["PreInvocation", "Stop"]),
+          "grok-build": (".grok/hooks/sonori.json", ["UserPromptSubmit", "Stop"])}
 # Antigravity's file maps hook names to events (no top-level "hooks"); Sonori owns this one group.
 # Its payload names no event, so the forwarder gets the event as a second argument.
 ANTIGRAVITY_GROUP = "sonori"
@@ -60,7 +61,7 @@ def write_checked(path, old, data, mode=0o600):
             os.unlink(tmp)
     return saved
 
-def configure(home, action, agents):
+def configure(home, action, agents, grok_home=None):
     if action == "install" and any(agent in LEGACY_AGENTS or agent == "opencode" for agent in agents):
         raise ValueError("retired source is uninstall-only")
     home = Path(home).expanduser().resolve()
@@ -96,7 +97,7 @@ def configure(home, action, agents):
                 result.append({"agent": agent, "path": str(path), "backup": saved, "status": "uninstalled"})
                 continue
             relative, events = {**AGENTS, **LEGACY_AGENTS}[agent]
-            path = home / relative
+            path = Path(grok_home).expanduser().resolve() / "hooks/sonori.json" if agent == "grok-build" and grok_home else home / relative
             if action == "uninstall" and not path.exists(): continue
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.parent.resolve() != path.parent or path.is_symlink(): raise ValueError("refusing symlink configuration")
@@ -154,6 +155,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "uninstall"])
     parser.add_argument("--home", type=Path, default=Path.home(), help="explicit test home for isolated validation")
+    parser.add_argument("--grok-home", type=Path, help="Grok Build custom GROK_HOME (default: <home>/.grok)")
     parser.add_argument("--agents", nargs="+", choices=[*AGENTS, *LEGACY_AGENTS, "opencode"], default=None)
     args = parser.parse_args()
     if args.agents is None:
@@ -161,6 +163,6 @@ if __name__ == "__main__":
     if args.action == "install" and any(agent in LEGACY_AGENTS or agent == "opencode" for agent in args.agents):
         parser.error("retired sources are available for uninstall only")
     try:
-        print(json.dumps(configure(args.home, args.action, args.agents), indent=2))
+        print(json.dumps(configure(args.home, args.action, args.agents, args.grok_home), indent=2))
     except (ValueError, OSError, json.JSONDecodeError):
         parser.exit(1, "Hook configuration failed; existing edits retained. Check paths and configuration syntax.\n")

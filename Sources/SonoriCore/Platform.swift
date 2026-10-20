@@ -30,7 +30,8 @@ public struct Platform: Hashable, Sendable, Identifiable {
         .init(id: "claude-code", name: "Claude Code", requiresOptIn: true, speakerPolicy: .project),
         .init(id: "codex", name: "Codex", requiresOptIn: false, speakerPolicy: .project),
         .init(id: "deepseek-harness", name: "DeepSeek Harness", requiresOptIn: true, speakerPolicy: .platform),
-        .init(id: AntigravityHook.source, name: "Antigravity", requiresOptIn: true, speakerPolicy: .project)
+        .init(id: AntigravityHook.source, name: "Antigravity", requiresOptIn: true, speakerPolicy: .project),
+        .init(id: GrokBuildHook.source, name: "Grok Build", requiresOptIn: true, speakerPolicy: .project)
     ]
     private static let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
     public static func named(_ id: String) -> Platform? { byID[id] }

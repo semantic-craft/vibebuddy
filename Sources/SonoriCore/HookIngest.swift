@@ -37,8 +37,12 @@ public enum HookPayload {
     public static func decode(_ data: Data, agent: String, event: String = "", home: URL? = nil) throws -> HookCompletion? {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
-        let source = agent
+        // Grok imports Claude's hooks too: retain Grok identity and opt-in even when a
+        // payload reaches us through that compatibility command. Native + imported delivery
+        // then share one receipt identity rather than creating two platform speakers.
+        let source = (agent == ClaudeCodeHook.source && GrokBuildHook.isNativePayload(object)) ? GrokBuildHook.source : agent
         guard Platform.named(source) != nil else { throw HookFailure.unsupported }
+        if source == GrokBuildHook.source { return try GrokBuildHook.decode(object) }
         if source == AntigravityHook.source {
             guard let home else { throw HookFailure.invalid }
             return try AntigravityHook.decode(object, event: event, home: home)
@@ -73,7 +77,7 @@ public enum HookPayload {
         completion.phase = .started
         return completion
     }
-    private static func date(_ value: Any?) -> Date? {
+    static func date(_ value: Any?) -> Date? {
         guard let value = value as? String else { return nil }
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
