@@ -171,3 +171,33 @@ enum VoiceFilter: String, CaseIterable {
         return providerEntries.first { $0.binding.provider == voice.provider && $0.binding.voiceID == voice.voiceID }?.binding.name ?? "已选音色"
     }
 }
+
+/// Wording for where a speaker's settings come from (#244, #238).
+enum InheritanceCopy {
+    /// The voice chip on a lineup row: 「Ara」, 「自动错开 · Ara」, 「跟随 Codex · Ara」, 「跟随平台默认 · Ara」.
+    static func voiceChip(source: VoiceSource, voice: String, speakerName: (AgentIdentity) -> String) -> String {
+        switch source {
+        case .own: voice
+        case .automatic: "自动错开 · \(voice)"
+        case .speaker(let id): "跟随 \(speakerName(id)) · \(voice)"
+        case .platformDefault: "跟随平台默认 · \(voice)"
+        }
+    }
+    /// The row's accessibility value fragment: 「音色 Ara」 or 「跟随…」.
+    static func voiceValue(source: VoiceSource, voice: String, speakerName: (AgentIdentity) -> String) -> String {
+        source == .own ? "音色 \(voice)" : voiceChip(source: source, voice: voice, speakerName: speakerName)
+    }
+    /// The drawer's 「设置」 line: 「跟随 Codex 默认」 or 「单独设置：音色、朗读方式」.
+    static func settingSummary(fields: [OverriddenField], platformName: String) -> String {
+        fields.isEmpty ? "跟随 \(platformName) 默认" : "单独设置：" + fields.map(\.label).joined(separator: "、")
+    }
+    /// The drawer's 「当前音色」 line: the name plus its source unless chosen here.
+    static func currentVoice(source: VoiceSource, voice: String, speakerName: (AgentIdentity) -> String) -> String {
+        switch source {
+        case .own: voice
+        case .automatic: "\(voice)（自动错开）"
+        case .speaker(let id): "\(voice)（跟随 \(speakerName(id))）"
+        case .platformDefault: "\(voice)（跟随平台默认）"
+        }
+    }
+}

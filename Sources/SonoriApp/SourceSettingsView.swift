@@ -191,9 +191,9 @@ private struct PlatformDefaultSettings: View {
                     ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
             }
-            Toggle("同平台自动错开音色", isOn: Binding(get: { defaults.automaticallySeparateVoices ?? false }, set: { enabled in update { $0.automaticallySeparateVoices = enabled } }))
+            Toggle("同平台自动错开音色", isOn: Binding(get: { store.separatesVoices(for: source) }, set: { enabled in update { $0.automaticallySeparateVoices = enabled } }))
         } header: { Text("平台默认") } footer: {
-            Text("影响后续任务；自动错开仅用于新接入的说话者。")
+            Text("影响后续任务。开着时每个新项目说话者得到一个同平台还没用过的音色；关掉后新项目跟随这里的默认音色。")
         }.onAppear {
             services.refresh()
         }.onChange(of: source) { _, _ in choosing = false }

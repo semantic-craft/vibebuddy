@@ -39,3 +39,20 @@ import SonoriCore
         XCTAssertTrue(LineupCatalog.voices(of: "system", language: .english, in: entries).isEmpty)
     }
 }
+
+extension LineupAppTests {
+    /// #244: a row and the drawer say where the voice comes from; #238: the summary names the fields set here.
+    func testInheritanceWordingNamesTheSourceAndTheOverriddenFields() {
+        let codex = AgentIdentity.platformSpeaker("codex")
+        let name: (AgentIdentity) -> String = { _ in "Codex" }
+        XCTAssertEqual(InheritanceCopy.voiceChip(source: .own, voice: "Ara", speakerName: name), "Ara")
+        XCTAssertEqual(InheritanceCopy.voiceChip(source: .automatic, voice: "Ara", speakerName: name), "自动错开 · Ara")
+        XCTAssertEqual(InheritanceCopy.voiceChip(source: .speaker(codex), voice: "Luna", speakerName: name), "跟随 Codex · Luna")
+        XCTAssertEqual(InheritanceCopy.voiceChip(source: .platformDefault, voice: "Eve", speakerName: name), "跟随平台默认 · Eve")
+        XCTAssertEqual(InheritanceCopy.voiceValue(source: .own, voice: "Ara", speakerName: name), "音色 Ara")
+        XCTAssertEqual(InheritanceCopy.currentVoice(source: .speaker(codex), voice: "Luna", speakerName: name), "Luna（跟随 Codex）")
+        XCTAssertEqual(InheritanceCopy.settingSummary(fields: [], platformName: "Codex"), "跟随 Codex 默认")
+        XCTAssertEqual(InheritanceCopy.settingSummary(fields: [.reading], platformName: "Codex"), "单独设置：朗读方式")
+        XCTAssertEqual(InheritanceCopy.settingSummary(fields: [.voice, .reading, .rule], platformName: "Codex"), "单独设置：音色、朗读方式、提示规则")
+    }
+}
