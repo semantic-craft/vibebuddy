@@ -12,7 +12,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 |---|---|
 | main | 0.7.0 (11) + 去历史／去 SQLite + 三平台 Hook + 人设文件 + 两点播报 + 前缀语／自我介绍／静音（未发版） |
 | GitHub Release | v0.7.0，附 Developer ID 签名并公证的 zip，[发布说明](releases/v0.7.0.md) |
-| 本机安装 | `~/Applications/Sonori.app` 是 0.7.0 (14)，含 #245 的 main（7775244），Apple Development 证书签名，2026-10-20 安装 |
+| 本机安装 | `~/Applications/Sonori.app` 是 0.7.0 (15)，含 #247 的 main（4dc3d06），Apple Development 证书签名，2026-10-20 安装 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
 
 ## 已有能力
@@ -31,7 +31,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 ### 用户验收清单（约 10 分钟，真机试听）
 
-只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 build 14（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
+只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 build 15（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
