@@ -3,8 +3,8 @@ import SwiftUI
 import SonoriCore
 
 enum SettingsPanel: String, CaseIterable {
-    case general, sources, voices, personas, status
-    var title: String { switch self { case .general: "通用"; case .voices: "声音与摘要"; case .personas: "人设"; case .sources: "平台"; case .status: "状态" } }
+    case general, sources, voices, personas, announce, status
+    var title: String { switch self { case .general: "通用"; case .voices: "声音与摘要"; case .personas: "人设"; case .announce: "播报"; case .sources: "平台"; case .status: "状态" } }
 }
 
 @MainActor final class ShellPreferences: ObservableObject {

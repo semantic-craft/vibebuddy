@@ -69,7 +69,7 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.agents.first?.voice,voice)
         XCTAssertNil(store.snapshot.reports.first?.actualVoice)
     }
-    func testSpokenPrefixIsTheSpeakerNameOnly() throws {
+    func testSpokenPrefixIsThePrefixPhraseElseTheSpeakerName() throws {
         let identity = AgentIdentity(source: "deepseek-harness", accountScope: "fixture", stableAgentID: "bot")
         let profile = AgentProfile(id: identity, name: "Sonori", voice: VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini"))
         var job = SpeechJob(report: Report(nativeID: "one", agent: identity, text: "変更しました。", occurredAt: .now), profile: profile)
@@ -77,7 +77,24 @@ import SonoriCore
         job.source = nil
         XCTAssertEqual(SpeechPlan.spokenText("変更しました。", job: job), "Sonoriから、変更しました。との通知です。")
         job.voice.language = "zh-CN"
-        XCTAssertEqual(SpeechPlan.spokenText("改好了。", job: job), "Sonori。改好了。")
+        XCTAssertEqual(SpeechPlan.spokenText("改好了。", job: job), "Sonori。改好了。", "no prefix phrase: the name, as before")
+        job.prefix = "小 X 报告"
+        XCTAssertEqual(SpeechPlan.spokenText("改好了。", job: job), "小 X 报告。改好了。")
+        job.phase = .started
+        XCTAssertEqual(SpeechPlan.spokenText("收到。", job: job), "小 X 报告。收到。")
+        job.introduction = "我是Sonori，用清甜的声音。"
+        XCTAssertEqual(SpeechPlan.spokenText("收到。", job: job), "我是Sonori，用清甜的声音。收到。", "the introduction replaces the prefix")
+        job.prefix = ""; job.introduction = nil; job.phase = nil
+        XCTAssertEqual(SpeechPlan.spokenText("改好了。", job: job), "Sonori。改好了。", "an empty prefix reads the name")
+    }
+    func testAnnounceSampleFollowsTheRules() {
+        let speaker = AgentProfile(id: .projectSpeaker("claude-code", project: "p"), name: "Claude Code · sonori", voice: AgentProfile.defaultSystemVoice)
+        var preferences = AnnouncementPreferences(); preferences.prefixMode = .platformProject
+        XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, persona: "撒娇少女", turnStart: true),
+                       "「我是Claude Code · sonori，用撒娇少女的声音。收到，开始处理。」…… 「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")
+        preferences.introducesSessions = false
+        XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, persona: nil, turnStart: false),
+                       "「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")
     }
     func testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService() async throws {
         let (store, root) = try fixture()

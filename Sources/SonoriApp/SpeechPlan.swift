@@ -48,10 +48,13 @@ import SonoriCore
         return .success(spoken)
     }
     static func spokenText(_ text: String, job: SpeechJob) -> String {
-        // The speaker's name is the prefix; the platform is not read out.
-        if job.phase == .started { return job.voice.language.hasPrefix("ja") ? "\(job.name)です。\(text)" : "\(job.name)。\(text)" }
-        if job.voice.language.hasPrefix("ja") { return "\(job.name)から、\(text)との通知です。" }
-        return "\(job.name)。\(text)"
+        // A session's first announcement introduces it; the introduction replaces the prefix.
+        if let introduction = job.introduction, !introduction.isEmpty { return introduction + text }
+        // The prefix phrase, else the speaker's name; the platform is not read out on its own.
+        let prefix = job.prefix.flatMap { $0.isEmpty ? nil : $0 } ?? job.name
+        if job.phase == .started { return job.voice.language.hasPrefix("ja") ? "\(prefix)です。\(text)" : "\(prefix)。\(text)" }
+        if job.voice.language.hasPrefix("ja") { return "\(prefix)から、\(text)との通知です。" }
+        return "\(prefix)。\(text)"
     }
     /// System speech takes at most 700 characters per utterance.
     static func chunks(_ text: String) -> [String] {

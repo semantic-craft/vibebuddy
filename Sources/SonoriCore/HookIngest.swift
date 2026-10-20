@@ -95,6 +95,7 @@ public enum HookPayload {
         let preferences = store.snapshot.sourcePreferences ?? SourcePreferences()
         guard preferences.isEnabled(platform: completion.source) else { return .disabled }
         if completion.phase == .started, !preferences.announcesTurnStart { return .ignored }
+        if completion.phase == .finished, !preferences.announcesTurnFinish { return .ignored }
         let scope = roots.scope(for: completion.source)
         let matched = store.snapshot.agents.filter { $0.id.source == completion.source && $0.id.stableAgentID == completion.session && $0.id.accountScope.hasPrefix(scope) }
         guard matched.count <= 1 else { throw HookFailure.conflict }
