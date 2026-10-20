@@ -22,7 +22,7 @@ final class SummaryFaithfulnessTests: XCTestCase {
     func testRealCounterexampleRequestDistinguishesPurposeFromSuccess() throws {
         for provider in [SummaryProvider.gemini, .qwen] {
             for language in [ReadingLanguage.original, .zh] {
-                for style in [ContentStyle.concise, .decision, .custom] {
+                for style in [ContentStyle.concise, .detailed, .custom] {
                     let messages = try messages(language: language, provider: provider, style: style)
                     let prompt = try XCTUnwrap(messages.first?["content"])
                     XCTAssertTrue(prompt.contains("没有结果就只说明用途"))

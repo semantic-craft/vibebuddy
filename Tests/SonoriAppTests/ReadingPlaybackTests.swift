@@ -26,10 +26,10 @@ import SonoriCore
     }
     func testFailurePreservesOriginalWithoutCreatingSummary() async throws {
         let (store,root) = try fixture(); defer { try? FileManager.default.removeItem(at:root) }
-        var style = ContentStyleConfiguration(); style.style = .decision
+        var style = ContentStyleConfiguration(); style.style = .detailed
         try store.contentStyle.save(style)
         let player = PlaybackController(store:store,processText: { _,reading,_,context in
-            XCTAssertEqual(reading.contentStyle.style, .decision)
+            XCTAssertEqual(reading.contentStyle.style, .detailed)
             XCTAssertEqual(context, "First requirement from fixture")
             try await Task.sleep(for:.milliseconds(150)); throw TextProcessingFailure.network
         })
