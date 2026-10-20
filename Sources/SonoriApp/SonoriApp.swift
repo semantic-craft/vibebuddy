@@ -49,7 +49,8 @@ import SonoriCore
             let voiceServices = isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
             #endif
             lease = acquiredLease
-            let createdModel = AppModel(store: store, housekeeping: !hookPreview && !grokAcceptance && !installationCheck, voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser))
+            let createdModel = AppModel(store: store, housekeeping: !hookPreview && !grokAcceptance && !installationCheck, voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser,
+                grokHome: isolated ? nil : ProcessInfo.processInfo.environment["GROK_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }))
             // MetricKit is not subscribed in isolated instances; the sampler itself runs there too.
             let health = RuntimeHealthMonitor(store: store, subscribeMetricKit: !isolated)
             let dashboard = StatusDashboard(directory: directory, isolated: isolated, defaults: ShellPreferences.runtimeDefaults, writerOwned: true, health: health,

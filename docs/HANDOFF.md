@@ -17,6 +17,8 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 ## 已有能力
 
+- Grok Build 已恢复原生 Hook 接入：设置 › 平台安装到 `~/.grok/hooks/sonori.json`，新会话生效；按项目配声音，接开场与完成，兼容 Claude Hook 转发并去重，不读会话文件。上游 `Stop` 可被其他 Hook 要求继续，变更的回复会再报；Grok CLI 1.0.62 两轮真实事件→隔离 App→模拟摘要／静音播放通过；未用真实账号／声音。详见本次 PR。
+
 - 菜单栏常驻：正在播的一条置顶（说话者、人设 · 音色、文本），暂停／跳过／静音 15 分钟（全局勿扰加倒计时），全局人设一键切换，最近 3 条可重播（右键复制原文）；阵容 ⌘L、设置 ⌘,；关窗不退出。阵容按「平台 › 项目」分组，每个项目说话者行有静音开关；侧栏抽屉可选人设、填前缀语、开关自我介绍。设置 › 人设是双列卡片（试听、用作全局、编辑文件、新建人设）。
 - 来源：Claude Code（`~/.claude/settings.json`，默认关闭，App 内安装）、Codex（`~/.codex/hooks.json`，默认开启，App 内安装）各写 UserPromptSubmit 与 Stop 两条钩子，旧的只有 Stop 的安装在启动时补齐；DeepSeek Harness（`dsh` 插件，默认关闭）在 turn/start 与 turn/end 各转发一次；Antigravity（`~/.gemini/config/hooks.json` 的 `sonori` 组，默认关闭，App 内安装，桌面 App／IDE／agy 共用）PreInvocation 做开场、Stop 做回报，钩子不带正文，Sonori 按钩子给的 `transcriptPath` 读一次该轮尾部（只认 `~/.gemini/antigravity*/brain/<会话>/…/transcript.jsonl`，有 `transcript_full.jsonl` 优先）。其余三平台只接收每轮开始信号和最终回复，不读会话文件。开始播报是 Sonori 自己的一句短语（不经模型），语言跟朗读语言或音色，口吻取人设文件的 `## 开场`；同一会话的结果到了而开场还没播就跳过开场。
 - 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。人设（`personalities/*.md`）：声线指令、摘要口吻、配套音色与语速音高；全局一个，说话者可单独选。Codex 和 Claude Code 按「平台 × 项目」分说话者，每个项目默认一个不同音色（#176、#177）；DeepSeek Harness 一个平台一个说话者。
@@ -48,7 +50,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 ## 已知限制（已写进发布说明）
 
 - 去历史后：重启不保留回报与待播队列；回报的「已读」状态和历史页一并移除。
-- 三平台 Hook 后：Codex 用 `~/.codex/hooks.json` 的原生 Stop／UserPromptSubmit 钩子（Codex 协议里 `HookEventName` 两者都有；UserPromptSubmit 载荷按运行时构造推断为 `session_id`、`turn_id`、`prompt`、`cwd`，hooks crate 未在参考索引里，字段名未在真机核实），没有改用 `config.toml` 的 `notify`；是否需要在 `config.toml` 打开 `features.codex_hooks` 未在真机核实，安装后第一轮没收到回报时先查这一项。重启后 Hook 重投的同一轮会再播一次（进程内去重）。Claude Code 的开始事件没有 turn_id，按会话内提示词去重：同一会话连续两次一字不差的提示只播一次开场。旧版导入的 Cursor／Grok／OpenCode／ZCode 说话者在加载时删除（Antigravity 自 #256 起重新接入，不再删）。
+- 三平台 Hook 后：Codex 用 `~/.codex/hooks.json` 的原生 Stop／UserPromptSubmit 钩子（Codex 协议里 `HookEventName` 两者都有；UserPromptSubmit 载荷按运行时构造推断为 `session_id`、`turn_id`、`prompt`、`cwd`，hooks crate 未在参考索引里，字段名未在真机核实），没有改用 `config.toml` 的 `notify`；是否需要在 `config.toml` 打开 `features.codex_hooks` 未在真机核实，安装后第一轮没收到回报时先查这一项。重启后 Hook 重投的同一轮会再播一次（进程内去重）。Claude Code 的开始事件没有 turn_id，按会话内提示词去重：同一会话连续两次一字不差的提示只播一次开场。旧版导入的 Cursor／Grok Bot／OpenCode／ZCode 说话者在加载时删除（Antigravity 自 #256、Grok Build 恢复接入后不再删）。
 - Antigravity（#256）：官方只文档化了钩子字段，transcript 记录格式（`USER_INPUT/USER_EXPLICIT`、`PLANNER_RESPONSE`）按第三方解析器约定实现，格式变了会静默收不到；PreInvocation 每次调模型都触发，靠「同一提示词只播一次开场」去重，`invocationNum` 按轮还是按会话计数未核实；Stop 以 `error` 非空判失败、末尾连续 `PLANNER_RESPONSE` 为回报，中途等待授权是否触发 Stop 未核实；每个钩子读一次 transcript 尾部（最多 1 MiB），长会话一轮多次调模型会多读几次。
 
 - 内存：一小时常驻相对启动基线增长约 68 MiB，超过旧的 50 MiB 门槛；按 #166 不再阻塞发布，App 内 50 MiB 健康提醒保留。
@@ -69,12 +71,10 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 5. 实验：Edge 边合成边播保持默认关闭（`defaults write com.sonori.agentvoice experimentalEdgeStreaming -bool YES` 后重启 App 开启）。现在的做法是每段一个播放器，段间会有停顿；要默认开启，得先改成社区通行的连续播放（AVAudioEngine + AVAudioPlayerNode 排队 PCM），见 DECISIONS 2026-10-19。
 
 ## 常用入口
-
 ```sh
 swift build
 swift test
 bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py run --preview lineup --open menu-panel   # --open 把菜单栏面板也开成窗口，供截图
 ```
-
 安装、升级与卸载见 [INSTALL](INSTALL.md)；产品取舍按工单号搜索 [DECISIONS](DECISIONS.md)；返工教训见 [LESSONS](../LESSONS.md)。

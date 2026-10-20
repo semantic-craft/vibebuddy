@@ -33,6 +33,7 @@ public enum HookInstallFailure: Error, Equatable { case unreadableSettings, syml
 public struct HookInstaller {
     public let home: URL
     public let platform: String
+    public let grokHome: URL
     /// The events Sonori listens to, in the hook file's key order.
     public static let events = ["UserPromptSubmit", "Stop"]
     /// Antigravity's own named group in its hook file.
@@ -43,17 +44,21 @@ public struct HookInstaller {
         case ClaudeCodeHook.source: ".claude/settings.json"
         case CodexHook.source: ".codex/hooks.json"
         case AntigravityHook.source: ".gemini/config/hooks.json"
+        case GrokBuildHook.source: ".grok/hooks/sonori.json"
         default: nil
         }
     }
-    public init(home: URL, platform: String) throws {
+    public init(home: URL, platform: String, grokHome: URL? = nil) throws {
         guard Self.hookFile(for: platform) != nil else { throw HookInstallFailure.unsupportedPlatform }
         self.home = home; self.platform = platform
+        self.grokHome = grokHome ?? home.appendingPathComponent(".grok")
     }
     private var named: Bool { platform == AntigravityHook.source }
     /// This platform's events, in the hook file's key order.
     public var events: [String] { named ? AntigravityHook.events : Self.events }
-    public var settings: URL { home.appendingPathComponent(Self.hookFile(for: platform)!) }
+    public var settings: URL {
+        platform == GrokBuildHook.source ? grokHome.appendingPathComponent("hooks/sonori.json") : home.appendingPathComponent(Self.hookFile(for: platform)!)
+    }
     public var script: URL { home.appendingPathComponent("Library/Application Support/Sonori/bin/sonori-hook.sh") }
     public var command: String { "'" + script.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "' " + platform }
     /// Antigravity's payload names no event, so the forwarder is told it as a second argument.

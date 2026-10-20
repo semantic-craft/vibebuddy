@@ -26,7 +26,11 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
 public struct SourceRoots: Sendable {
     public let home: URL
     public let localScope: String
-    public init(home: URL, localScope: String = "local:\(NSUserName())") { self.home = home.resolvingSymlinksInPath(); self.localScope = localScope }
+    public let grokHome: URL
+    public init(home: URL, localScope: String = "local:\(NSUserName())", grokHome: URL? = nil) {
+        self.home = home.resolvingSymlinksInPath(); self.localScope = localScope
+        self.grokHome = grokHome ?? home.appendingPathComponent(".grok")
+    }
     /// Codex keeps the scope its rollout reader used, so speakers imported from 0.7 keep their identity.
     public func scope(for source: String) -> String {
         source == "codex" ? localScope + ":codex-rollout" : localScope + ":" + source

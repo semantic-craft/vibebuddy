@@ -21,9 +21,11 @@ bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py run --preview lineup
 ```
 
-四个平台都通过各自的 Hook 把每轮开始和最终回复推给本机的 Sonori。「设置 › 平台」里 Claude Code、Codex 和 Antigravity 一键安装钩子（分别写 `~/.claude/settings.json`、`~/.codex/hooks.json` 与 `~/.gemini/config/hooks.json`，先备份、只增删 Sonori 自己的条目），DeepSeek Harness 用 `dsh` 装仓库里的 `scripts/hooks/deepseek-harness` 插件。Claude Code、Codex、DeepSeek Harness 的钩子自带正文，Sonori 不读它们的会话文件；Antigravity（桌面 App、IDE、agy 共用）的 `PreInvocation`／`Stop` 钩子不带正文，Sonori 每次收到钩子按它给的路径读一次该轮的 `transcript.jsonl`，不轮询。Codex 默认开启，其余三个装好 Hook 才开启；关闭平台即不接收。新回报遵循自动播报与勿扰设置；菜单栏面板里选中回报可重播。来源按稳定身份管理，昵称不是身份。
+五个平台都通过各自的 Hook 把每轮开始和最终回复推给本机的 Sonori。「设置 › 平台」里 Claude Code、Codex、Antigravity 和 Grok Build 一键安装钩子（分别写 `~/.claude/settings.json`、`~/.codex/hooks.json`、`~/.gemini/config/hooks.json` 与 `~/.grok/hooks/sonori.json`，先备份、只增删 Sonori 自己的条目），DeepSeek Harness 用 `dsh` 装仓库里的 `scripts/hooks/deepseek-harness` 插件。Claude Code、Codex、DeepSeek Harness、Grok Build 的钩子自带正文，Sonori 不读它们的会话文件；Antigravity（桌面 App、IDE、agy 共用）的 `PreInvocation`／`Stop` 钩子不带正文，Sonori 每次收到钩子按它给的路径读一次该轮的 `transcript.jsonl`，不轮询。Codex 默认开启，其余平台装好 Hook 才开启；关闭平台即不接收。新回报遵循自动播报与勿扰设置；菜单栏面板里选中回报可重播。来源按稳定身份管理，昵称不是身份。
 
-说话者与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。0.7 的 `inbox.sqlite` 首次启动时只导入说话者与设置，原文件改名为 `.migrated-<时间>` 备份、不删除；旧版的文件来源连接和已下线平台（Cursor、Antigravity、Grok Bot、Grok Build、OpenCode、ZCode）的说话者不导入。偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报。全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，菜单栏面板显示实际声音与备用原因。
+Grok Build 按官方 [Hooks](https://docs.x.ai/build/features/hooks) 接入：安装后重开会话，可用 `grok inspect` 或 `/hooks` 确认。自定义 `GROK_HOME` 时，给 Sonori 进程传入同一绝对路径，或运行 `python3 scripts/sonori-hooks.py install --agents grok-build --grok-home /absolute/path`。Grok 同时加载 Claude 的 Hook 时仍归入 Grok，重复事件只播一次。`Stop` 是上游的停止检查点；若另一条 Hook 要求继续，本轮随后变更的回复仍会作为新回报。
+
+说话者与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。0.7 的 `inbox.sqlite` 首次启动时只导入说话者与设置，原文件改名为 `.migrated-<时间>` 备份、不删除；旧版的文件来源连接和已下线平台（Cursor、Grok Bot、OpenCode、ZCode）的说话者不导入。偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报。全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，菜单栏面板显示实际声音与备用原因。
 
 构建脚本生成本机架构的 ad-hoc 签名 App；不是 Developer ID 签名、公证或公开发行。运行产物不需要 Swift、Python、源码 checkout 或个人 API Key。
 

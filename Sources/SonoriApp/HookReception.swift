@@ -121,14 +121,14 @@ import SonoriCore
 /// instances point `sourceRoots.home` at their temporary fixture folder, so verification never edits the user's files.
 @MainActor extension AppModel {
     func hookInstalled(_ platform: String) -> Bool {
-        (try? HookInstaller(home: sourceRoots.home, platform: platform))?.isInstalled() ?? false
+        (try? HookInstaller(home: sourceRoots.home, platform: platform, grokHome: sourceRoots.grokHome))?.isInstalled() ?? false
     }
     /// An installation from before the start line has only `Stop`; the user opted in to Sonori's
     /// hook already, so it is completed at launch rather than asking again.
     func upgradeInstalledHooks() {
         guard let url = Bundle.module.url(forResource: "sonori-hook", withExtension: "sh", subdirectory: "Resources"), let forwarder = try? Data(contentsOf: url) else { return }
         for platform in Platform.all {
-            guard let installer = try? HookInstaller(home: sourceRoots.home, platform: platform.id), installer.needsUpgrade() else { continue }
+            guard let installer = try? HookInstaller(home: sourceRoots.home, platform: platform.id, grokHome: sourceRoots.grokHome), installer.needsUpgrade() else { continue }
             if (try? installer.install(forwarder: forwarder)) == nil { hookStatus = "Hook 未升级：\(Platform.name(of: platform.id)) 的 hook 文件无法修改，请在设置里重新安装" }
         }
     }
@@ -136,7 +136,7 @@ import SonoriCore
     func setHookInstalled(_ platform: String, _ install: Bool) -> String {
         let name = Platform.name(of: platform)
         do {
-            let installer = try HookInstaller(home: sourceRoots.home, platform: platform)
+            let installer = try HookInstaller(home: sourceRoots.home, platform: platform, grokHome: sourceRoots.grokHome)
             if install {
                 guard let url = Bundle.module.url(forResource: "sonori-hook", withExtension: "sh", subdirectory: "Resources") else { return "安装失败：App 内缺少转发脚本" }
                 try installer.install(forwarder: Data(contentsOf: url))

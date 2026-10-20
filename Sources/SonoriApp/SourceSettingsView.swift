@@ -113,7 +113,9 @@ private struct HookInstallSection: View {
     @State private var installed: Bool?
     @State private var needsUpgrade = false
     @State private var result = ""
-    private var file: String { "~/" + (HookInstaller.hookFile(for: platform.id) ?? "") }
+    private var file: String {
+        (try? HookInstaller(home: model.sourceRoots.home, platform: platform.id, grokHome: model.sourceRoots.grokHome))?.settings.path ?? ""
+    }
     var body: some View {
         Section {
             LabeledContent("Hook", value: installed.map { $0 ? "已安装" : (needsUpgrade ? "需更新（缺一条钩子）" : "未安装") } ?? "检查中…")
@@ -134,13 +136,14 @@ private struct HookInstallSection: View {
     private var footer: String {
         switch platform.id {
         case CodexHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
+        case GrokBuildHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，只修改 Sonori 的文件并先备份。新开的 Grok Build 会话生效；可用 grok inspect 或 /hooks 核对。自定义 GROK_HOME 时，可用仓库安装脚本的 --grok-home 指定。"
         case AntigravityHook.source: "在 \(file) 加名为 sonori 的一组钩子（PreInvocation 与 Stop），先备份，保留其他钩子。Antigravity 桌面 App、IDE 与 agy 命令行共用这份文件；新开的会话生效。"
         default: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。"
         }
     }
     private func refresh() {
         installed = model.hookInstalled(platform.id)
-        needsUpgrade = (try? HookInstaller(home: model.sourceRoots.home, platform: platform.id))?.needsUpgrade() ?? false
+        needsUpgrade = (try? HookInstaller(home: model.sourceRoots.home, platform: platform.id, grokHome: model.sourceRoots.grokHome))?.needsUpgrade() ?? false
     }
     private func apply(_ install: Bool) {
         result = model.setHookInstalled(platform.id, install)
