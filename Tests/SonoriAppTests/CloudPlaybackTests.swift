@@ -411,6 +411,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
     func fixture(fallback: Bool = false, provider: String = "openai") throws -> (InboxStore, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriM3-\(UUID())")
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "stub", stableAgentID: "a"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: provider, allowsFallback: fallback))
         try store.save(profile)
         try store.receive(Report(nativeID: "r", agent: profile.id, text: "★ 固定测试正文", occurredAt: .now), historical: false)
@@ -817,6 +818,7 @@ extension CloudPlaybackTests {
     private func streamingFixture(gate: PieceGate) throws -> (InboxStore, URL, VoiceServices) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriStream-\(UUID())")
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "stub", stableAgentID: "a"), name: "Stub",
                                    voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: "edgeTTS"))
         try store.save(profile)

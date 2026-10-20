@@ -238,7 +238,8 @@ public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []
     public var queue: [SpeechJob] = []
-    public var paused = true
+    /// Pausing is for this run only: a relaunch always starts listening (#236).
+    public var paused = false
     public var automatic = true
     public var quietHoursEnabled = false
     public var quietStart = 22

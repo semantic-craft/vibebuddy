@@ -23,6 +23,8 @@ final class InboxPersistence: @unchecked Sendable {
         guard try JSONDecoder().decode(Header.self, from: data).version == Self.version else { throw InboxFailure.unsupportedVersion }
         var snapshot = try JSONDecoder().decode(InboxSnapshot.self, from: data)
         snapshot.reports = []; snapshot.queue = []
+        // A pause left from the previous run would silently hold every new report (#236).
+        snapshot.paused = false
         lastDigest = SHA256.hash(data: data)
         return snapshot
     }

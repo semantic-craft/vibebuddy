@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 常驻 App 的「什么都不响」状态必须在菜单栏一眼可见，默认值不能是静音
+- 出事：#236，`paused` 默认 true 并持久化，装新版后回报悄悄积压 10 条；只有阵容窗口角落有一行「队列已暂停」，用户在菜单栏和面板里看不出来。隔离验收每轮都显式 `paused = false`，所以从没碰到。
+- 修复：#236 的 PR 把默认改为不暂停、重启不保留暂停，菜单栏与面板加「已暂停」状态。
+- Done right: 新增会让播报停下的开关（暂停、勿扰、静音、静音项目）时，一并在 `MenuBarState` 和面板卡片加对应状态文案与解除入口，并写一个「空状态收到第一条就播」的测试。
+- Seen 1x (2026-10-20)
+
 ### 打包脚本新增要复制的产物时，同一个 PR 里更新 registration 测试的假产物目录
 - 出事：#231 让 `build-app.sh` 多复制一个 `Sonori_SonoriCore.bundle`，`scripts/test-app-registration.py` 的假 `products/` 只建了 App 资源包，合并后 main 上 `scripts/check` 的 6 个 BuildHookTests 一直红，到里程碑 ② 跑 check 才发现。
 - 修复：里程碑 ② 的 PR 在 fixture 里补建 `Sonori_SonoriCore.bundle`。

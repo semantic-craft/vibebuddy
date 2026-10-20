@@ -17,6 +17,7 @@ import SonoriCore
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriNative-\(UUID())/inbox.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try InboxStore(url: url)
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         let player = PlaybackController(store: store)
         let agent = AgentProfile(id: AgentIdentity(source: "acceptance", accountScope: "isolated", stableAgentID: "a"), name: "声音测试", voice: voice)
         try store.save(agent)

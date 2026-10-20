@@ -5,12 +5,23 @@ import SonoriCore
 
 // Quiet mode takes precedence, including an in-flight report.
 enum MenuBarState {
-    case quiet, speaking, doNotDisturb, pending
-    static func resolve(isQuiet: Bool, isSpeaking: Bool, hasPending: Bool = false) -> Self {
-        isQuiet ? .doNotDisturb : isSpeaking ? .speaking : hasPending ? .pending : .quiet
+    case quiet, speaking, doNotDisturb, pending, paused
+    /// Paused with reports waiting outranks plain pending: it is the state that silently holds everything (#236).
+    static func resolve(isQuiet: Bool, isSpeaking: Bool, hasPending: Bool = false, isPaused: Bool = false) -> Self {
+        isQuiet ? .doNotDisturb : isSpeaking ? .speaking : isPaused && hasPending ? .paused : hasPending ? .pending : .quiet
     }
     var symbol: String {
-        switch self { case .quiet: "speaker.wave.2"; case .speaking: "waveform"; case .doNotDisturb: "moon.fill"; case .pending: "circle.fill" }
+        switch self { case .quiet: "speaker.wave.2"; case .speaking: "waveform"; case .doNotDisturb: "moon.fill"; case .pending: "circle.fill"; case .paused: "pause.fill" }
+    }
+    var accessibilityText: String {
+        switch self { case .quiet: "安静"; case .speaking: "正在朗读"; case .doNotDisturb: "勿扰"; case .pending: "等待播放"; case .paused: "已暂停" }
+    }
+    /// The resting line of the panel card when nothing is being read.
+    static func restingText(paused: Bool, pending: Int, manualDoNotDisturb: Bool, quietUntilHour: Int?) -> String {
+        if paused, pending > 0 { return "已暂停，\(pending) 条待播；按「继续」播放" }
+        if manualDoNotDisturb { return "勿扰中，回报先排队" }
+        if let quietUntilHour { return String(format: "勿扰到 %02d:00", quietUntilHour) }
+        return "安静，等下一条回报"
     }
 }
 
@@ -22,14 +33,14 @@ struct MenuBarIcon: View {
     @ObservedObject var player: PlaybackController
     var pendingCount: Int { player.pendingCount }
     var body: some View {
-        let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking, hasPending: pendingCount > 0)
+        let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking, hasPending: pendingCount > 0, isPaused: player.isPaused)
         let pending = pendingCount
         HStack(spacing: Theme.Size.menuStatusGap) {
             Image(nsImage: AvatarGlyph.menu).resizable().renderingMode(.template)
                 .frame(width: Theme.Size.menuAvatar, height: Theme.Size.menuAvatar)
                 .overlay(alignment: .topTrailing) {
                     if state != .quiet {
-                        Circle().fill(state == .doNotDisturb ? Color.orange : state == .speaking ? Color.blue : Color.purple)
+                        Circle().fill(state == .doNotDisturb || state == .paused ? Color.orange : state == .speaking ? Color.blue : Color.purple)
                             .frame(width: Theme.Size.statusDot, height: Theme.Size.statusDot).offset(x: 1.5, y: -0.5)
                     }
                 }
@@ -39,7 +50,7 @@ struct MenuBarIcon: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("打开 Sonori 菜单")
             .accessibilityIdentifier(AXID.menuIcon)
-            .accessibilityValue((state == .doNotDisturb ? "勿扰" : state == .speaking ? "正在朗读" : state == .pending ? "等待播放" : "安静") + (pending > 0 ? "，\(pending) 条待播放回报" : ""))
+            .accessibilityValue(state.accessibilityText + (pending > 0 ? "，\(pending) 条待播放回报" : ""))
             .task {
                 await SummaryAcceptance.run(model: model)
                 if ProcessInfo.processInfo.arguments.contains(LiveChainAcceptance.flag) {
@@ -225,7 +236,7 @@ struct MenuBarPanel: View {
                     .accessibilityIdentifier(AXID.menuPending)
             }.padding(.horizontal, Theme.Space.sm)
             NowPlayingStack(pending: player.pendingCount, key: player.current?.id.uuidString) { nowPlaying }
-            if player.pendingCount > 1 {
+            if player.pendingCount > 1 || (player.isPaused && player.pendingCount > 0) {
                 HStack(spacing: Theme.Space.xs) {
                     Text("还有 \(player.pendingCount) 条待播 ·")
                     Button("清空") {
@@ -337,9 +348,9 @@ struct MenuBarPanel: View {
                 Text(failure).foregroundStyle(.secondary).lineLimit(2).accessibilityLabel("朗读状态").accessibilityValue(player.phase.accessibilityText)
             } else {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text(model.manualDoNotDisturb ? "勿扰中，回报先排队" : store.snapshot.isQuiet(at: context.date)
-                         ? String(format: "勿扰到 %02d:00", store.snapshot.quietEnd) : "安静，等下一条回报")
-                        .foregroundStyle(.secondary)
+                    Text(MenuBarState.restingText(paused: player.isPaused, pending: player.pendingCount, manualDoNotDisturb: model.manualDoNotDisturb,
+                                                  quietUntilHour: store.snapshot.isQuiet(at: context.date) ? store.snapshot.quietEnd : nil))
+                        .foregroundStyle(.secondary).accessibilityIdentifier(AXID.menuNowPlayingText)
                 }
             }
             HStack(spacing: Theme.Space.sm) {
@@ -363,6 +374,7 @@ struct MenuBarPanel: View {
     }
     private var headline: String {
         if player.current != nil { return "正在播报" }
+        if player.isPaused, player.pendingCount > 0 { return "已暂停" }
         if model.manualDoNotDisturb { return model.muteUntil == nil ? "勿扰" : "已静音" }
         return player.pendingCount > 0 ? "等待播放" : "安静"
     }
