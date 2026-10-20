@@ -18,6 +18,7 @@ import SonoriCore
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         let profile = AgentProfile(id: .init(source: "fixture", accountScope: "local", stableAgentID: "a"), name: "Fixture", voice: .init(voiceID: "missing-system-voice", language: "en"))
         try store.save(profile)
         try store.receive(Report(nativeID: "one", agent: profile.id, text: "ordinary", occurredAt: .now), historical: false)

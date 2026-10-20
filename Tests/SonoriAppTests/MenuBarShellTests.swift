@@ -9,6 +9,7 @@ import SonoriCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMenuCountTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         let model = AppModel(store: store, housekeeping: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()))
         let icon = MenuBarIcon(model: model, store: store, player: model.player)
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "history"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN"))
@@ -30,6 +31,7 @@ import SonoriCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriActiveCountTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         let services = VoiceServices(credentials: MemoryVoiceCredentials())
         let model = AppModel(store: store, housekeeping: false, voiceServices: services)
         let speech = StubSpeechSynthesizer()
@@ -69,6 +71,15 @@ import SonoriCore
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: true), .pending)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: true, hasPending: true), .speaking)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: true, isSpeaking: true, hasPending: true), .doNotDisturb)
+        // Paused with reports waiting is its own state (#236): orange dot, pause symbol, and the card says what to press.
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: true, isPaused: true), .paused)
+        XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: false, isPaused: true), .quiet, "paused with nothing waiting holds nothing back")
+        XCTAssertEqual(MenuBarState.paused.symbol, "pause.fill")
+        XCTAssertEqual(MenuBarState.paused.accessibilityText, "已暂停")
+        XCTAssertEqual(MenuBarState.restingText(paused: true, pending: 3, manualDoNotDisturb: false, quietUntilHour: nil), "已暂停，3 条待播；按「继续」播放")
+        XCTAssertEqual(MenuBarState.restingText(paused: true, pending: 0, manualDoNotDisturb: false, quietUntilHour: nil), "安静，等下一条回报")
+        XCTAssertEqual(MenuBarState.restingText(paused: false, pending: 2, manualDoNotDisturb: true, quietUntilHour: nil), "勿扰中，回报先排队")
+        XCTAssertEqual(MenuBarState.restingText(paused: false, pending: 0, manualDoNotDisturb: false, quietUntilHour: 8), "勿扰到 08:00")
     }
 
     func testThreeStatesAndQuietPrecedence() {
@@ -181,6 +192,7 @@ import SonoriCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriDNDTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         var profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "a"), name: "Stub", voice: try XCTUnwrap(PlaybackController.defaultVoice))
         var reading = ReadingSettings(); reading.summary = true; profile.reading = reading
         try store.save(profile)
@@ -226,6 +238,7 @@ import SonoriCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHistoryTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "a"), name: "Stub", voice: try XCTUnwrap(PlaybackController.defaultVoice))
         try store.save(profile)
         let report = Report(nativeID: "history", agent: profile.id, text: "Preserved original", occurredAt: .now)

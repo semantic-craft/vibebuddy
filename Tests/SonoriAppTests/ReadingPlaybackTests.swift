@@ -6,6 +6,7 @@ import SonoriCore
     func fixture(language: ReadingLanguage = .original, configured: Bool = true) throws -> (InboxStore, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriReadingPlayback-\(UUID())")
         let store = try InboxStore(url:root.appendingPathComponent("inbox.json"))
+        try store.update { $0.paused = true }  // tests queue first and start with togglePause(); a fresh store listens since #236
         var profile = AgentProfile(id:AgentIdentity(source:"fixture",accountScope:"test",stableAgentID:"agent"),name:"模拟摘要验收",voice:try XCTUnwrap(PlaybackController.defaultVoice))
         var reading = ReadingSettings(); reading.summary = true; reading.language = language; profile.reading = reading
         try store.save(profile)

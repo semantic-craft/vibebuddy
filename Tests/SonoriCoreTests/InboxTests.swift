@@ -72,15 +72,18 @@ import XCTest
         XCTAssertEqual(store.snapshot.reports.filter { $0.playback == .unplayed }.map(\.nativeID), ["new-10", "new-11"])
         XCTAssertThrowsError(try store.enqueue(store.snapshot.reports.last!.id)) { XCTAssertEqual($0 as? InboxFailure, .queueFull) }
     }
-    func testRelaunchDropsPendingJobsAndKeepsPauseSetting() throws {
+    func testRelaunchDropsPendingJobsAndNeverStartsPaused() throws {
         let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        XCTAssertFalse(InboxSnapshot().paused, "a fresh state listens; nothing should be held before the user ever pauses (#236)")
         let store = try InboxStore(url: url); let agent = profile("a"); try store.save(agent)
         try store.receive(report(agent), historical: false)
-        try store.update { $0.paused = false }
+        try store.update { $0.paused = true }
         try store.started(XCTUnwrap(store.snapshot.queue.first))
         let recovered = try InboxStore(url: url)
-        XCTAssertFalse(recovered.snapshot.paused, "the pause toggle is a setting and persists as the user left it")
+        XCTAssertFalse(recovered.snapshot.paused, "a pause (or 停止全部) is for the current run only; a relaunch would otherwise hold every new report in silence (#236)")
         XCTAssertTrue(recovered.snapshot.queue.isEmpty, "an interrupted job is not replayed after a relaunch")
+        try recovered.receive(report(agent, nativeID: "turn-2"), historical: false)
+        XCTAssertEqual(recovered.snapshot.queue.count, 1, "the first report after a relaunch is queued for playback")
     }
     func testWriteFailureDoesNotAcknowledgeOrPublish() throws {
         let root = location().deletingLastPathComponent()
