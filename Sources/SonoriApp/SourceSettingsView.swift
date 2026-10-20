@@ -184,7 +184,7 @@ private struct PlatformDefaultSettings: View {
                             select: { entry in
                                 model.perform {
                                     try model.voiceDirectory.ensureAvailable([entry.binding])
-                                    update { $0.voice = store.defaultVoice.binding(entry.binding) }
+                                    update { $0.voice = ($0.voice ?? store.defaultVoice).binding(entry.binding) }
                                 }
                             }, connect: { _ in
                                 ShellPreferences.shared.panel = .voices
@@ -204,9 +204,8 @@ private struct PlatformDefaultSettings: View {
                     ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
             }
-            Toggle("同平台自动错开音色", isOn: Binding(get: { store.separatesVoices(for: source) }, set: { enabled in update { $0.automaticallySeparateVoices = enabled } }))
         } header: { Text("平台默认") } footer: {
-            Text("影响后续任务。开着时每个新项目说话者得到一个同平台还没用过的音色；关掉后新项目跟随这里的默认音色。")
+            Text("与阵容中的平台声音同步。新项目默认跟随这里；项目单独选择音色后不受平台音色变化影响。")
         }.onAppear {
             services.refresh()
         }.onChange(of: source) { _, _ in choosing = false }

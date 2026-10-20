@@ -4,7 +4,7 @@ public struct PlatformDefaults: Codable, Equatable, Sendable {
     public var voice: VoiceProfile?
     public var milestoneRule: MilestoneRule?
     public var reading: ReadingSettings?
-    /// nil means the platform's own policy: project platforms separate, the others do not (#176, #244).
+    /// Legacy import only; automatic voice separation is no longer applied.
     public var automaticallySeparateVoices: Bool?
     public init() {}
 }
@@ -13,8 +13,6 @@ public struct PlatformDefaults: Codable, Equatable, Sendable {
 public enum VoiceSource: Equatable, Sendable {
     /// Chosen on this speaker.
     case own
-    /// Separated from its siblings automatically (设置 › 平台 「同平台自动错开音色」).
-    case automatic
     /// Follows the named speaker's own choice (a session its project or platform speaker, a project speaker its platform speaker).
     case speaker(AgentIdentity)
     /// Follows 设置 › 平台 (or the global system voice).
@@ -34,11 +32,6 @@ public struct ResolvedSpeaker: Equatable, Sendable {
     /// Where `profile`'s voice comes from.
     public func voiceSource(of profile: AgentProfile) -> VoiceSource { resolve(profile).voiceSource }
 
-    /// Whether new speakers of `source` get a voice no sibling uses (#176). nil follows the platform policy.
-    public func separatesVoices(for source: String) -> Bool {
-        snapshot.sourcePreferences?.defaults?[source]?.automaticallySeparateVoices ?? (Platform.named(source)?.speakerPolicy == .project)
-    }
-
     /// Each field follows its own chain (#238): voice → speaker's choice → platform default,
     /// reading and rule → speaker's → platform default → global. A field set here stops there.
     func resolve(_ profile: AgentProfile) -> ResolvedSpeaker {
@@ -51,7 +44,7 @@ public struct ResolvedSpeaker: Equatable, Sendable {
         let defaults = snapshot.sourcePreferences?.defaults?[profile.id.source]
         var result = profile
         var source: VoiceSource
-        if profile.overridesVoice {
+        if !profile.id.isPlatformSpeaker && profile.overridesVoice {
             source = .own
         } else if let platform {
             result.voice = platform.profile.voice; result.catalogVoice = platform.profile.catalogVoice
@@ -59,10 +52,6 @@ public struct ResolvedSpeaker: Equatable, Sendable {
         } else {
             result.voice = defaults?.voice ?? defaultVoice; result.catalogVoice = nil
             source = .platformDefault
-        }
-        if source != .own, separatesVoices(for: profile.id.source), let voice = profile.automaticVoice, voice.voiceID != result.voice.voiceID,
-           voice.provider == result.voice.provider, voice.language == result.voice.language, voice.model == result.voice.model {
-            result.voice.voiceID = voice.voiceID; result.catalogVoice = nil; source = .automatic
         }
         // Persona and delivery are independent of the voice binding; nil persona follows the
         // global one, nil delivery follows the persona's own (#261).
@@ -89,6 +78,17 @@ public struct ResolvedSpeaker: Equatable, Sendable {
         updated.overridesDefaults = enabled
         if !enabled { updated.automaticVoice = nil; updated.catalogVoice = nil; updated.reading = nil; updated.milestoneRule = MilestoneRule(); updated.voice.style = nil; updated.voice.delivery = nil; updated.voice.deliveryCue = nil; updated.presetID = nil; updated.presetFields = nil; updated.presetEdits = nil }
         try save(updated)
+    }
+
+    /// Clears only the voice binding; project persona, delivery and reading stay as chosen.
+    public func followPlatformVoice(for identity: AgentIdentity) throws {
+        try update { state in
+            guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw InboxFailure.missingAgent }
+            if identity.isPlatformSpeaker { state.sourcePreferences?.defaults?[identity.source]?.voice = nil }
+            state.agents[index].overridesDefaults = false
+            state.agents[index].catalogVoice = nil; state.agents[index].automaticVoice = nil
+            markComboEdit(.voice, in: &state.agents[index])
+        }
     }
 
     /// Sets only the reading of `identity`; nil follows again. Choosing what it already inherits sets nothing (#238).
@@ -138,23 +138,7 @@ public struct ResolvedSpeaker: Equatable, Sendable {
     public func newProfile(id: AgentIdentity, name: String, availableVoices: [VoiceProfile]) -> AgentProfile {
         var profile = AgentProfile(id: id, name: name, voice: defaultVoice)
         profile.overridesDefaults = false
-        let defaults = snapshot.sourcePreferences?.defaults?[id.source]
-        let base = defaults?.voice ?? defaultVoice
-        if separatesVoices(for: id.source) {
-            let choices = Self.voiceChoices(like: base, among: availableVoices)
-            let count = snapshot.agents.filter { $0.id.source == id.source }.count
-            var assigned = base
-            assigned.voiceID = choices[count % choices.count].voiceID
-            profile.automaticVoice = assigned
-        }
         return profile
-    }
-    /// `base` first, then each other voice of the same provider, language and model, without repeats.
-    static func voiceChoices(like base: VoiceProfile, among voices: [VoiceProfile]) -> [VoiceProfile] {
-        var seen = Set<String>()
-        return ([base] + voices).filter {
-            $0.provider == base.provider && $0.language == base.language && $0.model == base.model && seen.insert($0.voiceID).inserted
-        }
     }
 }
 
