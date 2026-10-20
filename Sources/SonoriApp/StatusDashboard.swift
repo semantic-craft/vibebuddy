@@ -19,10 +19,8 @@ import SonoriCore
     private let defaults: UserDefaults
     private let activity: () -> (queued: Int, playing: Bool, quiet: Bool)
     private let writerOwned: Bool
-    /// How the inbox opened this run (#137): on SQLite, or on JSON with the reason.
-    private let storage: (database: Bool, notice: String?)
-    /// The latest cold-zone trim of the inbox (#138); nil hides the row.
-    private let coldTrim: () -> InboxColdTrim?
+    /// What the one-time import of the 0.7 inbox did this run; nil when there was nothing to import.
+    private let storageNotice: String?
     private let awake: ActivityAwakeController
     private var gate = StatusChangeGate()
     private var task: Task<Void, Never>?
@@ -35,12 +33,10 @@ import SonoriCore
     private var powerEvent = "尚未观察到本进程启动后的睡眠事件"
     init(directory: URL, isolated: Bool, defaults: UserDefaults, writerOwned: Bool,
          health: RuntimeHealthMonitor? = nil,
-         storage: (database: Bool, notice: String?) = (false, nil),
-         coldTrim: @escaping () -> InboxColdTrim? = { nil },
+         storageNotice: String? = nil,
          activity: @escaping () -> (queued: Int, playing: Bool, quiet: Bool)) {
         self.healthMonitor = health
-        self.storage = storage
-        self.coldTrim = coldTrim
+        self.storageNotice = storageNotice
         self.isolated = isolated; self.defaults = defaults; self.activity = activity; self.writerOwned = writerOwned
         journal = StatusJournal(url: directory.appendingPathComponent("status/status.json"))
         awake = ActivityAwakeController(acquire: {
@@ -102,7 +98,7 @@ import SonoriCore
         let a = activity()
         awake.update(enabled: keepAwake, active: manualTaskActive || a.queued > 0 || a.playing, now: now)
         // The sampler keeps its own 60 s cadence and clock; breaches only update this list.
-        if let healthMonitor, await healthMonitor.sampleIfDue() { health = healthMonitor.sampler.metrics }
+        if let healthMonitor, healthMonitor.sampleIfDue() { health = healthMonitor.sampler.metrics }
         if readConfiguration && !isolated && now.timeIntervalSince(lastConfig) >= 30 {
             lastConfig = now
             let home = FileManager.default.homeDirectoryForCurrentUser
@@ -122,8 +118,7 @@ import SonoriCore
                 "待播 \(a.queued) 条；\(a.playing ? "正在播报" : "未播报")", "队列低于 10 条上限", "积压时检查暂停、声音服务及语言失败；不自动重播。", "当前进程收件箱计数，不含正文"),
             StatusFact("own-lock", "接收与桥接", "Sonori 写锁", writerOwned ? .observed : .unknown,
                 writerOwned ? "启动时成功取得独占写锁" : "未取得本进程持锁证据", "一个 Sonori 写入者", "无法取得时停止写入，保留原文件。", "StoreLease 实际成功结果；不探测其他程序的锁")]
-        items.append(Self.storageFact(storage))
-        if let trim = Self.trimFact(coldTrim()) { items.append(trim) }
+        items.append(Self.storageFact(storageNotice))
         if !isolated {
             items += readConfiguration ? configuration : Self.configUnknown
         }
@@ -160,32 +155,13 @@ import SonoriCore
                 app == nil ? "未检测到 App；会话状态未知" : "已检测到 App；外部会话归属未知",
                 "不接管或结束外部会话", "5.3.2 无归属 API；Sonori 只使用独立系统断言，不发送 Apple Events。", "本机 App 注册信息；没有 start/end，也未请求自动化权限")]
     }
-    /// A failed v4 migration keeps the store on JSON; say so and why, every refresh (#137).
-    static func storageFact(_ storage: (database: Bool, notice: String?)) -> StatusFact {
-        if let notice = storage.notice {
-            return StatusFact("inbox-storage", "接收与桥接", "收件箱存储", .mismatch, "仍在使用 JSON：\(notice)",
-                "SQLite 收件箱（inbox.sqlite）", "原 JSON 文件未改动、未删除；下次启动自动重试迁移。", "本进程打开收件箱的实际结果")
-        }
-        return StatusFact("inbox-storage", "接收与桥接", "收件箱存储", storage.database ? .observed : .unknown,
-            storage.database ? "SQLite（inbox.sqlite，WAL）" : "JSON（未请求 SQLite）", "SQLite 收件箱（inbox.sqlite）",
-            "旧 JSON 迁移后改名为 .migrated-<时间> 备份，不删除。", "本进程打开收件箱的实际结果")
+    /// Speakers, connections and settings live in `state.json`; reports stay in memory only.
+    static func storageFact(_ importNotice: String?) -> StatusFact {
+        StatusFact("inbox-storage", "接收与桥接", "状态文件", .observed,
+            importNotice ?? "state.json（说话者、连接与设置）；回报只在内存中，不留历史",
+            "只保留最近 \(LiveRetention.sessions) 个会话，每个会话最新 \(LiveRetention.reportsPerSession) 条回报",
+            "旧的 inbox.sqlite 导入后改名为 .migrated-<时间>，不删除；历史回报不导入。", "本进程打开状态文件的实际结果")
     }
-    /// "已裁剪 N 条，最早保留到 某日" after a cold-zone trim; no row without one (#138).
-    static func trimFact(_ trim: InboxColdTrim?) -> StatusFact? {
-        guard let trim, trim.removed > 0 || trim.removedProfiles > 0 else { return nil }
-        let earliest = trim.earliest.map { "最早保留到 " + trimDate.string(from: $0) } ?? "目前没有保留的回报"
-        let profiles = trim.removedProfiles > 0 ? "，清理 \(trim.removedProfiles) 个档案" : ""
-        return StatusFact("inbox-trim", "接收与桥接", "历史裁剪", .observed, "已裁剪 \(trim.removed) 条\(profiles)，\(earliest)",
-            "只保留最近 \(InboxRetention.SessionLimits.live.sessions) 个会话，每个会话最新 \(InboxRetention.SessionLimits.live.reportsPerSession) 条回报", "新回报到来时删除同一会话更早的回报；更早的会话连同阵容条目一起移除。待播回报和置顶说话者不受影响。",
-            "收件箱最近一次冷区裁剪记录")
-    }
-    private static let trimDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.dateFormat = "yyyy年M月d日"
-        return formatter
-    }()
     static let configUnknown = [StatusFact("config", "接收与桥接", "本机配置观察", .disabled, "只读配置观察已关闭", "用户开启后读取固定白名单", "可开启本机配置观察；不会读取正文、密钥或真实会话。", "产品开关状态")]
     static let unverified = [
         StatusFact("codex-permission", "模型与执行", "Codex 实际权限", .unknown, "未读取当前会话权限", "以执行会话实际授权为准", "配置文件不能证明正在运行的会话权限；不自动提权。", "未读取真实 Codex 会话或配置")]

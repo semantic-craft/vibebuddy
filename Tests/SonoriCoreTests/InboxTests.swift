@@ -9,46 +9,7 @@ import XCTest
     func report(_ profile: AgentProfile, text: String = "真实与示例需区分", nativeID: String = "turn") -> Report {
         Report(nativeID: nativeID, agent: profile.id, text: text, occurredAt: Date(timeIntervalSince1970: 1))
     }
-    func testMarkAllReadPersistsBeyondHistoryPageWithoutChangingPlaybackOrContent() throws {
-        let url = location()
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let store = try InboxStore(url: url)
-        let first = profile("first"), second = profile("second", scope: "account-b")
-        try store.save(first); try store.save(second)
-        try store.update { state in
-            state.reports = (0..<75).map { index in
-                var item = report(index.isMultiple(of: 2) ? first : second, nativeID: "history-\(index)")
-                item.receivedAt = item.occurredAt
-                item.isRead = index == 0
-                if index == 1 { item.playback = .failed; item.failure = "Fixture failure" }
-                if index == 2 { item.playback = .played }
-                return item
-            }
-        }
-        try store.enqueue(store.snapshot.reports[3].id)
-        var expected = store.snapshot
-        for i in expected.reports.indices { expected.reports[i].isRead = true }
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        try store.markAllRead()
-        XCTAssertEqual(try encoder.encode(store.snapshot), try encoder.encode(expected), "Only read flags may change, including reports outside the recent 50")
-        let reopened = try InboxStore(url: url)
-        XCTAssertEqual(try encoder.encode(reopened.snapshot), try encoder.encode(expected))
-        try reopened.markAllRead()
-        XCTAssertEqual(try encoder.encode(reopened.snapshot), try encoder.encode(expected), "Repeated marking must be harmless")
-        let fresh = report(second, nativeID: "after-mark-all")
-        try reopened.receive(fresh, historical: true)
-        XCTAssertFalse(try XCTUnwrap(reopened.snapshot.reports.last).isRead, "Future receipts remain unread")
-    }
-
-    func testMarkAllReadOnEmptyInboxDoesNotCreateAStore() throws {
-        let url = location()
-        let store = try InboxStore(url: url)
-        try store.markAllRead()
-        XCTAssertTrue(store.snapshot.reports.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
-    }
-
-    func testIdentityRenameRestartAndImmutableQueue() throws {
+    func testSpeakersPersistWhileReportsAndQueueStayInMemory() throws {
         let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try InboxStore(url: url)
         var first = profile("a"); let second = profile("b")
@@ -59,20 +20,31 @@ import XCTest
         XCTAssertEqual(restarted.snapshot.agents.count, 2)
         XCTAssertEqual(restarted.snapshot.agents[0].name, "改名")
         XCTAssertEqual(restarted.snapshot.agents[0].voice.voiceID, "new-voice")
-        XCTAssertEqual(restarted.snapshot.queue.map(\.voice.voiceID), ["voice-a", "voice-b"])
-        XCTAssertTrue(restarted.snapshot.paused)
+        XCTAssertTrue(restarted.snapshot.reports.isEmpty, "reports are live only; nothing is kept across launches")
+        XCTAssertTrue(restarted.snapshot.queue.isEmpty)
     }
-    func testReadAndPlayedIndependentReplayUsesCurrentVoice() throws {
+    func testReplayUsesCurrentVoice() throws {
         let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try InboxStore(url: url); var agent = profile("a"); try store.save(agent)
         let item = report(agent); try store.receive(item, historical: false)
         let job = try XCTUnwrap(store.snapshot.queue.first)
         try store.started(job); try store.finish(job, state: .played)
-        XCTAssertFalse(store.snapshot.reports[0].isRead)
         agent.voice.voiceID = "replacement"; try store.save(agent)
-        try store.markRead(item.id, true); try store.enqueue(item.id)
+        try store.enqueue(item.id)
         XCTAssertEqual(store.snapshot.queue.first?.voice.voiceID, "replacement")
-        XCTAssertTrue(store.snapshot.reports[0].isRead)
+    }
+    func testReportTrimmedFromMemoryIsNeverReceivedAgain() throws {
+        let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = try InboxStore(url: url); let agent = profile("a"); try store.save(agent)
+        try store.update { $0.automatic = false }
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        let reports = (0..<4).map { n in Report(nativeID: "turn-\(n)", agent: agent.id, text: "turn \(n)", occurredAt: base.addingTimeInterval(Double(n)), receivedAt: base.addingTimeInterval(Double(n))) }
+        XCTAssertEqual(try store.receive(reports, historical: { _ in true }), 4)
+        XCTAssertEqual(store.snapshot.reports.map(\.nativeID), ["turn-2", "turn-3"], "a session keeps its newest \(LiveRetention.reportsPerSession)")
+        // The source tail is re-read: the trimmed turns come back as an otherwise live batch.
+        try store.update { $0.automatic = true }
+        XCTAssertEqual(try store.receive(reports, historical: { _ in false }), 0)
+        XCTAssertTrue(store.snapshot.queue.isEmpty, "a trimmed report must not be spoken again")
     }
     func testDuplicateConflictAndAccountIsolation() throws {
         let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -84,28 +56,31 @@ import XCTest
         XCTAssertThrowsError(try store.receive(report(a, text: "conflicting retry"), historical: false))
         XCTAssertTrue(try store.receive(report(b), historical: false))
         XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertEqual(store.snapshot.queue.count, 2)
+        // A relaunch keeps no report: the first poll reads sources as history, so nothing is spoken twice.
         let restarted = try InboxStore(url: url)
-        XCTAssertFalse(try restarted.receive(report(a), historical: false))
+        XCTAssertTrue(try restarted.receive(report(a), historical: true))
+        XCTAssertTrue(restarted.snapshot.queue.isEmpty)
     }
-    func testHistoricalAndOverflowStayInInbox() throws {
+    func testQueueCapsAtTenAndOverflowStaysOnlyWhileLive() throws {
         let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try InboxStore(url: url); let agent = profile("a"); try store.save(agent)
         try store.receive(report(agent, nativeID: "old"), historical: true)
         for index in 0..<12 { try store.receive(report(agent, nativeID: "new-\(index)"), historical: false) }
-        XCTAssertEqual(store.snapshot.reports.count, 13); XCTAssertEqual(store.snapshot.queue.count, 10)
-        XCTAssertEqual(store.snapshot.reports.filter { $0.playback == .unplayed }.count, 3)
-        XCTAssertThrowsError(try store.enqueue(store.snapshot.reports[0].id))
+        XCTAssertEqual(store.snapshot.queue.count, 10)
+        // Queued reports are never trimmed; beyond them the session keeps only its newest two.
+        XCTAssertEqual(store.snapshot.reports.count, 12)
+        XCTAssertEqual(store.snapshot.reports.filter { $0.playback == .unplayed }.map(\.nativeID), ["new-10", "new-11"])
+        XCTAssertThrowsError(try store.enqueue(store.snapshot.reports.last!.id)) { XCTAssertEqual($0 as? InboxFailure, .queueFull) }
     }
-    func testCrashRecoveryPreservesPendingWithoutStarting() throws {
+    func testRelaunchDropsPendingJobsAndKeepsPauseSetting() throws {
         let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try InboxStore(url: url); let agent = profile("a"); try store.save(agent)
         try store.receive(report(agent), historical: false)
         try store.update { $0.paused = false }
         try store.started(XCTUnwrap(store.snapshot.queue.first))
         let recovered = try InboxStore(url: url)
-        XCTAssertTrue(recovered.snapshot.paused); XCTAssertEqual(recovered.snapshot.reports[0].playback, .queued)
-        XCTAssertEqual(recovered.snapshot.queue.count, 1)
-        XCTAssertFalse(recovered.snapshot.reports[0].isRead)
+        XCTAssertFalse(recovered.snapshot.paused, "the pause toggle is a setting and persists as the user left it")
+        XCTAssertTrue(recovered.snapshot.queue.isEmpty, "an interrupted job is not replayed after a relaunch")
     }
     func testWriteFailureDoesNotAcknowledgeOrPublish() throws {
         let root = location().deletingLastPathComponent()

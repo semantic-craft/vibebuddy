@@ -6,28 +6,23 @@ import Foundation
 
 public let healthMiB: Double = 1_048_576
 
-/// One minute-level sample. Write bytes and main-thread stalls are cumulative
-/// process totals; per-hour figures are derived from the difference to a baseline.
+/// One minute-level sample. Main-thread stalls are a cumulative process total; per-hour
+/// figures are derived from the difference to a baseline.
 public struct HealthSample: Equatable, Sendable {
     public var time: Date
     public var footprintBytes: UInt64?
     public var cpuSeconds: TimeInterval?
-    /// `InboxStore.writtenBytes` (the #136 writer counter), cumulative.
-    public var writtenBytes: Int
     public var pollP95: TimeInterval?
     /// Heartbeats that ran more than 250 ms late, cumulative.
     public var stalls: Int
-    public var historyCounts: InboxHistoryCounts?
-    public var historyFailure: String?
-    public var storageBytes: UInt64?
     public var reports: Int
     public var agents: Int
     public var connections: Int
     public var queue: Int
-    public init(time: Date, footprintBytes: UInt64?, cpuSeconds: TimeInterval?, writtenBytes: Int, pollP95: TimeInterval?,
-                stalls: Int, storageBytes: UInt64?, reports: Int, agents: Int, connections: Int, queue: Int) {
-        self.time = time; self.footprintBytes = footprintBytes; self.cpuSeconds = cpuSeconds; self.writtenBytes = writtenBytes
-        self.pollP95 = pollP95; self.stalls = stalls; self.storageBytes = storageBytes
+    public init(time: Date, footprintBytes: UInt64?, cpuSeconds: TimeInterval?, pollP95: TimeInterval?,
+                stalls: Int, reports: Int, agents: Int, connections: Int, queue: Int) {
+        self.time = time; self.footprintBytes = footprintBytes; self.cpuSeconds = cpuSeconds
+        self.pollP95 = pollP95; self.stalls = stalls
         self.reports = reports; self.agents = agents; self.connections = connections; self.queue = queue
     }
 }
@@ -35,21 +30,14 @@ public struct HealthSample: Equatable, Sendable {
 public struct HealthThresholds: Equatable, Sendable {
     public var footprintBytes: UInt64 = 300 * 1_048_576
     public var footprintGrowthPerHour: UInt64 = 50 * 1_048_576
-    public var writtenBytesPerHour: Int = 50 * 1_048_576
     public var pollP95: TimeInterval = 0.100
     public var stallsPerHour: Int = 5
-    /// #135 storage safety limit: 512 MB or 200,000 report rows, whichever comes first.
-    public var storageLimitBytes: UInt64 = 512 * 1_048_576
-    public var storageLimitReports: Int = 200_000
-    /// Alert once storage reaches this percentage of the safety limit (integer
-    /// arithmetic, so the boundary is exact).
-    public var storageAlertPercent: Int = 90
     public init() {}
     public static let standard = HealthThresholds()
 }
 
 public enum HealthMetricKind: String, Sendable, CaseIterable {
-    case footprint, footprintGrowth, writes, pollP95, stalls, storage, cpu, counts
+    case footprint, footprintGrowth, pollP95, stalls, cpu, counts
 }
 
 public struct HealthMetric: Equatable, Sendable, Identifiable {
@@ -95,10 +83,6 @@ public enum HealthAssessment {
             rows.append(HealthMetric(kind: .footprintGrowth, title: "内存增长（\(window)）", value: "样本不足", threshold: "≤ \(mb(t.footprintGrowthPerHour))", breach: nil))
         }
 
-        let written = max(0, current.writtenBytes - (baseline?.writtenBytes ?? current.writtenBytes))
-        rows.append(HealthMetric(kind: .writes, title: "收件箱写盘（\(window)）", value: mb(UInt64(written)), threshold: "≤ \(mb(UInt64(t.writtenBytesPerHour)))",
-            breach: written > t.writtenBytesPerHour ? "超出 \(mb(UInt64(written - t.writtenBytesPerHour)))" : nil))
-
         if let p95 = current.pollP95 {
             rows.append(HealthMetric(kind: .pollP95, title: "轮询每轮耗时 p95", value: ms(p95), threshold: "≤ \(ms(t.pollP95))",
                 breach: p95 > t.pollP95 ? "超出 \(ms(p95 - t.pollP95))" : nil))
@@ -110,27 +94,9 @@ public enum HealthAssessment {
         rows.append(HealthMetric(kind: .stalls, title: "主线程卡顿（\(window)）", value: "\(stalls) 次", threshold: "≤ \(t.stallsPerHour) 次",
             breach: stalls > t.stallsPerHour ? "超出 \(stalls - t.stallsPerHour) 次" : nil))
 
-        // Smallest value that reaches the alert percentage (ceiling division).
-        let byteAlert = (t.storageLimitBytes * UInt64(t.storageAlertPercent) + 99) / 100
-        let rowAlert = (t.storageLimitReports * t.storageAlertPercent + 99) / 100
-        var storageBreaches: [String] = []
-        if let bytes = current.storageBytes, bytes >= byteAlert {
-            storageBreaches.append("大小达到上限的 \(percent(Double(bytes) / Double(t.storageLimitBytes)))")
-        }
-        if current.reports >= rowAlert {
-            storageBreaches.append("回报条数达到上限的 \(percent(Double(current.reports) / Double(t.storageLimitReports)))")
-        }
-        if current.historyFailure != nil { storageBreaches.append("回报统计不可用，请重试") }
-        let size = current.storageBytes.map(mb) ?? "大小不可读"
-        let reportText = current.historyFailure != nil ? "回报条数不可用" : "回报 \(current.reports) 条"
-        let tiers = current.historyCounts.map { "（热区 \($0.hot)，冷区 \($0.cold)）" } ?? ""
-        rows.append(HealthMetric(kind: .storage, title: "收件箱存储", value: "\(size)，\(reportText)\(tiers)",
-            threshold: "< 上限的 \(t.storageAlertPercent)%（\(mb(t.storageLimitBytes)) 或 \(t.storageLimitReports) 条）",
-            breach: storageBreaches.isEmpty ? nil : storageBreaches.joined(separator: "；")))
-
         let cpu = current.cpuSeconds.map { String(format: "%.1f 秒", $0) } ?? "不可读"
         rows.append(HealthMetric(kind: .cpu, title: "CPU 时间（进程累计）", value: cpu, threshold: "", breach: nil))
-        rows.append(HealthMetric(kind: .counts, title: "收件箱条数", value: "\(reportText)\(tiers)、档案 \(current.agents)、连接 \(current.connections)、待播 \(current.queue)", threshold: "", breach: nil))
+        rows.append(HealthMetric(kind: .counts, title: "内存中的条数", value: "回报 \(current.reports) 条、档案 \(current.agents)、连接 \(current.connections)、待播 \(current.queue)", threshold: "", breach: nil))
         return rows
     }
 
@@ -205,15 +171,11 @@ public struct HealthProbes: Sendable {
 
 /// App-owned readings the sampler cannot take itself (MainActor state).
 public struct HealthAppReadings: Sendable {
-    public var writtenBytes: Int
     public var pollP95: TimeInterval?
     public var stalls: Int
-    public var historyCounts: InboxHistoryCounts?
-    public var historyFailure: String?
-    public var storageBytes: UInt64?
     public var reports: Int, agents: Int, connections: Int, queue: Int
-    public init(writtenBytes: Int, pollP95: TimeInterval?, stalls: Int, storageBytes: UInt64?, reports: Int, agents: Int, connections: Int, queue: Int) {
-        self.writtenBytes = writtenBytes; self.pollP95 = pollP95; self.stalls = stalls; self.storageBytes = storageBytes
+    public init(pollP95: TimeInterval?, stalls: Int, reports: Int, agents: Int, connections: Int, queue: Int) {
+        self.pollP95 = pollP95; self.stalls = stalls
         self.reports = reports; self.agents = agents; self.connections = connections; self.queue = queue
     }
 }
@@ -239,10 +201,8 @@ public struct HealthAppReadings: Sendable {
         let now = clock()
         if let last = ring.latest?.time, now.timeIntervalSince(last) < interval { return false }
         let r = readings()
-        var sample = HealthSample(time: now, footprintBytes: probes.footprint(), cpuSeconds: probes.cpuSeconds(), writtenBytes: r.writtenBytes,
-            pollP95: r.pollP95, stalls: r.stalls, storageBytes: r.storageBytes, reports: r.reports, agents: r.agents, connections: r.connections, queue: r.queue)
-        sample.historyCounts = r.historyCounts
-        sample.historyFailure = r.historyFailure
+        let sample = HealthSample(time: now, footprintBytes: probes.footprint(), cpuSeconds: probes.cpuSeconds(),
+            pollP95: r.pollP95, stalls: r.stalls, reports: r.reports, agents: r.agents, connections: r.connections, queue: r.queue)
         let baseline = ring.baseline(before: now)
         ring.append(sample)
         metrics = HealthAssessment.evaluate(current: sample, baseline: baseline, thresholds: thresholds)

@@ -19,7 +19,7 @@ import SonoriCore
         do {
             let agent = AgentProfile(id: AgentIdentity(source: "acceptance", accountScope: "isolated", stableAgentID: "edge"), name: "Sonori 验收", voice: VoiceProfile(voiceID: korean ? "ko-KR-SunHiNeural" : "zh-CN-XiaoxiaoNeural", language: korean ? "ko-KR" : "zh-CN", provider: "edgeTTS"))
             try model.store.save(agent)
-            try model.store.receive(Report(nativeID: "edge-m3", agent: agent.id, text: korean ? "음성 미리 듣기입니다. 작업이 완료되었습니다." : "这是免 Key 声音试听。阵容和历史收件箱已保留。", occurredAt: .now), historical: false)
+            try model.store.receive(Report(nativeID: "edge-m3", agent: agent.id, text: korean ? "음성 미리 듣기입니다. 작업이 완료되었습니다." : "这是免 Key 声音试听。", occurredAt: .now), historical: false)
             model.player.togglePause()
             let deadline = Date().addingTimeInterval(60)
             while Date() < deadline, let report = model.store.snapshot.reports.first, report.playback == .queued || report.playback == .playing {
@@ -30,7 +30,6 @@ import SonoriCore
             result["playback"] = report?.playback.rawValue
             result["actualProvider"] = report?.actualVoice?.provider
             result["failure"] = report?.failure
-            result["unreadPreserved"] = report?.isRead == false
             model.player.stopAll()
         } catch { result["failure"] = "Isolated acceptance failed" }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-m3-edge-acceptance-\(runID).json")

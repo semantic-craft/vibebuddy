@@ -427,29 +427,6 @@ private struct StubCloudSynth: SpeechSynthesizer {
             StubCloudSynth(provider: configuration.provider.rawValue, calls: calls, failures: failures, delay: delay, rateLimits: rateLimits)
         })
     }
-    func testFinishWriteFailureCanRecoverWithoutReplayingOrBlockingNextReport() async throws {
-        let (store, root) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
-        try store.receive(Report(nativeID: "next", agent: store.snapshot.agents[0].id, text: "★ next", occurredAt: .now), historical: false)
-        let audio = StubAudioPlayer(), calls = SynthesisCalls()
-        let player = PlaybackController(store: store, services: try service(calls: calls), makeAudioPlayer: { _ in audio })
-        player.togglePause()
-        try await wait { audio.isPlaying }
-        let inbox = root.appendingPathComponent("inbox.json")
-        try FileManager.default.removeItem(at: inbox)
-        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: false)
-        audio.isPlaying = false
-        try await wait { player.status.contains("播放结果无法保存") }
-        XCTAssertNil(player.current)
-        XCTAssertFalse(player.isSpeaking)
-        try FileManager.default.removeItem(at: inbox)
-        player.pump()
-        try await wait { audio.plays == 2 }
-        XCTAssertEqual(store.snapshot.reports[0].playback, .played)
-        XCTAssertEqual(player.current?.reportID, store.snapshot.reports[1].id)
-        let texts = await calls.texts
-        XCTAssertEqual(texts.count, 2)
-        player.skip()
-    }
     func testEdgeCancellationSendsNothingAndConsentIsReused() async throws {
         let calls = SynthesisCalls()
         var prompts = 0
@@ -491,7 +468,6 @@ private struct StubCloudSynth: SpeechSynthesizer {
         audio.isPlaying = false
         try await wait { store.snapshot.reports[0].playback == .played }
         XCTAssertTrue(store.snapshot.reports[0].voiceFallback?.contains("备用声音") == true)
-        XCTAssertFalse(store.snapshot.reports[0].isRead)
         let keys = await calls.keys; XCTAssertEqual(keys, ["stub-openai", ""])
         let texts = await calls.texts
         XCTAssertEqual(texts, ["Stub。★ 固定测试正文", "Stub。★ 固定测试正文"])
@@ -502,18 +478,13 @@ private struct StubCloudSynth: SpeechSynthesizer {
         let player = PlaybackController(store: store, services: try service(calls: calls, failures: ["openai"]), makeAudioPlayer: { _ in audio })
         player.togglePause()
         try await wait { audio.isPlaying }
-        let reopened = try InboxStore(url: root.appendingPathComponent("inbox.json"))
-        XCTAssertEqual(reopened.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
-        func persistedFallback() throws -> String? {
-            let object = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("inbox.json"))) as! [String: Any]
-            return ((object["snapshot"] as? [String: Any])?["reports"] as? [[String: Any]])?.first?["voiceFallback"] as? String
-        }
-        XCTAssertTrue(try persistedFallback()?.contains("openai") == true)
+        XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
+        XCTAssertTrue(store.snapshot.reports[0].voiceFallback?.contains("openai") == true)
         audio.failed = true; audio.isPlaying = false
         try await wait { store.snapshot.reports[0].playback == .failed }
         XCTAssertEqual(store.snapshot.reports[0].actualVoice?.provider, "edgeTTS")
         XCTAssertTrue(store.snapshot.reports[0].failure?.contains("解码失败") == true)
-        XCTAssertTrue(try persistedFallback()?.contains("openai") == true)
+        XCTAssertTrue(store.snapshot.reports[0].voiceFallback?.contains("openai") == true, "the fallback reason outlives the playback failure")
     }
     func testEdgeFailureAlwaysSwitchesToSystemVoiceAndTellsTheUser() async throws {
         // Edge is the keyless tier: even without the per-voice fallback opt-in, a failure

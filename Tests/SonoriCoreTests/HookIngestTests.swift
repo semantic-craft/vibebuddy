@@ -14,7 +14,7 @@ import XCTest
         let url = directory.appendingPathComponent("inbox.json")
         try test(InboxStore(url: url), url)
     }
-    func testSupportedAgentsRetryAndReopenExactlyOnce() throws {
+    func testSupportedAgentsRetryExactlyOnce() throws {
         try withStore { store, url in
             for agent in ["codex", "cursor", "opencode"] {
                 let completion = try fixture(agent)
@@ -23,15 +23,10 @@ import XCTest
             }
             XCTAssertEqual(store.snapshot.reports.count, 3)
             XCTAssertTrue(store.snapshot.queue.isEmpty)
-            let reopened = try InboxStore(url: url)
-            for agent in ["codex", "cursor", "opencode"] {
-                XCTAssertEqual(.duplicate, try HookIngest.receive(fixture(agent), in: reopened, roots: roots, silent: true))
-            }
-            XCTAssertEqual(reopened.snapshot.reports.count, 3)
-            XCTAssertTrue(reopened.snapshot.reports.allSatisfy { $0.requirementContext == "Synthetic requirement" })
+            XCTAssertTrue(store.snapshot.reports.allSatisfy { $0.requirementContext == "Synthetic requirement" })
         }
     }
-    func testCrossSourceBothOrdersAndAliasSurvivesRestart() throws {
+    func testCrossSourceBothOrdersCollapseToOneReport() throws {
         for source in ["codex"] { for hookFirst in [true, false] {
             try withStore { store, url in
                 let completion = try fixture(source)
@@ -48,10 +43,9 @@ import XCTest
                     XCTAssertTrue(try store.receive(file, historical: true))
                     XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                 }
-                let reopened = try InboxStore(url: url)
-                XCTAssertFalse(try reopened.receive(file, historical: true))
-                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
-                XCTAssertEqual(reopened.snapshot.reports.count, 1)
+                XCTAssertFalse(try store.receive(file, historical: true))
+                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                XCTAssertEqual(store.snapshot.reports.count, 1)
             }
         }}
     }
@@ -89,12 +83,11 @@ import XCTest
                     XCTAssertTrue(try store.receive(file, historical: true))
                     XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                 }
-                let reopened = try InboxStore(url: url)
-                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
-                XCTAssertEqual(reopened.snapshot.reports.count, 1)
-                XCTAssertEqual(reopened.snapshot.reports.first?.sourceTimeUnknown, true)
-                try reopened.cleanUpHistory(now: .now)
-                XCTAssertEqual(reopened.snapshot.reports.count, 1)
+                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
+                XCTAssertEqual(store.snapshot.reports.count, 1)
+                XCTAssertEqual(store.snapshot.reports.first?.sourceTimeUnknown, true)
+                try store.trim(now: .now)
+                XCTAssertEqual(store.snapshot.reports.count, 1)
             }
         }
     }

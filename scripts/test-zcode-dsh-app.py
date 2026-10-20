@@ -69,7 +69,7 @@ await listeners.get('dispose')();'''
                     state = inbox_snapshot.load(directory)[0]
                     reports = state.get('reports', [])
                     if len(reports)==2 and all(r.get('playback')=='played' and r.get('summary') for r in reports): return state
-                except (OSError, ValueError, sqlite3.Error): pass
+                except (OSError, ValueError, KeyError): pass
             state = wait_for(played)
             assert {r['agent']['source'] for r in state['reports']} == {'zcode','deepseek-harness'}
             assert not state['queue']

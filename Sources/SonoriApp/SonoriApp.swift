@@ -29,9 +29,14 @@ import SonoriCore
             let acquiredLease: StoreLease
             if dataOverride == nil, let verification { acquiredLease = verification.storeLease }
             else { acquiredLease = try StoreLease(directory: directory) }
-            let store = try InboxStore(url: directory.appendingPathComponent("inbox-v1.json"), database: directory.appendingPathComponent("inbox.sqlite"))
+            let stateURL = directory.appendingPathComponent("state.json")
+            // 0.7 kept history in SQLite; speakers, connections and settings come over once. A
+            // failed import leaves the old files for the next launch and is shown in the status panel.
+            let importNotice: String?
+            do { importNotice = try LegacyInboxImport.run(directory: directory, state: stateURL) }
+            catch { importNotice = "旧收件箱导入失败，本次从空状态启动，下次启动重试：\(error)" }
+            let store = try InboxStore(url: stateURL)
             store.persistDelay = 2
-            store.sessionLimits = .live
             if hookPreview { try store.update { $0.automatic = false; $0.paused = true } }
             AppDelegate.storeToFlush = store
             #if DEBUG || SONORI_DEVELOPMENT
@@ -45,8 +50,8 @@ import SonoriCore
             let createdModel = AppModel(store: store, startMonitoring: !hookPreview && !grokAcceptance && !installationCheck && (!isolated || ProcessInfo.processInfo.arguments.contains("--onboarding-preview")), voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser))
             // MetricKit is not subscribed in isolated instances; the sampler itself runs there too.
             let health = RuntimeHealthMonitor(store: store, pollP95: { [weak createdModel] in createdModel?.pollP95 }, subscribeMetricKit: !isolated)
-            let dashboard = StatusDashboard(directory: directory, isolated: isolated, defaults: ShellPreferences.runtimeDefaults, writerOwned: true, health: health, storage: (store.usesDatabase, store.storageNotice),
-               coldTrim: { [weak store] in store?.coldTrim }) { [weak createdModel] in
+            let dashboard = StatusDashboard(directory: directory, isolated: isolated, defaults: ShellPreferences.runtimeDefaults, writerOwned: true, health: health,
+               storageNotice: importNotice) { [weak createdModel] in
                 (createdModel?.store.snapshot.queue.count ?? 0, createdModel?.player.current != nil, createdModel?.manualDoNotDisturb == true || createdModel?.scheduledDoNotDisturb == true)
             }
             createdModel.statusDashboard = dashboard; dashboard.start(); AppDelegate.statusToStop = dashboard
@@ -181,178 +186,6 @@ import SonoriCore
         return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-}
-
-enum HistoryFilter: String, CaseIterable {
-    case all = "全部", unread = "未读", unplayed = "未播放", failed = "失败"
-}
-struct MainView: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var store: InboxStore
-    @Binding var comparesOriginal: Bool
-    @State private var selectedPlatform: String?
-    @State private var selectedReport: String?
-    @State private var search = ""
-    @State private var filter: HistoryFilter = .all
-    @State private var editing: AgentProfile?
-    /// Paged history (#138): 50 reports per page, newest received first. Each
-    /// entry is the cursor a visited page starts after (nil: the newest page).
-    @State private var pageStarts: [InboxHistoryCursor?] = [nil]
-    @State private var page = InboxHistoryPage()
-    @StateObject private var readState = HistoryReadState()
-    /// Bumped by 「重试」 after a failed page read; reloads the same page.
-    @State private var retries = 0
-    static let pageSize = 50
-    var reports: [Report] { page.reports }
-    func matches(_ report: Report) -> Bool {
-        (selectedPlatform == nil || report.agent.source == selectedPlatform) &&
-        (filter != .unread || !report.isRead) &&
-        (filter != .unplayed || report.playback == .unplayed || report.playback == .skipped) &&
-        (filter != .failed || report.playback == .failed) &&
-        (search.isEmpty || report.text.localizedCaseInsensitiveContains(search) || name(report.agent).localizedCaseInsensitiveContains(search))
-    }
-    /// Everything the current page depends on; any change reloads it. Reports
-    /// older than the in-memory hot zone come from the database without blocking
-    /// the main thread.
-    struct HistoryLoad: Equatable {
-        var start: InboxHistoryCursor?
-        var platform: String?
-        var filter: HistoryFilter
-        var search: String
-        var revision: Int
-        var retries: Int
-    }
-    var historyLoad: HistoryLoad {
-        HistoryLoad(start: pageStarts.last ?? nil, platform: selectedPlatform, filter: filter, search: search, revision: store.revision, retries: retries)
-    }
-    func name(_ identity: AgentIdentity) -> String {
-        guard let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return store.historicalName(for: identity) }
-        return model.displayName(profile)
-    }
-    var body: some View {
-        VStack(spacing: Theme.Space.none) {
-            HStack {
-                Text(readState.label)
-                    .foregroundStyle(.secondary).accessibilityIdentifier(AXID.history("unreadCount"))
-                Spacer()
-                Button(readState.updating ? "正在标为已读…" : "全部标为已读") { Task { await readState.markAllRead(store: store) } }
-                    .disabled(!readState.canMarkAllRead)
-                    .help("将所有已保存回报标为已读，包括当前筛选之外的回报。")
-                    .accessibilityIdentifier(AXID.history("markAllRead")).hitArea()
-            }.padding(.horizontal, Theme.Space.lg).padding(.bottom, Theme.Space.sm)
-            if let failure = readState.failure {
-                HStack {
-                    Text(failure).foregroundStyle(.secondary)
-                    Button("重试") { Task { await readState.refresh(store: store) } }.hitArea()
-                }.padding(.horizontal, Theme.Space.lg)
-            }
-            NavigationSplitView {
-                VStack {
-                    HistorySearchField(text: $search).padding(.horizontal, Theme.Space.lg)
-                    Picker("平台", selection: $selectedPlatform) {
-                        Text("全部平台").tag(Optional<String>.none)
-                        ForEach(Array(Set(store.snapshot.reports.map { $0.agent.source })).sorted(), id: \.self) { source in
-                            Text(Platform.display(source).name).tag(Optional(source))
-                        }
-                    }.pickerStyle(.menu).padding(.horizontal, Theme.Space.lg).accessibilityIdentifier(AXID.historyPlatformFilter)
-                    Picker("筛选", selection: $filter) { ForEach(HistoryFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal, Theme.Space.lg)
-                    List(reports, selection: $selectedReport) { report in
-                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                            HStack { PlatformBadge(source: report.agent.source); Text(name(report.agent)).font(Theme.Font.body) }
-                            Text(report.title).lineLimit(2).fontWeight(report.isRead ? .regular : .semibold)
-                            HStack { Text(report.isRead ? "已读" : "未读"); Text(label(report.playback)); Spacer(); RelativeTimeLabel(date: report.receivedAt, identifier: AXID.child(AXID.history(report.id), "time")).font(Theme.Font.meta) }.font(Theme.Font.body).foregroundStyle(.secondary)
-                        }.padding(.vertical, Theme.Space.md).tag(report.id)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier(AXID.history(report.id))
-                            .accessibilityValue((report.isRead ? "已读" : "未读") + "，" + label(report.playback))
-                    }
-                    .accessibilityIdentifier(AXID.historyReportList)
-                    .safeAreaInset(edge: .bottom) {
-                        HStack {
-                            Button("较新") { pageStarts.removeLast() }
-                                .disabled(pageStarts.count <= 1)
-                                .help("回到上一页较新的回报")
-                                .accessibilityIdentifier(AXID.history("newerPage")).hitArea()
-                            Spacer()
-                            if page.failure != nil {
-                                // A failed read is not the end of history; say so and offer a retry.
-                                Text("读取失败，可重试").foregroundStyle(.secondary)
-                                    .help(page.failure ?? "")
-                                    .accessibilityIdentifier(AXID.history("pageFailure"))
-                                Button("重试") { retries &+= 1 }
-                                    .accessibilityIdentifier(AXID.history("retryPage")).hitArea()
-                            } else {
-                                Text("第 \(pageStarts.count) 页").foregroundStyle(.secondary)
-                                    .accessibilityIdentifier(AXID.history("pageNumber"))
-                            }
-                            if page.missingBodies > 0 {
-                                Text("已跳过 \(page.missingBodies) 条缺正文的回报").foregroundStyle(.secondary)
-                                    .accessibilityIdentifier(AXID.history("missingBodies"))
-                            }
-                            Spacer()
-                            Button("较早") { pageStarts.append(page.next) }
-                                .disabled(page.next == nil)
-                                .help("查看更早的 \(Self.pageSize) 条回报，包括超过内存保留范围的回报")
-                                .accessibilityIdentifier(AXID.history("olderPage")).hitArea()
-                        }.padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
-                    }
-                    .overlay {
-                        if reports.isEmpty, page.failure != nil {
-                            EmptyState(title: "读取失败，可重试", symbol: "exclamationmark.triangle", detail: "较早的历史暂时没有读出来，不是没有更多回报。", identifier: AXID.history("pageFailureEmpty")) {
-                                Button("重试") { retries &+= 1 }
-                                    .accessibilityIdentifier(AXID.history("retryPageEmpty"))
-                            }
-                        } else if reports.isEmpty {
-                            EmptyState(title: store.snapshot.reports.isEmpty ? "等待第一条回报" : "没有匹配的回报", symbol: "tray", detail: store.snapshot.reports.isEmpty ? "在设置 › 平台中接入回报。" : "试试其他关键词或筛选条件。", identifier: AXID.historyEmpty) {
-                                Button("清除筛选") { search = ""; selectedPlatform = nil; filter = .all }
-                                    .accessibilityIdentifier(AXID.historyReset)
-                            }
-                        }
-                    }
-                }
-                .onChange(of: selectedPlatform) { _, _ in selectedReport = nil; pageStarts = [nil] }
-                .onChange(of: filter) { _, _ in pageStarts = [nil] }
-                .onChange(of: search) { _, _ in pageStarts = [nil] }
-                .task(id: store.revision) { await readState.refresh(store: store) }
-                .task(id: historyLoad) {
-                    let loaded = await store.historyPage(after: historyLoad.start, limit: Self.pageSize, matching: matches)
-                    // A newer load (navigation, filter, new reports) cancelled this one.
-                    guard !Task.isCancelled else { return }
-                    page = loaded
-                }
-                .navigationTitle("回报收件箱")
-                .navigationSplitViewColumnWidth(min: Theme.Size.historySidebarMin, ideal: Theme.Size.historySidebarIdeal)
-            } detail: {
-                if let report = reports.first(where: { $0.id == selectedReport }) {
-                    ReportDetailView(
-                        report: report, speakerName: name(report.agent), playbackLabel: label(report.playback),
-                        comparesOriginal: $comparesOriginal,
-                        markRead: {
-                            model.perform {
-                                // A cold report (#138) is marked on the writer queue; its
-                                // failure comes back here instead of passing as success.
-                                try store.markRead(report.id, !report.isRead) { [model] error in
-                                    if let error { model.notice = "操作未保存：\(AppModel.failureMessage(error))" }
-                                }
-                            }
-                        },
-                        replay: { model.perform { try store.enqueue(report) } },
-                        editVoice: { editing = store.snapshot.agents.first { $0.id == report.agent } }
-                    ).id(report.id)
-                } else { EmptyState(title: "选择一条回报", symbol: "text.bubble", detail: "在左侧查看进展、原文与摘要。已读与已播放分别记录。", identifier: AXID.historySelection) {
-                    Button("查看最近回报") { selectedReport = reports.first?.id }
-                        .disabled(reports.isEmpty).accessibilityIdentifier(AXID.historySelectFirst)
-                } }
-            }
-        }
-        .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
-        .frame(minWidth: Theme.Size.historyMinWidth, minHeight: Theme.Size.historyMinHeight)
-        .onChange(of: selectedReport) { _, _ in comparesOriginal = false }
-        .sheet(item: $editing) { profile in VoiceEditor(profile: model.store.resolvedProfile(profile), model: model) }
-    }
-    private func label(_ state: PlaybackState) -> String {
-        switch state { case .unplayed: "未播"; case .queued: "排队"; case .playing: "播放中"; case .played: "已播"; case .skipped: "已跳过"; case .failed: "失败" }
-    }
 }
 
 struct VoiceEditor: View {

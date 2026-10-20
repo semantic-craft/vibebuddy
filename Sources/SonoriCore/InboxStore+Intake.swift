@@ -34,13 +34,12 @@ public enum IntakeOutcome: Equatable, Sendable {
         switch origin {
         case .attach(_, revived: true):
             let reference = max(now, batch.reports.map(\.orderingDate).max() ?? now)
-            incoming = incoming.filter { $0.orderingDate >= reference.addingTimeInterval(-InboxRetention.coldAge) }
+            incoming = incoming.filter { $0.orderingDate >= reference.addingTimeInterval(-LiveRetention.maxAge) }
         case .poll where !known:
             // A retained connection must not resurrect a removed session for duplicate or expired history.
-            let stored = Set(snapshot.reports.map(\.id))
-            let cutoff = now.addingTimeInterval(-InboxRetention.coldAge)
-            incoming = incoming.filter { stored.contains($0.id) || $0.orderingDate >= cutoff }
-            guard incoming.contains(where: { !stored.contains($0.id) }) else { return .duplicate }
+            let cutoff = now.addingTimeInterval(-LiveRetention.maxAge)
+            incoming = incoming.filter { seenReportIDs.contains($0.id) || $0.orderingDate >= cutoff }
+            guard incoming.contains(where: { !seenReportIDs.contains($0.id) }) else { return .duplicate }
         default:
             break
         }
@@ -55,7 +54,7 @@ public enum IntakeOutcome: Equatable, Sendable {
             if origin == .hook { try ensurePlatformSpeakers() }
         }
         try assignProject(workingDirectory: batch.workingDirectory, to: identity)
-        let count = try receive(incoming) { Self.isHistorical($0, origin: origin, now: now) }
+        let count = try receive(incoming) { Self.isHistorical($0, origin: origin, now: now, launchedAt: launchedAt) }
         return count > 0 ? .received(count) : .duplicate
     }
 
@@ -65,13 +64,16 @@ public enum IntakeOutcome: Equatable, Sendable {
             ?? "\(Platform.name(of: identity.source)) · \(identity.stableAgentID.suffix(6))"
     }
 
-    static func isHistorical(_ report: Report, origin: IntakeOrigin, now: Date) -> Bool {
+    static func isHistorical(_ report: Report, origin: IntakeOrigin, now: Date, launchedAt: Date = .distantPast) -> Bool {
         switch origin {
         case .hook: return false
         case .attach(_, let revived): return !revived
         case .poll(let baselined):
             // Long-lived bots replay their backlog; a report already 30 s old is not news.
             guard baselined else { return true }
+            // Nothing is kept across launches, so a tail read again after a change still carries
+            // turns from before this launch: they happened while Sonori was not listening.
+            if report.orderingDate < launchedAt { return true }
             guard let platform = Platform.named(report.agent.source), !platform.isShortLived else { return false }
             return now.timeIntervalSince(report.occurredAt) > 30
         }

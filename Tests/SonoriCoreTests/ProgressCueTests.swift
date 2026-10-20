@@ -46,8 +46,7 @@ import XCTest
         try store.enqueue(ordinary.id)
         XCTAssertEqual(store.snapshot.queue.first?.tier, .milestone)
         XCTAssertEqual(store.snapshot.queue.first?.reading?.summary, false)
-        let restored = try InboxStore(url: root.appendingPathComponent("inbox.json"))
-        XCTAssertEqual(restored.snapshot.queue.first?.requirementContext?.count, 2000)
+        XCTAssertEqual(store.snapshot.queue.first?.requirementContext?.count, 2000)
     }
     func testBoundedContextDoesNotSplitGraphemesAndOnlySummarySendsIt() throws {
         let context = String(repeating: "👨‍👩‍👧‍👦", count: 2001)

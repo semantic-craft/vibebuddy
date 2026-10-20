@@ -68,7 +68,7 @@ import SonoriCore
         XCTAssertTrue(store.snapshot.agents.allSatisfy { $0.isNewSession == true && !$0.hasOverrides })
         XCTAssertNil(store.snapshot.sourcePreferences?.grokScope)
 
-        let other = try InboxStore(url: home.appendingPathComponent("other.json"))
+        let other = try InboxStore(url: home.appendingPathComponent("other.json"), launchedAt: .distantPast)
         let entered = expectation(description: "auto attach started")
         let gate = DispatchSemaphore(value: 0)
         let delayed = FileSourceMonitor(store: other, sourceRoots: roots,
@@ -118,7 +118,7 @@ import SonoriCore
         let receipt = try XCTUnwrap(store.snapshot.reports.first?.receivedAt)
 
         let cleanupTime = receipt.addingTimeInterval(31 * 86_400)
-        try store.cleanUpHistory(now: cleanupTime, pinned: [])
+        try store.trim(now: cleanupTime)
         try store.cleanUpSessions(now: cleanupTime, pinned: [])
         model.pruneMonitorState()
 

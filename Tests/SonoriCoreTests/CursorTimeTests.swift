@@ -12,7 +12,7 @@ import XCTest
         return try XCTUnwrap(CursorSource.parse(data, identity: identity, modifiedAt: time, now: time, byteOffset: 0).reports.first)
     }
 
-    func testUnknownTimeSurvivesHistoricalRestartRetentionAndReread() throws {
+    func testUnknownTimeSurvivesRetentionAndReread() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("CursorUnknown-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appendingPathComponent("inbox.json")
@@ -21,16 +21,16 @@ import XCTest
         let first = try report(at: now)
         XCTAssertEqual(first.sourceTimeUnknown, true)
         XCTAssertTrue(try store.receive(first, historical: true))
-        let reopened = try InboxStore(url: url)
+        let reopened = store
         XCTAssertEqual(reopened.snapshot.reports.first?.receivedAt, now)
-        try reopened.cleanUpHistory(now: now.addingTimeInterval(60))
+        try reopened.trim(now: now.addingTimeInterval(60))
         XCTAssertEqual(reopened.snapshot.reports.count, 1)
         let reread = try report(at: now.addingTimeInterval(120))
         XCTAssertEqual(reread.id, first.id)
         XCTAssertFalse(try reopened.receive(reread, historical: true))
         XCTAssertEqual(reopened.snapshot.reports.first?.receivedAt, now)
         XCTAssertTrue(reopened.snapshot.queue.isEmpty)
-        try reopened.cleanUpHistory(now: now.addingTimeInterval(31 * 86_400))
+        try reopened.trim(now: now.addingTimeInterval(31 * 86_400))
         XCTAssertTrue(reopened.snapshot.reports.isEmpty, "Unknown time does not bypass age retention")
     }
 
@@ -45,10 +45,9 @@ import XCTest
         let creation = now.addingTimeInterval(-86_400)
         var legacy = Report(nativeID: incoming.nativeID, agent: identity, text: incoming.text,
                             occurredAt: creation, sourceStatus: incoming.sourceStatus, receivedAt: now)
-        legacy.isRead = true
         legacy.playback = .played
         XCTAssertTrue(try store.receive(legacy, historical: false))
-        let reopened = try InboxStore(url: url)
+        let reopened = store
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let before = try encoder.encode(reopened.snapshot.reports)
@@ -58,7 +57,6 @@ import XCTest
         XCTAssertEqual(saved.occurredAt, creation)
         XCTAssertNil(saved.sourceTimeUnknown)
         XCTAssertEqual(saved.receivedAt, now)
-        XCTAssertTrue(saved.isRead)
         XCTAssertEqual(saved.playback, .played)
         XCTAssertEqual(reopened.snapshot.reports.count, 1)
         var changed = incoming

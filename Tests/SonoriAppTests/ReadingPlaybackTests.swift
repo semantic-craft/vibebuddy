@@ -120,14 +120,10 @@ import SonoriCore
         })
         player.togglePause(); player.togglePause()
         try await wait { store.snapshot.queue.first?.preparedText != nil }
-        let restored = try InboxStore(url:root.appendingPathComponent("inbox.json"))
-        let resumed = PlaybackController(store:restored,processText: { _,_,_,_ in XCTFail("Prepared text must survive restart without a second request"); throw TextProcessingFailure.network })
-        resumed.togglePause()
         let deadline = Date().addingTimeInterval(35)
-        while restored.snapshot.reports.first?.playback != .played && Date() < deadline { try await Task.sleep(for:.milliseconds(100)) }
-        XCTAssertEqual(restored.snapshot.reports.first?.playback,.played)
+        while store.snapshot.reports.first?.playback != .played && Date() < deadline { try await Task.sleep(for:.milliseconds(100)) }
+        XCTAssertEqual(store.snapshot.reports.first?.playback,.played)
         XCTAssertNotEqual(store.snapshot.reports.first?.text,store.snapshot.reports.first?.summary)
-        XCTAssertFalse(try XCTUnwrap(store.snapshot.reports.first).isRead)
-        print("SUMMARY_NATIVE_PLAYBACK simulated_model=true native_didFinish=true restart_prepared_text=true user_listening=unverified")
+        print("SUMMARY_NATIVE_PLAYBACK simulated_model=true native_didFinish=true user_listening=unverified")
     }
 }

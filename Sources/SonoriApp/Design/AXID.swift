@@ -1,7 +1,6 @@
 /// Stable UI identifiers. Scene IDs remain separate from accessibility identifiers.
 enum AXID {
     static let menuIcon = "sonori.menu.icon"
-    static func history(_ element: String) -> String { "sonori.history.\(element)" }
     static func settings(_ element: String) -> String { "sonori.settings.\(element)" }
     static func editor(_ element: String) -> String { "sonori.editor.\(element)" }
     static func preview(_ element: String) -> String { "sonori.preview.\(element)" }
@@ -17,10 +16,8 @@ enum AXID {
 
     static let menuLineup = "sonori.menu.lineup"
     static let menuSettings = "sonori.menu.settings"
-    static let historyHeading = "sonori.history.heading"
     static let previewHeading = "sonori.preview.heading"
     static let settingsWindow = "sonori.settings.window"
-    static let historyOpen = "sonori.history.open"
     static let panelPause = "sonori.menu.pause"
     static let panelPhase = "sonori.menu.phase"
     static let menuClearPending = "sonori.menu.clearPending"
@@ -29,8 +26,6 @@ enum AXID {
     static let panelSkip = "sonori.menu.skip"
     static let panelQuiet = "sonori.menu.quiet"
     static let panelQuit = "sonori.menu.quit"
-    static let historyPlatformFilter = "sonori.history.platformFilter"
-    static let historyReportList = "sonori.history.reportList"
     static let autoReceiveToggle = "sonori.autoReceive.toggle"
     static let sourceSettings = "sonori.sources.settings"
     static let summaryConnect = "sonori.summary.connect"
@@ -57,10 +52,6 @@ enum AXID {
     static let menuEmpty = "sonori.menu.empty"
     static let menuRecent = "sonori.menu.recent"
     static let menuConnect = "sonori.menu.connect"
-    static let historyEmpty = "sonori.history.empty"
-    static let historyReset = "sonori.history.reset"
-    static let historySelection = "sonori.history.selection"
-    static let historySelectFirst = "sonori.history.selectFirst"
     static func sourceToggle(_ id: String) -> String { "sonori.sources.toggle.\(id)" }
     static func sourceDetail(_ id: String) -> String { "sonori.settings.platform.\(id)" }
     static func report(_ id: String) -> String { "sonori.menu.report.\(id)" }

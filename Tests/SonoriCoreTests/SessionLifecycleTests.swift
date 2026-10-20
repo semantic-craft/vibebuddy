@@ -1,16 +1,8 @@
 import XCTest
-import CSQLite
 @testable import SonoriCore
 
 @MainActor final class SessionLifecycleTests: XCTestCase {
-    private func execSQL(_ dbURL: URL, _ sql: String) {
-        var db: OpaquePointer?
-        XCTAssertEqual(sqlite3_open(dbURL.path, &db), SQLITE_OK)
-        defer { sqlite3_close(db) }
-        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(db)))
-    }
-
-    func testSevenThirtyDayBoundariesExemptionsAndHistorySurviveReload() throws {
+    func testSevenThirtyDayBoundariesAndExemptions() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Lifecycle-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("inbox.json")
@@ -32,18 +24,19 @@ import CSQLite
         try store.cleanUpSessions(now: start.addingTimeInterval(7 * day - 1), pinned: [pinned.id])
         XCTAssertFalse(store.snapshot.agents.contains { $0.sessionEnded == true })
         try store.cleanUpSessions(now: start.addingTimeInterval(7 * day), pinned: [pinned.id])
-        XCTAssertEqual(Set(store.snapshot.agents.filter { $0.sessionEnded == true }.map(\.id)), [ordinary.id, empty.id])
+        XCTAssertEqual(Set(store.snapshot.agents.filter { $0.sessionEnded == true }.map(\.id)), [ordinary.id])
+        XCTAssertFalse(store.snapshot.agents.contains { $0.id == empty.id }, "a session with no report left leaves the lineup after the warm window")
         try store.cleanUpSessions(now: start.addingTimeInterval(30 * day - 1), pinned: [pinned.id])
-        XCTAssertEqual(store.snapshot.agents.count, 7)
+        XCTAssertEqual(store.snapshot.agents.count, 6)
         try store.cleanUpSessions(now: start.addingTimeInterval(30 * day), pinned: [pinned.id])
         XCTAssertEqual(Set(store.snapshot.agents.map(\.id)), [pinned.id, override.id, renamed.id, grok.id, bot2.id])
+        // A removed session's report stays replayable while it is in memory, under its old name.
+        XCTAssertEqual(store.historicalName(for: ordinary.id), "ordinary")
+        try store.enqueue(try XCTUnwrap(store.snapshot.reports.first { $0.agent == ordinary.id }?.id))
+        XCTAssertEqual(store.snapshot.queue.first?.name, "ordinary")
+        XCTAssertFalse(store.snapshot.agents.contains { $0.id == ordinary.id })
         let restored = try InboxStore(url: url)
-        XCTAssertEqual(restored.snapshot.reports.count, 6)
-        XCTAssertEqual(restored.historicalName(for: ordinary.id), "ordinary")
-        XCTAssertEqual(restored.snapshot.reports.first?.agent.source, "codex")
-        try restored.enqueue(try XCTUnwrap(restored.snapshot.reports.first?.id))
-        XCTAssertEqual(restored.snapshot.queue.first?.name, "ordinary")
-        XCTAssertFalse(restored.snapshot.agents.contains { $0.id == ordinary.id })
+        XCTAssertEqual(Set(restored.snapshot.agents.map(\.id)), [pinned.id, override.id, renamed.id, grok.id, bot2.id])
     }
 
     func testNewReportReactivatesAndRestartsClockWithoutDuplicateExtendingLifetime() throws {
@@ -53,7 +46,8 @@ import CSQLite
         let start = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
         let profile = store.newProfile(id: .init(source: "cursor", accountScope: "fixture", stableAgentID: "clock"), name: "Clock", availableVoices: [])
         try store.save(profile)
-        try store.cleanUpSessions(now: start) // No-report legacy follower gets a persisted anchor.
+        try store.receive(Report(nativeID: "first", agent: profile.id, text: "first", occurredAt: start, receivedAt: start), historical: true)
+        try store.cleanUpSessions(now: start)
         try store.cleanUpSessions(now: start.addingTimeInterval(7 * day))
         XCTAssertEqual(store.snapshot.agents.first?.sessionEnded, true)
         let report = Report(nativeID: "new", agent: profile.id, text: "new", occurredAt: start, receivedAt: start.addingTimeInterval(8 * day))
@@ -73,8 +67,7 @@ import CSQLite
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Lifecycle-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let store = try InboxStore(url: folder.appendingPathComponent("inbox-v1.json"),
-                                   database: folder.appendingPathComponent("inbox.sqlite"))
+        let store = try InboxStore(url: folder.appendingPathComponent("inbox-v1.json"))
         store.isPinned = { _ in false }
         let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
         let oldDate = now.addingTimeInterval(-35 * day)
@@ -87,12 +80,12 @@ import CSQLite
         let deleted = makeSession("deleted")
         var customized = makeSession("customized")
         customized.automatic = false
-        let coldRecent = makeSession("cold-recent")
+        let recentReport = makeSession("recent-report")
         let activeConn = makeSession("active-conn")
         let warmConn = makeSession("warm-conn")
         let chatty = AgentProfile(id: .init(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "chatty"),
                                   name: "chatty", voice: store.defaultVoice)
-        for profile in [deleted, customized, coldRecent, activeConn, warmConn, chatty] { try store.save(profile) }
+        for profile in [deleted, customized, recentReport, activeConn, warmConn, chatty] { try store.save(profile) }
 
         var oldConnection = SourceConnection(path: "/tmp/deleted.jsonl", scope: "fixture", sessionID: deleted.id.stableAgentID, source: "codex")
         oldConnection.createdAt = oldDate
@@ -101,21 +94,18 @@ import CSQLite
         var warmConnection = SourceConnection(path: "/tmp/warm.jsonl", scope: "fixture", sessionID: warmConn.id.stableAgentID, source: "codex")
         warmConnection.createdAt = now.addingTimeInterval(-10 * 60)
 
-        let recentColdReport = Report(nativeID: "recent", agent: coldRecent.id, text: "cold report",
-                                      occurredAt: now.addingTimeInterval(-5 * day), receivedAt: now.addingTimeInterval(-5 * day))
-        let fillerReports = (0..<2000).map { i in
-            Report(nativeID: "f-\(i)", agent: chatty.id, text: "filler",
-                   occurredAt: now.addingTimeInterval(-Double(i)), receivedAt: now.addingTimeInterval(-Double(i)))
-        }
+        let recent = Report(nativeID: "recent", agent: recentReport.id, text: "recent report",
+                            occurredAt: now.addingTimeInterval(-5 * day), receivedAt: now.addingTimeInterval(-5 * day))
         try store.update { state in
             state.connections = [oldConnection, activeConnection, warmConnection]
-            state.reports = [recentColdReport] + fillerReports
+            state.reports = [recent]
         }
-        XCTAssertFalse(store.snapshot.reports.contains { $0.agent == coldRecent.id })
 
         try store.cleanUpSessions(now: now)
         XCTAssertEqual(Set(store.snapshot.agents.map(\.id)),
-                       [customized.id, coldRecent.id, activeConn.id, warmConn.id, chatty.id])
+                       [customized.id, recentReport.id, activeConn.id, warmConn.id, chatty.id])
+        XCTAssertEqual(Set(store.snapshot.connections.map(\.path)), ["/tmp/active.jsonl", "/tmp/warm.jsonl"],
+                       "a removed session takes its connection with it")
     }
 
     func testEachSavedCustomizationRetainsProfilePastThirtyDays() throws {
@@ -185,97 +175,5 @@ import CSQLite
 
         try reopened.cleanUpSessions(now: now)
         XCTAssertEqual(Set(reopened.snapshot.agents.map(\.id)), [legacyVoiced.id, legacyStyled.id])
-    }
-
-    func testProfileWithRecentReportOnlyInColdZoneIsRetained() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Lifecycle-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let store = try InboxStore(url: folder.appendingPathComponent("inbox-v1.json"),
-                                   database: folder.appendingPathComponent("inbox.sqlite"))
-        store.isPinned = { _ in false }
-        let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
-
-        var coldRecent = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "cold-recent"),
-                                          name: "cold-recent", availableVoices: [])
-        coldRecent.joinedAt = now.addingTimeInterval(-40 * day)
-        var coldExpired = store.newProfile(id: .init(source: "cursor", accountScope: "fixture", stableAgentID: "cold-expired"),
-                                           name: "cold-expired", availableVoices: [])
-        coldExpired.joinedAt = now.addingTimeInterval(-40 * day)
-        let filler = AgentProfile(id: .init(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "filler"),
-                                  name: "filler", voice: store.defaultVoice)
-        try store.save(coldRecent); try store.save(coldExpired); try store.save(filler)
-
-        let recent = Report(nativeID: "r-recent", agent: coldRecent.id, text: "still within 30d",
-                            occurredAt: now.addingTimeInterval(-5 * day), receivedAt: now.addingTimeInterval(-5 * day))
-        let expired = Report(nativeID: "r-expired", agent: coldExpired.id, text: "older than 30d",
-                             occurredAt: now.addingTimeInterval(-35 * day), receivedAt: now.addingTimeInterval(-35 * day))
-        let hotFill = (0..<2000).map { i in
-            Report(nativeID: "fill-\(i)", agent: filler.id, text: "fill",
-                   occurredAt: now.addingTimeInterval(-Double(i)), receivedAt: now.addingTimeInterval(-Double(i)))
-        }
-        try store.update { $0.reports = [expired, recent] + hotFill }
-        XCTAssertFalse(store.snapshot.reports.contains { $0.agent == coldRecent.id })
-
-        try store.cleanUpSessions(now: now)
-        XCTAssertTrue(store.snapshot.agents.contains { $0.id == coldRecent.id })
-        XCTAssertNotEqual(store.snapshot.agents.first { $0.id == coldRecent.id }?.sessionEnded, true)
-        XCTAssertFalse(store.snapshot.agents.contains { $0.id == coldExpired.id })
-    }
-
-    func testColdZoneQueryFailureSkipsProfileDeletionAndRetriesAfterRecovery() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Lifecycle-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let dbURL = folder.appendingPathComponent("inbox.sqlite")
-        let store = try InboxStore(url: folder.appendingPathComponent("inbox-v1.json"), database: dbURL)
-        store.isPinned = { _ in false }
-        let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
-
-        var coldRecent = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "cold-recent"),
-                                          name: "cold-recent", availableVoices: [])
-        coldRecent.joinedAt = now.addingTimeInterval(-40 * day)
-        var coldExpired = store.newProfile(id: .init(source: "cursor", accountScope: "fixture", stableAgentID: "cold-expired"),
-                                           name: "cold-expired", availableVoices: [])
-        coldExpired.joinedAt = now.addingTimeInterval(-40 * day)
-        let filler = AgentProfile(id: .init(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "filler"),
-                                  name: "filler", voice: store.defaultVoice)
-        try store.save(coldRecent); try store.save(coldExpired); try store.save(filler)
-
-        let recent = Report(nativeID: "r-recent", agent: coldRecent.id, text: "still within 30d",
-                            occurredAt: now.addingTimeInterval(-5 * day), receivedAt: now.addingTimeInterval(-5 * day))
-        let expired = Report(nativeID: "r-expired", agent: coldExpired.id, text: "older than 30d",
-                             occurredAt: now.addingTimeInterval(-35 * day), receivedAt: now.addingTimeInterval(-35 * day))
-        let hotFill = (0..<2000).map { i in
-            Report(nativeID: "fill-\(i)", agent: filler.id, text: "fill",
-                   occurredAt: now.addingTimeInterval(-Double(i)), receivedAt: now.addingTimeInterval(-Double(i)))
-        }
-        try store.update { $0.reports = [expired, recent] + hotFill }
-        XCTAssertFalse(store.snapshot.reports.contains { $0.agent == coldRecent.id })
-
-        execSQL(dbURL, "ALTER TABLE reports RENAME TO reports_unavailable;")
-        XCTAssertThrowsError(try store.cleanUpSessions(now: now))
-        XCTAssertTrue(store.snapshot.agents.contains { $0.id == coldRecent.id }, "cold-zone query failure must not delete profiles depending on cold-zone judgment")
-        XCTAssertTrue(store.snapshot.agents.contains { $0.id == coldExpired.id })
-        XCTAssertNotNil(store.persistFailure)
-
-        store.flush()
-        XCTAssertNil(store.persistFailure)
-        store.persistDelay = 2
-        try store.cleanUpSessions(now: now)
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline && store.persistFailure == nil {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        }
-        XCTAssertTrue(store.snapshot.agents.contains { $0.id == coldRecent.id }, "cooperative mode must also skip deletion when cold-zone query fails")
-        XCTAssertTrue(store.snapshot.agents.contains { $0.id == coldExpired.id })
-        XCTAssertNotNil(store.persistFailure)
-
-        execSQL(dbURL, "ALTER TABLE reports_unavailable RENAME TO reports;")
-        store.persistDelay = 0
-        try store.cleanUpSessions(now: now)
-        XCTAssertNil(store.persistFailure)
-        XCTAssertTrue(store.snapshot.agents.contains { $0.id == coldRecent.id })
-        XCTAssertFalse(store.snapshot.agents.contains { $0.id == coldExpired.id })
     }
 }

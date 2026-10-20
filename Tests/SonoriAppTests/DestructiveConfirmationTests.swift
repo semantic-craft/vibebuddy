@@ -6,7 +6,7 @@ import XCTest
     func testClearPendingStatesCountAndWhatIsKept() {
         let confirmation = DestructiveConfirmation.clearPending(count: 3)
         XCTAssertEqual(confirmation.title, "清空 3 条待播回报？")
-        XCTAssertEqual(confirmation.message, "历史仍保留，正在播放的不受影响。")
+        XCTAssertEqual(confirmation.message, "正在播放的不受影响。")
         XCTAssertEqual(confirmation.confirmTitle, "清空")
     }
 

@@ -85,10 +85,7 @@ final class GrokBuildSourceTests: XCTestCase {
             store.isPinned = { _ in false }
             XCTAssertTrue(try store.receive(first, historical: historical))
             XCTAssertEqual(store.snapshot.reports.count, 1, "Default retention must not discard a valid UUIDv4 turn")
-            let saved = try XCTUnwrap(store.snapshot.reports.first)
-            let reopened = try InboxStore(url: url)
-            reopened.isPinned = { _ in false }
-            XCTAssertEqual(reopened.snapshot.reports.first?.receivedAt, saved.receivedAt)
+            let reopened = store
             let connection = SourceConnection(path: file.path, scope: first.agent.accountScope,
                                               sessionID: session, source: "grok-build")
             let reread = try XCTUnwrap(SourceReader.read(connection).reports.first)
@@ -102,7 +99,7 @@ final class GrokBuildSourceTests: XCTestCase {
             XCTAssertTrue(try reopened.receive(second, historical: historical))
             XCTAssertEqual(reopened.snapshot.reports.count, 2)
             XCTAssertEqual(reopened.snapshot.queue.count, historical ? 0 : 2)
-            try reopened.cleanUpHistory(now: Date().addingTimeInterval(31 * 86_400))
+            try reopened.trim(now: Date().addingTimeInterval(31 * 86_400))
             XCTAssertTrue(reopened.snapshot.reports.isEmpty)
         }
     }
