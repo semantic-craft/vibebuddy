@@ -71,7 +71,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var catalogVoice: LineupVoice?
     /// nil: legacy explicit binding; false: follow platform; true: user override.
     public var overridesDefaults: Bool?
-    /// Stable automatic allocation, separate from a user override.
+    /// Legacy automatic allocation, read only for upgrade cleanup. New projects follow the platform.
     public var automaticVoice: VoiceProfile?
     public var joinedAt: Date?
     public var isNewSession: Bool?
@@ -269,6 +269,8 @@ public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var persona: String?
     /// Set once #261's load-time pin of persona voices has run (`InboxStore.pinPersonaVoices`).
     public var personaVoicesPinned: Bool?
+    /// Platform defaults are the sole voice owner; marks the one-time legacy conflict migration.
+    public var platformVoicesUnified: Bool?
     /// Prefix, introduction and muted speakers (设置 › 播报); nil is the default rule set.
     public var announcements: AnnouncementPreferences?
     public var sourceReportAliases: [String: String]?

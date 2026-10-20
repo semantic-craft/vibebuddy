@@ -130,7 +130,7 @@ final class InstalledVoices: @unchecked Sendable {
         _ = model // owns the directory the store consults for new speakers
         try store.admit(ReportBatch(identity: identity, reports: []))
         let added = try XCTUnwrap(store.snapshot.agents.first { $0.id == identity })
-        XCTAssertEqual(added.automaticVoice?.voiceID, "replacement")
+        XCTAssertEqual(store.resolvedProfile(added).voice.voiceID, "first", "new speakers follow the selected platform voice")
         XCTAssertEqual(installed.enumerations, 2)
         XCTAssertEqual(model.voiceDirectory.snapshot.entries.filter(\.previewable).first?.binding.voiceID, "replacement")
         XCTAssertEqual(installed.enumerations, 2, "The drawer and platform page reuse the assignment snapshot")

@@ -28,33 +28,20 @@ import XCTest
     }
     private func profile(_ id: AgentIdentity) throws -> AgentProfile { try XCTUnwrap(store.snapshot.agents.first { $0.id == id }) }
 
-    func testProjectSpeakerFollowsPlatformDefaultUnlessThePlatformSeparatesVoices() throws {
+    func testProjectSpeakerFollowsPlatformDefault() throws {
         try store.assignProject(workingDirectory: folder.appendingPathComponent("repo").path, to: session)
-        XCTAssertEqual(store.resolvedProfile(try profile(project)).voice.voiceID, "eve", "separation off: the new project speaker sounds like 设置 › 平台")
+        XCTAssertEqual(store.resolvedProfile(try profile(project)).voice.voiceID, "eve")
         XCTAssertEqual(store.voiceSource(of: try profile(project)), .platformDefault)
-        XCTAssertNil(try profile(project).automaticVoice)
-        // The platform policy (nil) separates project platforms; the next project gets a sibling-free voice and says so.
-        try store.update { $0.sourcePreferences?.defaults?["codex"]?.automaticallySeparateVoices = nil }
-        XCTAssertTrue(store.separatesVoices(for: "codex"))
-        let other = AgentIdentity(source: "codex", accountScope: "local:fixture", stableAgentID: "s2")
-        try FileManager.default.createDirectory(at: folder.appendingPathComponent("other"), withIntermediateDirectories: true)
-        try store.save(following(other, name: "s2", voice: store.defaultVoice))
-        try store.assignProject(workingDirectory: folder.appendingPathComponent("other").path, to: other)
-        let second = try profile(.projectSpeaker("codex", project: "path:" + folder.appendingPathComponent("other").path))
-        XCTAssertEqual(store.voiceSource(of: second), .automatic)
-        XCTAssertNotEqual(store.resolvedProfile(second).voice.voiceID, "eve")
     }
 
-    func testPlatformSpeakersOwnChoiceIsNamedAsTheSourceAndWinsOverPlatformDefault() throws {
+    func testPlatformSelectionUpdatesDefaultsAndReachesProject() throws {
         try store.assignProject(workingDirectory: folder.appendingPathComponent("repo").path, to: session)
         try store.assignVoice(LineupVoice(provider: "grok", voiceID: "luna", name: "Luna", language: "ja-JP"), to: .platformSpeaker("codex"))
-        XCTAssertEqual(store.voiceSource(of: try profile(project)), .speaker(.platformSpeaker("codex")))
+        XCTAssertEqual(store.snapshot.sourcePreferences?.defaults?["codex"]?.voice?.voiceID, "luna")
         XCTAssertEqual(store.resolvedProfile(try profile(project)).voice.voiceID, "luna")
-        XCTAssertEqual(store.voiceSource(of: try profile(session)), .speaker(project), "a session names the speaker that voices it")
-        try store.update { $0.sourcePreferences?.defaults?["codex"]?.voice?.voiceID = "ara" }
-        XCTAssertEqual(store.resolvedProfile(try profile(project)).voice.voiceID, "luna", "the speaker's own choice outranks a later platform default")
-        try store.setOverrides(false, for: .platformSpeaker("codex"))
-        XCTAssertEqual(store.resolvedProfile(try profile(project)).voice.voiceID, "ara", "following again reaches the current platform default")
+        XCTAssertEqual(store.voiceSource(of: try profile(session)), .speaker(project))
+        try store.updatePlatformDefaults(for: "codex") { $0.voice?.voiceID = "ara" }
+        XCTAssertEqual(store.resolvedProfile(try profile(project)).voice.voiceID, "ara")
         XCTAssertEqual(store.voiceSource(of: try profile(project)), .platformDefault)
     }
 
@@ -86,6 +73,8 @@ import XCTest
         var reading = ReadingSettings(); reading.language = .ja; stale.reading = reading
         var rule = MilestoneRule(); rule.announcement = .chimeOnly; stale.milestoneRule = rule
         try store.update { state in state.agents[state.agents.firstIndex { $0.id == stale.id }!] = stale }
+        var legacy = store.snapshot; legacy.platformVoicesUnified = nil
+        try JSONEncoder().encode(legacy).write(to: folder.appendingPathComponent("state.json"))
         let reopened = try InboxStore(url: folder.appendingPathComponent("state.json"))
         let loaded = try XCTUnwrap(reopened.snapshot.agents.first { $0.id == .platformSpeaker("codex") })
         XCTAssertEqual(loaded.overriddenFields, [], "before #238 these fields were ignored on a following profile; they must not become overrides now")

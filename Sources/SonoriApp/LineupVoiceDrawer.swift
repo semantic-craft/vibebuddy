@@ -203,11 +203,22 @@ struct LineupVoiceDrawer: View {
     @ViewBuilder private var comboSection: some View {
         let voice = effectiveProfile.voice.binding(effectiveProfile.catalogVoice)
         Section {
-            LabeledContent("设置", value: InheritanceCopy.settingSummary(fields: profile.overriddenFields, platformName: model.sourceLabel(profile.id.source))).accessibilityIdentifier(ax("settingSummary"))
-            Button(profile.hasOverrides ? "恢复默认（人设跟随全局）" : profile.id.isProjectSpeaker ? "为此项目自定义" : "自定义平台声音") {
-                model.perform { try store.setOverrides(!profile.hasOverrides, for: profile.id) }
-            }.accessibilityIdentifier(ax("inheritance"))
-            Text("音色、朗读方式、提示规则跟随平台；人设跟随全局，演绎跟随人设。改哪项只固定哪项。").font(Theme.Font.meta).foregroundStyle(.secondary)
+            if profile.id.isPlatformSpeaker {
+                Text("平台音色与设置 › 平台同步，跟随平台的项目会一起更新。").font(Theme.Font.meta).foregroundStyle(.secondary)
+                if profile.hasOverrides {
+                    Button("恢复人设、演绎与朗读默认") {
+                        model.perform { try store.setOverrides(false, for: profile.id) }
+                    }.accessibilityIdentifier(ax("inheritance"))
+                }
+            } else {
+                LabeledContent("设置", value: InheritanceCopy.settingSummary(fields: profile.overriddenFields, platformName: model.sourceLabel(profile.id.source))).accessibilityIdentifier(ax("settingSummary"))
+                if profile.hasOverrides {
+                    Button("恢复默认（人设跟随全局）") {
+                        model.perform { try store.setOverrides(false, for: profile.id) }
+                    }.accessibilityIdentifier(ax("inheritance"))
+                }
+                Text("默认跟随平台声音；改哪项只固定哪项。人设跟随全局，演绎跟随人设。").font(Theme.Font.meta).foregroundStyle(.secondary)
+            }
             comboRow(.persona) {
                 let globalName = catalog[store.snapshot.persona]?.name ?? "标准"
                 PersonaChips(personas: catalog.personas, selection: catalog[voice.style]?.id ?? "", firstTitle: "跟随全局（\(globalName)）", identifier: ax("style")) { value in
@@ -218,6 +229,11 @@ struct LineupVoiceDrawer: View {
             comboRow(.shape) { shapeControls }
             comboRow(.voice) {
                 LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: LineupCatalog.voice(of: effectiveProfile).name, speakerName: speakerName)).accessibilityIdentifier(ax("currentVoice"))
+                if profile.id.isPlatformSpeaker || profile.overridesVoice {
+                    Button(profile.id.isPlatformSpeaker ? "使用全局系统声音" : "跟随平台声音") {
+                        model.perform { try store.followPlatformVoice(for: profile.id) }
+                    }.accessibilityIdentifier(ax("followVoice"))
+                }
                 TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
                     VoicePicker(entries: catalogEntries, current: LineupCatalog.voice(of: effectiveProfile), configured: Set(services.configured.map(\.rawValue)), identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "inspector"), query: query,

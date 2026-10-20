@@ -14,7 +14,13 @@ import Foundation
         try update { state in
             var prefs = state.sourcePreferences ?? SourcePreferences()
             var all = prefs.defaults ?? [:]
-            var value = all[source] ?? PlatformDefaults(); change(&value)
+            var value = all[source] ?? PlatformDefaults()
+            let previousVoice = value.voice
+            change(&value)
+            if value.voice != previousVoice,
+               let index = state.agents.firstIndex(where: { $0.id == .platformSpeaker(source) }) {
+                markComboEdit(.voice, in: &state.agents[index])
+            }
             all[source] = value; prefs.defaults = all; state.sourcePreferences = prefs
         }
     }

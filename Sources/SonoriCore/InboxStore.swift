@@ -40,7 +40,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 snapshot.agents[i].voice = snapshot.agents[i].voice.binding(snapshot.agents[i].catalogVoice)
             }
             needsSave = Self.pinPersonaVoices(&snapshot, personas: PersonaLibraryLoader.bundled())
-        } else { snapshot = InboxSnapshot(); snapshot.personaVoicesPinned = true }   // nothing older than #261 to pin
+        } else { snapshot = InboxSnapshot(); snapshot.personaVoicesPinned = true; snapshot.platformVoicesUnified = true }   // nothing older than #261 to pin
+        needsSave = Self.unifyPlatformVoices(&snapshot, importing: snapshot.platformVoicesUnified != true) || needsSave
         needsSave = Self.dropRetiredPlatforms(&snapshot) || needsSave
         needsSave = Self.releaseSessionPins(&snapshot) || needsSave
         let previousChimes = snapshot.agents.map(\.chime)
@@ -91,6 +92,35 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         }
         return true
     }
+    /// One owner for platform voices. On import the settings choice wins; runtime speaker
+    /// edits are transferred here atomically, so no stale profile binding can shadow settings.
+    @discardableResult static func unifyPlatformVoices(_ state: inout InboxSnapshot, importing: Bool) -> Bool {
+        let before = state
+        var preferences = state.sourcePreferences ?? SourcePreferences()
+        var defaults = preferences.defaults ?? [:]
+        for i in state.agents.indices {
+            state.agents[i].automaticVoice = nil
+            guard state.agents[i].id.isPlatformSpeaker else { continue }
+            let profile = state.agents[i]
+            if profile.overridesVoice && (!importing || defaults[profile.id.source]?.voice == nil) {
+                var value = defaults[profile.id.source] ?? PlatformDefaults()
+                var voice = profile.voice.binding(profile.catalogVoice)
+                voice.style = nil; voice.delivery = nil; voice.deliveryCue = nil
+                value.voice = voice; defaults[profile.id.source] = value
+            }
+            // Keep only speaker-specific persona/delivery here, never a second voice binding.
+            var voice = AgentProfile.defaultSystemVoice
+            voice.style = profile.voice.style; voice.delivery = profile.voice.delivery; voice.deliveryCue = profile.voice.deliveryCue
+            state.agents[i].voice = voice
+            state.agents[i].catalogVoice = nil; state.agents[i].overridesDefaults = false
+        }
+        for source in defaults.keys { defaults[source]?.automaticallySeparateVoices = nil }
+        preferences.defaults = defaults.isEmpty ? nil : defaults
+        if state.sourcePreferences != nil || !defaults.isEmpty { state.sourcePreferences = preferences }
+        state.platformVoicesUnified = true
+        return state != before
+    }
+
     /// Synchronous commit for load-time migration; a throw leaves memory unchanged.
     private func persistNow(_ value: InboxSnapshot) throws {
         writer.submit(value)
@@ -112,6 +142,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     func update(now: Date, _ change: (inout InboxSnapshot) throws -> Void) throws {
         var next = snapshot
         try change(&next)
+        Self.unifyPlatformVoices(&next, importing: false)
         if next.textService != snapshot.textService { next.verifiedConnections?[Self.summaryConnectionKey] = nil }
         let previous = Dictionary(uniqueKeysWithValues: snapshot.agents.map { ($0.id, $0) })
         for i in next.agents.indices {

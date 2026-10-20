@@ -53,7 +53,7 @@ import XCTest
         return try XCTUnwrap(HookPayload.decode(JSONSerialization.data(withJSONObject: fields), agent: "codex"))
     }
 
-    func testTwoProjectsGetTwoSpeakersWithDifferentVoicesAndSessionsStayPut() throws {
+    func testTwoProjectsGetTwoSpeakersFollowingPlatformAndSessionsStayPut() throws {
         try repositories()
         let store = try InboxStore(url: folder.appendingPathComponent("inbox.json"))
         store.availableVoices = { ["voice-b", "voice-c"].map { VoiceProfile(voiceID: $0, language: store.defaultVoice.language) } }
@@ -79,7 +79,7 @@ import XCTest
         let voices = try [session("s1"), session("s3"), session("s4")].map { id in
             store.resolvedProfile(try XCTUnwrap(store.snapshot.agents.first { $0.id == id })).voice.voiceID
         }
-        XCTAssertEqual(Set(voices).count, 3, "each project and the platform speaker sound different: \(voices)")
+        XCTAssertEqual(Set(voices).count, 1, "projects follow the same platform until explicitly changed: \(voices)")
 
         // A voice chosen on the project speaker reaches its sessions, not the other project.
         try store.assignVoice(LineupVoice(provider: "system", voiceID: "picked", name: "Picked", language: store.defaultVoice.language), to: session("s2"))
