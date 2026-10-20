@@ -295,3 +295,15 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：#259 统一人设效果解析，系统声音应用语速音高；只改人设保留音色继承；引导按项目归属匹配回报，并支持首条回报前保存平台声音。
 - Done right：先验证试听实际提交的文本、语速、音高及重载后继承；界面说明当前实际效果和项目范围，接收成功与播放成功分开显示。回归红绿与本次构建的 Computer Use 证据见关联 PR。
 - Seen 1x (2026-10-20)。
+
+### HANDOFF 的安装行按实际装上的包写，装完再写
+- 出事：#254（0996dc9，发版 0.8.0 build 18）在装机前就把 HANDOFF「本机安装」写成「v0.8.0 发行包（Developer ID 签名并公证）」。实际装机时安装入口拒绝把已装的 Apple Development 身份换成 Developer ID（10-19 升的硬规则在起作用），本机装的是同一 main 用 Development 证书重签的包，HANDOFF 和实际不符，只好再开 #255 更正。
+- 修复：#255（e0b7989）把安装行改成实际情况：同一 main、Apple Development 证书签名、安装入口不允许换身份。
+- Done right: #254 的发版结果评论按实际写了「同一 main 以 Development 证书重签装成 build 18」。HANDOFF 的安装、发版状态行在命令跑完后照结果写，不在 PR 里按预期先写。
+- Seen 1x (2026-10-20)
+
+### squash 合并时把 PR 正文里的验收三项带进 commit 正文
+- 出事：2026-10-20 #228（10f245d）和 #230（9519f80）的 PR 正文写全了回退测试、真实使用情况和没跑到的项目（包括 `test-zcode-dsh-app.py` 在 main 上已坏、`features.codex_hooks` 未核实这类要后人知道的缺口），但 squash 合并后 commit 正文是空的。只看 `git log` 的人看不到这些缺口，和同日 #233、#260 等带正文的提交不一致。
+- 修复：没有补救提交（main 不改写历史）；本条只约束之后的合并。
+- Done right: #260（e2ef601）、#268（3165c6c）的 commit 正文带着验收三项。squash 合并时用 PR 正文当 commit 正文（`gh pr merge --squash --body-file` 或网页上保留默认正文），至少保留「没跑到的项目」。
+- Seen 1x (2026-10-20)
