@@ -12,7 +12,7 @@ import XCTest
         let model = AppModel(store: store, housekeeping: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()),
                              sourceRoots: SourceRoots(home: root, localScope: "local:fixture"))
         func post(_ agent: String, _ fields: [String: Any], path: String = "/hook") async throws -> Int {
-            let request = HookHTTP.Request(agent: agent, body: try JSONSerialization.data(withJSONObject: fields), path: path)
+            let request = HookHTTP.Request(agent: agent, event: "", body: try JSONSerialization.data(withJSONObject: fields), path: path)
             return await model.handleHook(request, directory: root, preview: false, summaryPreview: false)
         }
         func stop(_ turn: String, _ text: String) -> [String: Any] {
@@ -36,7 +36,7 @@ import XCTest
         XCTAssertEqual(claudeOff, 403, "opt-in platform never enabled")
         let retired = try await post("cursor", stop("turn-5", "fifth"))
         XCTAssertEqual(retired, 422, "a platform this build no longer knows")
-        let request = HookHTTP.Request(agent: "codex", body: Data("not json".utf8), path: "/hook")
+        let request = HookHTTP.Request(agent: "codex", event: "", body: Data("not json".utf8), path: "/hook")
         let invalid = await model.handleHook(request, directory: root, preview: false, summaryPreview: false)
         XCTAssertEqual(invalid, 422)
         XCTAssertEqual(store.snapshot.reports.count, 1)
@@ -52,7 +52,7 @@ import XCTest
         let model = AppModel(store: store, housekeeping: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()),
                              sourceRoots: SourceRoots(home: root, localScope: "local:fixture"))
         func post(_ agent: String, _ fields: [String: Any]) async throws -> Int {
-            let request = HookHTTP.Request(agent: agent, body: try JSONSerialization.data(withJSONObject: fields), path: "/hook")
+            let request = HookHTTP.Request(agent: agent, event: "", body: try JSONSerialization.data(withJSONObject: fields), path: "/hook")
             return await model.handleHook(request, directory: root, preview: false, summaryPreview: false)
         }
         let start: [String: Any] = ["hook_event_name": "UserPromptSubmit", "session_id": "fixture-session", "turn_id": "turn-1", "prompt": "修一下登录页", "cwd": "/fixture/project"]

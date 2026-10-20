@@ -94,7 +94,11 @@ private struct PlatformSettingsDetail: View {
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
                 else { PluginInstructions(platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
-                Section { EmptyView() } footer: { Text("只接收每轮的开始信号和最终回复，不读取会话记录。") }
+                Section { EmptyView() } footer: {
+                    Text(platform.id == AntigravityHook.source
+                         ? "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
+                         : "只接收每轮的开始信号和最终回复，不读取会话记录。")
+                }
                 let notice = model.notice.isEmpty ? PlatformLink.notice(Platform.all.map { PlatformLink.resolve($0, model: model, store: store) }) : model.notice
                 Text(notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(notice)
             }.formStyle(.grouped)
@@ -102,7 +106,7 @@ private struct PlatformSettingsDetail: View {
     }
 }
 
-/// Claude Code and Codex: Sonori writes one `UserPromptSubmit` and one `Stop` entry into the agent's own hook file.
+/// Claude Code, Codex and Antigravity: Sonori writes one start and one `Stop` entry into the agent's own hook file.
 private struct HookInstallSection: View {
     let platform: Platform
     @ObservedObject var model: AppModel
@@ -112,7 +116,7 @@ private struct HookInstallSection: View {
     private var file: String { "~/" + (HookInstaller.hookFile(for: platform.id) ?? "") }
     var body: some View {
         Section {
-            LabeledContent("Hook", value: installed.map { $0 ? "已安装" : (needsUpgrade ? "需更新（只有结束钩子）" : "未安装") } ?? "检查中…")
+            LabeledContent("Hook", value: installed.map { $0 ? "已安装" : (needsUpgrade ? "需更新（缺一条钩子）" : "未安装") } ?? "检查中…")
                 .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "hook"))
             HStack {
                 Button(installed == true ? "重新安装" : needsUpgrade ? "更新 Hook" : "安装 Hook") { apply(true) }
@@ -124,10 +128,15 @@ private struct HookInstallSection: View {
             }
             if !result.isEmpty { Text(result).font(Theme.Font.body).foregroundStyle(.secondary) }
         } header: { Text("\(platform.name) Hook") } footer: {
-            Text(platform.id == CodexHook.source
-                 ? "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
-                 : "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。")
+            Text(footer)
         }.task(id: platform.id) { refresh() }
+    }
+    private var footer: String {
+        switch platform.id {
+        case CodexHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
+        case AntigravityHook.source: "在 \(file) 加名为 sonori 的一组钩子（PreInvocation 与 Stop），先备份，保留其他钩子。Antigravity 桌面 App、IDE 与 agy 命令行共用这份文件；新开的会话生效。"
+        default: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。"
+        }
     }
     private func refresh() {
         installed = model.hookInstalled(platform.id)

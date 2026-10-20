@@ -4,7 +4,7 @@
 
 ## 现状（2026-10-20）
 
-main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes 里程碑前三步（DECISIONS 2026-10-20）：人设改成 Markdown 文件（内置五个，用户目录可改可加），全局人设在设置页切换、说话者可单独覆盖；两点播报：三平台在智能体接到任务时先说一句开场（人设 `## 开场` 可改口吻，设置 › 播报可关），结束再播完成回报；前缀语、会话自我介绍与项目级静音（设置 › 播报定全局规则，说话者可覆盖前缀与自我介绍）；去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。以上随 0.8.0（build 18）发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.8.0)，[发布说明](releases/v0.8.0.md)），等用户真机试听。
+main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes 里程碑前三步（DECISIONS 2026-10-20）：人设改成 Markdown 文件（内置五个，用户目录可改可加），全局人设在设置页切换、说话者可单独覆盖；两点播报：三平台在智能体接到任务时先说一句开场（人设 `## 开场` 可改口吻，设置 › 播报可关），结束再播完成回报；前缀语、会话自我介绍与项目级静音（设置 › 播报定全局规则，说话者可覆盖前缀与自我介绍）；去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。以上随 0.8.0（build 18）发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.8.0)，[发布说明](releases/v0.8.0.md)），等用户真机试听。0.8.0 之后接入第四个平台 Antigravity 桌面版（#256）：`~/.gemini/config/hooks.json` 的 `PreInvocation`／`Stop` 钩子，正文按钩子给的路径读一次 transcript（DECISIONS 2026-10-20），未发版、未在真机听过。
 
 0.7.0（build 11）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.7.0)）：选音色改为「语言 → 服务商磁贴 → 音色网格」（#216、#217），按官方音色表补齐韩语等音色（#218、#220），见[发布说明](releases/v0.7.0.md)。
 
@@ -18,7 +18,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 ## 已有能力
 
 - 菜单栏常驻：正在播的一条置顶（说话者、人设 · 音色、文本），暂停／跳过／静音 15 分钟（全局勿扰加倒计时），全局人设一键切换，最近 3 条可重播（右键复制原文）；阵容 ⌘L、设置 ⌘,；关窗不退出。阵容按「平台 › 项目」分组，每个项目说话者行有静音开关；侧栏抽屉可选人设、填前缀语、开关自我介绍。设置 › 人设是双列卡片（试听、用作全局、编辑文件、新建人设）。
-- 来源：Claude Code（`~/.claude/settings.json`，默认关闭，App 内安装）、Codex（`~/.codex/hooks.json`，默认开启，App 内安装）各写 UserPromptSubmit 与 Stop 两条钩子，旧的只有 Stop 的安装在启动时补齐；DeepSeek Harness（`dsh` 插件，默认关闭）在 turn/start 与 turn/end 各转发一次。只接收每轮开始信号和最终回复，不读会话文件。开始播报是 Sonori 自己的一句短语（不经模型），语言跟朗读语言或音色，口吻取人设文件的 `## 开场`；同一会话的结果到了而开场还没播就跳过开场。
+- 来源：Claude Code（`~/.claude/settings.json`，默认关闭，App 内安装）、Codex（`~/.codex/hooks.json`，默认开启，App 内安装）各写 UserPromptSubmit 与 Stop 两条钩子，旧的只有 Stop 的安装在启动时补齐；DeepSeek Harness（`dsh` 插件，默认关闭）在 turn/start 与 turn/end 各转发一次；Antigravity（`~/.gemini/config/hooks.json` 的 `sonori` 组，默认关闭，App 内安装，桌面 App／IDE／agy 共用）PreInvocation 做开场、Stop 做回报，钩子不带正文，Sonori 按钩子给的 `transcriptPath` 读一次该轮尾部（只认 `~/.gemini/antigravity*/brain/<会话>/…/transcript.jsonl`，有 `transcript_full.jsonl` 优先）。其余三平台只接收每轮开始信号和最终回复，不读会话文件。开始播报是 Sonori 自己的一句短语（不经模型），语言跟朗读语言或音色，口吻取人设文件的 `## 开场`；同一会话的结果到了而开场还没播就跳过开场。
 - 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。人设（`personalities/*.md`）：声线指令、摘要口吻、配套音色与语速音高；全局一个，说话者可单独选。Codex 和 Claude Code 按「平台 × 项目」分说话者，每个项目默认一个不同音色（#176、#177）；DeepSeek Harness 一个平台一个说话者。
 - 播报规则（设置 › 播报）：任务开始／完成两个时机开关；前缀语三种模式（只念说话者名、平台 + 项目名、自定义），说话者可填自己的前缀；新会话第一次开口先「我是〈说话者〉，用〈人设〉的声音」（进程内记一次）；项目级静音：回报照收、标跳过、不入队，页面列出静音项目可恢复。
 - 摘要：千问主服务，Gemini 串行备用，约 100 字。
@@ -29,13 +29,14 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 无（#236–#239、#243、#244 已于 2026-10-20 修复合并，本机 build 16）。[#9](https://github.com/semantic-craft/sonori/issues/9) 已于 2026-10-19 带已知限制关闭；下面的试听是可选项，听出问题再开 issue。
 
-### 用户验收清单（约 10 分钟，真机试听）
+### 用户验收清单（约 13 分钟，真机试听）
 
 只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 build 18（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
 | 设置 › 平台里给 Claude Code 和 Codex 各点「安装 Hook」（已装过旧版显示「更新 Hook」），然后各跑一轮真实任务，每轮应听到开场一句和完成回报各一次 | 安装器写坏真实 `settings.json`／`hooks.json`，真实载荷字段与 fixture 不符导致收不到或重复播，开场与完成播成两次或一次没有 | 三平台 UserPromptSubmit + Stop 在隔离实例（fixture 合成器）各播一次；安装器只在仓库 fixture 的临时 home 验过；Codex UserPromptSubmit 字段名未在真机核实 | 代理不得读写真实 `~/.claude`、`~/.codex`，也不能替用户点 Hook 安装；真实 CLI 发出的载荷只有真机能产生 | 4 分钟 |
+| 设置 › 平台 › Antigravity 点「安装 Hook」，在 Antigravity 桌面版（IDE 或 App）新开会话跑一轮任务，应听到开场一句和完成回报各一次；再跑第二轮，开场应再播一次 | 真实 `transcript.jsonl` 记录格式与 fixture 不符（收不到正文或念出中间叙述）、PreInvocation 时本轮用户输入尚未写入 transcript（没有开场）、`fullyIdle` 两次 Stop 播成两次、Antigravity 不认 `sonori` 组的写法 | 解码器、安装器、转发脚本有回归测试；transcript 格式按两个第三方解析器的共同约定；官方文档未给记录格式和 PreInvocation 时序 | 代理不得读真实 `~/.gemini`，真实钩子载荷与 transcript 只有真机能产生 | 3 分钟 |
 | 菜单栏面板或设置 › 人设换一个全局人设，再跑一轮任务 | 切换不生效（还是旧声线／旧口吻），或开场短语没跟人设 `## 开场` 变 | 人设文件解析、全局切换与说话者覆盖有单元测试；设置页截图核过 | 声线和口吻变没变只有耳朵能判断 | 2 分钟 |
 | 阵容 ⌘L 里给当前项目的说话者打开静音开关，再跑一轮任务；确认整轮不出声，设置 › 播报「静音的项目」里能看到它；关掉静音后再跑一轮恢复 | 静音了还响，或恢复后不响；静音被当成全局勿扰影响别的项目 | 项目级静音在隔离实例验过：回报照收、标跳过、不入队；静音开关有回归测试 | 真实回报是否真的无声、恢复是否及时只能真机听 | 2 分钟 |
 | 听上面几轮的开头：前缀语（默认只念说话者名，可在设置 › 播报换成「平台 + 项目名」）和新会话第一次的「我是〈说话者〉，用〈人设〉的声音」是否清楚、不啰嗦、不重复 | 前缀和自我介绍念成一串听不清，每轮都重复自我介绍，或自定义前缀没生效 | 隔离实例的 `spokenList` 核过每条播报的 prefix／introduction 文本；自我介绍进程内只记一次有测试 | 听感（语速、停顿、是否啰嗦）只能人判断 | 2 分钟 |
@@ -45,7 +46,8 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 ## 已知限制（已写进发布说明）
 
 - 去历史后：重启不保留回报与待播队列；回报的「已读」状态和历史页一并移除。
-- 三平台 Hook 后：Codex 用 `~/.codex/hooks.json` 的原生 Stop／UserPromptSubmit 钩子（Codex 协议里 `HookEventName` 两者都有；UserPromptSubmit 载荷按运行时构造推断为 `session_id`、`turn_id`、`prompt`、`cwd`，hooks crate 未在参考索引里，字段名未在真机核实），没有改用 `config.toml` 的 `notify`；是否需要在 `config.toml` 打开 `features.codex_hooks` 未在真机核实，安装后第一轮没收到回报时先查这一项。重启后 Hook 重投的同一轮会再播一次（进程内去重）。Claude Code 的开始事件没有 turn_id，按会话内提示词去重：同一会话连续两次一字不差的提示只播一次开场。旧版导入的 Cursor／Antigravity／Grok／OpenCode／ZCode 说话者在加载时删除。
+- 三平台 Hook 后：Codex 用 `~/.codex/hooks.json` 的原生 Stop／UserPromptSubmit 钩子（Codex 协议里 `HookEventName` 两者都有；UserPromptSubmit 载荷按运行时构造推断为 `session_id`、`turn_id`、`prompt`、`cwd`，hooks crate 未在参考索引里，字段名未在真机核实），没有改用 `config.toml` 的 `notify`；是否需要在 `config.toml` 打开 `features.codex_hooks` 未在真机核实，安装后第一轮没收到回报时先查这一项。重启后 Hook 重投的同一轮会再播一次（进程内去重）。Claude Code 的开始事件没有 turn_id，按会话内提示词去重：同一会话连续两次一字不差的提示只播一次开场。旧版导入的 Cursor／Grok／OpenCode／ZCode 说话者在加载时删除（Antigravity 自 #256 起重新接入，不再删）。
+- Antigravity（#256）：官方只文档化了钩子字段，transcript 记录格式（`USER_INPUT/USER_EXPLICIT`、`PLANNER_RESPONSE`）按第三方解析器约定实现，格式变了会静默收不到；PreInvocation 每次调模型都触发，靠「同一提示词只播一次开场」去重，`invocationNum` 按轮还是按会话计数未核实；Stop 以 `error` 非空判失败、末尾连续 `PLANNER_RESPONSE` 为回报，中途等待授权是否触发 Stop 未核实；每个钩子读一次 transcript 尾部（最多 1 MiB），长会话一轮多次调模型会多读几次。
 
 - 内存：一小时常驻相对启动基线增长约 68 MiB，超过旧的 50 MiB 门槛；按 #166 不再阻塞发布，App 内 50 MiB 健康提醒保留。
 - MiMo ASR 返回 HTTP 402（不属于播报主功能）；日语摘要有措辞偏差；韩语未经人耳确认。
@@ -57,7 +59,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 ## 下一步
 
-0. AgentVibes 里程碑 ①②③ 全部合并并装成本机 build 12。三平台两点播报与前缀语只在隔离实例（fixture 合成器）验过，未在真实 Claude Code／Codex／dsh 会话里听过，按上面的试听清单做；四个界面只截图核对，未用鼠标走完每个控件。
+0. Antigravity 接入（#256）合并后装本机，按验收清单第二项真机试听；听不到或念错再开 issue。AgentVibes 里程碑 ①②③ 全部合并并装成本机 build 12。三平台两点播报与前缀语只在隔离实例（fixture 合成器）验过，未在真实 Claude Code／Codex／dsh 会话里听过，按上面的试听清单做；四个界面只截图核对，未用鼠标走完每个控件。
 1. 用户试听后若听不出区别或听不到声音，开 issue 作为 0.5.1。
 2. 新功能需求由用户提出后另开里程碑。
 3. 架构评审已全部落地；剩下的是上面两项人工回归。摘要条目暂不加语音那样的 ACL 修复，出现实际授权问题再做（DECISIONS 2026-10-19）。

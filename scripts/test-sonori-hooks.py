@@ -62,6 +62,26 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(legacy.read_text(), "// preserved legacy")
             self.assertFalse((legacy.parent/"sonori.js").exists())
 
+    def test_antigravity_owns_one_named_group_and_passes_the_event(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root); p = home / ".gemini/config/hooks.json"; p.parent.mkdir(parents=True)
+            other = {"reminder": {"PreInvocation": [{"type": "command", "command": "./reminder.sh"}]},
+                     "gate": {"Stop": [{"type": "command", "command": "./gate.sh", "timeout": 5}]}}
+            p.write_text(json.dumps(other))
+            installer.configure(home, "install", ["antigravity"])
+            value = json.loads(p.read_text())
+            self.assertNotIn("hooks", value, "Antigravity's file maps hook names to events")
+            self.assertEqual({k: v for k, v in value.items() if k != "sonori"}, other)
+            self.assertEqual(sorted(value["sonori"]), ["PreInvocation", "Stop"])
+            for event in ["PreInvocation", "Stop"]:
+                [entry] = value["sonori"][event]
+                self.assertTrue(entry["command"].endswith(" antigravity " + event), entry)
+                self.assertEqual(entry["timeout"], 10)
+            installer.configure(home, "install", ["antigravity"])
+            self.assertEqual(json.loads(p.read_text()), value)
+            installer.configure(home, "uninstall", ["antigravity"])
+            self.assertEqual(json.loads(p.read_text()), other)
+
     def test_retired_opencode_plugin_is_removed_only_when_unedited(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)

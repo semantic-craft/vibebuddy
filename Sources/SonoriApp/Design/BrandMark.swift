@@ -15,6 +15,7 @@ struct BrandMark: Equatable {
         case "claude-code": return .init(path: nil, symbol: "asterisk", tint: .brand(0xD97757))
         case "deepseek-harness": return .init(path: Paths.deepseek, symbol: "terminal", tint: .brand(0x4D6BFE))
         case "codex": return .init(path: Paths.openai, symbol: "terminal", tint: .brand(0x1D1D1F))
+        case "antigravity": return .init(path: nil, symbol: "sparkles", tint: .brand(0x4285F4))
         default: return .init(path: nil, symbol: "app.dashed", tint: .gray)
         }
     }

@@ -26,18 +26,23 @@ public struct HookCompletion: Sendable {
 
 /// Decodes the two ends of a turn: a `UserPromptSubmit` (the agent took the prompt) and a `Stop`
 /// with a final message. Other lifecycle events are acknowledged, never promoted to invented
-/// completions. No network requests, no file reads.
+/// completions. No network requests; the only file read is Antigravity's transcript (see
+/// `AntigravityHook`), because its hook payload carries no text.
 public enum HookPayload {
     public static let maximumBytes = 512 * 1024
     /// Claude Code and Codex post the same `Stop` shape (`session_id`, `turn_id`,
     /// `last_assistant_message`, `cwd`) and the same `UserPromptSubmit` shape (`session_id`,
     /// `turn_id`, `prompt`, `cwd`; Claude Code has no `turn_id`); the DeepSeek Harness plugin
     /// mirrors both with `completion_id`.
-    public static func decode(_ data: Data, agent: String) throws -> HookCompletion? {
+    public static func decode(_ data: Data, agent: String, event: String = "", home: URL? = nil) throws -> HookCompletion? {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
         let source = agent
         guard Platform.named(source) != nil else { throw HookFailure.unsupported }
+        if source == AntigravityHook.source {
+            guard let home else { throw HookFailure.invalid }
+            return try AntigravityHook.decode(object, event: event, home: home)
+        }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
         guard event == "Stop" || event == "UserPromptSubmit" else { return nil }
         guard let session = object["session_id"] as? String, !session.isEmpty, session.utf8.count <= 512 else { throw HookFailure.invalid }

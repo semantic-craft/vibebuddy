@@ -13,7 +13,11 @@ import shlex
 import tempfile
 
 AGENTS = {"codex": (".codex/hooks.json", ["UserPromptSubmit", "Stop"]),
-          "claude-code": (".claude/settings.json", ["UserPromptSubmit", "Stop"])}
+          "claude-code": (".claude/settings.json", ["UserPromptSubmit", "Stop"]),
+          "antigravity": (".gemini/config/hooks.json", ["PreInvocation", "Stop"])}
+# Antigravity's file maps hook names to events (no top-level "hooks"); Sonori owns this one group.
+# Its payload names no event, so the forwarder gets the event as a second argument.
+ANTIGRAVITY_GROUP = "sonori"
 
 # Retired targets: uninstall only, so an old installation can be cleaned up.
 LEGACY_AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"]),
@@ -99,9 +103,10 @@ def configure(home, action, agents):
             old = path.read_bytes() if path.exists() else None
             before = json.loads(old) if old is not None else {}
             after = copy.deepcopy(before)
-            if action == "uninstall" and "hooks" not in after: continue
+            container = ANTIGRAVITY_GROUP if agent == "antigravity" else "hooks"
+            if action == "uninstall" and container not in after: continue
             if agent == "cursor" and action == "install": after.setdefault("version", 1)
-            hooks = after.setdefault("hooks", {})
+            hooks = after.setdefault(container, {})
             if agent == "zcode":
                 if action == "uninstall" and "events" not in hooks: continue
                 hooks = hooks.setdefault("events", {})
@@ -116,7 +121,13 @@ def configure(home, action, agents):
                     legacy = {"type": "command", "command": command}
                     for entry in entries:
                         entry["hooks"] = [own.copy() if h == legacy else h for h in entry.get("hooks", [])]
-                if agent == "cursor":
+                if agent == "antigravity":
+                    flat = {"type": "command", "command": command + " " + event, "timeout": 10}
+                    if action == "install" and not any(e.get("command") == flat["command"] for e in entries): entries.append(flat)
+                    if action == "uninstall":
+                        hooks[event] = [e for e in entries if e.get("command") != flat["command"]]
+                        if not hooks[event]: del hooks[event]
+                elif agent == "cursor":
                     if action == "install" and not any(e.get("command") == command for e in entries): entries.append(own.copy())
                     if action == "uninstall": hooks[event] = [e for e in entries if e != own]
                 else:
@@ -132,6 +143,7 @@ def configure(home, action, agents):
                             value["hooks"] = [h for h in value.get("hooks", []) if h != own]
                             if value["hooks"] or set(value) - {"hooks", "matcher"}: kept.append(value)
                         hooks[event] = kept
+            if agent == "antigravity" and action == "uninstall" and not after.get(container): after.pop(container, None)
             encoded = (json.dumps(after, ensure_ascii=False, indent=2) + "\n").encode()
             assert json.loads(encoded) == after
             saved = write_checked(path, old, encoded)
