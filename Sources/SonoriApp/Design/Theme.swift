@@ -80,6 +80,9 @@ enum Theme {
         /// Capsule entrance: stiffness 320, damping 28, mass 1.
         static let capsuleSpring = Animation.interpolatingSpring(mass: 1, stiffness: 320, damping: 28)
         static let capsuleEntryScale: CGFloat = 0.96
+        /// Preset confirmation and sample text fade (工单 #264 定版: 160ms ease-out, cards press to 0.98).
+        static let reveal = Animation.easeOut(duration: 0.16)
+        static let pressedScale: CGFloat = 0.98
     }
     enum Surface {
         static let canvas = Color(nsColor: .windowBackgroundColor)

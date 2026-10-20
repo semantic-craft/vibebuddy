@@ -85,6 +85,12 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var prefix: String?
     /// Whether a session under this speaker introduces itself first; nil follows the global switch.
     public var introducesSession: Bool?
+    /// The quick preset last applied (`QuickPreset.id`, #264); nil is 「自定组合」, including every profile from before.
+    public var presetID: String?
+    /// The fields `presetID` actually filled in (a persona card keeps the voice when it has no recommendation).
+    public var presetFields: [ComboField]?
+    /// Fields changed on their own since `presetID` was applied; the drawer badges them 「已单独改」.
+    public var presetEdits: [ComboField]?
     /// Whether this profile chose its own voice (the `overridesDefaults` flag); a legacy profile
     /// without the flag counts as having chosen when it saved anything (#244).
     public var overridesVoice: Bool { overridesDefaults ?? hasSavedChoices() }
@@ -128,7 +134,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         }
         return false
     }
-    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession, project, prefix, introducesSession }
+    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession, project, prefix, introducesSession, presetID, presetFields, presetEdits }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -151,6 +157,9 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         project = try c.decodeIfPresent(String.self, forKey: .project)
         prefix = try c.decodeIfPresent(String.self, forKey: .prefix)
         introducesSession = try c.decodeIfPresent(Bool.self, forKey: .introducesSession)
+        presetID = try c.decodeIfPresent(String.self, forKey: .presetID)
+        presetFields = try c.decodeIfPresent([ComboField].self, forKey: .presetFields)
+        presetEdits = try c.decodeIfPresent([ComboField].self, forKey: .presetEdits)
     }
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
