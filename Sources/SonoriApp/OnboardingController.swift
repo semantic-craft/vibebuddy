@@ -32,9 +32,6 @@ import SonoriCore
         guard isCompatible(profile) else { message = "所选声音与朗读语言不兼容，请选择同语言声音，或先在摘要设置中调整默认朗读语言。"; return false }
 
         do {
-            guard store.snapshot.connections.contains(where: { $0.identity == profile.id }) else {
-                message = "请先确认此说话者的来源。"; return false
-            }
             try voiceDirectory.ensureAvailable([LineupCatalog.voice(of: profile)])
             try store.update {
                 guard let i = $0.agents.firstIndex(where: { $0.id == profile.id }) else { throw InboxFailure.missingAgent }
@@ -57,37 +54,28 @@ import SonoriCore
     }
 }
 
-/// First-run view of where each platform keeps its sessions, so a new user can see
-/// why nothing is connected yet instead of facing an empty list.
-struct OnboardingSourceStatus: Identifiable, Equatable {
-    enum State: Equatable { case missing, empty, detected(Int) }
-    let kind: SourceKind
-    let path: String
+/// First-run view of each platform's hook, so a new user sees why nothing arrives yet.
+struct OnboardingHookStatus: Identifiable, Equatable {
+    enum State: Equatable { case plugin, missing, installed }
+    let platform: Platform
     let state: State
-    var id: String { kind.rawValue }
+    let enabled: Bool
+    var id: String { platform.id }
     var label: String {
         switch state {
-        case .missing: "未检测到会话 · 目录不存在"
-        case .empty: "未检测到会话"
-        case .detected(let count): "已检测到 \(count) 个会话"
+        case .plugin: enabled ? "由 dsh 插件接入" : "未启用"
+        case .missing: "未安装 Hook"
+        case .installed: enabled ? "Hook 已安装" : "Hook 已安装 · 接收已关闭"
         }
     }
-    var isDetected: Bool { if case .detected = state { true } else { false } }
+    var isReady: Bool { state == .installed && enabled || state == .plugin && enabled }
 
-    static func scan(roots: SourceRoots, sessionCounts: [String: Int], fileManager: FileManager = .default) -> [Self] {
-        SourceKind.allCases.map { kind in
-            let directory = roots.directory(kind)
-            var isDirectory: ObjCBool = false
-            let exists = fileManager.fileExists(atPath: directory.path, isDirectory: &isDirectory) && isDirectory.boolValue
-            let count = sessionCounts[kind.rawValue] ?? 0
-            let state: State = count > 0 ? .detected(count) : exists ? .empty : .missing
-            return Self(kind: kind, path: displayPath(directory, home: roots.home), state: state)
+    @MainActor static func scan(model: AppModel) -> [Self] {
+        Platform.all.map { platform in
+            let state: State = HookInstaller.hookFile(for: platform.id) == nil ? .plugin : model.hookInstalled(platform.id) ? .installed : .missing
+            return Self(platform: platform, state: state, enabled: model.sourceEnabled(platform.id))
         }
     }
-    static func displayPath(_ url: URL, home: URL) -> String {
-        let path = url.path, homePath = home.path
-        return path.hasPrefix(homePath + "/") ? "~" + path.dropFirst(homePath.count) : path
-    }
-    /// A neutral speaker for auditioning a system voice before any platform is connected.
+    /// A neutral speaker for auditioning a system voice before any platform reported.
     static let previewIdentity = AgentIdentity(source: "onboarding-preview", accountScope: "local", stableAgentID: "preview")
 }

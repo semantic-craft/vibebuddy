@@ -12,13 +12,12 @@ struct OnboardingView: View {
     @State private var voiceID = ""
     @State private var auditionRequested = false
     @State private var heard = false
-    private var connectedAgents: [AgentProfile] {
-        store.snapshot.agents.filter { profile in store.snapshot.connections.contains { $0.identity == profile.id } }
-    }
+    /// Speakers a hook has already reported for (sessions and the speakers that voice them).
+    private var connectedAgents: [AgentProfile] { model.lineupAgents() }
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             Text("开始使用 Sonori").font(Theme.Font.title.bold())
-            Text("连接平台 → 选择声音 → 验证新回报").foregroundStyle(.secondary)
+            Text("安装 Hook → 选择声音 → 验证新回报").foregroundStyle(.secondary)
             if ProcessInfo.processInfo.arguments.contains("--installation-check") {
                 Text("安装验收：来源与凭据隔离，登录项操作会更改真实系统状态。").foregroundStyle(.orange)
             } else if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") {
@@ -26,16 +25,16 @@ struct OnboardingView: View {
             }
             switch flow.step {
             case .sources:
-                Text("1 · 选择你允许接收的平台").font(Theme.Font.headline)
-                Text("先在平台应用中登录并完成一次对话。Codex、Cursor 和 Antigravity 的新会话默认自动接收，可在平台详情中关闭；Grok Bot 需首次确认账号。").font(Theme.Font.body)
-                sourcePaths
+                Text("1 · 安装你要听的平台的 Hook").font(Theme.Font.headline)
+                Text("Claude Code 和 Codex 在平台详情里一键安装 Stop 钩子；DeepSeek Harness 用 dsh 装 Sonori 插件。新开的会话每轮结束后交给 Sonori。").font(Theme.Font.body)
+                hookStatuses
                 SourceSettingsView(model: model, store: store)
                 Button(connectedAgents.isEmpty ? "暂不接入，先试听声音" : "下一步：选择声音") { flow.step = .voice }
                     .accessibilityIdentifier(AXID.onboardingNextVoice)
             case .voice:
                 Text("2 · 为一个说话者选择并试听声音").font(Theme.Font.headline)
                 if connectedAgents.isEmpty {
-                    Text("还没有接入任何平台。可以先试听系统声音；接入平台后再从「稍后接入平台」回到这里。").foregroundStyle(.secondary)
+                    Text("还没有平台送来回报。可以先试听系统声音；装好 Hook 并收到第一条回报后再从「稍后接入平台」回到这里。").foregroundStyle(.secondary)
                         .accessibilityIdentifier(AXID.onboardingNoSources)
                 } else {
                     Picker("说话者", selection: $selectedAgent) {
@@ -74,11 +73,7 @@ struct OnboardingView: View {
                 Spacer()
             case .report:
                 Text("3 · 在已接入的会话里完成一条新任务").font(Theme.Font.headline)
-                Text("首次导入与离线补收保持静默，不算本次新回报。Cursor 会在最后一条回复保持不变 30 秒后接收；其他平台等待任务完成。").font(Theme.Font.body)
-                if let identity = store.snapshot.onboarding?.agent,
-                   let connection = store.snapshot.connections.first(where: { $0.identity == identity }) {
-                    Text(model.connectionState(connection).label).font(Theme.Font.body)
-                } else { Text("所选平台已断开，请返回重新接入。").foregroundStyle(.orange) }
+                Text("等待该平台的 Hook 送来下一轮的最终回复。").font(Theme.Font.body)
                 if let report = flow.firstNewReport {
                     Label("已收到所选说话者的新回报", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(report.title).lineLimit(3)
@@ -104,17 +99,16 @@ struct OnboardingView: View {
             .onAppear { flow.begin(); voiceID = PlaybackController.defaultVoice?.voiceID ?? ""; selectedAgent = connectedAgents.first?.id }
             .background(WindowLifecycle())
     }
-    private var sourcePaths: some View {
-        let counts = Dictionary(grouping: store.snapshot.connections.map(\.kind) + model.candidates.map(\.identity.source), by: { $0 }).mapValues(\.count)
-        return VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            ForEach(OnboardingSourceStatus.scan(roots: model.sourceRoots, sessionCounts: counts)) { status in
+    private var hookStatuses: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            ForEach(OnboardingHookStatus.scan(model: model)) { status in
                 HStack(alignment: .firstTextBaseline) {
-                    Image(systemName: status.isDetected ? "checkmark.circle.fill" : "circle.dashed")
-                        .foregroundStyle(status.isDetected ? .green : .secondary).accessibilityHidden(true)
-                    Text(status.kind.platform.name).frame(width: Theme.Size.onboardingSourceLabel, alignment: .leading)
-                    Text(status.path).font(Theme.Font.meta.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Image(systemName: status.isReady ? "checkmark.circle.fill" : "circle.dashed")
+                        .foregroundStyle(status.isReady ? .green : .secondary).accessibilityHidden(true)
+                    Text(status.platform.name).frame(width: Theme.Size.onboardingSourceLabel, alignment: .leading)
+                    Text(HookInstaller.hookFile(for: status.platform.id).map { "~/" + $0 } ?? "dsh 插件").font(Theme.Font.meta.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
-                    Text(status.label).font(Theme.Font.meta).foregroundStyle(status.isDetected ? .primary : .secondary)
+                    Text(status.label).font(Theme.Font.meta).foregroundStyle(status.isReady ? .primary : .secondary)
                 }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.child(AXID.onboardingSourcePath, status.id))
             }
         }
@@ -123,7 +117,7 @@ struct OnboardingView: View {
     private var auditionProfile: AgentProfile? {
         if let selectedProfile { return selectedProfile }
         guard connectedAgents.isEmpty, let voice = model.voiceDirectory.snapshot.systemVoices.first(where: { $0.voiceID == voiceID }) else { return nil }
-        return AgentProfile(id: OnboardingSourceStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.voiceID, language: voice.language))
+        return AgentProfile(id: OnboardingHookStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.voiceID, language: voice.language))
     }
     private var selectedProfile: AgentProfile? {
         guard var profile = connectedAgents.first(where: { $0.id == selectedAgent }),

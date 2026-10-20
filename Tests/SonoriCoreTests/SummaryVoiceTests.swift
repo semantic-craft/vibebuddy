@@ -68,7 +68,7 @@ private actor Generations {
         style.customPrompt += "字"; XCTAssertThrowsError(try store.contentStyle.save(style))
         XCTAssertEqual(restored.configuration.customPrompt.count, 2000)
         store.preferredNewSourceVoice = { VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini") }
-        let identity = AgentIdentity(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "bot")
+        let identity = AgentIdentity(source: "deepseek-harness", accountScope: "fixture", stableAgentID: "bot")
         var profile = store.newProfile(id: identity, name: "Fixture", availableVoices: [])
         try store.save(profile)
         XCTAssertEqual(store.resolvedProfile(profile).voice.voiceID, "Aoede")

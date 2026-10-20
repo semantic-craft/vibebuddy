@@ -44,8 +44,8 @@ import XCTest
         var defaults = PlatformDefaults(); defaults.voice = platform
         reading.language = .voice; defaults.reading = reading
         var rule = MilestoneRule(); rule.announcement = .chimeOnly; defaults.milestoneRule = rule
-        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["codex": defaults, "grok-bot-cache": defaults] }
-        let bot = store.newProfile(id: identity("sender", source: "grok-bot-cache"), name: "Sender", availableVoices: [])
+        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["codex": defaults, "deepseek-harness": defaults] }
+        let bot = store.newProfile(id: identity("sender", source: "deepseek-harness"), name: "Sender", availableVoices: [])
         XCTAssertEqual(store.resolvedProfile(bot).voice, platform)
         try store.receive(Report(nativeID: "cue", agent: a.id, text: "★ 完成", occurredAt: .now), historical: false)
         let frozen = try XCTUnwrap(store.snapshot.queue.first)
@@ -71,34 +71,7 @@ import XCTest
         XCTAssertEqual(store.snapshot.queue.last?.tier, .milestone)
         let reopened = try InboxStore(url: url)
         XCTAssertEqual(reopened.snapshot.agents[0].overridesDefaults, false)
-        XCTAssertEqual(reopened.snapshot.sourcePreferences?.defaults?["grok-bot-cache"], store.snapshot.sourcePreferences?.defaults?["grok-bot-cache"])
-    }
-
-    func testNewSpeakersOnlyStaggerWithinOptedInPlatformAndIgnoreGroups() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = try InboxStore(url: root.appendingPathComponent("inbox.json")); store.defaultVoice = global
-        let other = VoiceProfile(voiceID: "fixture-other", language: "zh-CN")
-        for n in 0..<2 {
-            var profile = store.newProfile(id: identity("plain-\(n)"), name: "Same", availableVoices: [global, other])
-            profile.department = "Group"; try store.save(profile)
-        }
-        XCTAssertEqual(store.snapshot.agents.map { store.resolvedProfile($0).voice }, [global, global])
-        XCTAssertEqual(store.snapshot.agents.map(\.chime), ["bell", "bell"])
-        var defaults = PlatformDefaults(); defaults.automaticallySeparateVoices = true
-        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["grok-bot-cache": defaults] }
-        for n in 0..<2 {
-            var profile = store.newProfile(id: identity("sender-\(n)", source: "grok-bot-cache"), name: "Same", availableVoices: [global, other])
-            profile.department = n == 0 ? "Group" : "Other"; try store.save(profile)
-        }
-        XCTAssertEqual(store.snapshot.agents.suffix(2).map { store.resolvedProfile($0).voice.voiceID }, [global.voiceID, other.voiceID])
-        XCTAssertEqual(store.snapshot.agents.suffix(2).map(\.chime), ["bell", "wood"])
-        XCTAssertTrue(store.snapshot.agents.allSatisfy { !$0.hasOverrides })
-        try store.moveAgent(store.snapshot.agents[3].id, to: "Group")
-        XCTAssertEqual(store.resolvedProfile(store.snapshot.agents[3]).voice, other)
-        defaults.automaticallySeparateVoices = false
-        try store.update { $0.sourcePreferences?.defaults?["grok-bot-cache"] = defaults }
-        XCTAssertEqual(store.resolvedProfile(store.snapshot.agents[3]).voice, global)
+        XCTAssertEqual(reopened.snapshot.sourcePreferences?.defaults?["deepseek-harness"], store.snapshot.sourcePreferences?.defaults?["deepseek-harness"])
     }
 
     func testDirectVoiceSelectionCapturesInheritedRuleAndValidatesInheritedLanguage() throws {

@@ -9,7 +9,7 @@ import SonoriCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMenuCountTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()))
+        let model = AppModel(store: store, housekeeping: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()))
         let icon = MenuBarIcon(model: model, store: store, player: model.player)
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "history"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN"))
         try store.save(profile)
@@ -31,7 +31,7 @@ import SonoriCore
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
         let services = VoiceServices(credentials: MemoryVoiceCredentials())
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: services)
+        let model = AppModel(store: store, housekeeping: false, voiceServices: services)
         let speech = StubSpeechSynthesizer()
         let player = PlaybackController(store: store, synthesizer: speech, services: services)
         defer { player.stopAll() }
@@ -248,7 +248,7 @@ import SonoriCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriShellTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
-        let model = AppModel(store: store, startMonitoring: false)
+        let model = AppModel(store: store, housekeeping: false)
         model.capsule.show(name: "Stub", text: "勿扰测试")
         model.manualDoNotDisturb = true
         XCTAssertFalse(model.capsule.panel.isVisible)

@@ -17,45 +17,28 @@ import Combine
     let voiceDirectory: VoiceDirectory
     let voiceServices: VoiceServices
     let player: PlaybackController
-    private(set) lazy var quota = QuotaMonitor(home: sourceRoots.home)
-    @Published var notice = "连接一个 Codex 会话，开始接收回报。"
-    private let sourceMonitor: FileSourceMonitor
-    private var sourceSubscriptions = Set<AnyCancellable>()
-    var sourceStates: [String: SourceConnectionState] { sourceMonitor.sourceStates }
-    var sessionDisplayNames: [AgentIdentity: String] { sourceMonitor.sessionDisplayNames }
-    var candidates: [SourceCandidate] { sourceMonitor.candidates }
-    var discoveryNotices: [String] { sourceMonitor.discoveryNotices }
-    var discovering: Bool { sourceMonitor.discovering }
-    var pendingZCode: [String: Task<Void, Never>] = [:]
+    @Published var notice = "安装 Claude Code 或 Codex 的 Hook，开始接收回报。"
+    private var subscriptions = Set<AnyCancellable>()
     var hookPreviewObserver: AnyCancellable?
     var lastHookPreviewResult = "listener"
+    /// Where the agents keep their hook files; isolated instances point it at a fixture folder.
     let sourceRoots: SourceRoots
     private var task: Task<Void, Never>?
-    init(store: InboxStore, startMonitoring: Bool = true, voiceServices: VoiceServices = VoiceServices(), voiceDirectory: VoiceDirectory = .shared,
-         sourceRoots: SourceRoots = SourceRoots(home: FileManager.default.homeDirectoryForCurrentUser),
-         sourceRead: @escaping @Sendable (SourceConnection, Date) throws -> CodexBatch = { try SourceReader.read($0, now: $1) },
-         sourceFingerprint: @escaping @Sendable (SourceConnection) -> String = { SourceReader.fingerprint($0) },
-         sourceScan: @escaping @Sendable (SourceRoots, SourcePreferences) -> SourceDiscoveryResult = { SourceDiscovery.scan(roots: $0, preferences: $1) },
-         sourceAttach: (@Sendable (URL, String, AgentIdentity?, Date, String?) throws -> CodexBatch)? = nil) {
+    /// `housekeeping` runs the 3 s loop (playback pump, quiet hours, session cleanup); tests that
+    /// drive the store themselves turn it off.
+    init(store: InboxStore, housekeeping: Bool = true, voiceServices: VoiceServices = VoiceServices(), voiceDirectory: VoiceDirectory = .shared,
+         sourceRoots: SourceRoots = SourceRoots(home: FileManager.default.homeDirectoryForCurrentUser)) {
         self.voiceDirectory = voiceDirectory
         self.onboarding = OnboardingController(store: store, voiceDirectory: voiceDirectory)
         self.loginItem = LoginItemController.live()
         self.store = store; self.voiceServices = voiceServices; player = HookPipelineFixture.enabled ? HookPipelineFixture.player(store: store) : PlaybackController(store: store, services: voiceServices)
         self.sourceRoots = sourceRoots
-        sourceMonitor = FileSourceMonitor(store: store, sourceRoots: sourceRoots,
-            hasVoice: { PlaybackController.defaultVoice != nil || store.preferredNewSourceVoice?() != nil },
-            sourceRead: sourceRead, sourceFingerprint: sourceFingerprint, sourceScan: sourceScan, sourceAttach: sourceAttach)
-        voiceDirectory.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &sourceSubscriptions)
-        sourceMonitor.objectWillChange.sink { [weak self] in
-            self?.lineupCacheValid = false
-            self?.objectWillChange.send()
-        }.store(in: &sourceSubscriptions)
-        sourceMonitor.$notice.dropFirst().sink { [weak self] in self?.notice = $0 }.store(in: &sourceSubscriptions)
+        voiceDirectory.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
         store.availableVoices = { voiceDirectory.snapshot.entries.map { store.defaultVoice.binding($0.binding) } }
         // Pinning a project speaker keeps its sessions' reports, as pinning a platform speaker does.
         store.isPinned = { ShellPreferences.shared.isPinned($0) }
-        // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
+        // Migration: one speaker per platform. Session profiles stay stored.
         try? store.ensurePlatformSpeakers()
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
@@ -63,84 +46,74 @@ import Combine
             let voiceName = job.catalogVoice?.name ?? LineupCatalog.voiceName(job.voice)
             self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (self.store.snapshot.reports.first(where: { $0.id == job.reportID })?.title ?? "新回报"), source: self.store.snapshot.reports.first(where: { $0.id == job.reportID })?.agent.source, player: self.player)
         }
-        if !store.snapshot.connections.isEmpty {
-            notice = "已恢复 \(store.snapshot.connections.count) 个连接；重新读取静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按朗读偏好处理。")
-        }
-        guard startMonitoring else { return }
-        // File sources poll on their own activity-paced loop (#140); this loop keeps playback,
-        // quota and quiet-hour housekeeping on its existing 3 s cadence.
-        sourceMonitor.startMonitoring()
+        guard housekeeping else { return }
         task = Task { [weak self] in
+            var lastCleanup = Date.distantPast
             while !Task.isCancelled {
                 if let self {
-                    let quiet = self.store.snapshot.isQuiet(at: .now)
+                    let now = Date.now
+                    let quiet = self.store.snapshot.isQuiet(at: now)
                     if self.scheduledDoNotDisturb != quiet { self.scheduledDoNotDisturb = quiet }
                     if quiet { self.capsule.hide() }
                     self.player.pump()
-                    self.quota.tick(now: .now, quiet: quiet || self.manualDoNotDisturb)
+                    // Day-scale lifecycle: once a minute is plenty.
+                    if now.timeIntervalSince(lastCleanup) >= 60 {
+                        lastCleanup = now
+                        self.cleanUp(now: now)
+                    }
                 }
                 try? await Task.sleep(for: .seconds(3))
             }
         }
     }
-    func monitorSources(now: Date = .now) async { await sourceMonitor.monitorSources(now: now) }
-    /// p95 of recent poll-round durations; nil before the first round (#141).
-    var pollP95: TimeInterval? { sourceMonitor.pollDurations.p95 }
-    static func failureMessage(_ error: Error) -> String { FileSourceMonitor.failureMessage(error) }
+    /// Trims memory to the live rule and lets finished sessions leave the lineup.
+    func cleanUp(now: Date = .now) {
+        perform {
+            try store.trim(now: now)
+            try store.cleanUpSessions(now: now, pinned: store.retentionPins)
+        }
+    }
+    static func failureMessage(_ error: Error) -> String {
+        switch error {
+        case InboxFailure.conflict: "回报与已有记录冲突"
+        case InboxFailure.queueFull: "待播队列已满（10 条）"
+        case InboxFailure.missingAgent, InboxFailure.missingReport: "说话者或回报已不存在"
+        case InboxFailure.invalidProfile: "说话者设置无效"
+        case let error as LineupFailure: error.localizedDescription
+        default: String(describing: type(of: error))
+        }
+    }
     func perform(_ action: () throws -> Void) {
         do { try action() } catch { notice = "操作未保存：\(Self.failureMessage(error))" }
     }
-    var sourcePreferences: SourcePreferences { sourceMonitor.sourcePreferences }
-    func sourceEnabled(_ source: String) -> Bool { sourceMonitor.sourceEnabled(source) }
+    var sourcePreferences: SourcePreferences { store.snapshot.sourcePreferences ?? SourcePreferences() }
+    func sourceEnabled(_ source: String) -> Bool { sourcePreferences.isEnabled(platform: source) }
+    func awaitsOptIn(_ source: String) -> Bool { Platform.named(source)?.awaitsOptIn(in: sourcePreferences) ?? false }
+    func setPlatformEnabled(_ source: String, _ enabled: Bool) {
+        perform {
+            try store.update { state in
+                var prefs = state.sourcePreferences ?? SourcePreferences()
+                prefs.setEnabled(platform: source, enabled)
+                state.sourcePreferences = prefs
+            }
+        }
+    }
     /// Speakers shown in the lineup: members of disabled or never-enabled platforms are hidden
     /// everywhere (「全部」, groups, search) and not counted. Their data is kept.
     /// Speakers only: merged sessions appear under their platform speaker.
     func lineupAgents() -> [AgentProfile] {
         store.snapshot.agents.filter { sourceEnabled($0.id.source) && !$0.id.isMergedSession }
     }
-    func awaitsOptIn(_ source: String) -> Bool { sourceMonitor.awaitsOptIn(source) }
-    func connectionState(_ connection: SourceConnection) -> SourceConnectionState { sourceMonitor.connectionState(connection) }
-    func setSourceEnabled(_ kind: SourceKind, _ enabled: Bool) { sourceMonitor.setSourceEnabled(kind, enabled) }
-    func setPlatformEnabled(_ source: String, _ enabled: Bool) { sourceMonitor.setPlatformEnabled(source, enabled) }
-    func setAutoReceive(_ kind: SourceKind, _ enabled: Bool) { sourceMonitor.setAutoReceive(kind, enabled) }
-    func setAutomaticDiscovery(_ enabled: Bool) { sourceMonitor.setAutomaticDiscovery(enabled) }
-    func refreshCandidates() async { await sourceMonitor.refreshCandidates() }
-    func confirmCandidates(_ identities: Set<AgentIdentity>) async { await sourceMonitor.confirmCandidates(identities) }
-    func connect(source: String = "codex") {
-        guard sourceEnabled(source) else { notice = "请先开启该来源。"; return }
-        let panel = makeSourcePanel(source: source)
-        panel.begin { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            Task { @MainActor in await self?.attach(url, source: source) }
-        }
-    }
-    func makeSourcePanel(source: String) -> NSOpenPanel {
-        let panel = NSOpenPanel()
-        panel.title = "连接 \(sourceLabel(source))"
-        panel.message = source == "grok-bot-cache" ? "选择直接会话缓存；固定此账号范围，不跟随账号切换。首次补收静默。" : "只读所选会话；首次、恢复与离线补收静默。Cursor 请选择会话记录文件夹中的记录。"
-        panel.allowedContentTypes = [.init(filenameExtension: source == "codex" || source == "cursor" || source == "grok-build" ? "jsonl" : source == "antigravity" ? "db" : "blob") ?? .data]
-        panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
-        if let kind = SourceKind(rawValue: source) { panel.directoryURL = sourceRoots.directory(kind) }
-        return panel
-    }
-    func attach(_ url: URL, source: String = "codex", expectedIdentity: AgentIdentity? = nil, now: Date = .now, automatically: Bool = false) async {
-        await sourceMonitor.attach(url, source: source, expectedIdentity: expectedIdentity, now: now, automatically: automatically)
-    }
-    func resetGrokScope() { sourceMonitor.resetGrokScope() }
-    func pruneMonitorState() { sourceMonitor.pruneMonitorState() }
-    func disconnect(_ connection: SourceConnection) { sourceMonitor.disconnect(connection) }
-    func isConnected(_ profile: AgentProfile) -> Bool { sourceMonitor.isConnected(profile) }
     func sourceLabel(_ source: String) -> String { Platform.display(source).name }
-    func poll(now: Date = .now) async { await sourceMonitor.poll(now: now) }
     func displayName(_ profile: AgentProfile) -> String {
         refreshLineupCache()
         return displayNames[profile.id] ?? LineupCatalog.displayName(of: profile, agents: store.snapshot.agents, bases: displayNameBases)
     }
     /// Session speakers count as active only with a report in the last few hours;
-    /// long-lived bots, pinned and customised sessions always stay visible.
-    static let activeSessionWindow = FileSourceMonitor.activeSessionWindow
+    /// pinned and customised sessions always stay visible.
+    static let activeSessionWindow: TimeInterval = 6 * 60 * 60
     func isActive(_ profile: AgentProfile, pinned: Bool, now: Date = .now) -> Bool {
-        guard Platform.named(profile.id.source)?.isShortLived == true, !profile.id.isPlatformSpeaker, !profile.id.isProjectSpeaker else { return true }
+        guard !profile.id.isPlatformSpeaker, !profile.id.isProjectSpeaker else { return true }
         if pinned || profile.hasSavedChoices(defaultVoice: store.defaultVoice, reports: store.snapshot.reports) { return true }
         guard profile.sessionEnded != true else { return false }
         let activity = latestReportDate(profile.id) ?? profile.joinedAt ?? .distantPast
@@ -166,11 +139,11 @@ import Combine
         for agent in snapshot.agents where bases[agent.id] == nil {
             let reports = byAgent[agent.id] ?? []
             var hasher = Hasher()
-            hasher.combine(agent.name); hasher.combine(agent.retainsSession); hasher.combine(sessionDisplayNames[agent.id])
+            hasher.combine(agent.name); hasher.combine(agent.retainsSession)
             hasher.combine(reports.count); hasher.combine(reports.last?.id)
             let key = hasher.finalize()
             let base = baseEntries[agent.id].flatMap { $0.key == key ? $0.base : nil }
-                ?? LineupCatalog.baseName(of: agent, reports: reports, sourceName: sessionDisplayNames[agent.id])
+                ?? LineupCatalog.baseName(of: agent, reports: reports)
             bases[agent.id] = base; nextEntries[agent.id] = (key, base)
         }
         baseEntries = nextEntries
@@ -200,20 +173,4 @@ import Combine
     private var displayNameBases: [AgentIdentity: String] = [:]
     private var displayNames: [AgentIdentity: String] = [:]
     private var latestReportDates: [AgentIdentity: Date] = [:]
-
-}
-
-/// One platform's connections reduced to a status. A single failing session no longer
-/// turns the whole platform into an error while others are still connected.
-struct PlatformHealth: Equatable {
-    var connected = 0, failed = 0, pending = 0, ended = 0, total = 0
-    init(_ states: [SourceConnectionState]) {
-        total = states.count
-        for state in states {
-            if state.isConnected { connected += 1 } else if state.isFailed { failed += 1 }
-            else if state == .pending { pending += 1 } else if state == .ended { ended += 1 }
-        }
-    }
-    /// Every live (non-ended) connection failed.
-    var isFailing: Bool { failed > 0 && connected == 0 && pending == 0 }
 }

@@ -19,7 +19,7 @@ import ApplicationServices
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         try store.save(AgentProfile(id: codex, name: "甲", voice: store.defaultVoice))
-        model = AppModel(store: store, startMonitoring: false)
+        model = AppModel(store: store, housekeeping: false)
     }
     override func tearDown() {
         windows.forEach { $0.close() }; windows = []

@@ -7,17 +7,17 @@ import SonoriCore
         AgentProfile(id: .init(source: source, accountScope: scope, stableAgentID: id), name: name, voice: .init(voiceID: "fixture-voice", language: "zh-CN"))
     }
 
-    func testNamesUseSourceNameThenExistingSessionContextThenProjectFallback() {
-        var speaker = profile("cursor", "local:fixture:cursor:demo-workspace", name: "Cursor · abcdef")
+    func testNamesUseSourceNameThenExistingSessionContextThenFallback() {
+        var speaker = profile("claude-code", "local:fixture:claude-code", name: "Claude Code · abcdef")
         var report = Report(nativeID: "fixture-report", agent: speaker.id, text: "Not a session title", occurredAt: .distantPast)
         report.requirementContext = "  修复搜索\n键盘焦点  "
-        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "demo-workspace · 修复搜索 键盘焦点")
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "修复搜索 键盘焦点")
         speaker.name = " 来源名称 "
         XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "来源名称")
         speaker.name = ""
-        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "demo-workspace · 会话")
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "项目 · 会话")
         report.requirementContext = String(repeating: "文", count: 30)
-        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), "demo-workspace · " + String(repeating: "文", count: 24) + "…")
+        XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: [report]), String(repeating: "文", count: 24) + "…")
         XCTAssertEqual(LineupCatalog.baseName(of: profile(name: "Codex · abcdef"), reports: []), "项目 · 会话")
     }
 
@@ -35,8 +35,8 @@ import SonoriCore
     }
 
     func testEverySessionPlatformCleansNamesAndContextWithoutMutation() {
-        for source in ["codex", "cursor", "antigravity"] {
-            var speaker = profile(source, name: "<USER_REQUEST>/plan 修复搜索</USER_REQUEST>")
+        for platform in Platform.all {
+            var speaker = profile(platform.id, name: "<USER_REQUEST>/plan 修复搜索</USER_REQUEST>")
             let identity = speaker.id
             XCTAssertEqual(LineupCatalog.baseName(of: speaker, reports: []), "修复搜索")
             XCTAssertEqual(speaker.name, "<USER_REQUEST>/plan 修复搜索</USER_REQUEST>")
@@ -52,20 +52,20 @@ import SonoriCore
     }
 
     func testDuplicateNamesAreQualifiedWithoutChangingIdentityOrStoredName() {
-        let first = profile("grok-bot-cache", "账号A", "fixture-a", name: "图灵")
-        let second = profile("grok-bot-cache", "账号B", "fixture-b", name: "图灵")
+        let first = profile("codex", "账号A", "fixture-a", name: "图灵")
+        let second = profile("codex", "账号B", "fixture-b", name: "图灵")
         XCTAssertEqual(LineupCatalog.displayName(of: first, agents: [first, second], reports: []), "图灵 · 账号1")
         XCTAssertEqual(LineupCatalog.displayName(of: first, agents: [first], reports: []), "图灵")
         XCTAssertEqual(first.name, "图灵")
-        let sessions = [profile("cursor", "local:fixture:cursor:demo", "fixture-a-abcdef", name: "修复"), profile("cursor", "local:fixture:cursor:demo", "fixture-b-abcdef", name: "修复")]
+        let sessions = [profile("codex", "local:fixture:codex-rollout", "fixture-a-abcdef", name: "修复"), profile("codex", "local:fixture:codex-rollout", "fixture-b-abcdef", name: "修复")]
         let names = sessions.map { LineupCatalog.displayName(of: $0, agents: sessions, reports: []) }
         XCTAssertEqual(Set(names).count, 2)
-        XCTAssertTrue(names.allSatisfy { $0.hasPrefix("修复 · demo · Cursor #") })
+        XCTAssertTrue(names.allSatisfy { $0.hasPrefix("修复 · 账号1 · Codex #") }, "\(names)")
     }
 
     func testOpaqueAccountAndUnavailableVoiceIDsStayOutOfVisibleNames() {
-        let first = profile("grok-bot-cache", "fixture-opaque-account-a", "fixture-a", name: "图灵")
-        let second = profile("grok-bot-cache", "fixture-opaque-account-b", "fixture-b", name: "图灵")
+        let first = profile("codex", "fixture-opaque-account-a", "fixture-a", name: "图灵")
+        let second = profile("codex", "fixture-opaque-account-b", "fixture-b", name: "图灵")
         let name = LineupCatalog.displayName(of: first, agents: [second, first], reports: [])
         XCTAssertEqual(name, "图灵 · 账号1")
         XCTAssertFalse(name.contains(first.id.accountScope))
@@ -74,11 +74,12 @@ import SonoriCore
         XCTAssertEqual(first.id.accountScope, "fixture-opaque-account-a")
     }
 
-    func testRegistryCoversExistingSourcesWithDistinctSymbolsAndUnknownFallback() {
-        XCTAssertEqual(Set(Platform.all.map(\.id)), ["grok-bot-cache", "codex", "cursor", "grok-build", "antigravity", "opencode", "zcode", "deepseek-harness", "claude-code"])
-        XCTAssertEqual(Set(Platform.all.map(\.symbol)).count, 6)
-        XCTAssertEqual(Set(Platform.all.filter(\.isShortLived).map(\.id)), ["codex", "cursor", "grok-build", "antigravity", "opencode", "zcode", "deepseek-harness", "claude-code"])
+    func testRegistryIsTheThreeHookPlatformsWithUnknownFallback() {
+        XCTAssertEqual(Platform.all.map(\.id), ["claude-code", "codex", "deepseek-harness"])
+        XCTAssertEqual(Set(Platform.all.map(\.symbol)).count, 2)
+        XCTAssertTrue(Platform.all.allSatisfy(\.isShortLived))
+        XCTAssertEqual(Platform.all.filter(\.requiresOptIn).map(\.id), ["claude-code", "deepseek-harness"])
         XCTAssertEqual(Platform.display("fixture-unknown").name, "其他平台")
-        XCTAssertEqual(LineupCatalog.baseName(of: profile("grok-bot-cache", "fixture", "bot-name", name: "bot-name"), reports: []), "bot-name")
+        XCTAssertNil(Platform.named("cursor")); XCTAssertNil(Platform.named("zcode")); XCTAssertNil(Platform.named("grok-bot-cache"))
     }
 }

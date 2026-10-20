@@ -6,24 +6,18 @@ import SonoriCore
     private func profile(_ source: String, _ scope: String, _ id: String) -> AgentProfile {
         AgentProfile(id: .init(source: source, accountScope: scope, stableAgentID: id), name: "Fixture", voice: .init(voiceID: "fixture", language: "zh-CN"))
     }
-    func testFoldingKeepsAccountsAndUnknownProjectsSeparate() {
-        let first = profile("cursor", "account-a:cursor:sonori", "fixture-1")
-        let second = profile("cursor", "account-a:cursor:sonori", "fixture-2")
-        let otherAccount = profile("cursor", "account-b:cursor:sonori", "fixture-3")
-        let unknown = profile("codex", "account-a", "fixture-4")
-        let another = profile("codex", "account-a", "fixture-5")
-        let groups = LineupSessionGroup.groups([first, second, otherAccount, unknown, another])
-        XCTAssertEqual(groups.count, 4)
-        XCTAssertEqual(groups[0].title, "sonori")
-        XCTAssertEqual(groups[0].members.map(\.id), [first.id, second.id])
-        XCTAssertNil(groups[2].title)
-        XCTAssertEqual(Set(groups.flatMap(\.members).map(\.id)).count, 5)
+    func testSessionsStayUngroupedAndKeepTheirOrder() {
+        let sessions = [profile("codex", "account-a", "fixture-1"), profile("codex", "account-a", "fixture-2"), profile("claude-code", "account-b", "fixture-3")]
+        let groups = LineupSessionGroup.groups(sessions)
+        XCTAssertEqual(groups.count, 3, "projects are speakers (#176), so sessions are not folded by workspace")
+        XCTAssertTrue(groups.allSatisfy { $0.title == nil })
+        XCTAssertEqual(groups.flatMap(\.members).map(\.id), sessions.map(\.id))
     }
     func testExplicitGroupsDoNotImportRosterOrChangeVoice() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("s6-\(UUID())/inbox.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try InboxStore(url: url)
-        var speaker = profile("grok-bot-cache", "fixture-account", "fixture-bot")
+        var speaker = profile("codex", "fixture-account", "fixture-session")
         speaker.department = "来源名册分组"
         try store.save(speaker)
         XCTAssertTrue(store.lineupGroups.isEmpty)

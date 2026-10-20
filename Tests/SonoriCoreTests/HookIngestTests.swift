@@ -16,12 +16,13 @@ import XCTest
     }
     func testSupportedAgentsRetryExactlyOnce() throws {
         try withStore { store, url in
-            for agent in ["codex", "cursor", "opencode"] {
+            try store.update { var prefs = SourcePreferences(); prefs.setEnabled(platform: "deepseek-harness", true); $0.sourcePreferences = prefs }
+            for agent in ["codex", "deepseek-harness"] {
                 let completion = try fixture(agent)
                 XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                 XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
             }
-            XCTAssertEqual(store.snapshot.reports.count, 3)
+            XCTAssertEqual(store.snapshot.reports.count, 2)
             XCTAssertTrue(store.snapshot.queue.isEmpty)
             XCTAssertTrue(store.snapshot.reports.allSatisfy { $0.requirementContext == "Synthetic requirement" })
         }
@@ -30,9 +31,9 @@ import XCTest
         for source in ["codex"] { for hookFirst in [true, false] {
             try withStore { store, url in
                 let completion = try fixture(source)
-                let id = AgentIdentity(source: source, accountScope: roots.scope(source == "codex" ? .codex : .cursor) + (source == "cursor" ? ":fixture-workspace" : ""), stableAgentID: completion.session)
+                let id = AgentIdentity(source: source, accountScope: roots.scope(for: source), stableAgentID: completion.session)
                 try store.save(AgentProfile(id: id, name: "Fixture", voice: store.defaultVoice))
-                let file = Report(nativeID: source == "codex" ? completion.nativeID : "byte:10:fixture", agent: id, text: completion.text, occurredAt: completion.occurredAt, sourceStatus: "File completion")
+                let file = Report(nativeID: completion.nativeID, agent: id, text: completion.text, occurredAt: completion.occurredAt, sourceStatus: "Fixture completion")
                 if hookFirst {
                     XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
                     XCTAssertFalse(try store.receive(file, historical: true))
@@ -58,58 +59,25 @@ import XCTest
             XCTAssertEqual(store.snapshot.reports.count, 3)
         }
     }
-    func testCursorTranscriptAnchorsHookWithoutTimestampInBothOrders() throws {
-        for hookFirst in [true, false] {
-            try withStore { store, url in
-                let home = url.deletingLastPathComponent().appendingPathComponent("home")
-                let privateHome = URL(fileURLWithPath: home.path.hasPrefix("/var/") ? "/private" + home.path : home.path)
-                let roots = SourceRoots(home: privateHome, localScope: "local:fixture")
-                let session = UUID().uuidString
-                let folder = roots.directory(.cursor).appendingPathComponent("workspace/agent-transcripts/\(session)")
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let path = folder.appendingPathComponent(session + ".jsonl")
-                try Data((#"{"role":"assistant","message":{"content":[{"type":"text","text":"Synthetic cursor final"}]}}"# + "\n").utf8).write(to: path)
-                let body = try JSONSerialization.data(withJSONObject: ["hook_event_name":"afterAgentResponse", "conversation_id":session,
-                    "generation_id":"generation-1", "text":"Synthetic cursor final", "transcript_path":path.path])
-                let completion = try XCTUnwrap(HookPayload.decode(body, agent: "cursor"))
-                let file = try XCTUnwrap(CursorSource.read(url: path, scope: roots.scope(.cursor), now: Date().addingTimeInterval(31)).reports.first)
-                if hookFirst {
-                    XCTAssertEqual(.received(1), try HookIngest.receive(completion, in: store, roots: roots, silent: true))
-                    XCTAssertFalse(try store.receive(file, historical: true))
-                } else {
-                    if !store.snapshot.agents.contains(where: { $0.id == file.agent }) {
-                        try store.save(AgentProfile(id: file.agent, name: "Fixture", voice: store.defaultVoice))
-                    }
-                    XCTAssertTrue(try store.receive(file, historical: true))
-                    XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
-                }
-                XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: store, roots: roots, silent: true))
-                XCTAssertEqual(store.snapshot.reports.count, 1)
-                XCTAssertEqual(store.snapshot.reports.first?.sourceTimeUnknown, true)
-                try store.trim(now: .now)
-                XCTAssertEqual(store.snapshot.reports.count, 1)
-            }
-        }
-    }
     func testConflictAndDisabledSourceDoNotOverwrite() throws {
         try withStore { store, _ in
             _ = try HookIngest.receive(fixture("codex"), in: store, roots: roots, silent: true)
             XCTAssertThrowsError(try HookIngest.receive(fixture("codex", text: "Conflicting result"), in: store, roots: roots))
-            try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.hookDisabledSources = ["opencode"] }
-            XCTAssertEqual(.disabled, try HookIngest.receive(fixture("opencode"), in: store, roots: roots))
+            try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.hookDisabledSources = ["codex"] }
+            XCTAssertEqual(.disabled, try HookIngest.receive(fixture("codex", id: "turn-two"), in: store, roots: roots))
             XCTAssertEqual(store.snapshot.reports.count, 1)
         }
     }
     func testLifecycleMissingTextAndMalformedPayload() throws {
         XCTAssertNil(try HookPayload.decode(Data(#"{"hook_event_name":"SessionStart","session_id":"fixture"}"#.utf8), agent: "codex"))
-        XCTAssertNil(try HookPayload.decode(Data(#"{"hook_event_name":"Stop","session_id":"fixture"}"#.utf8), agent: "opencode"))
+        XCTAssertNil(try HookPayload.decode(Data(#"{"hook_event_name":"Stop","session_id":"fixture"}"#.utf8), agent: "codex"))
         XCTAssertThrowsError(try HookPayload.decode(Data(#"{"hook_event_name":"Stop","session_id":"fixture","last_assistant_message":"no stable ID"}"#.utf8), agent: "codex"))
         XCTAssertThrowsError(try HookPayload.decode(Data(repeating: 32, count: HookPayload.maximumBytes + 1), agent: "codex"))
         XCTAssertThrowsError(try HookPayload.decode(Data("[]".utf8), agent: "codex"))
     }
     func testUnsupportedSourceCannotBeRelabeledByPayload() throws {
         let body = Data(#"{"hook_event_name":"afterAgentResponse","conversation_id":"fixture","generation_id":"g1","text":"Synthetic result"}"#.utf8)
-        for agent in ["claude", "gemini", "", "unknown"] {
+        for agent in ["claude", "gemini", "", "unknown", "cursor", "opencode", "zcode"] {
             XCTAssertThrowsError(try HookPayload.decode(body, agent: agent)) { error in
                 guard case HookFailure.unsupported = error else { return XCTFail("Expected unsupported source") }
             }

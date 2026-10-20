@@ -16,6 +16,6 @@ public struct OnboardingProgress: Codable, Equatable, Sendable {
 extension InboxSnapshot {
     public var shouldOfferOnboarding: Bool {
         if let onboarding { return !onboarding.deferred && !onboarding.completed }
-        return connections.isEmpty && agents.isEmpty
+        return agents.isEmpty
     }
 }

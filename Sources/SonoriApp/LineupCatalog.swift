@@ -17,17 +17,6 @@ enum VoiceFilter: String, CaseIterable {
         "平台：\(Platform.display(identity.source).name)\n账号／工作区：\(identity.accountScope)\n身份：\(identity.stableAgentID)"
     }
 
-    // Cursor's existing scope carries the workspace. Other adapters do not persist a project.
-    static func workspace(of identity: AgentIdentity) -> String? {
-        if identity.source == "grok-build", let range = identity.accountScope.range(of: ":grok-build:") {
-            // Grok Build names workspaces by the percent-encoded cwd; show its last component.
-            let raw = String(identity.accountScope[range.upperBound...])
-            return clean(URL(fileURLWithPath: raw.removingPercentEncoding ?? raw).lastPathComponent)
-        }
-        guard identity.source == "cursor", let range = identity.accountScope.range(of: ":cursor:") else { return nil }
-        return clean(String(identity.accountScope[range.upperBound...]))
-    }
-
     static func displayName(of profile: AgentProfile, agents: [AgentProfile], reports: [Report], sourceNames: [AgentIdentity: String] = [:]) -> String {
         displayName(of: profile, agents: agents, bases: baseNames(agents: agents, reports: reports, sourceNames: sourceNames))
     }
@@ -48,14 +37,13 @@ enum VoiceFilter: String, CaseIterable {
     static func displayName(of profile: AgentProfile, base: String, peers: [AgentProfile]) -> String {
         guard peers.contains(where: { $0.id != profile.id }) else { return base }
         func scopeLabel(_ identity: AgentIdentity) -> String {
-            if let workspace = workspace(of: identity) { return workspace }
             let scopes = Set(peers.map(\.id.accountScope)).sorted()
             return "账号\((scopes.firstIndex(of: identity.accountScope) ?? 0) + 1)"
         }
         let scope = scopeLabel(profile.id)
         let qualified = "\(base) · \(scope)"
         guard peers.contains(where: { $0.id != profile.id && scopeLabel($0.id) == scope }) else { return qualified }
-        // Same workspace can contain several identically titled sessions.
+        // One account can hold several identically titled sessions.
         let ids = peers.map(\.id.stableAgentID)
         var length = 6
         while length < profile.id.stableAgentID.count && ids.filter({ $0.suffix(length) == profile.id.stableAgentID.suffix(length) }).count > 1 { length += 1 }
@@ -65,10 +53,8 @@ enum VoiceFilter: String, CaseIterable {
     static func baseName(of profile: AgentProfile, reports: [Report], sourceName: String? = nil) -> String {
         let identity = profile.id
         let platform = Platform.display(identity.source)
-        // Existing attachment/discovery placeholders are not source-provided display names.
-        let legacyName = identity.source == "antigravity" ? "Antigravity" : platform.name
-        let prefixes = [platform.name, legacyName]
-        let placeholders = prefixes.flatMap { ["\($0) · \(identity.stableAgentID)", "\($0) · \(identity.stableAgentID.suffix(6))"] }
+        // Intake placeholders are not source-provided display names.
+        let placeholders = ["\(platform.name) · \(identity.stableAgentID)", "\(platform.name) · \(identity.stableAgentID.suffix(6))"]
         // A project speaker's name is the platform and project it was created with (#176).
         if identity.isProjectSpeaker, let name = clean(profile.name) { return name }
         if platform.isShortLived {
@@ -79,8 +65,7 @@ enum VoiceFilter: String, CaseIterable {
             let title = reports.filter { $0.agent == identity }.sorted { $0.occurredAt < $1.occurredAt }
                 .lazy.compactMap { SessionTitle.userMessage($0.requirementContext) }.first
             if title == nil, let name = SessionTitle.userMessage(profile.name), name.hasSuffix(" · 会话") { return name }
-            let name = SessionTitle.displayName(title: title, project: workspace(of: identity))
-            return title == nil ? name : [workspace(of: identity), name].compactMap { $0 }.joined(separator: " · ")
+            return SessionTitle.displayName(title: title)
         }
         if let name = clean(profile.name), (!platform.isShortLived || name != identity.stableAgentID), !placeholders.contains(name) { return name }
         return "#\(identity.stableAgentID.suffix(6))"

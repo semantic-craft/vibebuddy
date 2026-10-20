@@ -12,42 +12,33 @@ installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
 class InstallerTests(unittest.TestCase):
-    def test_zcode_uses_native_events_container_and_preserves_other_hooks(self):
+    def test_retired_zcode_uninstall_cleans_only_owned_entry(self):
         with tempfile.TemporaryDirectory() as root:
-            home = Path(root)
+            home = Path(root).resolve()
             path = home / ".zcode/cli/config.json"
             path.parent.mkdir(parents=True)
+            script = str(home / "Library/Application Support/Sonori/bin/sonori-hook.sh")
+            own = {"type": "process", "command": script, "args": ["zcode"]}
             other = {"type": "command", "command": "other"}
             path.write_text(json.dumps({"hooks": {"enabled": False, "timeoutMs": 700,
-                "events": {"Stop": [{"hooks": [other]}]}}}))
-            installer.configure(home, "install", ["zcode"])
+                "events": {"Stop": [{"hooks": [other]}, {"hooks": [own]}]}}}))
+            with self.assertRaises(ValueError): installer.configure(home, "install", ["zcode"])
+            installer.configure(home, "uninstall", ["zcode"])
             value = json.loads(path.read_text())
             self.assertFalse(value["hooks"]["enabled"])
             self.assertEqual(value["hooks"]["timeoutMs"], 700)
-            self.assertEqual(len(value["hooks"]["events"]["Stop"]), 2)
-            self.assertNotIn("Stop", value["hooks"])
-            own = value["hooks"]["events"]["Stop"][1]["hooks"][0]
-            self.assertEqual(own["type"], "process")
-            self.assertEqual(own["args"], ["zcode"])
-            installer.configure(home, "install", ["zcode"])
-            self.assertEqual(json.loads(path.read_text()), value)
-            installer.configure(home, "uninstall", ["zcode"])
-            self.assertEqual(json.loads(path.read_text())["hooks"]["events"]["Stop"], [{"hooks": [other]}])
-            untouched = '{"hooks":{"enabled":false}}'
-            path.write_text(untouched)
-            installer.configure(home, "uninstall", ["zcode"])
-            self.assertEqual(path.read_text(), untouched)
+            self.assertEqual(value["hooks"]["events"]["Stop"], [{"hooks": [other]}])
 
     def test_all_agents_idempotent_and_uninstall_preserves_other_hooks(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)
             for agent, (relative, _) in installer.AGENTS.items():
                 p = home / relative; p.parent.mkdir(parents=True, exist_ok=True)
-                other = {"command": "other-command"} if agent == "cursor" else {"hooks": [{"type":"command", "command":"other-command"}]}
+                other = {"hooks": [{"type":"command", "command":"other-command"}]}
                 p.write_text(json.dumps({"unrelated":{"setting":42},"hooks":{"Stop":[other],"Empty":[{"hooks":[]}]}}))
             legacy = home / ".config/opencode/plugins/vibebuddy.js"
             legacy.parent.mkdir(parents=True); legacy.write_text("// preserved legacy")
-            agents = [*installer.AGENTS, "opencode"]
+            agents = list(installer.AGENTS)
             result = installer.configure(home, "install", agents)
             for item in result:
                 if item.get("backup"): self.assertEqual(os.stat(item["backup"]).st_mode & 0o777, 0o600)
@@ -71,32 +62,25 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(legacy.read_text(), "// preserved legacy")
             self.assertFalse((legacy.parent/"sonori.js").exists())
 
-    def test_owned_v1_upgrade_is_backed_up_and_custom_edits_refused(self):
+    def test_retired_opencode_plugin_is_removed_only_when_unedited(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)
-            installer.configure(home, "install", ["opencode"], 1)
             plugin = home / ".config/opencode/plugins/sonori.js"
-            old = plugin.read_bytes()
-            changes = installer.configure(home, "install", ["opencode"], 2)
-            saved = next(item["backup"] for item in changes if item.get("agent") == "opencode")
-            self.assertEqual(Path(saved).read_bytes(), old)
-            self.assertIn(b"Plugin.define", plugin.read_bytes())
+            plugin.parent.mkdir(parents=True)
+            with self.assertRaises(ValueError): installer.configure(home, "install", ["opencode"])
             plugin.write_text("// custom edit")
-            with self.assertRaises(ValueError): installer.configure(home, "install", ["opencode"], 2)
+            with self.assertRaises(ValueError): installer.configure(home, "uninstall", ["opencode"])
             self.assertEqual(plugin.read_text(), "// custom edit")
 
-    def test_edited_owned_hook_and_plugin_are_not_removed(self):
+    def test_edited_owned_hook_is_not_removed(self):
         with tempfile.TemporaryDirectory() as root:
-            home=Path(root); installer.configure(home,"install",["codex","opencode"])
+            home=Path(root); installer.configure(home,"install",["codex"])
             p=home/".codex/hooks.json"; d=json.loads(p.read_text()); d["hooks"]["Stop"][0]["hooks"][0]["timeout"]=77; p.write_text(json.dumps(d))
             installer.configure(home,"uninstall",["codex"])
             self.assertIn('77',p.read_text())
-            plugin=home/".config/opencode/plugins/sonori.js"; plugin.write_text("// edited")
-            with self.assertRaises(ValueError): installer.configure(home,"uninstall",["opencode"])
-            self.assertEqual(plugin.read_text(),"// edited")
 
     def test_retired_target_rejected_before_any_write(self):
-        for agent in ["claude", "gemini"]:
+        for agent in ["claude", "gemini", "cursor", "zcode", "opencode"]:
             with self.subTest(agent=agent), tempfile.TemporaryDirectory() as root:
                 result = subprocess.run([sys.executable, str(Path(__file__).with_name("sonori-hooks.py")),
                                          "install", "--home", root, "--agents", agent], capture_output=True)

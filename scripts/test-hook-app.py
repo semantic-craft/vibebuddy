@@ -49,14 +49,10 @@ try:
     status = launch(root)
     assert '127.0.0.1:9876' in status['status'], status
     fixture_home = root/'source-fixtures'
-    cursor_id = str(uuid.uuid4())
-    cursor = fixture_home/f'.cursor/projects/fixture/agent-transcripts/{cursor_id}/{cursor_id}.jsonl'
-    cursor.parent.mkdir(parents=True)
-    cursor.write_text(json.dumps({'role':'assistant','message':{'content':[{'type':'text','text':'Synthetic Cursor completion'}]}})+'\n')
     samples = {
-        'codex': {'hook_event_name':'Stop','session_id':'fixture-codex','turn_id':'fixture-turn','last_assistant_message':'Synthetic Codex completion'},
-        'cursor': {'hook_event_name':'afterAgentResponse','conversation_id':cursor_id,'generation_id':'fixture-generation','text':'Synthetic Cursor completion','transcript_path':str(cursor)},
-        'opencode': {'hook_event_name':'Stop','session_id':'fixture-opencode','completion_id':'fixture-message','last_assistant_message':'Synthetic OpenCode completion'},
+        'codex': {'hook_event_name':'Stop','session_id':'fixture-codex','turn_id':'fixture-turn','last_assistant_message':'Synthetic Codex completion','cwd':'/fixture/project'},
+        'claude-code': {'hook_event_name':'Stop','session_id':'fixture-claude','prompt_id':'fixture-prompt','last_assistant_message':'Synthetic Claude Code completion','cwd':'/fixture/project'},
+        'deepseek-harness': {'hook_event_name':'Stop','session_id':'fixture-dsh','completion_id':'turn:1','last_assistant_message':'Synthetic DeepSeek Harness completion'},
     }
     codes = {}
     for agent, body in samples.items():
@@ -71,8 +67,8 @@ try:
     assert post('codex', samples['codex'], origin=True) == 403
     changed = dict(samples['codex'], last_assistant_message='Conflicting synthetic completion')
     assert post('codex', changed) == 409
-    assert post('opencode', {'hook_event_name':'Stop','session_id':'legacy-idle'}) == 202
-    assert post('cursor', dict(samples['cursor'], transcript_path='/etc/passwd')) == 422
+    assert post('codex', {'hook_event_name':'SessionStart','session_id':'fixture-codex'}) == 202
+    assert post('cursor', samples['codex']) == 422
     conflict = root/'conflict'; conflict.mkdir(mode=0o700)
     (conflict/'token').write_text(token); os.chmod(conflict/'token',0o600)
     failed = launch(conflict)
@@ -83,7 +79,7 @@ try:
     assert status['reports'] == len(samples) and status['queue'] == 0 and not status['sourceMonitoring'] and not status['automaticPlayback'], status
     # Reports are memory only; the isolated instance mirrors them into the status file.
     bodies = [item['text'] for item in inbox_snapshot.load(root)[1]]
-    for source in ['Codex','Cursor','OpenCode']:
+    for source in ['Codex','Claude Code','DeepSeek Harness']:
         assert any('Synthetic '+source+' completion' in body for body in bodies), source
     evidence = {'root':str(root),'processID':status['processID'],'reports':len(samples),'queue':0,'codes':codes,
         'repositoryForwarder':'all three sources retried; no extra persisted completion', 'rejections':[401,403,409,422],

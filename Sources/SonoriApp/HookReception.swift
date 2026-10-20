@@ -19,10 +19,10 @@ import SonoriCore
                     state.sourcePreferences = SourcePreferences()
                     if HookPipelineFixture.enabled {
                         var prefs = state.sourcePreferences ?? SourcePreferences()
-                        for platform in Platform.all where platform.transport == .hook && platform.requiresOptIn { platform.setEnabled(true, in: &prefs) }
+                        for platform in Platform.all where platform.requiresOptIn { platform.setEnabled(true, in: &prefs) }
                         state.sourcePreferences = prefs
                     }
-                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: Platform.all.filter(\.acceptsHooks).map { ($0.id, defaults) })
+                    state.sourcePreferences?.defaults = Dictionary(uniqueKeysWithValues: Platform.all.map { ($0.id, defaults) })
                 }
             }
             var tokens: [String]
@@ -54,41 +54,13 @@ import SonoriCore
         } catch { hookStatus = "Hook 接收不可用：本机鉴权文件无效" }
     }
     /// The HTTP status a hook client gets: 201 saved, 200 retry already saved, 202 lifecycle event
-    /// or ZCode completion still pending, 403 platform off, 409 conflicting evidence, 422 rejected.
+    /// without a final message, 403 platform off, 409 conflicting evidence, 422 rejected.
     func handleHook(_ request: HookHTTP.Request, directory: URL, preview: Bool, summaryPreview: Bool) async -> Int {
         guard request.path == "/hook" else { return 202 }
         do {
-            guard let completion = try HookPayload.decode(request.body, agent: request.agent, home: sourceRoots.home) else {
+            guard let completion = try HookPayload.decode(request.body, agent: request.agent) else {
                 hookStatus = "Hook 已收到生命周期事件；尚无最终正文"
                 writeHookPreview(directory, preview: preview, result: "lifecycle")
-                return 202
-            }
-            if completion.source == "zcode" {
-                guard (store.snapshot.sourcePreferences ?? SourcePreferences()).isEnabled(platform: "zcode") else { return 403 }
-                let key = completion.session + "\u{0}" + completion.nativeID
-                if pendingZCode[key] != nil { return 202 }
-                guard pendingZCode.count < 64 else { return 503 }
-                let database = sourceRoots.home.appendingPathComponent(".zcode/cli/db/db.sqlite")
-                pendingZCode[key] = Task { [weak self] in
-                    defer { self?.pendingZCode.removeValue(forKey: key) }
-                    // Hooks return immediately; continuation can take several minutes.
-                    for _ in 0..<1200 {
-                        guard !Task.isCancelled, let self,
-                              (store.snapshot.sourcePreferences ?? SourcePreferences()).isEnabled(platform: "zcode") else { return }
-                        let final = await Task.detached(priority: .utility) {
-                            try? ZCodeCompletion.resolve(completion, database: database)
-                        }.value
-                        if let final {
-                            do {
-                                let outcome = try await HookIngest.receive(final, in: store, roots: sourceRoots, silent: preview && !summaryPreview)
-                                recordHookOutcome(outcome, directory: directory, preview: preview)
-                            } catch { hookStatus = "ZCode 最终回报未保存" }
-                            return
-                        }
-                        try? await Task.sleep(for: .milliseconds(500))
-                    }
-                    self?.hookStatus = "ZCode 未取得最终完成标记；本次未播报"
-                }
                 return 202
             }
             let outcome = try await HookIngest.receive(completion, in: store, roots: sourceRoots, silent: preview && !summaryPreview)
@@ -131,26 +103,31 @@ import SonoriCore
     }
 }
 
-/// The in-app installer for the Claude Code `Stop` hook. Isolated instances point `sourceRoots.home`
-/// at their temporary fixture folder, so verification never edits the user's real settings.
+/// The in-app installers for the Claude Code and Codex `Stop` hooks. Isolated instances point
+/// `sourceRoots.home` at their temporary fixture folder, so verification never edits the user's files.
 @MainActor extension AppModel {
-    private var claudeInstaller: ClaudeCodeHook.Installer { .init(home: sourceRoots.home) }
-    func claudeHookInstalled() -> Bool { claudeInstaller.isInstalled() }
+    func hookInstalled(_ platform: String) -> Bool {
+        (try? HookInstaller(home: sourceRoots.home, platform: platform))?.isInstalled() ?? false
+    }
     /// Returns a user-facing result. Installing is an explicit opt-in, so it also turns reception on.
-    func setClaudeHookInstalled(_ install: Bool) -> String {
+    func setHookInstalled(_ platform: String, _ install: Bool) -> String {
+        let name = Platform.name(of: platform)
         do {
+            let installer = try HookInstaller(home: sourceRoots.home, platform: platform)
             if install {
                 guard let url = Bundle.module.url(forResource: "sonori-hook", withExtension: "sh", subdirectory: "Resources") else { return "安装失败：App 内缺少转发脚本" }
-                try claudeInstaller.install(forwarder: Data(contentsOf: url))
-                setPlatformEnabled(ClaudeCodeHook.source, true)
-                return "已安装。新开的 Claude Code 会话每轮结束后会交给 Sonori 播报。"
+                try installer.install(forwarder: Data(contentsOf: url))
+                setPlatformEnabled(platform, true)
+                return "已安装。新开的 \(name) 会话每轮结束后会交给 Sonori 播报。"
             }
-            try claudeInstaller.uninstall()
-            return "已移除 Sonori 的 Claude Code Hook；其他设置未改动。"
-        } catch ClaudeCodeHook.InstallFailure.unreadableSettings {
-            return "未修改：~/.claude/settings.json 不是有效 JSON，请先修正"
-        } catch ClaudeCodeHook.InstallFailure.symlink {
-            return "未修改：settings.json 是符号链接，请手动添加"
+            try installer.uninstall()
+            return "已移除 Sonori 的 \(name) Hook；其他设置未改动。"
+        } catch HookInstallFailure.unreadableSettings {
+            return "未修改：\(HookInstaller.hookFile(for: platform) ?? "hook 文件") 不是有效 JSON，请先修正"
+        } catch HookInstallFailure.symlink {
+            return "未修改：hook 文件是符号链接，请手动添加"
+        } catch HookInstallFailure.unsupportedPlatform {
+            return "\(name) 的接入由其自己的插件完成，Sonori 不写它的配置"
         } catch {
             return "未修改：\(Self.failureMessage(error))"
         }

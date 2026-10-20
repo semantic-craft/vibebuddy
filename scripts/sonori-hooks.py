@@ -4,6 +4,7 @@ import argparse
 import copy
 import datetime
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,12 +12,19 @@ import secrets
 import shlex
 import tempfile
 
-AGENTS = {"zcode": (".zcode/cli/config.json", ["Stop"]),
-          "codex": (".codex/hooks.json", ["Stop"]),
-          "claude-code": (".claude/settings.json", ["Stop"]),
-          "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
+AGENTS = {"codex": (".codex/hooks.json", ["Stop"]),
+          "claude-code": (".claude/settings.json", ["Stop"])}
 
-LEGACY_AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"])}
+# Retired targets: uninstall only, so an old installation can be cleaned up.
+LEGACY_AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"]),
+                 "zcode": (".zcode/cli/config.json", ["Stop"]),
+                 "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
+# SHA-256 of the two OpenCode plugin files Sonori used to install (v1 and v2), so uninstall
+# recognises its own copies without shipping the retired plugin sources.
+OPENCODE_PLUGIN_DIGESTS = {
+    "0c5e94d7aef385bca924e2b98db2d581d21227ed886bac043b9f3345cb74afc6",
+    "b3a4844c01ef40d82fd3b0e0defe63c1c2918550c15dc397005e24020676d752",
+}
 
 def backup(path, raw):
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -48,8 +56,8 @@ def write_checked(path, old, data, mode=0o600):
             os.unlink(tmp)
     return saved
 
-def configure(home, action, agents, opencode_major=2):
-    if action == "install" and any(agent in LEGACY_AGENTS for agent in agents):
+def configure(home, action, agents):
+    if action == "install" and any(agent in LEGACY_AGENTS or agent == "opencode" for agent in agents):
         raise ValueError("retired source is uninstall-only")
     home = Path(home).expanduser().resolve()
     support = home / "Library/Application Support/Sonori"
@@ -71,23 +79,17 @@ def configure(home, action, agents, opencode_major=2):
             if saved: result.append({"path": str(script), "backup": saved})
         for agent in agents:
             if agent == "opencode":
+                # The OpenCode plugin is retired; only an unedited copy Sonori wrote is removed.
                 path = home / ".config/opencode/plugins/sonori.js"
-                data = (Path(__file__).parent / ("hooks/sonori-v2.js" if opencode_major == 2 else "hooks/sonori.js")).read_bytes()
-                if action == "install":
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    if path.parent.resolve() != path.parent: raise ValueError("refusing symlink plugin directory")
-                    old = path.read_bytes() if path.exists() else None
-                    if old is not None and old != data and not (opencode_major == 2 and old == (Path(__file__).parent / "hooks/sonori.js").read_bytes()):
-                        raise ValueError("existing sonori.js differs; preserve it for review")
-                    saved = write_checked(path, old, data, 0o600)
-                    result.append({"agent": agent, "path": str(path), "backup": saved, "status": "installed"})
-                elif path.exists():
-                    if path.is_symlink() or path.read_bytes() != data:
-                        raise ValueError("edited sonori.js retained")
-                    saved = backup(path, data)
-                    if path.read_bytes() != data: raise ValueError("plugin changed concurrently")
-                    path.unlink()
-                    result.append({"agent": agent, "path": str(path), "backup": saved, "status": "uninstalled"})
+                if not path.exists(): continue
+                owned = [digest for digest in OPENCODE_PLUGIN_DIGESTS]
+                data = path.read_bytes()
+                if path.is_symlink() or hashlib.sha256(data).hexdigest() not in owned:
+                    raise ValueError("edited sonori.js retained")
+                saved = backup(path, data)
+                if path.read_bytes() != data: raise ValueError("plugin changed concurrently")
+                path.unlink()
+                result.append({"agent": agent, "path": str(path), "backup": saved, "status": "uninstalled"})
                 continue
             relative, events = {**AGENTS, **LEGACY_AGENTS}[agent]
             path = home / relative
@@ -141,13 +143,12 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["install", "uninstall"])
     parser.add_argument("--home", type=Path, default=Path.home(), help="explicit test home for isolated validation")
     parser.add_argument("--agents", nargs="+", choices=[*AGENTS, *LEGACY_AGENTS, "opencode"], default=None)
-    parser.add_argument("--opencode-major", type=int, choices=[1, 2], default=2)
     args = parser.parse_args()
     if args.agents is None:
-        args.agents = ["codex", "cursor", "opencode"] + (list(LEGACY_AGENTS) if args.action == "uninstall" else [])
-    if args.action == "install" and any(agent in LEGACY_AGENTS for agent in args.agents):
+        args.agents = list(AGENTS) + (list(LEGACY_AGENTS) + ["opencode"] if args.action == "uninstall" else [])
+    if args.action == "install" and any(agent in LEGACY_AGENTS or agent == "opencode" for agent in args.agents):
         parser.error("retired sources are available for uninstall only")
     try:
-        print(json.dumps(configure(args.home, args.action, args.agents, args.opencode_major), indent=2))
+        print(json.dumps(configure(args.home, args.action, args.agents), indent=2))
     except (ValueError, OSError, json.JSONDecodeError):
         parser.exit(1, "Hook configuration failed; existing edits retained. Check paths and configuration syntax.\n")

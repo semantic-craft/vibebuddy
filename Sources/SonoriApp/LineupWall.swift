@@ -23,7 +23,7 @@ struct LineupWall: View {
     @State private var showEnded = false
 
     private var platforms: [Platform] {
-        let sources = Set(store.snapshot.agents.map { $0.id.source } + store.snapshot.connections.map(\.kind))
+        let sources = Set(store.snapshot.agents.map { $0.id.source })
         return Platform.all.filter { sources.contains($0.id) }
     }
     private var members: [AgentProfile] { members(ended: showEnded) }
@@ -172,17 +172,12 @@ struct LineupWall: View {
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
     private func platformLink(_ platform: Platform) -> PlatformLink {
         if !model.sourceEnabled(platform.id) { return model.awaitsOptIn(platform.id) ? .awaitingOptIn : .turnedOff }
-        let health = PlatformHealth(store.snapshot.connections.filter { $0.kind == platform.id }.map { model.connectionState($0) })
-        if health.isFailing { return .failing }
-        if health.connected > 0 { return .connected(failed: health.failed) }
-        if health.pending > 0 { return .pending }
-        let reports = store.snapshot.reports.filter { $0.agent.source == platform.id }
-        if reports.contains(where: { $0.hookReceipt != nil }) { return .hookReceived }
-        return .unlinked(delivered: !reports.isEmpty)
+        if store.snapshot.reports.contains(where: { $0.agent.source == platform.id }) { return .hookReceived }
+        return model.hookInstalled(platform.id) ? .hookInstalled : .unlinked
     }
     private func platformStatus(_ platform: Platform) -> some View {
         let link = platformLink(platform)
-        let color: Color = switch link { case .failing: .orange; case .connected: .green; default: .secondary }
+        let color: Color = switch link { case .hookReceived: .green; default: .secondary }
         return HStack(spacing: Theme.Space.xs) { StatusDot(color: color); Text(link.label) }
     }
     /// Above the list: active/ended with counts, then what is being read and the queue.
@@ -323,10 +318,9 @@ struct LineupSessionGroup: Identifiable {
         var result: [Self] = []
         var indexByKey: [String: Int] = [:]
         for profile in profiles {
-            let workspace = Platform.display(profile.id.source).isShortLived ? LineupCatalog.workspace(of: profile.id) : nil
-            let key = workspace == nil ? profile.id.dragToken : AgentIdentity(source: profile.id.source, accountScope: profile.id.accountScope, stableAgentID: "").dragToken
+            let key = profile.id.dragToken
             if let index = indexByKey[key] { result[index].members.append(profile) }
-            else { indexByKey[key] = result.count; result.append(Self(id: key, title: workspace, members: [profile])) }
+            else { indexByKey[key] = result.count; result.append(Self(id: key, title: nil, members: [profile])) }
         }
         return result
     }
@@ -380,27 +374,18 @@ struct DepartmentPresets: View {
     }
 }
 
-/// A platform's connection standing in the lineup sidebar, from typed states only.
+/// A platform's hook standing in the lineup sidebar, from typed states only.
 enum PlatformLink: Equatable {
-    /// `unlinked(delivered:)`: no live connection now; `delivered` when reports arrived before,
-    /// e.g. every Codex session has ended.
-    case awaitingOptIn, turnedOff, failing, connected(failed: Int), pending, hookReceived, unlinked(delivered: Bool)
-    /// Set up: reports reach, or have reached, Sonori from this platform.
-    var isLinked: Bool {
-        switch self {
-        case .connected, .hookReceived, .unlinked(delivered: true): true
-        default: false
-        }
-    }
+    case awaitingOptIn, turnedOff, hookInstalled, hookReceived, unlinked
+    /// Set up: the hook is in place or reports have reached Sonori from this platform.
+    var isLinked: Bool { self == .hookReceived || self == .hookInstalled }
     var label: String {
         switch self {
         case .awaitingOptIn: "未启用"
         case .turnedOff: "已停用"
-        case .failing: "出错"
-        case .connected(let failed): failed > 0 ? "已连接 · \(failed) 条异常" : "已连接"
-        case .pending: "等待连接"
+        case .hookInstalled: "Hook 已安装 · 等待首条回报"
         case .hookReceived: "已收到 Hook 回报"
-        case .unlinked: "未连接"
+        case .unlinked: "未安装 Hook"
         }
     }
 }
@@ -421,9 +406,7 @@ struct LineupSetupProgress {
         let name = next.platform.name
         switch next.link {
         case .awaitingOptIn: return "下一步：在设置里启用 \(name)"
-        case .failing: return "下一步：检查 \(name) 的连接"
-        case .pending: return "下一步：等待 \(name) 连接"
-        default: return "下一步：连接 \(name)"
+        default: return "下一步：安装 \(name) 的 Hook"
         }
     }
 }

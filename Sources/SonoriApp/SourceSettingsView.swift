@@ -14,7 +14,7 @@ struct SourceSettingsView: View {
                 Form {
                     Section("本机 Hook 接收") {
                         Text(model.hookStatus).accessibilityIdentifier("sonori.hooks.status")
-                        Text("安装命令见 scripts/sonori-hooks.py；安装不代表已收到回报。")
+                        Text("每个平台的 Hook 在它自己的详情页安装；安装不代表已收到回报。")
                             .font(Theme.Font.meta).foregroundStyle(.secondary)
                     }
                     ForEach(Platform.all) { platform in
@@ -51,25 +51,11 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
-        if platform.transport == .hook {
-            guard model.sourceEnabled(platform.id) else { return (model.awaitsOptIn(platform.id) ? "未启用 · 打开后才接收" : "已停用", "pause.circle") }
-            let count = store.snapshot.reports.filter { $0.agent.source == platform.id && $0.hookReceipt != nil }.count
-            return (count == 0 ? "等待首条 Hook 回报" : "已收到 \(count) 条 Hook 回报", "antenna.radiowaves.left.and.right")
-        }
-        let connections = store.snapshot.connections.filter { $0.kind == platform.id }
-        if !model.sourceEnabled(platform.id) { return (model.awaitsOptIn(platform.id) ? "未启用 · 打开后才扫描和接收" : "已停用", "pause.circle") }
-        if connections.isEmpty {
-            return (model.candidates.contains { $0.identity.source == platform.id } ? "发现待确认的说话者" : "未找到已接入的说话者", "minus.circle")
-        }
-        let states = connections.map { model.connectionState($0) }
-        let health = PlatformHealth(states)
-        if health.isFailing { return ("连接出错", "exclamationmark.triangle") }
-        if health.connected > 0 {
-            return (health.failed > 0 ? "已连接 · \(health.connected) 位说话者 · \(health.failed) 条异常" : "已连接 · \(health.connected) 位说话者", "checkmark.circle")
-        }
-        if health.pending > 0 { return ("等待连接", "clock") }
-        if health.ended == health.total { return ("会话均已结束", "minus.circle") }
-        return ("平台不可用", "exclamationmark.triangle")
+        guard model.sourceEnabled(platform.id) else { return (model.awaitsOptIn(platform.id) ? "未启用 · 打开后才接收" : "已停用", "pause.circle") }
+        let count = store.snapshot.reports.filter { $0.agent.source == platform.id }.count
+        if count > 0 { return ("已收到 \(count) 条 Hook 回报", "antenna.radiowaves.left.and.right") }
+        if HookInstaller.hookFile(for: platform.id) != nil, !model.hookInstalled(platform.id) { return ("未安装 Hook", "minus.circle") }
+        return ("等待首条 Hook 回报", "antenna.radiowaves.left.and.right")
     }
     var body: some View {
         HStack(spacing: Theme.Space.xs) {
@@ -86,12 +72,6 @@ private struct PlatformSettingsDetail: View {
     let platform: Platform
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    @State private var selecting = false
-    @State private var showAllConnections = false
-    private var connections: [SourceConnection] { store.snapshot.connections.filter { $0.kind == platform.id } }
-    /// Shown by default: the 30 most recent. Hundreds of rows (each also exposed to
-    /// accessibility) made this page slow to render and to drive.
-    private static let visibleConnectionLimit = 30
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.none) {
             HStack {
@@ -102,144 +82,62 @@ private struct PlatformSettingsDetail: View {
                 Spacer()
             }.padding(Theme.Space.lg)
             Form {
-                Section("连接") {
+                Section("接收") {
                     Toggle("接收\(platform.name)", isOn: Binding(get: { model.sourceEnabled(platform.id) }, set: { model.setPlatformEnabled(platform.id, $0) }))
                         .hitArea().accessibilityIdentifier(AXID.sourceToggle(platform.id))
                         .accessibilityValue(model.sourceEnabled(platform.id) ? "已开启" : "已关闭")
-                    if let kind = platform.kind, platform.isShortLived {
-                        AutoReceiveToggle(isOn: Binding(get: { model.sourcePreferences.automaticallyReceives(kind) }, set: { model.setAutoReceive(kind, $0) }))
-                        .disabled(!model.sourceEnabled(platform.id))
-                    }
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
-                    if SourceKind(rawValue: platform.id) != nil {
-                        Button(platform.isShortLived ? "手动选择会话…" : "确认账号…") { selecting = true }
-                            .disabled(!model.sourceEnabled(platform.id))
-                    }
-                    let agents = Dictionary(store.snapshot.agents.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-                    let all = connections.sorted { (model.latestReportDate($0.identity) ?? .distantPast) > (model.latestReportDate($1.identity) ?? .distantPast) }
-                    let shown = showAllConnections ? all : Array(all.prefix(Self.visibleConnectionLimit))
-                    ForEach(shown) { connection in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(agents[connection.identity].map { model.displayName($0) } ?? "#\(connection.sessionID.suffix(6))")
-                                    .lineLimit(1)
-                                Text(model.connectionState(connection).label).font(Theme.Font.body).foregroundStyle(.secondary)
-                            }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityValue(model.connectionState(connection).label)
-                            Spacer()
-                            Button("断开") { model.disconnect(connection) }
-                                .accessibilityLabel("断开 " + (agents[connection.identity].map { model.displayName($0) } ?? platform.name + "会话"))
-                                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "disconnect." + connection.identity.dragToken))
-                        }
-                    }
-                    if all.count > Self.visibleConnectionLimit {
-                        Button(showAllConnections ? "只显示最近 \(Self.visibleConnectionLimit) 个" : "显示全部 \(all.count) 个会话") { showAllConnections.toggle() }
-                            .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "showAll"))
-                    }
                 }
-                if platform.id == "zcode" { ZCodeQuotaSettings(monitor: model.quota) }
-                if platform.id == ClaudeCodeHook.source { ClaudeCodeHookSection(model: model) }
+                if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
+                else { PluginInstructions(platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
-                Section {
-                    SonoriDisclosure("高级") {
-                        if platform.id == "grok-bot-cache", let scope = model.sourcePreferences.grokScope {
-                            LabeledContent("固定账号", value: String(scope.suffix(12)))
-                            Button("重置账号范围") { model.resetGrokScope() }.disabled(!connections.isEmpty)
-                        }
-                        Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: { model.setAutomaticDiscovery($0) }))
-                    }
-                } footer: {
-                    Text(["cursor", "grok-build"].contains(platform.id) ? "只读取会话记录，不修改平台设置。" : platform.id == ClaudeCodeHook.source ? "只接收每轮最终回复，不读取会话记录。" : "只读取回报；首次与离线补收不自动出声。")
-                }
+                Section { EmptyView() } footer: { Text("只接收每轮最终回复，不读取会话记录。") }
                 if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
             }.formStyle(.grouped)
-        }.sheet(isPresented: $selecting) {
-            PlatformConnectionSheet(platform: platform, model: model, store: store)
         }
     }
 }
 
-private struct ClaudeCodeHookSection: View {
+/// Claude Code and Codex: Sonori writes one `Stop` entry into the agent's own hook file.
+private struct HookInstallSection: View {
+    let platform: Platform
     @ObservedObject var model: AppModel
     @State private var installed: Bool?
     @State private var result = ""
+    private var file: String { "~/" + (HookInstaller.hookFile(for: platform.id) ?? "") }
     var body: some View {
         Section {
             LabeledContent("Hook", value: installed.map { $0 ? "已安装" : "未安装" } ?? "检查中…")
-                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(ClaudeCodeHook.source), "hook"))
+                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "hook"))
             HStack {
                 Button(installed == true ? "重新安装" : "安装 Hook") { apply(true) }
-                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(ClaudeCodeHook.source), "install"))
+                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "install"))
                 if installed == true {
                     Button("移除 Hook") { apply(false) }
-                        .accessibilityIdentifier(AXID.child(AXID.sourceDetail(ClaudeCodeHook.source), "uninstall"))
+                        .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "uninstall"))
                 }
             }
             if !result.isEmpty { Text(result).font(Theme.Font.body).foregroundStyle(.secondary) }
-        } header: { Text("Claude Code Hook") } footer: {
-            Text("在 ~/.claude/settings.json 加一条 Stop 钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。")
-        }.task { installed = model.claudeHookInstalled() }
+        } header: { Text("\(platform.name) Hook") } footer: {
+            Text(platform.id == CodexHook.source
+                 ? "在 \(file) 加一条 Stop 钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
+                 : "在 \(file) 加一条 Stop 钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。")
+        }.task(id: platform.id) { installed = model.hookInstalled(platform.id) }
     }
     private func apply(_ install: Bool) {
-        result = model.setClaudeHookInstalled(install)
-        installed = model.claudeHookInstalled()
+        result = model.setHookInstalled(platform.id, install)
+        installed = model.hookInstalled(platform.id)
     }
 }
 
-private struct PlatformConnectionSheet: View {
+/// DeepSeek Harness loads Sonori as one of its own plugins; Sonori does not write its configuration.
+private struct PluginInstructions: View {
     let platform: Platform
-    @ObservedObject var model: AppModel
-    @ObservedObject var store: InboxStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var selection: Set<AgentIdentity> = []
-    @State private var connecting = false
-    private var available: [SourceCandidate] {
-        model.candidates.filter { candidate in
-            candidate.identity.source == platform.id && !store.snapshot.connections.contains { $0.identity == candidate.identity }
-        }
-    }
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.lg) {
-            Text(platform.isShortLived ? "选择 \(platform.name) 会话" : "确认 \(platform.name) 账号").font(Theme.Font.headline)
-            do {
-                Toggle("手动发现候选（需确认）", isOn: Binding(get: { model.sourcePreferences.automaticDiscovery }, set: {
-                    model.setAutomaticDiscovery($0)
-                    if $0 { Task { await model.refreshCandidates() } }
-                }))
-                List(available, selection: $selection) { candidate in
-                    VStack(alignment: .leading) {
-                        Text(LineupCatalog.baseName(of: AgentProfile(id: candidate.identity, name: candidate.name, voice: store.defaultVoice), reports: []))
-                        Text(LineupCatalog.workspace(of: candidate.identity) ?? platform.name).font(Theme.Font.body).foregroundStyle(.secondary)
-                    }.tag(candidate.identity).help(candidate.url.path)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "candidate." + candidate.identity.dragToken))
-                }.environment(\.defaultMinListRowHeight, Theme.Size.row).overlay { if available.isEmpty { Text("暂无候选，可手动选择文件。").foregroundStyle(.secondary) } }
-                Button(model.discovering ? "正在发现…" : "刷新候选") { Task { await model.refreshCandidates() } }
-                    .disabled(model.discovering || !model.sourcePreferences.automaticDiscovery)
-                ForEach(model.discoveryNotices, id: \.self) { Text($0).font(Theme.Font.body).lineLimit(1).help($0) }
-            }
-            Text("仅接收所选说话者；Grok 固定首次确认的账号。")
-                .font(Theme.Font.body).foregroundStyle(.secondary)
-            Text(model.notice).font(Theme.Font.body).lineLimit(1).help(model.notice)
-            HStack {
-                Button("选择文件…") { chooseFile() }
-                Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(connecting ? "接入中…" : "接收所选") {
-                    connecting = true
-                    Task { await model.confirmCandidates(selection); selection = []; connecting = false }
-                }.disabled(connecting || selection.isEmpty).keyboardShortcut(.defaultAction)
-            }
-        }.padding(Theme.Space.xxl).frame(width: Theme.Size.connectionWidth, height: Theme.Size.connectionHeight)
-            .disabled(connecting)
-    }
-    private func chooseFile() {
-        let panel = model.makeSourcePanel(source: platform.id)
-        guard let window = NSApp.keyWindow else { return }
-        panel.beginSheetModal(for: window) { response in
-            guard response == .OK, let url = panel.url else { return }
-            Task { @MainActor in await model.attach(url, source: platform.id) }
+        Section {
+            Text("用 dsh 安装仓库里的 scripts/hooks/deepseek-harness 插件包；每个完成的顶层回合会交给 Sonori。").font(Theme.Font.body)
+        } header: { Text("\(platform.name) 插件") } footer: {
+            Text("插件只转发完成的回合，不读取模型凭据。")
         }
     }
 }

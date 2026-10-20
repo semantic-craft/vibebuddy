@@ -6,28 +6,20 @@ extension Platform {
     var symbol: String {
         switch id {
         case "claude-code": "asterisk"
-        case "zcode", "deepseek-harness", "opencode", "codex": "terminal"
-        case "grok-bot-cache": "sparkles"
-        case "cursor": "cursorarrow"
-        case "grok-build": "hammer"
-        case "antigravity": "paperplane"
+        case "deepseek-harness", "codex": "terminal"
         default: "app.dashed"
         }
     }
     var color: Color {
         switch id {
-        case "claude-code", "cursor": .orange
-        case "zcode": .primary
-        case "deepseek-harness", "opencode", "codex": .blue
-        case "grok-bot-cache": .purple
-        case "grok-build": .indigo
-        case "antigravity": .teal
+        case "claude-code": .orange
+        case "deepseek-harness", "codex": .blue
         default: .secondary
         }
     }
-    /// The known platform, else a long-lived 「其他平台」 placeholder for display.
+    /// The known platform, else a 「其他平台」 placeholder for display.
     static func display(_ id: String) -> Platform {
-        named(id) ?? Platform(id: id, name: "其他平台", transport: .file, requiresOptIn: false, isShortLived: false, speakerPolicy: .platform)
+        named(id) ?? Platform(id: id, name: "其他平台", requiresOptIn: false, speakerPolicy: .platform)
     }
 }
 

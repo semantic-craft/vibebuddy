@@ -48,11 +48,9 @@ import SonoriCore
         return .success(spoken)
     }
     static func spokenText(_ text: String, job: SpeechJob) -> String {
-        // The spoken prefix names file platforms only, never hook platforms.
-        let source = job.source.flatMap(Platform.named).flatMap { $0.transport == .hook ? nil : $0.name }
-        let origin = source.map { $0 == job.name ? job.name : "\(job.name)、\($0)" } ?? job.name
-        if job.voice.language.hasPrefix("ja") { return "\(origin)から、\(text)との通知です。" }
-        return "\(origin)。\(text)"
+        // The speaker's name is the prefix; the platform is not read out.
+        if job.voice.language.hasPrefix("ja") { return "\(job.name)から、\(text)との通知です。" }
+        return "\(job.name)。\(text)"
     }
     /// System speech takes at most 700 characters per utterance.
     static func chunks(_ text: String) -> [String] {

@@ -2,8 +2,8 @@ import Foundation
 import CSQLite
 
 /// One-time import of the 0.7 inbox (`inbox.sqlite`, or the `inbox-v1.json` it replaced) into
-/// the state file: speakers, connections and settings only. Reports and queued jobs are not
-/// carried over; Sonori keeps no history. The old files are renamed `.migrated-<time>` so the
+/// the state file: speakers and settings only. Reports, queued jobs and file connections are
+/// not carried over; Sonori keeps no history and reads no session files. The old files are renamed `.migrated-<time>` so the
 /// import never runs twice; a failed import leaves them in place for the next launch.
 public enum LegacyInboxImport {
     public enum Failure: Error { case unreadable(String) }
@@ -30,7 +30,7 @@ public enum LegacyInboxImport {
         for source in sources where FileManager.default.fileExists(atPath: source.path) {
             try? FileManager.default.moveItem(at: source, to: URL(fileURLWithPath: source.path + ".migrated-" + stamp))
         }
-        return "已从旧收件箱导入 \(snapshot.agents.count) 个说话者与 \(snapshot.connections.count) 个连接；历史回报未保留。"
+        return "已从旧收件箱导入 \(snapshot.agents.count) 个说话者；历史回报未保留。"
     }
 
     static func readJSON(_ url: URL) throws -> InboxSnapshot {
@@ -76,9 +76,8 @@ public enum LegacyInboxImport {
         var snapshot: InboxSnapshot?
         try rows("SELECT value FROM settings WHERE key='snapshot'") { snapshot = try decoder.decode(InboxSnapshot.self, from: blob($0, 0)) }
         guard var result = snapshot else { throw Failure.unreadable("inbox.sqlite 缺少设置行") }
-        result.agents = []; result.connections = []; result.reports = []; result.queue = []; result.sourceReportAliases = nil
+        result.agents = []; result.reports = []; result.queue = []; result.sourceReportAliases = nil
         try rows("SELECT profile FROM agents ORDER BY position") { result.agents.append(try decoder.decode(AgentProfile.self, from: blob($0, 0))) }
-        try rows("SELECT connection FROM connections ORDER BY position") { result.connections.append(try decoder.decode(SourceConnection.self, from: blob($0, 0))) }
         return result
     }
 }

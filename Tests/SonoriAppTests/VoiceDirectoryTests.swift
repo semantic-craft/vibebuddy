@@ -102,7 +102,6 @@ final class InstalledVoices: @unchecked Sendable {
         var profile = AgentProfile(id: identity, name: "Fixture", voice: .init(voiceID: "old", language: "en-US"))
         profile.overridesDefaults = true
         try store.save(profile)
-        try store.update { $0.connections = [.init(path: "fixture", scope: "local", sessionID: "speaker", source: "fixture")] }
         XCTAssertEqual(directory.snapshot.systemVoices, [old])
         installed.voices = [.init(binding: new)]
         XCTAssertFalse(flow.confirmVoice(profile))
@@ -119,16 +118,17 @@ final class InstalledVoices: @unchecked Sendable {
         let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
         let installed = InstalledVoices([.init(binding: .init(provider: "system", voiceID: "second", name: "Second", language: "en-US"))])
         let directory = VoiceDirectory(enumerate: installed.enumerate)
-        let identity = AgentIdentity(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "new-bot")
-        let model = AppModel(store: store, startMonitoring: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), voiceDirectory: directory,
-            sourceRoots: SourceRoots(home: root), sourceAttach: { _, _, _, _, _ in CodexBatch(identity: identity, reports: []) })
+        let identity = AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "new-session")
+        let model = AppModel(store: store, housekeeping: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()), voiceDirectory: directory,
+            sourceRoots: SourceRoots(home: root))
         var defaults = PlatformDefaults(); defaults.voice = .init(voiceID: "first", language: "en-US"); defaults.automaticallySeparateVoices = true
-        try store.update { var prefs = SourcePreferences(); prefs.defaults = ["grok-bot-cache": defaults]; $0.sourcePreferences = prefs }
-        try store.save(AgentProfile(id: .init(source: "grok-bot-cache", accountScope: "fixture", stableAgentID: "existing"), name: "Existing", voice: defaults.voice!))
+        try store.update { var prefs = SourcePreferences(); prefs.defaults = ["codex": defaults]; $0.sourcePreferences = prefs }
+        try store.save(AgentProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "existing"), name: "Existing", voice: defaults.voice!))
         XCTAssertEqual(model.voiceDirectory.snapshot.systemVoices.first?.voiceID, "second")
         installed.voices = [.init(binding: .init(provider: "system", voiceID: "replacement", name: "Replacement", language: "en-US"))]
         directory.invalidate()
-        await model.attach(root.appendingPathComponent("fixture.json"), source: "grok-bot-cache", expectedIdentity: identity)
+        _ = model // owns the directory the store consults for new speakers
+        try store.admit(ReportBatch(identity: identity, reports: []))
         let added = try XCTUnwrap(store.snapshot.agents.first { $0.id == identity })
         XCTAssertEqual(added.automaticVoice?.voiceID, "replacement")
         XCTAssertEqual(installed.enumerations, 2)

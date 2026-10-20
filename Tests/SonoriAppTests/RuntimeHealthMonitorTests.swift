@@ -14,15 +14,15 @@ import SonoriCore
         try store.save(agent)
         try store.receive(Report(nativeID: "r", agent: agent.id, text: "fixture", occurredAt: .now), historical: true)
         let clock = TestClock(now: Date(timeIntervalSince1970: 1_800_000_000))
-        let health = RuntimeHealthMonitor(store: store, pollP95: { 0.2 }, subscribeMetricKit: false,
+        let health = RuntimeHealthMonitor(store: store, subscribeMetricKit: false,
             probes: HealthProbes(footprint: { 1 }, cpuSeconds: { 1 }), clock: { clock.now })
         let dashboard = StatusDashboard(directory: root, isolated: true, defaults: defaults, writerOwned: true, health: health, activity: { (0, false, false) })
 
         await dashboard.refresh()
-        XCTAssertNotNil(dashboard.health.first { $0.kind == .pollP95 }?.breach)
+        XCTAssertNotNil(dashboard.health.first { $0.kind == .footprint })
         XCTAssertTrue(dashboard.health.first { $0.kind == .counts }?.value.contains("回报 1 条、档案 1") == true)
         XCTAssertTrue(dashboard.exportText.contains("## 运行健康"))
-        XCTAssertTrue(dashboard.exportText.contains("轮询每轮耗时 p95"))
+        XCTAssertTrue(dashboard.exportText.contains("主线程卡顿"))
         dashboard.stop()
     }
 }
