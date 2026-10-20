@@ -6,20 +6,23 @@ import SonoriAudio
 /// What a vendor can do with a delivery: take a natural-language direction, numeric prosody only, or nothing.
 public enum DeliveryCapability: Sendable, Equatable {
     case instructions, prosodyOnly, none
-    /// `model` is the profile's hand-set model when it has one: Doubao's `context_texts` is a
-    /// 语音合成大模型 2.0 feature, so a 1.0 resource id gets no direction (#263).
+    /// What this voice can do with a direction: the model is resolved the way the request
+    /// resolves it (catalog pin, hand-set model, vendor default), so the UI and the wire agree (#263).
+    public static func of(voice: VoiceProfile) -> DeliveryCapability {
+        guard let vendor = VoiceProvider(rawValue: voice.provider) else { return of(provider: voice.provider, model: voice.model) }
+        return of(provider: voice.provider, model: SpeechSynthesisConfiguration.effectiveModel(provider: vendor, voice: voice.voiceID, model: voice.model))
+    }
     public static func of(provider: String, model: String? = nil) -> DeliveryCapability {
         guard let vendor = VoiceProvider(rawValue: provider) else { return provider == "system" ? .prosodyOnly : .none }
         // Exhaustive on purpose: a new vendor has to say what it can do with a direction.
         return switch vendor {
-        case .doubao: (model ?? "").isEmpty || model == DoubaoSpeechSynthesizer.defaultModel ? .instructions : .none
+        case .doubao: DoubaoSpeechSynthesizer.acceptsDirections(model: model) ? .instructions : .none
         case .qwen, .openai, .gemini: .instructions
         case .edgeTTS, .minimax, .grok: .prosodyOnly
         case .mimo, .deepseek: .none
         }
     }
     /// The line the drawer shows under the delivery picker when the vendor cannot perform it.
-    public var limitation: String? { limitation(provider: nil) }
     public func limitation(provider: String?) -> String? {
         switch self {
         case .instructions: nil
@@ -49,7 +52,7 @@ public struct PersonaResolution: Sendable {
         var result = SpeechDelivery.plain
         // A delivery chosen on the speaker wins; otherwise the persona's own tone and prosody.
         if let language, let chosen = DeliveryCatalog.chosen(by: voice, language: language) ?? persona?.delivery(language: language) {
-            switch DeliveryCapability.of(provider: voice.provider, model: voice.model) {
+            switch DeliveryCapability.of(voice: voice) {
             case .instructions:
                 // The cloud vendors take the direction; only the numeric ones apply prosody.
                 result = SpeechDelivery(persona: chosen.persona, prosody: .neutral)

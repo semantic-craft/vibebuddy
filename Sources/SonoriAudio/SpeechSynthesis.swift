@@ -28,8 +28,10 @@ public struct SpeechSynthesisConfiguration: Sendable, Equatable {
     /// The persona each synthesizer frames in its own vendor's words.
     var persona: VoicePersona? { delivery.persona }
     /// The model the chosen voice needs when the catalog pins one (a TTS 2.0-only voice), else the configured one.
-    public var effectiveModel: String {
-        VoiceCatalog.voices(.readAloud, provider).first { $0.id == voice }?.requiredModel ?? model
+    public var effectiveModel: String { Self.effectiveModel(provider: provider, voice: voice, model: model) }
+    /// One rule for the request and for the capability shown in the UI (#263).
+    public static func effectiveModel(provider: VoiceProvider, voice: String, model: String?) -> String {
+        VoiceCatalog.voices(.readAloud, provider).first { $0.id == voice }?.requiredModel ?? model ?? SpeechSynthesis.support(provider)?.defaultModel ?? ""
     }
 
 }

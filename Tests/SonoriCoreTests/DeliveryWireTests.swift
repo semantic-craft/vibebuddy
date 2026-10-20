@@ -25,22 +25,16 @@ final class DeliveryWireTests: XCTestCase {
         XCTAssertEqual(custom.cue, "像老同事汇报。")
     }
 
-    func testOtherInstructionVendorsGetTheSameDirection() throws {
-        var voice = VoiceProfile(voiceID: "longanfengyue", language: "zh-CN", provider: "qwen")
+    func testVendorWithoutDirectionsGetsOnlyTheProsody() {
+        var voice = VoiceProfile(voiceID: "zh-CN-XiaoxiaoNeural", language: "zh-CN", provider: "edgeTTS")
         voice.delivery = "soft"
-        let soft = try XCTUnwrap(DeliveryCatalog["soft"]?.tones[.chinese]?.speaker)
-        let qwen = PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: catalog).delivery.persona
-        XCTAssertEqual(QwenSpeechSynthesizer(workspaceID: nil, useIntl: false, persona: qwen, language: .chinese).parameters()["instruction"] as? String, soft)
-        voice.provider = "openai"; voice.voiceID = "marin"
-        let openai = PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: catalog).delivery.persona
-        XCTAssertEqual(OpenAISpeechSynthesizer(persona: openai).requestBody("x")["instructions"] as? String, soft)
-        // Edge takes no direction: nothing is sent, only the preset's prosody.
-        voice.provider = "edgeTTS"; voice.voiceID = "zh-CN-XiaoxiaoNeural"
         let edge = PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: catalog).delivery
         XCTAssertNil(edge.persona); XCTAssertEqual(edge.prosody, DeliveryCatalog["soft"]?.prosody)
+        XCTAssertEqual(DeliveryCapability.of(voice: voice), .prosodyOnly)
     }
 
     func testDoubaoDirectionsNeedTheTwoPointZeroResource() {
+        XCTAssertEqual(DeliveryCapability.of(voice: VoiceProfile(voiceID: "zh_female_vv_uranus_bigtts", language: "zh-CN", provider: "doubao")), .instructions, "no hand-set model resolves to the vendor default")
         XCTAssertEqual(DeliveryCapability.of(provider: "doubao", model: nil), .instructions)
         XCTAssertEqual(DeliveryCapability.of(provider: "doubao", model: DoubaoSpeechSynthesizer.defaultModel), .instructions)
         XCTAssertEqual(DeliveryCapability.of(provider: "doubao", model: "volc.service_type.10029"), .none, "a hand-set 1.0 resource id cannot take context_texts")

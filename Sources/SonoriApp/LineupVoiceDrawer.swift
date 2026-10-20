@@ -181,7 +181,7 @@ struct LineupVoiceDrawer: View {
     }
     /// Delivery (#261): how the chosen voice performs, independent of the persona and the voice.
     @ViewBuilder private func deliveryControls(_ voice: VoiceProfile) -> some View {
-        let capability = DeliveryCapability.of(provider: voice.provider, model: voice.model)
+        let capability = DeliveryCapability.of(voice: voice)
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             Text("演绎").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary)
             ChipFlow {
@@ -203,19 +203,29 @@ struct LineupVoiceDrawer: View {
             if let limitation = capability.limitation(provider: voice.provider) {
                 Label(limitation, systemImage: "info.circle").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("deliveryLimit"))
             }
-            if capability != .none {
-                // Same text, same voice, same persona; only the direction differs. Nothing is saved.
-                Text("对比试听 · 当前：\(voice.delivery == DeliveryPreset.customID ? "自定义指令" : DeliveryCatalog[voice.delivery]?.name ?? "跟随人设")")
-                    .font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("compareCurrent"))
-                ChipFlow {
-                    Chip(title: "跟随人设", selected: false, identifier: ax("compare.none")) { player.preview(profile, delivery: "") }
-                    ForEach(DeliveryCatalog.presets) { preset in
-                        Chip(title: preset.name, selected: false, identifier: ax("compare.\(preset.id)")) { player.preview(profile, delivery: preset.id) }
-                    }
-                }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("compare"))
-                Text("点一个就用同一句、同一音色试听那种演绎；不改保存的选择。").font(Theme.Font.meta).foregroundStyle(.secondary)
-            }
+            if capability != .none { compareRow(voice, capability: capability) }
         }.padding(.vertical, Theme.Space.xs)
+    }
+    /// 对比试听 (#263): same line, same voice, same persona; only the direction differs. The
+    /// saved choice is highlighted and nothing is written.
+    @ViewBuilder private func compareRow(_ voice: VoiceProfile, capability: DeliveryCapability) -> some View {
+        let isCustom = voice.delivery == DeliveryPreset.customID
+        let current = isCustom ? "自定义指令" : DeliveryCatalog[voice.delivery]?.name ?? "跟随人设"
+        Text("对比试听 · 当前：\(current)").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("compareCurrent"))
+        ChipFlow {
+            Chip(title: "跟随人设", selected: voice.delivery == nil, identifier: ax("compare.none")) { player.preview(profile, delivery: "") }
+                .accessibilityLabel("试听跟随人设的演绎")
+            ForEach(DeliveryCatalog.presets) { preset in
+                Chip(title: preset.name, selected: voice.delivery == preset.id, identifier: ax("compare.\(preset.id)")) { player.preview(profile, delivery: preset.id) }
+                    .accessibilityLabel("试听「\(preset.name)」演绎")
+            }
+            if isCustom {
+                Chip(title: "自定义指令", selected: true, identifier: ax("compare.custom")) { player.preview(profile) }
+                    .accessibilityLabel("试听自定义指令演绎")
+            }
+        }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("compare"))
+        Text(capability == .prosodyOnly ? "点一个就用同一句、同一音色试听；这个服务只换语速和音高，不换语气。不改保存的选择。"
+             : "点一个就用同一句、同一音色试听那种演绎；不改保存的选择。").font(Theme.Font.meta).foregroundStyle(.secondary)
     }
     private func commitCue() {
         guard let draft = cueDraft else { return }

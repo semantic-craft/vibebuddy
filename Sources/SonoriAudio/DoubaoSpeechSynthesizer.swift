@@ -13,6 +13,8 @@ public struct DoubaoSpeechSynthesizer: SpeechSynthesizer {
     /// resource id, and the voice carries the rest.
     public static let defaultModel = "seed-tts-2.0"
     public static let defaultVoice = "zh_female_vv_uranus_bigtts"
+    /// `context_texts` (语音指令) is a 语音合成大模型 2.0 feature; a hand-set legacy resource id would ignore or reject it.
+    public static func acceptsDirections(model: String?) -> Bool { (model ?? "").isEmpty || model == defaultModel }
 
     let model: String
     let voice: String
