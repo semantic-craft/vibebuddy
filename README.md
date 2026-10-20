@@ -8,7 +8,7 @@
 - [进度与交接](docs/HANDOFF.md)
 - [开发与代理约定](AGENTS.md)
 - [决策台账](docs/DECISIONS.md)
-- [Spec](docs/planning/backlog/voice-app/PRD.md)
+- [UI 规格](docs/planning/backlog/voice-app/SPEC-ui-v1.md)
 
 Sonori 常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳过、勿扰与待播放数量；「阵容…」（⌘L）打开平台／说话者列表，在右侧检查器配置声音。「我的分组」用于跨平台整理；菜单栏面板列出最近几条回报，可重播或复制原文。「设置…」（⌘,）提供通用、声音服务商、摘要与来源配置。关闭全部窗口后仍留在菜单栏；打开阵容或设置时临时显示 Dock 图标。顶部胶囊浮层可在通用设置关闭。
 
