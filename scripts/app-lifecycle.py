@@ -180,7 +180,7 @@ def stale_build(app, root=ROOT):
     return None
 
 
-def run(app, preview, minutes=30):
+def run(app, preview, minutes=30, open_windows=()):
     # A failed build leaves the previous App in dist/; running it would test old code (2026-10-19).
     newer = stale_build(app)
     if newer is not None:
@@ -191,6 +191,8 @@ def run(app, preview, minutes=30):
         arguments = ['--ui-smoke-test', '--qa-lifetime-seconds', str(int(minutes * 60))]
         if preview != 'smoke':
             arguments.append('--' + preview + '-preview')
+        # QA-only windows to open at launch (settings, a hosted copy of the menu bar panel).
+        arguments.extend('--open-' + name for name in open_windows)
         # The child inherits both locks: killing only the wrapper cannot reclaim a live App
         # or let a second QA instance start beside it.
         child = subprocess.Popen([str(target / 'Contents/MacOS/Sonori'), *arguments],
@@ -320,6 +322,7 @@ def main():
     verify.add_argument('--app', type=Path, default=ROOT / 'dist/Sonori.app')
     verify.add_argument('--preview', choices=['smoke', 'lineup', 'onboarding'], default='lineup')
     verify.add_argument('--minutes', type=float, default=30, help='the QA App quits itself after this long')
+    verify.add_argument('--open', action='append', default=[], choices=['settings', 'menu-panel'], help='also open this window at launch (repeatable)')
     sub.add_parser('recover')
     installer = sub.add_parser('install')
     installer.add_argument('--app', required=True, type=Path)
@@ -328,7 +331,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == 'run':
-            return run(args.app.absolute(), args.preview, args.minutes)
+            return run(args.app.absolute(), args.preview, args.minutes, args.open)
         if args.action == 'recover':
             recover(session_root())
         else:

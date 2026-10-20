@@ -11,6 +11,7 @@ enum AXID {
     static func lineupRow(_ id: String) -> String { "sonori.lineup.row.\(id)" }
     static func lineupPlatform(_ id: String) -> String { "sonori.lineup.platform.\(id)" }
     static func lineupGroup(_ id: String) -> String { "sonori.lineup.group.\(id)" }
+    static func lineupPlatformSection(_ id: String) -> String { "sonori.lineup.section.\(id)" }
     static func lineupVoice(_ id: String) -> String { "sonori.lineup.voice.\(id)" }
     static func lineupPreset(_ id: String) -> String { "sonori.lineup.preset.\(id)" }
     static func child(_ parent: String, _ element: String) -> String { "\(parent).\(element)" }
@@ -53,6 +54,11 @@ enum AXID {
     static let menuEmpty = "sonori.menu.empty"
     static let menuRecent = "sonori.menu.recent"
     static let menuConnect = "sonori.menu.connect"
+    static let menuPending = "sonori.menu.pending"
+    static let menuPersonas = "sonori.menu.personas"
+    static let menuPersonaManage = "sonori.menu.personaManage"
+    static let menuNowPlayingText = "sonori.menu.nowPlayingText"
+    static let panelMute = "sonori.menu.mute"
     static func sourceToggle(_ id: String) -> String { "sonori.sources.toggle.\(id)" }
     static func sourceDetail(_ id: String) -> String { "sonori.settings.platform.\(id)" }
     static func report(_ id: String) -> String { "sonori.menu.report.\(id)" }

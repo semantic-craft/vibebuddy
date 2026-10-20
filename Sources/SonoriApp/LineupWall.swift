@@ -83,21 +83,18 @@ struct LineupWall: View {
                 lifecycleBar(visible: visible.count)
                 Divider()
                 List(selection: $selected) {
-                    ForEach(LineupSessionGroup.groups(visible), id: \.id) { group in
-                        if let title = group.title {
-                            DisclosureGroup {
-                                ForEach(group.members) { profile in row(profile) }
-                            } label: {
-                                // Same icon column and insets as member rows so the tree lines up.
-                                SonoriRow {
-                                    Image(systemName: "folder").frame(width: Theme.Size.tileInline, height: Theme.Size.tileInline).accessibilityHidden(true)
-                                    Text("\(title) · \(group.members.count) 个会话").font(Theme.Font.rowTitle).lineLimit(1).truncationMode(.middle)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineupGroup(group.id))
-                                    .listRowInsets(Self.rowInsets)
-                            }
-                        } else {
-                            ForEach(group.members) { profile in row(profile) }
+                    // 「平台 › 项目」: one section per platform, one row per project (or platform) speaker.
+                    ForEach(Self.platformSections(visible), id: \.source) { section in
+                        Section {
+                            ForEach(section.members) { profile in row(profile) }
+                        } header: {
+                            HStack(spacing: Theme.Space.sm) {
+                                PlatformBadge(source: section.source, size: Theme.Size.tileInline)
+                                Text(Platform.display(section.source).name).font(Theme.Font.rowTitle)
+                                Spacer()
+                                let muted = section.members.filter { store.isMuted($0.id) }.count
+                                Text(muted > 0 ? "\(section.members.count) 位 · \(muted) 个已静音" : "\(section.members.count) 位").font(Theme.Font.meta).foregroundStyle(.secondary)
+                            }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineupPlatformSection(section.source))
                         }
                     }
                 }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
@@ -123,7 +120,7 @@ struct LineupWall: View {
         // Bordered style is scoped to the columns: on the root it also restyles the
         // system sidebar toggle in the toolbar (the grey plate PR70 tried to hide).
         .font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
-        .navigationSubtitle(player.current == nil ? "\(visible.count) 位" : "\(visible.count) 位 · 正在朗读")
+        .navigationSubtitle(Self.subtitle(count: visible.count, muted: store.announcements.mutedSpeakers.count, speaking: player.current != nil))
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
             if let identity = selected, let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
                 LineupVoiceDrawer(profile: profile, model: model, store: store, player: player, services: model.voiceServices, searchField: $searchField, close: { selected = nil })
@@ -165,6 +162,9 @@ struct LineupWall: View {
         }
         .onChange(of: showEnded) { _, _ in selected = nil }
         .task { LineupPreviewFixture.seed(model: model, store: store) }
+    }
+    static func subtitle(count: Int, muted: Int, speaking: Bool) -> String {
+        [count.description + " 位", muted > 0 ? "\(muted) 个项目已静音" : "", speaking ? "正在朗读" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private func focusSearch() {
         if selected == nil { searchRequest += 1 } else { searchField = .voice }
@@ -245,12 +245,31 @@ struct LineupWall: View {
             .accessibilityElement(children: .contain).accessibilityIdentifier(AXID.lineup("setup"))
         }
     }
+    /// Speakers in platform display order; a section only for platforms with a visible speaker.
+    static func platformSections(_ profiles: [AgentProfile]) -> [(source: String, members: [AgentProfile])] {
+        let order = Dictionary(uniqueKeysWithValues: Platform.all.enumerated().map { ($1.id, $0) })
+        let grouped = Dictionary(grouping: profiles, by: \.id.source)
+        return grouped.keys.sorted { (order[$0] ?? Int.max, $0) < (order[$1] ?? Int.max, $1) }.map { ($0, grouped[$0] ?? []) }
+    }
+    /// The mute switch of a project (or platform) speaker: a model value, kept outside the row's button.
+    private func muteSwitch(_ profile: AgentProfile) -> some View {
+        let muted = store.isMuted(profile.id)
+        let name = model.displayName(profile)
+        return Toggle("静音 \(name)", isOn: Binding(get: { store.isMuted(profile.id) }, set: { value in model.perform { try store.setMuted(value, speaker: profile.id) } }))
+            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+            .accessibilityLabel("静音 \(name)").accessibilityValue(muted ? "已静音，回报只记不播" : "播报")
+            .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "mute"))
+            .accessibilityAction { model.perform { try store.setMuted(!muted, speaker: profile.id) } }
+            .help(muted ? "已静音：这个项目的回报只记不播" : "静音这个项目：回报只记不播")
+    }
     private func row(_ profile: AgentProfile) -> some View {
         let effective = store.resolvedProfile(profile)
+        let muted = store.isMuted(profile.id)
         let rule = effective.milestoneRule.effectiveAnnouncement
         let isCurrent = player.current.flatMap { job in store.snapshot.reports.first { $0.id == job.reportID }?.agent } == profile.id
-        let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : profile.automatic ? "自动朗读已开启" : "已静音"
-        return SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", profile.hasOverrides ? "音色 \(LineupCatalog.voice(of: effective).name)" : "跟随默认音色", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
+        let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : muted ? "项目已静音，回报只记不播" : profile.automatic ? "自动朗读已开启" : "已静音"
+        return HStack(spacing: Theme.Space.xs) {
+        SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", profile.hasOverrides ? "音色 \(LineupCatalog.voice(of: effective).name)" : "跟随默认音色", rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
             PlatformBadge(source: profile.id.source, size: Theme.Size.tileInline)
@@ -274,6 +293,7 @@ struct LineupWall: View {
                     .font(Theme.Font.meta).foregroundStyle(Color.accentColor)
             }
             if !profile.automatic { Label("已静音", systemImage: "speaker.slash").font(Theme.Font.body) }
+            if muted { Text("已静音 · 只记不播").font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1).fixedSize().accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "muted")) }
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
             // Fixed trailing columns keep rule icons and times aligned across rows.
             Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")
@@ -286,11 +306,14 @@ struct LineupWall: View {
             }.font(Theme.Font.meta).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: Theme.Size.lineupTimeColumn, alignment: .trailing)
         }
+            if profile.id.isProjectSpeaker || profile.id.isPlatformSpeaker { muteSwitch(profile) }
+        }
             .listRowInsets(Self.rowInsets)
             // The speaker being read keeps a faint accent band, so it is found without scanning for the label.
             .listRowBackground(isCurrent ? RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous)
                 .fill(Color.accentColor.opacity(Theme.Opacity.hover)).padding(.horizontal, Theme.Space.sm) : nil)
             .listRowSeparator(.hidden).tag(profile.id).help(LineupCatalog.identityTooltip(profile.id))
+            .opacity(muted && !isCurrent ? Theme.Opacity.mutedRow : Theme.Opacity.visible)
             .draggable(profile.id.dragToken)
             .contextMenu {
                 Button("检查说话者") { selected = profile.id }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "inspect"))
@@ -304,6 +327,9 @@ struct LineupWall: View {
                     Button("移出分组") { model.perform { try store.moveAgent(profile.id, to: "未分组") } }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "removeGroup"))
                 }
                 Button(preferences.isPinned(profile.id) ? "取消钉住" : "钉住") { preferences.setPinned(!preferences.isPinned(profile.id), for: profile.id) }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "pin"))
+                if profile.id.isProjectSpeaker || profile.id.isPlatformSpeaker {
+                    Button(muted ? "恢复播报" : "静音此项目") { model.perform { try store.setMuted(!muted, speaker: profile.id) } }
+                }
             }
     }
 

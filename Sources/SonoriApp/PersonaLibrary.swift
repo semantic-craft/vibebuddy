@@ -22,6 +22,24 @@ import SonoriCore
         failures = loaded.failures.mapValues { Self.describe($0) }
     }
     func persona(_ id: String?) -> Persona? { catalog[id] }
+    enum CreateFailure: Error { case noDirectory, noTemplate }
+    /// A new persona file from the bundled 「严肃播报」 template, named 新人设 (2, 3…), reloaded at once.
+    @discardableResult func createPersona() throws -> URL {
+        guard let directory else { throw CreateFailure.noDirectory }
+        guard let template = PersonaLibraryLoader.bundledFiles().first(where: { $0.lastPathComponent == "serious.md" }) else { throw CreateFailure.noTemplate }
+        let text = String(decoding: try Data(contentsOf: template), as: UTF8.self)
+        let taken = Set(catalog.personas.map(\.id)).union(failures.keys)
+        var number = 1
+        while taken.contains("custom-\(number)") || FileManager.default.fileExists(atPath: directory.appendingPathComponent("custom-\(number).md").path) { number += 1 }
+        let name = number == 1 ? "新人设" : "新人设 \(number)"
+        let body = text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.hasPrefix("name:") ? "name: \(name)" : $0.hasPrefix("description:") ? "description: 从「严肃播报」复制，改成你要的口吻" : String($0) }.joined(separator: "\n")
+        let url = directory.appendingPathComponent("custom-\(number).md")
+        try body.write(to: url, atomically: true, encoding: .utf8)
+        reload()
+        return url
+    }
+    /// The file behind a persona id, when the library reads a folder.
+    func file(for id: String) -> URL? { directory?.appendingPathComponent(id + ".md") }
     static func describe(_ error: Error) -> String {
         switch error as? Persona.ParseFailure {
         case .missingFrontmatter: "缺少开头的 --- 元数据块"
