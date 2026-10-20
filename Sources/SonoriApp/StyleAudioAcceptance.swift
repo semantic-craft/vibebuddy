@@ -36,8 +36,7 @@ import SonoriCore
             let language = PlaybackController.voiceLanguage(item.language) ?? .chinese
             let persona = catalog[item.persona] ?? catalog["coquettish"]
             let text = persona?.previewLine(language) ?? language.readAloudPreview
-            let delivery = catalog[item.persona]?.delivery(for: item.provider, language: language) ?? .plain
-            row["effectiveVoice"] = SpeechSynthesisConfiguration(provider: item.provider, model: "", voice: item.voice, language: language, delivery: delivery).effectiveVoice
+            row["voice"] = item.voice
             let started = Date()
             do {
                 let settings = model.store.snapshot.voiceProviderSettings?[item.provider.rawValue] ?? VoiceProviderSettings()

@@ -28,6 +28,62 @@ import XCTest
         XCTAssertNil(reloaded.resolvedProfile(restored).voice.style)
         XCTAssertEqual(reloaded.resolvedProfile(restored).voice.voiceID, platform.voiceID)
     }
+    func testDeliveryChoiceIsItsOwnFieldAndKeepsFollowingTheVoice() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("state.json")
+        let store = try InboxStore(url: url)
+        var defaults = PlatformDefaults(); defaults.voice = platform
+        try store.update { $0.sourcePreferences = SourcePreferences(); $0.sourcePreferences?.defaults = ["codex": defaults] }
+        let profile = store.newProfile(id: identity("delivery"), name: "Fixture", availableVoices: [])
+        try store.save(profile)
+        try store.adjustVoice(for: profile.id) { $0.delivery = "mature" }
+        try store.adjustVoice(for: profile.id) { $0.delivery = DeliveryPreset.customID; $0.deliveryCue = "像老同事汇报" }
+        let reloaded = try InboxStore(url: url)
+        let saved = try XCTUnwrap(reloaded.snapshot.agents.first { $0.id == profile.id })
+        XCTAssertFalse(saved.overridesVoice, "a delivery is not a voice choice")
+        XCTAssertEqual(saved.overriddenFields, [.delivery])
+        let resolved = reloaded.resolvedProfile(saved).voice
+        XCTAssertEqual(resolved.voiceID, platform.voiceID)
+        XCTAssertEqual(resolved.delivery, DeliveryPreset.customID); XCTAssertEqual(resolved.deliveryCue, "像老同事汇报")
+        XCTAssertNil(resolved.style, "persona untouched")
+        try reloaded.adjustVoice(for: profile.id) { $0.delivery = nil; $0.deliveryCue = nil }
+        let restored = try XCTUnwrap(reloaded.snapshot.agents.first { $0.id == profile.id })
+        XCTAssertEqual(restored.overriddenFields, [])
+        XCTAssertNil(reloaded.resolvedProfile(restored).voice.delivery)
+    }
+    /// Before #261 a persona's `voices:` replaced the chosen voice on Chinese reads. A speaker that
+    /// chose both its voice and that persona actually sounded like the persona's voice; loading
+    /// once pins that voice so the upgrade changes nothing audible. Following speakers keep following.
+    func testUpgradePinsThePersonaVoiceOnlyWhereItWasHeard() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("state.json")
+        var snapshot = InboxSnapshot()
+        var chosen = AgentProfile(id: identity("chosen"), name: "Chosen", voice: VoiceProfile(voiceID: "zh_female_vv_uranus_bigtts", language: "zh-CN", provider: "doubao", model: "seed-tts-2.0"))
+        chosen.overridesDefaults = true; chosen.voice.style = "sajiao"
+        chosen.catalogVoice = LineupVoice(provider: "doubao", voiceID: "zh_female_vv_uranus_bigtts", name: "VV", language: "zh-CN", model: "seed-tts-2.0")
+        var following = AgentProfile(id: identity("following"), name: "Following", voice: chosen.voice)
+        following.overridesDefaults = false; following.voice.style = "sajiao"
+        var english = chosen; english.id = identity("english"); english.voice.language = "en-US"; english.catalogVoice = nil
+        var global = chosen; global.id = identity("global"); global.voice.style = nil
+        snapshot.persona = "sajiao"
+        snapshot.agents = [chosen, following, english, global]
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try JSONEncoder().encode(snapshot).write(to: url)
+        let store = try InboxStore(url: url)
+        let pinned = try XCTUnwrap(store.snapshot.agents.first { $0.id == chosen.id })
+        XCTAssertEqual(pinned.voice.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts", "what it sounded like before")
+        XCTAssertEqual(pinned.catalogVoice?.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts")
+        XCTAssertEqual(pinned.voice.style, "sajiao"); XCTAssertNil(pinned.voice.delivery)
+        XCTAssertEqual(store.snapshot.agents.first { $0.id == following.id }?.voice.voiceID, "zh_female_vv_uranus_bigtts", "a following speaker is not pinned")
+        XCTAssertEqual(store.snapshot.agents.first { $0.id == english.id }?.voice.voiceID, "zh_female_vv_uranus_bigtts", "persona voices only replaced Chinese reads")
+        XCTAssertEqual(store.snapshot.agents.first { $0.id == global.id }?.voice.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts", "its own voice under the global persona was heard the same way")
+        XCTAssertNil(store.snapshot.agents.first { $0.id == global.id }?.voice.style, "pinning the voice does not pin the persona")
+        // Runs once: choosing the original voice back must survive the next launch.
+        try store.assignVoice(LineupVoice(provider: "doubao", voiceID: "zh_female_vv_uranus_bigtts", name: "VV", language: "zh-CN", model: "seed-tts-2.0"), to: chosen.id)
+        XCTAssertEqual(try InboxStore(url: url).snapshot.agents.first { $0.id == chosen.id }?.voice.voiceID, "zh_female_vv_uranus_bigtts")
+    }
     func testOldSnapshotRetainsExplicitBindingsAndFrozenJobs() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

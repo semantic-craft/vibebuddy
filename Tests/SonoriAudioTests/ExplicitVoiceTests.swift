@@ -5,7 +5,7 @@ struct ExplicitVoiceTests {
     @Test func assignedVoiceSurvivesLanguageSelection() {
         let config = SpeechSynthesisConfiguration(provider: .minimax, model: "test-model",
             voice: "my-agent-voice", language: .chinese)
-        #expect(config.effectiveVoice == "my-agent-voice")
+        #expect(config.voice == "my-agent-voice")
         #expect(config.effectiveModel == "test-model")
         let japanese = SpeechSynthesisConfiguration(provider: .qwen, model: "test-model",
             voice: "longanqian", language: .japanese)

@@ -531,7 +531,7 @@ enum ConnectionStatus {
         default: return nil
         }
         var fallback = VoiceProfile(voiceID: id, language: language, rate: voice.rate, volume: voice.volume, provider: "edgeTTS")
-        fallback.style = voice.style
+        fallback.style = voice.style; fallback.delivery = voice.delivery; fallback.deliveryCue = voice.deliveryCue
         return fallback
     }
 }

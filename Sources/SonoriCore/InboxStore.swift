@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import OSLog
+import SonoriAudio
 
 public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, conflict, missingAgent, missingReport, queueFull }
 
@@ -38,8 +39,9 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             for i in snapshot.agents.indices {
                 snapshot.agents[i].voice = snapshot.agents[i].voice.binding(snapshot.agents[i].catalogVoice)
             }
-        } else { snapshot = InboxSnapshot() }
-        needsSave = Self.dropRetiredPlatforms(&snapshot)
+            needsSave = Self.pinPersonaVoices(&snapshot, personas: PersonaLibraryLoader.bundled())
+        } else { snapshot = InboxSnapshot(); snapshot.personaVoicesPinned = true }   // nothing older than #261 to pin
+        needsSave = Self.dropRetiredPlatforms(&snapshot) || needsSave
         needsSave = Self.releaseSessionPins(&snapshot) || needsSave
         let previousChimes = snapshot.agents.map(\.chime)
         ProgressChime.assign(in: &snapshot.agents, preferences: snapshot.sourcePreferences)
@@ -68,6 +70,26 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             snapshot.agents[i].retainsSession = nil; changed = true
         }
         return changed
+    }
+    /// Before #261 a persona's `voices:` replaced the chosen voice on Chinese reads. A speaker
+    /// that chose its own voice and read with a persona (its own or the global one) was heard
+    /// with the persona's voice; pin it once so the upgrade changes nothing audible. Speakers
+    /// following a platform voice keep following; nothing swaps their voice any more (DECISIONS 2026-10-20).
+    static func pinPersonaVoices(_ snapshot: inout InboxSnapshot, personas: PersonaCatalog) -> Bool {
+        guard snapshot.personaVoicesPinned != true else { return false }
+        snapshot.personaVoicesPinned = true
+        let qwenIntl = snapshot.voiceProviderSettings?["qwen"]?.qwenUseIntl ?? false
+        for i in snapshot.agents.indices {
+            let profile = snapshot.agents[i]
+            guard profile.overridesVoice, let persona = personas[profile.voice.style ?? snapshot.persona],
+                  let provider = VoiceProvider(rawValue: profile.voice.provider), let bound = persona.voices[provider],
+                  profile.voice.language.lowercased().hasPrefix("zh"), !(provider == .qwen && qwenIntl) else { continue }
+            snapshot.agents[i].voice.voiceID = bound.voice; snapshot.agents[i].voice.model = bound.model
+            snapshot.agents[i].catalogVoice = LineupVoice(provider: provider.rawValue, voiceID: bound.voice,
+                name: VoiceCatalog.voices(.readAloud, provider).first { $0.id == bound.voice }?.name ?? bound.voice,
+                language: profile.voice.language, model: bound.model)
+        }
+        return true
     }
     /// Synchronous commit for load-time migration; a throw leaves memory unchanged.
     private func persistNow(_ value: InboxSnapshot) throws {

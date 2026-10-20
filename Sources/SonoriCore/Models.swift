@@ -20,11 +20,16 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
     /// Persona id (`Persona.id`); nil follows the global persona (`InboxSnapshot.persona`).
     /// Optional so stored profiles from before personas decode unchanged.
     public var style: String?
+    /// Delivery preset id (`DeliveryPreset.id`) or `DeliveryPreset.customID`; nil follows the
+    /// persona's own delivery (#261).
+    public var delivery: String?
+    /// The direction sent verbatim when `delivery` is custom.
+    public var deliveryCue: String?
     public init(voiceID: String, language: String, rate: Float = 0.5, volume: Float = 1, provider: String = "system", model: String? = nil, allowsFallback: Bool = false) {
         self.provider = provider; self.model = model; self.allowsFallback = allowsFallback
         self.voiceID = voiceID; self.language = language; self.rate = rate; self.volume = volume
     }
-    enum CodingKeys: String, CodingKey { case provider, model, allowsFallback, voiceID, language, rate, volume, style }
+    enum CodingKeys: String, CodingKey { case provider, model, allowsFallback, voiceID, language, rate, volume, style, delivery, deliveryCue }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? "system"
@@ -35,6 +40,8 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
         rate = try c.decode(Float.self, forKey: .rate)
         volume = try c.decode(Float.self, forKey: .volume)
         style = try c.decodeIfPresent(String.self, forKey: .style)
+        delivery = try c.decodeIfPresent(String.self, forKey: .delivery)
+        deliveryCue = try c.decodeIfPresent(String.self, forKey: .deliveryCue)
     }
     public func binding(_ catalog: LineupVoice?) -> Self {
         guard let catalog else { return self }
@@ -86,6 +93,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         var fields: [OverriddenField] = []
         if overridesVoice { fields.append(.voice) }
         if voice.style != nil { fields.append(.persona) }
+        if voice.delivery != nil { fields.append(.delivery) }
         if reading != nil { fields.append(.reading) }
         if milestoneRule != MilestoneRule() { fields.append(.rule) }
         return fields
@@ -151,8 +159,8 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
 
 /// A speaker setting that can be set on the speaker itself instead of inherited.
 public enum OverriddenField: String, CaseIterable, Sendable {
-    case voice, persona, reading, rule
-    public var label: String { switch self { case .voice: "音色"; case .persona: "人设"; case .reading: "朗读方式"; case .rule: "提示规则" } }
+    case voice, persona, delivery, reading, rule
+    public var label: String { switch self { case .voice: "音色"; case .persona: "人设"; case .delivery: "演绎"; case .reading: "朗读方式"; case .rule: "提示规则" } }
 }
 
 public enum PlaybackState: String, Codable, Sendable {
@@ -249,6 +257,8 @@ public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var voiceProviderSettings: [String: VoiceProviderSettings]?
     /// The persona every speaker without its own follows; nil reads plainly.
     public var persona: String?
+    /// Set once #261's load-time pin of persona voices has run (`InboxStore.pinPersonaVoices`).
+    public var personaVoicesPinned: Bool?
     /// Prefix, introduction and muted speakers (设置 › 播报); nil is the default rule set.
     public var announcements: AnnouncementPreferences?
     public var sourceReportAliases: [String: String]?

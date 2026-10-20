@@ -37,8 +37,8 @@ public struct Persona: Identifiable, Equatable, Sendable {
     public var examples: [VoiceLanguage: [String]] = [:]
     /// What the speaker says when the agent takes a prompt, per language; see `TurnOpening`.
     public var openings: [VoiceLanguage: [String]] = [:]
-    /// Voices that already carry the persona, per vendor. Verified for Chinese on the vendors'
-    /// China endpoints only, so they apply to Chinese reads and not to Qwen's Singapore region.
+    /// Voices the file recommends per vendor (verified for Chinese on the vendors' China
+    /// endpoints). A suggestion for presets (#264); choosing the persona never applies them (#261).
     public var voices: [VoiceProvider: StyledVoice] = [:]
     public var prosody = VoiceProsody.neutral
 
@@ -54,10 +54,10 @@ public struct Persona: Identifiable, Equatable, Sendable {
     public func tone(_ language: VoiceLanguage) -> VoicePersona? {
         tones[language].map { VoicePersona(tone: $0.tone, speaker: $0.speaker, language: language) }
     }
-    /// What the synthesizer gets for this vendor and language.
-    public func delivery(for provider: VoiceProvider, language: VoiceLanguage, qwenUseIntl: Bool = false) -> SpeechDelivery {
-        let voice = language == .chinese && !(provider == .qwen && qwenUseIntl) ? voices[provider] : nil
-        return SpeechDelivery(persona: tone(language), voice: voice, prosody: prosody)
+    /// The persona's own delivery: its tone for the language and its prosody. The voice is not
+    /// part of it (#261).
+    public func delivery(language: VoiceLanguage) -> SpeechDelivery {
+        SpeechDelivery(persona: tone(language), prosody: prosody)
     }
 
     public enum ParseFailure: Error, Equatable { case missingFrontmatter, missingName, badVoice(String), unknownProvider(String) }

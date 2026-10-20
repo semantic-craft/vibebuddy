@@ -27,14 +27,9 @@ public struct SpeechSynthesisConfiguration: Sendable, Equatable {
 
     /// The persona each synthesizer frames in its own vendor's words.
     var persona: VoicePersona? { delivery.persona }
-    /// The persona's own voice when it has one: the persona lives mostly in the voice, so it
-    /// outranks the assigned voice. Without one the explicitly assigned agent voice stays.
-    public var styledVoice: StyledVoice? { delivery.voice }
-    public var effectiveVoice: String { styledVoice?.voice ?? voice }
+    /// The model the chosen voice needs when the catalog pins one (a TTS 2.0-only voice), else the configured one.
     public var effectiveModel: String {
-        styledVoice?.model
-            ?? VoiceCatalog.voices(.readAloud, provider).first { $0.id == voice }?.requiredModel
-            ?? model
+        VoiceCatalog.voices(.readAloud, provider).first { $0.id == voice }?.requiredModel ?? model
     }
 
 }
@@ -100,7 +95,7 @@ public enum SpeechSynthesis {
         case .qwen:
             return Support(defaultModel: QwenSpeechSynthesizer.defaultModel,
                            defaultVoice: QwenSpeechSynthesizer.defaultVoice) {
-                QwenSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice,
+                QwenSpeechSynthesizer(model: $0.effectiveModel, voice: $0.voice,
                                       workspaceID: $0.qwenWorkspaceID, useIntl: $0.qwenUseIntl,
                                       persona: $0.persona, language: $0.language)
             }
@@ -112,12 +107,12 @@ public enum SpeechSynthesis {
         case .doubao:
             return Support(defaultModel: DoubaoSpeechSynthesizer.defaultModel,
                            defaultVoice: DoubaoSpeechSynthesizer.defaultVoice) {
-                DoubaoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, persona: $0.persona, language: $0.language)
+                DoubaoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.voice, persona: $0.persona, language: $0.language)
             }
         case .minimax:
             return Support(defaultModel: MiniMaxSpeechSynthesizer.defaultModel,
                            defaultVoice: MiniMaxSpeechSynthesizer.defaultVoice) {
-                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, prosody: $0.delivery.prosody, language: $0.language)
+                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.voice, prosody: $0.delivery.prosody, language: $0.language)
             }
         case .gemini:
             return Support(defaultModel: GeminiSpeechSynthesizer.defaultModel,
@@ -128,7 +123,7 @@ public enum SpeechSynthesis {
             return Support(defaultModel: EdgeTTSSpeechSynthesizer.defaultModel,
                            defaultVoice: EdgeTTSSpeechSynthesizer.defaultVoice) {
                 let prosody = $0.delivery.prosody
-                return EdgeTTSSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, rate: prosody.edgeRate, pitch: prosody.edgePitch)
+                return EdgeTTSSpeechSynthesizer(model: $0.effectiveModel, voice: $0.voice, rate: prosody.edgeRate, pitch: prosody.edgePitch)
             }
         case .grok:
             return Support(defaultModel: GrokSpeechSynthesizer.defaultModel, defaultVoice: GrokSpeechSynthesizer.defaultVoice) {
@@ -136,7 +131,7 @@ public enum SpeechSynthesis {
             }
         case .mimo:
             return Support(defaultModel: MiMoSpeechSynthesizer.defaultModel, defaultVoice: MiMoSpeechSynthesizer.defaultVoice) {
-                MiMoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice)
+                MiMoSpeechSynthesizer(model: $0.effectiveModel, voice: $0.voice)
             }
         case .deepseek:
             return nil
