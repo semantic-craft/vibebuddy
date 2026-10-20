@@ -9,7 +9,7 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | 路径 | 职责 |
 |---|---|
 | `Sources/SonoriApp/` | 应用入口、菜单栏、窗口、阵容、设置与播放协调 |
-| `Sources/SonoriCore/` | 身份、内存收件箱与状态文件、Hook 接收与安装器、摘要与朗读配置 |
+| `Sources/SonoriCore/` | 身份、内存收件箱与状态文件、Hook 接收与安装器、人设文件（`Personas/`）、摘要与朗读配置 |
 | `Sources/SonoriAudio/` | 音色目录、语音供应商、分块合成与播放队列 |
 | `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
 | `Tests/` | App、Core、Audio 测试及迁移 fixtures |

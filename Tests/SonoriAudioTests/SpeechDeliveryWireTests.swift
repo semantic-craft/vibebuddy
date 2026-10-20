@@ -2,10 +2,15 @@ import Foundation
 import Testing
 @testable import SonoriAudio
 
-/// Every pronunciation lever VibeBuddy ships, checked on Sonori's wire.
-struct VoiceStyleParityTests {
-    @Test func standardSendsNoInstructionAnywhere() {
-        #expect(VoiceStyle.standard.persona(.chinese) == nil)
+/// Every delivery lever a persona can pull, checked on Sonori's wire with inline personas.
+struct SpeechDeliveryWireTests {
+    static let sweet = VoicePersona(tone: "清甜轻快、带一点俏皮", speaker: "清甜明亮的声音，语调轻快自然，带一点俏皮，吐字清楚。", language: .chinese)
+    static let sweetJa = VoicePersona(tone: "甘く可愛らしい", speaker: "明るく柔らかな声。軽やかで、少し茶目っ気のある自然な口調。", language: .japanese)
+    static let seriousEn = VoicePersona(tone: "serious, calm, matter-of-fact newsreader", speaker: "A serious news anchor: steady, restrained, crisp diction, no smile in the voice.", language: .english)
+    static let sultryJa = VoicePersona(tone: "低く息混じりで、ゆったりとした", speaker: "穏やかで柔らかな声。", language: .japanese)
+
+    @Test func plainSendsNoInstructionAnywhere() {
+        #expect(SpeechDelivery.plain.persona == nil && SpeechDelivery.plain.voice == nil)
         #expect(QwenSpeechSynthesizer(workspaceID: nil, useIntl: false).parameters()["instruction"] == nil)
         #expect(OpenAISpeechSynthesizer().requestBody("x")["instructions"] == nil)
         #expect(GrokSpeechSynthesizer().requestBody("x")["speed"] == nil)
@@ -15,45 +20,28 @@ struct VoiceStyleParityTests {
         #expect(minimax?["speed"] as? Double == 1 && minimax?["pitch"] as? Int == 0)
     }
 
-    @Test func storedValuesParseLikeVibeBuddy() {
-        #expect(VoiceStyle(stored: nil) == .standard)
-        #expect(VoiceStyle(stored: " sultry ") == .sultry)
-        #expect(VoiceStyle(stored: "girlNextDoor") == .standard)
-        #expect(VoiceStyle.allCases.map(\.display) == ["标准", "严肃播报", "清甜", "微醺"])
-    }
-
-    @Test func personasExistForZhJaEnOnly() {
-        for style in VoiceStyle.allCases where style != .standard {
-            for language in [VoiceLanguage.chinese, .japanese, .english] {
-                #expect(style.persona(language) != nil)
-                #expect(style.wording(language) != nil)
-                #expect(style.previewLine(language) != nil)
-            }
-            #expect(style.persona(.korean) == nil)
-        }
-        // Alibaba caps `instruction` at 100 units with each Han character counting two.
-        for style in VoiceStyle.allCases { if let p = style.persona(.chinese) { #expect(p.speaker.count < 50) } }
-    }
-
     @Test func qwenInstructionAndStyledVoice() {
-        let config = SpeechSynthesisConfiguration(provider: .qwen, model: QwenSpeechSynthesizer.defaultModel, voice: "longanfengyue", language: .chinese, style: .coquettish)
+        let delivery = SpeechDelivery(persona: Self.sweet, voice: StyledVoice(model: QwenSpeechSynthesizer.styledModel, voice: "anyuqing_v3.1"))
+        let config = SpeechSynthesisConfiguration(provider: .qwen, model: QwenSpeechSynthesizer.defaultModel, voice: "longanfengyue", language: .chinese, delivery: delivery)
         #expect(config.effectiveVoice == "anyuqing_v3.1")
         #expect(config.effectiveModel == QwenSpeechSynthesizer.styledModel)
         let params = QwenSpeechSynthesizer(workspaceID: nil, useIntl: false, persona: config.persona, language: .chinese).parameters()
-        #expect(params["instruction"] as? String == VoiceStyle.coquettish.persona(.chinese)?.speaker)
-        // Singapore region keeps the picked voice: persona voices were verified on Beijing only.
-        let intl = SpeechSynthesisConfiguration(provider: .qwen, model: "", voice: "longanfengyue", qwenUseIntl: true, language: .chinese, style: .coquettish)
-        #expect(intl.effectiveVoice == "longanfengyue")
+        #expect(params["instruction"] as? String == Self.sweet.speaker)
+        // Alibaba caps `instruction` at 100 units with each Han character counting two.
+        #expect(Self.sweet.speaker.count < 50)
+        let plain = SpeechSynthesisConfiguration(provider: .qwen, model: "", voice: "longanfengyue", language: .chinese)
+        #expect(plain.effectiveVoice == "longanfengyue")
     }
 
     @Test func doubaoContextTextsIsAJSONString() throws {
-        let body = DoubaoSpeechSynthesizer(persona: VoiceStyle.sultry.persona(.japanese), language: .japanese).requestBody("x")
+        let body = DoubaoSpeechSynthesizer(persona: Self.sultryJa, language: .japanese).requestBody("x")
         let params = try #require(body["req_params"] as? [String: Any])
         let additions = try #require(params["additions"] as? String)
         let object = try #require(JSONSerialization.jsonObject(with: Data(additions.utf8)) as? [String: Any])
         #expect((object["context_texts"] as? [String])?.first?.hasPrefix("次の文章を") == true)
         #expect(object["explicit_language"] as? String == "ja")
-        let styled = SpeechSynthesisConfiguration(provider: .doubao, model: "", voice: "zh_female_vv_uranus_bigtts", language: .chinese, style: .serious)
+        let styled = SpeechSynthesisConfiguration(provider: .doubao, model: "", voice: "zh_female_vv_uranus_bigtts", language: .chinese,
+                                                  delivery: SpeechDelivery(voice: StyledVoice(model: DoubaoSpeechSynthesizer.defaultModel, voice: "zh_female_zhixingnv_uranus_bigtts")))
         #expect(styled.effectiveVoice == "zh_female_zhixingnv_uranus_bigtts")
     }
 
@@ -67,26 +55,29 @@ struct VoiceStyleParityTests {
     }
 
     @Test func minimaxGrokEdgeProsody() {
-        let mm = MiniMaxSpeechSynthesizer(style: .sultry, language: .japanese).requestBody("x")
+        let slow = VoiceProsody(speed: 0.9, pitchSteps: -1), quick = VoiceProsody(speed: 1.05, pitchSteps: 1)
+        let mm = MiniMaxSpeechSynthesizer(prosody: slow, language: .japanese).requestBody("x")
         let setting = mm["voice_setting"] as? [String: Any]
         #expect(setting?["speed"] as? Double == 0.9 && setting?["pitch"] as? Int == -1)
         #expect(mm["language_boost"] as? String == "Japanese")
-        #expect(SpeechSynthesisConfiguration(provider: .minimax, model: "", voice: "x", language: .chinese, style: .sultry).effectiveVoice == "wumei_yujie")
-        #expect(GrokSpeechSynthesizer(language: .japanese, speed: VoiceStyle.coquettish.prosody.speed).requestBody("x")["speed"] as? Double == 1.05)
+        let styled = SpeechSynthesisConfiguration(provider: .minimax, model: "", voice: "x", language: .chinese,
+                                                  delivery: SpeechDelivery(voice: StyledVoice(model: MiniMaxSpeechSynthesizer.defaultModel, voice: "wumei_yujie"), prosody: slow))
+        #expect(styled.effectiveVoice == "wumei_yujie")
+        #expect(GrokSpeechSynthesizer(language: .japanese, speed: quick.speed).requestBody("x")["speed"] as? Double == 1.05)
         #expect(GrokSpeechSynthesizer(speed: 9).requestBody("x")["speed"] as? Double == 1.5)
-        #expect(VoiceStyle.coquettish.prosody.edgeRate == "+5%" && VoiceStyle.coquettish.prosody.edgePitch == "+4%")
-        #expect(VoiceStyle.sultry.prosody.edgeRate == "-10%" && VoiceStyle.sultry.prosody.edgePitch == "-4%")
-        #expect(VoiceStyle.standard.prosody.edgeRate == "+0%")
+        #expect(quick.edgeRate == "+5%" && quick.edgePitch == "+4%")
+        #expect(slow.edgeRate == "-10%" && slow.edgePitch == "-4%")
+        #expect(VoiceProsody.neutral.edgeRate == "+0%")
     }
 
     @Test func openAIInstructions() {
-        let body = OpenAISpeechSynthesizer(persona: VoiceStyle.serious.persona(.english)).requestBody("x")
-        #expect(body["instructions"] as? String == VoiceStyle.serious.persona(.english)?.speaker)
+        let body = OpenAISpeechSynthesizer(persona: Self.seriousEn).requestBody("x")
+        #expect(body["instructions"] as? String == Self.seriousEn.speaker)
     }
 
     @Test func geminiSpeechMetadataAnnotation() async throws {
         let wav = Data(base64Encoded: "UklGRiYAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQIAAAAAAA==")!
-        let persona = VoiceStyle.coquettish.persona(.japanese)
+        let persona: VoicePersona? = Self.sweetJa
         let synth = GeminiSpeechSynthesizer(voice: "Leda", persona: persona) { request in
             let body = try #require(JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any])
             let content = try #require(((body["input"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])?.first)
@@ -104,7 +95,7 @@ struct VoiceStyleParityTests {
         #expect(!SpeechSynthesis.supportsStyle(.deepseek))
     }
 
-    @Test func catalogCarriesPersonaVoicesAndVibeBuddySuperset() {
+    @Test func catalogCarriesThePersonaVoices() {
         let qwen = VoiceCatalog.voices(.readAloud, .qwen).map(\.id)
         for id in ["xiaoxingzhi_v3.1", "anyuqing_v3.1", "anruorou_v3.1"] { #expect(qwen.contains(id)) }
         #expect(VoiceCatalog.voices(.readAloud, .doubao).contains { $0.id == "zh_female_zhixingnv_uranus_bigtts" })

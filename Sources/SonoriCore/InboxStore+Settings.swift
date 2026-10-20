@@ -25,6 +25,8 @@ import Foundation
         }
     }
     public func setAutomatic(_ enabled: Bool) throws { try update { $0.automatic = enabled } }
+    /// The global persona; nil reads plainly. Speakers with their own persona keep it.
+    public func setPersona(_ id: String?) throws { try update { $0.persona = id?.isEmpty == true ? nil : id } }
     /// Changes only the parts given.
     public func setQuietHours(enabled: Bool? = nil, start: Int? = nil, end: Int? = nil) throws {
         try update { state in

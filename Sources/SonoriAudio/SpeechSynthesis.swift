@@ -9,28 +9,27 @@ public struct SpeechSynthesisConfiguration: Sendable, Equatable {
     public let qwenWorkspaceID: String?
     public let qwenUseIntl: Bool
     public let language: VoiceLanguage
-    /// The persona layered on the voice. `.standard` sends no instruction, so
-    /// the request is byte-for-byte what it was before styles existed.
-    public let style: VoiceStyle
+    /// The persona layered on the voice. `.plain` sends no instruction, so the request is
+    /// byte-for-byte what it was before personas existed.
+    public let delivery: SpeechDelivery
 
     public init(provider: VoiceProvider, model: String, voice: String,
                 qwenWorkspaceID: String? = nil, qwenUseIntl: Bool = false,
-                language: VoiceLanguage = .english, style: VoiceStyle = .standard) {
+                language: VoiceLanguage = .english, delivery: SpeechDelivery = .plain) {
         self.provider = provider
         self.model = model
         self.voice = voice
         self.qwenWorkspaceID = qwenWorkspaceID
         self.qwenUseIntl = qwenUseIntl
         self.language = language
-        self.style = style
+        self.delivery = delivery
     }
 
     /// The persona each synthesizer frames in its own vendor's words.
-    var persona: VoicePersona? { style.persona(language) }
-    /// The style's own voice when it has one (VibeBuddy parity): the persona
-    /// lives mostly in the voice, so it outranks the assigned voice. Standard
-    /// keeps the explicitly assigned agent voice.
-    public var styledVoice: StyledVoice? { style.voice(for: provider, language: language, qwenUseIntl: qwenUseIntl) }
+    var persona: VoicePersona? { delivery.persona }
+    /// The persona's own voice when it has one: the persona lives mostly in the voice, so it
+    /// outranks the assigned voice. Without one the explicitly assigned agent voice stays.
+    public var styledVoice: StyledVoice? { delivery.voice }
     public var effectiveVoice: String { styledVoice?.voice ?? voice }
     public var effectiveModel: String {
         styledVoice?.model
@@ -118,7 +117,7 @@ public enum SpeechSynthesis {
         case .minimax:
             return Support(defaultModel: MiniMaxSpeechSynthesizer.defaultModel,
                            defaultVoice: MiniMaxSpeechSynthesizer.defaultVoice) {
-                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, style: $0.style, language: $0.language)
+                MiniMaxSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, prosody: $0.delivery.prosody, language: $0.language)
             }
         case .gemini:
             return Support(defaultModel: GeminiSpeechSynthesizer.defaultModel,
@@ -128,12 +127,12 @@ public enum SpeechSynthesis {
         case .edgeTTS:
             return Support(defaultModel: EdgeTTSSpeechSynthesizer.defaultModel,
                            defaultVoice: EdgeTTSSpeechSynthesizer.defaultVoice) {
-                let prosody = $0.style.prosody
+                let prosody = $0.delivery.prosody
                 return EdgeTTSSpeechSynthesizer(model: $0.effectiveModel, voice: $0.effectiveVoice, rate: prosody.edgeRate, pitch: prosody.edgePitch)
             }
         case .grok:
             return Support(defaultModel: GrokSpeechSynthesizer.defaultModel, defaultVoice: GrokSpeechSynthesizer.defaultVoice) {
-                GrokSpeechSynthesizer(voice: $0.voice, language: $0.language, speed: $0.style.prosody.speed)
+                GrokSpeechSynthesizer(voice: $0.voice, language: $0.language, speed: $0.delivery.prosody.speed)
             }
         case .mimo:
             return Support(defaultModel: MiMoSpeechSynthesizer.defaultModel, defaultVoice: MiMoSpeechSynthesizer.defaultVoice) {

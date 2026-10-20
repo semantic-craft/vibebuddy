@@ -149,6 +149,7 @@ struct ShellSettingsView: View {
                 SonoriRow { Label("通用", systemImage: "gearshape") }.accessibilityIdentifier(AXID.settings("general")).tag(SettingsPanel.general)
                 SonoriRow { Label("平台", systemImage: "tray.and.arrow.down") }.accessibilityIdentifier(AXID.settings("platforms")).tag(SettingsPanel.sources)
                 SonoriRow { Label("声音与摘要", systemImage: "waveform") }.accessibilityIdentifier(AXID.settings("voices")).tag(SettingsPanel.voices)
+                SonoriRow { Label("人设", systemImage: "theatermasks") }.accessibilityIdentifier(AXID.settings("personas")).tag(SettingsPanel.personas)
                 SonoriRow { Label("状态", systemImage: "waveform.path.ecg") }.accessibilityIdentifier(AXID.settings("status")).tag(SettingsPanel.status)
             }.buttonStyle(RegularButtonStyle()).listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(Theme.Size.sidebar)
@@ -171,6 +172,8 @@ struct ShellSettingsView: View {
                         VoiceProviderSettingsView(services: model.voiceServices, store: model.store)
                         TextServiceEditor(model: model, store: model.store)
                     }.formStyle(.grouped)
+                case .personas:
+                    PersonaSettingsView(model: model, store: model.store)
                 case .sources:
                     SourceSettingsView(model: model, store: model.store)
                 case .status:

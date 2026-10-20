@@ -746,19 +746,37 @@ private struct StubCloudSynth: SpeechSynthesizer {
 }
 
 @MainActor final class VoiceStylePlaybackTests: XCTestCase {
-    func testStyleWordingFollowsSpokenLanguageAndProvider() {
+    func testStyleWordingFollowsSpokenLanguageAndProvider() throws {
+        let personas = PersonaLibraryLoader.bundled()
+        let sweet = try XCTUnwrap(personas["coquettish"])
         var voice = VoiceProfile(voiceID: "Leda", language: "ja-JP", provider: "gemini")
         voice.style = "coquettish"
         var reading = ReadingSettings(); reading.summary = true
-        XCTAssertEqual(PlaybackController.styleWording(for: voice, reading: reading), VoiceStyle.coquettish.wording(.japanese))
+        XCTAssertEqual(PlaybackController.styleWording(for: voice, reading: reading, personas: personas), sweet.wording(.japanese))
         reading.language = .en
-        XCTAssertEqual(PlaybackController.styleWording(for: voice, reading: reading), VoiceStyle.coquettish.wording(.english))
+        XCTAssertEqual(PlaybackController.styleWording(for: voice, reading: reading, personas: personas), sweet.wording(.english))
         reading.summary = false
-        XCTAssertNil(PlaybackController.styleWording(for: voice, reading: reading))
-        XCTAssertEqual(PlaybackController.styledPreview(voice), VoiceStyle.coquettish.previewLine(.japanese))
+        XCTAssertNil(PlaybackController.styleWording(for: voice, reading: reading, personas: personas))
+        XCTAssertEqual(PlaybackController.styledPreview(voice, personas: personas), sweet.previewLine(.japanese))
         let system = VoiceProfile(voiceID: "x", language: "zh-CN")
         var styledSystem = system; styledSystem.style = "sultry"
-        XCTAssertNil(PlaybackController.styledPreview(styledSystem), "System speech takes no persona")
+        XCTAssertNil(PlaybackController.styledPreview(styledSystem, personas: personas), "System speech takes no persona")
+    }
+    /// A queued job freezes the global persona of the moment, like its voice and reading.
+    func testQueuedJobTakesTheGlobalPersonaUnlessTheSpeakerHasItsOwn() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriPersonaJob-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "stub", stableAgentID: "a"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN", provider: "openai"))
+        try store.save(profile)
+        try store.receive(Report(nativeID: "r1", agent: profile.id, text: "★ 第一条", occurredAt: .now), historical: false)
+        try store.setPersona("sajiao")
+        try store.receive(Report(nativeID: "r2", agent: store.snapshot.agents[0].id, text: "★ 第二条", occurredAt: .now), historical: false)
+        XCTAssertEqual(store.snapshot.queue.last?.voice.style, "sajiao")
+        XCTAssertNil(store.snapshot.queue.first?.voice.style, "the earlier job keeps what it was queued with")
+        var own = store.snapshot.agents[0]; own.voice.style = "huola"; try store.save(own)
+        try store.receive(Report(nativeID: "r3", agent: own.id, text: "★ 第三条", occurredAt: .now), historical: false)
+        XCTAssertEqual(store.snapshot.queue.last?.voice.style, "huola")
     }
     func testEdgeFallbackKeepsStyle() {
         var voice = VoiceProfile(voiceID: "Kore", language: "ja-JP", provider: "gemini"); voice.style = "sultry"

@@ -140,27 +140,28 @@ struct LineupVoiceDrawer: View {
                 } catch is CancellationError {} catch { errorMessage = "Grok 音色刷新失败 · " + VoiceServices.message(error) }
             }
     }
-    /// VibeBuddy parity: presenter style (voice + delivery note + summary wording),
-    /// plus the speed and volume the player already applies.
+    /// Persona (voice + delivery note + summary wording), plus the speed and volume the player applies.
     @ViewBuilder private var styleControls: some View {
         let voice = effectiveProfile.voice.binding(effectiveProfile.catalogVoice)
         let provider = VoiceProvider(rawValue: voice.provider)
+        let catalog = PersonaLibrary.shared.catalog
+        let globalName = catalog[store.snapshot.persona]?.name ?? "标准"
         if let provider, SpeechSynthesis.supportsStyle(provider) {
-            Picker("播报风格", selection: Binding(get: { VoiceStyle(stored: voice.style) }, set: { value in
-                update { $0.voice.style = value == .standard ? nil : value.rawValue }
+            Picker("人设", selection: Binding(get: { catalog[voice.style]?.id ?? "" }, set: { value in
+                update { $0.voice.style = value.isEmpty ? nil : value }
             })) {
-                ForEach(VoiceStyle.allCases, id: \.self) { Text($0.display).tag($0) }
+                Text("跟随全局（\(globalName)）").tag("")
+                ForEach(catalog.personas) { Text($0.name).tag($0.id) }
             }.accessibilityIdentifier(ax("style"))
-            if let language = PlaybackController.voiceLanguage(voice.language) {
-                let style = VoiceStyle(stored: voice.style)
-                if let styled = style.voice(for: provider, language: language) {
-                    Text("此风格使用专属音色 \(styled.voice)，并改写摘要语气；标准风格仍用上面的音色。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
-                } else if style != .standard && style.persona(language) == nil {
-                    Text("该语言暂无此风格的发音指令，仅按标准朗读。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
+            if let language = PlaybackController.voiceLanguage(voice.language), let persona = catalog[voice.style ?? store.snapshot.persona] {
+                if let styled = persona.delivery(for: provider, language: language).voice {
+                    Text("「\(persona.name)」使用配套音色 \(styled.voice)，并改写摘要语气；标准时仍用上面的音色。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
+                } else if persona.tone(language) == nil {
+                    Text("「\(persona.name)」没有写 \(language.rawValue) 的声线，只改写摘要语气。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
                 }
             }
         } else if voice.provider != "system" {
-            Text("此声音服务不支持播报风格。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
+            Text("此声音服务不支持人设。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
         }
         Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in update { $0.voice.rate = value } }), in: 0.25...0.75) { Text("语速") }
             .accessibilityIdentifier(ax("rate"))

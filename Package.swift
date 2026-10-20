@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .target(name: "SonoriAudio"),
         .systemLibrary(name: "CSQLite"),
-        .target(name: "SonoriCore", dependencies: ["SonoriAudio", "CSQLite"]),
+        .target(name: "SonoriCore", dependencies: ["SonoriAudio", "CSQLite"], resources: [.copy("Personas")]),
         .executableTarget(name: "SonoriApp", dependencies: ["SonoriCore", "SonoriAudio"], resources: [.copy("Resources")]),
         .testTarget(name: "SonoriCoreTests", dependencies: ["SonoriCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SonoriAppTests", dependencies: ["SonoriApp", "SonoriCore"]),

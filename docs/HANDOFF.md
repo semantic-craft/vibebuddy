@@ -4,13 +4,13 @@
 
 ## 现状（2026-10-20）
 
-main 上在 0.7.0 之后做了「播报优先」精简的前两步（DECISIONS 2026-10-20）：去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。未发版、未安装到本机日常 App。
+main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes 里程碑第一步（DECISIONS 2026-10-20）：人设改成 Markdown 文件（内置五个，用户目录可改可加），全局人设在设置页切换、说话者可单独覆盖；去掉历史页和 SQLite 收件箱，回报与待播队列只在内存里，说话者与设置写 `state.json`；来源只留 Claude Code、Codex、DeepSeek Harness 三个 Hook 平台，文件轮询、来源发现、ZCode 额度与其余六个平台全部删除，Codex 改走 `~/.codex/hooks.json` 的 Stop 钩子并在 App 内一键安装。未发版、未安装到本机日常 App。
 
 0.7.0（build 11）已发布（[Release](https://github.com/semantic-craft/sonori/releases/tag/v0.7.0)）：选音色改为「语言 → 服务商磁贴 → 音色网格」（#216、#217），按官方音色表补齐韩语等音色（#218、#220），见[发布说明](releases/v0.7.0.md)。
 
 | 层次 | 状态 |
 |---|---|
-| main | 0.7.0 (11) + 去历史／去 SQLite + 三平台 Hook（未发版） |
+| main | 0.7.0 (11) + 去历史／去 SQLite + 三平台 Hook + 人设文件（未发版） |
 | GitHub Release | v0.7.0，附 Developer ID 签名并公证的 zip，[发布说明](releases/v0.7.0.md) |
 | 本机安装 | `~/Applications/Sonori.app` 是 0.7.0 (11)，Apple Development 证书签名 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
@@ -19,7 +19,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步（DECISIONS 2
 
 - 菜单栏常驻：播报状态、暂停／继续、跳过、勿扰、待播数量、最近几条回报（重播／复制）；阵容 ⌘L、设置 ⌘,；关窗不退出。
 - 来源：Claude Code（`~/.claude/settings.json` Stop 钩子，默认关闭，App 内安装）、Codex（`~/.codex/hooks.json` Stop 钩子，默认开启，App 内安装）、DeepSeek Harness（`dsh` 插件，默认关闭）；只接收每轮最终回复，不读会话文件。
-- 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。Codex 和 Claude Code 按「平台 × 项目」分说话者，每个项目默认一个不同音色（#176、#177）；DeepSeek Harness 一个平台一个说话者。
+- 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。人设（`personalities/*.md`）：声线指令、摘要口吻、配套音色与语速音高；全局一个，说话者可单独选。Codex 和 Claude Code 按「平台 × 项目」分说话者，每个项目默认一个不同音色（#176、#177）；DeepSeek Harness 一个平台一个说话者。
 - 摘要：千问主服务，Gemini 串行备用，约 100 字。
 - 存储与常驻：回报只在内存（每会话最新 2 条、最多 15 个会话，待播与置顶不裁）；`state.json` 只存说话者与设置；没有轮询，状态面板显示运行健康（内存、卡顿、条数）。
 - 凭据：语音与摘要共用一个钥匙串层（#214），读写全部离开主线程，超时与拒绝有提示（#156、#161）。
@@ -53,7 +53,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步（DECISIONS 2
 
 ## 下一步
 
-0. 下一个里程碑：按 AgentVibes 清单把「两点协议 + 人设文件 + 每会话音色」搬到 Sonori（用 Sonori 自己的 TTS），见本会话分析。
+0. AgentVibes 里程碑：① 人设文件已合并；② 三平台两点播报（UserPromptSubmit／turn-start 的开始播报 + Stop 的结束播报，人设口吻由模型或摘要服务生成）；③ 前缀语、会话自我介绍、项目级静音。
 1. 用户试听后若听不出区别或听不到声音，开 issue 作为 0.5.1。
 2. 新功能需求由用户提出后另开里程碑。
 3. 架构评审已全部落地；剩下的是上面两项人工回归。摘要条目暂不加语音那样的 ACL 修复，出现实际授权问题再做（DECISIONS 2026-10-19）。
