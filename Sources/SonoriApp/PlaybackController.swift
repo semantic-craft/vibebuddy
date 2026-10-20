@@ -155,7 +155,7 @@ import SonoriAudio
                 guard let service = job.textService else { throw TextProcessingFailure.configuration }
                 var styled = reading
                 styled.contentStyle = self.store.contentStyle.configuration
-                styled.styleWording = Self.styleWording(for: job.voice, reading: reading)
+                styled.styleWording = Self.styleWording(for: job.voice, reading: reading, personas: PersonaLibrary.shared.catalog)
                 let result = try await self.processText(job.text, styled, service, job.requirementContext)
                 try Task.checkCancellation()
                 guard self.current?.id == job.id else { return }
@@ -245,26 +245,28 @@ import SonoriAudio
         enter(.awaitingSystemVoice)
         synthesizer.speak(utterance)
     }
-    static func voiceStyle(_ voice: VoiceProfile) -> VoiceStyle {
-        guard let provider = VoiceProvider(rawValue: voice.provider), SpeechSynthesis.supportsStyle(provider) else { return .standard }
-        return VoiceStyle(stored: voice.style)
+    /// The persona a voice speaks with; system speech and vendors without a style channel take none.
+    static func persona(for voice: VoiceProfile, personas: PersonaCatalog) -> Persona? {
+        guard let provider = VoiceProvider(rawValue: voice.provider), SpeechSynthesis.supportsStyle(provider) else { return nil }
+        return personas[voice.style]
     }
     static func voiceLanguage(_ code: String) -> VoiceLanguage? {
         VoiceLanguage.allCases.first { code.lowercased().hasPrefix($0.rawValue) }
     }
     /// Summary wording follows the spoken language: the target, or the voice's when reading the original language.
-    static func styleWording(for voice: VoiceProfile, reading: ReadingSettings) -> String? {
+    static func styleWording(for voice: VoiceProfile, reading: ReadingSettings, personas: PersonaCatalog) -> String? {
         guard reading.summary else { return nil }
         let code = [.zh, .en, .ja, .ko].contains(reading.language) ? reading.language.rawValue : voice.language
-        return voiceLanguage(code).flatMap { voiceStyle(voice).wording($0) }
+        return voiceLanguage(code).flatMap { persona(for: voice, personas: personas)?.wording($0) }
     }
-    static func styledPreview(_ voice: VoiceProfile) -> String? {
-        voiceLanguage(voice.language).flatMap { voiceStyle(voice).previewLine($0) }
+    static func styledPreview(_ voice: VoiceProfile, personas: PersonaCatalog) -> String? {
+        voiceLanguage(voice.language).flatMap { persona(for: voice, personas: personas)?.previewLine($0) }
     }
     @discardableResult func preview(_ selected: AgentProfile) -> Bool {
         var profile = store.resolvedProfile(selected)
         let reading = profile.reading ?? store.inheritedReading(for: profile.id.source)
         profile.voice = profile.voice.binding(profile.catalogVoice).forReading(reading.language)
+        if profile.voice.style == nil { profile.voice.style = store.snapshot.persona }
         guard session == nil else { status = "请先停止当前播放再试听"; return false }
         fallbackNotice = nil
         var sample: String
@@ -272,8 +274,8 @@ import SonoriAudio
         else if profile.voice.language.hasPrefix("ja") { sample = "これは \(profile.name) の音声サンプルです。報告の受信はタスクの完了を意味しません。" }
         else if profile.voice.language.hasPrefix("ko") { sample = VoiceLanguage.korean.readAloudPreview }
         else { sample = "这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。" }
-        // A neutral line cannot demonstrate a persona (VibeBuddy parity).
-        if let styled = Self.styledPreview(profile.voice) { sample = styled }
+        // A neutral line cannot demonstrate a persona.
+        if let styled = Self.styledPreview(profile.voice, personas: PersonaLibrary.shared.catalog) { sample = styled }
         if profile.voice.provider != "system" {
             startCloud(text: sample, subject: .preview(.init(voice: profile.voice))); return true
         }

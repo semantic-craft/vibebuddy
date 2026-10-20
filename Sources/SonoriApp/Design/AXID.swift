@@ -2,6 +2,7 @@
 enum AXID {
     static let menuIcon = "sonori.menu.icon"
     static func settings(_ element: String) -> String { "sonori.settings.\(element)" }
+    static func persona(_ element: String) -> String { "sonori.persona.\(element)" }
     static func editor(_ element: String) -> String { "sonori.editor.\(element)" }
     static func preview(_ element: String) -> String { "sonori.preview.\(element)" }
 

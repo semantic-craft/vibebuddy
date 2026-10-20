@@ -37,6 +37,8 @@ import SonoriCore
             catch { importNotice = "旧收件箱导入失败，本次从空状态启动，下次启动重试：\(error)" }
             let store = try InboxStore(url: stateURL)
             store.persistDelay = 2
+            // Personas are files beside the state; isolated instances get the bundled set in their temp folder.
+            PersonaLibrary.shared.configure(directory: directory.appendingPathComponent("personalities", isDirectory: true))
             if hookPreview { try store.update { $0.automatic = false; $0.paused = true } }
             AppDelegate.storeToFlush = store
             #if DEBUG || SONORI_DEVELOPMENT

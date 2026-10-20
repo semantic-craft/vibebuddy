@@ -17,8 +17,8 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
     public var language: String
     public var rate: Float
     public var volume: Float
-    /// Delivery style (`VoiceStyle` raw value); nil reads as standard. Optional so
-    /// stored profiles from before styles decode unchanged.
+    /// Persona id (`Persona.id`); nil follows the global persona (`InboxSnapshot.persona`).
+    /// Optional so stored profiles from before personas decode unchanged.
     public var style: String?
     public init(voiceID: String, language: String, rate: Float = 0.5, volume: Float = 1, provider: String = "system", model: String? = nil, allowsFallback: Bool = false) {
         self.provider = provider; self.model = model; self.allowsFallback = allowsFallback
@@ -186,7 +186,7 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
     public var chime: ProgressChime?
     public var preparedText: String?
     public var catalogVoice: LineupVoice?
-    public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil, automatic: Bool = false, defaultReading: ReadingSettings? = nil) {
+    public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil, automatic: Bool = false, defaultReading: ReadingSettings? = nil, defaultPersona: String? = nil) {
         source = report.agent.source
         tier = automatic ? profile.milestoneRule.tier(for: report.text) : .milestone
         chime = ProgressChime(rawValue: profile.chime) ?? .bell
@@ -196,6 +196,8 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
         if profile.milestoneRule.announcement == nil && profile.milestoneRule.alwaysRead { reading = reading ?? ReadingSettings(); reading?.summary = false }
         self.textService = textService
         id = UUID(); reportID = report.id; name = profile.name; text = report.text; voice = profile.voice.binding(profile.catalogVoice)
+        // The job freezes the persona it was queued with, like its voice and reading.
+        if voice.style == nil { voice.style = defaultPersona }
     }
 }
 
@@ -207,6 +209,8 @@ public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var favoriteVoices: [String]?
     public var lineupDepartments: [String]?
     public var voiceProviderSettings: [String: VoiceProviderSettings]?
+    /// The persona every speaker without its own follows; nil reads plainly.
+    public var persona: String?
     public var sourceReportAliases: [String: String]?
     public var version = InboxPersistence.version
     public var agents: [AgentProfile] = []

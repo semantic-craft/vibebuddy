@@ -29,7 +29,7 @@ cat > "$app_dir/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Contents/Resources/AppIcon.icns"; fi
-cp -R "$bin_dir/Sonori_SonoriApp.bundle" "$app_dir/Contents/Resources/"
+for bundle in Sonori_SonoriApp Sonori_SonoriCore; do rm -rf "$app_dir/Contents/Resources/$bundle.bundle"; cp -R "$bin_dir/$bundle.bundle" "$app_dir/Contents/Resources/"; done
 cp LICENSE "$app_dir/Contents/Resources/LICENSE"
 if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
 # Default ad hoc for packaging and verification. A build meant for the daily install

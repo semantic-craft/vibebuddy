@@ -135,6 +135,8 @@ struct VoiceKeychainRead: Sendable {
 }
 
 @MainActor final class VoiceServices: ObservableObject {
+    /// The personas a voice's `style` id can name; set by the App from `PersonaLibrary`.
+    var personaCatalog = PersonaCatalog.empty
     static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao, .mimo]
     @Published private(set) var mutating: Set<VoiceProvider> = []
     @Published private(set) var configured: Set<VoiceProvider> = []
@@ -466,9 +468,10 @@ struct VoiceKeychainRead: Sendable {
         try Task.checkCancellation()
         let key = provider.requiresApiKey ? try await readKey(provider) ?? "" : ""
         guard !provider.requiresApiKey || !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
+        let delivery = SpeechSynthesis.supportsStyle(provider)
+            ? personaCatalog[voice.style]?.delivery(for: provider, language: language, qwenUseIntl: settings.qwenUseIntl) ?? .plain : .plain
         let config = SpeechSynthesisConfiguration(provider: provider, model: voice.model ?? support.defaultModel,
-            voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language,
-            style: SpeechSynthesis.supportsStyle(provider) ? VoiceStyle(stored: voice.style) : .standard)
+            voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language, delivery: delivery)
         guard let synth = makeSynthesizer(config) else { throw SpeechSynthesisFailure.configuration }
         return (provider, synth, key)
     }

@@ -261,7 +261,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 value.tier = effective.milestoneRule.tier(for: report.text)
                 let platformEnabled = (state.sourcePreferences ?? SourcePreferences()).isEnabled(platform: report.agent.source)
                 if !isHistorical && platformEnabled && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
-                    state.queue.append(SpeechJob(report: report, profile: effective, textService: state.textService, automatic: true, defaultReading: state.milestoneReading)); value.playback = .queued
+                    state.queue.append(SpeechJob(report: report, profile: effective, textService: state.textService, automatic: true, defaultReading: state.milestoneReading, defaultPersona: state.persona)); value.playback = .queued
                 }
                 state.reports.append(value)
             }
@@ -357,7 +357,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         if snapshot.queue.contains(where: { $0.reportID == id }) { return }
         guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
         try update { state in
-            state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, defaultReading: state.milestoneReading))
+            state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, defaultReading: state.milestoneReading, defaultPersona: state.persona))
             let i = state.reports.firstIndex { $0.id == id }!
             state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil; state.reports[i].voiceFallback = nil
         }
