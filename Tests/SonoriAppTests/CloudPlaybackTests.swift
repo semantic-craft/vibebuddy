@@ -761,7 +761,26 @@ private struct StubCloudSynth: SpeechSynthesizer {
         XCTAssertEqual(PlaybackController.styledPreview(voice, personas: personas), sweet.previewLine(.japanese))
         let system = VoiceProfile(voiceID: "x", language: "zh-CN")
         var styledSystem = system; styledSystem.style = "sultry"
-        XCTAssertNil(PlaybackController.styledPreview(styledSystem, personas: personas), "System speech takes no persona")
+        XCTAssertEqual(PlaybackController.styledPreview(styledSystem, personas: personas), personas["sultry"]?.previewLine(.chinese))
+    }
+    func testSystemPersonaChangesPreviewProsodyAndSummaryWording() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("state.json"))
+        let speech = StubSpeechSynthesizer()
+        let player = PlaybackController(store: store, synthesizer: speech, services: VoiceServices(credentials: MemoryVoiceCredentials()))
+        let voice = try XCTUnwrap(PlaybackController.voices.first { $0.language.hasPrefix("zh") })
+        var profile = AgentProfile(id: OnboardingHookStatus.previewIdentity, name: "Fixture", voice: .init(voiceID: voice.identifier, language: voice.language))
+        profile.overridesDefaults = true
+        profile.voice.style = "sajiao"
+        XCTAssertTrue(player.preview(profile))
+        let utterance = try XCTUnwrap(speech.submitted.first)
+        XCTAssertTrue(utterance.speechString.contains("快夸夸我"))
+        XCTAssertGreaterThan(utterance.pitchMultiplier, 1)
+        XCTAssertGreaterThan(utterance.rate, profile.voice.rate)
+        var reading = ReadingSettings(); reading.summary = true
+        XCTAssertNotNil(PlaybackController.styleWording(for: profile.voice, reading: reading, personas: PersonaLibraryLoader.bundled()))
+        player.skip()
     }
     /// A queued job freezes the global persona of the moment, like its voice and reading.
     func testQueuedJobTakesTheGlobalPersonaUnlessTheSpeakerHasItsOwn() throws {

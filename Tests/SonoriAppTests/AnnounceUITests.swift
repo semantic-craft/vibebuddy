@@ -41,8 +41,8 @@ import SonoriCore
         let sections = LineupWall.platformSections(profiles)
         XCTAssertEqual(sections.map(\.source), ["claude-code", "codex", "deepseek-harness"])
         XCTAssertEqual(sections.map { $0.members.count }, [1, 2, 1])
-        XCTAssertEqual(LineupWall.subtitle(count: 5, muted: 2, speaking: true), "5 位 · 2 个项目已静音 · 正在朗读")
-        XCTAssertEqual(LineupWall.subtitle(count: 5, muted: 0, speaking: false), "5 位")
+        XCTAssertEqual(LineupWall.subtitle(count: 5, muted: 2, speaking: true), "5 个声音配置 · 2 个项目已静音 · 正在朗读")
+        XCTAssertEqual(LineupWall.subtitle(count: 5, muted: 0, speaking: false), "5 个声音配置")
     }
     func testNewPersonaFileIsCopiedFromTheTemplateAndLoads() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriPersonaCreate-\(UUID())")

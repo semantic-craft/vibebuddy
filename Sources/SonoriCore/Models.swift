@@ -85,6 +85,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var overriddenFields: [OverriddenField] {
         var fields: [OverriddenField] = []
         if overridesVoice { fields.append(.voice) }
+        if voice.style != nil { fields.append(.persona) }
         if reading != nil { fields.append(.reading) }
         if milestoneRule != MilestoneRule() { fields.append(.rule) }
         return fields
@@ -150,8 +151,8 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
 
 /// A speaker setting that can be set on the speaker itself instead of inherited.
 public enum OverriddenField: String, CaseIterable, Sendable {
-    case voice, reading, rule
-    public var label: String { switch self { case .voice: "音色"; case .reading: "朗读方式"; case .rule: "提示规则" } }
+    case voice, persona, reading, rule
+    public var label: String { switch self { case .voice: "音色"; case .persona: "人设"; case .reading: "朗读方式"; case .rule: "提示规则" } }
 }
 
 public enum PlaybackState: String, Codable, Sendable {

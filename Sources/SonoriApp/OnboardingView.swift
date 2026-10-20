@@ -9,11 +9,15 @@ struct OnboardingView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     @State private var selectedAgent: AgentIdentity?
+    @State private var selectedPlatform = ""
     @State private var voiceID = ""
     @State private var auditionRequested = false
     @State private var heard = false
     /// Speakers a hook has already reported for (sessions and the speakers that voice them).
     private var connectedAgents: [AgentProfile] { model.lineupAgents() }
+    private var configuringPlatform: Bool { !selectedPlatform.isEmpty || connectedAgents.isEmpty }
+    private var readyPlatforms: [OnboardingHookStatus] { OnboardingHookStatus.scan(model: model).filter(\.isReady) }
+    private var verificationSource: String? { store.snapshot.onboarding?.source ?? store.snapshot.onboarding?.agent?.source }
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             Text("开始使用 Sonori").font(Theme.Font.title.bold())
@@ -26,18 +30,26 @@ struct OnboardingView: View {
             switch flow.step {
             case .sources:
                 Text("1 · 安装你要听的平台的 Hook").font(Theme.Font.headline)
-                Text("Claude Code 和 Codex 在平台详情里一键安装 Stop 钩子；DeepSeek Harness 用 dsh 装 Sonori 插件。新开的会话每轮结束后交给 Sonori。").font(Theme.Font.body)
+                Text("Claude Code、Codex、Antigravity 可在下方安装接入；DeepSeek Harness 使用 dsh 插件。安装后先选声音，再发一条测试任务，确认回报能收到。").font(Theme.Font.body)
                 hookStatuses
                 SourceSettingsView(model: model, store: store)
-                Button(connectedAgents.isEmpty ? "暂不接入，先试听声音" : "下一步：选择声音") { flow.step = .voice }
+                Button(connectedAgents.isEmpty && readyPlatforms.isEmpty ? "先试听声音" : "下一步：选择声音") {
+                    selectedPlatform = readyPlatforms.first?.id ?? ""
+                    flow.step = .voice
+                }
                     .accessibilityIdentifier(AXID.onboardingNextVoice)
             case .voice:
-                Text("2 · 为一个说话者选择并试听声音").font(Theme.Font.headline)
-                if connectedAgents.isEmpty {
-                    Text("还没有平台送来回报。可以先试听系统声音；装好 Hook 并收到第一条回报后再从「稍后接入平台」回到这里。").foregroundStyle(.secondary)
+                Text("2 · 选择并试听播报声音").font(Theme.Font.headline)
+                if configuringPlatform {
+                    Text(readyPlatforms.isEmpty ? "可以先试听离线声音；返回接入安装平台后，即可验证第一条回报。" : "接入已安装，还没收到回报。先为平台选默认声音，新项目会使用它；以后可在阵容按项目修改。").foregroundStyle(.secondary)
                         .accessibilityIdentifier(AXID.onboardingNoSources)
+                    if !readyPlatforms.isEmpty {
+                        Picker("平台默认声音", selection: $selectedPlatform) {
+                            ForEach(readyPlatforms) { Text($0.platform.name).tag($0.id) }
+                        }
+                    }
                 } else {
-                    Picker("说话者", selection: $selectedAgent) {
+                    Picker("项目／平台声音", selection: $selectedAgent) {
                         Text("请选择").tag(Optional<AgentIdentity>.none)
                         ForEach(connectedAgents) { Text(model.displayName($0)).tag(Optional($0.id)) }
                     }.onChange(of: selectedAgent) { _, _ in auditionRequested = false; heard = false }
@@ -46,7 +58,7 @@ struct OnboardingView: View {
                     Text("请选择声音").tag("")
                     ForEach(model.voiceDirectory.snapshot.systemVoices, id: \.voiceID) { Text("\($0.name) · \($0.language)").tag($0.voiceID) }
                 }.onChange(of: voiceID) { _, _ in auditionRequested = false; heard = false }
-                Text("系统声音可离线使用，以后可在阵容中选择其他声音。").font(Theme.Font.body).foregroundStyle(.secondary)
+                Text("系统声音可离线使用。此处试听标准声音；人设和云端音色可在完成接入后设置。").font(Theme.Font.body).foregroundStyle(.secondary)
                 HStack {
                     Button("试听所选声音") {
                         guard let profile = auditionProfile else { return }
@@ -59,7 +71,14 @@ struct OnboardingView: View {
                     Text("所选声音与已有朗读语言不兼容。请选择同语言声音，或先在通用设置中调整默认朗读语言。").foregroundStyle(.orange)
                 }
                 Toggle("我已听到所选声音", isOn: $heard).disabled(!auditionRequested)
-                if connectedAgents.isEmpty {
+                if configuringPlatform && !readyPlatforms.isEmpty {
+                    Text("验证时每轮完成都朗读原文，新项目沿用所选声音。之后可在平台设置调整。").font(Theme.Font.meta).foregroundStyle(.secondary)
+                    Button("使用此声音，验证接入") {
+                        if model.player.current == nil { model.player.skip() }
+                        if let voice = auditionProfile?.voice { _ = flow.confirmPlatformVoice(voice, source: selectedPlatform) }
+                    }.disabled(!heard || !readyPlatforms.contains { $0.id == selectedPlatform })
+                        .accessibilityIdentifier(AXID.onboardingWaitReport)
+                } else if configuringPlatform {
                     Button("稍后接入平台") {
                         if model.player.current == nil { model.player.skip() }
                         if flow.deferSetup() { dismissWindow(id: "onboarding") }
@@ -72,18 +91,32 @@ struct OnboardingView: View {
                 }
                 Spacer()
             case .report:
-                Text("3 · 在已接入的会话里完成一条新任务").font(Theme.Font.headline)
-                Text("等待该平台的 Hook 送来下一轮的最终回复。").font(Theme.Font.body)
+                Text("3 · 发送一条测试任务").font(Theme.Font.headline)
+                Text("在 \(verificationSource.map(Platform.name(of:)) ?? "所选平台") 新建对话（已有项目则在所选项目内），发送下面这句话。安装前已打开的对话请重新打开。").font(Theme.Font.body)
+                Text("请只回复：Sonori 接入测试完成。").textSelection(.enabled)
+                HStack {
+                    Button("复制测试句") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString("请只回复：Sonori 接入测试完成。", forType: .string)
+                    }
+                    if verificationSource == "antigravity" {
+                        Button("打开 Antigravity") {
+                            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                }
                 if let report = flow.firstNewReport {
                     Label("已收到所选说话者的新回报", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(report.title).lineLimit(3)
-                    Text("接入已验证；播放状态与接收状态分别记录。普通回报按提示规则播放提示音。").font(Theme.Font.body)
+                    Text("接收已验证。\(flow.playbackStatus)。").font(Theme.Font.body)
                     Button("完成并打开阵容") {
                         if flow.finish() { dismissWindow(id: "onboarding"); ShellWindowOpener.open(id: "lineup", using: openWindow) }
                     }.accessibilityIdentifier(AXID.onboardingFinish)
                 } else {
                     Label("等待新回报", systemImage: "tray")
-                    Text("暂无回报时请检查平台应用 是否已登录、会话是否有新进展、平台开关和文件访问权限；也可稍后继续。").foregroundStyle(.secondary)
+                    Text("只安装接入不会产生回报。请等待测试任务完成；仍未收到时，返回接入确认平台接收已打开、Hook 已安装。收到回报不等于已经播放成功。").foregroundStyle(.secondary)
                 }
                 Spacer()
             }
@@ -115,9 +148,13 @@ struct OnboardingView: View {
     }
     /// Audition works before any platform is connected, using a neutral speaker.
     private var auditionProfile: AgentProfile? {
-        if let selectedProfile { return selectedProfile }
-        guard connectedAgents.isEmpty, let voice = model.voiceDirectory.snapshot.systemVoices.first(where: { $0.voiceID == voiceID }) else { return nil }
-        return AgentProfile(id: OnboardingHookStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.voiceID, language: voice.language))
+        if !configuringPlatform, var profile = selectedProfile { profile.voice.style = ""; return profile }
+        guard configuringPlatform, let voice = model.voiceDirectory.snapshot.systemVoices.first(where: { $0.voiceID == voiceID }) else { return nil }
+        var profile = AgentProfile(id: OnboardingHookStatus.previewIdentity, name: "Sonori", voice: VoiceProfile(voiceID: voice.voiceID, language: voice.language))
+        profile.overridesDefaults = true
+        profile.voice.style = "" // Explicit standard preview, even when a global persona is saved.
+        profile.reading = ReadingSettings()
+        return profile
     }
     private var selectedProfile: AgentProfile? {
         guard var profile = connectedAgents.first(where: { $0.id == selectedAgent }),

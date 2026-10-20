@@ -35,7 +35,7 @@ enum PlatformLink: Equatable {
     static func notice(_ links: [PlatformLink]) -> String {
         if links.contains(.hookReceived) { return "已收到 Hook 回报。" }
         if links.contains(where: \.isLinked) || links.contains(.external) { return "Hook 已安装，等待首条回报。" }
-        return "安装 Claude Code 或 Codex 的 Hook，开始接收回报。"
+        return "在设置 › 平台安装接入，再发送一条测试任务。"
     }
 }
 

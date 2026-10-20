@@ -15,7 +15,7 @@ struct PersonaSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.lg) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.md) {
-                    Text("全局用「\(globalName)」。点卡片试听，点「用作全局」切换；阵容里可给单个说话者另选。")
+                    Text("全局用「\(globalName)」。点「用作全局」应用到跟随全局的项目；项目自定义人设不受影响。试听使用默认系统声音和预写示例句，实际播报效果取决于项目的音色、语言及朗读方式。")
                         .font(Theme.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AXID.persona("global"))
                     Spacer(minLength: Theme.Space.sm)
@@ -74,6 +74,8 @@ struct PersonaSettingsView: View {
                 .font(Theme.Font.body).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.Space.sm).background(Theme.Surface.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
             Text(Self.bindingSummary(persona)).font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(2)
+            Text("示例试听 · " + PersonaFeedback.describe(profile: PersonaFeedback.previewProfile(persona, store: store), store: store, catalog: library.catalog))
+                .font(Theme.Font.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Theme.Space.sm) {
                 Button(previewing ? "停止" : "试听") { preview(persona) }
                     .accessibilityLabel(previewing ? "停止试听 \(persona.name)" : "试听 \(persona.name)").accessibilityIdentifier(AXID.persona("preview." + persona.id))
@@ -99,9 +101,7 @@ struct PersonaSettingsView: View {
     /// Hears the persona on the global default voice (a speaker's own voice may bind another vendor).
     private func preview(_ persona: Persona) {
         if player.isPreviewing { player.skip(); previewingID = nil; return }
-        var profile = store.snapshot.agents.first { $0.id.isProjectSpeaker || $0.id.isPlatformSpeaker }.map(store.resolvedProfile)
-            ?? AgentProfile(id: .platformSpeaker("sonori"), name: "Sonori", voice: store.defaultVoice)
-        profile.voice.style = persona.id
+        let profile = PersonaFeedback.previewProfile(persona, store: store)
         previewingID = persona.id
         if !player.preview(profile) { notice = player.status; previewingID = nil }
     }

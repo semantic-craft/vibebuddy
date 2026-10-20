@@ -64,6 +64,8 @@ public struct ResolvedSpeaker: Equatable, Sendable {
            voice.provider == result.voice.provider, voice.language == result.voice.language, voice.model == result.voice.model {
             result.voice.voiceID = voice.voiceID; result.catalogVoice = nil; source = .automatic
         }
+        // Persona is independent of the voice binding; nil follows the global persona.
+        result.voice.style = profile.voice.style
         if profile.milestoneRule == MilestoneRule() { result.milestoneRule = platform?.profile.milestoneRule ?? defaults?.milestoneRule ?? MilestoneRule() }
         result.reading = profile.reading ?? platform?.profile.reading ?? defaults?.reading ?? snapshot.milestoneReading ?? ReadingSettings()
         if let platform {
@@ -83,7 +85,7 @@ public struct ResolvedSpeaker: Equatable, Sendable {
         guard let profile = snapshot.agents.first(where: { $0.id == identity }) else { throw InboxFailure.missingAgent }
         var updated = enabled ? resolvedProfile(profile) : profile
         updated.overridesDefaults = enabled
-        if !enabled { updated.automaticVoice = nil; updated.catalogVoice = nil; updated.reading = nil; updated.milestoneRule = MilestoneRule() }
+        if !enabled { updated.automaticVoice = nil; updated.catalogVoice = nil; updated.reading = nil; updated.milestoneRule = MilestoneRule(); updated.voice.style = nil }
         try save(updated)
     }
 
@@ -106,6 +108,11 @@ public struct ResolvedSpeaker: Equatable, Sendable {
         try setField(for: identity) { profile, resolved in
             var voice = resolved.voice; change(&voice)
             if voice == resolved.voice { return }
+            var withoutStyle = voice; withoutStyle.style = resolved.voice.style
+            if withoutStyle == resolved.voice {
+                profile.voice.style = voice.style
+                return
+            }
             profile.voice = voice; profile.catalogVoice = resolved.catalogVoice; profile.overridesDefaults = true
         }
     }

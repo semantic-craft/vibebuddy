@@ -41,7 +41,7 @@ import XCTest
         XCTAssertEqual(SpeechPrefix.text(speaker: speaker, preferences: preferences), "小 X 报告")
         speaker.prefix = "沙拉说"
         XCTAssertEqual(SpeechPrefix.text(speaker: speaker, preferences: preferences), "沙拉说", "the speaker's own phrase wins")
-        XCTAssertEqual(SpeechPrefix.introduction(name: "Claude Code · sonori", persona: "撒娇少女", language: .chinese), "我是Claude Code · sonori，用撒娇少女的声音。")
+        XCTAssertEqual(SpeechPrefix.introduction(name: "Claude Code · sonori", persona: "撒娇少女", language: .chinese), "我是Claude Code · sonori，使用撒娇少女人设。")
         XCTAssertEqual(SpeechPrefix.introduction(name: "Codex", persona: nil, language: .japanese), "Codexです。")
     }
 

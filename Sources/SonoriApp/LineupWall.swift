@@ -93,7 +93,7 @@ struct LineupWall: View {
                                 Text(Platform.display(section.source).name).font(Theme.Font.rowTitle)
                                 Spacer()
                                 let muted = section.members.filter { store.isMuted($0.id) }.count
-                                Text(muted > 0 ? "\(section.members.count) 位 · \(muted) 个已静音" : "\(section.members.count) 位").font(Theme.Font.meta).foregroundStyle(.secondary)
+                                Text(muted > 0 ? "\(section.members.count) 个声音配置 · \(muted) 个已静音" : "\(section.members.count) 个声音配置").font(Theme.Font.meta).foregroundStyle(.secondary)
                             }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineupPlatformSection(section.source))
                         }
                     }
@@ -164,7 +164,7 @@ struct LineupWall: View {
         .task { LineupPreviewFixture.seed(model: model, store: store) }
     }
     static func subtitle(count: Int, muted: Int, speaking: Bool) -> String {
-        [count.description + " 位", muted > 0 ? "\(muted) 个项目已静音" : "", speaking ? "正在朗读" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        [count.description + " 个声音配置", muted > 0 ? "\(muted) 个项目已静音" : "", speaking ? "正在朗读" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private func focusSearch() {
         if selected == nil { searchRequest += 1 } else { searchField = .voice }
@@ -183,9 +183,9 @@ struct LineupWall: View {
         let other = members(ended: !showEnded).count
         return HStack(spacing: Theme.Space.md) {
             CountSegmented(selection: $showEnded, items: [
-                .init(id: false, title: "活跃", count: showEnded ? other : visible, spokenCount: "\(showEnded ? other : visible) 位", identifier: AXID.child(AXID.lineup("lifecycleFilter"), "active")),
-                .init(id: true, title: "已结束", count: showEnded ? visible : other, spokenCount: "\(showEnded ? visible : other) 位", identifier: AXID.child(AXID.lineup("lifecycleFilter"), "ended"))
-            ], countStyle: .plain, label: "会话状态", identifier: AXID.lineup("lifecycleFilter"))
+                .init(id: false, title: "使用中", count: showEnded ? other : visible, spokenCount: "\(showEnded ? other : visible) 个声音配置", identifier: AXID.child(AXID.lineup("lifecycleFilter"), "active")),
+                .init(id: true, title: "不活跃", count: showEnded ? visible : other, spokenCount: "\(showEnded ? visible : other) 个声音配置", identifier: AXID.child(AXID.lineup("lifecycleFilter"), "ended"))
+            ], countStyle: .plain, label: "声音配置状态", identifier: AXID.lineup("lifecycleFilter"))
             .frame(width: Theme.Size.lineupFilterWidth)
             Spacer(minLength: Theme.Space.sm)
             if let notice = player.fallbackNotice {
@@ -270,12 +270,12 @@ struct LineupWall: View {
         let isCurrent = player.current.flatMap { job in store.snapshot.reports.first { $0.id == job.reportID }?.agent } == profile.id
         let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : muted ? "项目已静音，回报只记不播" : profile.automatic ? "自动朗读已开启" : "已静音"
         return HStack(spacing: Theme.Space.xs) {
-        SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", InheritanceCopy.voiceValue(source: voiceSource, voice: LineupCatalog.voice(of: effective).name, speakerName: speakerName), rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
+        SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查\(profile.id.isProjectSpeaker ? "项目" : "平台")声音 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", InheritanceCopy.voiceValue(source: voiceSource, voice: LineupCatalog.voice(of: effective).name, speakerName: speakerName), rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
             SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
         ]) {
             PlatformBadge(source: profile.id.source, size: Theme.Size.tileInline)
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-                Text(model.displayName(profile)).font(Theme.Font.rowTitle).lineLimit(1).truncationMode(.tail)
+                Text((profile.id.isProjectSpeaker ? "项目 · " : "平台 · ") + model.displayName(profile)).font(Theme.Font.rowTitle).lineLimit(1).truncationMode(.tail)
                 if let subtitle = model.latestReportSubtitle(profile.id) {
                     Text(subtitle).font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                         .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "subtitle"))

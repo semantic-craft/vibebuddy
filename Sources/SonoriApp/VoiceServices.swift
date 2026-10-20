@@ -498,8 +498,8 @@ enum ConnectionStatus {
         try Task.checkCancellation()
         let key = provider.requiresApiKey ? try await readKey(provider) ?? "" : ""
         guard !provider.requiresApiKey || !key.isEmpty else { throw SpeechSynthesisFailure.configuration }
-        let delivery = SpeechSynthesis.supportsStyle(provider)
-            ? personaCatalog[voice.style]?.delivery(for: provider, language: language, qwenUseIntl: settings.qwenUseIntl) ?? .plain : .plain
+        let delivery = PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: personaCatalog,
+                                         qwenUseIntl: settings.qwenUseIntl).delivery
         let config = SpeechSynthesisConfiguration(provider: provider, model: voice.model ?? support.defaultModel,
             voice: voice.voiceID, qwenUseIntl: settings.qwenUseIntl, language: language, delivery: delivery)
         guard let synth = makeSynthesizer(config) else { throw SpeechSynthesisFailure.configuration }

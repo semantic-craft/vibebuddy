@@ -289,3 +289,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：本 PR `VerificationRuntime.isTestHost`（进程名 `xctest` 或 Xcode 的 `XCTestConfigurationFilePath`）让 `VoiceServices.defaultCredentials()` 与 `TextServiceCredentials.live()` 在测试进程返回内存存储；没显式注入凭据的测试不再碰钥匙串。
 - Done right: `CloudPlaybackTests.testTestHostDefaultsToMemoryCredentials` 改前失败（默认是 `KeychainVoiceCredentials`），改后通过；`testEveryIsolatedRunKeepsSummaryKeysInMemory` 同时覆盖 `live()` 在测试进程为内存。凡是 `AppModel`/`PlaybackController`/`VoiceServices` 的默认参数会走系统授权的，默认值本身要认出测试进程，不靠每个测试记得注入。
 - Seen 1x (2026-10-20)
+
+### 人设选择必须对应真实播放能力与独立继承
+- 出事：2026-10-20 build 19 的系统声音跳过人设，选少女／少妇仍按标准声音试听；改人设还会固定平台音色，页面却承诺随全局变化。首次引导另把项目 ID 与回报的会话 ID 直接比较，无法完成验证。
+- 修复：#259 统一人设效果解析，系统声音应用语速音高；只改人设保留音色继承；引导按项目归属匹配回报，并支持首条回报前保存平台声音。
+- Done right：先验证试听实际提交的文本、语速、音高及重载后继承；界面说明当前实际效果和项目范围，接收成功与播放成功分开显示。回归红绿与本次构建的 Computer Use 证据见关联 PR。
+- Seen 1x (2026-10-20)。

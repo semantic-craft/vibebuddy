@@ -19,7 +19,7 @@ import SonoriCore
     func begin() {
         do {
             if store.snapshot.onboarding == nil { try store.update { $0.onboarding = OnboardingProgress() } }
-            step = store.snapshot.onboarding?.agent == nil ? .sources : .report
+            step = store.snapshot.onboarding?.agent == nil && store.snapshot.onboarding?.source == nil ? .sources : .report
         } catch { message = "引导状态未保存，请检查数据目录权限。" }
     }
     func isCompatible(_ profile: AgentProfile) -> Bool {
@@ -42,7 +42,40 @@ import SonoriCore
             step = .report; message = ""; return true
         } catch { message = "声音和引导状态未保存。"; return false }
     }
-    var firstNewReport: Report? { store.snapshot.onboarding?.firstNewReport(in: store.snapshot.reports) }
+    func confirmPlatformVoice(_ voice: VoiceProfile, source: String) -> Bool {
+        guard Platform.named(source) != nil else { message = "请选择已接入的平台。"; return false }
+        do {
+            try voiceDirectory.ensureAvailable([LineupCatalog.voice(of: AgentProfile(id: .platformSpeaker(source), name: source, voice: voice))])
+            try store.update { state in
+                if state.sourcePreferences == nil { state.sourcePreferences = SourcePreferences() }
+                if state.sourcePreferences?.defaults == nil { state.sourcePreferences?.defaults = [:] }
+                var defaults = state.sourcePreferences?.defaults?[source] ?? PlatformDefaults()
+                var standardVoice = voice; standardVoice.style = nil
+                defaults.voice = standardVoice
+                // The first audible report must use the voice the user just auditioned.
+                defaults.automaticallySeparateVoices = false
+                var reading = ReadingSettings(); reading.language = .original
+                defaults.reading = reading
+                var rule = MilestoneRule(); rule.announcement = .all; defaults.milestoneRule = rule
+                state.sourcePreferences?.defaults?[source] = defaults
+                var progress = OnboardingProgress(); progress.source = source
+                progress.baselineReportIDs = Set(state.reports.map(\.id)); state.onboarding = progress
+            }
+            step = .report; message = ""; return true
+        } catch { message = "声音和引导状态未保存。"; return false }
+    }
+    var firstNewReport: Report? { store.snapshot.onboarding?.firstNewReport(in: store.snapshot.reports, speaker: store.speaker(of:)) }
+    var playbackStatus: String {
+        guard let report = firstNewReport else { return "等待回报" }
+        return switch report.playback {
+        case .unplayed: "尚未播放"
+        case .queued: "等待播放"
+        case .playing: "正在播放"
+        case .played: "播放已完成，请确认是否听到"
+        case .skipped: "已跳过，请检查播报开关或静音设置"
+        case .failed: "播放失败：" + (report.failure ?? "请检查声音设置")
+        }
+    }
     func finish() -> Bool {
         guard firstNewReport != nil else { message = "尚未收到所选说话者的新回报。"; return false }
         do { try store.update { $0.onboarding?.completed = true }; return true }

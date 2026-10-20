@@ -45,14 +45,18 @@ struct LineupVoiceDrawer: View {
                     })).accessibilityIdentifier(ax("name"))
                     Button("完成", action: close).accessibilityIdentifier(ax("close"))
                 }
+                Text(profile.id.isProjectSpeaker
+                     ? "项目声音 · 应用于 \(model.sourceLabel(profile.id.source)) 在此项目中的所有对话；不能为单个对话另选音色。"
+                     : "平台声音 · 用于此平台的默认播报；项目可另行自定义。")
+                    .font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("scope"))
             }
             Section("声音") {
                 LabeledContent("设置", value: InheritanceCopy.settingSummary(fields: profile.overriddenFields, platformName: model.sourceLabel(profile.id.source))).accessibilityIdentifier(ax("settingSummary"))
-                Button(profile.hasOverrides ? "恢复跟随" : "改为单独设置") {
+                Button(profile.hasOverrides ? "恢复默认（人设跟随全局）" : profile.id.isProjectSpeaker ? "为此项目自定义" : "自定义平台声音") {
                     model.perform { try store.setOverrides(!profile.hasOverrides, for: profile.id) }
                 }.accessibilityIdentifier(ax("inheritance"))
                 LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: LineupCatalog.voice(of: effectiveProfile).name, speakerName: speakerName)).accessibilityIdentifier(ax("currentVoice"))
-                Text("音色、朗读方式、提示规则各自跟随或单独设置；改哪项只固定哪项。").font(Theme.Font.meta).foregroundStyle(.secondary)
+                Text("音色、朗读方式、提示规则跟随平台；人设跟随全局。改哪项只固定哪项。").font(Theme.Font.meta).foregroundStyle(.secondary)
                 styleControls
                 TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
@@ -77,7 +81,7 @@ struct LineupVoiceDrawer: View {
             }
             if profile.id.isPlatformSpeaker || profile.id.isProjectSpeaker {
                 let sessions = store.mergedSessions(of: profile.id)
-                Section("会话 · \(sessions.count)") {
+                Section("使用此声音的对话 · \(sessions.count)") {
                     Text(profile.id.isProjectSpeaker
                          ? "\(model.sourceLabel(profile.id.source)) 在这个项目里的会话都用它的音色和风格朗读。"
                          : Platform.named(profile.id.source)?.speakerPolicy == .project
@@ -156,7 +160,6 @@ struct LineupVoiceDrawer: View {
     /// Persona (voice + delivery note + summary wording), plus the speed and volume the player applies.
     @ViewBuilder private var styleControls: some View {
         let voice = effectiveProfile.voice.binding(effectiveProfile.catalogVoice)
-        let provider = VoiceProvider(rawValue: voice.provider)
         let catalog = PersonaLibrary.shared.catalog
         let globalName = catalog[store.snapshot.persona]?.name ?? "标准"
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
@@ -166,17 +169,8 @@ struct LineupVoiceDrawer: View {
             }
             Text(voice.style == nil ? "跟随设置里的全局人设；在面板里一键切换时它会一起变。" : "这个说话者固定用「\(catalog[voice.style]?.name ?? "")」，换全局人设不影响它。").font(Theme.Font.meta).foregroundStyle(.secondary)
         }.padding(.vertical, Theme.Space.xs)
-        if let provider, SpeechSynthesis.supportsStyle(provider) {
-            if let language = PlaybackController.voiceLanguage(voice.language), let persona = catalog[voice.style ?? store.snapshot.persona] {
-                if let styled = persona.delivery(for: provider, language: language).voice {
-                    Text("「\(persona.name)」使用配套音色 \(styled.voice)，并改写摘要语气；标准时仍用上面的音色。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
-                } else if persona.tone(language) == nil {
-                    Text("「\(persona.name)」没有写 \(language.rawValue) 的声线，只改写摘要语气。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
-                }
-            }
-        } else if voice.provider != "system" {
-            Text("此声音服务不支持人设。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
-        }
+        Text(PersonaFeedback.describe(profile: effectiveProfile, store: store, catalog: catalog))
+            .font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
         Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in updateVoice { $0.rate = value } }), in: 0.25...0.75) { Text("语速") }
             .accessibilityIdentifier(ax("rate"))
         Slider(value: Binding(get: { effectiveProfile.voice.volume }, set: { value in updateVoice { $0.volume = value } }), in: 0...1) { Text("音量") }
