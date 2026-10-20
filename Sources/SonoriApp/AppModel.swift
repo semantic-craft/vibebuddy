@@ -6,8 +6,28 @@ import Combine
     let capsule = CapsuleController()
     @Published private(set) var scheduledDoNotDisturb = false
     @Published var manualDoNotDisturb = false {
-        didSet { player.doNotDisturb = manualDoNotDisturb; if manualDoNotDisturb { capsule.hide() } }
+        didSet {
+            player.doNotDisturb = manualDoNotDisturb
+            if manualDoNotDisturb { capsule.hide() } else { muteTask?.cancel(); muteUntil = nil }
+        }
     }
+    /// When the menu bar's timed mute (「静音 15 分钟」) lifts; nil while 勿扰 is off or untimed.
+    @Published private(set) var muteUntil: Date?
+    private var muteTask: Task<Void, Never>?
+    static let temporaryMute: TimeInterval = 15 * 60
+    /// 勿扰 for a fixed while: reports keep arriving and queue, nothing plays until it lifts.
+    func muteTemporarily(for duration: TimeInterval = AppModel.temporaryMute, now: Date = .now) {
+        muteTask?.cancel()
+        let until = now.addingTimeInterval(duration)
+        manualDoNotDisturb = true
+        muteUntil = until
+        muteTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled, let self, self.muteUntil == until else { return }
+            self.manualDoNotDisturb = false
+        }
+    }
+    func endTemporaryMute() { manualDoNotDisturb = false }
     let store: InboxStore
     var statusDashboard: StatusDashboard?
     var hookListener: HookListener?

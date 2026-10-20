@@ -95,6 +95,17 @@ struct LineupVoiceDrawer: View {
                     }
                 }
             }
+            Section("播报") {
+                TextField("前缀语", text: Binding(get: { profile.prefix ?? "" }, set: { value in model.perform { try store.setPrefix(value, for: profile.id) } }), prompt: Text(SpeechPrefix.text(speaker: profile, preferences: store.announcements) ?? profile.name))
+                    .accessibilityIdentifier(ax("prefix")).accessibilityHint("每条播报开头先说这句；留空按「播报」页的默认前缀语")
+                Text("每条播报开头先说这句，便于盲听分辨。留空则按设置 › 播报的默认规则（现在是「\(store.announcements.prefixMode.label)」）。").font(Theme.Font.meta).foregroundStyle(.secondary)
+                Toggle("新会话自我介绍", isOn: Binding(get: { profile.introducesSession ?? store.announcements.introducesSessions }, set: { value in model.perform { try store.setIntroducesSession(value, for: profile.id) } }))
+                    .hitArea().accessibilityIdentifier(ax("introduce")).accessibilityValue((profile.introducesSession ?? store.announcements.introducesSessions) ? "已开启" : "已关闭")
+                Text("第一次收到这个会话的回报时，先说「\(SpeechPrefix.introduction(name: profile.name, persona: PersonaLibrary.shared.catalog[effectiveProfile.voice.style ?? store.snapshot.persona]?.name, language: .chinese).trimmingCharacters(in: CharacterSet(charactersIn: "。 ")))」。").font(Theme.Font.meta).foregroundStyle(.secondary)
+                if profile.introducesSession != nil {
+                    Button("跟随全局设置") { model.perform { try store.setIntroducesSession(nil, for: profile.id) } }.accessibilityIdentifier(ax("introduceFollow"))
+                }
+            }
             Section("什么时候出声") {
                 Picker("提示规则", selection: Binding(get: { effectiveProfile.milestoneRule.effectiveAnnouncement }, set: { value in update { $0.milestoneRule.announcement = value } })) {
                     ForEach(AnnouncementRule.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -146,13 +157,14 @@ struct LineupVoiceDrawer: View {
         let provider = VoiceProvider(rawValue: voice.provider)
         let catalog = PersonaLibrary.shared.catalog
         let globalName = catalog[store.snapshot.persona]?.name ?? "标准"
-        if let provider, SpeechSynthesis.supportsStyle(provider) {
-            Picker("人设", selection: Binding(get: { catalog[voice.style]?.id ?? "" }, set: { value in
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Text("人设").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary)
+            PersonaChips(personas: catalog.personas, selection: catalog[voice.style]?.id ?? "", firstTitle: "跟随全局（\(globalName)）", identifier: ax("style")) { value in
                 update { $0.voice.style = value.isEmpty ? nil : value }
-            })) {
-                Text("跟随全局（\(globalName)）").tag("")
-                ForEach(catalog.personas) { Text($0.name).tag($0.id) }
-            }.accessibilityIdentifier(ax("style"))
+            }
+            Text(voice.style == nil ? "跟随设置里的全局人设；在面板里一键切换时它会一起变。" : "这个说话者固定用「\(catalog[voice.style]?.name ?? "")」，换全局人设不影响它。").font(Theme.Font.meta).foregroundStyle(.secondary)
+        }.padding(.vertical, Theme.Space.xs)
+        if let provider, SpeechSynthesis.supportsStyle(provider) {
             if let language = PlaybackController.voiceLanguage(voice.language), let persona = catalog[voice.style ?? store.snapshot.persona] {
                 if let styled = persona.delivery(for: provider, language: language).voice {
                     Text("「\(persona.name)」使用配套音色 \(styled.voice)，并改写摘要语气；标准时仍用上面的音色。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))

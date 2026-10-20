@@ -60,7 +60,7 @@ enum Theme {
         static let stroke: CGFloat = 1, highlightedStroke: CGFloat = 1.5
     }
     enum Opacity {
-        static let hover = 0.08, pressed = 0.14, selected = 0.15, disabled = 0.4
+        static let hover = 0.08, pressed = 0.14, selected = 0.15, disabled = 0.4, mutedRow = 0.6
         static let border = 0.12, contrastBorder = 0.5, visible = 1.0, hidden = 0.0
     }
     enum Duration {

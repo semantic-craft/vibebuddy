@@ -63,6 +63,7 @@ import SonoriCore
                 createdModel.startHooks(directory: directory, preview: hookPreview, port: port, tokenFile: token)
             }
             model = createdModel; startupError = nil
+            if isolated { AppDelegate.panelModel = createdModel }
         } catch {
             lease = nil; model = nil; startupError = "无法读取 Sonori 数据，已保留原文件，未创建空白覆盖。\n\(error)"
         }
@@ -137,6 +138,9 @@ import SonoriCore
         }
     }
     static weak var storeToFlush: InboxStore?
+    /// The model the QA menu-panel window renders (`--open-menu-panel`).
+    static weak var panelModel: AppModel?
+    private var menuPanelPreview: NSWindow?
     static weak var statusToStop: StatusDashboard?
     static var hooksToStop: HookListener?
     /// flush() before system sleep (#136); quit is covered by applicationWillTerminate.
@@ -174,6 +178,16 @@ import SonoriCore
         // QA only: also open Settings so both window chromes can be captured.
         if arguments.contains("--open-settings") {
             Task { @MainActor in NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
+        }
+        // QA only: the menu bar panel in a window, since the status item is out of reach of
+        // accessibility-driven screenshots. Same view as the menu bar extra.
+        if arguments.contains("--open-menu-panel"), let model = AppDelegate.panelModel {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Theme.Size.menuWidth, height: 600), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.title = "菜单栏面板（QA）"; window.identifier = NSUserInterfaceItemIdentifier("menuPanelPreview")
+            window.isReleasedWhenClosed = false; window.level = .floating
+            window.contentView = NSHostingView(rootView: MenuBarPanel(model: model, store: model.store, player: model.player))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { window.center(); window.makeKeyAndOrderFront(nil) }
+            menuPanelPreview = window
         }
         if pendingReopen {
             pendingReopen = false
