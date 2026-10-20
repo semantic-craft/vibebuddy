@@ -51,11 +51,14 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
-        guard model.sourceEnabled(platform.id) else { return (model.awaitsOptIn(platform.id) ? "未启用 · 打开后才接收" : "已停用", "pause.circle") }
+        let link = PlatformLink.resolve(platform, model: model, store: store)
         let count = store.snapshot.reports.filter { $0.agent.source == platform.id }.count
-        if count > 0 { return ("已收到 \(count) 条 Hook 回报", "antenna.radiowaves.left.and.right") }
-        if HookInstaller.hookFile(for: platform.id) != nil, !model.hookInstalled(platform.id) { return ("未安装 Hook", "minus.circle") }
-        return ("等待首条 Hook 回报", "antenna.radiowaves.left.and.right")
+        switch link {
+        case .awaitingOptIn: return ("未启用 · 打开后才接收", "pause.circle")
+        case .turnedOff: return ("已停用", "pause.circle")
+        case .unlinked: return (link.label, "minus.circle")
+        default: return (link.label(reportCount: count > 0 ? count : nil), "antenna.radiowaves.left.and.right")
+        }
     }
     var body: some View {
         HStack(spacing: Theme.Space.xs) {
@@ -92,7 +95,8 @@ private struct PlatformSettingsDetail: View {
                 else { PluginInstructions(platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: { Text("只接收每轮的开始信号和最终回复，不读取会话记录。") }
-                if !model.notice.isEmpty { Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(model.notice) }
+                let notice = model.notice.isEmpty ? PlatformLink.notice(Platform.all.map { PlatformLink.resolve($0, model: model, store: store) }) : model.notice
+                Text(notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(notice)
             }.formStyle(.grouped)
         }
     }

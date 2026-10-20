@@ -152,3 +152,18 @@ extension InboxTests {
         XCTAssertNil(try InboxStore(url: url).snapshot.verifiedConnections)
     }
 }
+
+extension InboxTests {
+    /// #239: a session's `retainsSession` (0.7 import or a pre-#176 edit) kept it in the file forever; a relaunch releases it. Speakers keep theirs.
+    func testRelaunchReleasesSessionPinsButNotSpeakerPins() throws {
+        let url = location(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = try InboxStore(url: url)
+        var session = profile("01a12cd9", scope: "local:fixture:codex-rollout"); session.retainsSession = true
+        var speaker = AgentProfile(id: .platformSpeaker("codex"), name: "Codex", voice: store.defaultVoice); speaker.retainsSession = true; speaker.overridesDefaults = false
+        try store.save(session); try store.save(speaker)
+        let reopened = try InboxStore(url: url)
+        XCTAssertNil(reopened.snapshot.agents.first { $0.id == session.id }?.retainsSession, "the session is no longer pinned to the file")
+        XCTAssertEqual(reopened.snapshot.agents.first { $0.id == speaker.id }?.retainsSession, true, "a speaker keeps its pin")
+        XCTAssertNil(try InboxStore(url: url).snapshot.agents.first { $0.id == session.id }?.retainsSession, "the release is written back, not redone on every launch")
+    }
+}
