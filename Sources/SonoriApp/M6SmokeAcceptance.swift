@@ -22,7 +22,6 @@ import SwiftUI
         checks["summaryConnectionControl"] = settings.map { identifiers($0).contains(AXID.summaryConnect) } ?? false
         let lineup = ShellWindowOpener.window(id: "lineup")
         let lineupIDs = lineup.map(identifiers) ?? []
-        checks["lineupHistoryToolbar"] = lineupIDs.contains(AXID.historyOpen)
         checks["lineupActionsToolbar"] = lineupIDs.contains(AXID.lineupActions)
         let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false

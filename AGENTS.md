@@ -9,14 +9,14 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | 路径 | 职责 |
 |---|---|
 | `Sources/SonoriApp/` | 应用入口、菜单栏、窗口、阵容、设置与播放协调 |
-| `Sources/SonoriCore/` | 身份、持久收件箱、来源适配、摘要与朗读配置 |
+| `Sources/SonoriCore/` | 身份、内存收件箱与状态文件、来源适配、摘要与朗读配置 |
 | `Sources/SonoriAudio/` | 音色目录、语音供应商、分块合成与播放队列 |
 | `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
 | `Tests/` | App、Core、Audio 测试及迁移 fixtures |
 | `docs/planning/` | 产品需求、UI v1 规格和历史票据 |
 | `scripts/` | 本地 App 打包、隔离验收与 hook 脚本 |
 
-界面修改按入口定位：`SonoriApp.swift` 定义场景和历史页；`MenuBarShell.swift` 管理菜单栏、设置外壳、窗口生命周期与胶囊；`LineupWall.swift` 与 `LineupVoiceDrawer.swift` 管理阵容和声音侧栏；`VoiceProviderSettingsView.swift` 管理声音服务商页；`PlaybackController.swift` 管理播放状态。
+界面修改按入口定位：`SonoriApp.swift` 定义场景与启动；`MenuBarShell.swift` 管理菜单栏、设置外壳、窗口生命周期与胶囊；`LineupWall.swift` 与 `LineupVoiceDrawer.swift` 管理阵容和声音侧栏；`VoiceProviderSettingsView.swift` 管理声音服务商页；`PlaybackController.swift` 管理播放状态。
 
 ## 构建与验证
 

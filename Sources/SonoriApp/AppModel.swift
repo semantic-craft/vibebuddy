@@ -27,6 +27,8 @@ import Combine
     var discoveryNotices: [String] { sourceMonitor.discoveryNotices }
     var discovering: Bool { sourceMonitor.discovering }
     var pendingZCode: [String: Task<Void, Never>] = [:]
+    var hookPreviewObserver: AnyCancellable?
+    var lastHookPreviewResult = "listener"
     let sourceRoots: SourceRoots
     private var task: Task<Void, Never>?
     init(store: InboxStore, startMonitoring: Bool = true, voiceServices: VoiceServices = VoiceServices(), voiceDirectory: VoiceDirectory = .shared,
@@ -51,9 +53,8 @@ import Combine
         sourceMonitor.$notice.dropFirst().sink { [weak self] in self?.notice = $0 }.store(in: &sourceSubscriptions)
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)
         store.availableVoices = { voiceDirectory.snapshot.entries.map { store.defaultVoice.binding($0.binding) } }
-        // Pinning a project speaker keeps its sessions' history, as pinning a platform speaker does.
+        // Pinning a project speaker keeps its sessions' reports, as pinning a platform speaker does.
         store.isPinned = { ShellPreferences.shared.isPinned($0) }
-        perform { try store.cleanUpHistory(pinned: store.retentionPins ?? []) }
         // Migration: one speaker per platform (Grok Bot keeps one per bot). Session profiles stay stored.
         try? store.ensurePlatformSpeakers()
         player.onReportPlayback = { [weak self] job in
@@ -63,7 +64,7 @@ import Combine
             self.capsule.show(name: "\(job.name) · \(job.tier == .cue ? "提示音" : voiceName)", text: (job.tier == .cue ? "" : "里程碑 · ") + (self.store.snapshot.reports.first(where: { $0.id == job.reportID })?.title ?? "新回报"), source: self.store.snapshot.reports.first(where: { $0.id == job.reportID })?.agent.source, player: self.player)
         }
         if !store.snapshot.connections.isEmpty {
-            notice = "已恢复 \(store.snapshot.reports.count) 条回报；离线补收静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按朗读偏好处理。")
+            notice = "已恢复 \(store.snapshot.connections.count) 个连接；重新读取静默进行。" + (store.snapshot.paused ? "队列已暂停，点击继续恢复。" : "新回报按朗读偏好处理。")
         }
         guard startMonitoring else { return }
         // File sources poll on their own activity-paced loop (#140); this loop keeps playback,

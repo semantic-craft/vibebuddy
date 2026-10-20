@@ -164,7 +164,6 @@ public struct Report: Codable, Equatable, Identifiable, Sendable {
     public var processed: ProcessedText?
     public var textFailure: String?
     public var summary: String?
-    public var isRead = false
     public var playback: PlaybackState = .unplayed
     public var failure: String?
     public var actualVoice: VoiceProfile?
@@ -227,7 +226,7 @@ public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var lineupDepartments: [String]?
     public var voiceProviderSettings: [String: VoiceProviderSettings]?
     public var sourceReportAliases: [String: String]?
-    public var version = 3
+    public var version = InboxPersistence.version
     public var agents: [AgentProfile] = []
     public var reports: [Report] = []
     public var queue: [SpeechJob] = []

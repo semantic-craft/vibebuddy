@@ -12,22 +12,21 @@ import XCTest
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let url = root.appendingPathComponent("inbox.json")
+        let url = root.appendingPathComponent("state.json")
         let fixture = try XCTUnwrap(Bundle.module.url(forResource: "inbox-v2-m2", withExtension: "json", subdirectory: "Fixtures"))
-        try Data(contentsOf: fixture).write(to: url)
+        try Data(contentsOf: fixture).write(to: root.appendingPathComponent("inbox-v1.json"))
+        try LegacyInboxImport.run(directory: root, state: url)
         let store = try InboxStore(url: url)
         let old = store.snapshot
+        XCTAssertEqual(old.agents.count, 2)
         XCTAssertTrue(old.agents.allSatisfy { $0.overridesDefaults == nil && $0.hasOverrides })
         let preferences = try JSONDecoder().decode(SourcePreferences.self, from: Data(#"{"automaticDiscovery":false,"disabledSources":[]}"#.utf8))
         XCTAssertNil(preferences.defaults)
         var defaults = PlatformDefaults(); defaults.voice = platform
         try store.update { $0.sourcePreferences = preferences; $0.sourcePreferences?.defaults = ["codex": defaults] }
         let reopened = try InboxStore(url: url)
-        XCTAssertEqual(reopened.snapshot.version, 3)
-        XCTAssertEqual(reopened.snapshot.agents.map { reopened.resolvedProfile($0).voice }, old.agents.map(\.voice))
-        XCTAssertEqual(reopened.snapshot.queue.map(\.voice), old.queue.map(\.voice))
-        XCTAssertEqual(reopened.snapshot.queue.map(\.preparedText), old.queue.map(\.preparedText))
-        XCTAssertEqual(reopened.snapshot.reports.map(\.text), old.reports.map(\.text))
+        XCTAssertEqual(reopened.snapshot.version, InboxPersistence.version)
+        XCTAssertEqual(reopened.snapshot.agents.map { reopened.resolvedProfile($0).voice }, old.agents.map(\.voice), "explicit legacy bindings win over the new platform default")
     }
 
     func testInheritanceOverridesRestoreAndQueuedSnapshots() throws {
@@ -73,7 +72,6 @@ import XCTest
         let reopened = try InboxStore(url: url)
         XCTAssertEqual(reopened.snapshot.agents[0].overridesDefaults, false)
         XCTAssertEqual(reopened.snapshot.sourcePreferences?.defaults?["grok-bot-cache"], store.snapshot.sourcePreferences?.defaults?["grok-bot-cache"])
-        XCTAssertEqual(reopened.snapshot.queue.map(\.voice), store.snapshot.queue.map(\.voice))
     }
 
     func testNewSpeakersOnlyStaggerWithinOptedInPlatformAndIgnoreGroups() throws {

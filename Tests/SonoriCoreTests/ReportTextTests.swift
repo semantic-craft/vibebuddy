@@ -52,7 +52,7 @@ import SonoriAudio
         XCTAssertTrue(SummaryProvider.deepseek.extraBody.isEmpty)
         XCTAssertNil(SummaryProvider.deepseek.sharedVoiceProvider)
     }
-    func testLegacyDecodeAndQueueSnapshotsSurviveRestart() throws {
+    func testQueuedJobKeepsItsReadingAndLegacyDecode() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriReading-\(UUID())")
         defer { try? FileManager.default.removeItem(at:root) }
         let store = try InboxStore(url:root.appendingPathComponent("inbox.json"))
@@ -67,13 +67,14 @@ import SonoriAudio
         profile.voice.voiceID = "changed"; profile.reading?.language = .ja; try store.save(profile)
         let result = ProcessedText(text:"Generated fixture summary.",settings:reading,model:"fixture")
         try store.prepared(job,result:result,text:result.text)
+        // A queued job keeps the settings it was queued with; a later speaker edit does not reach it.
+        XCTAssertEqual(store.snapshot.queue.first?.reading,reading)
+        XCTAssertEqual(store.snapshot.queue.first?.voice.voiceID,"original")
+        XCTAssertEqual(store.snapshot.queue.first?.preparedText,result.text)
+        XCTAssertEqual(store.snapshot.reports.first?.text,report.text)
+        XCTAssertEqual(store.snapshot.reports.first?.summary,result.text)
         let restored = try InboxStore(url:root.appendingPathComponent("inbox.json"))
-        XCTAssertEqual(restored.snapshot.queue.first?.reading,reading)
-        XCTAssertEqual(restored.snapshot.queue.first?.voice.voiceID,"original")
-        XCTAssertEqual(restored.snapshot.queue.first?.preparedText,result.text)
-        XCTAssertEqual(restored.snapshot.reports.first?.text,report.text)
-        XCTAssertEqual(restored.snapshot.reports.first?.summary,result.text)
-        XCTAssertFalse(try XCTUnwrap(restored.snapshot.reports.first).isRead)
+        XCTAssertEqual(restored.snapshot.textService,service)
         // Old v1 JSON has no reading/text-service/processed properties.
         var object = try JSONSerialization.jsonObject(with:JSONEncoder().encode(restored.snapshot)) as! [String:Any]
         object.removeValue(forKey:"textService")

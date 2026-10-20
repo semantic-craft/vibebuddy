@@ -24,11 +24,14 @@ import CSQLite
             XCTAssertEqual(.received(1), try HookIngest.receive(c, in: store, roots: roots, silent: true))
             XCTAssertEqual(.duplicate, try HookIngest.receive(c, in: store, roots: roots, silent: true))
         }
+        XCTAssertEqual(store.snapshot.reports.count, 2)
+        // The opt-in is a setting and survives a relaunch; the dedup does not need to.
         let reopened = try InboxStore(url: root.appendingPathComponent("inbox.json"))
-        XCTAssertEqual(.duplicate, try HookIngest.receive(completion, in: reopened, roots: roots, silent: true))
-        XCTAssertEqual(reopened.snapshot.reports.count, 2)
+        XCTAssertTrue(reopened.snapshot.reports.isEmpty)
         try reopened.update { $0.sourcePreferences?.setEnabled(platform: "zcode", false) }
         XCTAssertEqual(.disabled, try HookIngest.receive(completion, in: reopened, roots: roots))
+        var harness = completion; harness.source = "deepseek-harness"
+        XCTAssertEqual(.received(1), try HookIngest.receive(harness, in: reopened, roots: roots, silent: true))
     }
     func testStopWaitsForFinalAnchorAndExcludesChildren() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

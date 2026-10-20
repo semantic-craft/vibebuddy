@@ -43,7 +43,8 @@ import SonoriCore
         let batches = [try AntigravitySource.read(database:db,scope:"fixture"), try BotCacheSource.read(url:bot)]
         let paths = [db,bot]
         let storeURL = root.appendingPathComponent("sonori.json")
-        let store = try InboxStore(url:storeURL)
+        // The fixtures stamp reports to the second, so date the launch safely before them.
+        let store = try InboxStore(url:storeURL, launchedAt: Date().addingTimeInterval(-5)); store.retention = .unlimited
         let primary = try XCTUnwrap(PlaybackController.defaultVoice)
         let alternate = try XCTUnwrap(PlaybackController.voices.first { $0.identifier != primary.voiceID && $0.language == "en-US" })
         for i in batches.indices {
@@ -71,27 +72,31 @@ import SonoriCore
         for file in [transcript,bot] { try Data(contentsOf:file).write(to:file,options:.atomic) }
         await model.poll()
         XCTAssertEqual(store.snapshot.reports.count,4); XCTAssertEqual(store.snapshot.queue.count,2)
-        let restored = try InboxStore(url:storeURL)
+        // A relaunch keeps speakers and connections, not reports: the first poll is a silent baseline
+        // of what the files hold now (both fixtures keep only their latest step).
+        let restored = try InboxStore(url:storeURL); restored.retention = .unlimited
         let restarted = AppModel(store:restored,startMonitoring:false)
         await restarted.poll()
-        XCTAssertEqual(restored.snapshot.reports.count,4); XCTAssertEqual(restored.snapshot.queue.count,2); XCTAssertTrue(restored.snapshot.paused)
+        XCTAssertEqual(Set(restored.snapshot.reports.map(\.nativeID)),["step:2","bot-2"]); XCTAssertTrue(restored.snapshot.queue.isEmpty)
         if audible {
+            try write(3); await restarted.poll()
+            XCTAssertEqual(restored.snapshot.queue.count,2)
             restarted.player.togglePause()
             let deadline = Date().addingTimeInterval(60)
             while !restored.snapshot.queue.isEmpty && Date() < deadline { try await Task.sleep(for:.milliseconds(100)) }
             XCTAssertTrue(restored.snapshot.queue.isEmpty)
             let played = restored.snapshot.reports.filter { $0.playback == .played }
             XCTAssertEqual(played.count,2)
-            for report in played { XCTAssertFalse(report.isRead); XCTAssertEqual(report.actualVoice,restored.snapshot.agents.first { $0.id == report.agent }?.voice) }
+            for report in played { XCTAssertEqual(report.actualVoice,restored.snapshot.agents.first { $0.id == report.agent }?.voice) }
             let actualVoices = Set(played.compactMap { $0.actualVoice?.voiceID }).sorted()
             XCTAssertEqual(actualVoices.count, 2)
             print("SYNTHETIC_SOURCE_AUDIO_OBSERVATION pid=\(ProcessInfo.processInfo.processIdentifier) played=\(played.count) actual_voices=\(actualVoices) user_listening=unverified")
         }
-        try write(3)
+        if !audible { try write(3) }
         let offline = AppModel(store:try InboxStore(url:storeURL),startMonitoring:false)
         await offline.poll()
-        XCTAssertEqual(offline.store.snapshot.reports.count,6)
-        XCTAssertEqual(offline.store.snapshot.queue.count,audible ? 0 : 2)
+        XCTAssertEqual(Set(offline.store.snapshot.reports.map(\.nativeID)),["step:3","bot-3"])
+        XCTAssertTrue(offline.store.snapshot.queue.isEmpty)
         print("SYNTHETIC_SOURCE_LOOP_OBSERVATION sources=antigravity,bot reports=\(offline.store.snapshot.reports.count) pending=\(offline.store.snapshot.queue.count) paused=\(offline.store.snapshot.paused)")
     }
     func testRealBotRetryAfterRestart() throws {

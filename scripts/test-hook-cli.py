@@ -156,7 +156,7 @@ try:
     expected = 2 if args.opencode else 1
     def prepared():
         try: snap = inbox_snapshot.load(appdata)[0]
-        except (OSError, ValueError, inbox_snapshot.sqlite3.Error): return False
+        except (OSError, ValueError, KeyError): return False
         return len(snap['reports']) == expected and all((r['playback']=='played' and r.get('summary')) if args.pipeline_fixture else r.get('failure')=='摘要服务缺少 Sonori 专用凭据。' for r in snap['reports'])
     wait_until(prepared)
     snap, bodies = inbox_snapshot.load(appdata)

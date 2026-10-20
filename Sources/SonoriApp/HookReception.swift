@@ -44,6 +44,13 @@ import SonoriCore
             })
             hookListener?.start(port: port)
             AppDelegate.hooksToStop = hookListener
+            if preview {
+                // Reports live in memory only, so the acceptance scripts read them from the status
+                // file; keep it current as playback and summaries change.
+                hookPreviewObserver = store.$snapshot.dropFirst().sink { [weak self] _ in
+                    Task { @MainActor [weak self] in self?.writeHookPreview(directory, preview: true, result: nil) }
+                }
+            }
         } catch { hookStatus = "Hook 接收不可用：本机鉴权文件无效" }
     }
     /// The HTTP status a hook client gets: 201 saved, 200 retry already saved, 202 lifecycle event
@@ -85,7 +92,7 @@ import SonoriCore
                 return 202
             }
             let outcome = try await HookIngest.receive(completion, in: store, roots: sourceRoots, silent: preview && !summaryPreview)
-            if case .received = outcome { notice = "已收到 Hook 回报，可在历史中查看。" }
+            if case .received = outcome { notice = "已收到 Hook 回报。" }
             recordHookOutcome(outcome, directory: directory, preview: preview)
             switch outcome { case .received: return 201; case .duplicate: return 200; case .disabled: return 403 }
         } catch InboxFailure.conflict { return 409 }
@@ -103,10 +110,20 @@ import SonoriCore
         case .disabled: hookStatus = "Hook 回报未保存：该平台已关闭"; writeHookPreview(directory, preview: preview, result: "disabled")
         }
     }
-    private func writeHookPreview(_ directory: URL, preview: Bool, result: String) {
+    /// `result` nil keeps the last hook outcome (a snapshot change, not a new hook).
+    private func writeHookPreview(_ directory: URL, preview: Bool, result: String?) {
         guard preview else { return }
+        if let result { lastHookPreviewResult = result }
+        let reports: [[String: Any]] = store.snapshot.reports.map { report in
+            var item: [String: Any] = ["id": report.id, "nativeID": report.nativeID, "source": report.agent.source, "text": report.text, "playback": report.playback.rawValue]
+            if let summary = report.summary { item["summary"] = summary }
+            if let failure = report.failure { item["failure"] = failure }
+            if let context = report.requirementContext { item["requirementContext"] = context }
+            return item
+        }
         let evidence: [String: Any] = ["processID": ProcessInfo.processInfo.processIdentifier, "status": hookStatus,
-                                      "result": result, "reports": store.snapshot.reports.count, "queue": store.snapshot.queue.count,
+                                      "result": lastHookPreviewResult, "reports": store.snapshot.reports.count, "queue": store.snapshot.queue.count,
+                                      "reportList": reports, "queueList": store.snapshot.queue.map(\.reportID),
                                       "sourceMonitoring": false, "automaticPlayback": store.snapshot.automatic]
         if let data = try? JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys]) {
             try? data.write(to: directory.appendingPathComponent("hook-preview-status.json"), options: .atomic)

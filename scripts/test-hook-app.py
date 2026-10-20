@@ -81,7 +81,7 @@ try:
     assert post('codex', samples['codex']) == 200
     status = json.loads((root/'hook-preview-status.json').read_text())
     assert status['reports'] == len(samples) and status['queue'] == 0 and not status['sourceMonitoring'] and not status['automaticPlayback'], status
-    # Bodies are stored separately (SQLite report_bodies, #137); require all accepted source bodies on disk.
+    # Reports are memory only; the isolated instance mirrors them into the status file.
     bodies = [item['text'] for item in inbox_snapshot.load(root)[1]]
     for source in ['Codex','Cursor','OpenCode']:
         assert any('Synthetic '+source+' completion' in body for body in bodies), source

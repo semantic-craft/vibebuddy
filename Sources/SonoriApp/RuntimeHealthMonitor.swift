@@ -9,44 +9,30 @@ import SonoriCore
 /// It has no reference to the player or queue: breaches are displayed only.
 @MainActor final class RuntimeHealthMonitor {
     let sampler: HealthSampler
-    private final class CountsState {
-        var counts: InboxHistoryCounts?
-        var failure: String?
-    }
-    private let countsState: CountsState
     private weak var store: InboxStore?
     private var sampling = false
     private let watchdog: MainThreadWatchdog
     private var diagnostics: MetricDiagnosticsSubscriber?
     private let subscribeMetricKit: Bool
 
-    /// `writtenBytes` reads the #136 writer counter (`InboxStore.writtenBytes`).
     init(store: InboxStore, pollP95: @escaping @MainActor () -> TimeInterval?, subscribeMetricKit: Bool,
          probes: HealthProbes = ProcessHealthProbes.live, clock: @escaping @MainActor () -> Date = { .now },
          thresholds: HealthThresholds = .standard) {
         self.subscribeMetricKit = subscribeMetricKit
         self.store = store
-        let countsState = CountsState()
-        self.countsState = countsState
         let watchdog = MainThreadWatchdog()
         self.watchdog = watchdog
         sampler = HealthSampler(probes: probes, readings: { [weak store] in
-            guard let store else { return HealthAppReadings(writtenBytes: 0, pollP95: nil, stalls: watchdog.stalls, storageBytes: nil, reports: 0, agents: 0, connections: 0, queue: 0) }
+            guard let store else { return HealthAppReadings(pollP95: nil, stalls: watchdog.stalls, reports: 0, agents: 0, connections: 0, queue: 0) }
             let snapshot = store.snapshot
-            var readings = HealthAppReadings(writtenBytes: store.writtenBytes, pollP95: pollP95(), stalls: watchdog.stalls,
-                storageBytes: ProcessHealthProbes.storageBytes(store: store.fileURL),
-                reports: countsState.counts?.total ?? snapshot.reports.count, agents: snapshot.agents.count, connections: snapshot.connections.count, queue: snapshot.queue.count)
-            readings.historyCounts = countsState.counts
-            readings.historyFailure = countsState.failure
-            return readings
+            return HealthAppReadings(pollP95: pollP95(), stalls: watchdog.stalls,
+                reports: snapshot.reports.count, agents: snapshot.agents.count, connections: snapshot.connections.count, queue: snapshot.queue.count)
         }, clock: clock, thresholds: thresholds)
     }
-    func sampleIfDue() async -> Bool {
-        guard !sampling, sampler.isDue, let store else { return false }
+    func sampleIfDue() -> Bool {
+        guard !sampling, sampler.isDue, store != nil else { return false }
         sampling = true
         defer { sampling = false }
-        do { countsState.counts = try await store.historyCounts(); countsState.failure = nil }
-        catch { countsState.counts = nil; countsState.failure = String(describing: error) }
         return sampler.sampleIfDue()
     }
     func start() {
@@ -83,20 +69,6 @@ enum ProcessHealthProbes {
         return seconds(usage.ru_utime) + seconds(usage.ru_stime)
     }
 
-    /// SQLite store plus its WAL (#137), or a v4 manifest plus its content-addressed
-    /// body files (`<name>.bodies-*.json`; `.migrated-*` backups are not counted).
-    static func storageBytes(store url: URL) -> UInt64? {
-        let directory = url.deletingLastPathComponent()
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return nil }
-        let prefix = url.lastPathComponent
-        var total: UInt64 = 0
-        for name in names where name == prefix || name == prefix + "-wal"
-            || (name.hasPrefix(prefix + ".bodies-") && name.hasSuffix(".json")) {
-            let size = (try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(name).path))?[.size] as? NSNumber
-            total += size?.uint64Value ?? 0
-        }
-        return total
-    }
 }
 
 /// A background timer posts one heartbeat per second to the main queue; a heartbeat

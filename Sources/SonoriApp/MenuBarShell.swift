@@ -136,45 +136,6 @@ struct LineupView: View {
     var body: some View {
         LineupWall(model: model, store: model.store, player: model.player)
             .tint(.accentColor)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) { HistoryButton(model: model) }
-            }
-    }
-}
-
-struct HistoryButton: View {
-    @ObservedObject var model: AppModel
-    @State private var showingHistory = false
-    @State private var comparesOriginal = false
-    var menuItem = false
-    var body: some View {
-        Group {
-            if menuItem {
-                ShellMenuItem(title: "历史…", key: "h", modifiers: [.command, .shift], identifier: AXID.historyOpen) { showingHistory = true }
-            } else {
-                Button { showingHistory = true } label: { Label("历史", systemImage: "clock").labelStyle(.titleAndIcon).foregroundStyle(.primary).hitArea() }
-                    .keyboardShortcut("h", modifiers: [.command, .shift])
-                    .accessibilityLabel("打开历史回报").help("打开最近 50 条历史回报（⇧⌘H）")
-            }
-        }
-        .accessibilityIdentifier(AXID.historyOpen).accessibilityLabel("打开历史回报")
-        .popover(isPresented: $showingHistory, arrowEdge: .leading) {
-            VStack(spacing: Theme.Space.none) {
-                HStack {
-                    SectionHeader(title: "最近 50 条").accessibilityIdentifier(AXID.historyHeading)
-                    Spacer()
-                    Button("完成") { showingHistory = false }.keyboardShortcut(.cancelAction).hitArea()
-                        .accessibilityLabel("关闭历史回报").accessibilityIdentifier(AXID.history("close"))
-                }.padding(Theme.Space.lg)
-                MainView(model: model, store: model.store, comparesOriginal: $comparesOriginal)
-            }.frame(width: historyWidth, height: Theme.Size.historyHeight)
-                .onDisappear { comparesOriginal = false }
-        }
-    }
-    private var historyWidth: CGFloat {
-        guard comparesOriginal else { return Theme.Size.historyWidth }
-        let available = NSScreen.main?.visibleFrame.width ?? Theme.Size.historyWidth
-        return max(Theme.Size.historyMinWidth, min(Theme.Size.historyCompareWidth, available - 80))
     }
 }
 
@@ -321,7 +282,6 @@ struct MenuBarPanel: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("重播 " + speakerName(report.agent) + "：" + report.title)
                         .accessibilityIdentifier(AXID.report(report.id))
-                        .accessibilityValue(report.isRead ? "已读" : "未读")
                         .help("重播：" + report.title)
                         .contextMenu {
                             Button("复制原文") {
@@ -363,7 +323,6 @@ struct MenuBarPanel: View {
                 ShellMenuItem(title: "勿扰", key: "d", modifiers: [.command, .shift], checked: model.manualDoNotDisturb, identifier: AXID.panelQuiet) {
                     model.manualDoNotDisturb.toggle()
                 }.accessibilityIdentifier(AXID.panelQuiet).accessibilityValue(model.manualDoNotDisturb ? "已开启" : "已关闭")
-                HistoryButton(model: model, menuItem: true)
                 ShellMenuItem(title: "阵容…", key: "l", identifier: AXID.menuLineup) { ShellWindowOpener.open(id: "lineup", using: openWindow) }
                 ShellMenuItem(title: "设置…", key: ",", identifier: AXID.menuSettings) { ShellWindowOpener.settings(using: openSettings) }
                 ShellMenuItem(title: "退出", key: "q", identifier: AXID.panelQuit) { NSApp.terminate(nil) }.accessibilityIdentifier(AXID.panelQuit)

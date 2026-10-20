@@ -5,7 +5,7 @@ import SonoriCore
 @testable import SonoriApp
 
 @MainActor final class MenuBarShellTests: XCTestCase {
-    func testMenuCountTracksPlaybackQueueInsteadOfUnreadHistory() throws {
+    func testMenuCountTracksPlaybackQueueNotReportsInMemory() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMenuCountTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
@@ -13,21 +13,20 @@ import SonoriCore
         let icon = MenuBarIcon(model: model, store: store, player: model.player)
         let profile = AgentProfile(id: AgentIdentity(source: "stub", accountScope: "isolated", stableAgentID: "history"), name: "Stub", voice: VoiceProfile(voiceID: "stub", language: "zh-CN"))
         try store.save(profile)
+        store.isPinned = { _ in true }
         try store.update { state in
-            state.reports = (0..<2000).map {
+            state.reports = (0..<20).map {
                 Report(nativeID: "history-\($0)", agent: profile.id, text: "Unread history", occurredAt: .now)
             }
         }
-        XCTAssertEqual(icon.pendingCount, 0, "Historical unread reports must not inflate the menu count")
+        XCTAssertEqual(icon.pendingCount, 0, "Reports in memory must not inflate the menu count")
         for report in store.snapshot.reports.prefix(10) { try store.enqueue(report.id) }
         XCTAssertEqual(icon.pendingCount, 10)
-        try store.markRead(store.snapshot.reports[0].id, true)
-        XCTAssertEqual(icon.pendingCount, 10, "Read status must not change pending playback")
         try store.removePending(except: nil)
         XCTAssertEqual(icon.pendingCount, 0)
     }
 
-    func testMenuCountExcludesCurrentReportAndSurvivesMarkAllRead() throws {
+    func testMenuCountExcludesCurrentReport() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriActiveCountTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try InboxStore(url: directory.appendingPathComponent("inbox.json"))
@@ -50,9 +49,6 @@ import SonoriCore
         XCTAssertNotNil(player.current, store.snapshot.reports.compactMap(\.failure).joined(separator: "; "))
         XCTAssertEqual(store.snapshot.queue.count, 2)
         XCTAssertEqual(icon.pendingCount, 1, "The current report is not waiting for its turn")
-        try store.markAllRead()
-        XCTAssertEqual(icon.pendingCount, 1)
-        XCTAssertTrue(store.snapshot.reports.allSatisfy(\.isRead))
         player.togglePause()
         XCTAssertEqual(icon.pendingCount, 1, "Pausing must preserve the distinction between current and waiting reports")
     }
@@ -234,7 +230,6 @@ import SonoriCore
         try store.save(profile)
         let report = Report(nativeID: "history", agent: profile.id, text: "Preserved original", occurredAt: .now)
         try store.receive(report, historical: true)
-        try store.markRead(report.id, true)
         let hour = Calendar.current.component(.hour, from: Date())
         try store.update { $0.quietHoursEnabled = true; $0.quietStart = hour; $0.quietEnd = (hour + 1) % 24 }
         XCTAssertTrue(store.snapshot.isQuiet(at: .now))
@@ -247,7 +242,6 @@ import SonoriCore
         player.togglePause()
         XCTAssertEqual(speech.submitted.count, 1)
         XCTAssertEqual(store.snapshot.reports.first?.text, "Preserved original")
-        XCTAssertEqual(store.snapshot.reports.first?.isRead, true)
     }
 
     func testManualDoNotDisturbHidesCapsuleAndBlocksPump() throws {

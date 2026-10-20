@@ -20,7 +20,7 @@ import SonoriCore
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriPerf-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         let connections = try (0..<300).map { i in
             let url = root.appendingPathComponent("session-\(i).jsonl")
             try Data("synthetic-only\n".utf8).write(to: url)

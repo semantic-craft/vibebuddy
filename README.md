@@ -10,7 +10,7 @@
 - [决策台账](docs/DECISIONS.md)
 - [Spec](docs/planning/backlog/voice-app/PRD.md)
 
-Sonori 常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳过、勿扰与待播放数量；「阵容…」（⌘L）打开平台／说话者列表，在右侧检查器配置声音。「我的分组」用于跨平台整理；「历史…」弹出层提供筛选、原文、摘要、重播与全部标为已读。「设置…」（⌘,）提供通用、声音服务商、摘要与来源配置。关闭全部窗口后仍留在菜单栏；打开阵容或设置时临时显示 Dock 图标。顶部胶囊浮层可在通用设置关闭。
+Sonori 常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳过、勿扰与待播放数量；「阵容…」（⌘L）打开平台／说话者列表，在右侧检查器配置声音。「我的分组」用于跨平台整理；菜单栏面板列出最近几条回报，可重播或复制原文。「设置…」（⌘,）提供通用、声音服务商、摘要与来源配置。关闭全部窗口后仍留在菜单栏；打开阵容或设置时临时显示 Dock 图标。顶部胶囊浮层可在通用设置关闭。
 
 **系统要求：macOS 14（Sonoma）或更高版本。** 不需要任何 API Key 也能出声：首次引导默认使用系统自带声音；Edge TTS 无需密钥，失败时自动改用系统声音并在阵容中提示。自己的声音或摘要服务密钥在「设置」里填写，存进本机钥匙串。
 
@@ -21,9 +21,9 @@ bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py run --preview lineup
 ```
 
-在「设置 › 来源」控制各平台的接收行为。Codex、Cursor、Antigravity 会话默认自动接收，平台详情可关闭；Grok 保留首次账号确认。新增来源默认关闭，启用后才接入；也可在高级入口手动选择文件。关闭来源会暂停读取。首次及离线补收静默入箱，后续新回报遵循自动播报与勿扰设置；在历史中选择回报加入队列后，可从菜单栏或播放菜单点击「继续」。来源按稳定身份管理，昵称不是身份。ZCode 额度查询可显式复用已有客户端登录或使用手动 Key，其支持范围见接入说明与验收。
+在「设置 › 来源」控制各平台的接收行为。Codex、Cursor、Antigravity 会话默认自动接收，平台详情可关闭；Grok 保留首次账号确认。新增来源默认关闭，启用后才接入；也可在高级入口手动选择文件。关闭来源会暂停读取。首次接入和每次启动后的第一次读取都静默入箱，后续新回报遵循自动播报与勿扰设置；菜单栏面板里选中回报可重播。来源按稳定身份管理，昵称不是身份。ZCode 额度查询可显式复用已有客户端登录或使用手动 Key，其支持范围见接入说明与验收。
 
-数据独立保存在 `~/Library/Application Support/Sonori/inbox.sqlite`（系统 SQLite；首次启动自动迁移旧版 `inbox-v1.json`，原文件改名为 `.migrated-<时间>` 备份、不删除），偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启保留队列但暂停，点击继续从当前回报开头恢复。收件箱保留原文，摘要／译文可对照；全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，历史记录实际声音与备用原因。
+说话者、连接与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。0.7 的 `inbox.sqlite` 首次启动时只导入说话者、连接与设置，原文件改名为 `.migrated-<时间>` 备份、不删除。偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报，第一次读取静默入箱，不会把旧回报再播一遍。全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，菜单栏面板显示实际声音与备用原因。
 
 构建脚本生成本机架构的 ad-hoc 签名 App；不是 Developer ID 签名、公证或公开发行。运行产物不需要 Swift、Python、源码 checkout 或个人 API Key。
 
@@ -34,7 +34,7 @@ swift test
 
 构建和默认测试不加载凭据、不调用真实供应商、不启动 VibeBuddy。语音 API 的可用性需另行真实验收。
 
-Antigravity CLI 入口选择 `~/.gemini/antigravity-cli/conversations/` 内的会话 `.db`，同时只读配套全文和空闲状态；仅接收最新可验证终态。Bot 入口选择 Grok Bot 客户端 `sand-client-persistence` 内的直接会话 `.blob`，按同账号名册确认 bot 身份，不读取登录凭据、不跟随账号切换，历史范围以缓存实际保留为限。两种来源首次接入均静默补收。应用睡眠后也静默恢复，避免积压回报连续朗读。
+Antigravity CLI 入口选择 `~/.gemini/antigravity-cli/conversations/` 内的会话 `.db`，同时只读配套全文和空闲状态；仅接收最新可验证终态。Bot 入口选择 Grok Bot 客户端 `sand-client-persistence` 内的直接会话 `.blob`，按同账号名册确认 bot 身份，不读取登录凭据、不跟随账号切换，历史范围以缓存实际保留为限。两种来源首次接入均静默入箱。应用睡眠后也静默恢复，避免积压回报连续朗读。
 
 Cursor 只读 `projects/*/agent-transcripts/<uuid>/<uuid>.jsonl`：最后一条是 assistant 且文件静止 30 秒才推定完成，不读 chats、IDE 数据库或 hooks。Codex 同一已确认身份的文件轮换自动跟进，新的会话身份仍要确认。Grok 首次确认后固定缓存账号范围；多账号无法确定时通过高级手动选择，不能自动切换账号。
 

@@ -39,6 +39,7 @@ private struct BotSynth: SpeechSynthesizer {
         model.player.doNotDisturb = true // This harness supplies the single playback owner below.
         for path in paths { await model.attach(path, source: "grok-bot-cache") }
         XCTAssertEqual(store.snapshot.agents.count, 2)
+        store.isPinned = { _ in true } // keep every round's report in memory for the assertions below
         for original in store.snapshot.agents {
             var profile = original
             profile.voice = VoiceProfile(voiceID: original.id.stableAgentID == "a" ? "eve" : "ara", language: "ja-JP", provider: "grok")
@@ -61,7 +62,8 @@ private struct BotSynth: SpeechSynthesizer {
                     "message": ["type": "text", "content": "fixture bot \(i) round \(round)"]]]], path)
             }
             await model.poll()
-            XCTAssertEqual(store.snapshot.queue.count, 2)
+            // The player below may already be speaking the first of the two; count receipts, not the queue.
+            XCTAssertEqual(store.snapshot.reports.filter { $0.nativeID == "r\(round)" }.count, 2)
             if store.snapshot.paused { player.togglePause() } else { player.pump() }
             let deadline = Date().addingTimeInterval(3)
             while !store.snapshot.queue.isEmpty && Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }

@@ -108,8 +108,8 @@ import SonoriCore
         lastCleanup = now
         let active = activeConnections(at: now)
         perform {
-            let pinned = store.retentionPins ?? []
-            try store.cleanUpHistory(now: now, pinned: pinned)
+            let pinned = store.retentionPins
+            try store.trim(now: now)
             try store.cleanUpSessions(now: now, pinned: pinned, activeConnections: active)
         }
         pruneMonitorState()
@@ -551,12 +551,11 @@ import SonoriCore
         }
         return (antigravityWatchUntil[path].map { now < $0 } ?? false) ? stamp : own
     }
-    private lazy var storedReportCounts: [AgentIdentity: Int] = store.snapshot.reports.reduce(into: [:]) { $0[$1.agent, default: 0] += 1 }
-    /// The connection's stamp when none of its own files changed in the 30 s before the
-    /// store was last written; nil means it must be read.
+    /// The connection's stamp when none of its own files changed in the 30 s before the state
+    /// file was last written; nil means it must be read. Adopting the baseline without a parse
+    /// is safe because `InboxStore.admit` treats every report dated before this launch as history.
     private func unchangedSinceLastRun(_ connection: SourceConnection) async -> String? {
-        guard ["codex", "antigravity"].contains(connection.kind), let saved = store.loadedFileDate,
-              store.snapshot.agents.contains(where: { $0.id == connection.identity }) else { return nil }
+        guard ["codex", "antigravity"].contains(connection.kind), let saved = store.loadedFileDate else { return nil }
         let generation = sourceGeneration
         let fingerprint = sourceFingerprint
         let result: (String, Date?, UInt64?, String?) = await Task.detached {
@@ -637,10 +636,10 @@ import SonoriCore
             checked.insert(connection.path)
             if stamps[connection.path] == nil, !baselinedPaths.contains(connection.path),
                let stamp = await unchangedSinceLastRun(connection), isConnected(connection) {
-                // Nothing was written since Sonori last saved: adopt the stored reports as the
-                // baseline instead of re-parsing hundreds of transcripts at launch.
+                // Nothing was written since Sonori last saved: adopt the file as the baseline
+                // instead of re-parsing hundreds of transcripts at launch.
                 stamps[connection.path] = stamp; baselinedPaths.insert(connection.path); everBaselinedPaths.insert(connection.path); lastPoll[connection.path] = now
-                setSourceState(connection.path, .connected(storedReportCounts[connection.identity] ?? 0))
+                setSourceState(connection.path, .connected(0))
                 continue
             }
             guard !Task.isCancelled, scanGeneration == sourceGeneration, sourceEnabled(connection.kind), isConnected(connection) else { return }

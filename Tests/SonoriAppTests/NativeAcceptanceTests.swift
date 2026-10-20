@@ -50,14 +50,12 @@ import SonoriCore
         XCTAssertTrue(player.isPlatformPaused)
         player.skip()
         XCTAssertEqual(store.snapshot.reports[0].playback, .skipped)
-        XCTAssertFalse(store.snapshot.reports[0].isRead)
         try store.enqueue(report.id)
         player.togglePause()
         let deadline = Date().addingTimeInterval(40)
         while store.snapshot.reports[0].playback != .played && Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(store.snapshot.reports[0].playback, .played, player.status)
         XCTAssertTrue(store.snapshot.queue.isEmpty)
-        XCTAssertFalse(store.snapshot.reports[0].isRead)
         let secondVoice = try XCTUnwrap(PlaybackController.voices.first { $0.identifier != voice.voiceID && $0.language == "en-US" })
         let other = AgentProfile(id: AgentIdentity(source: "acceptance", accountScope: "isolated", stableAgentID: "b"), name: agent.name,
             voice: VoiceProfile(voiceID: secondVoice.identifier, language: secondVoice.language))

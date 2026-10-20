@@ -41,7 +41,7 @@ public struct SpeakerDirectory: Sendable {
         return result
     }
     /// Profiles to keep as if pinned: those pinned directly and merged sessions whose
-    /// project speaker is pinned (a platform pin is honoured by `InboxRetention` itself).
+    /// project speaker is pinned (a platform pin is honoured by `LiveRetention` itself).
     public func retentionPins(_ isPinned: (AgentIdentity) -> Bool) -> Set<AgentIdentity> {
         Set(profiles.map(\.id).filter { id in
             isPinned(id) || (id.isMergedSession && speakers[id].map { $0.isProjectSpeaker && isPinned($0) } == true)

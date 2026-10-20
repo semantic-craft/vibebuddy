@@ -12,7 +12,7 @@ import SonoriCore
         XCTAssertFalse(limiter.shouldLog("overflow", now: now.addingTimeInterval(60)))
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriDetached-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         let connection = SourceConnection(path: root.appendingPathComponent("source").path, scope: "fixture", sessionID: "s", source: "codex")
         try store.update { $0.connections = [connection] }
         let model = FileSourceMonitor(store: store, sourceRoots: SourceRoots(home: root),
@@ -40,7 +40,7 @@ import SonoriCore
         try (try record("session_meta", ["id": "archived-session"]) + turn("first")).write(to: live)
         let other = home.appendingPathComponent(".codex/sessions/2026/10/12/rollout-gone.jsonl")
         try (try record("session_meta", ["id": "gone-session"]) + turn("first")).write(to: other)
-        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         let model = FileSourceMonitor(store: store, sourceRoots: SourceRoots(home: home, localScope: "fixture"))
         await model.attach(live); await model.attach(other); await model.poll()
         XCTAssertEqual(store.snapshot.connections.map { model.connectionState($0) }, [.connected(1), .connected(1)])
@@ -67,7 +67,7 @@ import SonoriCore
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriOptIn-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         let connection = SourceConnection(path: root.appendingPathComponent("chat_history.jsonl").path, scope: "fixture:grok-build:ws", sessionID: "s", source: "grok-build")
         try store.update { $0.connections = [connection] }
         let reads = Counter()
@@ -86,7 +86,7 @@ import SonoriCore
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHidden-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         let codex = AgentIdentity(source: "codex", accountScope: "fixture", stableAgentID: "c")
         let build = AgentIdentity(source: "grok-build", accountScope: "fixture:grok-build:ws", stableAgentID: "g")
         try store.save(AgentProfile(id: codex, name: "C", voice: store.defaultVoice))
@@ -108,7 +108,7 @@ import SonoriCore
         let storeURL = root.appendingPathComponent("inbox.json")
         var contents = try record("session_meta", ["id": "fixture-session"]) + turn("baseline")
         try contents.write(to: source)
-        let store = try InboxStore(url: storeURL)
+        let store = try InboxStore(url: storeURL, launchedAt: .distantPast); store.retention = .unlimited
         let model = AppModel(store: store, startMonitoring: false)
         await model.attach(source); await model.poll()
         let connectedProfile = try XCTUnwrap(store.snapshot.agents.first)
@@ -127,26 +127,26 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.agents.first?.name, connectedProfile.name)
         XCTAssertEqual(store.snapshot.reports.count, 2); XCTAssertEqual(store.snapshot.queue.count, 1)
         XCTAssertEqual(store.snapshot.queue[0].text, "Synthetic monitor fixture live")
-        // While the app is offline another event arrives. A restarted model must baseline it.
+        // While the app is offline another event arrives. A restarted model keeps no reports and
+        // reads the whole tail again as its silent baseline: nothing from before is spoken twice.
         contents.append(try turn("offline")); try contents.write(to: source)
-        let restored = try InboxStore(url: storeURL)
+        let restored = try InboxStore(url: storeURL, launchedAt: .distantPast); restored.retention = .unlimited
         let restarted = AppModel(store: restored, startMonitoring: false)
         await restarted.poll()
         XCTAssertEqual(restarted.displayName(connectedProfile), "修复显示名")
-        XCTAssertEqual(restored.snapshot.reports.count, 3); XCTAssertEqual(restored.snapshot.queue.count, 1)
-        XCTAssertTrue(restored.snapshot.paused)
-        XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
+        XCTAssertEqual(restored.snapshot.reports.count, 3); XCTAssertTrue(restored.snapshot.queue.isEmpty)
+        XCTAssertTrue(restored.snapshot.reports.allSatisfy { $0.playback == .unplayed })
         // A disappeared connection also recovers as a quiet baseline.
         try FileManager.default.removeItem(at: source); await restarted.poll()
         XCTAssertFalse(restarted.isConnected(connectedProfile))
         contents.append(try turn("recovered")); try contents.write(to: source)
         await restarted.poll()
-        XCTAssertEqual(restored.snapshot.reports.count, 4); XCTAssertEqual(restored.snapshot.queue.count, 1)
+        XCTAssertEqual(restored.snapshot.reports.count, 4); XCTAssertTrue(restored.snapshot.queue.isEmpty)
         XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
         contents.append(try turn("after-sleep")); try contents.write(to: source)
         await restarted.poll(now: Date().addingTimeInterval(60))
         XCTAssertEqual(restored.snapshot.reports.count, 5)
-        XCTAssertEqual(restored.snapshot.queue.count, 1)
+        XCTAssertTrue(restored.snapshot.queue.isEmpty)
         XCTAssertEqual(restored.snapshot.reports.last?.playback, .unplayed)
     }
 }

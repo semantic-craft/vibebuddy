@@ -34,7 +34,7 @@ import SonoriCore
                 let report = model.store.snapshot.reports.first { $0.nativeID == voice }
                 rows.append(["voice": voice, "playback": report?.playback.rawValue ?? "missing",
                     "actualProvider": report?.actualVoice?.provider ?? "none",
-                    "actualVoice": report?.actualVoice?.voiceID ?? "none", "unreadPreserved": report?.isRead == false])
+                    "actualVoice": report?.actualVoice?.voiceID ?? "none"])
                 model.player.stopAll()
             }
             result["playbackResults"] = rows

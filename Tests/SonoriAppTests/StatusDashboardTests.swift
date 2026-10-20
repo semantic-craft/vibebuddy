@@ -42,86 +42,18 @@ import XCTest
         XCTAssertEqual(overview.issues(in: .health), 1)
         XCTAssertEqual(overview.issues(in: .host), 0)
     }
-    /// #137: when SQLite cannot take over, the store keeps running on JSON and the
-    /// status panel names the reason instead of claiming SQLite.
-    func testPanelShowsWhyTheInboxStillRunsOnJSON() async throws {
+    /// The one-time import of a 0.7 inbox is reported in the panel's storage row.
+    func testPanelShowsTheLegacyImportNotice() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("StatusPanel-\(UUID())")
         let suite = "StatusPanel-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let json = root.appendingPathComponent("inbox-v1.json"), database = root.appendingPathComponent("inbox.sqlite")
-        try InboxStore(url: json).update { $0.automatic = false }
-        try FileManager.default.createDirectory(at: database, withIntermediateDirectories: false) // SQLite cannot open it
-        let store = try InboxStore(url: json, database: database)
-        let notice = try XCTUnwrap(store.storageNotice)
-
         let dashboard = StatusDashboard(directory: root, isolated: true, defaults: defaults, writerOwned: true,
-                                        storage: (store.usesDatabase, store.storageNotice), activity: { (0,false,false) })
+                                        storageNotice: "已从旧收件箱导入 3 个说话者与 1 个连接；历史回报未保留。", activity: { (0,false,false) })
         await dashboard.refresh()
         let fact = try XCTUnwrap(dashboard.facts.first { $0.id == "inbox-storage" })
-        XCTAssertEqual(fact.state, .mismatch)
-        XCTAssertTrue(fact.actual.contains(notice), fact.actual)
-        XCTAssertTrue(fact.actual.contains("JSON"), fact.actual)
-        dashboard.stop()
-    }
-
-    /// #138: after a cold-zone trim the panel shows "已裁剪 N 条，最早保留到 某日";
-    /// before any trim there is no such row.
-    func testPanelShowsColdTrimOnlyAfterATrim() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("StatusPanel-\(UUID())")
-        let suite = "StatusPanel-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let store = try InboxStore(url: root.appendingPathComponent("inbox-v1.json"), database: root.appendingPathComponent("inbox.sqlite"))
-        store.isPinned = { _ in false }
-        let agent = AgentProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "trim"), name: "trim",
-                                 voice: VoiceProfile(voiceID: "stub", language: "zh-CN"))
-        try store.save(agent)
-        let received = Date()
-        // 2000 reports from the last 2000 seconds plus one from a day ago, which the
-        // full hot zone evicts into the cold zone.
-        let reports = (0..<2000).map { Report(nativeID: "\($0)", agent: agent.id, text: "回报", occurredAt: received.addingTimeInterval(-Double($0)), receivedAt: received.addingTimeInterval(-Double($0))) }
-            + [Report(nativeID: "day-old", agent: agent.id, text: "回报", occurredAt: received.addingTimeInterval(-86_400), receivedAt: received.addingTimeInterval(-86_400))]
-        try store.update { $0.reports += reports }
-
-        let dashboard = StatusDashboard(directory: root, isolated: true, defaults: defaults, writerOwned: true,
-                                        storage: (store.usesDatabase, store.storageNotice), coldTrim: { store.coldTrim }, activity: { (0,false,false) })
-        await dashboard.refresh()
-        XCTAssertNil(dashboard.facts.first { $0.id == "inbox-trim" }, "no trim, no row")
-
-        // Half a day short of 30 days later: only the day-old cold report is past 30 days.
-        try store.cleanUpHistory(now: received.addingTimeInterval(29.5 * 86_400), pinned: [])
-        await dashboard.refresh()
-        let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: received.addingTimeInterval(-1999))
-        XCTAssertEqual(dashboard.facts.first { $0.id == "inbox-trim" }?.actual,
-                       "已裁剪 1 条，最早保留到 \(day.year!)年\(day.month!)月\(day.day!)日")
-        dashboard.stop()
-    }
-
-    func testPanelShowsRemovedProfileCountInTrimRecord() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("StatusPanel-\(UUID())")
-        let suite = "StatusPanel-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let store = try InboxStore(url: root.appendingPathComponent("inbox-v1.json"), database: root.appendingPathComponent("inbox.sqlite"))
-        store.isPinned = { _ in false }
-        let now = Date(timeIntervalSince1970: 1_800_000_000), day: TimeInterval = 86_400
-        for id in ["stale-1", "stale-2"] {
-            var profile = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: id), name: id, availableVoices: [])
-            profile.joinedAt = now.addingTimeInterval(-35 * day)
-            try store.save(profile)
-        }
-        var fresh = store.newProfile(id: .init(source: "codex", accountScope: "fixture", stableAgentID: "fresh"), name: "fresh", availableVoices: [])
-        fresh.joinedAt = now
-        try store.save(fresh)
-
-        let dashboard = StatusDashboard(directory: root, isolated: true, defaults: defaults, writerOwned: true,
-                                        storage: (store.usesDatabase, store.storageNotice), coldTrim: { store.coldTrim }, activity: { (0,false,false) })
-        try store.cleanUpSessions(now: now)
-        await dashboard.refresh()
-        XCTAssertNotNil(store.coldTrim)
-        let fact = try XCTUnwrap(dashboard.facts.first { $0.id == "inbox-trim" })
-        XCTAssertTrue(fact.actual.contains("清理 2 个档案"), fact.actual)
+        XCTAssertTrue(fact.actual.contains("导入 3 个说话者"), fact.actual)
+        XCTAssertNil(dashboard.facts.first { $0.id == "inbox-trim" })
         dashboard.stop()
     }
 }

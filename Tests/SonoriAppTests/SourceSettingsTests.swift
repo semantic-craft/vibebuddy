@@ -10,10 +10,11 @@ private final class ReadCounter: @unchecked Sendable {
 }
 
 @MainActor final class SourceSettingsTests: XCTestCase {
+    /// The Codex fixtures carry fixed 2026-10-12 timestamps; a launch dated before them keeps baselined polls live.
     func setup() throws -> (URL, SourceRoots, InboxStore) {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("SourceSettings-\(UUID())")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         // These regressions exercise the retained manual-confirmation mode.
         try store.update { state in
             var prefs = SourcePreferences(); prefs.autoReceive = ["codex": false, "cursor": false, "antigravity": false]
@@ -39,7 +40,7 @@ private final class ReadCounter: @unchecked Sendable {
         let initial = FileSourceMonitor(store: store, sourceRoots: roots)
         await initial.attach(file)
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-120)], ofItemAtPath: file.path)
-        let reopened = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let reopened = try InboxStore(url: home.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         let entered = expectation(description: "restart fingerprint started")
         let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
         let fingerprints = ReadCounter()
@@ -133,7 +134,7 @@ private final class ReadCounter: @unchecked Sendable {
         model.disconnect(connection); let disconnectedReads = counter.count
         await model.poll()
         XCTAssertEqual(counter.count, disconnectedReads); XCTAssertFalse(model.isConnected(profile))
-        let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         XCTAssertFalse(restored.snapshot.sourcePreferences?.automaticDiscovery ?? true)
     }
     func testSameIdentityRotationPreservesVoiceButNewSessionNeedsApproval() async throws {
@@ -280,7 +281,7 @@ private final class ReadCounter: @unchecked Sendable {
         XCTAssertEqual(store.snapshot.sourcePreferences?.grokScope, candidate.identity.accountScope)
         try FileManager.default.removeItem(at: first)
         let other = try account("other")
-        let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let restored = try InboxStore(url: home.appendingPathComponent("inbox.json"), launchedAt: .distantPast)
         let restarted = FileSourceMonitor(store: restored, sourceRoots: roots)
         await restarted.refreshCandidates()
         XCTAssertEqual(restarted.candidates.map(\.id), [candidate.id])
