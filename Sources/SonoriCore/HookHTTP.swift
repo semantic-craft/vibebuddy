@@ -3,7 +3,9 @@ import Network
 
 /// One bounded HTTP/1 request per connection. No CORS, chunking, pipelining or bodies in logs.
 public enum HookHTTP {
-    public struct Request: Sendable { public let agent: String; public let body: Data; public let path: String }
+    /// `event` is the hook event named in the query (`&event=Stop`) for agents whose payload does
+    /// not carry one (Antigravity); empty otherwise.
+    public struct Request: Sendable { public let agent: String; public let event: String; public let body: Data; public let path: String }
     public enum Parse: Sendable { case incomplete, rejected(Int), request(Request) }
     public static func parse(_ data: Data, tokens: [String]) -> Parse {
         guard data.count <= HookPayload.maximumBytes + 8192 else { return .rejected(413) }
@@ -36,8 +38,9 @@ public enum HookHTTP {
         guard available == count else { return .rejected(400) }
         guard url.path == "/hook" else { return .rejected(404) }
         let agents = url.queryItems?.filter { $0.name == "agent" } ?? []
-        guard agents.count <= 1 else { return .rejected(400) }
-        return .request(Request(agent: agents.first?.value ?? "", body: Data(data[end.upperBound...]), path: url.path))
+        let events = url.queryItems?.filter { $0.name == "event" } ?? []
+        guard agents.count <= 1, events.count <= 1 else { return .rejected(400) }
+        return .request(Request(agent: agents.first?.value ?? "", event: events.first?.value ?? "", body: Data(data[end.upperBound...]), path: url.path))
     }
 }
 

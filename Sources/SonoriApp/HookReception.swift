@@ -70,7 +70,7 @@ import SonoriCore
     func handleHook(_ request: HookHTTP.Request, directory: URL, preview: Bool, summaryPreview: Bool) async -> Int {
         guard request.path == "/hook" else { return 202 }
         do {
-            guard let completion = try HookPayload.decode(request.body, agent: request.agent) else {
+            guard let completion = try HookPayload.decode(request.body, agent: request.agent, event: request.event, home: sourceRoots.home) else {
                 hookStatus = "Hook 已收到生命周期事件；尚无最终正文"
                 writeHookPreview(directory, preview: preview, result: "lifecycle")
                 return 202

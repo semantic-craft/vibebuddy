@@ -16,27 +16,33 @@ public enum ClaudeCodeHook {
 }
 
 /// Codex (CLI and the macOS app) runs Claude-style hooks from `~/.codex/hooks.json`; its `Stop`
-/// payload carries `session_id`, `turn_id`, `last_assistant_message` and `cwd`.
+/// payload carries `session_id`, `turn_id`, `last_assistant_message` and `cwd`. Antigravity's
+/// hooks are described in `AntigravityHook`.
 public enum CodexHook {
     public static let source = "codex"
 }
 
 public enum HookInstallFailure: Error, Equatable { case unreadableSettings, symlink, changedConcurrently, unsupportedPlatform }
 
-/// Edits only Sonori's own entries in the agent's hook file (`~/.claude/settings.json`,
-/// `~/.codex/hooks.json`): one under `UserPromptSubmit` (the turn's start) and one under `Stop`
-/// (its end); every other key and hook is kept. The entry matches `scripts/sonori-hooks.py`, so
-/// either installer recognises it.
+/// Edits only Sonori's own entries in the agent's hook file and keeps every other key and hook.
+/// Two layouts: Claude Code and Codex (`~/.claude/settings.json`, `~/.codex/hooks.json`) nest
+/// `hooks → event → [{hooks: [entry]}]`, one entry under `UserPromptSubmit` (the turn's start)
+/// and one under `Stop` (its end); Antigravity (`~/.gemini/config/hooks.json`) maps a hook name
+/// to `event → [entry]`, so Sonori owns one named group, `sonori`, with `PreInvocation` and
+/// `Stop`. The entries match `scripts/sonori-hooks.py`, so either installer recognises them.
 public struct HookInstaller {
     public let home: URL
     public let platform: String
     /// The events Sonori listens to, in the hook file's key order.
     public static let events = ["UserPromptSubmit", "Stop"]
+    /// Antigravity's own named group in its hook file.
+    static let antigravityGroup = "sonori"
     /// nil when the platform has no Sonori-written hook file (the DeepSeek Harness plugin is installed by `dsh`).
     public static func hookFile(for platform: String) -> String? {
         switch platform {
         case ClaudeCodeHook.source: ".claude/settings.json"
         case CodexHook.source: ".codex/hooks.json"
+        case AntigravityHook.source: ".gemini/config/hooks.json"
         default: nil
         }
     }
@@ -44,66 +50,83 @@ public struct HookInstaller {
         guard Self.hookFile(for: platform) != nil else { throw HookInstallFailure.unsupportedPlatform }
         self.home = home; self.platform = platform
     }
+    private var named: Bool { platform == AntigravityHook.source }
+    /// This platform's events, in the hook file's key order.
+    public var events: [String] { named ? AntigravityHook.events : Self.events }
     public var settings: URL { home.appendingPathComponent(Self.hookFile(for: platform)!) }
     public var script: URL { home.appendingPathComponent("Library/Application Support/Sonori/bin/sonori-hook.sh") }
     public var command: String { "'" + script.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "' " + platform }
-    var entry: [String: String] { ["type": "command", "command": command] }
+    /// Antigravity's payload names no event, so the forwarder is told it as a second argument.
+    func command(for event: String) -> String { named ? command + " " + event : command }
+    func entry(for event: String) -> [String: Any] {
+        named ? ["type": "command", "command": command(for: event), "timeout": 10] : ["type": "command", "command": command(for: event)]
+    }
 
     /// Both events registered. An installation from before the start line (only `Stop`) reads as
     /// `needsUpgrade`; `install` completes it.
-    public func isInstalled() -> Bool { installedEvents().count == Self.events.count }
-    public func needsUpgrade() -> Bool { let installed = installedEvents(); return !installed.isEmpty && installed.count < Self.events.count }
+    public func isInstalled() -> Bool { installedEvents().count == events.count }
+    public func needsUpgrade() -> Bool { let installed = installedEvents(); return !installed.isEmpty && installed.count < events.count }
     public func installedEvents() -> [String] {
         guard let object = try? read().object else { return [] }
-        return Self.events.filter { groups(object, $0).contains { ownsEntry($0) } }
+        return events.filter { event in groups(object, event).contains { ownsEntry($0, event) } }
     }
 
     /// Writes the forwarder and adds the missing hook entries. Never replaces a settings file it cannot parse.
     public func install(forwarder: Data) throws {
         var (object, original) = try read()
         try writeScript(forwarder)
-        var hooks = object["hooks"] as? [String: Any] ?? [:]
+        var hooks = object[container] as? [String: Any] ?? [:]
         var changed = false
-        for event in Self.events {
+        for event in events {
             var groups = hooks[event] as? [Any] ?? []
-            guard !groups.contains(where: { ownsEntry($0) }) else { continue }
-            groups.append(["hooks": [entry]])
+            guard !groups.contains(where: { ownsEntry($0, event) }) else { continue }
+            let addition: [String: Any] = named ? entry(for: event) : ["hooks": [entry(for: event)]]
+            groups.append(addition)
             hooks[event] = groups; changed = true
         }
         guard changed else { return }
-        object["hooks"] = hooks
+        object[container] = hooks
         try write(object, replacing: &original)
     }
 
     public func uninstall() throws {
         var (object, original) = try read()
-        guard original != nil, var hooks = object["hooks"] as? [String: Any] else { return }
+        guard original != nil, var hooks = object[container] as? [String: Any] else { return }
         var changed = false
-        for event in Self.events {
-            guard let groups = hooks[event] as? [Any], groups.contains(where: { ownsEntry($0) }) else { continue }
-            let kept: [Any] = groups.compactMap { group in
-                guard var value = group as? [String: Any], ownsEntry(value) else { return group }
-                let rest = (value["hooks"] as? [Any] ?? []).filter { !isEntry($0) }
-                value["hooks"] = rest
-                return rest.isEmpty && Set(value.keys).isSubset(of: ["hooks", "matcher"]) ? nil : value
+        for event in events {
+            guard let groups = hooks[event] as? [Any], groups.contains(where: { ownsEntry($0, event) }) else { continue }
+            let kept: [Any]
+            if named {
+                kept = groups.filter { !isEntry($0, event) }
+            } else {
+                kept = groups.compactMap { group in
+                    guard var value = group as? [String: Any], ownsEntry(value, event) else { return group }
+                    let rest = (value["hooks"] as? [Any] ?? []).filter { !isEntry($0, event) }
+                    value["hooks"] = rest
+                    return rest.isEmpty && Set(value.keys).isSubset(of: ["hooks", "matcher"]) ? nil : value
+                }
             }
             if kept.isEmpty { hooks.removeValue(forKey: event) } else { hooks[event] = kept }
             changed = true
         }
         guard changed else { return }
-        if hooks.isEmpty { object.removeValue(forKey: "hooks") } else { object["hooks"] = hooks }
+        // The named group is Sonori's alone; the shared `hooks` map may hold other agents' hooks.
+        if hooks.isEmpty || (named && hooks.keys.allSatisfy({ $0 == "enabled" })) { object.removeValue(forKey: container) } else { object[container] = hooks }
         try write(object, replacing: &original)
     }
 
-    private func isEntry(_ value: Any) -> Bool {
+    /// The top-level key holding this platform's events.
+    private var container: String { named ? Self.antigravityGroup : "hooks" }
+    private func isEntry(_ value: Any, _ event: String) -> Bool {
         guard let hook = value as? [String: Any] else { return false }
-        return hook["type"] as? String == "command" && hook["command"] as? String == command
+        return hook["type"] as? String == "command" && hook["command"] as? String == command(for: event)
     }
-    private func ownsEntry(_ group: Any) -> Bool {
-        ((group as? [String: Any])?["hooks"] as? [Any] ?? []).contains { isEntry($0) }
+    private func ownsEntry(_ group: Any, _ event: String) -> Bool {
+        if named { return isEntry(group, event) }
+        return ((group as? [String: Any])?["hooks"] as? [Any] ?? []).contains { isEntry($0, event) }
     }
     private func groups(_ object: [String: Any], _ event: String) -> [Any] {
-        (object["hooks"] as? [String: Any])?[event] as? [Any] ?? []
+        (object[container] as? [String: Any])?[event] as? [Any] ?? []
     }
 
     private func read() throws -> (object: [String: Any], original: Data?) {

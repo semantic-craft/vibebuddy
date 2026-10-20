@@ -7,6 +7,7 @@ extension Platform {
         switch id {
         case "claude-code": "asterisk"
         case "deepseek-harness", "codex": "terminal"
+        case "antigravity": "sparkles"
         default: "app.dashed"
         }
     }
@@ -14,6 +15,7 @@ extension Platform {
         switch id {
         case "claude-code": .orange
         case "deepseek-harness", "codex": .blue
+        case "antigravity": .indigo
         default: .secondary
         }
     }
