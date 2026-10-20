@@ -47,7 +47,7 @@ enum Theme {
         static let toolbarSearchWidth: CGFloat = 220
         // Existing window geometry, preserved during S5.5 (product layout, inferred).
         static let lineupWidth: CGFloat = 1180, lineupHeight: CGFloat = 740
-        static let menuAvatar: CGFloat = 17, menuStatusGap: CGFloat = 3, menuCount: CGFloat = 12
+        static let menuGlyph: CGFloat = 18, menuStatusGap: CGFloat = 3, menuCount: CGFloat = 12
         static let menuWidth: CGFloat = 300, sidebar: CGFloat = 170
         static let settingsWidth: CGFloat = 820, settingsHeight: CGFloat = 620
         static let readingWidth: CGFloat = 860
