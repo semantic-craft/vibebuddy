@@ -178,7 +178,6 @@ enum InheritanceCopy {
     static func voiceChip(source: VoiceSource, voice: String, speakerName: (AgentIdentity) -> String) -> String {
         switch source {
         case .own: voice
-        case .automatic: "自动错开 · \(voice)"
         case .speaker(let id): "跟随 \(speakerName(id)) · \(voice)"
         case .platformDefault: "跟随平台默认 · \(voice)"
         }
@@ -195,7 +194,6 @@ enum InheritanceCopy {
     static func currentVoice(source: VoiceSource, voice: String, speakerName: (AgentIdentity) -> String) -> String {
         switch source {
         case .own: voice
-        case .automatic: "\(voice)（自动错开）"
         case .speaker(let id): "\(voice)（跟随 \(speakerName(id))）"
         case .platformDefault: "\(voice)（跟随平台默认）"
         }

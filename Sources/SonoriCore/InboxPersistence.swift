@@ -26,7 +26,7 @@ final class InboxPersistence: @unchecked Sendable {
         // A pause left from the previous run would silently hold every new report (#236).
         snapshot.paused = false
         // Before #238 a following profile's reading and rule were ignored; now each field counts, so drop the stale ones.
-        for i in snapshot.agents.indices where snapshot.agents[i].overridesDefaults == false {
+        for i in snapshot.agents.indices where snapshot.platformVoicesUnified != true && snapshot.agents[i].overridesDefaults == false {
             snapshot.agents[i].reading = nil; snapshot.agents[i].milestoneRule = MilestoneRule()
         }
         lastDigest = SHA256.hash(data: data)

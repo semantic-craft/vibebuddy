@@ -44,7 +44,7 @@ import SonoriAudio
         try store.applyQuickPreset(sajiao, to: speaker)
         var saved = try profile(store)
         XCTAssertEqual(saved.voice.style, "sajiao")
-        XCTAssertEqual(saved.catalogVoice?.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts")
+        XCTAssertEqual(store.resolvedProfile(saved).voice.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts")
         XCTAssertNil(saved.voice.delivery, "「跟随人设」 was listed, so the old 沉稳成熟 goes")
         XCTAssertEqual(store.contentStyle.configuration.style, .concise, "not listed, not written")
         XCTAssertEqual(saved.prefix, "小 C"); XCTAssertEqual(saved.reading?.summary, true)
@@ -56,7 +56,7 @@ import SonoriAudio
         try store.applyQuickPreset(action, to: speaker)
         saved = try profile(store)
         XCTAssertEqual(store.contentStyle.configuration.style, .action)
-        XCTAssertEqual(saved.voice.style, "sajiao"); XCTAssertEqual(saved.catalogVoice?.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts"); XCTAssertNil(saved.voice.delivery)
+        XCTAssertEqual(saved.voice.style, "sajiao"); XCTAssertEqual(store.resolvedProfile(saved).voice.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts"); XCTAssertNil(saved.voice.delivery)
         // The 撒娇少女 card still owns the title; 播报内容 reads 「来自行动优先」 beside it (the issue's 少女 + 行动优先 flow).
         let sajiaoCard = try preset("sajiao")
         XCTAssertEqual(saved.presetID, "sajiao")
@@ -67,6 +67,7 @@ import SonoriAudio
         XCTAssertEqual(saved.comboSource(.shape, preset: sajiaoCard, globalShape: nil), .custom, "reading the original: no shape applies")
         // The other order: the persona card applied after the shape card keeps the shape origin too.
         try store.setOverrides(false, for: speaker)
+        try store.followPlatformVoice(for: speaker)
         try store.applyQuickPreset(store.quickPresetPlan(try preset(QuickPreset.actionID), for: try profile(store), voiceName: { _ in "" }), to: speaker)
         try store.applyQuickPreset(store.quickPresetPlan(sajiaoCard, for: try profile(store), voiceName: { _ in "" }), to: speaker)
         saved = try profile(store)
@@ -87,7 +88,7 @@ import SonoriAudio
         saved = try profile(store)
         XCTAssertEqual(saved.comboSource(.delivery, preset: sajiao, globalShape: .concise), .edited)
         XCTAssertEqual(saved.comboSource(.persona, preset: sajiao, globalShape: .concise), .preset("撒娇少女"), "the other fields keep their origin")
-        XCTAssertEqual(saved.voice.style, "sajiao"); XCTAssertEqual(saved.catalogVoice?.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts")
+        XCTAssertEqual(saved.voice.style, "sajiao"); XCTAssertEqual(store.resolvedProfile(saved).voice.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts")
         XCTAssertEqual(saved.comboTitle(preset: sajiao, globalShape: .concise), "撒娇少女（已改 1 项）")
 
         try store.assignVoice(LineupVoice(provider: "doubao", voiceID: "zh_female_vv_uranus_bigtts", name: "Vivi", language: "zh-CN"), to: speaker)
@@ -109,6 +110,17 @@ import SonoriAudio
 
         try store.setOverrides(false, for: speaker)
         XCTAssertEqual(try profile(store).comboTitle(preset: sajiao, globalShape: .action), "自定组合", "恢复默认 forgets the preset with the fields")
+    }
+
+    func testSettingsVoiceChangeUpdatesPlatformPresetFeedback() throws {
+        let store = try makeStore(); try seed(store)
+        let sajiao = try preset("sajiao")
+        try store.applyQuickPreset(store.quickPresetPlan(sajiao, for: try profile(store), voiceName: { _ in "" }), to: speaker)
+        try store.updatePlatformDefaults(for: "codex") { $0.voice?.voiceID = "changed-in-settings" }
+        let saved = try profile(store)
+        XCTAssertEqual(saved.comboSource(.voice, preset: sajiao, globalShape: .concise), .edited)
+        XCTAssertEqual(saved.comboSource(.persona, preset: sajiao, globalShape: .concise), .preset("撒娇少女"))
+        XCTAssertEqual(store.resolvedProfile(saved).voice.voiceID, "changed-in-settings")
     }
 
     func testPresetOriginSurvivesARelaunch() throws {

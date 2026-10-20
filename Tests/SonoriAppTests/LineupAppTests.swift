@@ -46,7 +46,6 @@ extension LineupAppTests {
         let codex = AgentIdentity.platformSpeaker("codex")
         let name: (AgentIdentity) -> String = { _ in "Codex" }
         XCTAssertEqual(InheritanceCopy.voiceChip(source: .own, voice: "Ara", speakerName: name), "Ara")
-        XCTAssertEqual(InheritanceCopy.voiceChip(source: .automatic, voice: "Ara", speakerName: name), "自动错开 · Ara")
         XCTAssertEqual(InheritanceCopy.voiceChip(source: .speaker(codex), voice: "Luna", speakerName: name), "跟随 Codex · Luna")
         XCTAssertEqual(InheritanceCopy.voiceChip(source: .platformDefault, voice: "Eve", speakerName: name), "跟随平台默认 · Eve")
         XCTAssertEqual(InheritanceCopy.voiceValue(source: .own, voice: "Ara", speakerName: name), "音色 Ara")

@@ -30,7 +30,7 @@ import XCTest
         let voice = LineupVoice(provider: "qwen", voiceID: "anyuqing_v3.1", name: "安语晴", language: "zh-CN")
         try store.assignVoice(voice, to: id("deepseek-harness", "s1")) // routed to the platform speaker
         let speaker = try XCTUnwrap(store.snapshot.agents.first { $0.id == .platformSpeaker("deepseek-harness") })
-        XCTAssertEqual(speaker.voice.voiceID, "anyuqing_v3.1")
+        XCTAssertEqual(store.resolvedProfile(speaker).voice.voiceID, "anyuqing_v3.1")
         var withStyle = speaker; withStyle.voice.style = "sultry"; try store.save(withStyle)
         let session = try XCTUnwrap(store.snapshot.agents.first { $0.id == id("deepseek-harness", "s1") })
         XCTAssertEqual(store.resolvedProfile(session).voice.voiceID, "anyuqing_v3.1")

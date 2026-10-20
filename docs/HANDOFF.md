@@ -21,7 +21,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 
 - 菜单栏常驻：正在播的一条置顶（说话者、人设 · 音色、文本），暂停／跳过／静音 15 分钟（全局勿扰加倒计时），全局人设一键切换，最近 3 条可重播（右键复制原文）；阵容 ⌘L、设置 ⌘,；关窗不退出。阵容按「平台 › 项目」分组，每个项目说话者行有静音开关；侧栏抽屉可选人设、填前缀语、开关自我介绍。设置 › 人设是双列卡片（试听、用作全局、编辑文件、新建人设）。
 - 来源：Claude Code（`~/.claude/settings.json`，默认关闭，App 内安装）、Codex（`~/.codex/hooks.json`，默认开启，App 内安装）各写 UserPromptSubmit 与 Stop 两条钩子，旧的只有 Stop 的安装在启动时补齐；DeepSeek Harness（`dsh` 插件，默认关闭）在 turn/start 与 turn/end 各转发一次；Antigravity（`~/.gemini/config/hooks.json` 的 `sonori` 组，默认关闭，App 内安装，桌面 App／IDE／agy 共用）PreInvocation 做开场、Stop 做回报，钩子不带正文，Sonori 按钩子给的 `transcriptPath` 读一次该轮尾部（只认 `~/.gemini/antigravity*/brain/<会话>/…/transcript.jsonl`，有 `transcript_full.jsonl` 优先）。其余三平台只接收每轮开始信号和最终回复，不读会话文件。开始播报是 Sonori 自己的一句短语（不经模型），语言跟朗读语言或音色，口吻取人设文件的 `## 开场`；同一会话的结果到了而开场还没播就跳过开场。
-- 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。人设（`personalities/*.md`）：声线指令、摘要口吻、配套音色与语速音高；全局一个，说话者可单独选。Codex 和 Claude Code 按「平台 × 项目」分说话者，每个项目默认一个不同音色（#176、#177）；DeepSeek Harness 一个平台一个说话者。
+- 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。人设（`personalities/*.md`）：声线指令、摘要口吻、配套音色与语速音高；全局一个，说话者可单独选。Codex 和 Claude Code 按「平台 × 项目」分说话者，项目默认跟随平台、可单独选择；平台设置与阵容入口共用一份音色（#273）；DeepSeek Harness 一个平台一个说话者。
 - 播报规则（设置 › 播报）：任务开始／完成两个时机开关；前缀语三种模式（只念说话者名、平台 + 项目名、自定义），说话者可填自己的前缀；新会话第一次开口先「我是〈说话者〉，使用〈人设〉人设」（进程内记一次）；项目级静音：回报照收、标跳过、不入队，页面列出静音项目可恢复。
 - 摘要：千问主服务，Gemini 串行备用，约 100 字。
 - 存储与常驻：回报只在内存（每会话最新 2 条、最多 15 个会话，待播与置顶不裁）；`state.json` 只存说话者与设置；没有轮询，状态面板显示运行健康（内存、卡顿、条数）。

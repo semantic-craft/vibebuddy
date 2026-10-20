@@ -52,7 +52,7 @@ extension AgentIdentity {
     public func speaker(of identity: AgentIdentity) -> AgentIdentity { speakers.speaker(of: identity) }
 
     /// Fixes a session's project at the first working directory seen (#176) and creates the
-    /// project speaker with a voice no other speaker of the platform uses yet. Later
+    /// project speaker that follows the platform voice. Later
     /// directories never move the session. No-op for other sources and unknown sessions.
     public func assignProject(workingDirectory: String?, to identity: AgentIdentity) throws {
         guard Platform.named(identity.source)?.speakerPolicy == .project, identity.isMergedSession,
@@ -70,15 +70,6 @@ extension AgentIdentity {
     private func projectSpeakerProfile(_ id: AgentIdentity, name: String) -> AgentProfile {
         var profile = AgentProfile(id: id, name: "\(Platform.name(of: id.source)) · \(name)", voice: defaultVoice)
         profile.overridesDefaults = false
-        guard separatesVoices(for: id.source) else { return profile }
-        let platform = snapshot.agents.first(where: { $0.id == .platformSpeaker(id.source) }).map(resolvedProfile)
-        let base = platform?.voice ?? defaultVoice
-        let choices = Self.voiceChoices(like: base, among: availableVoices?() ?? [])
-        let siblings = snapshot.agents.filter { $0.id.source == id.source && ($0.id.isPlatformSpeaker || $0.id.isProjectSpeaker) }
-        let used = Set(siblings.map { resolvedProfile($0).voice.voiceID })
-        var assigned = base
-        assigned.voiceID = choices.first(where: { !used.contains($0.voiceID) })?.voiceID ?? choices[siblings.count % choices.count].voiceID
-        profile.automaticVoice = assigned
         return profile
     }
 }
