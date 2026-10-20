@@ -8,9 +8,27 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 
 1. 解压安装包，将 `Sonori.app` 拖入 `/Applications`（或自己的 `~/Applications`），再从该目录打开。安装包附带 `.sha256` 校验文件，可用系统 `shasum -a 256 -c <校验文件>` 核对下载完整性。
 2. 首次打开出现「开始使用 Sonori」。尚未接入时可选择「稍后设置」，以后从「设置 › 通用 › 重新打开安装引导」继续。已有用户升级不强制重新引导。
-3. 在引导的平台详情里安装 Hook：Claude Code 写 `~/.claude/settings.json`，Codex 写 `~/.codex/hooks.json`，Antigravity 写 `~/.gemini/config/hooks.json`，都只增删 Sonori 自己的条目并先备份；DeepSeek Harness 用 `dsh` 装仓库里的 `scripts/hooks/deepseek-harness` 插件。除 Antigravity（钩子不带正文，按钩子给的路径读一次该轮记录）外 Sonori 不读会话文件，也不代办登录。
+3. 在引导的平台详情里安装 Hook：Claude Code 写 `~/.claude/settings.json`，Codex 写 `~/.codex/hooks.json`，Antigravity 写 `~/.gemini/config/hooks.json`，Grok Build 写 `~/.grok/hooks/sonori.json`，都只增删 Sonori 自己的条目并先备份；DeepSeek Harness 用 `dsh` 装仓库里的 `scripts/hooks/deepseek-harness` 插件。除 Antigravity（钩子不带正文，按钩子给的路径读一次该轮记录）外 Sonori 不读会话文件，也不代办登录。
 4. 选择一个已确认智能体的系统声音并试听。只有你确认听到后才保存选择。系统声音免 API Key；云端声音以后在阵容与服务商设置中配置自己的凭据。
 5. 新开一个会话并完成一条任务（装 Hook 前已开着的会话不会触发）。引导收到所选智能体的新回报后显示完成按钮。新回报接收与播放状态分别记录；队列暂停时需按继续。
+
+## Grok Build：Hook 接入与中文播报
+
+1. 打开「设置 › 平台 › Grok Build」，点击「安装 Hook」，确认 Hook 显示「已安装」并开启此平台接收。Grok Build 默认不接收，需主动启用。安装只修改 Sonori 自己的 Hook 文件，修改已有文件前先备份。
+2. 默认文件是 `~/.grok/hooks/sonori.json`，包含 `UserPromptSubmit`（开场）和 `Stop`（完成回报）。在 Grok Build 新开会话，用 `grok inspect` 或会话里的 `/hooks` 核对已加载。Sonori 不读取 Grok 的会话文件；若 Grok 同时导入 Claude 的 Sonori Hook，同一轮会去重。
+3. 在同页「平台默认」关闭「跟随全局（系统声音）」，音色选择器先选「中文」，再选已配置的服务商和具体音色。只切换语言筛选不会保存音色；要实际点选音色，例如已配置 Gemini 的用户可选 Aoede。
+4. 把「朗读方式」设为「读摘要」，再把「朗读语言」设为「中文」。这一步决定摘要和开场使用的语言；音色列表的语言筛选与它是两个设置。读摘要需要已配置的摘要服务，云端音色也需要对应语音服务；智能体 Grok Build 与语音服务商 Grok 是独立配置。
+5. 若希望每轮完成都播报，将「提示规则」设为「全部朗读」；保留「里程碑朗读」则只朗读符合里程碑规则的完成回报。在「设置 › 播报」确认任务开始与任务完成均开启，队列未暂停、勿扰和项目静音未开启，再运行一条真实任务。
+
+平台默认与阵容中的平台声音同步。已有项目若单独配过音色或朗读选项，需在阵容中改为跟随平台，或为该项目单独选中文。安装或升级不会强制把其他平台改成中文。
+
+使用自定义 `GROK_HOME` 时，Hook 文件应位于该目录的 `hooks/sonori.json`。App 只读取自身启动环境里的绝对路径 `GROK_HOME`；从 Finder 启动不一定继承终端变量。源码用户也可在仓库根目录运行以下命令，仅安装 Grok Build Hook：
+
+```sh
+python3 scripts/sonori-hooks.py install --agents grok-build --grok-home /absolute/path/to/grok-home
+```
+
+`Stop` 是 Grok 的停止检查点；其他 Hook 可以要求继续，若随后回复改变，Sonori 会再收到回报。短任务的完成回报若先于排队的开场到达，Sonori 会跳过过时开场。
 
 ## 登录时启动
 
