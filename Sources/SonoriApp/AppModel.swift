@@ -37,7 +37,8 @@ import Combine
     let voiceDirectory: VoiceDirectory
     let voiceServices: VoiceServices
     let player: PlaybackController
-    @Published var notice = "安装 Claude Code 或 Codex 的 Hook，开始接收回报。"
+    /// An action's outcome; empty shows the platforms' receive standing instead (`PlatformLink.notice`).
+    @Published var notice = ""
     private var subscriptions = Set<AnyCancellable>()
     var hookPreviewObserver: AnyCancellable?
     var lastHookPreviewResult = "listener"

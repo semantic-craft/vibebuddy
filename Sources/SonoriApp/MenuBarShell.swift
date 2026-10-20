@@ -35,6 +35,7 @@ struct MenuBarIcon: View {
     var body: some View {
         let state = MenuBarState.resolve(isQuiet: model.manualDoNotDisturb || store.snapshot.isQuiet(at: .now), isSpeaking: player.isSpeaking, hasPending: pendingCount > 0, isPaused: player.isPaused)
         let pending = pendingCount
+        let accessibilityValue = state.accessibilityText + (pending > 0 ? "，\(pending) 条待播放回报" : "")
         HStack(spacing: Theme.Size.menuStatusGap) {
             Image(nsImage: AvatarGlyph.menu).resizable().renderingMode(.template)
                 .frame(width: Theme.Size.menuAvatar, height: Theme.Size.menuAvatar)
@@ -50,7 +51,9 @@ struct MenuBarIcon: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("打开 Sonori 菜单")
             .accessibilityIdentifier(AXID.menuIcon)
-            .accessibilityValue(state.accessibilityText + (pending > 0 ? "，\(pending) 条待播放回报" : ""))
+            .accessibilityValue(accessibilityValue)
+            // SwiftUI puts only the label on the status bar item itself; VoiceOver reads the value from AppKit (#243).
+            .onChange(of: accessibilityValue, initial: true) { _, value in StatusItemAccessibility.apply(label: "打开 Sonori 菜单", value: value) }
             .task {
                 await SummaryAcceptance.run(model: model)
                 if ProcessInfo.processInfo.arguments.contains(LiveChainAcceptance.flag) {
@@ -611,5 +614,25 @@ struct PhaseClock<Content: View>: View {
         if phase.isCountingDown {
             TimelineView(.periodic(from: .now, by: Theme.Duration.relativeTimeRefresh)) { context in content(context.date) }
         } else { content(.now) }
+    }
+}
+
+/// The menu bar item is an AppKit `NSStatusItem` SwiftUI creates for `MenuBarExtra`; its
+/// accessibility value is set here so the paused／pending state is readable without opening
+/// the panel (#243). Found the way MenuBarExtraAccess does: the status bar windows' private
+/// `statusItem` property, read by key-value coding only on windows that have it.
+enum StatusItemAccessibility {
+    @MainActor static func apply(label: String, value: String) {
+        for button in buttons() {
+            button.setAccessibilityLabel(label)
+            button.setAccessibilityValue(value)
+            button.setAccessibilityHelp(value)
+        }
+    }
+    @MainActor static func buttons() -> [NSStatusBarButton] {
+        NSApp.windows.filter { $0.className.contains("NSStatusBarWindow") }.compactMap { window in
+            guard window.responds(to: NSSelectorFromString("statusItem")) else { return nil }
+            return (window.value(forKey: "statusItem") as? NSStatusItem)?.button
+        }
     }
 }

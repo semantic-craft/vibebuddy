@@ -40,6 +40,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             }
         } else { snapshot = InboxSnapshot() }
         needsSave = Self.dropRetiredPlatforms(&snapshot)
+        needsSave = Self.releaseSessionPins(&snapshot) || needsSave
         let previousChimes = snapshot.agents.map(\.chime)
         ProgressChime.assign(in: &snapshot.agents, preferences: snapshot.sourcePreferences)
         needsSave = needsSave || previousChimes != snapshot.agents.map(\.chime)
@@ -57,6 +58,16 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         snapshot.queue.removeAll { $0.source.map(retired.contains) == true }
         for key in retired { snapshot.sourcePreferences?.defaults?[key] = nil }
         return snapshot != before
+    }
+    /// Sessions are not rows since #176; a `retainsSession` left on one (0.7 import, or an edit
+    /// from before) kept it in the file forever. Speakers keep theirs; a session's lifetime now
+    /// follows its reports like any other (#239).
+    static func releaseSessionPins(_ snapshot: inout InboxSnapshot) -> Bool {
+        var changed = false
+        for i in snapshot.agents.indices where snapshot.agents[i].id.isMergedSession && snapshot.agents[i].retainsSession == true {
+            snapshot.agents[i].retainsSession = nil; changed = true
+        }
+        return changed
     }
     /// Synchronous commit for load-time migration; a throw leaves memory unchanged.
     private func persistNow(_ value: InboxSnapshot) throws {

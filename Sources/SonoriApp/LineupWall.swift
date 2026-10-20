@@ -114,7 +114,7 @@ struct LineupWall: View {
                             }
                         }
                     }
-                if !model.notice.isEmpty { Text(model.notice).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(model.notice).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm) }
+                Text(noticeText).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(noticeText).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
             }.buttonStyle(RegularButtonStyle()).frame(minWidth: Theme.Size.lineupContentMin)
         }
         // Bordered style is scoped to the columns: on the root it also restyles the
@@ -170,11 +170,9 @@ struct LineupWall: View {
         if selected == nil { searchRequest += 1 } else { searchField = .voice }
     }
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
-    private func platformLink(_ platform: Platform) -> PlatformLink {
-        if !model.sourceEnabled(platform.id) { return model.awaitsOptIn(platform.id) ? .awaitingOptIn : .turnedOff }
-        if store.snapshot.reports.contains(where: { $0.agent.source == platform.id }) { return .hookReceived }
-        return model.hookInstalled(platform.id) ? .hookInstalled : .unlinked
-    }
+    private func platformLink(_ platform: Platform) -> PlatformLink { PlatformLink.resolve(platform, model: model, store: store) }
+    /// The action notice when there is one, else the receive standing the sidebar also shows (#239).
+    private var noticeText: String { model.notice.isEmpty ? PlatformLink.notice(platforms.map(platformLink)) : model.notice }
     private func platformStatus(_ platform: Platform) -> some View {
         let link = platformLink(platform)
         let color: Color = switch link { case .hookReceived: .green; default: .secondary }
@@ -233,7 +231,8 @@ struct LineupWall: View {
                 Button { openPlatformSettings(progress.next.platform.id) } label: {
                     Label(progress.nextStep, systemImage: "chevron.right").labelStyle(TrailingIconLabelStyle())
                 }
-                .buttonStyle(.link).font(Theme.Font.meta)
+                // A link in a sidebar card must not be where keyboard focus starts (#239).
+                .buttonStyle(.link).font(Theme.Font.meta).focusable(false)
                 .accessibilityIdentifier(AXID.lineup("setupNext"))
             }
             .padding(Theme.Space.md)
@@ -399,43 +398,6 @@ struct DepartmentPresets: View {
             if !embedded { Button("关闭") { dismiss() }.accessibilityIdentifier(AXID.lineup("closePresets")) }
         }.padding(embedded ? Theme.Space.none : Theme.Space.xl).frame(width: embedded ? nil : Theme.Size.presetWidth).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle())
             .sheet(item: $editingReading) { VoiceEditor(profile: store.resolvedProfile($0), model: model) }
-    }
-}
-
-/// A platform's hook standing in the lineup sidebar, from typed states only.
-enum PlatformLink: Equatable {
-    case awaitingOptIn, turnedOff, hookInstalled, hookReceived, unlinked
-    /// Set up: the hook is in place or reports have reached Sonori from this platform.
-    var isLinked: Bool { self == .hookReceived || self == .hookInstalled }
-    var label: String {
-        switch self {
-        case .awaitingOptIn: "未启用"
-        case .turnedOff: "已停用"
-        case .hookInstalled: "Hook 已安装 · 等待首条回报"
-        case .hookReceived: "已收到 Hook 回报"
-        case .unlinked: "未安装 Hook"
-        }
-    }
-}
-
-/// "已接入 N/M 个平台" over the sidebar's platforms. A platform the user turned off is left
-/// out, so switching one off on purpose does not leave a step that never goes away.
-struct LineupSetupProgress {
-    let linked: Int
-    let total: Int
-    let next: (platform: Platform, link: PlatformLink)
-    /// nil once every counted platform is linked, which hides the card.
-    init?(_ platforms: [(Platform, PlatformLink)]) {
-        let counted = platforms.filter { $0.1 != .turnedOff }
-        guard let next = counted.first(where: { !$0.1.isLinked }) else { return nil }
-        linked = counted.filter { $0.1.isLinked }.count; total = counted.count; self.next = next
-    }
-    var nextStep: String {
-        let name = next.platform.name
-        switch next.link {
-        case .awaitingOptIn: return "下一步：在设置里启用 \(name)"
-        default: return "下一步：安装 \(name) 的 Hook"
-        }
     }
 }
 
