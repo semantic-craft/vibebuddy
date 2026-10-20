@@ -12,7 +12,7 @@ main 上在 0.7.0 之后做了「播报优先」精简的前两步和 AgentVibes
 |---|---|
 | main | 0.8.0 (18)，已发版 |
 | GitHub Release | v0.8.0，附 Developer ID 签名并公证的 zip，[发布说明](releases/v0.8.0.md) |
-| 本机安装 | `~/Applications/Sonori.app` 是 0.8.0 (18)，即 v0.8.0 发行包（Developer ID 签名并公证），2026-10-20 安装 |
+| 本机安装 | `~/Applications/Sonori.app` 是 0.8.0 (18)，与 v0.8.0 发行包同一 main（0996dc9），Apple Development 证书签名（安装入口不允许换成 Developer ID 身份），2026-10-20 安装 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
 
 ## 已有能力
