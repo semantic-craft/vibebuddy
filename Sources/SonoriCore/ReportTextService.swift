@@ -80,7 +80,7 @@ public struct ReportTextService: Sendable {
               absent(message["tool_calls"]), absent(message["function_call"]), absent(message["refusal"]),
               let raw = message["content"] as? String else { throw TextProcessingFailure.invalidOutput }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= (reading.summary ? ReportEditorPrompt.summaryLimit(for: text) : 11800) else { throw TextProcessingFailure.invalidOutput }
+        guard !text.isEmpty, text.count <= (reading.summary ? ReportEditorPrompt.summaryLimit(for: text, style: reading.contentStyle.style) : 11800) else { throw TextProcessingFailure.invalidOutput }
         guard !text.contains("`"), !text.contains("**"),
               text.range(of: #"(?m)^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>)|\[[^\]\n]+\]\([^)]+\)"#, options: .regularExpression) == nil else { throw TextProcessingFailure.invalidOutput }
         if reading.language != .original {
