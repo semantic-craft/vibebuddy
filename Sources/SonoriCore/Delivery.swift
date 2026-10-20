@@ -13,6 +13,9 @@ public struct DeliveryPreset: Identifiable, Equatable, Sendable {
     public let prosody: VoiceProsody
     /// The id a speaker stores when its direction is `VoiceProfile.deliveryCue` verbatim.
     public static let customID = "custom"
+    /// Alibaba caps `instruction` at 100 units with a Han character counting two, so a direction
+    /// stays within 50 characters; the drawer enforces it and resolution trims to it.
+    public static let customCueLimit = 50
 }
 
 public enum DeliveryCatalog {
@@ -42,7 +45,7 @@ public enum DeliveryCatalog {
     /// empty custom direction counts as following.
     public static func chosen(by voice: VoiceProfile, language: VoiceLanguage) -> SpeechDelivery? {
         if voice.delivery == DeliveryPreset.customID {
-            let cue = voice.deliveryCue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let cue = String((voice.deliveryCue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").prefix(DeliveryPreset.customCueLimit))
             guard !cue.isEmpty else { return nil }
             return SpeechDelivery(persona: VoicePersona(instruction: cue, language: language), prosody: .neutral)
         }

@@ -35,6 +35,8 @@ final class DeliveryResolutionTests: XCTestCase {
         // A custom instruction goes to the vendor verbatim, with or without a persona.
         voice.delivery = DeliveryPreset.customID; voice.deliveryCue = "像资深同事汇报，不急不躁。"; voice.style = nil
         XCTAssertEqual(PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: catalog).delivery.persona?.cue, "像资深同事汇报，不急不躁。")
+        voice.deliveryCue = String(repeating: "稳", count: 80)
+        XCTAssertEqual(PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: catalog).delivery.persona?.cue.count, DeliveryPreset.customCueLimit, "kept inside the vendors' instruction limit")
         // An unknown id or an empty custom cue falls back to the persona's own delivery.
         voice.delivery = "gone"; voice.style = "sajiao"
         XCTAssertEqual(PersonaResolution(voice: voice, reading: ReadingSettings(), catalog: catalog).delivery.persona?.tone, catalog["sajiao"]?.tones[.chinese]?.tone)

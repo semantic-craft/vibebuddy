@@ -21,6 +21,8 @@ struct LineupVoiceDrawer: View {
     @State private var choosingVoice = false
     @ObservedObject private var preferences = ShellPreferences.shared
     @State private var query = ""
+    /// The custom direction while it is being typed; saved on commit, not per keystroke.
+    @State private var cueDraft: String?
     @Environment(\.openSettings) private var openSettings
     private func connectProvider() {
         ShellPreferences.shared.panel = .voices
@@ -190,8 +192,10 @@ struct LineupVoiceDrawer: View {
                 Chip(title: "自定义指令", selected: voice.delivery == DeliveryPreset.customID, identifier: ax("delivery.custom")) { updateVoice { $0.delivery = DeliveryPreset.customID } }
             }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("delivery"))
             if voice.delivery == DeliveryPreset.customID {
-                TextField("", text: Binding(get: { voice.deliveryCue ?? "" }, set: { value in updateVoice { $0.deliveryCue = value } }), prompt: Text("例：像资深同事汇报，不急不躁"))
+                TextField("", text: Binding(get: { cueDraft ?? voice.deliveryCue ?? "" }, set: { cueDraft = String($0.prefix(DeliveryPreset.customCueLimit)) }),
+                          prompt: Text("例：像资深同事汇报，不急不躁（最多 \(DeliveryPreset.customCueLimit) 字）"))
                     .textFieldStyle(.roundedBorder).accessibilityLabel("自定义语气指令").accessibilityIdentifier(ax("deliveryCue"))
+                    .onSubmit(commitCue).onDisappear(perform: commitCue)
             }
             Text(voice.delivery == nil ? "用人设文件里的声线和语速音高。换人设、换音色都不动这里。"
                  : DeliveryCatalog[voice.delivery]?.description ?? "指令原样发给声音服务，放在正文前面。")
@@ -200,6 +204,11 @@ struct LineupVoiceDrawer: View {
                 Label(limitation, systemImage: "info.circle").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("deliveryLimit"))
             }
         }.padding(.vertical, Theme.Space.xs)
+    }
+    private func commitCue() {
+        guard let draft = cueDraft else { return }
+        cueDraft = nil
+        updateVoice { $0.deliveryCue = draft }
     }
     // Each control sets only its own field (#238); the store ignores a choice equal to what is inherited.
     private func updateVoice(_ change: @escaping (inout VoiceProfile) -> Void) { model.perform { try store.adjustVoice(for: profile.id, change) } }

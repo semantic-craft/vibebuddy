@@ -72,16 +72,16 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         return changed
     }
     /// Before #261 a persona's `voices:` replaced the chosen voice on Chinese reads. A speaker
-    /// that chose its own voice and that persona was heard with the persona's voice; pin it once
-    /// so the upgrade changes nothing audible. Speakers following a platform or the global persona
-    /// were never pinned and keep following; the vendor no longer swaps their voice (DECISIONS 2026-10-20).
+    /// that chose its own voice and read with a persona (its own or the global one) was heard
+    /// with the persona's voice; pin it once so the upgrade changes nothing audible. Speakers
+    /// following a platform voice keep following; nothing swaps their voice any more (DECISIONS 2026-10-20).
     static func pinPersonaVoices(_ snapshot: inout InboxSnapshot, personas: PersonaCatalog) -> Bool {
         guard snapshot.personaVoicesPinned != true else { return false }
         snapshot.personaVoicesPinned = true
         let qwenIntl = snapshot.voiceProviderSettings?["qwen"]?.qwenUseIntl ?? false
         for i in snapshot.agents.indices {
             let profile = snapshot.agents[i]
-            guard profile.overridesVoice, let persona = personas[profile.voice.style],
+            guard profile.overridesVoice, let persona = personas[profile.voice.style ?? snapshot.persona],
                   let provider = VoiceProvider(rawValue: profile.voice.provider), let bound = persona.voices[provider],
                   profile.voice.language.lowercased().hasPrefix("zh"), !(provider == .qwen && qwenIntl) else { continue }
             snapshot.agents[i].voice.voiceID = bound.voice; snapshot.agents[i].voice.model = bound.model

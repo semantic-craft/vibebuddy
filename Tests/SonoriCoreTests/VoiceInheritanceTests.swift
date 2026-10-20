@@ -66,7 +66,9 @@ import XCTest
         var following = AgentProfile(id: identity("following"), name: "Following", voice: chosen.voice)
         following.overridesDefaults = false; following.voice.style = "sajiao"
         var english = chosen; english.id = identity("english"); english.voice.language = "en-US"; english.catalogVoice = nil
-        snapshot.agents = [chosen, following, english]
+        var global = chosen; global.id = identity("global"); global.voice.style = nil
+        snapshot.persona = "sajiao"
+        snapshot.agents = [chosen, following, english, global]
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try JSONEncoder().encode(snapshot).write(to: url)
         let store = try InboxStore(url: url)
@@ -76,6 +78,8 @@ import XCTest
         XCTAssertEqual(pinned.voice.style, "sajiao"); XCTAssertNil(pinned.voice.delivery)
         XCTAssertEqual(store.snapshot.agents.first { $0.id == following.id }?.voice.voiceID, "zh_female_vv_uranus_bigtts", "a following speaker is not pinned")
         XCTAssertEqual(store.snapshot.agents.first { $0.id == english.id }?.voice.voiceID, "zh_female_vv_uranus_bigtts", "persona voices only replaced Chinese reads")
+        XCTAssertEqual(store.snapshot.agents.first { $0.id == global.id }?.voice.voiceID, "zh_female_sajiaoxuemei_uranus_bigtts", "its own voice under the global persona was heard the same way")
+        XCTAssertNil(store.snapshot.agents.first { $0.id == global.id }?.voice.style, "pinning the voice does not pin the persona")
         // Runs once: choosing the original voice back must survive the next launch.
         try store.assignVoice(LineupVoice(provider: "doubao", voiceID: "zh_female_vv_uranus_bigtts", name: "VV", language: "zh-CN", model: "seed-tts-2.0"), to: chosen.id)
         XCTAssertEqual(try InboxStore(url: url).snapshot.agents.first { $0.id == chosen.id }?.voice.voiceID, "zh_female_vv_uranus_bigtts")

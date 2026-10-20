@@ -8,7 +8,12 @@ public enum DeliveryCapability: Sendable, Equatable {
     case instructions, prosodyOnly, none
     public static func of(provider: String) -> DeliveryCapability {
         guard let vendor = VoiceProvider(rawValue: provider) else { return provider == "system" ? .prosodyOnly : .none }
-        return [.edgeTTS, .minimax, .grok, .mimo].contains(vendor) ? (vendor == .mimo ? .none : .prosodyOnly) : .instructions
+        // Exhaustive on purpose: a new vendor has to say what it can do with a direction.
+        return switch vendor {
+        case .qwen, .openai, .doubao, .gemini: .instructions
+        case .edgeTTS, .minimax, .grok: .prosodyOnly
+        case .mimo, .deepseek: .none
+        }
     }
     /// The line the drawer shows under the delivery picker when the vendor cannot perform it.
     public var limitation: String? {
