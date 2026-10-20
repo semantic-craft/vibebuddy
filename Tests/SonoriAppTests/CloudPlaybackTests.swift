@@ -511,8 +511,16 @@ private struct StubCloudSynth: SpeechSynthesizer {
     }
     func testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle() {
         // No DevelopmentEnvironment.plist in the test bundle: keys come only from Keychain.
-        XCTAssertTrue(VoiceServices.defaultCredentials() is KeychainVoiceCredentials)
+        XCTAssertTrue(VoiceServices.defaultCredentials(testHost: false) is KeychainVoiceCredentials)
         XCTAssertFalse(VoiceServices(credentials: MemoryVoiceCredentials()).isEnvironmentManaged(.grok))
+    }
+    /// `swift test` runs inside xctest, which the keychain ACL never lists: a default
+    /// store reaching SecItem prompted for the login keychain password on every run.
+    func testTestHostDefaultsToMemoryCredentials() {
+        XCTAssertTrue(VerificationRuntime.isTestHost, "swift test and Xcode both run tests inside xctest")
+        XCTAssertTrue(VoiceServices.defaultCredentials() is MemoryVoiceCredentials)
+        XCTAssertTrue(VerificationRuntime.isTestHost(processName: "Sonori", environment: ["XCTestConfigurationFilePath": "/x"]))
+        XCTAssertFalse(VerificationRuntime.isTestHost(processName: "Sonori", environment: ["PATH": "/usr/bin"]))
     }
     func testEdgeKeylessPauseDNDAndResumeDoNotLoseAudio() async throws {
         let (store, root) = try fixture(provider: "edgeTTS"); defer { try? FileManager.default.removeItem(at: root) }

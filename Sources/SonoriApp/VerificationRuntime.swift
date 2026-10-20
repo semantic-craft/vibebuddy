@@ -9,6 +9,18 @@ import SonoriCore
         ])
     }
     static let isolated = isIsolated(ProcessInfo.processInfo.arguments)
+    /// `swift test` loads the app module into xctest, a binary the user's keychain ACL
+    /// never lists, so any default credential store that reaches SecItem raises the
+    /// "xctest wants to use your confidential information" prompt on every run. Test
+    /// processes therefore get in-memory stores unless a test injects its own.
+    static let isTestHost = isTestHost(processName: ProcessInfo.processInfo.processName,
+                                       environment: ProcessInfo.processInfo.environment)
+    /// `swift test` names its host `xctest` and sets no XCTest environment; Xcode sets
+    /// `XCTestConfigurationFilePath`. Either marks a test process.
+    nonisolated static func isTestHost(processName: String, environment: [String: String]) -> Bool {
+        processName == "xctest" || environment["XCTestConfigurationFilePath"] != nil
+            || environment["XCTestBundlePath"] != nil
+    }
     static let session: Result<VerificationSession?, Error> = Result {
         isolated ? try VerificationSession() : nil
     }

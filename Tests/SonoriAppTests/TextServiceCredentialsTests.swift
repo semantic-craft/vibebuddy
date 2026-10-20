@@ -37,9 +37,10 @@ import SonoriCore
     func testEveryIsolatedRunKeepsSummaryKeysInMemory() {
         for flag in ["--ui-smoke-test", "--installation-check", "--grok-audio-smoke", "--edge-audio-smoke",
                      "--korean-audio-smoke", ListenSamples.flag, LiveChainAcceptance.flag] {
-            XCTAssertTrue(TextServiceCredentials.live(arguments: ["Sonori", flag]).isInMemory, flag)
+            XCTAssertTrue(TextServiceCredentials.live(arguments: ["Sonori", flag], testHost: false).isInMemory, flag)
         }
-        XCTAssertFalse(TextServiceCredentials.live(arguments: ["Sonori"]).isInMemory)
+        XCTAssertFalse(TextServiceCredentials.live(arguments: ["Sonori"], testHost: false).isInMemory)
+        XCTAssertTrue(TextServiceCredentials.live(arguments: ["Sonori"]).isInMemory, "a test host never reads the real keychain")
     }
 
     func testGeminiBackupFallsBackToTheGeminiVoiceKey() async throws {

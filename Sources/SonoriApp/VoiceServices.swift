@@ -180,8 +180,10 @@ struct VoiceKeychainRead: Sendable {
         self.credentials = credentials ?? Self.defaultCredentials()
         self.makeSynthesizer = makeSynthesizer
     }
-    /// Release: always the user's own Keychain entries, entered in Settings.
-    static func defaultCredentials() -> any VoiceCredentialStore {
+    /// Release: always the user's own Keychain entries, entered in Settings. A test
+    /// host never touches the keychain (see `VerificationRuntime.isTestHost`).
+    static func defaultCredentials(testHost: Bool = VerificationRuntime.isTestHost) -> any VoiceCredentialStore {
+        if testHost { return MemoryVoiceCredentials() }
         #if DEBUG || SONORI_DEVELOPMENT
         let environment = ProcessInfo.processInfo.environment.merging(DevelopmentEnvironment.shared) { $1 }
         if environment["SONORI_DEVELOPMENT_CREDENTIALS"] == "1" {
