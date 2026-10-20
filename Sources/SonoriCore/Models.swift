@@ -74,6 +74,10 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
     public var sessionEnded: Bool?
     /// Sticky exemption after a user customizes the speaker, including rename/group/mute.
     public var retainsSession: Bool?
+    /// Words this speaker opens every announcement with; nil or empty follows the global prefix mode.
+    public var prefix: String?
+    /// Whether a session under this speaker introduces itself first; nil follows the global switch.
+    public var introducesSession: Bool?
     public var hasOverrides: Bool {
         if let overridesDefaults { return overridesDefaults }
         return hasSavedChoices()
@@ -107,7 +111,7 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         }
         return false
     }
-    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession, project }
+    enum CodingKeys: String, CodingKey { case id, name, voice, automatic, reading, department, avatar, chime, milestoneRule, catalogVoice, overridesDefaults, automaticVoice, joinedAt, isNewSession, sessionEnded, retainsSession, project, prefix, introducesSession }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(AgentIdentity.self, forKey: .id)
@@ -127,6 +131,8 @@ public struct AgentProfile: Codable, Equatable, Identifiable, Sendable {
         sessionEnded = try c.decodeIfPresent(Bool.self, forKey: .sessionEnded)
         retainsSession = try c.decodeIfPresent(Bool.self, forKey: .retainsSession)
         project = try c.decodeIfPresent(String.self, forKey: .project)
+        prefix = try c.decodeIfPresent(String.self, forKey: .prefix)
+        introducesSession = try c.decodeIfPresent(Bool.self, forKey: .introducesSession)
     }
     public init(id: AgentIdentity, name: String, voice: VoiceProfile) {
         self.id = id; self.name = name; self.voice = voice
@@ -189,6 +195,10 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
     public var preparedText: String?
     public var catalogVoice: LineupVoice?
     public var phase: TurnPhase?
+    /// Spoken before the text instead of the name (`SpeechPrefix`); nil reads `name`.
+    public var prefix: String?
+    /// The session's one-time self-introduction, spoken in place of the prefix.
+    public var introduction: String?
     public init(report: Report, profile: AgentProfile, textService: TextServiceSettings? = nil, automatic: Bool = false, defaultReading: ReadingSettings? = nil, defaultPersona: String? = nil, personas: PersonaCatalog = .empty) {
         source = report.agent.source
         phase = report.phase
@@ -221,6 +231,8 @@ public struct InboxSnapshot: Codable, Equatable, Sendable {
     public var voiceProviderSettings: [String: VoiceProviderSettings]?
     /// The persona every speaker without its own follows; nil reads plainly.
     public var persona: String?
+    /// Prefix, introduction and muted speakers (设置 › 播报); nil is the default rule set.
+    public var announcements: AnnouncementPreferences?
     public var sourceReportAliases: [String: String]?
     public var version = InboxPersistence.version
     public var agents: [AgentProfile] = []

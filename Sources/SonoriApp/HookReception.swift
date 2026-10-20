@@ -51,6 +51,16 @@ import SonoriCore
                 hookPreviewObserver = store.$snapshot.dropFirst().sink { [weak self] _ in
                     Task { @MainActor [weak self] in self?.writeHookPreview(directory, preview: true, result: nil) }
                 }
+                // What each announcement opened with, so the acceptance can check prefixes and introductions.
+                let previous = player.onReportPlayback
+                player.onReportPlayback = { [weak self] job in
+                    previous?(job)
+                    var item: [String: Any] = ["reportID": job.reportID, "name": job.name]
+                    if let prefix = job.prefix { item["prefix"] = prefix }
+                    if let introduction = job.introduction { item["introduction"] = introduction }
+                    self?.hookPreviewSpoken.append(item)
+                    self?.writeHookPreview(directory, preview: true, result: nil)
+                }
             }
         } catch { hookStatus = "Hook 接收不可用：本机鉴权文件无效" }
     }
@@ -82,11 +92,11 @@ import SonoriCore
         case .received: hookStatus = "Hook 回报已保存"; writeHookPreview(directory, preview: preview, result: "received")
         case .duplicate: hookStatus = "Hook 重试已去重"; writeHookPreview(directory, preview: preview, result: "duplicate")
         case .disabled: hookStatus = "Hook 回报未保存：该平台已关闭"; writeHookPreview(directory, preview: preview, result: "disabled")
-        case .ignored: hookStatus = "Hook 开始事件已收到；「任务开始时也播报」已关闭，未入队"; writeHookPreview(directory, preview: preview, result: "ignored")
+        case .ignored: hookStatus = "Hook 事件已收到；该时机的播报已在「播报」页关闭，未入队"; writeHookPreview(directory, preview: preview, result: "ignored")
         }
     }
     /// `result` nil keeps the last hook outcome (a snapshot change, not a new hook).
-    private func writeHookPreview(_ directory: URL, preview: Bool, result: String?) {
+    func writeHookPreview(_ directory: URL, preview: Bool, result: String?) {
         guard preview else { return }
         if let result { lastHookPreviewResult = result }
         let reports: [[String: Any]] = store.snapshot.reports.map { report in
@@ -99,7 +109,7 @@ import SonoriCore
         }
         let evidence: [String: Any] = ["processID": ProcessInfo.processInfo.processIdentifier, "status": hookStatus,
                                       "result": lastHookPreviewResult, "reports": store.snapshot.reports.count, "queue": store.snapshot.queue.count,
-                                      "reportList": reports, "queueList": store.snapshot.queue.map(\.reportID),
+                                      "reportList": reports, "queueList": store.snapshot.queue.map(\.reportID), "spokenList": hookPreviewSpoken,
                                       "sourceMonitoring": false, "automaticPlayback": store.snapshot.automatic]
         if let data = try? JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys]) {
             try? data.write(to: directory.appendingPathComponent("hook-preview-status.json"), options: .atomic)

@@ -21,6 +21,8 @@ import Combine
     private var subscriptions = Set<AnyCancellable>()
     var hookPreviewObserver: AnyCancellable?
     var lastHookPreviewResult = "listener"
+    /// Isolated hook preview only: the prefix or introduction each played report opened with.
+    var hookPreviewSpoken: [[String: Any]] = []
     /// Where the agents keep their hook files; isolated instances point it at a fixture folder.
     let sourceRoots: SourceRoots
     private var task: Task<Void, Never>?

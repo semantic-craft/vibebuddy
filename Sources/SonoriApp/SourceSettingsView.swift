@@ -14,12 +14,7 @@ struct SourceSettingsView: View {
                 Form {
                     Section("本机 Hook 接收") {
                         Text(model.hookStatus).accessibilityIdentifier("sonori.hooks.status")
-                        Text("每个平台的 Hook 在它自己的详情页安装；安装不代表已收到回报。")
-                            .font(Theme.Font.meta).foregroundStyle(.secondary)
-                        Toggle("任务开始时也播报", isOn: Binding(get: { model.sourcePreferences.announcesTurnStart }, set: { value in model.perform { try store.setAnnouncesTurnStart(value) } }))
-                            .hitArea().accessibilityIdentifier(AXID.settings("sources.turnStart"))
-                            .accessibilityValue(model.sourcePreferences.announcesTurnStart ? "已开启" : "已关闭")
-                        Text("开启时，智能体接到任务就先说一句「收到，开始处理」（人设可改口吻），结束再播完成回报；关闭只播完成回报。")
+                        Text("每个平台的 Hook 在它自己的详情页安装；安装不代表已收到回报。什么时候播、怎么开头在「播报」页设置。")
                             .font(Theme.Font.meta).foregroundStyle(.secondary)
                     }
                     ForEach(Platform.all) { platform in

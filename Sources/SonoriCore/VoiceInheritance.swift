@@ -85,6 +85,9 @@ extension AgentProfile {
         result.voice = speaker.voice; result.catalogVoice = speaker.catalogVoice
         result.milestoneRule = speaker.milestoneRule; result.reading = speaker.reading
         result.chime = speaker.chime
+        // Announcement words are the speaker's unless this profile set its own.
+        if result.prefix?.isEmpty ?? true { result.prefix = speaker.prefix }
+        if result.introducesSession == nil { result.introducesSession = speaker.introducesSession }
         return result
     }
 }

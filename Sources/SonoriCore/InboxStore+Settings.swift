@@ -31,6 +31,39 @@ import Foundation
             var prefs = state.sourcePreferences ?? SourcePreferences(); prefs.turnStartAnnouncements = enabled; state.sourcePreferences = prefs
         }
     }
+    /// Whether the end of a turn is spoken.
+    public func setAnnouncesTurnFinish(_ enabled: Bool) throws {
+        try update { state in
+            var prefs = state.sourcePreferences ?? SourcePreferences(); prefs.turnFinishAnnouncements = enabled; state.sourcePreferences = prefs
+        }
+    }
+    /// Prefix mode, custom phrase, introduction switch and muted speakers (设置 › 播报).
+    public func updateAnnouncements(_ change: (inout AnnouncementPreferences) -> Void) throws {
+        try update { state in
+            var value = state.announcements ?? AnnouncementPreferences(); change(&value); state.announcements = value
+        }
+    }
+    public var announcements: AnnouncementPreferences { snapshot.announcements ?? AnnouncementPreferences() }
+    /// Silences or restores a speaker (project or platform); its sessions' reports still arrive.
+    public func setMuted(_ muted: Bool, speaker: AgentIdentity, now: Date = .now) throws {
+        try updateAnnouncements { $0.setMuted(muted, speaker, now: now) }
+    }
+    public func isMuted(_ speaker: AgentIdentity) -> Bool { announcements.isMuted(speaker) }
+    /// A speaker's own prefix (empty follows the global mode) without touching its voice inheritance.
+    public func setPrefix(_ prefix: String?, for identity: AgentIdentity) throws {
+        try update { state in
+            guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw InboxFailure.missingAgent }
+            let trimmed = prefix?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            state.agents[index].prefix = trimmed.isEmpty ? nil : trimmed
+        }
+    }
+    /// A speaker's own introduction switch; nil follows the global one.
+    public func setIntroducesSession(_ enabled: Bool?, for identity: AgentIdentity) throws {
+        try update { state in
+            guard let index = state.agents.firstIndex(where: { $0.id == identity }) else { throw InboxFailure.missingAgent }
+            state.agents[index].introducesSession = enabled
+        }
+    }
     /// The global persona; nil reads plainly. Speakers with their own persona keep it.
     public func setPersona(_ id: String?) throws { try update { $0.persona = id?.isEmpty == true ? nil : id } }
     /// Changes only the parts given.

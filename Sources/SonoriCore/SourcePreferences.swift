@@ -10,6 +10,9 @@ public struct SourcePreferences: Codable, Equatable, Sendable {
     /// Whether a turn's start (`UserPromptSubmit`) is spoken too; nil is on. Finished turns always are.
     public var turnStartAnnouncements: Bool?
     public var announcesTurnStart: Bool { turnStartAnnouncements ?? true }
+    /// Whether a finished turn is spoken; nil is on. Off keeps the hook acknowledged and nothing queued.
+    public var turnFinishAnnouncements: Bool?
+    public var announcesTurnFinish: Bool { turnFinishAnnouncements ?? true }
     public init() {}
     /// The platform master switch by id. A platform this build does not know has no switch
     /// and is on; the hook decoder only produces known ones.
