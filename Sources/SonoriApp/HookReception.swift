@@ -44,6 +44,7 @@ import SonoriCore
             })
             hookListener?.start(port: port)
             AppDelegate.hooksToStop = hookListener
+            if !preview { upgradeInstalledHooks() }
             if preview {
                 // Reports live in memory only, so the acceptance scripts read them from the status
                 // file; keep it current as playback and summaries change.
@@ -54,7 +55,8 @@ import SonoriCore
         } catch { hookStatus = "Hook 接收不可用：本机鉴权文件无效" }
     }
     /// The HTTP status a hook client gets: 201 saved, 200 retry already saved, 202 lifecycle event
-    /// without a final message, 403 platform off, 409 conflicting evidence, 422 rejected.
+    /// without a final message or a turn start while 「任务开始时也播报」 is off, 403 platform off,
+    /// 409 conflicting evidence, 422 rejected.
     func handleHook(_ request: HookHTTP.Request, directory: URL, preview: Bool, summaryPreview: Bool) async -> Int {
         guard request.path == "/hook" else { return 202 }
         do {
@@ -66,7 +68,7 @@ import SonoriCore
             let outcome = try await HookIngest.receive(completion, in: store, roots: sourceRoots, silent: preview && !summaryPreview)
             if case .received = outcome { notice = "已收到 Hook 回报。" }
             recordHookOutcome(outcome, directory: directory, preview: preview)
-            switch outcome { case .received: return 201; case .duplicate: return 200; case .disabled: return 403 }
+            switch outcome { case .received: return 201; case .duplicate: return 200; case .disabled: return 403; case .ignored: return 202 }
         } catch InboxFailure.conflict { return 409 }
         catch HookFailure.missingCompletion { return 422 }
         catch {
@@ -80,6 +82,7 @@ import SonoriCore
         case .received: hookStatus = "Hook 回报已保存"; writeHookPreview(directory, preview: preview, result: "received")
         case .duplicate: hookStatus = "Hook 重试已去重"; writeHookPreview(directory, preview: preview, result: "duplicate")
         case .disabled: hookStatus = "Hook 回报未保存：该平台已关闭"; writeHookPreview(directory, preview: preview, result: "disabled")
+        case .ignored: hookStatus = "Hook 开始事件已收到；「任务开始时也播报」已关闭，未入队"; writeHookPreview(directory, preview: preview, result: "ignored")
         }
     }
     /// `result` nil keeps the last hook outcome (a snapshot change, not a new hook).
@@ -87,7 +90,8 @@ import SonoriCore
         guard preview else { return }
         if let result { lastHookPreviewResult = result }
         let reports: [[String: Any]] = store.snapshot.reports.map { report in
-            var item: [String: Any] = ["id": report.id, "nativeID": report.nativeID, "source": report.agent.source, "text": report.text, "playback": report.playback.rawValue]
+            var item: [String: Any] = ["id": report.id, "nativeID": report.nativeID, "source": report.agent.source, "text": report.text, "playback": report.playback.rawValue,
+                                       "phase": (report.phase ?? .finished).rawValue]
             if let summary = report.summary { item["summary"] = summary }
             if let failure = report.failure { item["failure"] = failure }
             if let context = report.requirementContext { item["requirementContext"] = context }
@@ -103,11 +107,20 @@ import SonoriCore
     }
 }
 
-/// The in-app installers for the Claude Code and Codex `Stop` hooks. Isolated instances point
-/// `sourceRoots.home` at their temporary fixture folder, so verification never edits the user's files.
+/// The in-app installers for the Claude Code and Codex hooks (`UserPromptSubmit` and `Stop`). Isolated
+/// instances point `sourceRoots.home` at their temporary fixture folder, so verification never edits the user's files.
 @MainActor extension AppModel {
     func hookInstalled(_ platform: String) -> Bool {
         (try? HookInstaller(home: sourceRoots.home, platform: platform))?.isInstalled() ?? false
+    }
+    /// An installation from before the start line has only `Stop`; the user opted in to Sonori's
+    /// hook already, so it is completed at launch rather than asking again.
+    func upgradeInstalledHooks() {
+        guard let url = Bundle.module.url(forResource: "sonori-hook", withExtension: "sh", subdirectory: "Resources"), let forwarder = try? Data(contentsOf: url) else { return }
+        for platform in Platform.all {
+            guard let installer = try? HookInstaller(home: sourceRoots.home, platform: platform.id), installer.needsUpgrade() else { continue }
+            if (try? installer.install(forwarder: forwarder)) == nil { hookStatus = "Hook 未升级：\(Platform.name(of: platform.id)) 的 hook 文件无法修改，请在设置里重新安装" }
+        }
     }
     /// Returns a user-facing result. Installing is an explicit opt-in, so it also turns reception on.
     func setHookInstalled(_ platform: String, _ install: Bool) -> String {
@@ -118,7 +131,7 @@ import SonoriCore
                 guard let url = Bundle.module.url(forResource: "sonori-hook", withExtension: "sh", subdirectory: "Resources") else { return "安装失败：App 内缺少转发脚本" }
                 try installer.install(forwarder: Data(contentsOf: url))
                 setPlatformEnabled(platform, true)
-                return "已安装。新开的 \(name) 会话每轮结束后会交给 Sonori 播报。"
+                return "已安装。新开的 \(name) 会话每轮开始和结束都会交给 Sonori 播报。"
             }
             try installer.uninstall()
             return "已移除 Sonori 的 \(name) Hook；其他设置未改动。"

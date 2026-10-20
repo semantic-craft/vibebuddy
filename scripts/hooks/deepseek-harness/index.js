@@ -22,6 +22,9 @@ export function apply(ctx) {
     if (event.type === 'turn/start') {
       if (states.size >= 64) states.delete(states.keys().next().value);
       states.set(id, {turn: data.turn, text: ''});
+      // The start of the user's turn: Sonori speaks its own short line, so no text travels here.
+      post(ctx, queue, drain, {hook_event_name: 'UserPromptSubmit', session_id: id, completion_id: `turn:${data.turn}`,
+        timestamp: new Date(event.time).toISOString(), cwd: session.header?.cwd});
     }
     const state = states.get(id);
     if (!state || data.turn !== state.turn) return;
@@ -32,14 +35,16 @@ export function apply(ctx) {
     if (event.type !== 'turn/end') return;
     states.delete(id);
     if (data.reason?.kind !== 'completed' || !state.text.trim()) return;
-    const payload = {hook_event_name: 'Stop', session_id: id, completion_id: `turn:${state.turn}`,
-      last_assistant_message: state.text, timestamp: new Date(event.time).toISOString(), cwd: session.header?.cwd};
-    // Bound memory while allowing bursts of independent completed turns.
-    if (queue.length >= 64) { ctx.logger?.warn('Sonori completion queue is full'); return; }
-    queue.push(payload); drain();
+    post(ctx, queue, drain, {hook_event_name: 'Stop', session_id: id, completion_id: `turn:${state.turn}`,
+      last_assistant_message: state.text, timestamp: new Date(event.time).toISOString(), cwd: session.header?.cwd});
   });
   ctx.on('session/disposed', session => states.delete(session.id));
   ctx.on('dispose', async () => {states.clear(); while (pending.size) await Promise.allSettled([...pending]);});
+}
+// Bound memory while allowing bursts of independent turns.
+function post(ctx, queue, drain, payload) {
+  if (queue.length >= 64) { ctx.logger?.warn('Sonori completion queue is full'); return; }
+  queue.push(payload); drain();
 }
 async function send(payload) {
   try {

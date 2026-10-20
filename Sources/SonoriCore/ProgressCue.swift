@@ -7,6 +7,10 @@ public enum ProgressTier: String, Codable, Sendable {
 }
 
 extension MilestoneRule {
+    /// A turn's start is spoken whenever the rule speaks at all: it has no text to match keywords.
+    public func tier(for report: Report) -> ProgressTier {
+        report.phase == .started ? (effectiveAnnouncement == .chimeOnly ? .cue : .milestone) : tier(for: report.text)
+    }
     public func tier(for text: String) -> ProgressTier {
         if effectiveAnnouncement == .chimeOnly { return .cue }
         if effectiveAnnouncement == .all { return .milestone }

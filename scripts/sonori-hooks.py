@@ -12,8 +12,8 @@ import secrets
 import shlex
 import tempfile
 
-AGENTS = {"codex": (".codex/hooks.json", ["Stop"]),
-          "claude-code": (".claude/settings.json", ["Stop"])}
+AGENTS = {"codex": (".codex/hooks.json", ["UserPromptSubmit", "Stop"]),
+          "claude-code": (".claude/settings.json", ["UserPromptSubmit", "Stop"])}
 
 # Retired targets: uninstall only, so an old installation can be cleaned up.
 LEGACY_AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"]),

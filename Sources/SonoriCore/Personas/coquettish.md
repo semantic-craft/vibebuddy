@@ -35,3 +35,13 @@ Tone: sweet, bright and lightly playful; tactful, without age or explicit framin
 
 ## 示例 en
 - All done, and every check passed. Next, please check it on your phone.
+
+## 开场
+- 收到啦，这就开始～
+- 好的好的，马上处理哦。
+
+## 开场 ja
+- はーい、今から始めるね。
+
+## 开场 en
+- Got it! On it right away.

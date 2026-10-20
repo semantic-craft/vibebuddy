@@ -23,12 +23,15 @@ public enum CodexHook {
 
 public enum HookInstallFailure: Error, Equatable { case unreadableSettings, symlink, changedConcurrently, unsupportedPlatform }
 
-/// Edits only Sonori's own `Stop` entry in the agent's hook file (`~/.claude/settings.json`,
-/// `~/.codex/hooks.json`); every other key and hook is kept. The entry matches
-/// `scripts/sonori-hooks.py`, so either installer recognises it.
+/// Edits only Sonori's own entries in the agent's hook file (`~/.claude/settings.json`,
+/// `~/.codex/hooks.json`): one under `UserPromptSubmit` (the turn's start) and one under `Stop`
+/// (its end); every other key and hook is kept. The entry matches `scripts/sonori-hooks.py`, so
+/// either installer recognises it.
 public struct HookInstaller {
     public let home: URL
     public let platform: String
+    /// The events Sonori listens to, in the hook file's key order.
+    public static let events = ["UserPromptSubmit", "Stop"]
     /// nil when the platform has no Sonori-written hook file (the DeepSeek Harness plugin is installed by `dsh`).
     public static func hookFile(for platform: String) -> String? {
         switch platform {
@@ -43,37 +46,51 @@ public struct HookInstaller {
     }
     public var settings: URL { home.appendingPathComponent(Self.hookFile(for: platform)!) }
     public var script: URL { home.appendingPathComponent("Library/Application Support/Sonori/bin/sonori-hook.sh") }
-    var command: String { "'" + script.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "' " + platform }
+    public var command: String { "'" + script.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "' " + platform }
     var entry: [String: String] { ["type": "command", "command": command] }
 
-    public func isInstalled() -> Bool {
-        guard let object = try? read().object else { return false }
-        return stopGroups(object).contains { ownsEntry($0) }
+    /// Both events registered. An installation from before the start line (only `Stop`) reads as
+    /// `needsUpgrade`; `install` completes it.
+    public func isInstalled() -> Bool { installedEvents().count == Self.events.count }
+    public func needsUpgrade() -> Bool { let installed = installedEvents(); return !installed.isEmpty && installed.count < Self.events.count }
+    public func installedEvents() -> [String] {
+        guard let object = try? read().object else { return [] }
+        return Self.events.filter { groups(object, $0).contains { ownsEntry($0) } }
     }
 
-    /// Writes the forwarder and adds the hook. Never replaces a settings file it cannot parse.
+    /// Writes the forwarder and adds the missing hook entries. Never replaces a settings file it cannot parse.
     public func install(forwarder: Data) throws {
         var (object, original) = try read()
         try writeScript(forwarder)
         var hooks = object["hooks"] as? [String: Any] ?? [:]
-        var groups = hooks["Stop"] as? [Any] ?? []
-        guard !groups.contains(where: { ownsEntry($0) }) else { return }
-        groups.append(["hooks": [entry]])
-        hooks["Stop"] = groups; object["hooks"] = hooks
+        var changed = false
+        for event in Self.events {
+            var groups = hooks[event] as? [Any] ?? []
+            guard !groups.contains(where: { ownsEntry($0) }) else { continue }
+            groups.append(["hooks": [entry]])
+            hooks[event] = groups; changed = true
+        }
+        guard changed else { return }
+        object["hooks"] = hooks
         try write(object, replacing: &original)
     }
 
     public func uninstall() throws {
         var (object, original) = try read()
-        guard original != nil, var hooks = object["hooks"] as? [String: Any], let groups = hooks["Stop"] as? [Any],
-              groups.contains(where: { ownsEntry($0) }) else { return }
-        let kept: [Any] = groups.compactMap { group in
-            guard var value = group as? [String: Any], ownsEntry(value) else { return group }
-            let rest = (value["hooks"] as? [Any] ?? []).filter { !isEntry($0) }
-            value["hooks"] = rest
-            return rest.isEmpty && Set(value.keys).isSubset(of: ["hooks", "matcher"]) ? nil : value
+        guard original != nil, var hooks = object["hooks"] as? [String: Any] else { return }
+        var changed = false
+        for event in Self.events {
+            guard let groups = hooks[event] as? [Any], groups.contains(where: { ownsEntry($0) }) else { continue }
+            let kept: [Any] = groups.compactMap { group in
+                guard var value = group as? [String: Any], ownsEntry(value) else { return group }
+                let rest = (value["hooks"] as? [Any] ?? []).filter { !isEntry($0) }
+                value["hooks"] = rest
+                return rest.isEmpty && Set(value.keys).isSubset(of: ["hooks", "matcher"]) ? nil : value
+            }
+            if kept.isEmpty { hooks.removeValue(forKey: event) } else { hooks[event] = kept }
+            changed = true
         }
-        if kept.isEmpty { hooks.removeValue(forKey: "Stop") } else { hooks["Stop"] = kept }
+        guard changed else { return }
         if hooks.isEmpty { object.removeValue(forKey: "hooks") } else { object["hooks"] = hooks }
         try write(object, replacing: &original)
     }
@@ -85,8 +102,8 @@ public struct HookInstaller {
     private func ownsEntry(_ group: Any) -> Bool {
         ((group as? [String: Any])?["hooks"] as? [Any] ?? []).contains { isEntry($0) }
     }
-    private func stopGroups(_ object: [String: Any]) -> [Any] {
-        (object["hooks"] as? [String: Any])?["Stop"] as? [Any] ?? []
+    private func groups(_ object: [String: Any], _ event: String) -> [Any] {
+        (object["hooks"] as? [String: Any])?[event] as? [Any] ?? []
     }
 
     private func read() throws -> (object: [String: Any], original: Data?) {

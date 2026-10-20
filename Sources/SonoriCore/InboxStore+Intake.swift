@@ -19,6 +19,8 @@ public enum IntakeOutcome: Equatable, Sendable {
     case duplicate
     /// The platform is switched off; nothing was stored.
     case disabled
+    /// This kind of event is switched off (turn starts with 「任务开始时也播报」 off); nothing was stored.
+    case ignored
     public var count: Int { if case .received(let count) = self { count } else { 0 } }
 }
 

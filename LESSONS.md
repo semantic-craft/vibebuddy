@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 打包脚本新增要复制的产物时，同一个 PR 里更新 registration 测试的假产物目录
+- 出事：#231 让 `build-app.sh` 多复制一个 `Sonori_SonoriCore.bundle`，`scripts/test-app-registration.py` 的假 `products/` 只建了 App 资源包，合并后 main 上 `scripts/check` 的 6 个 BuildHookTests 一直红，到里程碑 ② 跑 check 才发现。
+- 修复：里程碑 ② 的 PR 在 fixture 里补建 `Sonori_SonoriCore.bundle`。
+- Done right: 改 `build-app.sh` 复制清单时顺手 `grep products scripts/test-app-registration.py`；合并前的 check 要在最终提交上跑完整，不只跑 swift test。
+- Seen 1x (2026-10-20)
+
 ### 构建后接启动，不要用管道末端的退出码判断构建成败
 - 出事：2026-10-19 阵容改版（#199）时，`bash scripts/build-app.sh | tail -1 && app-lifecycle.py run` 在构建失败后照样启动了上一次的旧包；这个 QA 实例占住 `qa.lock` 约 20 分钟，还被误当成别的会话的实例，去打扰了另一个会话。
 - 修复：先单独构建并检查退出码（或 `set -o pipefail`），通过后再启动；在 #199 里关掉了这个误开的实例，重跑后取得截图与警告计数。

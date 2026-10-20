@@ -68,6 +68,51 @@ import XCTest
             XCTAssertEqual(store.snapshot.reports.count, 1)
         }
     }
+    /// Before the start line, a turn start was never queued and so could not linger; with it, a
+    /// start still waiting when the same session's result arrives would be spoken after the
+    /// result. The start must leave the queue, and the result must still be queued.
+    func testResultSupersedesTheSessionsQueuedStartButNotOnePlaying() throws {
+        try withStore { store, _ in
+            try store.update { $0.automatic = true; $0.paused = false }
+            var start = try fixture("codex", event: "UserPromptSubmit", id: "turn-one")
+            XCTAssertEqual(start.phase, .started)
+            XCTAssertEqual(.received(1), try HookIngest.receive(start, in: store, roots: roots))
+            XCTAssertEqual(store.snapshot.queue.map(\.phase), [.started])
+            XCTAssertEqual(try XCTUnwrap(store.snapshot.queue.first).preparedText, "收到，开始处理。", "spoken as is, no preparation")
+            XCTAssertEqual(try XCTUnwrap(store.snapshot.queue.first).tier, .milestone, "a start has no keywords to match; it is spoken")
+            XCTAssertEqual(.received(1), try HookIngest.receive(fixture("codex", id: "turn-one"), in: store, roots: roots))
+            XCTAssertEqual(store.snapshot.queue.map(\.phase), [nil], "the waiting start left the queue")
+            XCTAssertEqual(store.snapshot.reports.first { $0.phase == .started }?.playback, .skipped)
+
+            start.nativeID = "start:turn-two"; start.session = "another-session"
+            XCTAssertEqual(.received(1), try HookIngest.receive(start, in: store, roots: roots))
+            let job = try XCTUnwrap(store.snapshot.queue.last)
+            try store.started(job)
+            var finished = try fixture("codex", id: "turn-two"); finished.session = "another-session"
+            XCTAssertEqual(.received(1), try HookIngest.receive(finished, in: store, roots: roots))
+            XCTAssertTrue(store.snapshot.queue.contains { $0.id == job.id }, "a start already playing is left alone")
+        }
+    }
+    /// The start line is Sonori's own text, so its language has to follow the speaker: a Japanese
+    /// reading gets the Japanese line (the plan refuses non-Japanese text for a Japanese voice), and
+    /// a persona with 「开场」 lines lends its tone.
+    func testStartLineFollowsReadingLanguageAndPersona() throws {
+        let catalog = PersonaLibraryLoader.bundled()
+        let identity = AgentIdentity(source: "codex", accountScope: "local:fixture:codex", stableAgentID: "s")
+        var report = Report(nativeID: "start:t", agent: identity, text: "收到，开始处理。", occurredAt: .now); report.phase = .started
+        var profile = AgentProfile(id: identity, name: "Codex", voice: VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini"))
+        var reading = ReadingSettings(); reading.summary = true; reading.language = .ja; profile.reading = reading
+        let japanese = SpeechJob(report: report, profile: profile, automatic: true, personas: catalog)
+        XCTAssertEqual(japanese.preparedText, "了解しました。始めます。")
+        XCTAssertEqual(japanese.reading?.summary, false)
+        profile.reading = nil; profile.voice.style = "coquettish"
+        let sweet = SpeechJob(report: report, profile: profile, automatic: true, personas: catalog)
+        XCTAssertEqual(sweet.preparedText, "はーい、今から始めるね。", "no reading language: the voice's own, in the persona's words")
+        profile.voice = VoiceProfile(voiceID: "x", language: "zh-CN", provider: "system"); profile.voice.style = "serious"
+        let plain = SpeechJob(report: report, profile: profile, automatic: true, personas: catalog)
+        XCTAssertTrue(try XCTUnwrap(catalog["serious"]?.openings[.chinese]).contains(try XCTUnwrap(plain.preparedText)))
+        XCTAssertEqual(SpeechJob(report: report, profile: profile, automatic: true).preparedText, "收到，开始处理。", "unknown persona reads plainly")
+    }
     func testLifecycleMissingTextAndMalformedPayload() throws {
         XCTAssertNil(try HookPayload.decode(Data(#"{"hook_event_name":"SessionStart","session_id":"fixture"}"#.utf8), agent: "codex"))
         XCTAssertNil(try HookPayload.decode(Data(#"{"hook_event_name":"Stop","session_id":"fixture"}"#.utf8), agent: "codex"))

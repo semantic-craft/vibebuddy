@@ -49,6 +49,7 @@ import SonoriCore
     }
     static func spokenText(_ text: String, job: SpeechJob) -> String {
         // The speaker's name is the prefix; the platform is not read out.
+        if job.phase == .started { return job.voice.language.hasPrefix("ja") ? "\(job.name)です。\(text)" : "\(job.name)。\(text)" }
         if job.voice.language.hasPrefix("ja") { return "\(job.name)から、\(text)との通知です。" }
         return "\(job.name)。\(text)"
     }

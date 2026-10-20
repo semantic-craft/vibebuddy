@@ -14,6 +14,8 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     public var preferredNewSourceVoice: (() -> VoiceProfile?)?
     /// Installed voices offered to a new project speaker so it can sound different (#176).
     public var availableVoices: (() -> [VoiceProfile])?
+    /// The personas the App knows (user folder over bundle); start lines take their tone from it.
+    public var personas: PersonaCatalog = .empty
     public var defaultVoice = VoiceProfile(voiceID: "system-default", language: "zh-CN")
     public let contentStyle: ContentStyleStore
     public let url: URL
@@ -258,16 +260,25 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                 guard let profile = profiles[report.agent], let effective = resolved[report.agent] else { throw InboxFailure.missingAgent }
                 var value = report
                 value.speakerName = profile.name; value.isLiveReceipt = !isHistorical
-                value.tier = effective.milestoneRule.tier(for: report.text)
+                value.tier = effective.milestoneRule.tier(for: report)
+                // The turn is over before its start was spoken: drop the start, the result says more.
+                if report.phase == nil { Self.supersedeQueuedStarts(of: report.agent, in: &state) }
                 let platformEnabled = (state.sourcePreferences ?? SourcePreferences()).isEnabled(platform: report.agent.source)
                 if !isHistorical && platformEnabled && report.automaticEligible != false && state.automatic && profile.automatic && !state.isQuiet(at: .now) && state.queue.count < 10 {
-                    state.queue.append(SpeechJob(report: report, profile: effective, textService: state.textService, automatic: true, defaultReading: state.milestoneReading, defaultPersona: state.persona)); value.playback = .queued
+                    state.queue.append(SpeechJob(report: report, profile: effective, textService: state.textService, automatic: true, defaultReading: state.milestoneReading, defaultPersona: state.persona, personas: personas)); value.playback = .queued
                 }
                 state.reports.append(value)
             }
         }
         for (report, _) in additions { seenReportIDs.insert(report.id) }
         return additions.count
+    }
+    /// Removes the session's start lines that are still waiting in the queue (not the one playing).
+    static func supersedeQueuedStarts(of agent: AgentIdentity, in state: inout InboxSnapshot) {
+        let waiting = Set(state.reports.filter { $0.agent == agent && $0.phase == .started && $0.playback == .queued }.map(\.id))
+        guard !waiting.isEmpty else { return }
+        state.queue.removeAll { waiting.contains($0.reportID) }
+        for i in state.reports.indices where waiting.contains(state.reports[i].id) { state.reports[i].playback = .skipped }
     }
     /// Trims memory to the live rule with an explicit clock (the minute cleanup and tests).
     public func trim(now: Date = .now) throws {
@@ -357,7 +368,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         if snapshot.queue.contains(where: { $0.reportID == id }) { return }
         guard snapshot.queue.count < 10 else { throw InboxFailure.queueFull }
         try update { state in
-            state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, defaultReading: state.milestoneReading, defaultPersona: state.persona))
+            state.queue.append(SpeechJob(report: report, profile: resolvedProfile(profile), textService: state.textService, defaultReading: state.milestoneReading, defaultPersona: state.persona, personas: personas))
             let i = state.reports.firstIndex { $0.id == id }!
             state.reports[i].playback = .queued; state.reports[i].failure = nil; state.reports[i].actualVoice = nil; state.reports[i].voiceFallback = nil
         }

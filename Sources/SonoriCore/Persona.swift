@@ -20,6 +20,7 @@ import SonoriAudio
 /// ## 口吻            ← summary wording for the editor prompt (Chinese; other languages fall back to it)
 /// ## 口吻 en
 /// ## 示例            ← preview lines, one per bullet
+/// ## 开场            ← lines spoken when the agent takes a prompt, one per bullet (also per language)
 /// ```
 public struct Persona: Identifiable, Equatable, Sendable {
     public struct Tone: Equatable, Sendable {
@@ -34,6 +35,8 @@ public struct Persona: Identifiable, Equatable, Sendable {
     public var tones: [VoiceLanguage: Tone] = [:]
     public var wordings: [VoiceLanguage: String] = [:]
     public var examples: [VoiceLanguage: [String]] = [:]
+    /// What the speaker says when the agent takes a prompt, per language; see `TurnOpening`.
+    public var openings: [VoiceLanguage: [String]] = [:]
     /// Voices that already carry the persona, per vendor. Verified for Chinese on the vendors'
     /// China endpoints only, so they apply to Chinese reads and not to Qwen's Singapore region.
     public var voices: [VoiceProvider: StyledVoice] = [:]
@@ -98,7 +101,7 @@ public struct Persona: Identifiable, Equatable, Sendable {
         var persona = Persona(id: id, name: name, description: description)
         persona.voices = voices
         persona.prosody = VoiceProsody(speed: min(2, max(0.5, speed)), pitchSteps: min(12, max(-12, pitch)))
-        // Sections: "## 声线", "## 口吻", "## 示例", each with an optional language code suffix.
+        // Sections: "## 声线", "## 口吻", "## 示例", "## 开场", each with an optional language code suffix.
         var section: (kind: String, language: VoiceLanguage)?
         var body: [String] = []
         func flush() {
@@ -111,13 +114,15 @@ public struct Persona: Identifiable, Equatable, Sendable {
             case "口吻":
                 let text = content.joined(separator: "\n")
                 if !text.isEmpty { persona.wordings[section.language] = text }
-            case "示例":
+            case "示例", "开场":
                 let items = content.compactMap { line -> String? in
                     guard line.hasPrefix("-") || line.hasPrefix("*") else { return nil }
                     let item = line.dropFirst().trimmingCharacters(in: .whitespaces)
                     return item.isEmpty ? nil : item
                 }
-                if !items.isEmpty { persona.examples[section.language] = items }
+                if !items.isEmpty {
+                    if section.kind == "示例" { persona.examples[section.language] = items } else { persona.openings[section.language] = items }
+                }
             default: break
             }
         }

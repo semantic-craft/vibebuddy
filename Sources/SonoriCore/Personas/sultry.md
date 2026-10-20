@@ -35,3 +35,13 @@ Tone: relaxed, tender and subtly flirtatious; tactful, without age, alcohol or e
 
 ## 示例 en
 - Mm… the task is done. Every check passed. Now… it's just waiting for you, on your phone.
+
+## 开场
+- 嗯……收到了，我这就开始。
+- 好，交给我……慢慢来。
+
+## 开场 ja
+- ええ……わかりました。始めますね。
+
+## 开场 en
+- Mm… got it. Let me take it from here.
