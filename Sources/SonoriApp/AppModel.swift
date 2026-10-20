@@ -56,6 +56,7 @@ import Combine
         self.store = store; self.voiceServices = voiceServices; player = HookPipelineFixture.enabled ? HookPipelineFixture.player(store: store) : PlaybackController(store: store, services: voiceServices)
         self.sourceRoots = sourceRoots
         voiceDirectory.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
+        voiceServices.ledger = store
         voiceServices.personaCatalog = PersonaLibrary.shared.catalog; store.personas = PersonaLibrary.shared.catalog
         PersonaLibrary.shared.$catalog.dropFirst().sink { [weak voiceServices, weak store] in voiceServices?.personaCatalog = $0; store?.personas = $0 }.store(in: &subscriptions)
         scheduledDoNotDisturb = store.snapshot.isQuiet(at: .now)

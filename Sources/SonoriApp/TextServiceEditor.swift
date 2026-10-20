@@ -13,7 +13,7 @@ struct TextServiceEditor: View {
             HStack {
                 Text("摘要服务")
                 Spacer()
-                Text(status.isEmpty ? store.snapshot.textService.map { "\(($0.provider ?? .custom).label) · 待测试" } ?? "未连接" : status)
+                Text(status.isEmpty ? Self.restingStatus(store) : status)
                     .font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
                 Button("连接…") { connecting = true }.accessibilityLabel("连接摘要服务").accessibilityIdentifier(AXID.summaryConnect)
             }
@@ -21,6 +21,12 @@ struct TextServiceEditor: View {
             .sheet(isPresented: $connecting) {
                 TextServiceConnectionSheet(model: model, store: store, status: $status)
             }
+    }
+    /// 「已连接 · DeepSeek · 上次测试 10月20日 11:02」 while the last test stands, 「DeepSeek · 待测试」 after a configuration change, 「未连接」 without one (#237).
+    static func restingStatus(_ store: InboxStore) -> String {
+        guard let service = store.snapshot.textService else { return "未连接" }
+        let label = (service.provider ?? .custom).label
+        return store.connectionVerified(InboxStore.summaryConnectionKey).map { "已连接 · \(label) · " + ConnectionStatus.tested($0) } ?? "\(label) · 待测试"
     }
 }
 
@@ -178,9 +184,10 @@ private struct TextServiceConnectionSheet: View {
                 try Task.checkCancellation()
                 status = "已连接 · \((configured.provider ?? .custom).label)"
                 message = "连接成功，已收到摘要。"
+                try? store.setConnectionVerified(InboxStore.summaryConnectionKey, at: .now)
             } catch {
                 if Task.isCancelled { status = "已配置 · 待测试" }
-                else { status = "连接出错"; message = (error as? TextProcessingFailure)?.message ?? "测试失败，请重试。" }
+                else { status = "连接出错"; message = (error as? TextProcessingFailure)?.message ?? "测试失败，请重试。"; try? store.setConnectionVerified(InboxStore.summaryConnectionKey, at: nil) }
             }
         }
     }
