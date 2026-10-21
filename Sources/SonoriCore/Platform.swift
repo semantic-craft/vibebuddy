@@ -4,7 +4,8 @@ import Foundation
 /// local hook endpoint: the agent's own hook (Claude Code and Codex `Stop`, the DeepSeek
 /// Harness plugin, Antigravity's `PreInvocation`/`Stop`) posts each turn. Only Antigravity's
 /// payload lacks the text, so for it alone Sonori reads the transcript the hook names. Grok Bot
-/// has no local hook; Sonori watches its client cache instead (`GrokBotCache`). The registry
+/// has no local hook; Sonori watches its client cache instead (`GrokBotCache`). Herdr reports
+/// only agent states, which Sonori subscribes to over Herdr's local socket (`HerdrFeed`). The registry
 /// below is the only place that lists platforms; everything else asks it.
 public struct Platform: Hashable, Sendable, Identifiable {
     /// Which speaker voices a session (#176).
@@ -34,7 +35,9 @@ public struct Platform: Hashable, Sendable, Identifiable {
         .init(id: AntigravityHook.source, name: "Antigravity", requiresOptIn: true, speakerPolicy: .project),
         .init(id: GrokBuildHook.source, name: "Grok Build", requiresOptIn: true, speakerPolicy: .project),
         // Each bot is a speaker of its own, filed like a project (`GrokBotFeed`).
-        .init(id: GrokBotCache.source, name: "Grok Bot", requiresOptIn: true, speakerPolicy: .project)
+        .init(id: GrokBotCache.source, name: "Grok Bot", requiresOptIn: true, speakerPolicy: .project),
+        // Each agent in each project Herdr runs is a speaker (`HerdrFeed`).
+        .init(id: HerdrFeed.source, name: "Herdr", requiresOptIn: true, speakerPolicy: .project)
     ]
     private static let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
     public static func named(_ id: String) -> Platform? { byID[id] }

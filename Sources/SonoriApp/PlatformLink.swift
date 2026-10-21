@@ -20,7 +20,7 @@ enum PlatformLink: Equatable {
         case .hookReceived: reportCount.map { "已收到 \($0) 条 Hook 回报" } ?? "已收到 Hook 回报"
         case .unlinked: "未安装 Hook"
         case .external: "等待首条回报 · 由 dsh 插件接入"
-        case .watching: "等待首条回报 · 读取本机 Grok Bot"
+        case .watching: "等待首条回报 · 本机监听中"
         }
     }
     static func resolve(enabled: Bool, awaitsOptIn: Bool, hasReports: Bool, hookInstalled: Bool, installable: Bool, watched: Bool = false) -> PlatformLink {
@@ -34,7 +34,7 @@ enum PlatformLink: Equatable {
         resolve(enabled: model.sourceEnabled(platform.id), awaitsOptIn: model.awaitsOptIn(platform.id),
                 hasReports: store.snapshot.reports.contains { $0.agent.source == platform.id },
                 hookInstalled: model.hookInstalled(platform.id), installable: HookInstaller.hookFile(for: platform.id) != nil,
-                watched: platform.id == GrokBotCache.source)
+                watched: platform.id == GrokBotCache.source || platform.id == HerdrFeed.source)
     }
     /// The receive notice while no action notice is showing: the same facts as the sidebar.
     static func notice(_ links: [PlatformLink]) -> String {
