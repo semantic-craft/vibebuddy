@@ -74,11 +74,11 @@ import SonoriCore
         XCTAssertEqual(first.id.accountScope, "fixture-opaque-account-a")
     }
 
-    func testRegistryIsTheFiveHookPlatformsWithUnknownFallback() {
-        XCTAssertEqual(Platform.all.map(\.id), ["claude-code", "codex", "deepseek-harness", "antigravity", "grok-build"])
-        XCTAssertEqual(Set(Platform.all.map(\.symbol)).count, 3)
+    func testRegistryIsTheSixPlatformsWithUnknownFallback() {
+        XCTAssertEqual(Platform.all.map(\.id), ["claude-code", "codex", "deepseek-harness", "antigravity", "grok-build", "grok-bot"])
+        XCTAssertEqual(Set(Platform.all.map(\.symbol)).count, 4)
         XCTAssertTrue(Platform.all.allSatisfy(\.isShortLived))
-        XCTAssertEqual(Platform.all.filter(\.requiresOptIn).map(\.id), ["claude-code", "deepseek-harness", "antigravity", "grok-build"])
+        XCTAssertEqual(Platform.all.filter(\.requiresOptIn).map(\.id), ["claude-code", "deepseek-harness", "antigravity", "grok-build", "grok-bot"])
         XCTAssertEqual(Platform.display("fixture-unknown").name, "其他平台")
         XCTAssertNil(Platform.named("cursor")); XCTAssertNil(Platform.named("zcode")); XCTAssertNil(Platform.named("grok-bot-cache"))
     }

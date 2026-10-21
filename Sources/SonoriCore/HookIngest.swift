@@ -22,6 +22,9 @@ public struct HookCompletion: Sendable {
     public var context: String?
     public var occurredAt: Date
     public var workspace: String?
+    /// The speaker the session belongs to when the platform names it rather than a working
+    /// directory: each Grok Bot bot (`GrokBotFeed`).
+    public var speaker: ProjectKey?
 }
 
 /// Decodes the two ends of a turn: a `UserPromptSubmit` (the agent took the prompt) and a `Stop`
@@ -117,6 +120,7 @@ public enum HookPayload {
         if silent { report.automaticEligible = false }
         var batch = ReportBatch(identity: identity, reports: [report])
         batch.workingDirectory = completion.workspace
+        batch.speaker = completion.speaker
         return try store.admit(batch)
     }
 }

@@ -6,8 +6,10 @@ enum PlatformLink: Equatable {
     case awaitingOptIn, turnedOff, hookInstalled, hookReceived, unlinked
     /// No hook file to install: the platform reaches Sonori through its own plugin (dsh).
     case external
+    /// Nothing to install: Sonori reads the platform's own client cache (Grok Bot).
+    case watching
     /// Set up: the hook is in place or reports have reached Sonori from this platform.
-    var isLinked: Bool { self == .hookReceived || self == .hookInstalled }
+    var isLinked: Bool { self == .hookReceived || self == .hookInstalled || self == .watching }
     var label: String { label(reportCount: nil) }
     /// With a count, 「已收到 3 条 Hook 回报」 for the settings page.
     func label(reportCount: Int?) -> String {
@@ -18,18 +20,21 @@ enum PlatformLink: Equatable {
         case .hookReceived: reportCount.map { "已收到 \($0) 条 Hook 回报" } ?? "已收到 Hook 回报"
         case .unlinked: "未安装 Hook"
         case .external: "等待首条回报 · 由 dsh 插件接入"
+        case .watching: "等待首条回报 · 读取本机 Grok Bot"
         }
     }
-    static func resolve(enabled: Bool, awaitsOptIn: Bool, hasReports: Bool, hookInstalled: Bool, installable: Bool) -> PlatformLink {
+    static func resolve(enabled: Bool, awaitsOptIn: Bool, hasReports: Bool, hookInstalled: Bool, installable: Bool, watched: Bool = false) -> PlatformLink {
         if !enabled { return awaitsOptIn ? .awaitingOptIn : .turnedOff }
         if hasReports { return .hookReceived }
+        if watched { return .watching }
         if !installable { return .external }
         return hookInstalled ? .hookInstalled : .unlinked
     }
     @MainActor static func resolve(_ platform: Platform, model: AppModel, store: InboxStore) -> PlatformLink {
         resolve(enabled: model.sourceEnabled(platform.id), awaitsOptIn: model.awaitsOptIn(platform.id),
                 hasReports: store.snapshot.reports.contains { $0.agent.source == platform.id },
-                hookInstalled: model.hookInstalled(platform.id), installable: HookInstaller.hookFile(for: platform.id) != nil)
+                hookInstalled: model.hookInstalled(platform.id), installable: HookInstaller.hookFile(for: platform.id) != nil,
+                watched: platform.id == GrokBotCache.source)
     }
     /// The receive notice while no action notice is showing: the same facts as the sidebar.
     static func notice(_ links: [PlatformLink]) -> String {
