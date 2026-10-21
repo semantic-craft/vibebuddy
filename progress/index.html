@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonori 开发进度</title>
+<style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
+<h1>Sonori 开发进度</h1>
+<p>Observed: 2026-10-21T09:09:23.378172Z</p>
+<p>Main: <code>dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0</code></p>
+<section id="merged"><h2>近期已合并</h2>
+<article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件的实现已合并；此状态只表示代码合并。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入 PR 已合并。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/284">pull 284: Herdr 接入 PR 已合并。</a></li>
+</ul><p>Next: 按 HANDOFF 的来源限制使用；真实使用发现问题时记录平台与版本。</p></article>
+<article id="speaker-settings"><h3>平台说话者设置与详情组织</h3><span class="badge">done</span><p>平台详情可直接选择音色、人设与演绎，说话者详情按四段组织；代码已合并，听感与交互验收需独立判断。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/285">pull 285: 平台详情说话者编辑入口已合并。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/289">pull 289: 详情分段、预设单选与组合行折叠已合并。</a></li>
+</ul><p>Next: 人设与前缀听感检查统一按 HANDOFF 用户验收清单执行。</p></article>
+<article id="dsh-listener"><h3>DSH 桌面任务文件监听</h3><span class="badge">done</span><p>DSH 通过只读文件监听接收桌面任务完成回报；监听实现与协议回归均已合并。本项不将合并状态等同于设备验收。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/291">pull 291: DSH 只读监听实现已合并。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/296">pull 296: DSH 协议回归相关改动已合并。</a></li>
+</ul><p>Next: 使用启用之后开始的新回合；格式与读取上限见 HANDOFF。</p></article>
+<article id="delivery-docs"><h3>交付说明与测试入口维护</h3><span class="badge">done</span><p>安装说明、测试入口与 0.10.1 交付记录相关 PR 已合并；这里记录仓库交付状态。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/294">pull 294: 文档入口与安装说明维护已合并。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/295">pull 295: 测试入口维护已合并。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/297">pull 297: 0.10.1 版本交付准备已合并。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/298">pull 298: 0.10.1 发布核验记录已合并。</a></li>
+</ul><p>Next: 后续版本按实际发布与安装结果分别更新记录。</p></article>
+</section>
+<section id="releases"><h2>发布</h2>
+<article id="release-0101"><h3>0.10.1 已发布</h3><span class="badge">done</span><p>GitHub 快照记录 v0.10.1 于 2026-10-21 06:34:24 UTC 发布，非草稿、非预发布。发布状态不代表用户已安装或完成设备验收。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">release v0.10.1: GitHub Release 的发布时间与发布标记。</a></li>
+</ul><p>Next: 安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。</p></article>
+<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>HANDOFF 记录本机为 0.10.1 build 28，使用 Apple Development 签名；同文记录 DSH 正文经用户确认播报一次。本轮没有重新核实本机安装或试听。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 版本与交付段记录安装身份及 DSH 用户试听结果；这是仓库既有记录。</a></li>
+</ul><p>Next: 需要核对设备现状时，以实际安装包与当次试听为准。</p></article>
+</section>
+<section id="acceptance"><h2>验收边界</h2>
+<article id="human-acceptance"><h3>真实 Hook 与听感仍需人工确认</h3><span class="badge">unverified</span><p>Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感仍列在 HANDOFF 用户验收清单；本轮未验证这些场景。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 用户验收清单列出已有自动化证据、必须人工确认的原因与预计时间。</a></li>
+</ul><p>Next: 仅按 HANDOFF 的唯一用户验收清单执行，不在此新增检查项。</p></article>
+<article id="runtime-limits"><h3>运行与无障碍限制</h3><span class="badge">unverified</span><p>HANDOFF 记载回报与队列重启清空、Antigravity 格式依赖及部分 VoiceOver、登录项、系统显示选项未完整验证；本轮未进行设备测试。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 已知限制段界定存储、来源协议与未完整验证的系统行为。</a></li>
+</ul><p>Next: 遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。</p></article>
+</section>
+<section id="next"><h2>下一步与覆盖范围</h2>
+<article id="scope"><h3>快照范围与当前开发队列</h3><span class="badge">unverified</span><p>快照没有开放 PR；选定的 15 个 PR 均已合并、10 个 issue 均已关闭。tracked 覆盖近期来源接入、说话者设置、交付维护及相关问题，不代表全部历史，也不据此推断全部功能已验收。</p><ul>
+<li>note facts.open_pulls / facts.pulls / facts.issues: 空的开放 PR 列表与选定 PR、issue 状态来自本页 GitHub 快照。</li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 版本与交付段说明没有待实施的既定里程碑，新需求另开工单。</a></li>
+</ul><p>Next: 新需求先明确目标与验收条件并开工单；纳入跟踪范围后刷新快照。</p></article>
+<article id="next-verification"><h3>以当前版本补齐真实体验证据</h3><span class="badge">unverified</span><p>目前需要继续确认的是 HANDOFF 中尚未完成的真实体验项；本轮仅生成和检查进度页面，未完成这些体验验证。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 用户验收清单是待确认体验与下一步操作的依据。</a></li>
+</ul><p>Next: 按 HANDOFF 清单记录实际结果；更新进度时先 refresh，再 render 与 check。</p></article>
+</section>
+<section><h2>Open pull requests</h2><ul>
+</ul><h2>Recent releases</h2><ul>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">v0.10.1</a> 2026-10-21T06:34:24Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.0">v0.10.0</a> 2026-10-21T05:59:45Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.9.0">v0.9.0</a> 2026-10-20T15:47:26Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.8.0">v0.8.0</a> 2026-10-20T05:21:59Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.7.0">v0.7.0</a> 2026-10-19T10:39:52Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.6.1">v0.6.1</a> 2026-10-19T09:37:48Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.6.0">v0.6.0</a> 2026-10-19T06:46:04Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.5.0">v0.5.0</a> 2026-10-19T02:44:34Z (draft: False, prerelease: False)</li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.3.0">v0.3.0</a> 2026-10-13T13:55:19Z (draft: False, prerelease: False)</li>
+</ul></section></html>

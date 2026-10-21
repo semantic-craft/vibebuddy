@@ -1,0 +1,498 @@
+{
+  "facts": {
+    "issues": [
+      {
+        "number": 244,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T03:47:01Z"
+      },
+      {
+        "number": 256,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T06:05:33Z"
+      },
+      {
+        "number": 259,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T07:21:37Z"
+      },
+      {
+        "number": 261,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T08:28:15Z"
+      },
+      {
+        "number": 262,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T08:40:53Z"
+      },
+      {
+        "number": 263,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T08:55:14Z"
+      },
+      {
+        "number": 264,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T09:29:47Z"
+      },
+      {
+        "number": 273,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-20T15:15:25Z"
+      },
+      {
+        "number": 283,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-21T02:49:17Z"
+      },
+      {
+        "number": 290,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-21T05:46:58Z"
+      }
+    ],
+    "main": "dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0",
+    "open_pulls": [],
+    "pulls": [
+      {
+        "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
+        "head": "bb60aa24efb2fac870be8c082cfd9e9db4655710",
+        "merge_commit": "31d33d3dfd3e759bf97dbfd6b8f7320eae89c9b1",
+        "merged": true,
+        "number": 282,
+        "state": "closed"
+      },
+      {
+        "base": "31d33d3dfd3e759bf97dbfd6b8f7320eae89c9b1",
+        "head": "aa3da25e028013b6aaa095720b9a4b6ad7f740d3",
+        "merge_commit": "d6b00829433db0dcbda181120df5e063445d85be",
+        "merged": true,
+        "number": 284,
+        "state": "closed"
+      },
+      {
+        "base": "d6b00829433db0dcbda181120df5e063445d85be",
+        "head": "cdcdc2300f2b6142b4a7d011ec2ba4d5973fe7d7",
+        "merge_commit": "c8a9ee995d3d4e60bfac9776a5f13e377f0e4510",
+        "merged": true,
+        "number": 285,
+        "state": "closed"
+      },
+      {
+        "base": "c8a9ee995d3d4e60bfac9776a5f13e377f0e4510",
+        "head": "b0670462c67157c86c5046d9098ef4cd6b034316",
+        "merge_commit": "39d0780c323ce9d8e5b434dec1eb0ab97d76cf49",
+        "merged": true,
+        "number": 286,
+        "state": "closed"
+      },
+      {
+        "base": "39d0780c323ce9d8e5b434dec1eb0ab97d76cf49",
+        "head": "4a6827b48649ab4eaa972c68128e124c31341367",
+        "merge_commit": "694b61b17849e188ee42a49b24a01a3dacd952bd",
+        "merged": true,
+        "number": 287,
+        "state": "closed"
+      },
+      {
+        "base": "694b61b17849e188ee42a49b24a01a3dacd952bd",
+        "head": "249964f015f3b7728ce5d577aef55e5b85501f87",
+        "merge_commit": "66f8ddb29efef1e4c223f32859504d5064e7c53d",
+        "merged": true,
+        "number": 288,
+        "state": "closed"
+      },
+      {
+        "base": "66f8ddb29efef1e4c223f32859504d5064e7c53d",
+        "head": "07b6f1ce0f5ac89dfb573602765b684df61d44f6",
+        "merge_commit": "d98dc210cc3c00aa203e13385a6c9ad96859b934",
+        "merged": true,
+        "number": 289,
+        "state": "closed"
+      },
+      {
+        "base": "d98dc210cc3c00aa203e13385a6c9ad96859b934",
+        "head": "85d5fbc3bccfed60c1dc406e587f6217cf21d0f0",
+        "merge_commit": "d82200fa42aa2bd412a115b57e21257381eba02d",
+        "merged": true,
+        "number": 291,
+        "state": "closed"
+      },
+      {
+        "base": "d82200fa42aa2bd412a115b57e21257381eba02d",
+        "head": "e4f4f8bf03fb3025038c07e378e28ae15259b3c5",
+        "merge_commit": "48f5c863ac669657ec62fa121628ce4ddca95370",
+        "merged": true,
+        "number": 292,
+        "state": "closed"
+      },
+      {
+        "base": "48f5c863ac669657ec62fa121628ce4ddca95370",
+        "head": "f6fa6c4391ca13b2e5ae82ef679995f6724f5597",
+        "merge_commit": "622d82f61587599554d960d8d402e269d4b165ad",
+        "merged": true,
+        "number": 293,
+        "state": "closed"
+      },
+      {
+        "base": "622d82f61587599554d960d8d402e269d4b165ad",
+        "head": "4fbe752cac83f2a52c524d7c203c13981511e2c6",
+        "merge_commit": "0bd34b89cacc1bbb9d22fe75fac59f6cf5811116",
+        "merged": true,
+        "number": 294,
+        "state": "closed"
+      },
+      {
+        "base": "0bd34b89cacc1bbb9d22fe75fac59f6cf5811116",
+        "head": "6561b3d0d6b9e4bfff4640c8d0c2d09630286370",
+        "merge_commit": "9a4892f4a431283ab64606cb1f5899aa8b95e4fc",
+        "merged": true,
+        "number": 295,
+        "state": "closed"
+      },
+      {
+        "base": "9a4892f4a431283ab64606cb1f5899aa8b95e4fc",
+        "head": "5bb1b778e3e511bd0fb32431f5ced73f2d5c4cf3",
+        "merge_commit": "4c88a57378eb76809f7e0f95ce3f912c81ed1a78",
+        "merged": true,
+        "number": 296,
+        "state": "closed"
+      },
+      {
+        "base": "4c88a57378eb76809f7e0f95ce3f912c81ed1a78",
+        "head": "c74234127437244724ca3549e04ec1143cc5cdb5",
+        "merge_commit": "b513058f08b873f09d9c8a10cc5428bde90813a3",
+        "merged": true,
+        "number": 297,
+        "state": "closed"
+      },
+      {
+        "base": "b513058f08b873f09d9c8a10cc5428bde90813a3",
+        "head": "369221444ce5320ff3ba048f772bdeb892df5d90",
+        "merge_commit": "dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0",
+        "merged": true,
+        "number": 298,
+        "state": "closed"
+      }
+    ],
+    "releases": [
+      {
+        "draft": false,
+        "id": 419229930,
+        "prerelease": false,
+        "published_at": "2026-10-21T06:34:24Z",
+        "tag": "v0.10.1"
+      },
+      {
+        "draft": false,
+        "id": 419208239,
+        "prerelease": false,
+        "published_at": "2026-10-21T05:59:45Z",
+        "tag": "v0.10.0"
+      },
+      {
+        "draft": false,
+        "id": 418579587,
+        "prerelease": false,
+        "published_at": "2026-10-20T15:47:26Z",
+        "tag": "v0.9.0"
+      },
+      {
+        "draft": false,
+        "id": 418032284,
+        "prerelease": false,
+        "published_at": "2026-10-20T05:21:59Z",
+        "tag": "v0.8.0"
+      },
+      {
+        "draft": false,
+        "id": 417172620,
+        "prerelease": false,
+        "published_at": "2026-10-19T10:39:52Z",
+        "tag": "v0.7.0"
+      },
+      {
+        "draft": false,
+        "id": 417121363,
+        "prerelease": false,
+        "published_at": "2026-10-19T09:37:48Z",
+        "tag": "v0.6.1"
+      },
+      {
+        "draft": false,
+        "id": 416986074,
+        "prerelease": false,
+        "published_at": "2026-10-19T06:46:04Z",
+        "tag": "v0.6.0"
+      },
+      {
+        "draft": false,
+        "id": 416853112,
+        "prerelease": false,
+        "published_at": "2026-10-19T02:44:34Z",
+        "tag": "v0.5.0"
+      },
+      {
+        "draft": false,
+        "id": 411732616,
+        "prerelease": false,
+        "published_at": "2026-10-13T13:55:19Z",
+        "tag": "v0.3.0"
+      }
+    ]
+  },
+  "inputs": [],
+  "observed_at": "2026-10-21T09:09:23.378172Z",
+  "outputs": [
+    "progress/index.html"
+  ],
+  "page": "progress/index.html",
+  "related_repositories": [],
+  "renderer": null,
+  "repository": "semantic-craft/sonori",
+  "schema_version": 1,
+  "sections": [
+    {
+      "id": "merged",
+      "items": [
+        {
+          "evidence": [
+            {
+              "kind": "pull",
+              "note": "Grok Bot 接入 PR 已合并。",
+              "ref": 282
+            },
+            {
+              "kind": "pull",
+              "note": "Herdr 接入 PR 已合并。",
+              "ref": 284
+            }
+          ],
+          "id": "source-reception",
+          "next": "按 HANDOFF 的来源限制使用；真实使用发现问题时记录平台与版本。",
+          "status": "done",
+          "summary": "Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件的实现已合并；此状态只表示代码合并。",
+          "title": "Grok Bot 与 Herdr 来源接入"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "pull",
+              "note": "平台详情说话者编辑入口已合并。",
+              "ref": 285
+            },
+            {
+              "kind": "pull",
+              "note": "详情分段、预设单选与组合行折叠已合并。",
+              "ref": 289
+            }
+          ],
+          "id": "speaker-settings",
+          "next": "人设与前缀听感检查统一按 HANDOFF 用户验收清单执行。",
+          "status": "done",
+          "summary": "平台详情可直接选择音色、人设与演绎，说话者详情按四段组织；代码已合并，听感与交互验收需独立判断。",
+          "title": "平台说话者设置与详情组织"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "pull",
+              "note": "DSH 只读监听实现已合并。",
+              "ref": 291
+            },
+            {
+              "kind": "pull",
+              "note": "DSH 协议回归相关改动已合并。",
+              "ref": 296
+            }
+          ],
+          "id": "dsh-listener",
+          "next": "使用启用之后开始的新回合；格式与读取上限见 HANDOFF。",
+          "status": "done",
+          "summary": "DSH 通过只读文件监听接收桌面任务完成回报；监听实现与协议回归均已合并。本项不将合并状态等同于设备验收。",
+          "title": "DSH 桌面任务文件监听"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "pull",
+              "note": "文档入口与安装说明维护已合并。",
+              "ref": 294
+            },
+            {
+              "kind": "pull",
+              "note": "测试入口维护已合并。",
+              "ref": 295
+            },
+            {
+              "kind": "pull",
+              "note": "0.10.1 版本交付准备已合并。",
+              "ref": 297
+            },
+            {
+              "kind": "pull",
+              "note": "0.10.1 发布核验记录已合并。",
+              "ref": 298
+            }
+          ],
+          "id": "delivery-docs",
+          "next": "后续版本按实际发布与安装结果分别更新记录。",
+          "status": "done",
+          "summary": "安装说明、测试入口与 0.10.1 交付记录相关 PR 已合并；这里记录仓库交付状态。",
+          "title": "交付说明与测试入口维护"
+        }
+      ],
+      "title": "近期已合并"
+    },
+    {
+      "id": "releases",
+      "items": [
+        {
+          "evidence": [
+            {
+              "kind": "release",
+              "note": "GitHub Release 的发布时间与发布标记。",
+              "ref": "v0.10.1"
+            }
+          ],
+          "id": "release-0101",
+          "next": "安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。",
+          "status": "done",
+          "summary": "GitHub 快照记录 v0.10.1 于 2026-10-21 06:34:24 UTC 发布，非草稿、非预发布。发布状态不代表用户已安装或完成设备验收。",
+          "title": "0.10.1 已发布"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "版本与交付段记录安装身份及 DSH 用户试听结果；这是仓库既有记录。",
+              "ref": "docs/HANDOFF.md"
+            }
+          ],
+          "id": "installation-record",
+          "next": "需要核对设备现状时，以实际安装包与当次试听为准。",
+          "status": "unverified",
+          "summary": "HANDOFF 记录本机为 0.10.1 build 28，使用 Apple Development 签名；同文记录 DSH 正文经用户确认播报一次。本轮没有重新核实本机安装或试听。",
+          "title": "本机安装与 DSH 试听记录"
+        }
+      ],
+      "title": "发布"
+    },
+    {
+      "id": "acceptance",
+      "items": [
+        {
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "用户验收清单列出已有自动化证据、必须人工确认的原因与预计时间。",
+              "ref": "docs/HANDOFF.md"
+            }
+          ],
+          "id": "human-acceptance",
+          "next": "仅按 HANDOFF 的唯一用户验收清单执行，不在此新增检查项。",
+          "status": "unverified",
+          "summary": "Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感仍列在 HANDOFF 用户验收清单；本轮未验证这些场景。",
+          "title": "真实 Hook 与听感仍需人工确认"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "已知限制段界定存储、来源协议与未完整验证的系统行为。",
+              "ref": "docs/HANDOFF.md"
+            }
+          ],
+          "id": "runtime-limits",
+          "next": "遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。",
+          "status": "unverified",
+          "summary": "HANDOFF 记载回报与队列重启清空、Antigravity 格式依赖及部分 VoiceOver、登录项、系统显示选项未完整验证；本轮未进行设备测试。",
+          "title": "运行与无障碍限制"
+        }
+      ],
+      "title": "验收边界"
+    },
+    {
+      "id": "next",
+      "items": [
+        {
+          "evidence": [
+            {
+              "kind": "note",
+              "note": "空的开放 PR 列表与选定 PR、issue 状态来自本页 GitHub 快照。",
+              "ref": "facts.open_pulls / facts.pulls / facts.issues"
+            },
+            {
+              "kind": "file",
+              "note": "版本与交付段说明没有待实施的既定里程碑，新需求另开工单。",
+              "ref": "docs/HANDOFF.md"
+            }
+          ],
+          "id": "scope",
+          "next": "新需求先明确目标与验收条件并开工单；纳入跟踪范围后刷新快照。",
+          "status": "unverified",
+          "summary": "快照没有开放 PR；选定的 15 个 PR 均已合并、10 个 issue 均已关闭。tracked 覆盖近期来源接入、说话者设置、交付维护及相关问题，不代表全部历史，也不据此推断全部功能已验收。",
+          "title": "快照范围与当前开发队列"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "用户验收清单是待确认体验与下一步操作的依据。",
+              "ref": "docs/HANDOFF.md"
+            }
+          ],
+          "id": "next-verification",
+          "next": "按 HANDOFF 清单记录实际结果；更新进度时先 refresh，再 render 与 check。",
+          "status": "unverified",
+          "summary": "目前需要继续确认的是 HANDOFF 中尚未完成的真实体验项；本轮仅生成和检查进度页面，未完成这些体验验证。",
+          "title": "以当前版本补齐真实体验证据"
+        }
+      ],
+      "title": "下一步与覆盖范围"
+    }
+  ],
+  "title": "Sonori 开发进度",
+  "tracked": {
+    "issues": [
+      244,
+      256,
+      259,
+      261,
+      262,
+      263,
+      264,
+      273,
+      283,
+      290
+    ],
+    "pulls": [
+      282,
+      284,
+      285,
+      286,
+      287,
+      288,
+      289,
+      291,
+      292,
+      293,
+      294,
+      295,
+      296,
+      297,
+      298
+    ]
+  }
+}

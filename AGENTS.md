@@ -4,6 +4,8 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 
 规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[现行决策](docs/DECISIONS.md) 按主题列出当前约束。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时更新 DECISIONS 对应主题，并删除被替代的约束。
 
+开发进度在 `progress/`（progress.json + 生成的自包含 index.html），更新时按 progress-page 技能 `python3 progress/progress.py refresh|render|check`，生成物不手改。
+
 ## 目录与界面地图
 
 | 路径 | 职责 |
