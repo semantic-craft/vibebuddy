@@ -63,14 +63,14 @@ extension LineupSidebarLayoutTests {
     func testPlatformStandingIsOneValueForEverySurface() {
         let dsh = PlatformLink.resolve(enabled: true, awaitsOptIn: false, hasReports: false, hookInstalled: false, installable: false)
         XCTAssertEqual(dsh, .external, "no hook file to install is not 「未安装 Hook」")
-        XCTAssertEqual(dsh.label, "等待首条回报 · 由 dsh 插件接入")
+        XCTAssertEqual(dsh.label, "等待新任务完成 · 只读监听")
         XCTAssertEqual(PlatformLink.resolve(enabled: true, awaitsOptIn: false, hasReports: false, hookInstalled: true, installable: true), .hookInstalled)
-        XCTAssertEqual(PlatformLink.resolve(enabled: true, awaitsOptIn: false, hasReports: true, hookInstalled: false, installable: true).label(reportCount: 16), "已收到 16 条 Hook 回报")
+        XCTAssertEqual(PlatformLink.resolve(enabled: true, awaitsOptIn: false, hasReports: true, hookInstalled: false, installable: true).label(reportCount: 16), "已收到 16 条回报")
         XCTAssertEqual(PlatformLink.resolve(enabled: false, awaitsOptIn: true, hasReports: true, hookInstalled: true, installable: true), .awaitingOptIn)
-        XCTAssertEqual(LineupSetupProgress([(Platform.display("deepseek-harness"), .external)])?.nextStep, "下一步：用 dsh 安装 DeepSeek Harness 插件")
+        XCTAssertEqual(LineupSetupProgress([(Platform.display("deepseek-harness"), .external)])?.nextStep, "下一步：在 DeepSeek Harness 完成一条新任务")
         XCTAssertEqual(PlatformLink.notice([.unlinked, .unlinked, .external]), "Hook 已安装，等待首条回报。")
         XCTAssertEqual(PlatformLink.notice([.hookInstalled, .hookInstalled, .external]), "Hook 已安装，等待首条回报。", "two installed hooks never read as 「安装 … 的 Hook」 again")
         XCTAssertEqual(PlatformLink.notice([.unlinked, .unlinked, .awaitingOptIn]), "在设置 › 平台安装接入，再发送一条测试任务。")
-        XCTAssertEqual(PlatformLink.notice([.hookReceived, .hookInstalled, .external]), "已收到 Hook 回报。")
+        XCTAssertEqual(PlatformLink.notice([.hookReceived, .hookInstalled, .external]), "已收到回报。")
     }
 }

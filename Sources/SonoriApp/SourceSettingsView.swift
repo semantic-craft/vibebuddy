@@ -51,6 +51,7 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
+        if platform.id == "deepseek-harness", model.sourceEnabled(platform.id) { return (model.dshStatus, "doc.text.magnifyingglass") }
         let link = PlatformLink.resolve(platform, model: model, store: store)
         let count = store.snapshot.reports.filter { $0.agent.source == platform.id }.count
         switch link {
@@ -77,6 +78,7 @@ private struct PlatformSettingsDetail: View {
     @ObservedObject var store: InboxStore
     private var footer: String {
         switch platform.id {
+        case "deepseek-harness": "文件变化时只读新增内容，完成后播报最终回复；不保存正文副本、不补播历史任务。"
         case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
         case GrokBotCache.source: "Grok Bot 没有本机钩子：开启后 Sonori 监听 Grok Bot 桌面版在本机的会话缓存，你发消息时播开场，Bot 每条回复到达即播，每个 Bot 是一位说话者、可单独选声音。只播开启之后的新消息，不轮询，不保存回报，不读登录信息；群聊不播。"
         case HerdrFeed.source: "Herdr 只报告智能体状态、不带回复正文：开启后 Sonori 连接 Herdr 的本机 socket，智能体开始时播开场，完成时说「完成了」，等授权时说「在等你确认」。每个智能体在每个项目是一位说话者、可单独选声音。Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 由各自的钩子播报，Herdr 里不重复播。不轮询，不读窗格内容，不保存回报。"
@@ -101,7 +103,7 @@ private struct PlatformSettingsDetail: View {
                 }
                 PlatformSpeakersSection(platform: platform, model: model, store: store)
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
-                else if platform.id != GrokBotCache.source && platform.id != HerdrFeed.source { PluginInstallSection(platform: platform, model: model) }
+                else if platform.id == "deepseek-harness" { DSHInstructions(model: model, platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
                     Text(footer)
@@ -215,38 +217,16 @@ private struct HookInstallSection: View {
     }
 }
 
-/// DeepSeek Harness loads Sonori as one of its own plugins; Sonori asks the user's `dsh` to install it.
-private struct PluginInstallSection: View {
-    let platform: Platform
+/// DSH needs no plugin or model credentials.
+private struct DSHInstructions: View {
     @ObservedObject var model: AppModel
-    @State private var installed: Bool?
-    @State private var working = false
-    @State private var result = ""
+    let platform: Platform
     var body: some View {
         Section {
-            LabeledContent("插件", value: installed.map { $0 ? "已安装到桌面版" : "未安装" } ?? "检查中…")
-                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "plugin"))
-            HStack {
-                Button(installed == true ? "重新安装" : "安装插件") { apply(true) }
-                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "install"))
-                if installed == true {
-                    Button("移除插件") { apply(false) }
-                        .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "uninstall"))
-                }
-                if working { ProgressView().controlSize(.small).accessibilityLabel("正在执行 dsh") }
-            }.disabled(working)
-            if !result.isEmpty { Text(result).font(Theme.Font.body).foregroundStyle(.secondary).textSelection(.enabled) }
-        } header: { Text("\(platform.name) 插件") } footer: {
-            Text("调用本机 dsh 把 Sonori 自带的 dsh-sonori 插件装进桌面版 profile，需先完全退出 DeepSeek Harness。插件只转发每个完成的顶层回合，不读取模型凭据。")
-        }.task(id: platform.id) { refresh() }
-    }
-    private func refresh() { installed = DSHPluginInstaller(home: model.sourceRoots.home).isInstalled() }
-    private func apply(_ install: Bool) {
-        working = true
-        Task {
-            result = await model.setDSHPluginInstalled(install)
-            working = false
-            refresh()
+            Text(model.dshStatus)
+            Text("只读监听新任务的完成回复，无需插件。启用前的任务不补播，回报正文只保留在内存。").font(Theme.Font.body)
+        } header: { Text("\(platform.name) 只读监听") } footer: {
+            Text("读取 ~/.dsh/sessions 的新增内容；不修改或复制会话文件。")
         }
     }
 }

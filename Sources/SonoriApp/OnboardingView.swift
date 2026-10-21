@@ -30,7 +30,7 @@ struct OnboardingView: View {
             switch flow.step {
             case .sources:
                 Text("1 · 安装你要听的平台的 Hook").font(Theme.Font.headline)
-                Text("Claude Code、Codex、Antigravity 可在下方安装接入；DeepSeek Harness 使用 dsh 插件。安装后先选声音，再发一条测试任务，确认回报能收到。").font(Theme.Font.body)
+                Text("Claude Code、Codex、Antigravity 可在下方安装接入；DeepSeek Harness 自动只读监听新任务完成。安装后先选声音，再发一条测试任务，确认回报能收到。").font(Theme.Font.body)
                 hookStatuses
                 SourceSettingsView(model: model, store: store)
                 Button(connectedAgents.isEmpty && readyPlatforms.isEmpty ? "先试听声音" : "下一步：选择声音") {
@@ -139,7 +139,7 @@ struct OnboardingView: View {
                     Image(systemName: status.isReady ? "checkmark.circle.fill" : "circle.dashed")
                         .foregroundStyle(status.isReady ? .green : .secondary).accessibilityHidden(true)
                     Text(status.platform.name).frame(width: Theme.Size.onboardingSourceLabel, alignment: .leading)
-                    Text(HookInstaller.hookFile(for: status.platform.id).map { "~/" + $0 } ?? "dsh 插件").font(Theme.Font.meta.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Text(HookInstaller.hookFile(for: status.platform.id).map { "~/" + $0 } ?? "只读会话监听").font(Theme.Font.meta.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
                     Text(status.label).font(Theme.Font.meta).foregroundStyle(status.isReady ? .primary : .secondary)
                 }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.child(AXID.onboardingSourcePath, status.id))

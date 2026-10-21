@@ -96,7 +96,7 @@ struct OnboardingHookStatus: Identifiable, Equatable {
     var id: String { platform.id }
     var label: String {
         switch state {
-        case .plugin: enabled ? "由 dsh 插件接入" : "未启用"
+        case .plugin: enabled ? "只读监听新任务完成" : "未启用"
         case .missing: "未安装 Hook"
         case .installed: enabled ? "Hook 已安装" : "Hook 已安装 · 接收已关闭"
         }
