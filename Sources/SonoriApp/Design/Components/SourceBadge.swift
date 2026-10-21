@@ -49,3 +49,14 @@ struct PresetCardStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
     }
 }
+
+/// A small accent capsule on a preset card: 「当前」 or 「待确认」.
+struct CardTag: View {
+    let title: String
+    var body: some View {
+        Text(title).font(Theme.Font.meta).fontWeight(.medium).lineLimit(1)
+            .padding(.horizontal, Theme.Space.xs).padding(.vertical, Theme.Space.none)
+            .foregroundStyle(Color.accentColor)
+            .background(Color.accentColor.opacity(Theme.Opacity.selected), in: Capsule())
+    }
+}
