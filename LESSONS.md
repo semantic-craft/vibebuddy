@@ -319,3 +319,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：平台详情新增「说话者」段，每位说话者显示「人设 · 音色」，点开即是阵容侧栏同一编辑器；平台默认音色直接显示，不再藏在开关后。
 - Done right：同一设置有多个入口时，用同一个编辑视图，不另写一份；入口页至少显示当前值。
 - Seen 1x (2026-10-21)
+
+### 替用户跑外部命令行时不继承 Sonori 自己的环境变量
+- 出事：2026-10-21 #286 的「安装插件」按钮在真机报 `dsh: plugin command failed`。Sonori 是代理从自己的 shell 用 `open` 启动的，继承了 `PNPM_HOME=~/.local/share/pnpm`，pnpm 改用另一个 store，拒绝 DeepSeek Harness 用 `~/Library/pnpm/store` 装好的 profile（ERR_PNPM_UNEXPECTED_STORE）；临时目录里的空 profile 测试测不出来。
+- 修复：dsh 只拿最小环境（HOME、DSH_HOME、固定 PATH、用户名、TMPDIR、语言、代理、SSH_AUTH_SOCK）；报错优先显示 pnpm 的 `[ERR_…]` 行，不显示 dsh 指向日志的那一行。
+- Done right：调用外部工具前先在用户真实的 profile（或完整拷贝）上用 App 将用的环境跑一遍；代理不要从自己的 shell 启动日常 App，否则它带着会话的令牌和工具变量。
+- Seen 1x (2026-10-21)
