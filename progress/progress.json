@@ -1,5 +1,6 @@
 {
   "facts": {
+    "default_branch": "main",
     "issues": [
       {
         "number": 244,
@@ -62,13 +63,10 @@
         "updated_at": "2026-10-21T05:46:58Z"
       }
     ],
-    "main": {
-      "branch": "main",
-      "sha": "dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0"
-    },
+    "main": "dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0",
     "open_pulls": [
       {
-        "head": "096af71e2db69a965deacb5f2e273107d3d5441c",
+        "head": "ea8aa3af92aa9a9a1573324ee836b90e8a392203",
         "number": 299
       }
     ],
@@ -261,7 +259,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-21T10:50:49.062741Z",
+  "observed_at": "2026-10-21T11:10:33.092097Z",
   "outputs": [
     "progress/index.html"
   ],
