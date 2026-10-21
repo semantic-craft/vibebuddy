@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SonoriCore
 
 @MainActor extension AppModel {
@@ -151,6 +151,32 @@ import SonoriCore
             return "未修改：hook 文件是符号链接，请手动添加"
         } catch HookInstallFailure.unsupportedPlatform {
             return "\(name) 的接入由其自己的插件完成，Sonori 不写它的配置"
+        } catch {
+            return "未修改：\(Self.failureMessage(error))"
+        }
+    }
+
+    /// DeepSeek Harness: run the user's own `dsh` to add or remove the bundled plugin in the desktop profile.
+    func setDSHPluginInstalled(_ install: Bool) async -> String {
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: DSHPluginInstaller.bundleID).isEmpty else {
+            return "未修改：请先完全退出 DeepSeek Harness（⌘Q），再点一次"
+        }
+        let installer = DSHPluginInstaller(home: sourceRoots.home)
+        do {
+            if install {
+                guard let url = Bundle.module.url(forResource: DSHPluginInstaller.package, withExtension: nil, subdirectory: "Resources") else { return "安装失败：App 内缺少插件包" }
+                try await installer.install(from: url)
+                setPlatformEnabled("deepseek-harness", true)
+                return "已安装。重新打开 DeepSeek Harness 后，每个完成的回合都会交给 Sonori 播报。"
+            }
+            try await installer.uninstall()
+            return "已移除 Sonori 插件；重新打开 DeepSeek Harness 后生效。"
+        } catch DSHPluginInstaller.Failure.dshMissing {
+            return "未找到 dsh：请先安装 DeepSeek Harness 桌面版"
+        } catch DSHPluginInstaller.Failure.profileMissing {
+            return "未修改：请先打开一次 DeepSeek Harness 桌面版，再完全退出后重试"
+        } catch DSHPluginInstaller.Failure.failed(let line) {
+            return "dsh 执行失败：\(line)"
         } catch {
             return "未修改：\(Self.failureMessage(error))"
         }

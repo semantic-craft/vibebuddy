@@ -4,7 +4,7 @@ const assert=require('assert/strict');
 (async()=>{
  const r=createRequire(process.argv[2]);
  const {Context,Service}=await import(r.resolve('@deepseek-ai/cordis'));
- const plugin=await import(require('url').pathToFileURL(require('path').join(__dirname,'hooks/deepseek-harness/index.js')).href);
+ const plugin=await import(require('url').pathToFileURL(require('path').join(__dirname,'../Sources/SonoriApp/Resources/dsh-sonori/index.js')).href);
  const ctx=new Context(); let mounted=false;
  const fiber=ctx.plugin({...plugin,apply(c){mounted=true;return plugin.apply(c)}});
  class Sessions extends Service{constructor(c){super(c,'sessions')}}

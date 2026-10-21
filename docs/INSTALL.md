@@ -8,7 +8,7 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 
 1. 解压安装包，将 `Sonori.app` 拖入 `/Applications`（或自己的 `~/Applications`），再从该目录打开。安装包附带 `.sha256` 校验文件，可用系统 `shasum -a 256 -c <校验文件>` 核对下载完整性。
 2. 首次打开出现「开始使用 Sonori」。尚未接入时可选择「稍后设置」，以后从「设置 › 通用 › 重新打开安装引导」继续。已有用户升级不强制重新引导。
-3. 在引导的平台详情里安装 Hook：Claude Code 写 `~/.claude/settings.json`，Codex 写 `~/.codex/hooks.json`，Antigravity 写 `~/.gemini/config/hooks.json`，Grok Build 写 `~/.grok/hooks/sonori.json`，都只增删 Sonori 自己的条目并先备份；DeepSeek Harness 用 `dsh` 装仓库里的 `scripts/hooks/deepseek-harness` 插件。除 Antigravity（钩子不带正文，按钩子给的路径读一次该轮记录）外 Sonori 不读会话文件，也不代办登录。
+3. 在引导的平台详情里安装 Hook：Claude Code 写 `~/.claude/settings.json`，Codex 写 `~/.codex/hooks.json`，Antigravity 写 `~/.gemini/config/hooks.json`，Grok Build 写 `~/.grok/hooks/sonori.json`，都只增删 Sonori 自己的条目并先备份；DeepSeek Harness 由 Sonori 调用本机 `dsh` 把 App 自带的 `dsh-sonori` 插件装进桌面版 profile（先完全退出 DeepSeek Harness）。除 Antigravity（钩子不带正文，按钩子给的路径读一次该轮记录）外 Sonori 不读会话文件，也不代办登录。
 4. 选择一个已确认智能体的系统声音并试听。只有你确认听到后才保存选择。系统声音免 API Key；云端声音以后在阵容与服务商设置中配置自己的凭据。
 5. 新开一个会话并完成一条任务（装 Hook 前已开着的会话不会触发）。引导收到所选智能体的新回报后显示完成按钮。新回报接收与播放状态分别记录；队列暂停时需按继续。
 
