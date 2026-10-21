@@ -4,9 +4,8 @@ public enum HookFailure: Error { case invalid, unsupported, missingCompletion, c
 
 /// A receipt is optional in old stores; it distinguishes transport from source identity.
 public struct HookReceipt: Codable, Equatable, Sendable {
-    public var fileNativeID: String?
     public var transport: String
-    public init(transport: String = "hook", fileNativeID: String? = nil) { self.transport = transport; self.fileNativeID = fileNativeID }
+    public init(transport: String = "hook") { self.transport = transport }
 }
 
 /// Which end of a turn a hook reported (AgentVibes' two-point protocol): the agent took the
@@ -36,8 +35,9 @@ public enum HookPayload {
     public static let maximumBytes = 512 * 1024
     /// Claude Code and Codex post the same `Stop` shape (`session_id`, `turn_id`,
     /// `last_assistant_message`, `cwd`) and the same `UserPromptSubmit` shape (`session_id`,
-    /// `turn_id`, `prompt`, `cwd`; Claude Code has no `turn_id`); the DeepSeek Harness plugin
-    /// mirrors both with `completion_id`.
+    /// `turn_id`, `prompt`, `cwd`; Claude Code derives its turn identity from the payload).
+    /// The DSH file watcher uses this internal envelope with `completion_id`; its HTTP
+    /// plugin endpoint remains rejected by the App before decoding.
     public static func decode(_ data: Data, agent: String, event: String = "", home: URL? = nil) throws -> HookCompletion? {
         guard data.count <= maximumBytes,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HookFailure.invalid }
@@ -51,6 +51,7 @@ public enum HookPayload {
             guard let home else { throw HookFailure.invalid }
             return try AntigravityHook.decode(object, event: event, home: home)
         }
+        guard source == "codex" || source == ClaudeCodeHook.source || source == "deepseek-harness" else { throw HookFailure.unsupported }
         let event = object["hook_event_name"] as? String ?? object["event"] as? String ?? ""
         guard event == "Stop" || event == "UserPromptSubmit" else { return nil }
         guard let session = object["session_id"] as? String, !session.isEmpty, session.utf8.count <= 512 else { throw HookFailure.invalid }

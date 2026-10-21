@@ -337,3 +337,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：删除失效站点绑定，核对文档中的链接、行内路径、版本和命令，并按当前源码修正行为说明。
 - Done right：清理交付前同时检查 Markdown 链接和行内入口；历史事故记录不作当前操作指南，现行文档不要求恢复退休目录。
 - Seen 1x (2026-10-21)。
+
+### 删除旧协议前追到当前适配器的实际消费者
+- 出事：清理旧 DSH 插件解码时，发现当前文件监听仍通过 DSHFileReception 复用 HookPayload 和 completion_id；仅凭命名判断退役会切断正常播报。
+- 修复：交付前撤回 DSH 解码删除，只拒绝不使用该协议的 Grok Bot／Herdr；保留 HTTP 410，并增加真实文件监听信封格式的解码回归。
+- Done right：先追生产调用链，再判断死代码；新回归在移除 DSH 解码支持时失败，恢复后与完整检查一起验证。
+- Seen 1x (2026-10-21)。

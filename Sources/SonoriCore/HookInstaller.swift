@@ -38,7 +38,7 @@ public struct HookInstaller {
     public static let events = ["UserPromptSubmit", "Stop"]
     /// Antigravity's own named group in its hook file.
     static let antigravityGroup = "sonori"
-    /// nil when the platform has no Sonori-written hook file (the DeepSeek Harness plugin is installed by `dsh`).
+    /// nil for platforms received through file monitoring or a local status subscription.
     public static func hookFile(for platform: String) -> String? {
         switch platform {
         case ClaudeCodeHook.source: ".claude/settings.json"

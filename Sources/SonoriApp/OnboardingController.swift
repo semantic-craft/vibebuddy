@@ -89,23 +89,23 @@ import SonoriCore
 
 /// First-run view of each platform's hook, so a new user sees why nothing arrives yet.
 struct OnboardingHookStatus: Identifiable, Equatable {
-    enum State: Equatable { case plugin, missing, installed }
+    enum State: Equatable { case listener, missing, installed }
     let platform: Platform
     let state: State
     let enabled: Bool
     var id: String { platform.id }
     var label: String {
         switch state {
-        case .plugin: enabled ? "只读监听新任务完成" : "未启用"
+        case .listener: enabled ? "只读监听新任务完成" : "未启用"
         case .missing: "未安装 Hook"
         case .installed: enabled ? "Hook 已安装" : "Hook 已安装 · 接收已关闭"
         }
     }
-    var isReady: Bool { state == .installed && enabled || state == .plugin && enabled }
+    var isReady: Bool { state == .installed && enabled || state == .listener && enabled }
 
     @MainActor static func scan(model: AppModel) -> [Self] {
         Platform.all.map { platform in
-            let state: State = HookInstaller.hookFile(for: platform.id) == nil ? .plugin : model.hookInstalled(platform.id) ? .installed : .missing
+            let state: State = HookInstaller.hookFile(for: platform.id) == nil ? .listener : model.hookInstalled(platform.id) ? .installed : .missing
             return Self(platform: platform, state: state, enabled: model.sourceEnabled(platform.id))
         }
     }

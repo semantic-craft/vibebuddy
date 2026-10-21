@@ -14,6 +14,20 @@ import XCTest
         let url = directory.appendingPathComponent("inbox.json")
         try test(InboxStore(url: url), url)
     }
+    func testDSHFileEnvelopeKeepsCompletionIdentityAndPhase() throws {
+        let fields: [String: Any] = ["kind": "completion", "hook_event_name": "Stop",
+                                    "session_id": "file-session", "completion_id": "turn:7",
+                                    "last_assistant_message": "File completion", "cwd": "/fixture/project"]
+        let completed = try XCTUnwrap(HookPayload.decode(JSONSerialization.data(withJSONObject: fields), agent: "deepseek-harness"))
+        XCTAssertEqual(completed.nativeID, "hook:turn:7")
+        XCTAssertEqual(completed.text, "File completion")
+        XCTAssertEqual(completed.phase, .finished)
+        var start = fields; start["kind"] = "start"; start["hook_event_name"] = "UserPromptSubmit"
+        start.removeValue(forKey: "last_assistant_message")
+        let started = try XCTUnwrap(HookPayload.decode(JSONSerialization.data(withJSONObject: start), agent: "deepseek-harness"))
+        XCTAssertEqual(started.nativeID, "start:turn:7")
+        XCTAssertEqual(started.phase, .started)
+    }
     func testSupportedAgentsRetryExactlyOnce() throws {
         try withStore { store, url in
             try store.update { var prefs = SourcePreferences(); prefs.setEnabled(platform: "deepseek-harness", true); $0.sourcePreferences = prefs }
