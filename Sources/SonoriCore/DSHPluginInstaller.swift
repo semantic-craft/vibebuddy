@@ -14,6 +14,7 @@ public struct DSHPluginInstaller: Sendable {
         self.home = home
         // A GUI app's PATH lacks /usr/local/bin, so look where the Harness installer and package managers put `dsh`.
         self.candidates = candidates ?? ["/usr/local/bin/dsh", "/opt/homebrew/bin/dsh", home.path + "/.local/bin/dsh",
+            home.path + "/.local/share/pnpm/dsh", home.path + "/.local/share/pnpm/bin/dsh", home.path + "/Library/pnpm/dsh",
             "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh",
             home.path + "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"].map { URL(fileURLWithPath: $0) }
     }
@@ -52,17 +53,21 @@ public struct DSHPluginInstaller: Sendable {
 
     /// Only what the Harness desktop app itself runs pnpm with: an inherited `PNPM_HOME` or `npm_config_*`
     /// points pnpm at another store, and pnpm then refuses the profile's existing `node_modules`.
-    static func environment(home: URL, dshHome: URL, inherited: [String: String]) -> [String: String] {
+    /// PATH still reaches `node`: an npm/pnpm-installed `dsh` is a `#!/usr/bin/env node` script.
+    static func environment(home: URL, dshHome: URL, dsh: URL, inherited: [String: String]) -> [String: String] {
         let kept = ["USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "SSH_AUTH_SOCK",
                     "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "all_proxy"]
         var environment = inherited.filter { kept.contains($0.key) }
         environment["HOME"] = home.path; environment["DSH_HOME"] = dshHome.path
-        environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        var path = [dsh.deletingLastPathComponent().path, dsh.resolvingSymlinksInPath().deletingLastPathComponent().path,
+                    "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        path = path.enumerated().filter { path.firstIndex(of: $0.element) == $0.offset }.map(\.element)
+        environment["PATH"] = path.joined(separator: ":")
         return environment
     }
 
     private func run(_ dsh: URL, _ arguments: [String]) async throws {
-        let environment = Self.environment(home: home, dshHome: dshHome, inherited: ProcessInfo.processInfo.environment)
+        let environment = Self.environment(home: home, dshHome: dshHome, dsh: dsh, inherited: ProcessInfo.processInfo.environment)
         let process = Process(), pipe = Pipe()
         process.executableURL = dsh; process.arguments = arguments; process.environment = environment
         process.standardOutput = pipe; process.standardError = pipe; process.standardInput = FileHandle.nullDevice

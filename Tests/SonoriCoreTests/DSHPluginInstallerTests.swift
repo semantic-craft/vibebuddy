@@ -11,8 +11,11 @@ final class DSHPluginInstallerTests: XCTestCase {
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: source.appendingPathComponent("package.json"))
         let fake = root.appendingPathComponent("dsh"), log = root.appendingPathComponent("args"), fail = root.appendingPathComponent("fail")
-        try Data("#!/bin/sh\necho \"$DSH_HOME $*\" > '\(log.path)'\n[ ! -f '\(fail.path)' ] || { cat '\(fail.path)' >&2; echo 'dsh: plugin command failed; diagnostics: x.log'; exit 1; }\n".utf8).write(to: fake)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        // Like an npm/pnpm-installed dsh: a `#!/usr/bin/env node` script whose interpreter sits next to it, not in /usr/bin.
+        let node = root.appendingPathComponent("dsh-test-node")
+        try Data("#!/usr/bin/env dsh-test-node\n".utf8).write(to: fake)
+        try Data("#!/bin/sh\nshift\necho \"$DSH_HOME $*\" > '\(log.path)'\n[ ! -f '\(fail.path)' ] || { cat '\(fail.path)' >&2; echo 'dsh: plugin command failed; diagnostics: x.log'; exit 1; }\n".utf8).write(to: node)
+        for file in [fake, node] { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path) }
 
         do { try await DSHPluginInstaller(home: home, candidates: [root.appendingPathComponent("missing")]).install(from: source); XCTFail("no dsh") }
         catch { XCTAssertEqual(error as? DSHPluginInstaller.Failure, .dshMissing) }
@@ -42,10 +45,11 @@ final class DSHPluginInstallerTests: XCTestCase {
     /// ERR_PNPM_UNEXPECTED_STORE on the profile the Harness app installed; dsh gets only a minimal environment.
     func testDshDoesNotInheritPnpmSettings() {
         let home = URL(fileURLWithPath: "/Users/u")
-        let environment = DSHPluginInstaller.environment(home: home, dshHome: home.appendingPathComponent(".dsh"), inherited: [
+        let environment = DSHPluginInstaller.environment(home: home, dshHome: home.appendingPathComponent(".dsh"),
+                                                         dsh: URL(fileURLWithPath: "/Users/u/.local/share/pnpm/dsh"), inherited: [
             "PNPM_HOME": "/Users/u/.local/share/pnpm", "npm_config_store_dir": "/x", "XDG_DATA_HOME": "/y",
             "ANTHROPIC_AUTH_TOKEN": "secret", "https_proxy": "http://127.0.0.1:7890", "HOME": "/elsewhere"])
-        XCTAssertEqual(environment, ["HOME": "/Users/u", "DSH_HOME": "/Users/u/.dsh", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        XCTAssertEqual(environment, ["HOME": "/Users/u", "DSH_HOME": "/Users/u/.dsh", "PATH": "/Users/u/.local/share/pnpm:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                                      "https_proxy": "http://127.0.0.1:7890"])
     }
 }
