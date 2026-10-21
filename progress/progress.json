@@ -62,7 +62,10 @@
         "updated_at": "2026-10-21T05:46:58Z"
       }
     ],
-    "main": "dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0",
+    "main": {
+      "branch": "main",
+      "sha": "dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0"
+    },
     "open_pulls": [],
     "pulls": [
       {
@@ -253,7 +256,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-21T09:09:23.378172Z",
+  "observed_at": "2026-10-21T09:35:13.774379Z",
   "outputs": [
     "progress/index.html"
   ],
