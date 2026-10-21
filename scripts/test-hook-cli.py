@@ -69,24 +69,18 @@ class FixtureServer(BaseHTTPRequestHandler):
         model_requests.append(self.path)
         source = 'Codex'
         text = '★ Synthetic '+source+' completion from local response fixture'
-        if source == 'Codex':
-            item = {'id':'msg_fixture','type':'message','role':'assistant','status':'completed',
-                    'content':[{'type':'output_text','text':text,'annotations':[]}]}
-            response = {'id':'resp_fixture','object':'response','created_at':int(time.time()),'status':'completed',
-                        'output':[item],'usage':{'input_tokens':1,'output_tokens':1,'total_tokens':2}}
-            events = [{'type':'response.created','response':dict(response,status='in_progress',output=[])},
-                      {'type':'response.output_item.added','output_index':0,'item':dict(item,status='in_progress',content=[])},
-                      {'type':'response.content_part.added','item_id':'msg_fixture','output_index':0,'content_index':0,'part':{'type':'output_text','text':'','annotations':[]}},
-                      {'type':'response.output_text.delta','item_id':'msg_fixture','output_index':0,'content_index':0,'delta':text},
-                      {'type':'response.output_text.done','item_id':'msg_fixture','output_index':0,'content_index':0,'text':text},
-                      {'type':'response.output_item.done','output_index':0,'item':item},
-                      {'type':'response.completed','response':response}]
-            body = ''.join('event: '+e['type']+'\ndata: '+json.dumps(e)+'\n\n' for e in events)
-        else:
-            common = {'id':'chat_fixture','object':'chat.completion.chunk','created':int(time.time()),'model':'fixture'}
-            events = [dict(common,choices=[{'index':0,'delta':{'role':'assistant','content':text},'finish_reason':None}]),
-                      dict(common,choices=[{'index':0,'delta':{},'finish_reason':'stop'}],usage={'prompt_tokens':1,'completion_tokens':1,'total_tokens':2})]
-            body = ''.join('data: '+json.dumps(e)+'\n\n' for e in events)+'data: [DONE]\n\n'
+        item = {'id':'msg_fixture','type':'message','role':'assistant','status':'completed',
+                'content':[{'type':'output_text','text':text,'annotations':[]}]}
+        response = {'id':'resp_fixture','object':'response','created_at':int(time.time()),'status':'completed',
+                    'output':[item],'usage':{'input_tokens':1,'output_tokens':1,'total_tokens':2}}
+        events = [{'type':'response.created','response':dict(response,status='in_progress',output=[])},
+                  {'type':'response.output_item.added','output_index':0,'item':dict(item,status='in_progress',content=[])},
+                  {'type':'response.content_part.added','item_id':'msg_fixture','output_index':0,'content_index':0,'part':{'type':'output_text','text':'','annotations':[]}},
+                  {'type':'response.output_text.delta','item_id':'msg_fixture','output_index':0,'content_index':0,'delta':text},
+                  {'type':'response.output_text.done','item_id':'msg_fixture','output_index':0,'content_index':0,'text':text},
+                  {'type':'response.output_item.done','output_index':0,'item':item},
+                  {'type':'response.completed','response':response}]
+        body = ''.join('event: '+e['type']+'\ndata: '+json.dumps(e)+'\n\n' for e in events)
         encoded = body.encode()
         self.send_response(200); self.send_header('Content-Type','text/event-stream')
         self.send_header('Content-Length',str(len(encoded))); self.end_headers(); self.wfile.write(encoded)
@@ -101,9 +95,7 @@ base = 'http://127.0.0.1:'+str(server.server_port)+'/v1'
 env = {'PATH':'/usr/bin:/bin:/opt/homebrew/bin','HOME':str(home),'CODEX_HOME':str(codexhome),
        'TMPDIR':tempfile.gettempdir(),'XDG_CONFIG_HOME':str(home/'.config'),'XDG_DATA_HOME':str(home/'.local/share'),
        'XDG_CACHE_HOME':str(home/'.cache'),'SONORI_HOOK_TOKEN_FILE':str(tokenfile),'SONORI_HOOK_PORT':str(server.server_port)}
-for setting in ['AUTOUPDATE','MODELS_FETCH','DEFAULT_PLUGINS','EXTERNAL_SKILLS','LSP_DOWNLOAD','SHARE']:
-    env['OPENCODE_DISABLE_'+setting] = '1'
-# Confine both CLI subprocesses to loopback networking, so missing bundled
+# Confine the CLI subprocess to loopback networking, so missing bundled
 # dependencies fail instead of silently downloading or calling real providers.
 policy = root/'local-only.sb'
 policy.write_text('(version 1)\n(allow default)\n(deny network-outbound (remote ip "*:*"))\n(allow network-outbound (remote ip "localhost:*"))\n')
@@ -154,7 +146,7 @@ try:
     assert not snap['queue'] and all((r['playback']=='played' and r.get('summary')) if args.pipeline_fixture else (r['playback']=='failed' and not r.get('summary')) for r in snap['reports'])
     assert len(bodies)==expected and all('local response fixture' in r['text'] for r in bodies)
     evidence = {'root':str(root),'processID':owned_pid,'versions':versions,'receipts':receipts,
-                'reports':len(snap['reports']),'summaryPreparation':('real PlaybackController persisted summary and completed silent playback sink' if args.pipeline_fixture else 'real PlaybackController reached missingKey for every report'), 'pipelineFixture':args.pipeline_fixture,
+                'reports':len(snap['reports']),'summaryPreparation':('real PlaybackController prepared summary in memory and completed silent playback sink' if args.pipeline_fixture else 'real PlaybackController reached missingKey for every report'), 'pipelineFixture':args.pipeline_fixture,
                 'summaryModelSuccess':False,'modelResponses':'local synthetic SSE fixtures; no external model',
                 'modelRequests':model_requests,'sourceMonitoring':False,'realConfigurationChanged':False,
                 'providerCredentialsLoaded':False,'audioPlayed':False}
