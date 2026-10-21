@@ -273,90 +273,90 @@
           "evidence": [
             {
               "kind": "pull",
-              "note": "Grok Bot 接入 PR 已合并。",
+              "note": "Grok Bot 接入实现。",
               "ref": 282
             },
             {
               "kind": "pull",
-              "note": "Herdr 接入 PR 已合并。",
+              "note": "Herdr 接入实现。",
               "ref": 284
             }
           ],
           "id": "source-reception",
           "next": "按 HANDOFF 的来源限制使用；真实使用发现问题时记录平台与版本。",
           "status": "done",
-          "summary": "Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件的实现已合并；此状态只表示代码合并。",
+          "summary": "Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。",
           "title": "Grok Bot 与 Herdr 来源接入"
         },
         {
           "evidence": [
             {
               "kind": "pull",
-              "note": "平台详情说话者编辑入口已合并。",
+              "note": "平台详情说话者编辑入口。",
               "ref": 285
             },
             {
               "kind": "pull",
-              "note": "详情分段、预设单选与组合行折叠已合并。",
+              "note": "详情分段、预设单选与组合行折叠。",
               "ref": 289
             }
           ],
           "id": "speaker-settings",
           "next": "人设与前缀听感检查统一按 HANDOFF 用户验收清单执行。",
           "status": "done",
-          "summary": "平台详情可直接选择音色、人设与演绎，说话者详情按四段组织；代码已合并，听感与交互验收需独立判断。",
+          "summary": "平台详情的音色、人设与演绎选择，以及说话者详情的分段组织；听感与交互验收需独立判断。",
           "title": "平台说话者设置与详情组织"
         },
         {
           "evidence": [
             {
               "kind": "pull",
-              "note": "DSH 只读监听实现已合并。",
+              "note": "DSH 只读监听实现。",
               "ref": 291
             },
             {
               "kind": "pull",
-              "note": "DSH 协议回归相关改动已合并。",
+              "note": "DSH 协议回归相关改动。",
               "ref": 296
             }
           ],
           "id": "dsh-listener",
           "next": "使用启用之后开始的新回合；格式与读取上限见 HANDOFF。",
           "status": "done",
-          "summary": "DSH 通过只读文件监听接收桌面任务完成回报；监听实现与协议回归均已合并。本项不将合并状态等同于设备验收。",
+          "summary": "DSH 通过只读文件监听接收桌面任务完成回报；证据覆盖监听实现与协议回归，不将代码状态等同于设备验收。",
           "title": "DSH 桌面任务文件监听"
         },
         {
           "evidence": [
             {
               "kind": "pull",
-              "note": "文档入口与安装说明维护已合并。",
+              "note": "文档入口与安装说明维护。",
               "ref": 294
             },
             {
               "kind": "pull",
-              "note": "测试入口维护已合并。",
+              "note": "测试入口维护。",
               "ref": 295
             },
             {
               "kind": "pull",
-              "note": "0.10.1 版本交付准备已合并。",
+              "note": "0.10.1 版本交付准备。",
               "ref": 297
             },
             {
               "kind": "pull",
-              "note": "0.10.1 发布核验记录已合并。",
+              "note": "0.10.1 发布核验记录。",
               "ref": 298
             }
           ],
           "id": "delivery-docs",
           "next": "后续版本按实际发布与安装结果分别更新记录。",
           "status": "done",
-          "summary": "安装说明、测试入口与 0.10.1 交付记录相关 PR 已合并；这里记录仓库交付状态。",
+          "summary": "覆盖安装说明、测试入口与 0.10.1 交付记录；仓库交付、实际安装与试听结果分别核对。",
           "title": "交付说明与测试入口维护"
         }
       ],
-      "title": "近期已合并"
+      "title": "来源、设置与交付维护"
     },
     {
       "id": "releases",
@@ -372,8 +372,8 @@
           "id": "release-0101",
           "next": "安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。",
           "status": "done",
-          "summary": "GitHub 快照记录 v0.10.1 于 2026-10-21 06:34:24 UTC 发布，非草稿、非预发布。发布状态不代表用户已安装或完成设备验收。",
-          "title": "0.10.1 已发布"
+          "summary": "以 GitHub Release 快照中的发布时间与发布标记判断发布状态；发布证据不代表用户安装或设备验收。",
+          "title": "0.10.1 发布依据"
         },
         {
           "evidence": [
@@ -386,7 +386,7 @@
           "id": "installation-record",
           "next": "需要核对设备现状时，以实际安装包与当次试听为准。",
           "status": "unverified",
-          "summary": "HANDOFF 记录本机为 0.10.1 build 28，使用 Apple Development 签名；同文记录 DSH 正文经用户确认播报一次。本轮没有重新核实本机安装或试听。",
+          "summary": "本项关注安装版本、构建号、签名身份与 DSH 正文播报结果；HANDOFF 提供记录依据，设备现状需以当次核验为准。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -406,8 +406,8 @@
           "id": "human-acceptance",
           "next": "仅按 HANDOFF 的唯一用户验收清单执行，不在此新增检查项。",
           "status": "unverified",
-          "summary": "Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感仍列在 HANDOFF 用户验收清单；本轮未验证这些场景。",
-          "title": "真实 Hook 与听感仍需人工确认"
+          "summary": "覆盖 Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感；具体人工检查范围以 HANDOFF 用户验收清单为准。",
+          "title": "真实 Hook 与听感验收"
         },
         {
           "evidence": [
@@ -420,7 +420,7 @@
           "id": "runtime-limits",
           "next": "遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。",
           "status": "unverified",
-          "summary": "HANDOFF 记载回报与队列重启清空、Antigravity 格式依赖及部分 VoiceOver、登录项、系统显示选项未完整验证；本轮未进行设备测试。",
+          "summary": "关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。",
           "title": "运行与无障碍限制"
         }
       ],
@@ -433,20 +433,20 @@
           "evidence": [
             {
               "kind": "note",
-              "note": "空的开放 PR 列表与选定 PR、issue 状态来自本页 GitHub 快照。",
+              "note": "开放 PR 列表与选定 PR、issue 状态的依据为本页 GitHub 快照。",
               "ref": "facts.open_pulls / facts.pulls / facts.issues"
             },
             {
               "kind": "file",
-              "note": "版本与交付段说明没有待实施的既定里程碑，新需求另开工单。",
+              "note": "版本与交付段提供里程碑范围与新需求处理依据。",
               "ref": "docs/HANDOFF.md"
             }
           ],
           "id": "scope",
           "next": "新需求先明确目标与验收条件并开工单；纳入跟踪范围后刷新快照。",
           "status": "unverified",
-          "summary": "快照没有开放 PR；选定的 15 个 PR 均已合并、10 个 issue 均已关闭。tracked 覆盖近期来源接入、说话者设置、交付维护及相关问题，不代表全部历史，也不据此推断全部功能已验收。",
-          "title": "快照范围与当前开发队列"
+          "summary": "tracked 覆盖近期来源接入、说话者设置、交付维护及相关问题，不代表全部历史，也不据此推断全部功能已验收。开放 PR 列表以 GitHub 快照为依据。",
+          "title": "快照范围与开发队列依据"
         },
         {
           "evidence": [
@@ -459,7 +459,7 @@
           "id": "next-verification",
           "next": "按 HANDOFF 清单记录实际结果；更新进度时先 refresh，再 render 与 check。",
           "status": "unverified",
-          "summary": "目前需要继续确认的是 HANDOFF 中尚未完成的真实体验项；本轮仅生成和检查进度页面，未完成这些体验验证。",
+          "summary": "真实体验验证以 HANDOFF 用户验收清单为依据；页面生成与检查只验证进度产物，不作为体验验收证据。",
           "title": "以当前版本补齐真实体验证据"
         }
       ],
