@@ -4,8 +4,8 @@
 
 ## 版本与交付（2026-10-21）
 
-- 公开版：目前为 [0.9.0](https://github.com/semantic-craft/sonori/releases/tag/v0.9.0)；0.10.0 build 27 正在发布，包含 DSH 无插件监听、Grok Bot／Herdr 接入与说话者详情整理。
-- 本机：`~/Applications/Sonori.app` 为 0.10.0 build 27，Apple Development 固定签名。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
+- 公开版：[0.10.0 build 27](https://github.com/semantic-craft/sonori/releases/tag/v0.10.0) 已发布；arm64 ZIP 与 SHA256 上传并回下载一致，签名／公证／Gatekeeper 通过。包含 DSH 无插件监听、Grok Bot／Herdr 接入与说话者详情整理。
+- 本机：`~/Applications/Sonori.app` 为 0.10.0 build 27，Apple Development 固定签名；已启动真实界面，队列 0，平台设置保留。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
 - DSH：build 25 和整合主线后的 build 26 均用真实 Desktop 任务播出 Japanese_ColdQueen 正文；用户各确认一次。真实重启未补播，状态文件没有正文（[PR #291](https://github.com/semantic-craft/sonori/pull/291)）。
 - Grok Build：build 23 的真实开场与完成两段中文已获用户确认（[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）；这是当时的听感证据，不代表本次发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。
