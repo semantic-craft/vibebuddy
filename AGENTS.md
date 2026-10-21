@@ -2,7 +2,7 @@
 
 Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
 
-规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[现行决策](docs/DECISIONS.md) 按主题列出当前约束。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时在 DECISIONS 追加记录。
+规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[现行决策](docs/DECISIONS.md) 按主题列出当前约束。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时更新 DECISIONS 对应主题，并删除被替代的约束。
 
 ## 目录与界面地图
 
@@ -13,7 +13,7 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | `Sources/SonoriAudio/` | 音色目录、语音供应商、分块合成与播放队列 |
 | `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
 | `Tests/` | App、Core、Audio 测试及迁移 fixtures |
-| `docs/planning/` | 产品需求、UI v1 规格和历史票据 |
+| `docs/` | 现行设计规格、安装说明、决策与交接 |
 | `scripts/` | 本地 App 打包、隔离验收与 hook 脚本 |
 
 界面修改按入口定位：`SonoriApp.swift` 定义场景与启动；`MenuBarShell.swift` 管理菜单栏、设置外壳、窗口生命周期与胶囊；`LineupWall.swift` 与 `LineupVoiceDrawer.swift` 管理阵容和声音侧栏；`VoiceProviderSettingsView.swift` 管理声音服务商页；`PlaybackController.swift` 管理播放状态。
@@ -39,11 +39,11 @@ python3 scripts/app-lifecycle.py run --preview lineup
 
 统一入口会在临时副本设置 Sonori QA 名称和固定标识 `com.sonori.agentvoice.qa`（电脑操作授权跨重启保留），同一时间只允许一个 QA 实例，第二个会被锁拒绝；并强制两项参数一起使用：`--ui-smoke-test` 使用进程独立临时收件箱、关闭来源监控并注入内存语音凭据；`--lineup-preview` 加入示例阵容并保留窗口供人工检查。不要单独用预览参数代替隔离参数。隔离进程默认 30 分钟后自己退出（`--minutes` 可调），启动它的进程消失时也会随之退出，Dock 与菜单栏标「QA」；退出会清理本轮临时收件箱和偏好；硬中断遗留由下一次隔离启动按标记和独占锁回收。显式 `--data-directory` 和原生 smoke 报告保留。
 
-首次引导验收使用 `python3 scripts/app-lifecycle.py run --preview onboarding`：只对本进程临时 `source-fixtures` 目录启用轮询，凭据与登录项仍使用内存替身；示例接入不代表真实用户验收。
+首次引导验收使用 `python3 scripts/app-lifecycle.py run --preview onboarding`：使用临时来源目录与示例数据，关闭真实来源监控，凭据与登录项使用内存替身；示例接入不代表真实用户验收。
 
 原生检查写入系统临时目录的 `sonori-m1-smoke-<PID>.json`；核对 `processID` 和 `checks`。结果为 `passed`、`failed`、`skipped`，跳过原因在 `skipReasons`；跳过不算通过。隔离模式使用进程专属 UserDefaults、内存凭据与临时收件箱，不保存真实服务配置。自动化检查通过不代表视觉、鼠标操作或人耳听感通过。
 
-默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收写在 PR 正文或 #9 评论里，不得把历史验收结果当作新提交的验证证据。
+默认测试使用 stub、fixture 和内存凭据；文档修改检查差异、链接与约束即可，不为此构建 App。真实服务验收写在 对应 PR 正文里，不得把历史验收结果当作新提交的验证证据。
 
 ## 参考代码检索（XERJ）
 
@@ -80,7 +80,7 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 
 - 一个里程碑一个 PR；正文写 `Closes #n` 关联其实际完成的 issue。没有对应 issue 的独立文档 PR 说明来源，不虚构编号或关闭仍进行中的里程碑。
 - 只经分支与 PR 交付，只用 squash 合并；绝不推送 main，禁止 force push。复核过差异、构建与测试（文档 PR 查差异与链接）通过后，代理自行 squash 合并，包括自己开的 PR，不再等用户点合并（2026-10-19 用户要求）。
-- 在指定的工作目录里工作（并行任务用 `.worktrees/<名称>` 下的独立 clone，自带 `.git`，可以自行提交、推送、开 PR）；保留已有改动，不进入其他正在开发的工作目录改文件。
+- 在指定的工作目录里工作（需要隔离时使用 `~/Projects/.worktrees/sonori/<任务名>` 下的 Git worktree）；保留已有改动，不进入其他正在开发的工作目录改文件。
 - 不读取、写入或试用真实凭据，不借用其他 App 的钥匙串；用 fixture 和内存凭据验证。
 - 代理不得读取或改动真实 `~/.codex`、`~/.claude` 数据与配置；Hook 开发使用仓库 fixture 和隔离实例的临时 home。产品经用户授权写入 hook 文件的能力不等于代理验收授权。
 - 不安装任何软件、依赖、系统声音或 App；所需工具缺失时报告具体阻塞。
@@ -99,7 +99,7 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 
 - 仓库只放产品现行需要的代码和文档。原型、截图、渲染图、临时测试、调研草稿、验收日志这类一次性产物放 scratchpad 或系统临时目录，用完删除；有价值的结论写进代码、DECISIONS 或 PR 正文，产物本身不入库。
 - 不留历史文档：做完的票据、验收矩阵、调研报告、移植记录不进仓库，也不建归档 tag 或 `archive/*` 分支；证据只写在 PR。
-- PR 合并后删除本地和远程分支；临时 worktree、`.worktrees/` 下的克隆在任务交付后立即移除，不长期保留。
+- PR 合并后删除本地和远程分支；本任务的临时 worktree 或克隆在任务交付后立即移除，不长期保留。
 
 ## 验收记录与错题本（硬规则）
 
@@ -125,4 +125,4 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 
 ### Domain docs
 
-单上下文：根目录 `GLOSSARY.md`，决策记录在 `docs/DECISIONS.md`（代替 `docs/adr/`）。见 `docs/agents/domain.md`。
+单上下文：根目录 `GLOSSARY.md`，决策记录在 `docs/DECISIONS.md`。见 `docs/agents/domain.md`。

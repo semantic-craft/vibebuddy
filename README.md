@@ -12,7 +12,7 @@
 
 Sonori 常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳过、勿扰与待播放数量；「阵容…」（⌘L）打开平台／说话者列表，在右侧检查器配置声音。「我的分组」用于跨平台整理；菜单栏面板列出最近几条回报，可重播或复制原文。「设置…」（⌘,）提供通用、声音服务商、摘要与来源配置。关闭全部窗口后仍留在菜单栏；打开阵容或设置时临时显示 Dock 图标。顶部胶囊浮层可在通用设置关闭。
 
-**系统要求：macOS 14（Sonoma）或更高版本。** 不需要任何 API Key 也能出声：首次引导默认使用系统自带声音；Edge TTS 无需密钥，失败时自动改用系统声音并在阵容中提示。自己的声音或摘要服务密钥在「设置」里填写，存进本机钥匙串。
+**系统要求：macOS 14（Sonoma）或更高版本。** 不需要任何 API Key 也能出声：首次引导默认使用系统自带声音；Edge TTS 无需密钥；失败默认不换声，只有显式允许备用声音时才尝试系统声音。自己的声音或摘要服务密钥在「设置」里填写，存进本机钥匙串。
 
 当前进度与剩余工作只在 [HANDOFF](docs/HANDOFF.md) 维护；验收证据写在各 PR 正文里。
 
@@ -25,7 +25,7 @@ Claude Code、Codex、Antigravity 和 Grok Build 在「设置 › 平台」里�
 
 Grok Bot（桌面聊天 App）没有本机 Hook：在「设置 › 平台」开启后，Sonori 用 FSEvents 监视它的客户端缓存目录，只读 Bot 名册和私聊记录，开启之后的新消息才播；每个 Bot 是一位说话者，可各配声音；群聊不播，不读登录信息，回复只在内存。
 
-Herdr（终端里跑多个智能体的工作区）只报告智能体状态：在「设置 › 平台」开启后，Sonori 连接 Herdr 的本机 socket，智能体开始、完成和等你确认时各播一句固定短句，不读窗格内容；每个智能体在每个项目是一位说话者。已有自己 Hook 的五个平台在 Herdr 里不重复播。
+Herdr（终端里跑多个智能体的工作区）只报告智能体状态：在「设置 › 平台」开启后，Sonori 连接 Herdr 的本机 socket，智能体开始、完成和等你确认时各播一句固定短句，不读窗格内容；每个智能体在每个项目是一位说话者。已由 Sonori 原生接入的五个智能体平台在 Herdr 里不重复播。
 
 Grok Build 按官方 [Hooks](https://docs.x.ai/build/features/hooks) 接入：安装后重开会话，可用 `grok inspect` 或 `/hooks` 确认。自定义 `GROK_HOME` 时，给 Sonori 进程传入同一绝对路径，或运行 `python3 scripts/sonori-hooks.py install --agents grok-build --grok-home /absolute/path`。Grok 同时加载 Claude 的 Hook 时仍归入 Grok，重复事件只播一次。`Stop` 是上游的停止检查点；若另一条 Hook 要求继续，本轮随后变更的回复仍会作为新回报。
 
