@@ -64,7 +64,7 @@ import XCTest
         let lifecycle: [String: Any] = ["hook_event_name": "Notification", "session_id": "s", "message": "needs input"]
         XCTAssertNil(try HookPayload.decode(JSONSerialization.data(withJSONObject: lifecycle), agent: "codex"))
         let stop: [String: Any] = ["hook_event_name": "Stop", "session_id": "s", "turn_id": "t", "last_assistant_message": "done"]
-        for retired in ["cursor", "zcode", "opencode"] {
+        for retired in ["cursor", "zcode", "opencode", "grok-bot", "herdr"] {
             XCTAssertThrowsError(try HookPayload.decode(JSONSerialization.data(withJSONObject: stop), agent: retired)) { XCTAssertEqual($0 as? HookFailure, .unsupported) }
         }
     }

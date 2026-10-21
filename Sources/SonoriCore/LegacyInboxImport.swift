@@ -3,7 +3,7 @@ import CSQLite
 
 /// One-time import of the 0.7 inbox (`inbox.sqlite`, or the `inbox-v1.json` it replaced) into
 /// the state file: speakers and settings only. Reports, queued jobs and file connections are
-/// not carried over; Sonori keeps no history and reads no session files. The old files are renamed `.migrated-<time>` so the
+/// not carried over; Sonori keeps no persisted report history. The old files are renamed `.migrated-<time>` so the
 /// import never runs twice; a failed import leaves them in place for the next launch.
 public enum LegacyInboxImport {
     public enum Failure: Error { case unreadable(String) }

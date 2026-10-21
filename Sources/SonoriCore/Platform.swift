@@ -1,12 +1,9 @@
 import Foundation
 
-/// One agent tool that produces reports (GLOSSARY: 平台). Every platform reports through the
-/// local hook endpoint: the agent's own hook (Claude Code and Codex `Stop`, the DeepSeek
-/// Harness plugin, Antigravity's `PreInvocation`/`Stop`) posts each turn. Only Antigravity's
-/// payload lacks the text, so for it alone Sonori reads the transcript the hook names. Grok Bot
-/// has no local hook; Sonori watches its client cache instead (`GrokBotCache`). Herdr reports
-/// only agent states, which Sonori subscribes to over Herdr's local socket (`HerdrFeed`). The registry
-/// below is the only place that lists platforms; everything else asks it.
+/// One agent tool that produces reports (GLOSSARY: 平台). Claude Code, Codex,
+/// Antigravity and Grok Build use hooks; Antigravity reads the transcript named by its hook.
+/// DSH watches session files, Grok Bot watches its client cache, and Herdr subscribes
+/// to agent states over a local socket. This registry is the sole platform list.
 public struct Platform: Hashable, Sendable, Identifiable {
     /// Which speaker voices a session (#176).
     public enum SpeakerPolicy: Sendable {

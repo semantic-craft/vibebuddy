@@ -166,7 +166,7 @@ final class OnboardingSourceStatusTests: XCTestCase {
         let model = AppModel(store: store, housekeeping: false, sourceRoots: SourceRoots(home: home.appendingPathComponent("home"), localScope: "local:test"))
         var statuses = OnboardingHookStatus.scan(model: model)
         XCTAssertEqual(statuses.map(\.platform.id), Platform.all.map(\.id))
-        XCTAssertEqual(statuses.map(\.state), [.missing, .missing, .plugin, .missing, .missing, .plugin, .plugin])
+        XCTAssertEqual(statuses.map(\.state), [.missing, .missing, .listener, .missing, .missing, .listener, .listener])
         XCTAssertEqual(statuses.map(\.label), ["未安装 Hook", "未安装 Hook", "未启用", "未安装 Hook", "未安装 Hook", "未启用", "未启用"])
         XCTAssertFalse(statuses.contains(where: \.isReady))
         _ = model.setHookInstalled("codex", true)

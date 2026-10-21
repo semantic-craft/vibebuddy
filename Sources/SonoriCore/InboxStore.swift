@@ -285,29 +285,20 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
                     guard old.text == report.text else { throw InboxFailure.conflict }
                     continue
                 }
-                // Older Cursor readers substituted file creation time. An unknown-time reread
-                // of the exact same native ID must not conflict or rewrite that record.
-                let legacyCursorTime = report.agent.source == "cursor" && report.sourceTimeUnknown == true
-                    && old.sourceTimeUnknown == nil && old.occurredAt.timeIntervalSince1970 > 0
-                    && (report.nativeID.hasPrefix("byte:") || report.nativeID.hasPrefix("line:"))
-                guard old.text == report.text, old.occurredAt == report.occurredAt || legacyCursorTime,
+                guard old.text == report.text, old.occurredAt == report.occurredAt,
                       old.sourceStatus == report.sourceStatus else { throw InboxFailure.conflict }
                 continue
             }
             // Trimmed from memory: a re-read tail or a retried delivery, not news.
             if seenReportIDs.contains(report.id) { continue }
-            // Cross-transport aliases are one-to-one. Native Codex turns are exact;
-            // Cursor uses a verified transcript byte-offset ID. Equal text across two file turns
-            // or two hook generations is never sufficient.
+            // Cross-transport aliases are one-to-one and require an exact Codex turn ID;
+            // equal text alone is never sufficient.
             if let old = hookCandidates[hookSession(report)]?.first(where: { old in
                 guard (old.hookReceipt != nil) != (report.hookReceipt != nil),
                       old.agent.source == report.agent.source, old.agent.stableAgentID == report.agent.stableAgentID,
                       old.agent.accountScope.components(separatedBy: ":").prefix(3) == report.agent.accountScope.components(separatedBy: ":").prefix(3),
                       old.text == report.text, !aliased.contains(old.id) else { return false }
                 if report.agent.source == "codex" { return old.nativeID == report.nativeID }
-                if report.agent.source == "cursor", let native = (old.hookReceipt ?? report.hookReceipt)?.fileNativeID {
-                    return native == (old.hookReceipt == nil ? old.nativeID : report.nativeID)
-                }
                 return false
             }) {
                 aliases[report.id] = old.id; aliased.insert(old.id); continue
