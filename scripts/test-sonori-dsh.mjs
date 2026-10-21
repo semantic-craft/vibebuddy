@@ -1,4 +1,4 @@
-import {apply, inject} from './hooks/deepseek-harness/index.js';
+import {apply, inject} from '../Sources/SonoriApp/Resources/dsh-sonori/index.js';
 import assert from 'node:assert/strict';
 import {mkdtempSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';

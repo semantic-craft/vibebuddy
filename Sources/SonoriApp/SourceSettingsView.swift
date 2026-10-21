@@ -100,7 +100,7 @@ private struct PlatformSettingsDetail: View {
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
                 }
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
-                else if platform.id != GrokBotCache.source && platform.id != HerdrFeed.source { PluginInstructions(platform: platform) }
+                else if platform.id != GrokBotCache.source && platform.id != HerdrFeed.source { PluginInstallSection(platform: platform, model: model) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
                     Text(footer)
@@ -157,14 +157,38 @@ private struct HookInstallSection: View {
     }
 }
 
-/// DeepSeek Harness loads Sonori as one of its own plugins; Sonori does not write its configuration.
-private struct PluginInstructions: View {
+/// DeepSeek Harness loads Sonori as one of its own plugins; Sonori asks the user's `dsh` to install it.
+private struct PluginInstallSection: View {
     let platform: Platform
+    @ObservedObject var model: AppModel
+    @State private var installed: Bool?
+    @State private var working = false
+    @State private var result = ""
     var body: some View {
         Section {
-            Text("用 dsh 安装仓库里的 scripts/hooks/deepseek-harness 插件包；每个完成的顶层回合会交给 Sonori。").font(Theme.Font.body)
+            LabeledContent("插件", value: installed.map { $0 ? "已安装到桌面版" : "未安装" } ?? "检查中…")
+                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "plugin"))
+            HStack {
+                Button(installed == true ? "重新安装" : "安装插件") { apply(true) }
+                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "install"))
+                if installed == true {
+                    Button("移除插件") { apply(false) }
+                        .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "uninstall"))
+                }
+                if working { ProgressView().controlSize(.small).accessibilityLabel("正在执行 dsh") }
+            }.disabled(working)
+            if !result.isEmpty { Text(result).font(Theme.Font.body).foregroundStyle(.secondary).textSelection(.enabled) }
         } header: { Text("\(platform.name) 插件") } footer: {
-            Text("插件只转发完成的回合，不读取模型凭据。")
+            Text("调用本机 dsh 把 Sonori 自带的 dsh-sonori 插件装进桌面版 profile，需先完全退出 DeepSeek Harness。插件只转发每个完成的顶层回合，不读取模型凭据。")
+        }.task(id: platform.id) { refresh() }
+    }
+    private func refresh() { installed = DSHPluginInstaller(home: model.sourceRoots.home).isInstalled() }
+    private func apply(_ install: Bool) {
+        working = true
+        Task {
+            result = await model.setDSHPluginInstalled(install)
+            working = false
+            refresh()
         }
     }
 }
