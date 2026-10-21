@@ -8,6 +8,7 @@ extension Platform {
         case "claude-code": "asterisk"
         case "deepseek-harness", "codex", "grok-build": "terminal"
         case "antigravity": "sparkles"
+        case "grok-bot": "bubble.left.and.bubble.right"
         default: "app.dashed"
         }
     }
@@ -17,6 +18,7 @@ extension Platform {
         case "deepseek-harness", "codex": .blue
         case "antigravity": .indigo
         case "grok-build": .primary
+        case "grok-bot": .teal
         default: .secondary
         }
     }

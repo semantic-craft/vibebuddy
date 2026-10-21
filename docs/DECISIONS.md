@@ -567,3 +567,11 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 ## 2026-10-20 · Grok Build 恢复为原生 Hook 平台
 
 用户要求恢复 Grok Build 并核对最新文档。采用 [官方 Hooks](https://docs.x.ai/build/features/hooks) 的 `~/.grok/hooks/sonori.json`，注册 `UserPromptSubmit` 与 `Stop`；不恢复已删除的会话文件轮询。按 [官方源码 event.rs](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs) 解析原生 camelCase 载荷，以 `promptId` 和回复内容的哈希生成回执身份，旧载荷无 promptId 时用事件时间；保持默认关闭，安装即启用，按平台 × 项目分配声音。Grok 会兼容加载 Claude 的 Hook，所以经 Claude 命令转发的原生 Grok 载荷也归回 Grok，不能绕过 Grok 开关或双播。失败、取消、子任务不当完成回报。`Stop` 是停止检查点，其他 Hook 可以要求继续，无法仅凭这一事件保证最终回复绝不再变；正文变化允许产生新回报。自定义 `GROK_HOME` 由 Sonori 进程环境或安装脚本 `--grok-home` 指定，隔离实例不继承真实目录。
+
+## 2026-10-21 · Grok Bot 以缓存监视重新接入
+
+用户要求把 Grok Bot（桌面聊天 App，`com.anysphere.sand`，不是 Grok Build）接回来，原话：「每个机器人都有自己的声音设置，实时播报，不存储任何记录」。这部分推翻 2026-10-20 去掉文件轮询的取舍，只对 Grok Bot：它的 Bot 跑在云端，本机没有 Hook 可装，客户端缓存是唯一能拿到回复的地方。
+
+做法按现行架构，不复用旧 `BotCacheSource`：平台 id 改为 `grok-bot`（旧 `grok-bot-cache` 仍按已下线平台在加载时删除，声音设置不迁移），默认关闭；开启后 `GrokBotWatcher` 用 FSEvents 只监视 `sand-client-persistence` 一个目录，没有定时轮询；按文件名（base32 键）只读名册与私聊转录，其余缓存切片和登录信息不打开，单文件上限 8 MiB。名册上的私聊 Bot 才播，群聊与 Bot 间转发不播；用户消息作开场（`started`），Bot 的文本回复作完成。只播开启之后时间戳的新条目，各 Bot 已读到的 `seq` 只在内存，关掉再开或重启从那一刻起算，不回放旧对话。条目走与 Hook 相同的 `HookIngest.receive` 与内存收件箱；每个 Bot 复用项目说话者机制（`ReportBatch.speaker` = `bot:<id>`），因此各有声音、默认跟随平台，`state.json` 只多说话者，不存回复。
+
+依据：用户本会话要求；Grok Bot 0.72.1 本机缓存结构（只看字段名，未读对话内容进仓库）。

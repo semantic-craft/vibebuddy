@@ -75,6 +75,13 @@ private struct PlatformSettingsDetail: View {
     let platform: Platform
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
+    private var footer: String {
+        switch platform.id {
+        case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
+        case GrokBotCache.source: "Grok Bot 没有本机钩子：开启后 Sonori 监听 Grok Bot 桌面版在本机的会话缓存，你发消息时播开场，Bot 每条回复到达即播，每个 Bot 是一位说话者、可单独选声音。只播开启之后的新消息，不轮询，不保存回报，不读登录信息；群聊不播。"
+        default: "只接收每轮的开始信号和最终回复，不读取会话记录。"
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.none) {
             HStack {
@@ -92,12 +99,10 @@ private struct PlatformSettingsDetail: View {
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
                 }
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
-                else { PluginInstructions(platform: platform) }
+                else if platform.id != GrokBotCache.source { PluginInstructions(platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
-                    Text(platform.id == AntigravityHook.source
-                         ? "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
-                         : "只接收每轮的开始信号和最终回复，不读取会话记录。")
+                    Text(footer)
                 }
                 let notice = model.notice.isEmpty ? PlatformLink.notice(Platform.all.map { PlatformLink.resolve($0, model: model, store: store) }) : model.notice
                 Text(notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(notice)

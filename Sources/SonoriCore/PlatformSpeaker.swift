@@ -55,9 +55,13 @@ extension AgentIdentity {
     /// project speaker that follows the platform voice. Later
     /// directories never move the session. No-op for other sources and unknown sessions.
     public func assignProject(workingDirectory: String?, to identity: AgentIdentity) throws {
+        try assignProject(workingDirectory.flatMap(ProjectKey.resolve), to: identity)
+    }
+    /// The same for a project the platform names itself (a Grok Bot bot).
+    public func assignProject(_ project: ProjectKey?, to identity: AgentIdentity) throws {
         guard Platform.named(identity.source)?.speakerPolicy == .project, identity.isMergedSession,
-              let workingDirectory, let index = snapshot.agents.firstIndex(where: { $0.id == identity }),
-              snapshot.agents[index].project == nil, let project = ProjectKey.resolve(workingDirectory) else { return }
+              let project, let index = snapshot.agents.firstIndex(where: { $0.id == identity }),
+              snapshot.agents[index].project == nil else { return }
         try ensurePlatformSpeakers()
         let speaker = AgentIdentity.projectSpeaker(identity.source, project: project.key)
         let newSpeaker = snapshot.agents.contains(where: { $0.id == speaker }) ? nil : projectSpeakerProfile(speaker, name: project.name)

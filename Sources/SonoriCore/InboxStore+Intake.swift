@@ -8,6 +8,8 @@ public struct ReportBatch: Sendable {
     public let displayName: String?
     /// The session's working directory (`cwd` in the hook payload).
     public var workingDirectory: String?
+    /// The speaker named by the platform itself (a Grok Bot bot); wins over `workingDirectory`.
+    public var speaker: ProjectKey?
     public init(identity: AgentIdentity, reports: [Report], displayName: String? = nil, department: String? = nil) {
         self.identity = identity; self.reports = reports; self.displayName = displayName; self.department = department
     }
@@ -40,7 +42,7 @@ public enum IntakeOutcome: Equatable, Sendable {
             try save(profile)
             try ensurePlatformSpeakers()
         }
-        try assignProject(workingDirectory: batch.workingDirectory, to: identity)
+        try assignProject(batch.speaker ?? batch.workingDirectory.flatMap(ProjectKey.resolve), to: identity)
         let count = try receive(batch.reports) { _ in false }
         return count > 0 ? .received(count) : .duplicate
     }
