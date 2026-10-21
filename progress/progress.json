@@ -68,7 +68,7 @@
     },
     "open_pulls": [
       {
-        "head": "383f02514f1d869a521cd61ca1ed72be83c68380",
+        "head": "eeffdab3629c1f97680209d4d916ba0928d4ac7f",
         "number": 299
       }
     ],
@@ -261,7 +261,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-21T10:03:00.788154Z",
+  "observed_at": "2026-10-21T10:20:06.780860Z",
   "outputs": [
     "progress/index.html"
   ],
