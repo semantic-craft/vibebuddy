@@ -306,7 +306,8 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 出事：2026-10-20 #228（10f245d）和 #230（9519f80）的 PR 正文写全了回退测试、真实使用情况和没跑到的项目（包括 `test-zcode-dsh-app.py` 在 main 上已坏、`features.codex_hooks` 未核实这类要后人知道的缺口），但 squash 合并后 commit 正文是空的。只看 `git log` 的人看不到这些缺口，和同日 #233、#260 等带正文的提交不一致。
 - 修复：没有补救提交（main 不改写历史）；本条只约束之后的合并。
 - Done right: #260（e2ef601）、#268（3165c6c）的 commit 正文带着验收三项。squash 合并时用 PR 正文当 commit 正文（`gh pr merge --squash --body-file` 或网页上保留默认正文），至少保留「没跑到的项目」。
-- Seen 1x (2026-10-20)
+- 再犯：2026-10-21 #287（694b61b）的 PR 正文写了验收三项（回退测试 `testDshDoesNotInheritPnpmSettings`、真实 `~/.dsh/profiles/desktop` 复现），squash 后 commit 正文只剩两行说明，三项全丢；同日 #288（66f8ddb）带着三项。
+- Seen 2x (2026-10-20, 2026-10-21)
 
 ### 同一平台的声音不能有默认与平台说话者两份所有权
 - 出事：#273，用户在设置 › 平台选千问，阵容 › 平台 · Codex 仍被旧的 MiniMax 自选覆盖；两个入口都叫平台声音，来源文案仍无法消除误解。
@@ -343,3 +344,9 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：交付前撤回 DSH 解码删除，只拒绝不使用该协议的 Grok Bot／Herdr；保留 HTTP 410，并增加真实文件监听信封格式的解码回归。
 - Done right：先追生产调用链，再判断死代码；新回归在移除 DSH 解码支持时失败，恢复后与完整检查一起验证。
 - Seen 1x (2026-10-21)。
+
+### 收窄子进程环境时保留被调工具的解释器路径
+- 出事：2026-10-21 #287（694b61b）把 dsh 的环境收窄到系统 PATH，用 npm/pnpm 装的 dsh（`#!/usr/bin/env node` 脚本）因找不到 node 安装失败；#287 只在 Harness.app 自带的 sh 版 dsh 上验过，同日返工。
+- 修复：#288（66f8ddb）PATH 加 dsh 所在目录、软链目标目录和 Homebrew 目录，查找 dsh 时补 pnpm 全局 bin；回退测试把假 dsh 改成 `#!/usr/bin/env dsh-test-node`，改前失败、改后通过。
+- Done right: #288 的正文明写没跑到的项目（nvm/fnm/volta 管理的 node 仍可能失败）。白名单式收窄环境时，回退测试至少覆盖一种靠 shebang 解释器启动的安装方式。
+- Seen 1x (2026-10-21)
