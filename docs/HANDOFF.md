@@ -4,8 +4,7 @@
 
 ## 版本与交付（2026-10-21）
 
-- 公开版：[0.10.0 build 27](https://github.com/semantic-craft/sonori/releases/tag/v0.10.0) 已发布；arm64 ZIP 与 SHA256 上传并回下载一致，签名／公证／Gatekeeper 通过。包含 DSH 无插件监听、Grok Bot／Herdr 接入与说话者详情整理。
-- 待发布：0.10.1 build 28 已完成固定签名安装、真实 DSH 听感确认及发行包公证；发布回执完成后更新公开版行。
+- 公开版：[0.10.1 build 28](https://github.com/semantic-craft/sonori/releases/tag/v0.10.1) 已发布；arm64 ZIP 与 SHA256 上传并回下载一致，签名／公证／Gatekeeper 通过。包含文档、测试入口及退役来源分支清理；DSH 真实桌面任务正文经用户确认只播一次。
 - 本机：`~/Applications/Sonori.app` 为 0.10.1 build 28，Apple Development 固定签名；已启动真实界面，队列 0，平台设置保留。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
 - DSH：0.10.1 build 28 用真实 Desktop 任务完成日语播报，用户确认「听到正文一次」；接收后队列回到 0。无插件、增量监听与去重机制见 [PR #291](https://github.com/semantic-craft/sonori/pull/291)，清理后的协议回归见 [PR #296](https://github.com/semantic-craft/sonori/pull/296)。
 - Grok Build：build 23 的真实开场与完成两段中文已获用户确认（[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）；这是当时的听感证据，不代表本次发行包重跑。
