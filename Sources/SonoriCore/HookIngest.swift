@@ -15,6 +15,7 @@ public enum TurnPhase: String, Codable, Sendable { case started, finished }
 
 public struct HookCompletion: Sendable {
     public var phase: TurnPhase = .finished
+    public var transport: String = "hook"
     public var source: String
     public var session: String
     public var nativeID: String
@@ -111,8 +112,8 @@ public enum HookPayload {
         let identity = matched.first?.id ?? AgentIdentity(source: completion.source, accountScope: scope, stableAgentID: completion.session)
         let started = completion.phase == .started
         var report = Report(nativeID: completion.nativeID, agent: identity, text: started ? TurnOpening.line(nil, .chinese, seed: completion.nativeID) : completion.text,
-                            occurredAt: completion.occurredAt, sourceStatus: started ? "Hook 开始回报" : "Hook 完成回报")
-        report.hookReceipt = HookReceipt(); report.requirementContext = completion.context
+                            occurredAt: completion.occurredAt, sourceStatus: completion.transport == "file" ? "只读会话完成回报" : started ? "Hook 开始回报" : "Hook 完成回报")
+        report.hookReceipt = HookReceipt(transport: completion.transport); report.requirementContext = completion.context
         if started { report.phase = .started }
         if silent { report.automaticEligible = false }
         var batch = ReportBatch(identity: identity, reports: [report])

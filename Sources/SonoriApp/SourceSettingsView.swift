@@ -51,6 +51,7 @@ private struct PlatformConnectionStatus: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     private var status: (text: String, symbol: String) {
+        if platform.id == "deepseek-harness", model.sourceEnabled(platform.id) { return (model.dshStatus, "doc.text.magnifyingglass") }
         let link = PlatformLink.resolve(platform, model: model, store: store)
         let count = store.snapshot.reports.filter { $0.agent.source == platform.id }.count
         switch link {
@@ -92,10 +93,10 @@ private struct PlatformSettingsDetail: View {
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
                 }
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
-                else { PluginInstructions(platform: platform) }
+                else { DSHInstructions(model: model, platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
-                    Text(platform.id == AntigravityHook.source
+                    Text(platform.id == "deepseek-harness" ? "文件变化时只读新增内容，完成后播报最终回复；不保存正文副本、不补播历史任务。" : platform.id == AntigravityHook.source
                          ? "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
                          : "只接收每轮的开始信号和最终回复，不读取会话记录。")
                 }
@@ -151,14 +152,16 @@ private struct HookInstallSection: View {
     }
 }
 
-/// DeepSeek Harness loads Sonori as one of its own plugins; Sonori does not write its configuration.
-private struct PluginInstructions: View {
+/// DSH needs no plugin or model credentials.
+private struct DSHInstructions: View {
+    @ObservedObject var model: AppModel
     let platform: Platform
     var body: some View {
         Section {
-            Text("用 dsh 安装仓库里的 scripts/hooks/deepseek-harness 插件包；每个完成的顶层回合会交给 Sonori。").font(Theme.Font.body)
-        } header: { Text("\(platform.name) 插件") } footer: {
-            Text("插件只转发完成的回合，不读取模型凭据。")
+            Text(model.dshStatus)
+            Text("只读监听新任务的完成回复，无需插件。启用前的任务不补播，回报正文只保留在内存。").font(Theme.Font.body)
+        } header: { Text("\(platform.name) 只读监听") } footer: {
+            Text("读取 ~/.dsh/sessions 的新增内容；不修改或复制会话文件。")
         }
     }
 }

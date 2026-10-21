@@ -144,6 +144,7 @@ import SonoriCore
     private var menuPanelPreview: NSWindow?
     static weak var statusToStop: StatusDashboard?
     static var hooksToStop: HookListener?
+    static weak var dshToStop: DSHFileReception?
     /// flush() before system sleep (#136); quit is covered by applicationWillTerminate.
     /// The center is injectable so tests can post the notification.
     @discardableResult static func installSleepFlush(center: NotificationCenter = NSWorkspace.shared.notificationCenter) -> NSObjectProtocol {
@@ -153,6 +154,7 @@ import SonoriCore
     }
     func applicationWillTerminate(_ notification: Notification) {
         Self.hooksToStop?.stop()
+        Self.dshToStop?.stop()
         Self.statusToStop?.stop()
         Self.storeToFlush?.flush()
         if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }

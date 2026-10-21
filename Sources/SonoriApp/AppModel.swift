@@ -31,6 +31,10 @@ import Combine
     let store: InboxStore
     var statusDashboard: StatusDashboard?
     var hookListener: HookListener?
+    var dshReception: DSHFileReception?
+    var dshReceptionAllowed = false
+    var dshReceptionGeneration = UUID()
+    @Published var dshStatus = "未启用只读监听"
     @Published var hookStatus = "Hook 接收未启动"
     let onboarding: OnboardingController
     let loginItem: LoginItemController
@@ -123,6 +127,7 @@ import Combine
                 state.sourcePreferences = prefs
             }
         }
+        if source == "deepseek-harness" { updateDSHReception() }
     }
     /// Speakers shown in the lineup: members of disabled or never-enabled platforms are hidden
     /// everywhere (「全部」, groups, search) and not counted. Their data is kept.

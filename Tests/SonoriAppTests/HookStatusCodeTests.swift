@@ -18,6 +18,10 @@ import XCTest
         func stop(_ turn: String, _ text: String) -> [String: Any] {
             ["hook_event_name": "Stop", "session_id": "fixture-session", "turn_id": turn, "last_assistant_message": text]
         }
+        model.setPlatformEnabled("deepseek-harness", true)
+        let oldPlugin = try await post("deepseek-harness", stop("legacy", "must not play"))
+        XCTAssertEqual(oldPlugin, 410, "a leftover plugin must not bypass the file baseline or double-play")
+        XCTAssertFalse(store.snapshot.reports.contains { $0.agent.source == "deepseek-harness" })
         let status = try await post("codex", stop("turn-1", "first"))
         XCTAssertEqual(status, 201, "saved")
         let retry = try await post("codex", stop("turn-1", "first"))
@@ -69,15 +73,15 @@ import XCTest
         let claude: [String: Any] = ["hook_event_name": "UserPromptSubmit", "session_id": "fixture-claude", "prompt": "继续", "cwd": "/fixture/project"]
         XCTAssertStatus(try await post("claude-code", claude), 201)
         XCTAssertStatus(try await post("claude-code", claude), 200)
-        // The DeepSeek Harness plugin has no prompt text to send.
+        // A leftover DSH plugin cannot deliver starts after migration.
         model.setPlatformEnabled("deepseek-harness", true)
-        XCTAssertStatus(try await post("deepseek-harness", ["hook_event_name": "UserPromptSubmit", "session_id": "fixture-dsh", "completion_id": "turn:1"]), 201)
+        XCTAssertStatus(try await post("deepseek-harness", ["hook_event_name": "UserPromptSubmit", "session_id": "fixture-dsh", "completion_id": "turn:1"]), 410)
         XCTAssertStatus(try await post("codex", ["hook_event_name": "UserPromptSubmit", "session_id": "fixture-session", "prompt": "no turn id"]), 422)
 
         try store.setAnnouncesTurnStart(false)
         let off: [String: Any] = ["hook_event_name": "UserPromptSubmit", "session_id": "fixture-session", "turn_id": "turn-2", "prompt": "再来一次"]
         XCTAssertStatus(try await post("codex", off), 202, "switched off: acknowledged, not stored")
-        XCTAssertEqual(store.snapshot.reports.count, 3)
+        XCTAssertEqual(store.snapshot.reports.count, 2)
         let stop: [String: Any] = ["hook_event_name": "Stop", "session_id": "fixture-session", "turn_id": "turn-2", "last_assistant_message": "done"]
         XCTAssertStatus(try await post("codex", stop), 201, "the finished turn is spoken regardless")
         model.setPlatformEnabled("codex", false)

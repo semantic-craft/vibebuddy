@@ -3,6 +3,8 @@ import SonoriCore
 
 @MainActor extension AppModel {
     func startHooks(directory: URL, preview: Bool, port: UInt16, tokenFile: URL?) {
+        dshReceptionAllowed = !preview
+        updateDSHReception()
         do {
             let summaryPreview = preview && (ProcessInfo.processInfo.arguments.contains("--hook-summary-preview") || HookPipelineFixture.enabled)
             if summaryPreview {
@@ -69,6 +71,9 @@ import SonoriCore
     /// 409 conflicting evidence, 422 rejected.
     func handleHook(_ request: HookHTTP.Request, directory: URL, preview: Bool, summaryPreview: Bool) async -> Int {
         guard request.path == "/hook" else { return 202 }
+        // DSH now has one owner: the read-only file observer. Old installed
+        // plugins may keep sending, but cannot duplicate or bypass its baseline.
+        if request.agent == "deepseek-harness", !preview { return 410 }
         do {
             guard let completion = try HookPayload.decode(request.body, agent: request.agent, event: request.event, home: sourceRoots.home) else {
                 hookStatus = "Hook 已收到生命周期事件；尚无最终正文"

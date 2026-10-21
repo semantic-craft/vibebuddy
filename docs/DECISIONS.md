@@ -567,3 +567,9 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 ## 2026-10-20 · Grok Build 恢复为原生 Hook 平台
 
 用户要求恢复 Grok Build 并核对最新文档。采用 [官方 Hooks](https://docs.x.ai/build/features/hooks) 的 `~/.grok/hooks/sonori.json`，注册 `UserPromptSubmit` 与 `Stop`；不恢复已删除的会话文件轮询。按 [官方源码 event.rs](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs) 解析原生 camelCase 载荷，以 `promptId` 和回复内容的哈希生成回执身份，旧载荷无 promptId 时用事件时间；保持默认关闭，安装即启用，按平台 × 项目分配声音。Grok 会兼容加载 Claude 的 Hook，所以经 Claude 命令转发的原生 Grok 载荷也归回 Grok，不能绕过 Grok 开关或双播。失败、取消、子任务不当完成回报。`Stop` 是停止检查点，其他 Hook 可以要求继续，无法仅凭这一事件保证最终回复绝不再变；正文变化允许产生新回报。自定义 `GROK_HOME` 由 Sonori 进程环境或安装脚本 `--grok-home` 指定，隔离实例不继承真实目录。
+
+## 2026-10-21 · DSH 无插件只读监听（#290）
+
+用户澄清：性能边界是 Sonori 不保存正文和会话副本，不是禁止读取 DSH 文件。Desktop 官方 API 存在，但当前 0.2.1-rc.2 外部访问返回 401，未找到官方配对入口。改为文件变化通知驱动的增量 V4 JSONL／Zstandard 帧读取：启动仅建立文件大小基线，变化时跳过历史压缩块，仅读新帧；新回合的开始与 completed 最终正文进入既有有界内存收件箱。游标、去重水位和最多 32 个活动回合均只在内存；重启重新基线，不补历史。继承的 fork 前缀、子任务、取消和中断不播，半帧等完整后再处理。
+
+解压使用已安装 DSH Desktop 随附 Node 的内置 zstd；一个受 Sonori 父进程管道约束的子进程，不加载 DSH profile、模型凭据或插件，无新增依赖。旧插件 HTTP 返回 410，产品只保留单一路径。固定上限为 8192 个会话文件、单帧解压 16 MiB、最终正文 256 KiB；超出或未知格式不播；V4 读取／解压失败显示状态，其他版本文件跳过。缺少 Desktop 或会话目录时提示重新启用。当前只观察默认 `~/.dsh/sessions`，不自动枚举其他根目录。

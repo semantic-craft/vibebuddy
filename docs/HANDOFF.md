@@ -2,7 +2,7 @@
 
 本文件是唯一当前进度入口，控制在 80 行内（规则见 [AGENTS](../AGENTS.md)）。已合并工作的细节与验收证据在各 PR。
 
-## 现状（2026-10-20）
+## 现状（2026-10-21）
 
 0.9.0（build 24）已正式发布，包含 Grok Build 原生 Hook 恢复、Antigravity 接入、平台音色统一、人设／音色／演绎／播报内容解耦与神社铃图标（[发布说明](releases/v0.9.0.md)）。Grok Build 的真实中文开场与完成已获用户听感确认，正式签名、公证与发布状态见下表。0.8.0（build 18）是上一公开版本。
 
@@ -12,7 +12,7 @@
 |---|---|
 | main | 0.9.0 (24)，已发版；构建／公证／原生隔离检查通过 |
 | GitHub Release | [v0.9.0](https://github.com/semantic-craft/sonori/releases/tag/v0.9.0)，arm64 ZIP 与 SHA256 已上传并回下载核对；Developer ID／公证／Gatekeeper 通过，[发布说明](releases/v0.9.0.md) |
-| 本机安装 | `~/Applications/Sonori.app` 已更新为 0.9.0 (24)，沿用相同 Apple Development 签名；备份后替换，启动前数据／偏好／Grok Hook 字节核对不变，启动后平台与已有保留声音配置一致；真实界面确认 Grok Build 已启用、Hook 已安装、Gemini Aoede／中文／读摘要保留。此前两段中文听感验收来自 build 23，本次未重跑真实 Grok 任务 |
+| 本机安装 | `~/Applications/Sonori.app` 已更新为 0.9.0 (25)，固定 Apple Development 签名；含 #290 DSH 无插件只读监听。真实 Desktop 任务已触发 Japanese_ColdQueen 正文播放，用户确认“听到了，正文一次”；历史跳过、重复通知回归通过；真实重启后队列为 0、等待新任务，未补播 |
 | 签名 | 日常安装用 Apple Development 证书（#180）；Release 下载包为 Developer ID 签名并经 Apple 公证（`scripts/notarize-release.sh`） |
 
 ## 已有能力
@@ -20,22 +20,22 @@
 - Grok Build 已恢复原生 Hook 接入：设置 › 平台安装到 `~/.grok/hooks/sonori.json`，新会话生效；按项目配声音，接开场与完成，兼容 Claude Hook 转发并去重，不读会话文件。上游 `Stop` 可被其他 Hook 要求继续，变更的回复会再报；Grok CLI 1.0.62 真实简单任务在日常 build 23 完成；Grok 平台设为中文、保留 Gemini Aoede，开场与完成均实际播放，用户确认“两段中文都听到了”（[验收记录](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）。
 
 - 菜单栏常驻：正在播的一条置顶（说话者、人设 · 音色、文本），暂停／跳过／静音 15 分钟（全局勿扰加倒计时），全局人设一键切换，最近 3 条可重播（右键复制原文）；阵容 ⌘L、设置 ⌘,；关窗不退出。阵容按「平台 › 项目」分组，每个项目说话者行有静音开关；侧栏抽屉可选人设、填前缀语、开关自我介绍。设置 › 人设是双列卡片（试听、用作全局、编辑文件、新建人设）。
-- 来源：Claude Code（`~/.claude/settings.json`，默认关闭，App 内安装）、Codex（`~/.codex/hooks.json`，默认开启，App 内安装）各写 UserPromptSubmit 与 Stop 两条钩子，旧的只有 Stop 的安装在启动时补齐；DeepSeek Harness（`dsh` 插件，默认关闭）在 turn/start 与 turn/end 各转发一次；Antigravity（`~/.gemini/config/hooks.json` 的 `sonori` 组，默认关闭，App 内安装，桌面 App／IDE／agy 共用）PreInvocation 做开场、Stop 做回报，钩子不带正文，Sonori 按钩子给的 `transcriptPath` 读一次该轮尾部（只认 `~/.gemini/antigravity*/brain/<会话>/…/transcript.jsonl`，有 `transcript_full.jsonl` 优先）。Grok Build（默认关闭）用原生 `UserPromptSubmit`／`Stop`；其余四平台只接收每轮开始信号和最终回复，不读会话文件。开始播报是 Sonori 自己的一句短语（不经模型），语言跟朗读语言或音色，口吻取人设文件的 `## 开场`；同一会话的结果到了而开场还没播就跳过开场。
+- 来源：Claude Code（`~/.claude/settings.json`，默认关闭，App 内安装）、Codex（`~/.codex/hooks.json`，默认开启，App 内安装）各写 UserPromptSubmit 与 Stop 两条钩子，旧的只有 Stop 的安装在启动时补齐；DeepSeek Harness（默认关闭）无需插件，只读监听 V4 会话文件新增的 turn/start 与完成 turn/end；不复制正文、不补播启用前任务；Antigravity（`~/.gemini/config/hooks.json` 的 `sonori` 组，默认关闭，App 内安装，桌面 App／IDE／agy 共用）PreInvocation 做开场、Stop 做回报，钩子不带正文，Sonori 按钩子给的 `transcriptPath` 读一次该轮尾部（只认 `~/.gemini/antigravity*/brain/<会话>/…/transcript.jsonl`，有 `transcript_full.jsonl` 优先）。Grok Build（默认关闭）用原生 `UserPromptSubmit`／`Stop`；Claude Code、Codex、Grok Build 只接收每轮开始信号和最终回复，不读会话文件。开始播报是 Sonori 自己的一句短语（不经模型），语言跟朗读语言或音色，口吻取人设文件的 `## 开场`；同一会话的结果到了而开场还没播就跳过开场。
 - 声音：系统声音、Edge（免密钥）、MiniMax、Gemini、OpenAI、Grok、千问、豆包、MiMo；每个说话者可配专属音色、全文或摘要、朗读语言。人设（`personalities/*.md`）：声线指令、摘要口吻、配套音色与语速音高；全局一个，说话者可单独选。Codex、Claude Code、Grok Build 按「平台 × 项目」分说话者，项目默认跟随平台、可单独选择；平台设置与阵容入口共用一份音色（#274）；DeepSeek Harness 一个平台一个说话者。
 - 播报规则（设置 › 播报）：任务开始／完成两个时机开关；前缀语三种模式（只念说话者名、平台 + 项目名、自定义），说话者可填自己的前缀；新会话第一次开口先「我是〈说话者〉，使用〈人设〉人设」（进程内记一次）；项目级静音：回报照收、标跳过、不入队，页面列出静音项目可恢复。
 - 摘要：千问主服务，Gemini 串行备用，约 100 字。
-- 存储与常驻：回报只在内存（每会话最新 2 条、最多 15 个会话，待播与置顶不裁）；`state.json` 只存说话者与设置；没有轮询，状态面板显示运行健康（内存、卡顿、条数）。
+- 存储与常驻：回报只在内存（每会话最新 2 条、最多 15 个会话，待播与置顶不裁）；`state.json` 只存说话者与设置；DSH 用文件变化通知增量读取，其余来源用 Hook；状态面板显示运行健康（内存、卡顿、条数）。
 - 凭据：语音与摘要共用一个钥匙串层（#214），读写全部离开主线程，超时与拒绝有提示（#156、#161）。
 
 ## 开放工单
 
 人设／播报内容／音色／演绎解耦（用户 2026-10-20 批准）四张工单全部完成：#261 固定音色、独立演绎（#265）；#262 播报形态各有上限（#266）；#263 演绎转供应商指令、对比试听（#267）；#264 预设拆解界面（#270）。#264 之后阵容侧栏说话者面板分三块：快捷预设卡（人设卡 + 只改播报内容的「行动优先」）点卡先展开「会改哪几项／保持哪几项」再应用，只写列出的字段，人设 `voices:` 作推荐音色；「当前组合」四行各带来源角标（来自〈预设〉／已单独改／自定），标题随状态变；「这条回报会这样播」用一条固定示例按人设×形态显示手写示意文本、字数与上限、指令原文和「speaker 保持 X」。播报内容仍是全局偏好，侧栏改它会改所有读摘要的说话者（确认块和行下都写明）。
 
-#259 已修复人设生效反馈、项目级声音范围和 Antigravity 首次引导；回归、构建与隔离 Computer Use 证据见关联 PR。本机日常 App 现为 0.9.0 build 24（含 #268 图标、#274 平台音色统一与 #276 Grok Build）。[#9](https://github.com/semantic-craft/sonori/issues/9) 已于 2026-10-19 带已知限制关闭；下面的试听是可选项，听出问题再开 issue。
+#259 已修复人设生效反馈、项目级声音范围和 Antigravity 首次引导；回归、构建与隔离 Computer Use 证据见关联 PR。本机日常 App 现为 0.9.0 build 25（含 #290 DSH 只读监听）。[#9](https://github.com/semantic-craft/sonori/issues/9) 已于 2026-10-19 带已知限制关闭；下面的试听是可选项，听出问题再开 issue。
 
 ### 用户验收清单（约 13 分钟，真机试听）
 
-只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 0.9.0 build 24（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
+只列自动化和已有证据都覆盖不到、必须由人做的项；格式规则见 [AGENTS](../AGENTS.md)「工作节奏」。前提：本机已是 0.9.0 build 25（上表）；#240 后重启不再保留暂停，#245 后阵容行写明音色来源（跟随平台默认／跟随某说话者／自动错开）。Codex 第一轮没收到回报，先查 `~/.codex/config.toml` 是否需要打开 `features.codex_hooks`（见已知限制），再重跑一轮。
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
@@ -63,8 +63,8 @@
 
 ## 下一步
 
-0. Antigravity 接入（#256）已合并并装成本机 build 19，按验收清单第二项真机试听；听不到或念错再开 issue。AgentVibes 里程碑 ①②③ 全部合并并装成本机 build 12。三平台两点播报与前缀语只在隔离实例（fixture 合成器）验过，未在真实 Claude Code／Codex／dsh 会话里听过，按上面的试听清单做；四个界面只截图核对，未用鼠标走完每个控件。
-1. 解耦里程碑四张工单已全部合并，没有开放工单。未在真实服务上验过的：#261／#263 人耳听感（同一音色换演绎是否可辨、豆包指令对少女音色的实际效果）、#262 四种形态的真实模型输出、推荐音色在已连接的 MiniMax／豆包／千问上的实际应用（隔离 QA 没有云端凭据，只在单元测试里验过）。本机已装 0.9.0 build 24，平台设置与阵容两入口的真实界面一致性已验证；下一步在真实会话里听一轮，听出问题再开 issue。
+0. Antigravity 接入（#256）已合并并装成本机 build 19，按验收清单第二项真机试听；听不到或念错再开 issue。AgentVibes 里程碑 ①②③ 全部合并并装成本机 build 12。三平台两点播报与前缀语只在隔离实例（fixture 合成器）验过，Claude Code／Codex 的完整两点播报仍待核实，DSH 正文已获真实听感确认，按上面的试听清单做；四个界面只截图核对，未用鼠标走完每个控件。
+1. 解耦里程碑四张工单已全部合并，没有开放工单。未在真实服务上验过的：#261／#263 人耳听感（同一音色换演绎是否可辨、豆包指令对少女音色的实际效果）、#262 四种形态的真实模型输出、推荐音色在已连接的 MiniMax／豆包／千问上的实际应用（隔离 QA 没有云端凭据，只在单元测试里验过）。本机已装 0.9.0 build 25，平台设置与阵容两入口的真实界面一致性已验证；下一步在真实会话里听一轮，听出问题再开 issue。
 2. #259：系统人设应用语速与音高、摘要口吻独立于声音服务；首次引导可先存平台声音再验证最终回报。日常安装与真实云端听感仍按各自证据验收。
 3. 新功能需求由用户提出后另开里程碑。
 4. 架构评审已全部落地；剩下的是上面两项人工回归。摘要条目暂不加语音那样的 ACL 修复，出现实际授权问题再做（DECISIONS 2026-10-19）。
