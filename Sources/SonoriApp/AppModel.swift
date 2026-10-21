@@ -31,6 +31,9 @@ import Combine
     let store: InboxStore
     var statusDashboard: StatusDashboard?
     var hookListener: HookListener?
+    var grokBotWatcher: GrokBotWatcher?
+    var herdrWatcher: HerdrWatcher?
+
     var dshReception: DSHFileReception?
     var dshReceptionAllowed = false
     var dshReceptionGeneration = UUID()
@@ -70,6 +73,11 @@ import Combine
         store.isPinned = { ShellPreferences.shared.isPinned($0) }
         // Migration: one speaker per platform. Session profiles stay stored.
         try? store.ensurePlatformSpeakers()
+        // `$snapshot` publishes before the store changes, so the new value is passed along.
+        store.$snapshot.map { ($0.sourcePreferences ?? SourcePreferences()).isEnabled(platform: GrokBotCache.source) }.removeDuplicates()
+            .sink { [weak self] in self?.syncGrokBotWatcher(enabled: $0) }.store(in: &subscriptions)
+        store.$snapshot.map { ($0.sourcePreferences ?? SourcePreferences()).isEnabled(platform: HerdrFeed.source) }.removeDuplicates()
+            .sink { [weak self] in self?.syncHerdrWatcher(enabled: $0) }.store(in: &subscriptions)
         player.onReportPlayback = { [weak self] job in
             guard let self, !self.manualDoNotDisturb, !self.store.snapshot.isQuiet(at: .now),
                   ShellPreferences.runtimeDefaults.object(forKey: "showTopCapsule") as? Bool ?? true else { return }

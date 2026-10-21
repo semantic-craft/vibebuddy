@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SonoriCore
 
 @MainActor extension AppModel {
@@ -160,4 +160,5 @@ import SonoriCore
             return "未修改：\(Self.failureMessage(error))"
         }
     }
+
 }

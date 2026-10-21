@@ -76,6 +76,15 @@ private struct PlatformSettingsDetail: View {
     let platform: Platform
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
+    private var footer: String {
+        switch platform.id {
+        case "deepseek-harness": "文件变化时只读新增内容，完成后播报最终回复；不保存正文副本、不补播历史任务。"
+        case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
+        case GrokBotCache.source: "Grok Bot 没有本机钩子：开启后 Sonori 监听 Grok Bot 桌面版在本机的会话缓存，你发消息时播开场，Bot 每条回复到达即播，每个 Bot 是一位说话者、可单独选声音。只播开启之后的新消息，不轮询，不保存回报，不读登录信息；群聊不播。"
+        case HerdrFeed.source: "Herdr 只报告智能体状态、不带回复正文：开启后 Sonori 连接 Herdr 的本机 socket，智能体开始时播开场，完成时说「完成了」，等授权时说「在等你确认」。每个智能体在每个项目是一位说话者、可单独选声音。Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 由各自的钩子播报，Herdr 里不重复播。不轮询，不读窗格内容，不保存回报。"
+        default: "只接收每轮的开始信号和最终回复，不读取会话记录。"
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.none) {
             HStack {
@@ -92,17 +101,73 @@ private struct PlatformSettingsDetail: View {
                         .accessibilityValue(model.sourceEnabled(platform.id) ? "已开启" : "已关闭")
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
                 }
+                PlatformSpeakersSection(platform: platform, model: model, store: store)
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
-                else { DSHInstructions(model: model, platform: platform) }
+                else if platform.id == "deepseek-harness" { DSHInstructions(model: model, platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
-                    Text(platform.id == "deepseek-harness" ? "文件变化时只读新增内容，完成后播报最终回复；不保存正文副本、不补播历史任务。" : platform.id == AntigravityHook.source
-                         ? "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
-                         : "只接收每轮的开始信号和最终回复，不读取会话记录。")
+                    Text(footer)
                 }
                 let notice = model.notice.isEmpty ? PlatformLink.notice(Platform.all.map { PlatformLink.resolve($0, model: model, store: store) }) : model.notice
                 Text(notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(notice)
             }.formStyle(.grouped)
+        }
+    }
+}
+
+/// This platform's speakers, each opening the same voice, persona and delivery editor as the
+/// lineup drawer, so choosing a voice does not need a detour through ⌘L.
+private struct PlatformSpeakersSection: View {
+    let platform: Platform
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    @State private var editing: AgentProfile?
+    private var speakers: [AgentProfile] {
+        store.snapshot.agents.filter { $0.id.source == platform.id && ($0.id.isPlatformSpeaker || $0.id.isProjectSpeaker) }
+            .sorted { $0.id.isPlatformSpeaker != $1.id.isPlatformSpeaker ? $0.id.isPlatformSpeaker : model.displayName($0).localizedStandardCompare(model.displayName($1)) == .orderedAscending }
+    }
+    var body: some View {
+        let speakers = speakers
+        Section {
+            if speakers.isEmpty {
+                Text(platform.speakerPolicy == .project ? "收到第一条回报后，每位说话者会出现在这里，可分别选音色、人设和演绎。" : "收到第一条回报后，平台说话者会出现在这里，可选音色、人设和演绎。")
+                    .foregroundStyle(.secondary).accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "speakers.empty"))
+            }
+            ForEach(speakers) { profile in
+                let resolved = store.resolvedProfile(profile)
+                let persona = PersonaLibrary.shared.catalog[resolved.voice.style ?? store.snapshot.persona]?.name ?? "标准"
+                Button { editing = profile } label: {
+                    SonoriRow {
+                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                            Text(model.displayName(profile))
+                            Text("\(persona) · \(LineupCatalog.voice(of: resolved).name)").font(Theme.Font.meta).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("选择声音").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(SonoriRowStyle()).accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(model.displayName(profile))，\(persona)，\(LineupCatalog.voice(of: resolved).name)").accessibilityHint("选择音色、人设和演绎")
+                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "speaker." + profile.id.dragToken))
+            }
+        } header: { Text(speakers.isEmpty ? "说话者" : "说话者 · \(speakers.count)") }
+        .sheet(item: $editing) { profile in
+            SpeakerVoiceSheet(identity: profile.id, model: model, store: store) { editing = nil }
+        }
+    }
+}
+private struct SpeakerVoiceSheet: View {
+    let identity: AgentIdentity
+    @ObservedObject var model: AppModel
+    @ObservedObject var store: InboxStore
+    let close: () -> Void
+    @FocusState private var searchField: LineupSearchField?
+    var body: some View {
+        if let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
+            LineupVoiceDrawer(profile: profile, model: model, store: store, player: model.player, services: model.voiceServices, searchField: $searchField, close: close)
+                .frame(minWidth: Theme.Size.inspectorIdeal, idealWidth: Theme.Size.inspectorMax, minHeight: 420, idealHeight: 600, maxHeight: 640)
+        } else {
+            Button("完成", action: close).padding(Theme.Space.lg)
         }
     }
 }
@@ -176,15 +241,16 @@ private struct PlatformDefaultSettings: View {
         model.perform { try store.updatePlatformDefaults(for: source, change) }
     }
     private var entries: [LineupCatalog.Entry] { model.voiceDirectory.snapshot.entries }
-    /// Turning "follow global" off only reveals the picker; nothing is saved until a voice is chosen.
     @State private var choosing = false
     var body: some View {
         Section {
-            Toggle("跟随全局（系统声音）", isOn: Binding(get: { defaults.voice == nil && !choosing }, set: { follow in
-                choosing = !follow
-                if follow { update { $0.voice = nil } }
-            })).accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "followGlobalVoice"))
-            if defaults.voice != nil || choosing {
+            LabeledContent("默认音色", value: defaults.voice.map { LineupCatalog.voiceName($0) } ?? "跟随全局（系统声音）")
+                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "currentVoice"))
+            if defaults.voice != nil {
+                Button("改回跟随全局（系统声音）") { update { $0.voice = nil } }
+                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "followGlobalVoice"))
+            }
+            SonoriDisclosure("选择默认音色", isExpanded: $choosing) {
                 VoicePicker(entries: entries, current: defaults.voice.map { LineupVoice(provider: $0.provider, voiceID: $0.voiceID, name: LineupCatalog.voiceName($0), language: $0.language, model: $0.model) },
                             configured: Set(services.configured.map(\.rawValue)), identifier: AXID.child(AXID.sourceDetail(source), "defaultVoice"),
                             select: { entry in
@@ -211,7 +277,7 @@ private struct PlatformDefaultSettings: View {
                 }
             }
         } header: { Text("平台默认") } footer: {
-            Text("与阵容中的平台声音同步。新项目默认跟随这里；项目单独选择音色后不受平台音色变化影响。")
+            Text("新说话者默认用这里的音色；已在上面单独选过音色的说话者不受影响。人设和演绎在每位说话者里选。")
         }.onAppear {
             services.refresh()
         }.onChange(of: source) { _, _ in choosing = false }

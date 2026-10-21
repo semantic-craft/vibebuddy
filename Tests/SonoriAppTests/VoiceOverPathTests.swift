@@ -65,6 +65,18 @@ import ApplicationServices
         XCTAssertNotNil(element { $0.hasPrefix(drawer + "voices.") && $0.hasSuffix(".select") })
     }
 
+    func testComboRowsOpenOneAtATimeWithVoiceOverPress() throws {
+        @FocusState var field: LineupSearchField?
+        let profile = try XCTUnwrap(store.snapshot.agents.first { $0.id == codex })
+        host(LineupVoiceDrawer(profile: profile, model: model, store: store, player: model.player, services: model.voiceServices, searchField: $field, close: {}), size: NSSize(width: 420, height: 900))
+        let drawer = AXID.child(AXID.lineupRow(codex.dragToken), "inspector.")
+        XCTAssertNil(element { $0 == drawer + "style" }, "only the voice row starts open")
+        // The rows are hand-drawn buttons: a press that reports success but leaves them shut hides every selector.
+        try press(drawer + "combo.persona.toggle")
+        XCTAssertNotNil(element { $0 == drawer + "style" })
+        XCTAssertNil(element { $0 == drawer + "voiceDisclosure" }, "opening one row closes the other")
+    }
+
     func testPlatformSwitchTogglesWithVoiceOverPress() throws {
         let previous = ShellPreferences.shared.panel
         defer { ShellPreferences.shared.panel = previous }

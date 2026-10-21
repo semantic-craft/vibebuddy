@@ -8,6 +8,7 @@
 
 | 日期 | 决定 | 理由 | 依据链接 |
 |---|---|---|---|
+| 2026-10-21 | 设置 › 平台 › DeepSeek Harness 加「安装插件」按钮：Sonori 调用用户本机的 `dsh plugin --profile desktop add link:<目录>`，自己不写 dsh 配置。插件包随 App 打包（`Sources/SonoriApp/Resources/dsh-sonori`，原 `scripts/hooks/deepseek-harness`），先复制到 `~/Library/Application Support/Sonori/dsh-sonori` 再链接，挪动或更新 Sonori.app 不会断链。只装桌面版 profile；DeepSeek Harness 在运行时拒绝执行并提示先 ⌘Q（dsh 自己要求先完全退出）；找不到 dsh（`/usr/local/bin`、Homebrew、`~/.local/bin`、DeepSeek Harness.app 内置路径）或桌面 profile 未初始化时直接报错。「已安装」读桌面 profile 的 `package.json` 依赖。 | 用户要求按钮直接替用户执行、没有 dsh 时报错；GUI App 的 PATH 不含 `/usr/local/bin`，所以按固定位置找。 | 用户在本会话中的请求 |
 | 2026-10-20 | 菜单栏图标改为神社铃（鈴）：三颗念珠串成挂绳、圆铃底部一道开口，代码里按 18 pt 矢量绘制（`SuzuGlyph`），取代头像模板图与彩色状态点。五态各用一种造型：安静＝静止；播报＝铃摆动、左侧泛涟漪；勿扰＝铃身填实加月牙；待播＝右上圆点；暂停＝开口换成两道竖线。头像资源与生成脚本中的菜单栏部分一并删除；Dock 图标不变。 | 用户要和风菜单栏图标，在风铃、神社铃、铃＋青海波三套原型里选了神社铃；模板图只有单色，状态改由造型区分，不再靠颜色。 | 本轮会话用户选择；原型未入库 |
 | 2026-10-20 | 接入 Antigravity 桌面版（#256）：平台 `antigravity`（App、IDE、agy 共用一套 harness，默认关闭，按平台 × 项目分说话者，项目取 `workspacePaths[0]`）；`HookInstaller` 新增命名组布局，在 `~/.gemini/config/hooks.json` 写 `"sonori": {PreInvocation, Stop}`，只增删这一组；转发脚本多带事件参数（`sonori-hook.sh antigravity Stop`，查询串 `&event=`），Antigravity 的 Stop 回 `{"decision":"stop"}`。**例外于「不读会话文件」**：Antigravity 载荷无正文、无提示词、无事件名，Sonori 收到钩子后校验 `transcriptPath` 必须解析到 `~/.gemini/antigravity*/brain/<conversationId>/.system_generated/logs/transcript.jsonl`（有 `transcript_full.jsonl` 优先，拒绝符号链接），只读一次尾部 1 MiB：`PreInvocation` 取最后一条 `USER_INPUT/USER_EXPLICIT` 做开场（键＝提示词哈希，一轮多次调模型靠去重合并）；`Stop` 取该轮末尾连续 `PLANNER_RESPONSE` 做回报（键＝提示词＋正文哈希，`fullyIdle` 先 false 后 true 合并），`error` 非空不播。`retiredPlatforms` 去掉 `antigravity`。 | 用户要 Antigravity 桌面版播报；官方 hooks 文档只给 `conversationId`／`transcriptPath` 等字段，没有 `UserPromptSubmit`、`last_assistant_message`。读钩子指定的单个文件一次，与删除的文件轮询不同：无目录扫描、无 WAL 监视、无基线。transcript 记录格式未经官方文档化，按 rutter／jev-guard 两个第三方解析器的共同约定实现，格式不符时静默视为「无本轮」。 | [#256](https://github.com/semantic-craft/sonori/issues/256)、[antigravity.google/docs/hooks](https://antigravity.google/docs/hooks/)、用户本会话「按调研方案开 Antigravity 桌面版接入的 issue 并实现」 |
 | 2026-10-20 | 平台接入状态只有一个来源（#239）：`PlatformLink.resolve` 给侧栏、接入进度卡、设置 › 平台和接收提示同一个值；没有可装 Hook 文件的平台（DeepSeek Harness）是 `.external`「等待首条回报 · 由 dsh 插件接入」，不再写「未安装 Hook」；`AppModel.notice` 为空时按各平台状态生成提示，不再固定写「安装 Claude Code 或 Codex 的 Hook」。阵容窗口初始焦点在说话者列表。会话级 `retainsSession` 在加载时清掉（#176 后会话不是行，0.7 导入的会话靠它永远留在文件里），说话者的保留。菜单栏状态项的辅助功能值由 AppKit 侧设置（`StatusItemAccessibility`，按 MenuBarExtraAccess 的办法取 `NSStatusBarWindow.statusItem`），因为 SwiftUI 只把标签放到状态项上（#243）。 | 真机报告：重启后顶部提示「安装 … 的 Hook」而侧栏写「Hook 已安装」；侧栏 DSH「未安装 Hook」而设置页「等待首条回报」；菜单栏图标 AXValue 缺失；state.json 里两个 0.7 导入的 Codex 会话靠 retainsSession 永不过期。 | [#239](https://github.com/semantic-craft/sonori/issues/239)、[#243](https://github.com/semantic-craft/sonori/issues/243) |
@@ -567,6 +568,38 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 ## 2026-10-20 · Grok Build 恢复为原生 Hook 平台
 
 用户要求恢复 Grok Build 并核对最新文档。采用 [官方 Hooks](https://docs.x.ai/build/features/hooks) 的 `~/.grok/hooks/sonori.json`，注册 `UserPromptSubmit` 与 `Stop`；不恢复已删除的会话文件轮询。按 [官方源码 event.rs](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs) 解析原生 camelCase 载荷，以 `promptId` 和回复内容的哈希生成回执身份，旧载荷无 promptId 时用事件时间；保持默认关闭，安装即启用，按平台 × 项目分配声音。Grok 会兼容加载 Claude 的 Hook，所以经 Claude 命令转发的原生 Grok 载荷也归回 Grok，不能绕过 Grok 开关或双播。失败、取消、子任务不当完成回报。`Stop` 是停止检查点，其他 Hook 可以要求继续，无法仅凭这一事件保证最终回复绝不再变；正文变化允许产生新回报。自定义 `GROK_HOME` 由 Sonori 进程环境或安装脚本 `--grok-home` 指定，隔离实例不继承真实目录。
+
+## 2026-10-21 · Grok Bot 以缓存监视重新接入
+
+用户要求把 Grok Bot（桌面聊天 App，`com.anysphere.sand`，不是 Grok Build）接回来，原话：「每个机器人都有自己的声音设置，实时播报，不存储任何记录」。这部分推翻 2026-10-20 去掉文件轮询的取舍，只对 Grok Bot：它的 Bot 跑在云端，本机没有 Hook 可装，客户端缓存是唯一能拿到回复的地方。
+
+做法按现行架构，不复用旧 `BotCacheSource`：平台 id 改为 `grok-bot`（旧 `grok-bot-cache` 仍按已下线平台在加载时删除，声音设置不迁移），默认关闭；开启后 `GrokBotWatcher` 用 FSEvents 只监视 `sand-client-persistence` 一个目录，没有定时轮询；按文件名（base32 键）只读名册与私聊转录，其余缓存切片和登录信息不打开，单文件上限 8 MiB。名册上的私聊 Bot 才播，群聊与 Bot 间转发不播；用户消息作开场（`started`），Bot 的文本回复作完成。只播开启之后时间戳的新条目，各 Bot 已读到的 `seq` 只在内存，关掉再开或重启从那一刻起算，不回放旧对话。条目走与 Hook 相同的 `HookIngest.receive` 与内存收件箱；每个 Bot 复用项目说话者机制（`ReportBatch.speaker` = `bot:<id>`），因此各有声音、默认跟随平台，`state.json` 只多说话者，不存回复。
+
+依据：用户本会话要求；Grok Bot 0.72.1 本机缓存结构（只看字段名，未读对话内容进仓库）。
+
+## 2026-10-21 · #283 Herdr 只播状态
+
+Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个窗格里智能体的状态（`idle`／`working`／`blocked`／`done`），不带回复正文。用户选定第一版只播三种状态：开始、完成、等你确认；Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 已有原生 Hook，Herdr 里跳过，避免同一轮播两次；说话者按「智能体 × 项目」分（`ReportBatch.speaker` = `<智能体>|<项目键>`）。
+
+做法：平台 `herdr` 默认关闭，开启后 `HerdrWatcher` 连 `~/.config/herdr/herdr.sock`。Herdr 的状态订阅必须指定窗格，所以一条连接订阅窗格生命周期事件，每个要播的智能体窗格各一条 `pane.agent_status_changed` 订阅，生命周期事件触发一次 `agent.list` 对齐。只发 `events.subscribe` 与 `agent.list`，不装插件、不写配置、不发按键。Herdr 不在时用 FSEvents 等 socket 出现，不轮询。开启或重连只记录当前状态，不补播；`events_lost` 时重新对齐。完成与等你确认是固定短句，跟朗读语言走，作为准备好的文本直接朗读，不调摘要模型；`blocked → working` 视为同一轮不再开场，`done → idle`（用户看过）不重复。
+
+没做：读窗格内容做摘要（终端画面噪音大，另作实验）、命名会话与远程机器。
+
+依据：#283；Herdr 0.9.5 文档与源码（`src/api/subscriptions.rs` 状态订阅必须带 `pane_id`；`src/app/api_helpers.rs` 中 `done` 为未查看的 `idle`）；本机 Herdr 0.9.3 实测 `events.subscribe` 与 `agent.list` 的应答格式。
+
+## 2026-10-21 · 平台详情直接设置说话者声音
+
+设置 › 平台的详情页新增「说话者」段：列出该平台的平台说话者与项目说话者（Grok Bot 每个 Bot、Herdr 每个智能体 × 项目），每行显示「人设 · 音色」，点开是阵容侧栏同一个 `LineupVoiceDrawer`（以表单弹出），可选音色、人设、演绎和朗读方式。平台默认音色改为直接显示当前值与「选择默认音色」展开项，「改回跟随全局」为按钮，不再藏在开关后面。
+
+依据：用户在平台详情找不到人设与风格设置。复用侧栏而不是另写一套控件，两个入口写的是同一份数据，不会出现 #273 那种两份所有权。
+
+## 2026-10-21 · 说话者详情分成四段，组合行折叠
+
+用户反映说话者详情（阵容侧栏与平台详情弹出的同一个 `LineupVoiceDrawer`）不知道该点哪里：九段平铺，预设卡没有单选标记，组合段标题直接写预设名，像重复。
+
+做法：顶部分段控件分「声音／播报／对话／高级」，「对话」只在平台与项目说话者显示。预设卡加单选圈，已应用的标「当前」、点了未确认的标「待确认」，「应用」用主按钮并接回车。组合段标题改成「当前组合 · 来自 X」或「当前组合 · 自定」，恢复默认放到标题右侧。人设、播报内容、音色、演绎四行收起时只显示「标签 当前值 来源角标」，整行是按钮，一次只展开一行，默认展开音色。
+
+依据：IBM Carbon 选择型卡片（单选卡用单选圈，整卡可点）；GitHub Primer 的保存方式（需确认的控件与即时生效的控件分区，确认用主按钮）、表单分组与渐进展开；Apple HIG 设置行「名称 · 当前值」。组合行不用 `DisclosureGroup`：音色行里还套着「选择音色」折叠组，两层系统折叠组在 AXPress 下互相干扰（按内层会把外层收起），`VoiceOverPathTests` 当场失败。
 
 ## 2026-10-21 · DSH 无插件只读监听（#290）
 
