@@ -575,3 +575,13 @@ PR #146 首轮本机验证在 Swift 6.4 / Xcode 27.1 下测试目标编译失败
 做法按现行架构，不复用旧 `BotCacheSource`：平台 id 改为 `grok-bot`（旧 `grok-bot-cache` 仍按已下线平台在加载时删除，声音设置不迁移），默认关闭；开启后 `GrokBotWatcher` 用 FSEvents 只监视 `sand-client-persistence` 一个目录，没有定时轮询；按文件名（base32 键）只读名册与私聊转录，其余缓存切片和登录信息不打开，单文件上限 8 MiB。名册上的私聊 Bot 才播，群聊与 Bot 间转发不播；用户消息作开场（`started`），Bot 的文本回复作完成。只播开启之后时间戳的新条目，各 Bot 已读到的 `seq` 只在内存，关掉再开或重启从那一刻起算，不回放旧对话。条目走与 Hook 相同的 `HookIngest.receive` 与内存收件箱；每个 Bot 复用项目说话者机制（`ReportBatch.speaker` = `bot:<id>`），因此各有声音、默认跟随平台，`state.json` 只多说话者，不存回复。
 
 依据：用户本会话要求；Grok Bot 0.72.1 本机缓存结构（只看字段名，未读对话内容进仓库）。
+
+## 2026-10-21 · #283 Herdr 只播状态
+
+Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个窗格里智能体的状态（`idle`／`working`／`blocked`／`done`），不带回复正文。用户选定第一版只播三种状态：开始、完成、等你确认；Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 已有原生 Hook，Herdr 里跳过，避免同一轮播两次；说话者按「智能体 × 项目」分（`ReportBatch.speaker` = `<智能体>|<项目键>`）。
+
+做法：平台 `herdr` 默认关闭，开启后 `HerdrWatcher` 连 `~/.config/herdr/herdr.sock`。Herdr 的状态订阅必须指定窗格，所以一条连接订阅窗格生命周期事件，每个要播的智能体窗格各一条 `pane.agent_status_changed` 订阅，生命周期事件触发一次 `agent.list` 对齐。只发 `events.subscribe` 与 `agent.list`，不装插件、不写配置、不发按键。Herdr 不在时用 FSEvents 等 socket 出现，不轮询。开启或重连只记录当前状态，不补播；`events_lost` 时重新对齐。完成与等你确认是固定短句，跟朗读语言走，作为准备好的文本直接朗读，不调摘要模型；`blocked → working` 视为同一轮不再开场，`done → idle`（用户看过）不重复。
+
+没做：读窗格内容做摘要（终端画面噪音大，另作实验）、命名会话与远程机器。
+
+依据：#283；Herdr 0.9.5 文档与源码（`src/api/subscriptions.rs` 状态订阅必须带 `pane_id`；`src/app/api_helpers.rs` 中 `done` 为未查看的 `idle`）；本机 Herdr 0.9.3 实测 `events.subscribe` 与 `agent.list` 的应答格式。

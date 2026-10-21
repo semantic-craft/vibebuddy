@@ -18,6 +18,7 @@ struct BrandMark: Equatable {
         case "grok-build": return .init(path: Paths.grok, symbol: "terminal", tint: .brand(0x1D1D1F))
         case "antigravity": return .init(path: nil, symbol: "sparkles", tint: .brand(0x4285F4))
         case "grok-bot": return .init(path: Paths.grokBot, symbol: "bubble.left.and.bubble.right", tint: .brand(0x397B84))
+        case "herdr": return .init(path: nil, symbol: "rectangle.split.3x1", tint: .brand(0x2E9E7F))
         default: return .init(path: nil, symbol: "app.dashed", tint: .gray)
         }
     }

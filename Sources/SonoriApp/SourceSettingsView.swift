@@ -79,6 +79,7 @@ private struct PlatformSettingsDetail: View {
         switch platform.id {
         case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
         case GrokBotCache.source: "Grok Bot 没有本机钩子：开启后 Sonori 监听 Grok Bot 桌面版在本机的会话缓存，你发消息时播开场，Bot 每条回复到达即播，每个 Bot 是一位说话者、可单独选声音。只播开启之后的新消息，不轮询，不保存回报，不读登录信息；群聊不播。"
+        case HerdrFeed.source: "Herdr 只报告智能体状态、不带回复正文：开启后 Sonori 连接 Herdr 的本机 socket，智能体开始时播开场，完成时说「完成了」，等授权时说「在等你确认」。每个智能体在每个项目是一位说话者、可单独选声音。Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 由各自的钩子播报，Herdr 里不重复播。不轮询，不读窗格内容，不保存回报。"
         default: "只接收每轮的开始信号和最终回复，不读取会话记录。"
         }
     }
@@ -99,7 +100,7 @@ private struct PlatformSettingsDetail: View {
                     PlatformConnectionStatus(platform: platform, model: model, store: store)
                 }
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
-                else if platform.id != GrokBotCache.source { PluginInstructions(platform: platform) }
+                else if platform.id != GrokBotCache.source && platform.id != HerdrFeed.source { PluginInstructions(platform: platform) }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
                     Text(footer)

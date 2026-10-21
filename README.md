@@ -25,6 +25,8 @@ python3 scripts/app-lifecycle.py run --preview lineup
 
 Grok Bot（桌面聊天 App）没有本机 Hook：在「设置 › 平台」开启后，Sonori 用 FSEvents 监视它的客户端缓存目录，只读 Bot 名册和私聊记录，开启之后的新消息才播；每个 Bot 是一位说话者，可各配声音；群聊不播，不读登录信息，回复只在内存。
 
+Herdr（终端里跑多个智能体的工作区）只报告智能体状态：在「设置 › 平台」开启后，Sonori 连接 Herdr 的本机 socket，智能体开始、完成和等你确认时各播一句固定短句，不读窗格内容；每个智能体在每个项目是一位说话者。已有自己 Hook 的五个平台在 Herdr 里不重复播。
+
 Grok Build 按官方 [Hooks](https://docs.x.ai/build/features/hooks) 接入：安装后重开会话，可用 `grok inspect` 或 `/hooks` 确认。自定义 `GROK_HOME` 时，给 Sonori 进程传入同一绝对路径，或运行 `python3 scripts/sonori-hooks.py install --agents grok-build --grok-home /absolute/path`。Grok 同时加载 Claude 的 Hook 时仍归入 Grok，重复事件只播一次。`Stop` 是上游的停止检查点；若另一条 Hook 要求继续，本轮随后变更的回复仍会作为新回报。
 
 说话者与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。0.7 的 `inbox.sqlite` 首次启动时只导入说话者与设置，原文件改名为 `.migrated-<时间>` 备份、不删除；旧版的文件来源连接和已下线平台（Cursor、旧版 Grok Bot 缓存来源、OpenCode、ZCode）的说话者不导入。偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报。全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，菜单栏面板显示实际声音与备用原因。

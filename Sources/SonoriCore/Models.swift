@@ -251,6 +251,11 @@ public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {
             let language = TurnOpening.language(reading: reading, voiceLanguage: voice.language)
             preparedText = TurnOpening.line(personas[voice.style], language, seed: report.nativeID)
             reading?.summary = false
+        } else if report.agent.source == HerdrFeed.source,
+                  let line = HerdrFeed.line(nativeID: report.nativeID, language: TurnOpening.language(reading: reading, voiceLanguage: voice.language)) {
+            // A Herdr finish or wait is a fixed status line: no summary, no model call.
+            preparedText = line
+            reading?.summary = false
         }
     }
 }
