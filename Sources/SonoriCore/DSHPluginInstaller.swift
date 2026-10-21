@@ -50,10 +50,19 @@ public struct DSHPluginInstaller: Sendable {
         return dsh
     }
 
-    private func run(_ dsh: URL, _ arguments: [String]) async throws {
-        var environment = ProcessInfo.processInfo.environment
+    /// Only what the Harness desktop app itself runs pnpm with: an inherited `PNPM_HOME` or `npm_config_*`
+    /// points pnpm at another store, and pnpm then refuses the profile's existing `node_modules`.
+    static func environment(home: URL, dshHome: URL, inherited: [String: String]) -> [String: String] {
+        let kept = ["USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "SSH_AUTH_SOCK",
+                    "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "all_proxy"]
+        var environment = inherited.filter { kept.contains($0.key) }
         environment["HOME"] = home.path; environment["DSH_HOME"] = dshHome.path
         environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        return environment
+    }
+
+    private func run(_ dsh: URL, _ arguments: [String]) async throws {
+        let environment = Self.environment(home: home, dshHome: dshHome, inherited: ProcessInfo.processInfo.environment)
         let process = Process(), pipe = Pipe()
         process.executableURL = dsh; process.arguments = arguments; process.environment = environment
         process.standardOutput = pipe; process.standardError = pipe; process.standardInput = FileHandle.nullDevice
@@ -65,7 +74,9 @@ public struct DSHPluginInstaller: Sendable {
             return (process.terminationStatus, String(decoding: data, as: UTF8.self))
         }.value
         guard status == 0 else {
-            let line = output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
+            // dsh ends with a pointer to its log; pnpm's own `[ERR_PNPM_…]` line says what went wrong.
+            let lines = output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let line = lines.last { $0.hasPrefix("[ERR_") } ?? lines.last
             throw Failure.failed(String((line ?? "dsh 退出码 \(status)").prefix(200)))
         }
     }

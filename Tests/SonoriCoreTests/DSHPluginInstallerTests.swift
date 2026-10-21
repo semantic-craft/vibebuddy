@@ -10,8 +10,8 @@ final class DSHPluginInstallerTests: XCTestCase {
         let home = root.appendingPathComponent("home"), source = root.appendingPathComponent("plugin")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: source.appendingPathComponent("package.json"))
-        let fake = root.appendingPathComponent("dsh"), log = root.appendingPathComponent("args")
-        try Data("#!/bin/sh\necho \"$DSH_HOME $*\" > '\(log.path)'\n[ -z \"$FAIL\" ] || { echo 'pnpm noise'; echo \"$FAIL\" >&2; exit 1; }\n".utf8).write(to: fake)
+        let fake = root.appendingPathComponent("dsh"), log = root.appendingPathComponent("args"), fail = root.appendingPathComponent("fail")
+        try Data("#!/bin/sh\necho \"$DSH_HOME $*\" > '\(log.path)'\n[ ! -f '\(fail.path)' ] || { cat '\(fail.path)' >&2; echo 'dsh: plugin command failed; diagnostics: x.log'; exit 1; }\n".utf8).write(to: fake)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
 
         do { try await DSHPluginInstaller(home: home, candidates: [root.appendingPathComponent("missing")]).install(from: source); XCTFail("no dsh") }
@@ -32,9 +32,20 @@ final class DSHPluginInstallerTests: XCTestCase {
         try Data(#"{"dependencies":{"dsh-sonori":"link:x"}}"#.utf8).write(to: manifest)
         XCTAssertTrue(installer.isInstalled())
 
-        setenv("FAIL", "ERR_PNPM_FETCH network down", 1); defer { unsetenv("FAIL") }
+        try Data("[ERR_PNPM_UNEXPECTED_STORE] Unexpected store location\n".utf8).write(to: fail)
         do { try await installer.uninstall(); XCTFail("dsh failed") }
-        catch { XCTAssertEqual(error as? DSHPluginInstaller.Failure, .failed("ERR_PNPM_FETCH network down")) }
+        catch { XCTAssertEqual(error as? DSHPluginInstaller.Failure, .failed("[ERR_PNPM_UNEXPECTED_STORE] Unexpected store location")) }
         XCTAssertEqual(try String(contentsOf: log, encoding: .utf8), "\(dshHome) plugin --profile desktop remove dsh-sonori\n")
+    }
+
+    /// Sonori launched from a shell with `PNPM_HOME` made pnpm pick another store and fail with
+    /// ERR_PNPM_UNEXPECTED_STORE on the profile the Harness app installed; dsh gets only a minimal environment.
+    func testDshDoesNotInheritPnpmSettings() {
+        let home = URL(fileURLWithPath: "/Users/u")
+        let environment = DSHPluginInstaller.environment(home: home, dshHome: home.appendingPathComponent(".dsh"), inherited: [
+            "PNPM_HOME": "/Users/u/.local/share/pnpm", "npm_config_store_dir": "/x", "XDG_DATA_HOME": "/y",
+            "ANTHROPIC_AUTH_TOKEN": "secret", "https_proxy": "http://127.0.0.1:7890", "HOME": "/elsewhere"])
+        XCTAssertEqual(environment, ["HOME": "/Users/u", "DSH_HOME": "/Users/u/.dsh", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+                                     "https_proxy": "http://127.0.0.1:7890"])
     }
 }
