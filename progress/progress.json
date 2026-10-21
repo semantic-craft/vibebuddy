@@ -63,13 +63,8 @@
         "updated_at": "2026-10-21T05:46:58Z"
       }
     ],
-    "main": "dd1d2bb962adff9b03cab1a76cc8a0f8f762b3f0",
-    "open_pulls": [
-      {
-        "head": "8039a279f7c8e057b89e41762d2b71b6e7e696f8",
-        "number": 299
-      }
-    ],
+    "main": "698619f8400fc84f831665ebbaa8ba0c665cdabc",
+    "open_pulls": [],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -259,7 +254,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-21T12:00:25.166546Z",
+  "observed_at": "2026-10-21T13:27:03.715769Z",
   "outputs": [
     "progress/index.html"
   ],
