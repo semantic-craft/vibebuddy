@@ -7,8 +7,8 @@
 - [安装、升级与卸载](docs/INSTALL.md)
 - [进度与交接](docs/HANDOFF.md)
 - [开发与代理约定](AGENTS.md)
-- [决策台账](docs/DECISIONS.md)
-- [UI 规格](docs/planning/backlog/voice-app/SPEC-ui-v1.md)
+- [现行决策](docs/DECISIONS.md)
+- [设计规范](docs/DESIGN-SPEC.md)
 
 Sonori 常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳过、勿扰与待播放数量；「阵容…」（⌘L）打开平台／说话者列表，在右侧检查器配置声音。「我的分组」用于跨平台整理；菜单栏面板列出最近几条回报，可重播或复制原文。「设置…」（⌘,）提供通用、声音服务商、摘要与来源配置。关闭全部窗口后仍留在菜单栏；打开阵容或设置时临时显示 Dock 图标。顶部胶囊浮层可在通用设置关闭。
 
@@ -29,7 +29,7 @@ Herdr（终端里跑多个智能体的工作区）只报告智能体状态：在
 
 Grok Build 按官方 [Hooks](https://docs.x.ai/build/features/hooks) 接入：安装后重开会话，可用 `grok inspect` 或 `/hooks` 确认。自定义 `GROK_HOME` 时，给 Sonori 进程传入同一绝对路径，或运行 `python3 scripts/sonori-hooks.py install --agents grok-build --grok-home /absolute/path`。Grok 同时加载 Claude 的 Hook 时仍归入 Grok，重复事件只播一次。`Stop` 是上游的停止检查点；若另一条 Hook 要求继续，本轮随后变更的回复仍会作为新回报。
 
-说话者与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。0.7 的 `inbox.sqlite` 首次启动时只导入说话者与设置，原文件改名为 `.migrated-<时间>` 备份、不删除；旧版的文件来源连接和已下线平台（Cursor、旧版 Grok Bot 缓存来源、OpenCode、ZCode）的说话者不导入。偏好 bundle ID 为 `com.sonori.agentvoice`；不使用网络监听端口或自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报。全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，菜单栏面板显示实际声音与备用原因。
+说话者与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。0.7 的 `inbox.sqlite` 首次启动时只导入说话者与设置，原文件改名为 `.migrated-<时间>` 备份、不删除；旧版的文件来源连接和已下线平台（Cursor、旧版 Grok Bot 缓存来源、OpenCode、ZCode）的说话者不导入。偏好 bundle ID 为 `com.sonori.agentvoice`；Hook 接收仅监听本机端口，不提供自动更新源；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报。全文最多朗读 11800 字符，超长明确失败且保留原文。默认失败不换声；只有显式允许备用声音时才尝试同语言 Edge／系统声音，菜单栏面板显示实际声音与备用原因。
 
 构建脚本生成本机架构的 ad-hoc 签名 App；不是 Developer ID 签名、公证或公开发行。运行产物不需要 Swift、Python、源码 checkout 或个人 API Key。
 
@@ -42,4 +42,6 @@ swift test
 
 「设置 › 人设」选全局人设，阵容侧栏可给某个说话者单独选。人设是 `~/Library/Application Support/Sonori/personalities/` 里的 Markdown 文件（首次启动从内置的 严肃播报／清甜／微醺／撒娇少女／火辣少妇 复制出来，可改可加）：元数据写语速、音高和各服务商的配套音色，「## 声线」是给语音服务商的发音指令，「## 口吻」是改写摘要的语气要求，「## 示例」是试听句。人设只改语气、声线和配套音色，不增删事实；系统声音和不支持指令的服务商只改摘要口吻。
 
-在「设置 › 摘要」选择兼容服务完整 HTTPS 地址、模型并通过安全输入框保存专用 API Key；默认未配置、不会发送正文。每个 agent 的「声音设置」可选全文／摘要和原语言／跟随音色／中文／英文／日文／韩语。处理在播放时发生，入队保存当时配置；原语言摘要失败回退原文并注明，翻译失败停止该条，语言与音色不兼容不换声。已生成的待播文本在重启后复用，不再请求模型；请求中被退出的任务可能在手动恢复时重新请求。详情保留生成时间、模型、目标语言和原文。早期边界见 SON-08 验收；后续真实样例和仍待确认的质量问题以 [HANDOFF](docs/HANDOFF.md) 及其 QA 链接为准。
+在「设置 › 摘要」选择兼容服务完整 HTTPS 地址、模型并通过安全输入框保存专用 API Key；默认未配置、不会发送正文。每个 agent 的「声音设置」可选全文／摘要和原语言／跟随音色／中文／英文／日文／韩语。处理在播放时发生，入队保存当时配置；原语言摘要失败回退原文并注明，翻译失败停止该条，语言与音色不兼容不换声。待播文本和回报只在本次进程内保留，重启清空。实际验收与已知限制见 [HANDOFF](docs/HANDOFF.md)。
+
+发布记录保存在 [GitHub Releases](https://github.com/semantic-craft/sonori/releases)。仓库保留现行源码、回归测试和维护文档；`.build`、`dist`、`.scratch` 均为可清理的本地产物。

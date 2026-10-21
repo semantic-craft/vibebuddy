@@ -1,15 +1,15 @@
 import AppKit
 
-// Raster packaging only. Dock artwork comes from Resources/Artwork (untracked);
-// the menu bar mark is drawn in code (Sources/SonoriApp/SuzuGlyph.swift).
+// Keep one source image and the App's required .icns; temporary sizes are reclaimed.
 // swift scripts/generate-app-icon.swift
-// iconutil -c icns Resources/AppIcon.iconset -o Resources/AppIcon.icns
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let resources = root.appendingPathComponent("Resources")
-let set = resources.appendingPathComponent("AppIcon.iconset")
+let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("sonori-icon-" + UUID().uuidString)
+let set = temporary.appendingPathComponent("AppIcon.iconset")
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: temporary) }
 func png(_ source: String, pixels: Int) throws -> Data {
-    let image = NSImage(contentsOf: resources.appendingPathComponent("Artwork/" + source))!
+    let image = NSImage(contentsOf: resources.appendingPathComponent(source))!
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
@@ -19,7 +19,12 @@ func png(_ source: String, pixels: Int) throws -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 for side in [16, 32, 128, 256, 512] {
-    try png("Anime-20261015/Mac-B-fullbleed.png", pixels: side).write(to: set.appendingPathComponent("icon_\(side)x\(side).png"))
-    try png("Anime-20261015/Mac-B-fullbleed.png", pixels: side * 2).write(to: set.appendingPathComponent("icon_\(side)x\(side)@2x.png"))
+    try png("AppIcon.png", pixels: side).write(to: set.appendingPathComponent("icon_\(side)x\(side).png"))
+    try png("AppIcon.png", pixels: side * 2).write(to: set.appendingPathComponent("icon_\(side)x\(side)@2x.png"))
 }
-try png("Anime-20261015/Mac-B-fullbleed.png", pixels: 1024).write(to: resources.appendingPathComponent("AppIcon-1024.png"))
+let process = Process()
+process.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
+process.arguments = ["-c", "icns", set.path, "-o", resources.appendingPathComponent("AppIcon.icns").path]
+try process.run()
+process.waitUntilExit()
+guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }

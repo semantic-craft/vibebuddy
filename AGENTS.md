@@ -2,7 +2,7 @@
 
 Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
 
-规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[决策台账](docs/DECISIONS.md) 很长，按工单号或关键词搜索相关条目，不必通读。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时在 DECISIONS 追加记录。
+规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[现行决策](docs/DECISIONS.md) 按主题列出当前约束。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时在 DECISIONS 追加记录。
 
 ## 目录与界面地图
 
@@ -68,7 +68,7 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 
 ## 界面约定
 
-实现或审阅界面前读 [UI v1 规格](docs/planning/backlog/voice-app/SPEC-ui-v1.md)，结合 [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) 检查以下事项；规格中的“代码现状”和前置条件是制定时的快照，当前进度以 HANDOFF 和代码为准。
+实现或审阅界面前读 [现行设计规范](docs/DESIGN-SPEC.md)，结合 [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) 检查以下事项；当前进度以 HANDOFF 和代码为准。
 
 - 菜单栏附加项：关窗不退出，三态含义清晰；打开阵容／设置时显示 Dock 图标，全部关窗后恢复菜单栏常驻。
 - 设置窗口：复用独立窗口，配置按通用、服务商、摘要、来源组织；未实现项不得伪装成可用功能。
