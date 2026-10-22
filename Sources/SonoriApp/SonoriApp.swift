@@ -62,6 +62,11 @@ import SonoriCore
                 let port = arguments.firstIndex(of: "--hook-port").flatMap { arguments.indices.contains($0 + 1) ? UInt16(arguments[$0 + 1]) : nil } ?? 9876
                 let token = arguments.firstIndex(of: "--hook-token-file").flatMap { arguments.indices.contains($0 + 1) ? URL(fileURLWithPath: arguments[$0 + 1]) : nil }
                 createdModel.startHooks(directory: directory, preview: hookPreview, port: port, tokenFile: token)
+            } else {
+                // No listener here, so say so instead of leaving 「未启动」 unexplained (#311); hooks in the
+                // fixture home still show as installed.
+                createdModel.hookStatus = "隔离实例不接收本机 Hook；日常 Sonori 启动时自动监听"
+                createdModel.refreshInstalledHooks()
             }
             model = createdModel; startupError = nil
             if isolated { AppDelegate.panelModel = createdModel }

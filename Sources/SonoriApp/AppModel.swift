@@ -42,6 +42,9 @@ import Combine
     var dshReceptionGeneration = UUID()
     @Published var dshStatus = "未启用只读监听"
     @Published var hookStatus = "Hook 接收未启动"
+    /// Platforms whose hook file holds Sonori's entries, published so 设置 › 平台 and the panel redraw on
+    /// install and removal (#310). `refreshInstalledHooks()` is the only writer and reads the disk.
+    @Published private(set) var installedHooks: Set<String> = []
     let onboarding: OnboardingController
     let loginItem: LoginItemController
     let voiceDirectory: VoiceDirectory
@@ -127,6 +130,7 @@ import Combine
     func perform(_ action: () throws -> Void) {
         do { try action() } catch { notice = "操作未保存：\(Self.failureMessage(error))" }
     }
+    func refreshInstalledHooks() { installedHooks = Set(Platform.all.map(\.id).filter { hookInstalled($0) }) }
     var sourcePreferences: SourcePreferences { store.snapshot.sourcePreferences ?? SourcePreferences() }
     func sourceEnabled(_ source: String) -> Bool { sourcePreferences.isEnabled(platform: source) }
     func awaitsOptIn(_ source: String) -> Bool { Platform.named(source)?.awaitsOptIn(in: sourcePreferences) ?? false }

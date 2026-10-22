@@ -47,6 +47,7 @@ import SonoriCore
             hookListener?.start(port: port)
             AppDelegate.hooksToStop = hookListener
             if !preview { upgradeInstalledHooks() }
+            refreshInstalledHooks()
             if preview {
                 // Reports live in memory only, so the acceptance scripts read them from the status
                 // file; keep it current as playback and summaries change.
@@ -139,6 +140,7 @@ import SonoriCore
     }
     /// Returns a user-facing result. Installing is an explicit opt-in, so it also turns reception on.
     func setHookInstalled(_ platform: String, _ install: Bool) -> String {
+        defer { refreshInstalledHooks() }
         let name = Platform.name(of: platform)
         do {
             let installer = try HookInstaller(home: sourceRoots.home, platform: platform, grokHome: sourceRoots.grokHome)
@@ -160,5 +162,13 @@ import SonoriCore
             return "未修改：\(Self.failureMessage(error))"
         }
     }
-
+    /// The row and detail buttons: the result goes to the shared notice, which the panel, the lineup
+    /// footer and both platform pages show (#310, #312).
+    func installHook(_ platform: String) { notice = setHookInstalled(platform, true) }
+    /// Removal is confirmed first, like the other destructive actions (#312). The confirmation is a
+    /// parameter so the rule is tested without an alert; the views use the native one.
+    func removeHook(_ platform: String, confirm: (DestructiveConfirmation) -> Bool = { $0.confirm() }) {
+        guard confirm(.removeHook(platform: Platform.name(of: platform))) else { return }
+        notice = setHookInstalled(platform, false)
+    }
 }

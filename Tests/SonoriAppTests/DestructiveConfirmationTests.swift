@@ -17,4 +17,10 @@ import XCTest
         XCTAssertEqual(confirmation.confirmTitle, "断开并删除")
         XCTAssertEqual(DestructiveConfirmation.cancelTitle, "取消")
     }
+    func testRemoveHookNamesPlatformAndWhatStays() {
+        let confirmation = DestructiveConfirmation.removeHook(platform: "Claude Code")
+        XCTAssertEqual(confirmation.title, "移除 Claude Code 的 Hook？")
+        XCTAssertTrue(confirmation.message.contains("其他设置不动"), confirmation.message)
+        XCTAssertEqual(confirmation.confirmTitle, "移除")
+    }
 }

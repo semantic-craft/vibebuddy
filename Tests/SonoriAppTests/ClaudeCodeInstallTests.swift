@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import SonoriCore
 @testable import SonoriApp
@@ -36,6 +37,50 @@ import SonoriCore
         }
         XCTAssertEqual(try AppModel(store: InboxStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHookApp-\(UUID())/inbox.json")), housekeeping: false)
             .setHookInstalled("deepseek-harness", true), "DeepSeek Harness 的接入由其自己的插件完成，Sonori 不写它的配置")
+    }
+
+    /// 设置 › 平台 redraws from this published set. Before it existed the page read the disk on each
+    /// pass and nothing published changed on install, so it kept 「未安装 Hook」 until reopened (#310);
+    /// the result went to a line inside the section instead of the shared notice (#312).
+    func testInstallingPublishesTheInstalledSetAndTheNotice() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHookPublish-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let model = AppModel(store: store, housekeeping: false, sourceRoots: SourceRoots(home: root.appendingPathComponent("home")))
+        let platform = Platform.display(CodexHook.source)
+        XCTAssertTrue(model.sourceEnabled(platform.id), "Codex is on by default, so turning it on publishes nothing else")
+        var published: [Set<String>] = []
+        let subscription = model.$installedHooks.dropFirst().sink { published.append($0) }
+        defer { subscription.cancel() }
+
+        model.installHook(platform.id)
+        XCTAssertEqual(published.last, [platform.id])
+        XCTAssertEqual(PlatformLink.resolve(platform, model: model, store: store), .hookInstalled)
+        XCTAssertTrue(model.notice.hasPrefix("已安装"), model.notice)
+
+        model.removeHook(platform.id) { _ in true }
+        XCTAssertEqual(published.last, [])
+        XCTAssertEqual(PlatformLink.resolve(platform, model: model, store: store), .unlinked)
+        XCTAssertTrue(model.notice.hasPrefix("已移除"), model.notice)
+    }
+
+    /// 「移除 Hook」 asks first, like the other destructive actions (#312): declining changes nothing on disk.
+    func testRemovingAHookNeedsConfirmation() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriHookConfirm-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let model = AppModel(store: store, housekeeping: false, sourceRoots: SourceRoots(home: root.appendingPathComponent("home")))
+        model.installHook(CodexHook.source)
+        let notice = model.notice
+        var asked: [DestructiveConfirmation] = []
+        model.removeHook(CodexHook.source) { asked.append($0); return false }
+        XCTAssertEqual(asked, [.removeHook(platform: "Codex")])
+        XCTAssertEqual(model.installedHooks, [CodexHook.source])
+        XCTAssertTrue(model.hookInstalled(CodexHook.source))
+        XCTAssertEqual(model.notice, notice, "a declined confirmation leaves no trace")
+        model.removeHook(CodexHook.source) { _ in true }
+        XCTAssertFalse(model.hookInstalled(CodexHook.source))
+        XCTAssertEqual(model.installedHooks, [])
     }
 
     /// A hook file written by the previous release has only Sonori's `Stop` entry. On that build
