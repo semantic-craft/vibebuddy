@@ -41,8 +41,17 @@ import XCTest
         XCTAssertEqual(SpeechPrefix.text(speaker: speaker, preferences: preferences), "小 X 报告")
         speaker.prefix = "沙拉说"
         XCTAssertEqual(SpeechPrefix.text(speaker: speaker, preferences: preferences), "沙拉说", "the speaker's own phrase wins")
-        XCTAssertEqual(SpeechPrefix.introduction(name: "Claude Code · sonori", persona: "撒娇少女", language: .chinese), "我是Claude Code · sonori，使用撒娇少女人设。")
-        XCTAssertEqual(SpeechPrefix.introduction(name: "Codex", persona: nil, language: .japanese), "Codexです。")
+        XCTAssertEqual(SpeechPrefix.introduction(name: "Codex", language: .japanese), "Codexです。")
+    }
+
+    func testTheIntroductionNamesTheSpeakerNotItsPersona() throws {
+        let store = try store()
+        store.personas = PersonaLibraryLoader.bundled()
+        try store.setPersona("sajiao")
+        try HookIngest.receive(hook(session: "s1", turn: "t1"), in: store, roots: roots)
+        let job = try XCTUnwrap(store.snapshot.queue.first)
+        XCTAssertEqual(job.voice.style, "sajiao", "the persona still shapes the voice")
+        XCTAssertEqual(job.introduction, "我是Codex · sonori。", "the persona is heard, not announced")
     }
 
     func testASessionIntroducesItselfOnceAndTheIntroductionSurvivesASupersededStart() throws {

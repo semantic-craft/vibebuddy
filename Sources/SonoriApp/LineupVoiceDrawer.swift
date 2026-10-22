@@ -132,7 +132,7 @@ struct LineupVoiceDrawer: View {
             Text("每条播报开头先说这句，便于盲听分辨。留空则按设置 › 播报的默认规则（现在是「\(store.announcements.prefixMode.label)」）。").font(Theme.Font.meta).foregroundStyle(.secondary)
             Toggle("新会话自我介绍", isOn: Binding(get: { profile.introducesSession ?? store.announcements.introducesSessions }, set: { value in model.perform { try store.setIntroducesSession(value, for: profile.id) } }))
                 .hitArea().accessibilityIdentifier(ax("introduce")).accessibilityValue((profile.introducesSession ?? store.announcements.introducesSessions) ? "已开启" : "已关闭")
-            Text("第一次收到这个会话的回报时，先说「\(SpeechPrefix.introduction(name: profile.name, persona: PersonaLibrary.shared.catalog[effectiveProfile.voice.style ?? store.snapshot.persona]?.name, language: .chinese).trimmingCharacters(in: CharacterSet(charactersIn: "。 ")))」。").font(Theme.Font.meta).foregroundStyle(.secondary)
+            Text("第一次收到这个会话的回报时，先说「\(SpeechPrefix.introduction(name: profile.name, language: .chinese).trimmingCharacters(in: CharacterSet(charactersIn: "。 ")))」。").font(Theme.Font.meta).foregroundStyle(.secondary)
             if profile.introducesSession != nil {
                 Button("跟随全局设置") { model.perform { try store.setIntroducesSession(nil, for: profile.id) } }.accessibilityIdentifier(ax("introduceFollow"))
             }

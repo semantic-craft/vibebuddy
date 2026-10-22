@@ -349,7 +349,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
     }
     /// The job for a report, opening with its speaker's prefix. An automatic job for a session
     /// speaking for the first time in this process introduces the session instead: who its
-    /// speaker is and whose voice it borrows, so only a session merged under a speaker has one.
+    /// speaker is, so only a session merged under a speaker has one.
     func speechJob(for report: Report, profile: AgentProfile, speaker: AgentProfile?, state: InboxSnapshot, automatic: Bool) -> SpeechJob {
         var job = SpeechJob(report: report, profile: profile, textService: state.textService, automatic: automatic, defaultReading: state.milestoneReading, defaultPersona: state.persona, personas: personas)
         let preferences = state.announcements ?? AnnouncementPreferences()
@@ -357,7 +357,7 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
         let introduces = speaker?.introducesSession ?? preferences.introducesSessions
         if automatic, introduces, let speaker, speaker.id != report.agent, !introducedSessions.contains(report.agent) {
             let language = TurnOpening.language(reading: job.reading, voiceLanguage: job.voice.language)
-            job.introduction = SpeechPrefix.introduction(name: speaker.name, persona: personas[job.voice.style]?.name, language: language)
+            job.introduction = SpeechPrefix.introduction(name: speaker.name, language: language)
             introducedSessions.insert(report.agent)
         }
         return job
