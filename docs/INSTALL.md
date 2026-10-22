@@ -100,19 +100,19 @@ python3 scripts/app-lifecycle.py recover
 正常退出与 TERM/INT 会注销并删除本次包。包装进程被强杀后，App 持有继承锁；下一次 run/recover 只回收已退出且带所有权标记的会话，清理失败保留记录并报错。
 未带标记的历史临时目录、其他工作区、手机模拟器包不自动扫描或删除。只有本流程拥有的 Mac 验收包受此管理。
 
-本机安装分预览与执行，以下操作需要先自行退出日常 App；命令不会代为退出或重启。候选包必须用固定证书签名：普通包用 `SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh`（取钥匙串里第一个 Apple Development 身份，也可填具体身份名），1Password 开发包用 `build-development-app.sh`：
+本机安装分预览与执行，以下操作需要先自行退出日常 App；命令不会代为退出，`--apply` 装好后会自己启动新包。候选包必须用固定证书签名：普通包用 `SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh`（取钥匙串里第一个 Apple Development 身份，也可填具体身份名），1Password 开发包用 `build-development-app.sh`：
 
 ```sh
 SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app"
 python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app" --apply
-open ~/Applications/Sonori.app
 ```
 
 安装入口拒绝 ad hoc 签名的包：ad hoc 的指定要求就是每次构建都会变的 cdhash，钥匙串和隐私授权认不出新包，每次安装后都会要求输入登录密码（#156、2026-10-19）。已安装包是证书签名时，换了签名身份的候选包也会被拒绝。不通过安装命令重签。不带 `SONORI_SIGN_IDENTITY` 的普通构建仍是 ad hoc，用于打包与验证。
 默认不安装，`--apply` 才复制。另一标准安装位置已有包（含软链）时拒绝，迁移需单独处理；路径别名规范化后检查运行状态。运行中的目标拒绝替换；旧包先保存为 `.Sonori-backups/<UUID>.zip`，不再新增可注册的回滚 App 目录。
 新包先暂存并验签，注册失败恢复旧包；不会修改应用数据或偏好，不自动开启登录项。
 安装成功后注销源构建包入口，清理失败明确报错（此时新版可能已经安装，不能把错误当作没有安装）。
+随后只用正常登录启动的那组变量 `open` 新包：HOME、USER、LOGNAME、SHELL、系统的用户 TMPDIR、launchd 的 SSH_AUTH_SOCK、固定 PATH。LaunchServices 会把打开者的环境交给 App，从终端或代理 shell 直接 `open` 会把会话令牌、开发凭据和 `PNPM_HOME` 一类工具变量带进去。启动后用 `ps -E` 按变量名核对，除这些和 launchd 给每个 App 加的变量外还有别的，就只报变量名并返回非零；这时 App 已装好并在运行，退出后从 Finder 启动即可。
 已有的回滚目录不自动迁移；需要恢复时先解压到明确临时目录，再通过同一安装入口选择该包。
 手工打开其他 App 副本仍可能重新注册，系统注册表不是永久封禁名单；统一入口和下面的检查是仓库支持的防复发路径。
 

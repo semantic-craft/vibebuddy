@@ -41,6 +41,8 @@ class LifecycleTests(unittest.TestCase):
         self.requirements = {}
         signed = patch.object(life, 'requirement', create=True, side_effect=lambda app: self.requirements.get(app, STABLE))
         signed.start(); self.addCleanup(signed.stop)
+        launcher = patch.object(life, 'launch', create=True, return_value=4242)
+        self.launch = launcher.start(); self.addCleanup(launcher.stop)
         self.commands = []
 
     @patch.object(life, 'stopped')
@@ -79,6 +81,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(len(self.commands), 1)
         self.assertFalse((self.daily.parent / '.Sonori-backups').exists())
         unregister.assert_not_called()
+        self.launch.assert_not_called()
 
     @patch.object(life, 'stopped', side_effect=ValueError('running'))
     @patch.object(life, 'command')
@@ -98,6 +101,8 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual([a for a in self.commands if a[0] == life.LS], [(life.LS, '-f', self.daily)])
         self.assertFalse(list(self.daily.parent.glob('.sonori-install-*')))
         self.assertTrue(self.source.exists())
+        # The installer starts it, so nobody opens it from a shell full of tokens and keys.
+        self.launch.assert_called_once_with(self.daily)
 
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister')
@@ -256,7 +261,7 @@ class ReviewRegressions(unittest.TestCase):
         for requested in paths:
             for observed in paths:
                 with self.subTest(requested=requested, observed=observed):
-                    with patch.object(life.subprocess, 'check_output', return_value=str(observed / 'Contents/MacOS/Sonori')):
+                    with patch.object(life.subprocess, 'check_output', return_value=f'  123 {observed}/Contents/MacOS/Sonori'):
                         with self.assertRaisesRegex(ValueError, 'running'):
                             life.stopped(requested)
 
@@ -325,6 +330,34 @@ class ReviewRegressions(unittest.TestCase):
         self.assertIs(caught.exception, primary)
         unregister.assert_called_once_with(self.source)
         self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+
+
+class LaunchTests(unittest.TestCase):
+    """2026-10-21 and 10-22: the daily App, opened from an agent's shell, held its session tokens and keys."""
+    def setUp(self):
+        self.daily = Path('/fixture/Applications/Sonori.app')
+        self.opened = []
+        inherited = patch.dict(os.environ, {'XAI_API_KEY': 'fixture-secret', 'SONORI_DEVELOPMENT_CREDENTIALS': '1', 'PNPM_HOME': '/fixture'})
+        inherited.start(); self.addCleanup(inherited.stop)
+        opener = patch.object(life, 'command', side_effect=lambda *args, env=None: self.opened.append((args, env)))
+        opener.start(); self.addCleanup(opener.stop)
+        found = patch.object(life, 'processes', create=True, return_value=[4242])
+        found.start(); self.addCleanup(found.stop)
+
+    def test_daily_app_gets_only_the_login_variables(self):
+        started = {'COMMAND_MODE', 'HOME', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'USER', 'XPC_FLAGS', '__CFBundleIdentifier'}
+        with patch.object(life, 'environment_names', create=True, return_value=started):
+            self.assertEqual(life.launch(self.daily), 4242)
+        (args, env), = self.opened
+        self.assertEqual(args, ('/usr/bin/open', self.daily))
+        self.assertTrue({'HOME', 'PATH', 'TMPDIR'} <= set(env) <= {'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'SSH_AUTH_SOCK', 'PATH'})
+
+    def test_other_variables_in_the_started_app_are_named_without_values(self):
+        listing = f'{self.daily}/Contents/MacOS/Sonori HOME=/Users/fixture PATH=/usr/bin XPC_FLAGS=0x0 XAI_API_KEY=fixture-secret\n'
+        with patch.object(life.subprocess, 'check_output', return_value=listing):
+            with self.assertRaisesRegex(RuntimeError, 'XAI_API_KEY') as caught:
+                life.launch(self.daily)
+        self.assertNotIn('fixture-secret', str(caught.exception))
 
 
 class SmokeEvidenceTests(unittest.TestCase):

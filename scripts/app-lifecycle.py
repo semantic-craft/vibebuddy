@@ -7,12 +7,14 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import pwd
 import re
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,8 +28,8 @@ QA_IDENTITY = IDENTITY + '.qa'
 SYSTEM_APP = Path('/Applications/Sonori.app')
 
 
-def command(*args):
-    return subprocess.run([str(x) for x in args], check=True)
+def command(*args, env=None):
+    return subprocess.run([str(x) for x in args], check=True, env=env)
 
 
 def info(app):
@@ -39,10 +41,20 @@ def info(app):
     return value
 
 
-def stopped(app):
-    processes = subprocess.check_output(['/bin/ps', '-axo', 'comm='], text=True)
+def processes(app):
+    """PIDs of the processes running an executable inside this App."""
     contents = (app / 'Contents').resolve()
-    if any(contents in Path(line.strip()).resolve().parents for line in processes.splitlines() if line.strip().startswith('/')):
+    found = []
+    for line in subprocess.check_output(['/bin/ps', '-axo', 'pid=,comm='], text=True).splitlines():
+        pid, _, path = line.strip().partition(' ')
+        path = path.strip()
+        if pid.isdigit() and path.startswith('/') and contents in Path(path).resolve().parents:
+            found.append(int(pid))
+    return found
+
+
+def stopped(app):
+    if processes(app):
         raise ValueError(f'App is running; quit it yourself before installation: {app}')
 
 
@@ -238,6 +250,47 @@ def finish_install(stage, source, remove_stage):
         raise failure
 
 
+# launchd adds these to every App it starts, however it was opened.
+LAUNCHD_NAMES = {'COMMAND_MODE', 'OSLogRateLimit', 'XPC_FLAGS', 'XPC_SERVICE_NAME', '__CFBundleIdentifier', '__CF_USER_TEXT_ENCODING'}
+
+
+def login_environment():
+    """What a login launch gives an App, taken from the system rather than the caller."""
+    user = pwd.getpwuid(os.getuid())
+    # 65537 is _CS_DARWIN_USER_TEMP_DIR, the per-user TMPDIR launchd hands to Apps.
+    environment = {'HOME': user.pw_dir, 'USER': user.pw_name, 'LOGNAME': user.pw_name, 'SHELL': user.pw_shell,
+                   'TMPDIR': os.confstr(65537), 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'}
+    agent = subprocess.run(['/bin/launchctl', 'getenv', 'SSH_AUTH_SOCK'], capture_output=True, text=True).stdout.strip()
+    if agent:
+        environment['SSH_AUTH_SOCK'] = agent
+    return environment
+
+
+def environment_names(pid):
+    """The variable names, never the values, a process started with."""
+    listing = subprocess.check_output(['/bin/ps', '-E', '-ww', '-o', 'command=', '-p', str(pid)], text=True, errors='replace')
+    return set(re.findall(r'(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=', listing))
+
+
+def launch(app):
+    # LaunchServices hands the opener's environment to the App: opened from an agent's
+    # shell, the daily App held its session tokens and development keys (2026-10-21, 10-22).
+    environment = login_environment()
+    command('/usr/bin/open', app, env=environment)
+    deadline = time.monotonic() + 10
+    while not (pids := processes(app)):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f'{app} is installed but did not start; start it from Finder')
+        time.sleep(0.2)
+    names = environment_names(pids[0])
+    extra = names - set(environment) - LAUNCHD_NAMES
+    if extra:
+        raise RuntimeError(f'{app} is installed and running (pid {pids[0]}) with variables a login launch does not give it: '
+                           f'{", ".join(sorted(extra))}; quit it and start it from Finder')
+    print(f'Started {app} (pid {pids[0]}) with {", ".join(sorted(names))}', flush=True)
+    return pids[0]
+
+
 BACKUPS_KEPT = 3
 
 
@@ -265,7 +318,7 @@ def install(source, destination, apply=False):
     stopped(destination)
     command('/usr/bin/codesign', '--verify', '--strict', source)
     require_stable_signature(source, destination)
-    print(f'{"Install" if apply else "Preview only"}: {source} -> {destination} ({metadata.get("CFBundleShortVersionString")})', flush=True)
+    print(f'{"Install and start" if apply else "Preview only"}: {source} -> {destination} ({metadata.get("CFBundleShortVersionString")})', flush=True)
     if not apply:
         return
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -317,6 +370,7 @@ def install(source, destination, apply=False):
                 if pending is None:
                     raise
                 print(f'Additional cleanup failure: {error}', file=sys.stderr)
+    launch(destination)
 
 
 def main():

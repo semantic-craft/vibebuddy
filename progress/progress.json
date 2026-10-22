@@ -195,11 +195,11 @@
         "updated_at": "2026-10-22T12:39:02Z"
       }
     ],
-    "main": "d4d21eb545f3cd53f50e9942c27c020e894f1139",
+    "main": "441b49ac445f69f43b470996207026b20b1cd329",
     "open_pulls": [
       {
-        "head": "61e373241441a9b393776f445e8209e8d8ac0c20",
-        "number": 336
+        "head": "b354686d6d6697815c92e8dad532c1e60bb82310",
+        "number": 337
       }
     ],
     "pulls": [
@@ -397,10 +397,18 @@
       },
       {
         "base": "d4d21eb545f3cd53f50e9942c27c020e894f1139",
-        "head": "61e373241441a9b393776f445e8209e8d8ac0c20",
-        "merge_commit": "7f7ef4d73b37a08918b9fd46a05087afe502107a",
-        "merged": false,
+        "head": "2d11d86a85c1d7ec52a2ff08c10258de0de0360b",
+        "merge_commit": "441b49ac445f69f43b470996207026b20b1cd329",
+        "merged": true,
         "number": 336,
+        "state": "closed"
+      },
+      {
+        "base": "441b49ac445f69f43b470996207026b20b1cd329",
+        "head": "b354686d6d6697815c92e8dad532c1e60bb82310",
+        "merge_commit": "d3ade3ae8ac3f36e0cbb051207eeea2348d39d1a",
+        "merged": false,
+        "number": 337,
         "state": "open"
       }
     ],
@@ -478,7 +486,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-22T13:01:36.966838Z",
+  "observed_at": "2026-10-22T13:14:51.481429Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -593,6 +601,11 @@
               "kind": "pull",
               "note": "测试入口在所有步骤前去掉继承的开发凭据变量；scripts/test-check.py 对原入口失败、改后通过。",
               "ref": 336
+            },
+            {
+              "kind": "pull",
+              "note": "日常 App 由 install 装好后按登录启动的环境启动，并按变量名核对；在带开发凭据的 shell 里重装同一构建，新进程只有登录那组变量。",
+              "ref": 337
             }
           ],
           "id": "delivery-docs",
@@ -850,7 +863,8 @@
       330,
       332,
       334,
-      336
+      336,
+      337
     ]
   }
 }
