@@ -31,6 +31,8 @@ enum AXID {
     static let autoReceiveToggle = "sonori.autoReceive.toggle"
     static let sourceSettings = "sonori.sources.settings"
     static let summaryConnect = "sonori.summary.connect"
+    static let summaryStatus = "sonori.summary.status"
+    static let summaryMore = "sonori.summary.more"
     static let summaryProvider = "sonori.summary.provider"
     static let summaryResult = "sonori.summary.result"
     static let voiceConnectionResult = "sonori.voice.connectionResult"
@@ -64,4 +66,6 @@ enum AXID {
     static func sourceDetail(_ id: String) -> String { "sonori.settings.platform.\(id)" }
     static func report(_ id: String) -> String { "sonori.menu.report.\(id)" }
     static func voiceConnect(_ id: String) -> String { "sonori.voice.connect.\(id)" }
+    static func voiceStatus(_ id: String) -> String { "sonori.voice.status.\(id)" }
+    static func voiceMore(_ id: String) -> String { "sonori.voice.more.\(id)" }
 }

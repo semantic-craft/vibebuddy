@@ -264,11 +264,11 @@ private struct CredentialEchoSynth: SpeechSynthesizer {
         let reading = Task { await services.storedKey(.grok) }
         try await waitFor { repair.entered }
         try await Task.sleep(for: .milliseconds(5200))
-        XCTAssertEqual(services.statuses[.grok], "仍在等待钥匙串，请处理系统授权；结果尚未确认")
+        XCTAssertEqual(services.statuses[.grok], .waitingForKeychain)
         repair.release()
         let key = await reading.value
         XCTAssertEqual(key, "old")
-        XCTAssertEqual(services.statuses[.grok], "已保存 · 待测试", "completed repair must clear the pending warning")
+        XCTAssertEqual(services.statuses[.grok], .untested(keyless: false), "completed repair must clear the pending warning")
     }
 
     func testSynthesisWaitsForPendingVoiceSaveAndUsesConfirmedKey() async throws {
