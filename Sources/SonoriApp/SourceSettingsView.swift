@@ -98,7 +98,7 @@ private struct PlatformSettingsDetail: View {
     private var footer: String {
         switch platform.id {
         case "deepseek-harness": "文件变化时只读新增内容，完成后播报最终回复；不保存正文副本、不补播历史任务。"
-        case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；不轮询，不读其他会话。"
+        case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；中途停止、出错或达到上限的一轮不播完成。不轮询，不读其他会话。"
         case GrokBotCache.source: "Grok Bot 没有本机钩子：开启后 Sonori 监听 Grok Bot 桌面版在本机的会话缓存，你发消息时播开场，Bot 每条回复到达即播，每个 Bot 是一位说话者、可单独选声音。只播开启之后的新消息，不轮询，不保存回报，不读登录信息；群聊不播。"
         case HerdrFeed.source: "Herdr 只报告智能体状态、不带回复正文：开启后 Sonori 连接 Herdr 的本机 socket，智能体开始时播开场，完成时说「完成了」，等授权时说「在等你确认」。每个智能体在每个项目是一位说话者、可单独选声音。Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 由各自的钩子播报，Herdr 里不重复播。不轮询，不读窗格内容，不保存回报。"
         default: "只接收每轮的开始信号和最终回复，不读取会话记录。"
@@ -223,7 +223,7 @@ private struct HookInstallSection: View {
         switch platform.id {
         case CodexHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
         case GrokBuildHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，只修改 Sonori 的文件并先备份。新开的 Grok Build 会话生效；可用 grok inspect 或 /hooks 核对。自定义 GROK_HOME 时，可用仓库安装脚本的 --grok-home 指定。"
-        case AntigravityHook.source: "在 \(file) 加名为 sonori 的一组钩子（PreInvocation 与 Stop），先备份，保留其他钩子。Antigravity 桌面 App、IDE 与 agy 命令行共用这份文件；新开的会话生效。"
+        case AntigravityHook.source: "在 \(file) 加名为 sonori 的一组钩子（PreInvocation 与 Stop），先备份，保留其他钩子。Antigravity 桌面 App（2.6.0 及以上）、IDE 与 agy 命令行共用这份文件；新开的会话生效。"
         default: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。"
         }
     }

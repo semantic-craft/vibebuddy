@@ -93,3 +93,14 @@ Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个�
 - `.accessibilityIdentifier` 只放在无障碍元素上（`Form`、按钮，或 `.accessibilityElement(children: .contain)` 的行），不放在 `Group` 或普通 `HStack` 上，否则会盖掉子元素的标识。
 
 依据：用户 2026-10-22 指出已接入的 Mac 仍被要求「设置平台」及多处粗糙交互；做法参考 AgentDock 的固定状态词表、单动作行与逐动作反馈，只借机制，未复制代码。
+
+## 2026-10-22 · Antigravity 桌面 App 2.x 的回合边界
+
+用户要求支持最新的 Antigravity 桌面 App（`com.google.antigravity`，不是 IDE）。App、IDE 与 `agy` 共用一个 harness 和 `~/.gemini/config/hooks.json`，沿用名为 `sonori` 的一组 `PreInvocation`／`Stop`，不另装一套；App 自 2.6.0 起才在回合结束时运行自定义 Hook。命令 Hook 的载荷不带正文（`lastUserInput`、`finalModelOutput` 是内部字段，交给命令前被剥掉），仍按钩子给的路径读本轮 transcript：
+
+- 先读精简的 `transcript.jsonl`；回复那几步被截断（`truncated_fields` 含 `content`）时，才按 `step_index` 到 `transcript_full.jsonl` 尾部取完整正文，取不到用精简版。完整版保留全部工具输出，长回合的尾部 1 MiB 可能已不含本轮提示词，所以不再优先读它。
+- 回复是运行结束时模型最后的文字：最后一次工具调用之后的 `PLANNER_RESPONSE`。带工具调用的那句是过程叙述，不当回复。
+- `terminationReason` 为取消、停下（HALT）、出错或达到上限（`MAX_*`），或 `error` 非空时，不当完成回报；不认识的原因照常回报。与 Grok Build「失败、取消、子任务不当完成回报」一致。`fullyIdle` 不过滤：后台进程可能一直不结束，同一回复的第二次 `Stop` 由去重吞掉。
+- 回合身份含提示词的 `step_index`：同一会话再输入同样的话（如「继续」）是新的一轮，会再播开场。
+
+依据：App 2.25.0 随附的会话记录说明（字段含义，以及「先读精简版、有截断才回查完整版对应行」）；App 内置 language server 的终止原因枚举（`EXECUTOR_TERMINATION_REASON_*`）；[官方 Hooks 文档](https://antigravity.google/docs/hooks)与 2.6.0 更新说明。只看了字段名与枚举，没有读真实 `~/.gemini`。
