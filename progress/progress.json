@@ -189,7 +189,7 @@
         "updated_at": "2026-10-22T03:37:46Z"
       }
     ],
-    "main": "478f801bf646e0d9988023357592cd19bfede8fc",
+    "main": "fd62b78a19b07b3d2ecf34c6ef306ffe86b0f28e",
     "open_pulls": [],
     "pulls": [
       {
@@ -359,9 +359,24 @@
         "merged": true,
         "number": 329,
         "state": "closed"
+      },
+      {
+        "base": "478f801bf646e0d9988023357592cd19bfede8fc",
+        "head": "d5f8529738533f6a3ea35254c14a7b5869ac4e37",
+        "merge_commit": "fd62b78a19b07b3d2ecf34c6ef306ffe86b0f28e",
+        "merged": true,
+        "number": 330,
+        "state": "closed"
       }
     ],
     "releases": [
+      {
+        "draft": false,
+        "id": 420315687,
+        "prerelease": false,
+        "published_at": "2026-10-22T04:43:01Z",
+        "tag": "v0.11.0"
+      },
       {
         "draft": false,
         "id": 419229930,
@@ -428,7 +443,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-22T04:37:42.865301Z",
+  "observed_at": "2026-10-22T04:45:35.443500Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -519,12 +534,17 @@
               "kind": "pull",
               "note": "0.10.1 发布核验记录。",
               "ref": 298
+            },
+            {
+              "kind": "pull",
+              "note": "0.11.0 定版，HANDOFF／DECISIONS／DESIGN-SPEC 与进度页对齐交互整理。",
+              "ref": 330
             }
           ],
           "id": "delivery-docs",
           "next": "后续版本按实际发布与安装结果分别更新记录。",
           "status": "done",
-          "summary": "覆盖安装说明、测试入口与 0.10.1 交付记录；仓库交付、实际安装与试听结果分别核对。",
+          "summary": "覆盖安装说明、测试入口与 0.10.1、0.11.0 交付记录；仓库交付、实际安装与试听结果分别核对。",
           "title": "交付说明与测试入口维护"
         },
         {
@@ -575,15 +595,20 @@
         {
           "evidence": [
             {
-              "kind": "file",
-              "note": "版本与构建号的来源。",
-              "ref": "scripts/build-app.sh"
+              "kind": "release",
+              "note": "GitHub Release 的发布时间与标记；核验命令与结果写在记录 PR。",
+              "ref": "v0.11.0"
+            },
+            {
+              "kind": "pull",
+              "note": "定版与文档、进度页对齐。",
+              "ref": 330
             }
           ],
           "id": "release-0110",
-          "next": "合并后构建、公证并发布 v0.11.0，回下载核验后把本项改为 done 并更新 HANDOFF 与本机安装记录。",
-          "status": "in_progress",
-          "summary": "版本号与构建号已定为 0.11.0 build 29，内容为前端交互走查修复；发行包构建、公证、GitHub Release 与回下载核验尚未进行。",
+          "next": "安装方式见 docs/INSTALL.md；真实回报与听感按 HANDOFF 用户验收清单。",
+          "status": "done",
+          "summary": "0.11.0 build 29 已发布：Developer ID 签名、公证与 stapling、Gatekeeper 评估、回下载 SHA256 与逐字节比对通过；隔离原生烟测 38 项通过。发布证据不代表用户安装或试听。",
           "title": "0.11.0 发布"
         },
         {
@@ -609,9 +634,9 @@
             }
           ],
           "id": "installation-record",
-          "next": "0.11.0 发布后用生命周期安装器更新日常 App，并核对版本与构建号。",
+          "next": "真实试听按 HANDOFF 用户验收清单记录；发现问题开 issue 注明 0.11.0 build 29。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 为 0.10.1 build 28（main 478f801 以 Apple Development 固定签名构建）；0.11.0 发布后按安装器结果更新。HANDOFF 提供记录依据，设备现状以当次核验为准。",
+          "summary": "本机 Sonori.app 已由生命周期安装器从 0.10.1 升级到 0.11.0 build 29（Apple Development 固定签名，plist 与运行进程核对）；新包上的 Hook／DSH 真实试听未重跑。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -747,7 +772,8 @@
       324,
       326,
       327,
-      329
+      329,
+      330
     ]
   }
 }
