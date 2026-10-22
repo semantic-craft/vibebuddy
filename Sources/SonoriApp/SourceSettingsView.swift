@@ -14,17 +14,18 @@ struct SourceSettingsView: View {
                 Form {
                     Section("本机 Hook 接收") {
                         Text(model.hookStatus).accessibilityIdentifier("sonori.hooks.status")
-                        Text("每个平台的 Hook 在它自己的详情页安装；安装不代表已收到回报。什么时候播、怎么开头在「播报」页设置。")
+                        Text("Hook 在行内直接安装，在详情页移除；安装不代表已收到回报。什么时候播、怎么开头在「播报」页设置。")
                             .font(Theme.Font.meta).foregroundStyle(.secondary)
                     }
                     ForEach(Platform.all) { platform in
+                        let link = PlatformLink.resolve(platform, model: model, store: store)
                         HStack {
                             Button { preferences.sourceDetail = platform.id } label: {
                                 SonoriRow {
                                     PlatformBadge(source: platform.id)
                                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
                                         Text(platform.name)
-                                        PlatformConnectionStatus(platform: platform, model: model, store: store)
+                                        PlatformConnectionStatus(platform: platform, link: link, store: store)
                                             .font(Theme.Font.body).foregroundStyle(.secondary)
                                     }
                                     Spacer()
@@ -32,6 +33,13 @@ struct SourceSettingsView: View {
                                 }.contentShape(Rectangle())
                             }.buttonStyle(SonoriRowStyle()).accessibilityIdentifier(AXID.sourceDetail(platform.id)).accessibilityLabel("打开 " + platform.name + " 详情").accessibilityElement(children: .combine)
                                 .accessibilityHint("打开平台详情")
+                            // One action at most, only while the platform is on but cannot report yet (#311);
+                            // the switch is the row's control for every other state.
+                            if link.offersInstall {
+                                Button("安装 Hook") { model.installHook(platform.id) }
+                                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "install"))
+                                    .accessibilityHint("写入 " + platform.name + " 的 hook 文件并开始接收")
+                            }
                             Toggle(platform.name, isOn: Binding(get: { model.sourceEnabled(platform.id) }, set: { model.setPlatformEnabled(platform.id, $0) }))
                                 .labelsHidden().toggleStyle(.switch)
                                 .accessibilityIdentifier(AXID.sourceToggle(platform.id))
@@ -40,35 +48,43 @@ struct SourceSettingsView: View {
                                 .accessibilityAction { model.setPlatformEnabled(platform.id, !model.sourceEnabled(platform.id)) }
                         }.padding(.vertical, Theme.Space.sm)
                     }
+                    ActionNotice(model: model)
                 }.formStyle(.grouped)
+                    // Read from disk once per visit, so a hook file edited by hand shows after reopening the page.
+                    .task { model.refreshInstalledHooks() }
             }
         }.accessibilityIdentifier(AXID.sourceSettings)
     }
 }
 
+/// One vocabulary for every platform, DSH included: the typed link and its symbol, never a
+/// listener's log line (#313).
 private struct PlatformConnectionStatus: View {
     let platform: Platform
-    @ObservedObject var model: AppModel
+    let link: PlatformLink
     @ObservedObject var store: InboxStore
-    private var status: (text: String, symbol: String) {
-        if platform.id == "deepseek-harness", model.sourceEnabled(platform.id) { return (model.dshStatus, "doc.text.magnifyingglass") }
-        let link = PlatformLink.resolve(platform, model: model, store: store)
-        let count = store.snapshot.reports.filter { $0.agent.source == platform.id }.count
-        switch link {
-        case .awaitingOptIn: return ("未启用 · 打开后才接收", "pause.circle")
-        case .turnedOff: return ("已停用", "pause.circle")
-        case .unlinked: return (link.label, "minus.circle")
-        default: return (link.label(reportCount: count > 0 ? count : nil), "antenna.radiowaves.left.and.right")
-        }
-    }
     var body: some View {
+        let reports = store.snapshot.reports.filter { $0.agent.source == platform.id }
+        let text = link.label(reportCount: reports.isEmpty ? nil : reports.count)
         HStack(spacing: Theme.Space.xs) {
-            Label(status.text, systemImage: status.symbol)
-            if let latest = store.snapshot.reports.filter({ $0.agent.source == platform.id }).map(\.receivedAt).max() {
+            Label(text, systemImage: link.symbol)
+            if let latest = reports.map(\.receivedAt).max() {
                 RelativeTimeLabel(date: latest, identifier: AXID.child(AXID.sourceDetail(platform.id), "time")).font(Theme.Font.meta)
             }
         }.accessibilityElement(children: .combine)
-            .accessibilityLabel(platform.name + "连接状态").accessibilityValue(status.text)
+            .accessibilityLabel(platform.name + "连接状态").accessibilityValue(text)
+    }
+}
+
+/// The shared action notice (install and remove results, save failures), which the panel and the
+/// lineup footer show too; nothing while there is none (#312).
+private struct ActionNotice: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        if !model.notice.isEmpty {
+            Text(model.notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(2).help(model.notice)
+                .accessibilityIdentifier(AXID.child(AXID.sourceSettings, "notice"))
+        }
     }
 }
 
@@ -99,7 +115,7 @@ private struct PlatformSettingsDetail: View {
                     Toggle("接收\(platform.name)", isOn: Binding(get: { model.sourceEnabled(platform.id) }, set: { model.setPlatformEnabled(platform.id, $0) }))
                         .hitArea().accessibilityIdentifier(AXID.sourceToggle(platform.id))
                         .accessibilityValue(model.sourceEnabled(platform.id) ? "已开启" : "已关闭")
-                    PlatformConnectionStatus(platform: platform, model: model, store: store)
+                    PlatformConnectionStatus(platform: platform, link: PlatformLink.resolve(platform, model: model, store: store), store: store)
                 }
                 PlatformSpeakersSection(platform: platform, model: model, store: store)
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
@@ -108,8 +124,9 @@ private struct PlatformSettingsDetail: View {
                 Section { EmptyView() } footer: {
                     Text(footer)
                 }
-                let notice = model.notice.isEmpty ? PlatformLink.notice(Platform.all.map { PlatformLink.resolve($0, model: model, store: store) }) : model.notice
-                Text(notice).font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1).help(notice)
+                // Only an action's outcome here: this platform's standing is the 接收 row above, and the
+                // all-platform receive notice put another platform's 「已收到回报。」 on this page (#311).
+                ActionNotice(model: model)
             }.formStyle(.grouped)
         }
     }
@@ -176,25 +193,25 @@ private struct SpeakerVoiceSheet: View {
 private struct HookInstallSection: View {
     let platform: Platform
     @ObservedObject var model: AppModel
-    @State private var installed: Bool?
     @State private var needsUpgrade = false
-    @State private var result = ""
+    private var installed: Bool { model.installedHooks.contains(platform.id) }
     private var file: String {
         (try? HookInstaller(home: model.sourceRoots.home, platform: platform.id, grokHome: model.sourceRoots.grokHome))?.settings.path ?? ""
     }
     var body: some View {
         Section {
-            LabeledContent("Hook", value: installed.map { $0 ? "已安装" : (needsUpgrade ? "需更新（缺一条钩子）" : "未安装") } ?? "检查中…")
+            LabeledContent("Hook", value: installed ? "已安装" : needsUpgrade ? "需更新（缺一条钩子）" : "未安装")
                 .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "hook"))
             HStack {
-                Button(installed == true ? "重新安装" : needsUpgrade ? "更新 Hook" : "安装 Hook") { apply(true) }
+                // Both write within the frame; the outcome shows in the shared notice and the 接收 row,
+                // which read the published set (#310, #312).
+                Button(installed ? "重新安装" : needsUpgrade ? "更新 Hook" : "安装 Hook") { model.installHook(platform.id); refresh() }
                     .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "install"))
-                if installed == true {
-                    Button("移除 Hook") { apply(false) }
+                if installed {
+                    Button("移除 Hook", role: .destructive) { model.removeHook(platform.id); refresh() }
                         .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "uninstall"))
                 }
             }
-            if !result.isEmpty { Text(result).font(Theme.Font.body).foregroundStyle(.secondary) }
         } header: { Text("\(platform.name) Hook") } footer: {
             Text(footer)
         }.task(id: platform.id) { refresh() }
@@ -208,12 +225,7 @@ private struct HookInstallSection: View {
         }
     }
     private func refresh() {
-        installed = model.hookInstalled(platform.id)
         needsUpgrade = (try? HookInstaller(home: model.sourceRoots.home, platform: platform.id, grokHome: model.sourceRoots.grokHome))?.needsUpgrade() ?? false
-    }
-    private func apply(_ install: Bool) {
-        result = model.setHookInstalled(platform.id, install)
-        refresh()
     }
 }
 

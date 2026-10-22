@@ -73,4 +73,18 @@ extension LineupSidebarLayoutTests {
         XCTAssertEqual(PlatformLink.notice([.unlinked, .unlinked, .awaitingOptIn]), "在设置 › 平台安装接入，再发送一条测试任务。")
         XCTAssertEqual(PlatformLink.notice([.hookReceived, .hookInstalled, .external]), "已收到回报。")
     }
+    /// 设置 › 平台 rows: one vocabulary and one symbol per link, DSH included, instead of the listener's
+    /// log line 「未启用只读监听」 next to an open switch (#313); a button only while the platform is on
+    /// but cannot report yet (#311).
+    func testSettingsRowsReadTheLinkOnly() {
+        let dsh = PlatformLink.resolve(enabled: true, awaitsOptIn: false, hasReports: false, hookInstalled: false, installable: false)
+        XCTAssertEqual(dsh.label(reportCount: nil), PlatformLink.external.label)
+        XCTAssertEqual(dsh.symbol, "doc.text.magnifyingglass")
+        XCTAssertEqual(PlatformLink.awaitingOptIn.label, "未启用")
+        XCTAssertEqual(PlatformLink.awaitingOptIn.symbol, PlatformLink.turnedOff.symbol)
+        XCTAssertEqual(PlatformLink.unlinked.symbol, "minus.circle")
+        XCTAssertEqual(PlatformLink.hookInstalled.symbol, PlatformLink.hookReceived.symbol)
+        let all: [PlatformLink] = [.awaitingOptIn, .turnedOff, .hookInstalled, .hookReceived, .unlinked, .external, .watching]
+        XCTAssertEqual(all.filter(\.offersInstall), [.unlinked], "the switch is the row's control for every other state")
+    }
 }

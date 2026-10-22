@@ -70,7 +70,7 @@ public final class HookListener: @unchecked Sendable {
                     guard let self else { return }
                     switch state {
                     case .ready: Task { @MainActor in self.status("Hook 接收已监听 127.0.0.1:\(port.rawValue)") }
-                    case .failed: Task { @MainActor in self.status("Hook 接收不可用：端口冲突或监听失败；未接管其他服务") }; self.stopOnQueue()
+                    case .failed: Task { @MainActor in self.status("Hook 接收不可用：127.0.0.1:\(port.rawValue) 被占用或无法监听，退出占用它的程序后重新打开 Sonori；未接管其他服务") }; self.stopOnQueue()
                     default: break
                     }
                 }

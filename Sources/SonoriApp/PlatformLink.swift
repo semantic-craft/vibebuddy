@@ -23,6 +23,19 @@ enum PlatformLink: Equatable {
         case .watching: "等待首条回报 · 本机监听中"
         }
     }
+    /// The symbol beside the label in 设置 › 平台: one per standing, so DSH's row no longer carries the
+    /// listener's log line next to an open switch (#313).
+    var symbol: String {
+        switch self {
+        case .awaitingOptIn, .turnedOff: "pause.circle"
+        case .unlinked: "minus.circle"
+        case .external: "doc.text.magnifyingglass"
+        case .hookInstalled, .hookReceived, .watching: "antenna.radiowaves.left.and.right"
+        }
+    }
+    /// The settings row offers one action, only while the platform is on but cannot report yet
+    /// (AgentDock's `needsHand` rule, `src/settings.ts:371-377`); the switch covers the rest (#311).
+    var offersInstall: Bool { self == .unlinked }
     static func resolve(enabled: Bool, awaitsOptIn: Bool, hasReports: Bool, hookInstalled: Bool, installable: Bool, watched: Bool = false) -> PlatformLink {
         if !enabled { return awaitsOptIn ? .awaitingOptIn : .turnedOff }
         if hasReports { return .hookReceived }
