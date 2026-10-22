@@ -10,7 +10,7 @@ public enum ContentStyle: String, Codable, CaseIterable, Sendable {
     /// What the settings page says under the picker.
     public var help: String {
         switch self {
-        case .concise: "两到三句：做了什么、结果、要不要你处理。"
+        case .concise: "先说结论，再讲要点、风险和要你做的事，通常三到五句。"
         case .detailed: "展开原文里的经过、依据、结果和取舍；没有的不补。"
         case .action: "第一句就是你下一步能做的事，再说刚完成什么，最后只留一件待你决定的事。"
         case .custom: "你的表达偏好；事实、语言和长度约束仍然生效。"
@@ -19,10 +19,10 @@ public enum ContentStyle: String, Codable, CaseIterable, Sendable {
     /// The ceiling for CJK output and for alphabetic output (roughly the same airtime).
     public var limits: (cjk: Int, alphabetic: Int) {
         switch self {
-        case .concise: (150, 600)
+        case .concise: (300, 1200)
         case .detailed: (500, 2000)
         case .action: (200, 800)
-        case .custom: (150, 600)
+        case .custom: (300, 1200)
         }
     }
     public init(from decoder: Decoder) throws {

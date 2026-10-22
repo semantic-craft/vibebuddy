@@ -189,8 +189,13 @@
         "updated_at": "2026-10-22T03:37:46Z"
       }
     ],
-    "main": "fd62b78a19b07b3d2ecf34c6ef306ffe86b0f28e",
-    "open_pulls": [],
+    "main": "ebf1f3fb97df0e91450a3894083d08a2c23f3914",
+    "open_pulls": [
+      {
+        "head": "cf23f91ff4827d22d0f11b38685211b12af2bc58",
+        "number": 332
+      }
+    ],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -367,6 +372,14 @@
         "merged": true,
         "number": 330,
         "state": "closed"
+      },
+      {
+        "base": "ebf1f3fb97df0e91450a3894083d08a2c23f3914",
+        "head": "cf23f91ff4827d22d0f11b38685211b12af2bc58",
+        "merge_commit": "baefb0773b828ded968e23f8f3cccd50e8e92049",
+        "merged": false,
+        "number": 332,
+        "state": "open"
       }
     ],
     "releases": [
@@ -443,7 +456,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-22T04:45:35.443500Z",
+  "observed_at": "2026-10-22T12:39:44.377085Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -585,6 +598,20 @@
           "status": "done",
           "summary": "菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。",
           "title": "前端交互走查修复"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "pull",
+              "note": "提示词重写、上限调整与自我介绍改动；改动前自我介绍念出人设、200 字摘要被拒的回归测试先失败后通过。",
+              "ref": 332
+            }
+          ],
+          "id": "summary-digest",
+          "next": "按 HANDOFF 用户验收清单，用 Gemini 3.8 Flash 跑一轮长回复和一轮短回复，听长短与是否好懂。",
+          "status": "unverified",
+          "summary": "摘要提示词按 XML 分段重写：先通读全文，再按结论、要点、风险、待办讲给只听一遍的人；路径、哈希、命令和报错原文不念，数字取整，附一个改写示例。简短形态目标约 100–200 字、上限 300 字（拼音文字 1200 字符），缓存键升到 v5。新会话自我介绍只报说话者名，人设只决定声线和口吻。证据是单元测试与渲染后的提示词通读，真实 Gemini／Qwen 输出与听感未验证。",
+          "title": "摘要改为口头简报；自我介绍不念人设"
         }
       ],
       "title": "来源、设置与交付维护"
@@ -628,15 +655,20 @@
         {
           "evidence": [
             {
+              "kind": "pull",
+              "note": "签名构建、隔离烟测 38 项通过与本机安装核对写在 PR 正文。",
+              "ref": 332
+            },
+            {
               "kind": "file",
-              "note": "版本与交付段记录安装身份及 DSH 用户试听结果；这是仓库既有记录。",
+              "note": "版本与交付段记录当前安装身份；DSH 试听结果是更早版本的用户确认。",
               "ref": "docs/HANDOFF.md"
             }
           ],
           "id": "installation-record",
-          "next": "真实试听按 HANDOFF 用户验收清单记录；发现问题开 issue 注明 0.11.0 build 29。",
+          "next": "真实试听按 HANDOFF 用户验收清单记录；发现问题开 issue 注明是 PR #332 的构建。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 已由生命周期安装器从 0.10.1 升级到 0.11.0 build 29（Apple Development 固定签名，plist 与运行进程核对）；新包上的 Hook／DSH 真实试听未重跑。",
+          "summary": "本机 Sonori.app 是 PR #332 的构建（版本号仍为 0.11.0 build 29，Apple Development 固定签名），由生命周期安装器替换后启动，安装后的二进制与构建产物一致；新包上的 Hook／DSH 真实试听与摘要听感未重跑。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -773,7 +805,8 @@
       326,
       327,
       329,
-      330
+      330,
+      332
     ]
   }
 }

@@ -87,18 +87,18 @@ import SonoriCore
         XCTAssertEqual(SpeechPlan.spokenText("改好了。", job: job), "小 X 报告。改好了。")
         job.phase = .started
         XCTAssertEqual(SpeechPlan.spokenText("收到。", job: job), "小 X 报告。收到。")
-        job.introduction = "我是Sonori，用清甜的声音。"
-        XCTAssertEqual(SpeechPlan.spokenText("收到。", job: job), "我是Sonori，用清甜的声音。收到。", "the introduction replaces the prefix")
+        job.introduction = "我是Sonori。"
+        XCTAssertEqual(SpeechPlan.spokenText("收到。", job: job), "我是Sonori。收到。", "the introduction replaces the prefix")
         job.prefix = ""; job.introduction = nil; job.phase = nil
         XCTAssertEqual(SpeechPlan.spokenText("改好了。", job: job), "Sonori。改好了。", "an empty prefix reads the name")
     }
     func testAnnounceSampleFollowsTheRules() {
         let speaker = AgentProfile(id: .projectSpeaker("claude-code", project: "p"), name: "Claude Code · sonori", voice: AgentProfile.defaultSystemVoice)
         var preferences = AnnouncementPreferences(); preferences.prefixMode = .platformProject
-        XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, persona: "撒娇少女", turnStart: true),
-                       "「我是Claude Code · sonori，使用撒娇少女人设。收到，开始处理。」…… 「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")
+        XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, turnStart: true),
+                       "「我是Claude Code · sonori。收到，开始处理。」…… 「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")
         preferences.introducesSessions = false
-        XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, persona: nil, turnStart: false),
+        XCTAssertEqual(AnnounceSettingsView.sampleLine(speaker: speaker, preferences: preferences, turnStart: false),
                        "「Claude Code，sonori 项目。PR 232 已合并，分支已删。」")
     }
     func testNewSourceVoicePreferenceDoesNotClaimAnUnconfiguredService() async throws {

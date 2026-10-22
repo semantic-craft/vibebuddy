@@ -7,7 +7,6 @@ import SonoriAudio
 struct AnnounceSettingsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    @ObservedObject private var library = PersonaLibrary.shared
     private var announcements: AnnouncementPreferences { store.announcements }
     private func ax(_ element: String) -> String { AXID.settings("announce." + element) }
     var body: some View {
@@ -33,12 +32,12 @@ struct AnnounceSettingsView: View {
                 Toggle(isOn: Binding(get: { announcements.introducesSessions }, set: { value in model.perform { try store.updateAnnouncements { $0.introducesSessions = value } } })) {
                     VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                         Text("新会话第一次开口先自我介绍")
-                        Text("「我是〈说话者〉，用〈人设〉的声音」，之后只说前缀语。").font(Theme.Font.meta).foregroundStyle(.secondary)
+                        Text("「我是〈说话者〉」，之后只说前缀语。").font(Theme.Font.meta).foregroundStyle(.secondary)
                     }
                 }.hitArea().accessibilityIdentifier(ax("introduce")).accessibilityLabel("新会话第一次开口先自我介绍").accessibilityValue(announcements.introducesSessions ? "已开启" : "已关闭")
                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
                     Text("听起来会是").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary)
-                    Text(Self.sampleLine(speaker: sampleSpeaker, preferences: announcements, persona: library.catalog[store.snapshot.persona]?.name, turnStart: model.sourcePreferences.announcesTurnStart))
+                    Text(Self.sampleLine(speaker: sampleSpeaker, preferences: announcements, turnStart: model.sourcePreferences.announcesTurnStart))
                         .font(Theme.Font.body).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(ax("sample"))
                 }.padding(.vertical, Theme.Space.xs)
@@ -78,9 +77,9 @@ struct AnnounceSettingsView: View {
     /// 「自 10月20日 11:02 起只记不播」: the same Chinese wording the connection rows use (#317).
     static func mutedSince(_ date: Date) -> String { "自 \(DateText.short(date)) 起只记不播" }
     /// Two announcements as the current rules would word them: a start and a finish.
-    static func sampleLine(speaker: AgentProfile, preferences: AnnouncementPreferences, persona: String?, turnStart: Bool) -> String {
+    static func sampleLine(speaker: AgentProfile, preferences: AnnouncementPreferences, turnStart: Bool) -> String {
         let prefix = SpeechPrefix.text(speaker: speaker, preferences: preferences) ?? speaker.name
-        let intro = preferences.introducesSessions ? SpeechPrefix.introduction(name: speaker.name, persona: persona, language: .chinese) : prefix + "。"
+        let intro = preferences.introducesSessions ? SpeechPrefix.introduction(name: speaker.name, language: .chinese) : prefix + "。"
         let first = turnStart ? "「\(intro)收到，开始处理。」" : "「\(intro)PR 232 已合并，分支已删。」"
         return turnStart ? first + "…… 「\(prefix)。PR 232 已合并，分支已删。」" : first
     }
