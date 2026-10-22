@@ -2,38 +2,145 @@ import SwiftUI
 import SonoriCore
 import SonoriAudio
 
+/// One source for the summary row (#314): the status it shows and reads out, and the one button for it.
+enum SummaryConnectionStatus: Equatable {
+    case unconfigured
+    case untested(label: String)
+    /// nil: tested this session; a date: the test kept from an earlier launch (#237).
+    case verified(label: String, at: Date?)
+    case testing(label: String)
+    /// An isolated run only confirms the configuration; no service is reached.
+    case isolated(label: String)
+    case failed(label: String, reason: String)
+    /// What the store says: 「已连接 · DeepSeek · 上次测试 10月20日 11:02」 while the last test stands,
+    /// 「DeepSeek · 待测试」 after a configuration change, 「未连接」 without one.
+    @MainActor static func resolve(_ store: InboxStore) -> SummaryConnectionStatus {
+        guard let service = store.snapshot.textService else { return .unconfigured }
+        let label = (service.provider ?? .custom).label
+        return store.connectionVerified(InboxStore.summaryConnectionKey).map { .verified(label: label, at: $0) } ?? .untested(label: label)
+    }
+    var text: String {
+        switch self {
+        case .unconfigured: "未连接"
+        case .untested(let label): "\(label) · 待测试"
+        case .verified(let label, .none): "已连接 · \(label)"
+        case .verified(let label, .some(let date)): "已连接 · \(label) · " + ConnectionStatus.tested(date)
+        case .testing(let label): "\(label) · 正在测试…"
+        case .isolated(let label): "\(label) · 已配置 · 隔离模式"
+        case .failed(let label, let reason): "\(label) · 出错 · \(reason)"
+        }
+    }
+    var action: ConnectionAction? {
+        switch self {
+        case .unconfigured: .connect
+        case .untested, .isolated: .test
+        case .verified, .failed: .retest
+        case .testing: nil
+        }
+    }
+}
+
 struct TextServiceEditor: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
     @State private var connecting = false
-    @State private var status = ""
+    /// What the sheet or a row test last reported; nil falls back to the store.
+    @State private var status: SummaryConnectionStatus?
+    @State private var testTask: Task<Void, Never>?
+    static let testText = "这是 Sonori 的固定连接测试。示例任务已经完成，等待检查。"
+    private var current: SummaryConnectionStatus { status ?? SummaryConnectionStatus.resolve(store) }
     var body: some View {
-        ContentStyleEditor(store: store.contentStyle)
+        ContentStyleEditor(model: model, store: store.contentStyle)
         Section {
-            HStack {
+            HStack(spacing: Theme.Space.sm) {
                 Text("摘要服务")
                 Spacer()
-                Text(status.isEmpty ? Self.restingStatus(store) : status)
+                Text(current.text)
                     .font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
-                Button("连接…") { connecting = true }.accessibilityLabel("连接摘要服务").accessibilityIdentifier(AXID.summaryConnect)
+                    .accessibilityLabel("摘要服务连接状态").accessibilityValue(current.text).accessibilityIdentifier(AXID.summaryStatus)
+                if let action = current.action {
+                    Button(action.title) { perform(action) }.accessibilityLabel(action.label("摘要服务")).accessibilityIdentifier(AXID.summaryConnect)
+                } else {
+                    ProgressView().controlSize(.regular).accessibilityLabel("摘要服务" + current.text)
+                }
+                if store.snapshot.textService != nil {
+                    Menu {
+                        Button("更换服务或密钥…") { connecting = true }.accessibilityIdentifier(AXID.child(AXID.summaryMore, "replace"))
+                        Button("断开并删除密钥", role: .destructive) { disconnect() }.accessibilityIdentifier(AXID.child(AXID.summaryMore, "disconnect"))
+                    } label: { Label("摘要服务更多操作", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }
+                        .fixedSize()
+                        .disabled(current.action == nil)
+                        .accessibilityLabel("摘要服务更多操作").accessibilityIdentifier(AXID.summaryMore)
+                }
             }
         } header: { Text("摘要与翻译") } footer: { Text("按需发送正文；摘要附首条需求，最多 2000 字。") }
             .sheet(isPresented: $connecting) {
                 TextServiceConnectionSheet(model: model, store: store, status: $status)
             }
+            .onDisappear { testTask?.cancel() }
     }
-    /// 「已连接 · DeepSeek · 上次测试 10月20日 11:02」 while the last test stands, 「DeepSeek · 待测试」 after a configuration change, 「未连接」 without one (#237).
-    static func restingStatus(_ store: InboxStore) -> String {
-        guard let service = store.snapshot.textService else { return "未连接" }
-        let label = (service.provider ?? .custom).label
-        return store.connectionVerified(InboxStore.summaryConnectionKey).map { "已连接 · \(label) · " + ConnectionStatus.tested($0) } ?? "\(label) · 待测试"
+    private func perform(_ action: ConnectionAction) {
+        switch action {
+        case .connect, .retryRead: connecting = true
+        case .test, .retest:
+            guard let configured = store.snapshot.textService else { connecting = true; return }
+            guard Self.sendingAllowed(configured) else { return }
+            testTask?.cancel()
+            testTask = Task {
+                status = .testing(label: (configured.provider ?? .custom).label)
+                status = await Self.runTest(configured, store: store)
+            }
+        }
+    }
+    private func disconnect() {
+        let label = (store.snapshot.textService?.provider ?? .custom).label
+        guard DestructiveConfirmation.deleteKey(service: label).confirm() else { return }
+        testTask?.cancel()
+        testTask = Task {
+            do {
+                try await TextServiceCredentials.shared.disable(store: store)
+                model.player.cancelTextPreparation(); status = .unconfigured
+            } catch { status = .failed(label: label, reason: "无法断开服务，请重试。") }
+        }
+    }
+    /// One-time disclosure per destination, replacing the former explicit “allow sending” action;
+    /// the row test and the sheet both go through it.
+    static func sendingAllowed(_ settings: TextServiceSettings) -> Bool {
+        let consentKey = "summaryTextSendingAllowed:v2:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
+        if ShellPreferences.runtimeDefaults.bool(forKey: consentKey) { return true }
+        let alert = NSAlert()
+        alert.messageText = "允许向\((settings.provider ?? .custom).label)发送正文？"
+        alert.informativeText = "摘要与翻译按需发送回报正文；摘要另附首条用户需求（最多 2000 字）。连接测试只发送固定示例。千问开启备用时，错误后会向 Gemini 发送同一正文与需求，取消不会切换。服务地址：\(settings.endpoint)"
+        alert.addButton(withTitle: "允许发送"); alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        ShellPreferences.runtimeDefaults.set(true, forKey: consentKey)
+        return true
+    }
+    /// The fixed-sample test the row and the sheet share; what it returns is what the row shows.
+    /// Stored-key reads run on a worker queue with a timeout (#156): callers suspend instead of
+    /// freezing on a keychain prompt.
+    static func runTest(_ configured: TextServiceSettings, store: InboxStore, isolated: Bool = VerificationRuntime.isolated) async -> SummaryConnectionStatus {
+        let label = (configured.provider ?? .custom).label
+        if isolated { return .isolated(label: label) }
+        do {
+            guard let key = try await TextServiceCredentials.shared.read(configured.id) else { throw TextProcessingFailure.missingKey }
+            var reading = ReadingSettings(); reading.summary = true
+            _ = try await ReportTextService().generate(text: testText, reading: reading, service: configured, key: key)
+            try Task.checkCancellation()
+            try? store.setConnectionVerified(InboxStore.summaryConnectionKey, at: .now)
+            return .verified(label: label, at: nil)
+        } catch {
+            if Task.isCancelled { return SummaryConnectionStatus.resolve(store) }
+            try? store.setConnectionVerified(InboxStore.summaryConnectionKey, at: nil)
+            return .failed(label: label, reason: (error as? TextProcessingFailure)?.message ?? "测试失败，请重试。")
+        }
     }
 }
 
 private struct TextServiceConnectionSheet: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: InboxStore
-    @Binding var status: String
+    @Binding var status: SummaryConnectionStatus?
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var credentials = TextServiceCredentials.shared
     @State private var settings = TextServiceSettings()
@@ -83,7 +190,7 @@ private struct TextServiceConnectionSheet: View {
                                 defer { testing = false; testTask = nil }
                                 do {
                                     try await credentials.disable(store: store)
-                                    model.player.cancelTextPreparation(); key = ""; status = "未连接"; message = "已断开。"
+                                    model.player.cancelTextPreparation(); key = ""; status = .unconfigured; message = "已断开。"
                                 } catch { message = "无法断开服务，请重试。" }
                             }
                         }.disabled(store.snapshot.textService == nil)
@@ -145,16 +252,7 @@ private struct TextServiceConnectionSheet: View {
             }
             return
         }
-        let consentKey = "summaryTextSendingAllowed:v2:" + (settings.provider?.rawValue ?? "custom") + ":" + settings.endpoint
-        // The former explicit “allow sending” action is replaced by a one-time disclosure per destination.
-        if !ShellPreferences.runtimeDefaults.bool(forKey: consentKey) {
-            let alert = NSAlert()
-            alert.messageText = "允许向\((settings.provider ?? .custom).label)发送正文？"
-            alert.informativeText = "摘要与翻译按需发送回报正文；摘要另附首条用户需求（最多 2000 字）。连接测试只发送固定示例。千问开启备用时，错误后会向 Gemini 发送同一正文与需求，取消不会切换。服务地址：\(settings.endpoint)"
-            alert.addButton(withTitle: "允许发送"); alert.addButton(withTitle: "取消")
-            guard alert.runModal() == .alertFirstButtonReturn else { message = "尚未允许发送，原配置保留。"; return }
-            ShellPreferences.runtimeDefaults.set(true, forKey: consentKey)
-        }
+        guard TextServiceEditor.sendingAllowed(settings) else { message = "尚未允许发送，原配置保留。"; return }
         let configured = settings
         let fallback = settings.provider == .qwen && !fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? fallbackKey.trimmingCharacters(in: .whitespacesAndNewlines) : nil
@@ -173,21 +271,15 @@ private struct TextServiceConnectionSheet: View {
             }
             settings = store.snapshot.textService ?? settings
             key = ""; fallbackKey = ""
-            guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
-                status = "已配置 · 隔离模式"; message = "配置已生效，未测试真实服务。"; return
-            }
-            status = "测试中…"; message = ""
-            do {
-                guard let key = try await TextServiceCredentials.shared.read(configured.id) else { throw TextProcessingFailure.missingKey }
-                var reading = ReadingSettings(); reading.summary = true
-                _ = try await ReportTextService().generate(text: "这是 Sonori 的固定连接测试。示例任务已经完成，等待检查。", reading: reading, service: configured, key: key)
-                try Task.checkCancellation()
-                status = "已连接 · \((configured.provider ?? .custom).label)"
-                message = "连接成功，已收到摘要。"
-                try? store.setConnectionVerified(InboxStore.summaryConnectionKey, at: .now)
-            } catch {
-                if Task.isCancelled { status = "已配置 · 待测试" }
-                else { status = "连接出错"; message = (error as? TextProcessingFailure)?.message ?? "测试失败，请重试。"; try? store.setConnectionVerified(InboxStore.summaryConnectionKey, at: nil) }
+            let tested = store.snapshot.textService ?? configured
+            status = .testing(label: (tested.provider ?? .custom).label); message = ""
+            let result = await TextServiceEditor.runTest(tested, store: store)
+            status = result
+            switch result {
+            case .isolated: message = "配置已生效，未测试真实服务。"
+            case .verified: message = "连接成功，已收到摘要。"
+            case .failed(_, let reason): message = reason
+            case .unconfigured, .untested, .testing: break
             }
         }
     }

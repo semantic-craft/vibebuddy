@@ -54,7 +54,7 @@ struct AnnounceSettingsView: View {
                         PlatformBadge(source: entry.speaker.source, size: Theme.Size.tileInline)
                         VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                             Text(speakerName(entry.speaker)).fontWeight(.medium)
-                            Text("自 \(entry.since.formatted(date: .abbreviated, time: .shortened)) 起只记不播").font(Theme.Font.meta).foregroundStyle(.secondary)
+                            Text(Self.mutedSince(entry.since)).font(Theme.Font.meta).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Button("恢复播报") { model.perform { try store.setMuted(false, speaker: entry.speaker) } }
@@ -75,6 +75,8 @@ struct AnnounceSettingsView: View {
     private func speakerName(_ identity: AgentIdentity) -> String {
         store.snapshot.agents.first { $0.id == identity }.map { model.displayName($0) } ?? store.historicalName(for: identity)
     }
+    /// 「自 10月20日 11:02 起只记不播」: the same Chinese wording the connection rows use (#317).
+    static func mutedSince(_ date: Date) -> String { "自 \(DateText.short(date)) 起只记不播" }
     /// Two announcements as the current rules would word them: a start and a finish.
     static func sampleLine(speaker: AgentProfile, preferences: AnnouncementPreferences, persona: String?, turnStart: Bool) -> String {
         let prefix = SpeechPrefix.text(speaker: speaker, preferences: preferences) ?? speaker.name

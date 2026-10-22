@@ -140,15 +140,69 @@ struct VoiceKeychainRead: Sendable {
     func setVerified(_ provider: VoiceProvider, at date: Date?)
 }
 
-/// Status wording shared by the voice providers and the summary service.
-enum ConnectionStatus {
-    private static let formatter: DateFormatter = {
-        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "zh_CN"); formatter.dateFormat = "M月d日 HH:mm"; return formatter
-    }()
-    static func tested(_ date: Date) -> String { "上次测试 " + formatter.string(from: date) }
-    /// A saved key: 「已连接 · 上次测试 10月20日 11:02」 while its last test still stands, else 「已保存 · 待测试」.
-    static func saved(verifiedAt: Date?) -> String { verifiedAt.map { "已连接 · " + tested($0) } ?? "已保存 · 待测试" }
-    static func keyless(verifiedAt: Date?) -> String { verifiedAt.map { "已连接 · " + tested($0) } ?? "无需密钥 · 待测试" }
+/// One source for a voice provider row (#314): the status the row shows and reads out, and the one
+/// button it offers for it. The summary service has its own `SummaryConnectionStatus`.
+enum ConnectionStatus: Equatable {
+    /// No key saved, or the keychain not read yet.
+    case unconfigured
+    /// Configured, not tested since the configuration last changed.
+    case untested(keyless: Bool)
+    /// The last test passed: nil this session, a date for a test kept from an earlier launch (#237).
+    case verified(at: Date?)
+    case reading, updatingKey, waitingForKeychain, testing
+    /// An isolated run only confirms the configuration; no service is reached.
+    case isolated
+    case keychainDenied, keychainTimedOut, keychainUnreadable
+    case saveFailed, deleteFailed
+    case failed(String)
+    static func tested(_ date: Date) -> String { "上次测试 " + DateText.short(date) }
+    var text: String {
+        switch self {
+        case .unconfigured: "未连接"
+        case .untested(keyless: true): "无需密钥 · 待测试"
+        case .untested(keyless: false): "已保存 · 待测试"
+        case .verified(.none): "已连接"
+        case .verified(.some(let date)): "已连接 · " + Self.tested(date)
+        case .reading: "读取中…"
+        case .updatingKey: "正在更新密钥…"
+        case .waitingForKeychain: "仍在等待钥匙串，请处理系统授权；结果尚未确认"
+        case .testing: "正在测试…"
+        case .isolated: "已配置 · 隔离模式"
+        case .keychainDenied: "需要钥匙串授权"
+        case .keychainTimedOut: "钥匙串读取超时"
+        case .keychainUnreadable: "出错 · 无法读取钥匙串"
+        case .saveFailed: "保存失败，请重试"
+        case .deleteFailed: "删除失败，请重试"
+        case .failed(let reason): "出错 · " + reason
+        }
+    }
+    /// The row's one button; nil while the keychain or a test is busy, when the row shows a spinner.
+    var action: ConnectionAction? {
+        switch self {
+        case .unconfigured, .keychainDenied, .keychainUnreadable, .saveFailed, .deleteFailed: .connect
+        case .untested, .isolated: .test
+        case .verified, .failed: .retest
+        case .keychainTimedOut: .retryRead
+        case .reading, .updatingKey, .waitingForKeychain, .testing: nil
+        }
+    }
+}
+
+/// What a connection row's button says and does for its status (#314).
+enum ConnectionAction: Equatable {
+    case connect, test, retest, retryRead
+    var title: String {
+        switch self { case .connect: "连接…"; case .test: "测试"; case .retest: "重新测试"; case .retryRead: "重试" }
+    }
+    /// 「动作 + 对象」 for assistive tech.
+    func label(_ name: String) -> String {
+        switch self {
+        case .connect: "连接 " + name
+        case .test: "测试 " + name
+        case .retest: "重新测试 " + name
+        case .retryRead: "重试读取 " + name + " 的密钥"
+        }
+    }
 }
 
 @MainActor final class VoiceServices: ObservableObject {
@@ -156,17 +210,26 @@ enum ConnectionStatus {
     var personaCatalog = PersonaCatalog.empty
     /// Last successful tests, kept across launches; nil keeps them in memory only (tests).
     weak var ledger: (any ConnectionLedger)?
-    private func savedStatus(_ provider: VoiceProvider) -> String { ConnectionStatus.saved(verifiedAt: ledger?.verifiedAt(provider)) }
+    private func savedStatus(_ provider: VoiceProvider) -> ConnectionStatus {
+        ledger?.verifiedAt(provider).map { ConnectionStatus.verified(at: $0) } ?? .untested(keyless: false)
+    }
     /// A passed request is the test: the status says so and the ledger keeps the time.
     private func markVerified(_ provider: VoiceProvider) {
-        statuses[provider] = "已连接"; ledger?.setVerified(provider, at: .now)
+        statuses[provider] = .verified(at: nil); ledger?.setVerified(provider, at: .now)
     }
     /// A failed request or a changed configuration voids the last test.
     private func voidVerification(_ provider: VoiceProvider) { ledger?.setVerified(provider, at: nil) }
     static let providers: [VoiceProvider] = [.edgeTTS, .minimax, .gemini, .openai, .grok, .qwen, .doubao, .mimo]
     @Published private(set) var mutating: Set<VoiceProvider> = []
     @Published private(set) var configured: Set<VoiceProvider> = []
-    @Published private(set) var statuses: [VoiceProvider: String] = [:]
+    @Published private(set) var statuses: [VoiceProvider: ConnectionStatus] = [:]
+    /// What a row shows: the live status, else a key provider is unconfigured and a keyless one
+    /// stands on its kept test (#237) or waits for its first.
+    func status(_ provider: VoiceProvider) -> ConnectionStatus {
+        if let status = statuses[provider] { return status }
+        guard !provider.requiresApiKey else { return .unconfigured }
+        return ledger?.verifiedAt(provider).map { ConnectionStatus.verified(at: $0) } ?? .untested(keyless: true)
+    }
     private var configurationRevisions: [VoiceProvider: UUID] = [:]
     static let edgeDisclosure = "朗读文本会发送到微软服务，不经 Sonori 账号；Edge 使用非官方接口，可能失效。"
     private let confirmEdge: @MainActor () -> Bool
@@ -236,13 +299,12 @@ enum ConnectionStatus {
     /// `keychainTimedOut` outcomes so 「钥匙串读取超时，请重试」 really can retry;
     /// denials stay cached to avoid re-raising the same authorization prompt.
     func refresh() {
-        if statuses[.edgeTTS] == nil, let verifiedAt = ledger?.verifiedAt(.edgeTTS) { statuses[.edgeTTS] = ConnectionStatus.keyless(verifiedAt: verifiedAt) }
         for provider in Self.providers where provider.requiresApiKey {
             if case .failure(let error)? = credentialCache[provider],
                (error as? SpeechSynthesisFailure) == .keychainTimedOut {
                 credentialCache[provider] = nil
             }
-            if credentialCache[provider] == nil { statuses[provider] = "读取中…" }
+            if credentialCache[provider] == nil { statuses[provider] = .reading }
         }
         Task { await refreshNow() }
     }
@@ -275,7 +337,7 @@ enum ConnectionStatus {
             switch credentialCache[provider] {
             case .success(let key)?: applyRefresh(key: key, provider: provider)
             case .failure(let error)?: statuses[provider] = Self.refreshFailureStatus(error)
-            case nil: statuses[provider] = "钥匙串读取超时"
+            case nil: statuses[provider] = .keychainTimedOut
             }
         }
     }
@@ -283,17 +345,17 @@ enum ConnectionStatus {
         guard !mutating.contains(provider) else { return }
         if let key, !key.isEmpty {
             configured.insert(provider)
-            if statuses[provider] == nil || statuses[provider] == "读取中…" { statuses[provider] = savedStatus(provider) }
+            if statuses[provider] == nil || statuses[provider] == .reading { statuses[provider] = savedStatus(provider) }
         } else {
             configured.remove(provider)
-            statuses[provider] = "未连接"
+            statuses[provider] = .unconfigured
         }
     }
-    static func refreshFailureStatus(_ error: Error) -> String {
+    static func refreshFailureStatus(_ error: Error) -> ConnectionStatus {
         switch error as? SpeechSynthesisFailure {
-        case .keychainDenied: "需要钥匙串授权"
-        case .keychainTimedOut: "钥匙串读取超时"
-        default: "出错 · 无法读取钥匙串"
+        case .keychainDenied: .keychainDenied
+        case .keychainTimedOut: .keychainTimedOut
+        default: .keychainUnreadable
         }
     }
     /// One keychain read per provider per session. Concurrent callers share the
@@ -313,12 +375,12 @@ enum ConnectionStatus {
             let store = credentials
             task = Task { [weak self] in
                 var warned = false
-                var finalStatus: String?
+                var finalStatus: ConnectionStatus?
                 let warning = Task { [weak self] in
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
                     guard let self, self.generation(provider) == generation, !self.mutating.contains(provider) else { return }
                     warned = true
-                    self.statuses[provider] = "仍在等待钥匙串，请处理系统授权；结果尚未确认"
+                    self.statuses[provider] = .waitingForKeychain
                 }
                 defer {
                     warning.cancel()
@@ -328,7 +390,7 @@ enum ConnectionStatus {
                 }
                 do {
                     let key = try await store.read(provider)
-                    finalStatus = key?.isEmpty == false ? self?.savedStatus(provider) ?? "已保存 · 待测试" : "未连接"
+                    finalStatus = key?.isEmpty == false ? self?.savedStatus(provider) ?? ConnectionStatus.untested(keyless: false) : .unconfigured
                     return key
                 } catch {
                     finalStatus = Self.refreshFailureStatus(error)
@@ -382,10 +444,10 @@ enum ConnectionStatus {
         credentialGenerations[provider, default: 0] += 1
         inFlightReads[provider]?.task.cancel(); inFlightReads[provider] = nil
         credentialCache[provider] = nil
-        statuses[provider] = "正在更新密钥…"
+        statuses[provider] = .updatingKey
         return Task { [weak self] in
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
-            self?.statuses[provider] = "仍在等待钥匙串，请处理系统授权；结果尚未确认"
+            self?.statuses[provider] = .waitingForKeychain
         }
     }
     func save(_ key: String, provider: VoiceProvider) async throws {
@@ -394,7 +456,7 @@ enum ConnectionStatus {
         let waiting = try beginMutation(provider)
         defer { waiting.cancel(); finishMutation(provider) }
         do { try await credentials.save(key, for: provider) }
-        catch { statuses[provider] = "保存失败，请重试"; throw error }
+        catch { statuses[provider] = .saveFailed; throw error }
         // The just-saved value is authoritative; a read of this provider that started
         // before the save must not overwrite the cache (#156). Other providers'
         // pending reads are untouched (#157 审查).
@@ -404,13 +466,13 @@ enum ConnectionStatus {
         credentialCache[provider] = .success(key)
         configurationRevisions[provider] = UUID()
         voidVerification(provider)
-        configured.insert(provider); statuses[provider] = "已保存 · 待测试"
+        configured.insert(provider); statuses[provider] = .untested(keyless: false)
     }
     func disconnect(_ provider: VoiceProvider) async throws {
         let waiting = try beginMutation(provider)
         defer { waiting.cancel(); finishMutation(provider) }
         do { try await credentials.remove(provider) }
-        catch { statuses[provider] = "删除失败，请重试"; throw error }
+        catch { statuses[provider] = .deleteFailed; throw error }
         // A deleted key must not keep a warm connection (#142). Speech sessions are
         // keyed by endpoint, so drop them all; the next request reconnects.
         SpeechSynthesis.invalidateSessions()
@@ -420,12 +482,32 @@ enum ConnectionStatus {
         credentialCache[provider] = .success(nil)
         configurationRevisions[provider] = UUID()
         voidVerification(provider)
-        configured.remove(provider); statuses[provider] = "未连接"
+        configured.remove(provider); statuses[provider] = .unconfigured
     }
     func routingChanged(_ provider: VoiceProvider) {
         configurationRevisions[provider] = UUID()
         voidVerification(provider)
-        statuses[provider] = configured.contains(provider) ? "已保存 · 待测试" : "未连接"
+        statuses[provider] = configured.contains(provider) ? .untested(keyless: false) : .unconfigured
+    }
+    static let testText = "这是 Sonori 的声音连接测试。"
+    /// The row's one-click test (#314): 「正在测试…」 while the fixed sample is sent, then the result
+    /// `synthesize` already records. An isolated run only confirms the configuration.
+    @discardableResult
+    func test(_ provider: VoiceProvider, settings: VoiceProviderSettings, isolated: Bool = VerificationRuntime.isolated) async -> Result<Void, Error> {
+        guard !mutating.contains(provider) else { return .failure(CredentialMutationFailure.inProgress) }
+        if isolated { statuses[provider] = .isolated; return .success(()) }
+        guard let support = SpeechSynthesis.support(provider) else { return .failure(SpeechSynthesisFailure.configuration) }
+        let previous = status(provider)
+        statuses[provider] = .testing
+        let voice = VoiceProfile(voiceID: support.defaultVoice, language: "zh-CN", provider: provider.rawValue, model: support.defaultModel)
+        do {
+            _ = try await synthesize(Self.testText, voice: voice, settings: settings)
+            return .success(())
+        } catch {
+            // Cancelled or declined before any answer: the row goes back to what it said.
+            if statuses[provider] == .testing { statuses[provider] = previous }
+            return .failure(error)
+        }
     }
     func synthesize(_ text: String, voice: VoiceProfile, settings: VoiceProviderSettings) async throws -> Data {
         let (provider, synth, key) = try await prepareSynthesis(voice: voice, settings: settings)
@@ -437,7 +519,7 @@ enum ConnectionStatus {
             if configurationRevisions[provider] == revision { markVerified(provider) }
             return data
         } catch {
-            if !Task.isCancelled, configurationRevisions[provider] == revision { statuses[provider] = "出错 · " + Self.message(error); voidVerification(provider) }
+            if !Task.isCancelled, !(error is CancellationError), configurationRevisions[provider] == revision { statuses[provider] = .failed(Self.message(error)); voidVerification(provider) }
             throw error
         }
     }
@@ -453,7 +535,7 @@ enum ConnectionStatus {
         let revision = configurationRevisions[provider]
         let report: @MainActor (Error?) -> Void = { [weak self] error in
             guard let self, self.configurationRevisions[provider] == revision else { return }
-            if let error { if !(error is CancellationError) { self.statuses[provider] = "出错 · " + Self.message(error); self.voidVerification(provider) } }
+            if let error { if !(error is CancellationError) { self.statuses[provider] = .failed(Self.message(error)); self.voidVerification(provider) } }
             else { self.markVerified(provider) }
         }
         return AsyncThrowingStream { continuation in

@@ -104,7 +104,8 @@ struct StatusPanel: View {
                 } header: { Text("记录与提示") } footer: {
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
                         Text("变化稳定 5 秒后记录；提示最多每分钟一次，勿扰和播报中静音。JSON 仅变化时写，台账不自动改 LESSONS。")
-                        if let error = dashboard.error { Text(error).foregroundStyle(.orange) }
+                        if let notice = dashboard.notice { Text(notice).foregroundStyle(.secondary).accessibilityIdentifier("sonori.status.notice") }
+                        if let error = dashboard.error { Text(error).foregroundStyle(.orange).accessibilityIdentifier("sonori.status.error") }
                     }
                 }
             }

@@ -368,3 +368,15 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：#288（66f8ddb）PATH 加 dsh 所在目录、软链目标目录和 Homebrew 目录，查找 dsh 时补 pnpm 全局 bin；回退测试把假 dsh 改成 `#!/usr/bin/env dsh-test-node`，改前失败、改后通过。
 - Done right: #288 的正文明写没跑到的项目（nvm/fnm/volta 管理的 node 仍可能失败）。白名单式收窄环境时，回退测试至少覆盖一种靠 shebang 解释器启动的安装方式。
 - Seen 1x (2026-10-21)
+
+### GitHub 关闭关键字对每个编号单独写
+- 出事：2026-10-22 PR #323 正文写 `Closes #305 #306 #307 #308 #309`，合并后只自动关了 #305，其余四个工单仍开着，靠事后逐个手动关闭补救；#324 同样漏关 #311–#313。
+- 修复：本组 PR 正文改为 `Closes #314, closes #315, closes #316, closes #317`；合并后用 `gh issue list --state open` 核对再汇报。
+- Done right：GitHub 只把紧跟关键字的那一个编号当作关联，一个关键字配一个编号；合并后核对工单状态，不以正文写了编号为准。
+- Seen 1x (2026-10-22)
+
+### 行内 ⋯ 菜单用默认 Menu 样式，不叠 borderless 修饰链
+- 出事：2026-10-22 第三组（#314）给行内 ⋯ `Menu` 加 `.menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden)`，单元测试全绿，隔离实例里 AX press、真实点击、长按都打不开菜单，验收时才发现，重打包返工一轮。
+- 修复：去掉这三项修饰只留 `.fixedSize()`，菜单成系统默认下拉按钮，AX showMenu 与真实点击都能打开（本组 PR 正文有验收描述）。
+- Done right：SwiftUI `Menu` 只改外观也要先在隔离实例点开一次；菜单能否打开没有单元测试能拦，必须真机点击。
+- Seen 1x (2026-10-22)

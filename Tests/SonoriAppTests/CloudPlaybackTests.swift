@@ -733,7 +733,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
             if provider.requiresApiKey { try await services.save("stub-\(provider.rawValue)", provider: provider) }
             var settings = VoiceProviderSettings(); settings.qwenUseIntl = true
             _ = try await services.synthesize("stub", voice: VoiceProfile(voiceID: "explicit", language: "ja-JP", provider: provider.rawValue), settings: settings)
-            XCTAssertEqual(services.statuses[provider], "已连接")
+            XCTAssertEqual(services.statuses[provider], .verified(at: nil))
         }
         let providers = await calls.providers, capturedKeys = await calls.keys
         XCTAssertEqual(providers, VoiceServices.providers.map(\.rawValue))

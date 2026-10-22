@@ -16,24 +16,56 @@ struct VoiceProviderSettingsView: View {
     }
 }
 
+/// One provider: its status, the one button that status calls for (#314), and ⋯ once a key is saved.
 private struct VoiceProviderRow: View {
     let provider: VoiceProvider
     @ObservedObject var services: VoiceServices
     @ObservedObject var store: InboxStore
     @State private var connecting = false
+    @State private var task: Task<Void, Never>?
+    private var name: String { LineupCatalog.providerName(provider.rawValue) }
+    private var status: ConnectionStatus { services.status(provider) }
     var body: some View {
         HStack(spacing: Theme.Space.sm) {
             BrandTile(mark: .provider(provider.rawValue), size: Theme.Size.tileInline)
-            Text(LineupCatalog.providerName(provider.rawValue))
+            Text(name)
             Spacer()
-            Text(services.statuses[provider] ?? (provider.requiresApiKey ? "未连接" : ConnectionStatus.keyless(verifiedAt: store.connectionVerified(InboxStore.voiceConnectionKey(provider.rawValue)))))
+            Text(status.text)
                 .font(Theme.Font.body).foregroundStyle(.secondary).lineLimit(1)
-                .accessibilityLabel(LineupCatalog.providerName(provider.rawValue) + "连接状态")
-                .accessibilityValue(services.statuses[provider] ?? "待连接")
-            Button("连接…") { connecting = true }.accessibilityIdentifier(AXID.voiceConnect(provider.rawValue)).accessibilityLabel("连接 \(LineupCatalog.providerName(provider.rawValue))")
-        }.sheet(isPresented: $connecting) {
-            VoiceConnectionSheet(provider: provider, services: services, store: store)
+                .accessibilityLabel(name + "连接状态").accessibilityValue(status.text)
+                .accessibilityIdentifier(AXID.voiceStatus(provider.rawValue))
+            if let action = status.action {
+                Button(action.title) { perform(action) }
+                    .accessibilityIdentifier(AXID.voiceConnect(provider.rawValue)).accessibilityLabel(action.label(name))
+            } else {
+                ProgressView().controlSize(.regular).accessibilityLabel(name + status.text)
+            }
+            if provider.requiresApiKey && services.configured.contains(provider) && !services.isEnvironmentManaged(provider) {
+                Menu {
+                    Button("更换密钥…") { connecting = true }.accessibilityIdentifier(AXID.child(AXID.voiceMore(provider.rawValue), "replace"))
+                    Button("断开并删除密钥", role: .destructive) { disconnect() }.accessibilityIdentifier(AXID.child(AXID.voiceMore(provider.rawValue), "disconnect"))
+                } label: { Label(name + "更多操作", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }
+                    .fixedSize()
+                    .disabled(status.action == nil)
+                    .accessibilityLabel(name + "更多操作").accessibilityIdentifier(AXID.voiceMore(provider.rawValue))
+            }
         }
+        .sheet(isPresented: $connecting) { VoiceConnectionSheet(provider: provider, services: services, store: store) }
+        .onDisappear { task?.cancel() }
+    }
+    private func perform(_ action: ConnectionAction) {
+        switch action {
+        case .connect: connecting = true
+        case .retryRead: services.refresh()
+        case .test, .retest:
+            task?.cancel()
+            task = Task { await services.test(provider, settings: store.snapshot.voiceProviderSettings?[provider.rawValue] ?? VoiceProviderSettings()) }
+        }
+    }
+    private func disconnect() {
+        guard DestructiveConfirmation.deleteKey(service: name).confirm() else { return }
+        task?.cancel()
+        task = Task { try? await services.disconnect(provider) }
     }
 }
 
@@ -63,7 +95,7 @@ private struct VoiceConnectionSheet: View {
                         SonoriKeyField(title: "API 密钥", text: $key, hasSavedKey: services.configured.contains(provider), onSubmit: connect)
                     }
                     #endif
-                    LabeledContent("状态", value: services.statuses[provider] ?? "待连接")
+                    LabeledContent("状态", value: services.status(provider).text)
                     SonoriDisclosure("高级") {
                         if provider == .qwen {
                             Picker("服务区域", selection: Binding(get: { store.snapshot.voiceProviderSettings?[provider.rawValue]?.qwenUseIntl ?? false }, set: { value in
@@ -97,12 +129,22 @@ private struct VoiceConnectionSheet: View {
                 Button("完成") { dismiss() }.keyboardShortcut(.cancelAction).disabled(testing)
                 Spacer()
                 if testing { ProgressView().controlSize(.regular) }
-                Button(testing ? "处理中…" : "连接并测试", action: connect)
+                Button(primaryTitle, action: connect)
                     .keyboardShortcut(.defaultAction)
                     .disabled(testing || (provider.requiresApiKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !services.configured.contains(provider)))
             }.padding(Theme.Space.lg)
         }.font(Theme.Font.body).controlSize(.regular).buttonStyle(RegularButtonStyle()).frame(width: Theme.Size.voiceWidth, height: Theme.Size.voiceHeight)
             .onDisappear { testTask?.cancel(); key = "" }
+    }
+    /// 「连接并测试」 with a new key; the row's own word otherwise, so the sheet and the row agree (#314).
+    private var primaryTitle: String {
+        if testing { return "处理中…" }
+        let entered = !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        switch services.status(provider).action {
+        case .test? where !entered: return "测试"
+        case .retest? where !entered: return "重新测试"
+        default: return "连接并测试"
+        }
     }
     private func connect() {
         guard !testing else { return }
@@ -117,15 +159,10 @@ private struct VoiceConnectionSheet: View {
                 }
             } catch { message = "密钥未生效，请检查钥匙串权限。"; return }
             guard !Task.isCancelled else { return }
-            guard !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") else {
-                message = "隔离模式：配置已生效，未测试真实服务。"; return
+            switch await services.test(provider, settings: store.snapshot.voiceProviderSettings?[provider.rawValue] ?? VoiceProviderSettings()) {
+            case .success: message = services.status(provider) == .isolated ? "隔离模式：配置已生效，未测试真实服务。" : "连接成功，已收到音频。"
+            case .failure(let error): if !Task.isCancelled { message = VoiceServices.message(error) }
             }
-            guard let support = SpeechSynthesis.support(provider) else { return }
-            do {
-                let voice = VoiceProfile(voiceID: support.defaultVoice, language: "zh-CN", provider: provider.rawValue, model: support.defaultModel)
-                _ = try await services.synthesize("这是 Sonori 的声音连接测试。", voice: voice, settings: store.snapshot.voiceProviderSettings?[provider.rawValue] ?? VoiceProviderSettings())
-                if !Task.isCancelled { message = "连接成功，已收到音频。" }
-            } catch { if !Task.isCancelled { message = VoiceServices.message(error) } }
         }
     }
 }

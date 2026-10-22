@@ -7,6 +7,8 @@ import SonoriCore
 @MainActor final class StatusDashboard: ObservableObject {
     @Published private(set) var facts: [StatusFact] = []
     @Published private(set) var error: String?
+    /// Where the last export went (#316); cleared by a failure, as `error` is by a success.
+    @Published private(set) var notice: String?
     /// Runtime health rows (#141); display only, never spoken.
     @Published private(set) var health: [HealthMetric] = []
     @Published var keepAwake = false { didSet { defaults.set(keepAwake, forKey: "status.keepAwake"); updateAwake() } }
@@ -179,7 +181,15 @@ import SonoriCore
     func exportMarkdown() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "sonori-status.md"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try exportText.write(to: url, atomically: true, encoding: .utf8) }
-        catch { self.error = "导出台账失败。" }
+        export(to: url)
+    }
+    /// Writes the ledger and says which file it went to; a failure names the reason instead.
+    func export(to url: URL) {
+        do {
+            try exportText.write(to: url, atomically: true, encoding: .utf8)
+            notice = "已导出到 " + url.lastPathComponent; error = nil
+        } catch {
+            notice = nil; self.error = "导出台账失败：" + error.localizedDescription
+        }
     }
 }

@@ -111,7 +111,7 @@ import SonoriCore
         let services = VoiceServices(credentials: credentials)
         services.refresh()
         try await waitFor("凭据读取应在 refresh 返回后仍挂起（否则主线程被同步读取阻塞）") { credentials.isReadBlocked }
-        XCTAssertEqual(services.statuses[.grok], "读取中…")
+        XCTAssertEqual(services.statuses[.grok], .reading)
         credentials.release()
     }
 
@@ -130,14 +130,14 @@ import SonoriCore
     func testRefreshShowsReadableStatusWhenKeychainAccessIsDeniedOrTimesOut() async throws {
         let denied = VoiceServices(credentials: FailingVoiceCredentials(SpeechSynthesisFailure.keychainDenied))
         await denied.refreshNow()
-        XCTAssertEqual(denied.statuses[.grok], "需要钥匙串授权")
+        XCTAssertEqual(denied.statuses[.grok], .keychainDenied)
         XCTAssertFalse(denied.configured.contains(.grok))
         let timedOut = VoiceServices(credentials: FailingVoiceCredentials(SpeechSynthesisFailure.keychainTimedOut))
         await timedOut.refreshNow()
-        XCTAssertEqual(timedOut.statuses[.grok], "钥匙串读取超时")
+        XCTAssertEqual(timedOut.statuses[.grok], .keychainTimedOut)
         let other = VoiceServices(credentials: FailingVoiceCredentials(SpeechSynthesisFailure.configuration))
         await other.refreshNow()
-        XCTAssertEqual(other.statuses[.grok], "出错 · 无法读取钥匙串")
+        XCTAssertEqual(other.statuses[.grok], .keychainUnreadable)
     }
 
     /// #156：SecItem 永不返回时，读取在预算内以超时失败结束，不挂住调用方。
@@ -179,7 +179,7 @@ import SonoriCore
         let cleared = await services.storedKey(.grok)
         XCTAssertNil(cleared)
         await services.refreshNow()
-        XCTAssertEqual(services.statuses[.grok], "未连接")
+        XCTAssertEqual(services.statuses[.grok], .unconfigured)
     }
 
     /// #157 审查必须修 1：A 家读取挂起时保存 B 家，不得把 A 卡在「读取中…」——
@@ -194,9 +194,9 @@ import SonoriCore
         try await services.save("qwen-key", provider: .qwen)
         credentials.release(.grok)
         try await waitFor("放行后 grok 应脱离「读取中…」并应用读取结果") {
-            services.statuses[.grok] != "读取中…" && services.configured.contains(.grok)
+            services.statuses[.grok] != .reading && services.configured.contains(.grok)
         }
-        XCTAssertEqual(services.statuses[.grok], "已保存 · 待测试")
+        XCTAssertEqual(services.statuses[.grok], .untested(keyless: false))
     }
 
     /// #157 审查必须修 1：读取挂起期间本家被断开，readKey 不得把已删密钥交给
@@ -221,8 +221,8 @@ import SonoriCore
         let services = VoiceServices(credentials: credentials)
         await services.refreshNow()
         XCTAssertEqual(credentials.readCount, 1, "首家超时后同轮剩余服务商不应再发起底层读取")
-        XCTAssertEqual(services.statuses[.minimax], "钥匙串读取超时")
-        XCTAssertEqual(services.statuses[.grok], "钥匙串读取超时")
+        XCTAssertEqual(services.statuses[.minimax], .keychainTimedOut)
+        XCTAssertEqual(services.statuses[.grok], .keychainTimedOut)
     }
 
     /// #157 审查建议 3：「钥匙串读取超时，请重试」要真能重试——显式刷新丢弃超时
@@ -231,10 +231,10 @@ import SonoriCore
         let timedOut = OnceFailingVoiceCredentials(SpeechSynthesisFailure.keychainTimedOut)
         let services = VoiceServices(credentials: timedOut)
         await services.refreshNow()
-        XCTAssertEqual(services.statuses[.minimax], "钥匙串读取超时")
+        XCTAssertEqual(services.statuses[.minimax], .keychainTimedOut)
         services.refresh()
         try await waitFor("显式刷新应重新读取超时的凭据") { timedOut.readCount > 1 }
-        try await waitFor("重读成功后 minimax 应恢复可用") { services.statuses[.minimax] == "已保存 · 待测试" }
+        try await waitFor("重读成功后 minimax 应恢复可用") { services.statuses[.minimax] == .untested(keyless: false) }
         let denied = OnceFailingVoiceCredentials(SpeechSynthesisFailure.keychainDenied)
         let deniedServices = VoiceServices(credentials: denied)
         await deniedServices.refreshNow()
@@ -284,17 +284,17 @@ extension VoiceServicesRefreshTests {
         let first = VoiceServices(credentials: credentials, confirmEdge: { true }, makeSynthesizer: { _ in PassingSynth() })
         first.ledger = ledger
         _ = try await first.synthesize("测试", voice: voice, settings: VoiceProviderSettings())
-        XCTAssertEqual(first.statuses[.grok], "已连接")
+        XCTAssertEqual(first.statuses[.grok], .verified(at: nil))
         XCTAssertNotNil(ledger.dates[.grok], "a passed request is the test and is recorded")
 
         let relaunched = VoiceServices(credentials: credentials, confirmEdge: { true }, makeSynthesizer: { _ in PassingSynth() })
         relaunched.ledger = ledger
         await relaunched.refreshNow()
-        XCTAssertTrue(relaunched.statuses[.grok]?.hasPrefix("已连接 · 上次测试 ") == true, "the next launch shows the kept test, not 待测试: \(relaunched.statuses[.grok] ?? "nil")")
-        XCTAssertEqual(relaunched.statuses[.qwen], "未连接", "a provider without a key is unaffected")
+        XCTAssertTrue(relaunched.statuses[.grok]?.text.hasPrefix("已连接 · 上次测试 ") == true, "the next launch shows the kept test, not 待测试: \(relaunched.statuses[.grok]?.text ?? "nil")")
+        XCTAssertEqual(relaunched.statuses[.qwen], .unconfigured, "a provider without a key is unaffected")
 
         try await relaunched.save("new-grok-key", provider: .grok)
-        XCTAssertEqual(relaunched.statuses[.grok], "已保存 · 待测试", "a replaced key is untested")
+        XCTAssertEqual(relaunched.statuses[.grok], .untested(keyless: false), "a replaced key is untested")
         XCTAssertNil(ledger.dates[.grok])
     }
 }
