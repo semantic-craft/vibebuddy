@@ -433,7 +433,8 @@ struct DepartmentPresets: View {
                             errorMessage = error.localizedDescription
                         }
                     }.accessibilityIdentifier(AXID.child(AXID.lineupPreset(name), "apply"))
-                }.accessibilityIdentifier(AXID.lineupPreset(name))
+                    // A container element of its own, so the row's identifier stops replacing the button's (#328).
+                }.accessibilityElement(children: .contain).accessibilityIdentifier(AXID.lineupPreset(name))
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.secondary).accessibilityIdentifier(AXID.lineup("presetError")) }
             ForEach(conflicts, id: \.self) { identity in
