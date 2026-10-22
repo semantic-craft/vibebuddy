@@ -353,8 +353,8 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 ### 替用户跑外部命令行时不继承 Sonori 自己的环境变量
 - 出事：2026-10-21 #286 的「安装插件」按钮在真机报 `dsh: plugin command failed`。Sonori 是代理从自己的 shell 用 `open` 启动的，继承了 `PNPM_HOME=~/.local/share/pnpm`，pnpm 改用另一个 store，拒绝 DeepSeek Harness 用 `~/Library/pnpm/store` 装好的 profile（ERR_PNPM_UNEXPECTED_STORE）；临时目录里的空 profile 测试测不出来。2026-10-22 复发：两个会话装好日常 App 后都从自己的 shell 用 `open` 启动它，进程里带着 `ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_MESSAGING_TOKEN`、`XAI_API_KEY`、`SONORI_DEVELOPMENT_CREDENTIALS`、`PNPM_HOME`、`DIRENV_*`；改用 `osascript … launch` 也一样，LaunchServices 会把调用方的环境传给新进程。
-- 修复：dsh 只拿最小环境（HOME、DSH_HOME、固定 PATH、用户名、TMPDIR、语言、代理、SSH_AUTH_SOCK）；报错优先显示 pnpm 的 `[ERR_…]` 行，不显示 dsh 指向日志的那一行。2026-10-22 起 `app-lifecycle.py install --apply` 装好后自己启动日常 App：只给正常登录启动的那组变量（HOME、USER、LOGNAME、SHELL、系统的用户 TMPDIR、launchd 的 SSH_AUTH_SOCK、固定 PATH）再 `open`，然后用 `ps -E` 按变量名核对，多出变量就报名字、不报值，与登录项启动的 App 一致。
-- Done right：调用外部工具前先在用户真实的 profile（或完整拷贝）上用 App 将用的环境跑一遍；日常 App 交给 install 启动，代理不要从自己的 shell 直接 `open` 或 `osascript` 启动它。
+- 修复：dsh 只拿最小环境（HOME、DSH_HOME、固定 PATH、用户名、TMPDIR、语言、代理、SSH_AUTH_SOCK）；报错优先显示 pnpm 的 `[ERR_…]` 行，不显示 dsh 指向日志的那一行。2026-10-22 起 `app-lifecycle.py install --apply` 装好后自己启动日常 App：只给正常登录启动的那组变量（HOME、USER、LOGNAME、SHELL、系统的用户 TMPDIR、launchd 的 SSH_AUTH_SOCK、固定 PATH）再 `open`，然后用 `ps -E` 按变量名核对，多出变量就报名字、不报值，与登录项启动的 App 一致。不换构建只重启时用 `app-lifecycle.py start`，同一组变量、同样核对，App 还在运行时拒绝。
+- Done right：调用外部工具前先在用户真实的 profile（或完整拷贝）上用 App 将用的环境跑一遍；日常 App 交给 install 或 start 启动，代理不要从自己的 shell 直接 `open` 或 `osascript` 启动它。
 - Seen 2x (2026-10-21, 2026-10-22)
 
 ### 无插件接入先验官方授权和真实落盘，区分读取与持久化

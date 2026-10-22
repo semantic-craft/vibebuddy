@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Owned verification sessions and explicit, stopped-app installation."""
+"""Owned verification sessions, explicit stopped-app installation and clean daily starts."""
 import argparse
 from contextlib import contextmanager
 import fcntl
@@ -302,10 +302,14 @@ def prune_backups(backups):
         old.unlink()
 
 
+def daily_locations():
+    return Path.home() / 'Applications/Sonori.app', SYSTEM_APP
+
+
 def install(source, destination, apply=False):
     source = source.absolute()
     destination = destination.absolute()
-    allowed = (Path.home() / 'Applications/Sonori.app', SYSTEM_APP)
+    allowed = daily_locations()
     if destination not in allowed or destination.parent.resolve() != destination.parent:
         raise ValueError('Install only to ~/Applications/Sonori.app or /Applications/Sonori.app')
     for other in allowed:
@@ -373,6 +377,19 @@ def install(source, destination, apply=False):
     launch(destination)
 
 
+def start():
+    """Start the installed daily App the way a login does, never a copy of the caller's shell."""
+    home, system = daily_locations()
+    installed = [app for app in (home, system) if app.exists() or app.is_symlink()]
+    if len(installed) != 1:
+        raise ValueError(f'Expected exactly one daily App at {home} or {system}')
+    app, = installed
+    info(app)
+    if running := processes(app):
+        raise ValueError(f'{app} is already running (pid {running[0]}); quit it yourself, then start it again')
+    return launch(app)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
@@ -387,12 +404,15 @@ def main():
     installer.add_argument('--app', required=True, type=Path)
     installer.add_argument('--destination', type=Path, default=Path.home() / 'Applications/Sonori.app')
     installer.add_argument('--apply', action='store_true')
+    sub.add_parser('start')
     args = parser.parse_args()
     try:
         if args.action == 'run':
             return run(args.app.absolute(), args.preview, args.minutes, args.open, args.data_directory and args.data_directory.absolute())
         if args.action == 'recover':
             recover(session_root())
+        elif args.action == 'start':
+            start()
         else:
             install(args.app, args.destination, args.apply)
         return 0
