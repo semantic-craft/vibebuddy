@@ -187,15 +187,16 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-10-22T03:37:46Z"
-      }
-    ],
-    "main": "ebf1f3fb97df0e91450a3894083d08a2c23f3914",
-    "open_pulls": [
+      },
       {
-        "head": "cf23f91ff4827d22d0f11b38685211b12af2bc58",
-        "number": 332
+        "number": 333,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T12:39:02Z"
       }
     ],
+    "main": "d436d82cbf06ed4c00b3e7cbf1ede013d175c25c",
+    "open_pulls": [],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -375,11 +376,19 @@
       },
       {
         "base": "ebf1f3fb97df0e91450a3894083d08a2c23f3914",
-        "head": "cf23f91ff4827d22d0f11b38685211b12af2bc58",
-        "merge_commit": "baefb0773b828ded968e23f8f3cccd50e8e92049",
-        "merged": false,
+        "head": "be2f6afc6d2006df07fd4978165c07c73235fa2c",
+        "merge_commit": "d436d82cbf06ed4c00b3e7cbf1ede013d175c25c",
+        "merged": true,
         "number": 332,
-        "state": "open"
+        "state": "closed"
+      },
+      {
+        "base": "ebf1f3fb97df0e91450a3894083d08a2c23f3914",
+        "head": "59a64c88c15a38cc9f641efad10e025b9c740b2a",
+        "merge_commit": "3bf6aba9893c01fb2b5d17ddbb572401ba4961da",
+        "merged": true,
+        "number": 334,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -456,7 +465,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-22T12:39:44.377085Z",
+  "observed_at": "2026-10-22T12:43:59.989967Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -487,6 +496,20 @@
           "status": "done",
           "summary": "Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。",
           "title": "Grok Bot 与 Herdr 来源接入"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "pull",
+              "note": "transcript 读法与终止原因过滤，附回归测试（#333）。",
+              "ref": 334
+            }
+          ],
+          "id": "antigravity-app",
+          "next": "真实 App 按 HANDOFF 用户验收清单的 Antigravity 一行核对。",
+          "status": "done",
+          "summary": "Antigravity 桌面 App 2.x（2.6.0 起运行回合结束 Hook）沿用同一组钩子；先读精简 transcript，回复被截断才回查完整版；回复取最后一次工具调用之后的文字；取消、出错、达到上限的回合不播完成；同一提示词再输入算新一轮。证据是已合并 PR 的回归测试，真实 App 载荷未核对。",
+          "title": "Antigravity 桌面 App 2.x 回合读取"
         },
         {
           "evidence": [
@@ -655,9 +678,9 @@
         {
           "evidence": [
             {
-              "kind": "pull",
-              "note": "签名构建、隔离烟测 38 项通过与本机安装核对写在 PR 正文。",
-              "ref": 332
+              "kind": "commit",
+              "note": "日常 App 由此提交构建：签名校验、隔离烟测 38 项通过与安装核对写在 #334 之后的进度 PR 正文。",
+              "ref": "d436d82cbf06ed4c00b3e7cbf1ede013d175c25c"
             },
             {
               "kind": "file",
@@ -666,9 +689,9 @@
             }
           ],
           "id": "installation-record",
-          "next": "真实试听按 HANDOFF 用户验收清单记录；发现问题开 issue 注明是 PR #332 的构建。",
+          "next": "真实试听按 HANDOFF 用户验收清单记录；发现问题开 issue 注明是 main d436d82 的构建。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 是 PR #332 的构建（版本号仍为 0.11.0 build 29，Apple Development 固定签名），由生命周期安装器替换后启动，安装后的二进制与构建产物一致；新包上的 Hook／DSH 真实试听与摘要听感未重跑。",
+          "summary": "本机 Sonori.app 是 main d436d82 的构建（含 #332、#334；版本号仍为 0.11.0 build 29，Apple Development 固定签名），由生命周期安装器替换后启动，安装后的二进制与构建产物一致，隔离烟测 38 项通过；新包上的 Hook／DSH 真实试听、摘要听感与 Antigravity 真机一轮未跑。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -781,7 +804,8 @@
       321,
       322,
       325,
-      328
+      328,
+      333
     ],
     "pulls": [
       282,
@@ -806,7 +830,8 @@
       327,
       329,
       330,
-      332
+      332,
+      334
     ]
   }
 }
