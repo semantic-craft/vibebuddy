@@ -6,7 +6,6 @@ enum AXID {
     static func editor(_ element: String) -> String { "sonori.editor.\(element)" }
     static func preview(_ element: String) -> String { "sonori.preview.\(element)" }
 
-    static let lineupActions = "sonori.lineup.actions"
     static func lineup(_ element: String) -> String { "sonori.lineup.\(element)" }
     static func lineupRow(_ id: String) -> String { "sonori.lineup.row.\(id)" }
     static func lineupPlatform(_ id: String) -> String { "sonori.lineup.platform.\(id)" }

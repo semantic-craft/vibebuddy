@@ -96,6 +96,7 @@ import ApplicationServices
         // The hover-only preview button is absent from List rows, so this was the only route.
         XCTAssertTrue(((names as? [String]) ?? []).contains { $0.contains("试听 Codex") }, "\(names as? [String] ?? [])")
         let value = (attribute(row, "AXValue") as? String) ?? ""
-        XCTAssertTrue(value.contains("跟随平台默认 · "), "the row names where the voice comes from (#244): \(value)")
+        XCTAssertTrue(value.contains("平台默认 · "), "the row names where the voice comes from (#244): \(value)")
+        XCTAssertFalse(value.contains("跟随"), "the platform speaker is the platform default (#319): \(value)")
     }
 }

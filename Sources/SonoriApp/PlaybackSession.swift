@@ -4,9 +4,17 @@ import SonoriCore
 /// One report's or one voice preview's playback, from admission until it ends. The controller
 /// holds at most one; `nil` means nothing is in flight. What the user sees (synthesizing,
 /// backing off, playing, paused, held) stays in `PlaybackPhase`; this records what is running.
+/// Which speaker a preview plays and with which delivery (#321), so the control that started it
+/// reads 「停止」. A voice-list audition counts as the speaker's own preview.
+struct PreviewTarget: Equatable {
+    let speaker: AgentIdentity
+    /// A delivery preset id for 对比试听, "" for the persona's own, nil for what is saved.
+    let delivery: String?
+}
+
 struct PlaybackSession {
     /// A voice preview. Previews never touch the inbox and pause on their own.
-    struct Preview { var voice: VoiceProfile; var paused = false }
+    struct Preview { var voice: VoiceProfile; var paused = false; var target: PreviewTarget? = nil }
     enum Subject {
         case report(SpeechJob), preview(Preview)
         var voice: VoiceProfile {

@@ -50,8 +50,20 @@ import Combine
     let voiceDirectory: VoiceDirectory
     let voiceServices: VoiceServices
     let player: PlaybackController
-    /// An action's outcome; empty shows the platforms' receive standing instead (`PlatformLink.notice`).
-    @Published var notice = ""
+    /// An action's outcome, shown where the action happened for `noticeLifetime` and then cleared
+    /// (#322), so every surface falls back to its standing state; the receive standing has its own
+    /// places (`PlatformLink`). Replacing it restarts the clock.
+    @Published var notice = "" { didSet { expireNotice() } }
+    var noticeLifetime: Duration = .seconds(6)
+    private var noticeExpiry: Task<Void, Never>?
+    private func expireNotice() {
+        noticeExpiry?.cancel()
+        guard !notice.isEmpty else { return }
+        noticeExpiry = Task { [weak self, lifetime = noticeLifetime] in
+            guard (try? await Task.sleep(for: lifetime)) != nil else { return }
+            self?.notice = ""
+        }
+    }
     private var subscriptions = Set<AnyCancellable>()
     var hookPreviewObserver: AnyCancellable?
     var lastHookPreviewResult = "listener"

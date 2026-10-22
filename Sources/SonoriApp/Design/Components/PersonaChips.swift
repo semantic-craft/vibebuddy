@@ -28,13 +28,18 @@ struct ChipFlow: Layout {
 /// One selectable capsule; the selection is a model value, never read back from the title.
 struct Chip: View {
     let title: String
+    /// A leading symbol for a transient state, such as 「停止」 while the chip's preview plays (#321).
+    var symbol: String? = nil
     let selected: Bool
     let identifier: String
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         Button(action: action) {
-            Text(title).font(Theme.Font.meta).fontWeight(.medium).lineLimit(1)
+            HStack(spacing: Theme.Space.xs) {
+                if let symbol { Image(systemName: symbol).font(Theme.Font.meta).accessibilityHidden(true) }
+                Text(title).font(Theme.Font.meta).fontWeight(.medium).lineLimit(1)
+            }
                 .padding(.horizontal, Theme.Space.md).frame(minHeight: Theme.Size.hitMin)
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .background(selected ? Color.accentColor : Theme.Surface.card, in: Capsule())
