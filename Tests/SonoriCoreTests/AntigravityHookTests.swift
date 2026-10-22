@@ -1,9 +1,10 @@
 import XCTest
 @testable import SonoriCore
 
-/// Payloads follow antigravity.google/docs/hooks (camelCase, no event name, no text); the
-/// transcript records follow the `{type, source, content}` lines third-party hooks parse. The
-/// fixture home is temporary: no real `~/.gemini` is read.
+/// Payloads follow antigravity.google/docs/hooks (camelCase, no event name, no text); transcript
+/// lines follow the step records the App's own conversation-log notes describe (`step_index`,
+/// `type`, `source`, `content`, `truncated_fields`). The fixture home is temporary: no real
+/// `~/.gemini` is read.
 @MainActor final class AntigravityHookTests: XCTestCase {
     private func temporary() -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriAntigravity-\(UUID())")
@@ -14,7 +15,12 @@ import XCTest
     private func writeTranscript(_ home: URL, app: String = "antigravity-ide", name: String = "transcript.jsonl", _ records: [[String: Any]]) throws -> URL {
         let logs = home.appendingPathComponent(".gemini/\(app)/brain/\(conversation)/.system_generated/logs")
         try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
-        let lines = try records.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+        // Each line is one step, numbered by its place in the trajectory.
+        let lines = try records.enumerated().map { index, record in
+            var record = record
+            if record["step_index"] == nil { record["step_index"] = index }
+            return String(decoding: try JSONSerialization.data(withJSONObject: record), as: UTF8.self)
+        }
         let url = logs.appendingPathComponent(name)
         try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: url)
         return url
@@ -22,6 +28,8 @@ import XCTest
     private func user(_ text: String) -> [String: Any] { ["type": "USER_INPUT", "source": "USER_EXPLICIT", "content": "<USER_REQUEST>\n\(text)\n</USER_REQUEST>"] }
     private func planner(_ text: String) -> [String: Any] { ["type": "PLANNER_RESPONSE", "source": "MODEL", "content": text] }
     private func tool(_ text: String) -> [String: Any] { ["type": "GENERIC", "source": "MODEL", "content": text] }
+    private func narration(_ text: String) -> [String: Any] { planner(text).merging(["tool_calls": [["name": "run_command"]]]) { $1 } }
+    private func truncated(_ record: [String: Any]) -> [String: Any] { record.merging(["truncated_fields": ["content"]]) { $1 } }
     private func payload(_ transcript: URL, event: String, extra: [String: Any] = [:]) throws -> HookCompletion? {
         var object: [String: Any] = ["conversationId": conversation, "workspacePaths": ["/fixture/project"], "transcriptPath": transcript.path,
                                      "artifactDirectoryPath": "/fixture/artifacts", "modelName": "fixture-model"]
@@ -59,12 +67,12 @@ import XCTest
         // The final reply is the trailing run of planner records; the earlier narration is not read out.
         records += [planner("Done. The parser now"), planner("handles nested lists.")]
         _ = try writeTranscript(home, records)
-        let finish = try XCTUnwrap(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "model_stop", "fullyIdle": false]))
+        let finish = try XCTUnwrap(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "NO_TOOL_CALL", "fullyIdle": false]))
         XCTAssertEqual(finish.phase, .finished)
         XCTAssertEqual(finish.text, "Done. The parser now\nhandles nested lists.")
         XCTAssertEqual(finish.context, "Refactor the parser")
         XCTAssertEqual(.received(1), try HookIngest.receive(finish, in: store, roots: roots, silent: true))
-        let idle = try XCTUnwrap(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "model_stop", "fullyIdle": true]))
+        let idle = try XCTUnwrap(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "NO_TOOL_CALL", "fullyIdle": true]))
         XCTAssertEqual(.duplicate, try HookIngest.receive(idle, in: store, roots: roots, silent: true), "the fullyIdle follow-up of the same turn is not spoken twice")
         XCTAssertEqual(store.snapshot.reports.filter { $0.phase != .started }.count, 1)
         XCTAssertEqual(store.snapshot.reports.first?.agent.stableAgentID, conversation)
@@ -74,9 +82,57 @@ import XCTest
         XCTAssertThrowsError(try HookPayload.decode(JSONSerialization.data(withJSONObject: ["conversationId": conversation]), agent: "antigravity", event: "Stop", home: home))
     }
 
-    func testPrefersTheUntruncatedTranscriptAndRejectsPathsOutsideTheConversation() throws {
+    func testOnlyTheTextTheModelEndedTheRunOnIsItsReply() throws {
         let home = temporary()
-        let transcript = try writeTranscript(home, [user("Say hi"), planner("Hi (truncated…")])
+        // Narration that came with a tool call is not the reply, whatever ended the run.
+        let transcript = try writeTranscript(home, [user("Fix the build"), narration("Let me look."), tool("build log")])
+        XCTAssertNil(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "TERMINAL_STEP_TYPE", "fullyIdle": true]))
+        // Nor is an answer the user stopped, a limit cut short or a failure ended.
+        _ = try writeTranscript(home, [user("Fix the build"), narration("Let me look."), tool("build log"), planner("The build fails in")])
+        for reason in ["USER_CANCELED", "HALTED_STEP", "ERROR", "MAX_INVOCATIONS", "MAX_TOKEN_BUDGET_EXCEEDED", "max_steps_exceeded"] {
+            XCTAssertNil(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": reason, "fullyIdle": true, "error": ""]), reason)
+        }
+        _ = try writeTranscript(home, [user("Fix the build"), narration("Let me look."), tool("build log"), planner("Fixed: the linker flag was missing.")])
+        XCTAssertEqual(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "NO_TOOL_CALL", "fullyIdle": true])?.text,
+                       "Fixed: the linker flag was missing.")
+    }
+
+    func testTheSamePromptTypedAgainIsItsOwnTurn() throws {
+        let home = temporary()
+        let store = try InboxStore(url: home.appendingPathComponent("inbox.json"))
+        let roots = SourceRoots(home: home, localScope: "local:fixture")
+        try store.update { var prefs = SourcePreferences(); prefs.setEnabled(platform: "antigravity", true); $0.sourcePreferences = prefs }
+        var records = [user("继续")]
+        let transcript = try writeTranscript(home, records)
+        for turn in 1...2 {
+            if turn == 2 { records.append(user("继续")); _ = try writeTranscript(home, records) }
+            let start = try XCTUnwrap(try payload(transcript, event: "PreInvocation", extra: ["invocationNum": 0, "initialNumSteps": records.count]))
+            XCTAssertEqual(.received(1), try HookIngest.receive(start, in: store, roots: roots, silent: true), "opening of turn \(turn)")
+            records.append(planner("好的。")); _ = try writeTranscript(home, records)
+            let finish = try XCTUnwrap(try payload(transcript, event: "Stop", extra: ["executionNum": turn, "terminationReason": "NO_TOOL_CALL", "fullyIdle": true]))
+            XCTAssertEqual(.received(1), try HookIngest.receive(finish, in: store, roots: roots, silent: true), "reply of turn \(turn)")
+        }
+    }
+
+    func testALongTurnKeepsItsPromptBecauseToolOutputIsReadCompact() throws {
+        let home = temporary()
+        // Whole tool output in transcript_full.jsonl pushes the prompt out of its tail; the compact log keeps the turn.
+        var compact = [user("Migrate the store")], full = compact
+        for _ in 0..<5 {
+            compact.append(truncated(tool("xxxx…")))
+            full.append(tool(String(repeating: "x", count: 300 * 1024)))
+        }
+        compact.append(planner("Migrated.")); full.append(planner("Migrated."))
+        let transcript = try writeTranscript(home, compact)
+        _ = try writeTranscript(home, name: "transcript_full.jsonl", full)
+        let finish = try XCTUnwrap(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "NO_TOOL_CALL", "fullyIdle": true]))
+        XCTAssertEqual(finish.text, "Migrated.")
+        XCTAssertEqual(finish.context, "Migrate the store")
+    }
+
+    func testTakesATruncatedStepWholeFromTheFullTranscriptAndRejectsPathsOutsideTheConversation() throws {
+        let home = temporary()
+        let transcript = try writeTranscript(home, [user("Say hi"), truncated(planner("Hi (truncated…"))])
         _ = try writeTranscript(home, name: "transcript_full.jsonl", [user("Say hi"), planner("Hi there, the full reply.")])
         XCTAssertEqual(try payload(transcript, event: "Stop")?.text, "Hi there, the full reply.")
 
@@ -91,10 +147,12 @@ import XCTest
         try Data("{}\n".utf8).write(to: outside)
         let object: [String: Any] = ["conversationId": conversation, "transcriptPath": outside.path]
         XCTAssertThrowsError(try HookPayload.decode(JSONSerialization.data(withJSONObject: object), agent: "antigravity", event: "Stop", home: home)) { XCTAssertEqual($0 as? HookFailure, .invalid) }
-        // A symlinked transcript_full.jsonl is ignored; the plain transcript beside it has no reply.
-        let plain = try writeTranscript(home, app: "antigravity", [user("unused")])
-        try FileManager.default.createSymbolicLink(at: plain.deletingLastPathComponent().appendingPathComponent("transcript_full.jsonl"), withDestinationURL: outside)
-        XCTAssertNil(try payload(plain, event: "Stop"))
+        // A symlinked transcript_full.jsonl is not followed: the cut reply stays as the compact log has it.
+        let plain = try writeTranscript(home, app: "antigravity", [user("Say hi"), truncated(planner("Short (truncated…"))])
+        let leaked = home.appendingPathComponent("elsewhere/full.jsonl")
+        try Data(#"{"step_index":1,"type":"PLANNER_RESPONSE","source":"MODEL","content":"leaked"}"#.utf8).write(to: leaked)
+        try FileManager.default.createSymbolicLink(at: plain.deletingLastPathComponent().appendingPathComponent("transcript_full.jsonl"), withDestinationURL: leaked)
+        XCTAssertEqual(try payload(plain, event: "Stop")?.text, "Short (truncated…")
     }
 
     func testTranscriptParserTakesTheLastExplicitTurnOnly() throws {

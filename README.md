@@ -21,7 +21,7 @@ bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py run --preview lineup
 ```
 
-Claude Code、Codex、Antigravity 和 Grok Build 在「设置 › 平台」里一键安装钩子（分别写 `~/.claude/settings.json`、`~/.codex/hooks.json`、`~/.gemini/config/hooks.json` 与 `~/.grok/hooks/sonori.json`，先备份、只增删 Sonori 自己的条目）。DeepSeek Harness 无需插件，开启后只读增量监听 `~/.dsh/sessions`：接收新回合的开始和完成正文，不修改会话文件、不保存正文副本、不补播历史。Claude Code、Codex、Grok Build 的钩子自带正文；Antigravity（桌面 App、IDE、agy 共用）的 `PreInvocation`／`Stop` 钩子不带正文，每次收到钩子按路径读一次该轮记录。Codex 默认开启，其余平台需启用；关闭平台即不接收。新回报遵循自动播报与勿扰设置；菜单栏面板里选中回报可重播。来源按稳定身份管理，昵称不是身份。
+Claude Code、Codex、Antigravity 和 Grok Build 在「设置 › 平台」里一键安装钩子（分别写 `~/.claude/settings.json`、`~/.codex/hooks.json`、`~/.gemini/config/hooks.json` 与 `~/.grok/hooks/sonori.json`，先备份、只增删 Sonori 自己的条目）。DeepSeek Harness 无需插件，开启后只读增量监听 `~/.dsh/sessions`：接收新回合的开始和完成正文，不修改会话文件、不保存正文副本、不补播历史。Claude Code、Codex、Grok Build 的钩子自带正文；Antigravity（桌面 App 2.6.0 起、IDE、agy 共用）的 `PreInvocation`／`Stop` 钩子不带正文，每次收到钩子按路径读一次该轮记录；中途停止、出错或达到上限的一轮不播完成。Codex 默认开启，其余平台需启用；关闭平台即不接收。新回报遵循自动播报与勿扰设置；菜单栏面板里选中回报可重播。来源按稳定身份管理，昵称不是身份。
 
 Grok Bot（桌面聊天 App）没有本机 Hook：在「设置 › 平台」开启后，Sonori 用 FSEvents 监视它的客户端缓存目录，只读 Bot 名册和私聊记录，开启之后的新消息才播；每个 Bot 是一位说话者，可各配声音；群聊不播，不读登录信息，回复只在内存。
 
