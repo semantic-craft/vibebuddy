@@ -285,6 +285,34 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.reports.first?.playback, .failed, "结束勿扰后队列恢复并明确报告 stub 声音缺失")
     }
 
+    /// The empty panel read 「安装平台 Hook」 whenever no report was in memory, which is every
+    /// launch since reports are not kept, so a Mac with its hooks installed was asked to install again.
+    func testEmptyPanelNamesConnectedPlatformsInsteadOfAskingToInstall() throws {
+        let info = Platform.display
+        let fresh = MenuEmptyState.resolve([(info("claude-code"), .awaitingOptIn), (info("codex"), .unlinked), (info("deepseek-harness"), .awaitingOptIn)])
+        XCTAssertEqual(fresh.title, "等待第一条回报")
+        XCTAssertEqual(fresh.action, "设置平台…")
+        XCTAssertTrue(fresh.detail.contains("安装"), "nothing connected yet is the one case that asks for the install step")
+        let linked = MenuEmptyState.resolve([(info("claude-code"), .hookInstalled), (info("codex"), .unlinked), (info("grok-build"), .awaitingOptIn), (info("herdr"), .turnedOff)])
+        XCTAssertEqual(linked.title, "已接入 Claude Code")
+        XCTAssertEqual(linked.action, "查看平台…")
+        XCTAssertFalse(linked.detail.contains("安装"), "a hook in place is never asked for again, whatever the other platforms")
+        XCTAssertEqual(MenuEmptyState.resolve([(info("deepseek-harness"), .external), (info("grok-bot"), .watching)]).title, "已接入 DeepSeek Harness、Grok Bot",
+                       "read-only listeners and watched caches are connected without a hook")
+        XCTAssertEqual(MenuEmptyState.resolve([(info("claude-code"), .hookInstalled), (info("codex"), .hookInstalled), (info("deepseek-harness"), .external), (info("antigravity"), .hookInstalled)]).title,
+                       "已接入 Claude Code、Codex 等 4 个平台")
+
+        // Through the real install path: the hook written to this fixture home is what the panel reads at the next launch.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriMenuEmpty-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        let model = AppModel(store: store, housekeeping: false, sourceRoots: SourceRoots(home: root.appendingPathComponent("home")))
+        XCTAssertEqual(MenuEmptyState.resolve(model: model, store: store).action, "设置平台…")
+        XCTAssertTrue(model.setHookInstalled(ClaudeCodeHook.source, true).hasPrefix("已安装"))
+        XCTAssertEqual(MenuEmptyState.resolve(model: model, store: store).title, "已接入 Claude Code")
+        XCTAssertTrue(store.snapshot.reports.isEmpty, "the panel is still in its empty state; only the copy changed")
+    }
+
     /// Recent list keyboard: a report arriving at the top while one is highlighted must not
     /// move Return onto a different report; a highlight that drops out of the list clears.
     func testRecentHighlightFollowsTheReportNotItsRow() {

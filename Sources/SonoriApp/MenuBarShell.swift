@@ -229,6 +229,10 @@ struct MenuBarPanel: View {
                 Text(player.pendingCount > 0 ? "待播 \(player.pendingCount) 条" : "没有待播").font(Theme.Font.meta).foregroundStyle(.secondary)
                     .accessibilityIdentifier(AXID.menuPending)
             }.padding(.horizontal, Theme.Space.sm)
+                // First in the key-view loop and ring-less. The MenuBarExtra window ignores `defaultFocus`
+                // and focuses the first focusable view, so the panel opened with keyboard focus, and its
+                // ring, on 「暂停」, where a stray Space paused playback (#303).
+                .focusable().focusEffectDisabled()
             NowPlayingStack(pending: player.pendingCount, key: player.current?.id.uuidString) { nowPlaying }
             if player.pendingCount > 1 || (player.isPaused && player.pendingCount > 0) {
                 HStack(spacing: Theme.Space.xs) {
@@ -250,8 +254,10 @@ struct MenuBarPanel: View {
             }.padding(.horizontal, Theme.Space.sm)
             Divider()
             if store.snapshot.reports.isEmpty {
-                EmptyState(title: "等待第一条回报", symbol: "tray", detail: "安装平台 Hook，接收第一条回报。", identifier: AXID.menuEmpty) {
-                    Button("设置平台…", action: openSources).accessibilityIdentifier(AXID.menuConnect)
+                // Every launch starts empty (reports are not kept), so the copy follows the platforms' standing.
+                let empty = MenuEmptyState.resolve(model: model, store: store)
+                EmptyState(title: empty.title, symbol: empty.symbol, detail: empty.detail, identifier: AXID.menuEmpty) {
+                    Button(empty.action, action: openSources).accessibilityIdentifier(AXID.menuConnect)
                 }
             } else {
                 Text("最近播报").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm)
@@ -321,7 +327,8 @@ struct MenuBarPanel: View {
             }
         }.font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle()).padding(Theme.Space.md).frame(width: Theme.Size.menuWidth).tint(.accentColor)
             .onChange(of: model.notice) { _, notice in actionNotice = notice }
-            // Focus starts on the recent list, so arrow keys work as soon as the panel opens.
+            // Not honoured by the MenuBarExtra window, which focuses the first focusable view instead
+            // (the headline row); kept for hosts that do honour it, so arrow keys work from the start there.
             .defaultFocus($recentFocused, true)
     }
     /// The card: what is being read (speaker, persona · voice, text), else the resting state; then the three controls.
