@@ -113,6 +113,7 @@ python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app" --apply
 新包先暂存并验签，注册失败恢复旧包；不会修改应用数据或偏好，不自动开启登录项。
 安装成功后注销源构建包入口，清理失败明确报错（此时新版可能已经安装，不能把错误当作没有安装）。
 随后只用正常登录启动的那组变量 `open` 新包：HOME、USER、LOGNAME、SHELL、系统的用户 TMPDIR、launchd 的 SSH_AUTH_SOCK、固定 PATH。LaunchServices 会把打开者的环境交给 App，从终端或代理 shell 直接 `open` 会把会话令牌、开发凭据和 `PNPM_HOME` 一类工具变量带进去。启动后用 `ps -E` 按变量名核对，除这些和 launchd 给每个 App 加的变量外还有别的，就只报变量名并返回非零；这时 App 已装好并在运行，退出后从 Finder 启动即可。
+不换构建、只想重启日常 App 时，先自行退出，再运行 `python3 scripts/app-lifecycle.py start`：它只认 `~/Applications` 或 `/Applications` 里唯一的那个日常 App，用同一组变量启动并同样核对。App 还在运行时拒绝：此时 `open` 只会把它提到前面，并不重新启动。
 已有的回滚目录不自动迁移；需要恢复时先解压到明确临时目录，再通过同一安装入口选择该包。
 手工打开其他 App 副本仍可能重新注册，系统注册表不是永久封禁名单；统一入口和下面的检查是仓库支持的防复发路径。
 

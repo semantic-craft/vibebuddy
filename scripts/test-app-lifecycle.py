@@ -133,6 +133,19 @@ class LifecycleTests(unittest.TestCase):
                 life.install(self.source, self.daily, True)
         self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
 
+    def test_start_launches_the_installed_daily_app(self):
+        # Restarting without a new build used to mean `open` from the agent's own shell.
+        with patch.object(life, 'SYSTEM_APP', self.root / 'System/Sonori.app'), patch.object(life, 'processes', return_value=[]):
+            self.assertEqual(life.start(), 4242)
+        self.launch.assert_called_once_with(self.daily)
+
+    def test_start_refuses_a_running_daily_app(self):
+        # `open` would only bring it forward, and the report would claim a start that never happened.
+        with patch.object(life, 'SYSTEM_APP', self.root / 'System/Sonori.app'), patch.object(life, 'processes', return_value=[51058]):
+            with self.assertRaisesRegex(ValueError, 'already running.*51058'):
+                life.start()
+        self.launch.assert_not_called()
+
     def owned(self):
         directory = self.root / ('a' * 32)
         directory.mkdir()
