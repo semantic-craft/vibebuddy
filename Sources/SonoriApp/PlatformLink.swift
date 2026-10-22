@@ -65,3 +65,28 @@ struct LineupSetupProgress {
         }
     }
 }
+
+/// The menu panel while no report is in memory. Reports do not survive a relaunch (DECISIONS
+/// 「正文只在内存」), so a set-up Mac shows this at every start: it is told what is connected,
+/// not asked to install again.
+struct MenuEmptyState: Equatable {
+    let title: String
+    let symbol: String
+    let detail: String
+    /// The button opens 设置 › 平台 either way; its wording says whether a step is still needed.
+    let action: String
+
+    /// Connected: a hook in place, a watched cache or socket, or a read-only listener turned on.
+    static func resolve(_ platforms: [(platform: Platform, link: PlatformLink)]) -> MenuEmptyState {
+        let connected = platforms.filter { $0.link.isLinked || $0.link == .external }.map(\.platform.name)
+        guard !connected.isEmpty else {
+            return MenuEmptyState(title: "等待第一条回报", symbol: "tray", detail: "安装平台 Hook，接收第一条回报。", action: "设置平台…")
+        }
+        let names = connected.count > 3 ? connected.prefix(2).joined(separator: "、") + " 等 \(connected.count) 个平台" : connected.joined(separator: "、")
+        return MenuEmptyState(title: "已接入 " + names, symbol: "dot.radiowaves.left.and.right",
+                              detail: "新任务开始和完成时会播报，最近几条列在这里。", action: "查看平台…")
+    }
+    @MainActor static func resolve(model: AppModel, store: InboxStore) -> MenuEmptyState {
+        resolve(Platform.all.map { ($0, PlatformLink.resolve($0, model: model, store: store)) })
+    }
+}
