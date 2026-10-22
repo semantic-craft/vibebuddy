@@ -689,6 +689,20 @@
         {
           "evidence": [
             {
+              "kind": "file",
+              "note": "版本与构建号的来源。",
+              "ref": "scripts/build-app.sh"
+            }
+          ],
+          "id": "release-0120",
+          "next": "合并后构建、公证并发布 v0.12.0，回下载核验后把本项改为 done 并更新 HANDOFF 与本机安装记录。",
+          "status": "in_progress",
+          "summary": "版本号与构建号已定为 0.12.0 build 30，内容为 #332 摘要口头简报、#334 Antigravity 桌面 App 2.x 与 #336–#338 的检查和安装入口整理；发行包构建、公证、GitHub Release 与回下载核验尚未进行。",
+          "title": "0.12.0 发布"
+        },
+        {
+          "evidence": [
+            {
               "kind": "release",
               "note": "GitHub Release 的发布时间与标记；核验命令与结果写在记录 PR。",
               "ref": "v0.11.0"
@@ -733,7 +747,7 @@
             }
           ],
           "id": "installation-record",
-          "next": "真实试听按 HANDOFF 用户验收清单记录；发现问题开 issue 注明是 main d436d82 的构建。",
+          "next": "0.12.0 发布后用生命周期安装器更新日常 App，并核对版本与构建号。",
           "status": "unverified",
           "summary": "本机 Sonori.app 是 main d436d82 的构建（含 #332、#334；版本号仍为 0.11.0 build 29，Apple Development 固定签名），由生命周期安装器替换后启动，安装后的二进制与构建产物一致，隔离烟测 38 项通过；新包上的 Hook／DSH 真实试听、摘要听感与 Antigravity 真机一轮未跑。",
           "title": "本机安装与 DSH 试听记录"
