@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 检查入口自己清掉开发凭据变量，不靠调用者记得 `env -u`
+- 出事：2026-10-22 #334 和 #332 验收时，代理 shell 经本仓库的 direnv 继承了 `SONORI_DEVELOPMENT_CREDENTIALS=1` 和 `XAI_API_KEY`；DEBUG 测试构建按环境选了开发凭据，`CloudPlaybackTests.testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle` 失败，`scripts/check` 返回 1。两个会话都要手动 `env -u` 重跑，检查也违反了「验收不加载开发凭据」。
+- 修复：本 PR 的 `scripts/check` 在所有步骤前去掉 `SONORI_DEVELOPMENT_CREDENTIALS` 和名字以 `_API_KEY` 结尾的变量；`scripts/test-check.py` 用桩工具确认每一步都看不到它们（改动前三个变量名全部漏进去）。
+- Done right: 检查对环境的前提写进入口脚本，不写成给调用者的提醒；以后新增从环境读的凭据，名字沿用 `*_API_KEY`，否则同时改 `scripts/check`。
+- Seen 1x (2026-10-22)
+
 ### 给模型的提示词先写清给谁、要达到什么，再写防错规则；只堆「不许」会把输出压成最短的安全答案
 - 出事：摘要提示词由历次事故补丁堆成（不编造、区分计划与验收、测试用途不等于成功），「给耳朵听」只剩一句「可直接朗读」，简短形态写死「两到三句、约 100 字」并只按「做了什么／结果／要不要处理」汇报：问答和调研类回复的内容被压没，路径和标识符照念；自我介绍还念「使用〈人设〉人设」。用户 2026-10-22 指出播报像 AI 腔、太短。
 - 修复：本 PR 按 Gemini 3 提示词指南分段写角色、材料、梳理（结论／要点／风险／待办）、形态、口语写法、事实规则、改写示例和输出；简短上限 150 → 300 字，缓存键升到 v5；自我介绍只报说话者名。
@@ -346,10 +352,10 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Seen 1x (2026-10-21)
 
 ### 替用户跑外部命令行时不继承 Sonori 自己的环境变量
-- 出事：2026-10-21 #286 的「安装插件」按钮在真机报 `dsh: plugin command failed`。Sonori 是代理从自己的 shell 用 `open` 启动的，继承了 `PNPM_HOME=~/.local/share/pnpm`，pnpm 改用另一个 store，拒绝 DeepSeek Harness 用 `~/Library/pnpm/store` 装好的 profile（ERR_PNPM_UNEXPECTED_STORE）；临时目录里的空 profile 测试测不出来。
-- 修复：dsh 只拿最小环境（HOME、DSH_HOME、固定 PATH、用户名、TMPDIR、语言、代理、SSH_AUTH_SOCK）；报错优先显示 pnpm 的 `[ERR_…]` 行，不显示 dsh 指向日志的那一行。
-- Done right：调用外部工具前先在用户真实的 profile（或完整拷贝）上用 App 将用的环境跑一遍；代理不要从自己的 shell 启动日常 App，否则它带着会话的令牌和工具变量。
-- Seen 1x (2026-10-21)
+- 出事：2026-10-21 #286 的「安装插件」按钮在真机报 `dsh: plugin command failed`。Sonori 是代理从自己的 shell 用 `open` 启动的，继承了 `PNPM_HOME=~/.local/share/pnpm`，pnpm 改用另一个 store，拒绝 DeepSeek Harness 用 `~/Library/pnpm/store` 装好的 profile（ERR_PNPM_UNEXPECTED_STORE）；临时目录里的空 profile 测试测不出来。2026-10-22 复发：两个会话装好日常 App 后都从自己的 shell 用 `open` 启动它，进程里带着 `ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_MESSAGING_TOKEN`、`XAI_API_KEY`、`SONORI_DEVELOPMENT_CREDENTIALS`、`PNPM_HOME`、`DIRENV_*`；改用 `osascript … launch` 也一样，LaunchServices 会把调用方的环境传给新进程。
+- 修复：dsh 只拿最小环境（HOME、DSH_HOME、固定 PATH、用户名、TMPDIR、语言、代理、SSH_AUTH_SOCK）；报错优先显示 pnpm 的 `[ERR_…]` 行，不显示 dsh 指向日志的那一行。2026-10-22 的日常 App 改为在 `env -i` 下只给正常登录启动的那组变量（HOME、USER、LOGNAME、SHELL、TMPDIR、launchd 的 SSH_AUTH_SOCK、固定 PATH）再 `open`，按变量名核对，与登录项启动的 App 一致。
+- Done right：调用外部工具前先在用户真实的 profile（或完整拷贝）上用 App 将用的环境跑一遍；代理不要从自己的 shell 直接 `open` 或 `osascript` 启动日常 App，用上面的 `env -i` 写法，启动后用 `ps -E` 只数变量名核对。
+- Seen 2x (2026-10-21, 2026-10-22)
 
 ### 无插件接入先验官方授权和真实落盘，区分读取与持久化
 - 出事：本轮最初把“官方会话 API 存在”当成 Desktop 外部可订阅，又把“不保存正文”的性能要求理解成“不读会话文件”，导致方案绕行。

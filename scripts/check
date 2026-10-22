@@ -3,10 +3,16 @@
 # script regressions. No credentials, no App bundle, nothing installed.
 set -euo pipefail
 cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+# A shell that loaded this checkout's direnv carries development keys, and DEBUG
+# test builds would use them; no step sees one.
+unset SONORI_DEVELOPMENT_CREDENTIALS
+for name in $(compgen -e); do
+  if [[ "$name" == *_API_KEY ]]; then unset "$name"; fi
+done
 
 swift build
 swift test
-for test in test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py; do
+for test in test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py test-check.py; do
   python3 -I "scripts/${test}"
 done
 node --test scripts/test-dsh-watch.cjs
