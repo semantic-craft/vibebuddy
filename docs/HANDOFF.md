@@ -2,12 +2,11 @@
 
 当前能力见 [README](../README.md)，实现约束见 [DECISIONS](DECISIONS.md)，安装见 [INSTALL](INSTALL.md)。已完成工作的细节留在 PR 与 GitHub Release。
 
-## 版本与交付（2026-10-21）
+## 版本与交付（2026-10-22）
 
-- 公开版：[0.10.1 build 28](https://github.com/semantic-craft/sonori/releases/tag/v0.10.1) 已发布；arm64 ZIP 与 SHA256 上传并回下载一致，签名／公证／Gatekeeper 通过。包含文档、测试入口及退役来源分支清理；DSH 真实桌面任务正文经用户确认只播一次。
-- 本机：`~/Applications/Sonori.app` 为 0.10.1 build 28，Apple Development 固定签名；已启动真实界面，队列 0，平台设置保留。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
-- DSH：0.10.1 build 28 用真实 Desktop 任务完成日语播报，用户确认「听到正文一次」；接收后队列回到 0。无插件、增量监听与去重机制见 [PR #291](https://github.com/semantic-craft/sonori/pull/291)，清理后的协议回归见 [PR #296](https://github.com/semantic-craft/sonori/pull/296)。
-- Grok Build：build 23 的真实开场与完成两段中文已获用户确认（[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）；这是当时的听感证据，不代表本次发行包重跑。
+- 公开版：[0.10.1 build 28](https://github.com/semantic-craft/sonori/releases/tag/v0.10.1) 为最新发布。0.11.0 build 29 已在 `scripts/build-app.sh` 定版，内容是 #304、#323–#329 的交互整理：面板空状态按接入状态分支、焦点不落在「暂停」、状态文字／按钮／AX 值同源、平台安装状态可观察、设置页每个动作有反馈、预设卡片改填入、试听有停止态、AX 标识不被容器覆盖。构建、公证、Release 与回下载结果在发布后记入本节。
+- 本机：`~/Applications/Sonori.app` 为 0.10.1 build 28（main 478f801 以 Apple Development 固定签名构建）。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
+- 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。
 - 没有待实施的既定里程碑；新需求另开工单。
 
@@ -17,7 +16,7 @@
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
-| 设置 › 平台里给 Claude Code 和 Codex 各点「安装 Hook」（已装过旧版显示「更新 Hook」），然后各跑一轮真实任务，每轮应听到开场一句和完成回报各一次 | 安装器写坏真实 `settings.json`／`hooks.json`，真实载荷字段与 fixture 不符导致收不到或重复播，开场与完成播成两次或一次没有 | 三平台 UserPromptSubmit + Stop 在隔离实例（fixture 合成器）各播一次；安装器只在仓库 fixture 的临时 home 验过；Codex UserPromptSubmit 字段名未在真机核实 | 代理不得读写真实 `~/.claude`、`~/.codex`，也不能替用户点 Hook 安装；真实 CLI 发出的载荷只有真机能产生 | 4 分钟 |
+| 设置 › 平台里给 Claude Code 和 Codex 各点行内「安装 Hook」（已装过的在详情页显示「更新 Hook」或「重新安装」），然后各跑一轮真实任务，每轮应听到开场一句和完成回报各一次 | 安装器写坏真实 `settings.json`／`hooks.json`，真实载荷字段与 fixture 不符导致收不到或重复播，开场与完成播成两次或一次没有 | 三平台 UserPromptSubmit + Stop 在隔离实例（fixture 合成器）各播一次；安装器只在仓库 fixture 的临时 home 验过；Codex UserPromptSubmit 字段名未在真机核实 | 代理不得读写真实 `~/.claude`、`~/.codex`，也不能替用户点 Hook 安装；真实 CLI 发出的载荷只有真机能产生 | 4 分钟 |
 | 设置 › 平台 › Antigravity 点「安装 Hook」，在 Antigravity 桌面版（IDE 或 App）新开会话跑一轮任务，应听到开场一句和完成回报各一次；再跑第二轮，开场应再播一次 | 真实 `transcript.jsonl` 记录格式与 fixture 不符（收不到正文或念出中间叙述）、PreInvocation 时本轮用户输入尚未写入 transcript（没有开场）、`fullyIdle` 两次 Stop 播成两次、Antigravity 不认 `sonori` 组的写法 | 解码器、安装器、转发脚本有回归测试；transcript 格式按两个第三方解析器的共同约定；官方文档未给记录格式和 PreInvocation 时序 | 代理不得读真实 `~/.gemini`，真实钩子载荷与 transcript 只有真机能产生 | 3 分钟 |
 | 菜单栏面板或设置 › 人设换一个全局人设，再跑一轮任务 | 切换不生效（还是旧声线／旧口吻），或开场短语没跟人设 `## 开场` 变 | 人设文件解析、全局切换与说话者覆盖有单元测试；设置页截图核过 | 声线和口吻变没变只有耳朵能判断 | 2 分钟 |
 | 阵容 ⌘L 里给当前项目的说话者打开静音开关，再跑一轮任务；确认整轮不出声，设置 › 播报「静音的项目」里能看到它；关掉静音后再跑一轮恢复 | 静音了还响，或恢复后不响；静音被当成全局勿扰影响别的项目 | 项目级静音在隔离实例验过：回报照收、标跳过、不入队；静音开关有回归测试 | 真实回报是否真的无声、恢复是否及时只能真机听 | 2 分钟 |
