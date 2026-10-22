@@ -195,11 +195,11 @@
         "updated_at": "2026-10-22T12:39:02Z"
       }
     ],
-    "main": "ac9fb58820d82b1670ca2c788581e79e3a427c8a",
+    "main": "d1b250206435c0f206a773e1648f0c5f86686d83",
     "open_pulls": [
       {
-        "head": "5bf5c0ca070e0e1d9fd0c52e62a3b5736f935204",
-        "number": 339
+        "head": "382b152c09e6b9707fb151517e7bfc6d39696db8",
+        "number": 340
       }
     ],
     "pulls": [
@@ -421,14 +421,29 @@
       },
       {
         "base": "ac9fb58820d82b1670ca2c788581e79e3a427c8a",
-        "head": "5bf5c0ca070e0e1d9fd0c52e62a3b5736f935204",
-        "merge_commit": "f6d7567a385ca76001b13295328eeb4f26584078",
-        "merged": false,
+        "head": "5217ba1cebb479d95fb97202932a114d6177f298",
+        "merge_commit": "d1b250206435c0f206a773e1648f0c5f86686d83",
+        "merged": true,
         "number": 339,
+        "state": "closed"
+      },
+      {
+        "base": "d1b250206435c0f206a773e1648f0c5f86686d83",
+        "head": "382b152c09e6b9707fb151517e7bfc6d39696db8",
+        "merge_commit": "bfd7be52c6ad95221b0dc2e07dc942865eb1e037",
+        "merged": false,
+        "number": 340,
         "state": "open"
       }
     ],
     "releases": [
+      {
+        "draft": false,
+        "id": 420787542,
+        "prerelease": false,
+        "published_at": "2026-10-22T13:53:25Z",
+        "tag": "v0.12.0"
+      },
       {
         "draft": false,
         "id": 420315687,
@@ -491,18 +506,11 @@
         "prerelease": false,
         "published_at": "2026-10-19T02:44:34Z",
         "tag": "v0.5.0"
-      },
-      {
-        "draft": false,
-        "id": 411732616,
-        "prerelease": false,
-        "published_at": "2026-10-13T13:55:19Z",
-        "tag": "v0.3.0"
       }
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-22T13:47:43.300285Z",
+  "observed_at": "2026-10-22T13:58:12.492626Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -697,20 +705,25 @@
         {
           "evidence": [
             {
-              "kind": "file",
-              "note": "版本与构建号的来源。",
-              "ref": "scripts/build-app.sh"
+              "kind": "release",
+              "note": "GitHub Release 的发布时间与标记；核验命令与结果写在记录 PR。",
+              "ref": "v0.12.0"
             },
             {
               "kind": "pull",
               "note": "定版与 HANDOFF、进度页对齐。",
               "ref": 339
+            },
+            {
+              "kind": "pull",
+              "note": "发布记录：构建、公证、Release 与回下载核验的命令和结果。",
+              "ref": 340
             }
           ],
           "id": "release-0120",
-          "next": "合并后构建、公证并发布 v0.12.0，回下载核验后把本项改为 done 并更新 HANDOFF 与本机安装记录。",
-          "status": "in_progress",
-          "summary": "版本号与构建号已定为 0.12.0 build 30，内容为 #332 摘要口头简报、#334 Antigravity 桌面 App 2.x 与 #336–#338 的检查和安装入口整理；发行包构建、公证、GitHub Release 与回下载核验尚未进行。",
+          "next": "安装方式见 docs/INSTALL.md；真实回报与听感按 HANDOFF 用户验收清单。",
+          "status": "done",
+          "summary": "0.12.0 build 30 已发布：Developer ID 签名、公证与 stapling、Gatekeeper 评估、回下载 SHA256 与逐字节比对通过；隔离原生烟测 38 项通过。发布证据不代表用户安装或试听。",
           "title": "0.12.0 发布"
         },
         {
@@ -750,8 +763,8 @@
           "evidence": [
             {
               "kind": "commit",
-              "note": "日常 App 由此提交构建：签名校验、隔离烟测 38 项通过与安装核对写在 #334 之后的进度 PR 正文。",
-              "ref": "d436d82cbf06ed4c00b3e7cbf1ede013d175c25c"
+              "note": "日常 App 由此提交构建：签名校验、隔离烟测 38 项通过与安装核对写在 #340 正文。",
+              "ref": "d1b250206435c0f206a773e1648f0c5f86686d83"
             },
             {
               "kind": "file",
@@ -760,9 +773,9 @@
             }
           ],
           "id": "installation-record",
-          "next": "0.12.0 发布后用生命周期安装器更新日常 App，并核对版本与构建号。",
+          "next": "按 HANDOFF 用户验收清单在本机 0.12.0 上跑真实回报与试听，用户确认后再改状态。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 是 main d436d82 的构建（含 #332、#334；版本号仍为 0.11.0 build 29，Apple Development 固定签名），由生命周期安装器替换后启动，安装后的二进制与构建产物一致，隔离烟测 38 项通过；新包上的 Hook／DSH 真实试听、摘要听感与 Antigravity 真机一轮未跑。",
+          "summary": "本机 Sonori.app 是 main d1b2502 的 0.12.0 build 30 构建（Apple Development 固定签名），由生命周期安装器替换后用登录启动的那组环境变量启动并按变量名核对，安装后的二进制与构建产物一致，隔离烟测 38 项通过；新包上的 Hook／DSH 真实试听、摘要听感与 Antigravity 真机一轮未跑。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -906,7 +919,8 @@
       336,
       337,
       338,
-      339
+      339,
+      340
     ]
   }
 }
