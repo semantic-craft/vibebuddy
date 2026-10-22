@@ -4,8 +4,8 @@
 
 ## 版本与交付（2026-10-22）
 
-- 公开版：[0.11.0 build 29](https://github.com/semantic-craft/sonori/releases/tag/v0.11.0) 为最新发布（main fd62b78），内容是 #304、#323–#329 的交互整理。0.12.0 build 30 已在 `scripts/build-app.sh` 定版，内容是 [PR #332](https://github.com/semantic-craft/sonori/pull/332) 的摘要口头简报与自我介绍不念人设、[PR #334](https://github.com/semantic-craft/sonori/pull/334) 的 Antigravity 桌面 App 2.x 回合读取，以及 #336–#338 的检查入口与日常 App 启动整理。构建、公证、Release 与回下载结果在发布后记入本节。
-- 本机：`~/Applications/Sonori.app` 是 main d436d82 的构建（含 [PR #332](https://github.com/semantic-craft/sonori/pull/332)、[PR #334](https://github.com/semantic-craft/sonori/pull/334)）：版本号仍显示 0.11.0 build 29，内容比公开版多了摘要口头简报、自我介绍不念人设和 Antigravity 桌面 App 2.x 的回合读取，尚未发版；Apple Development 固定签名，经生命周期安装器替换后已启动。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
+- 公开版：[0.12.0 build 30](https://github.com/semantic-craft/sonori/releases/tag/v0.12.0) 为最新发布（main d1b2502），内容是 [PR #332](https://github.com/semantic-craft/sonori/pull/332) 的摘要口头简报与自我介绍不念人设、[PR #334](https://github.com/semantic-craft/sonori/pull/334) 的 Antigravity 桌面 App 2.x 回合读取，以及 #336–#338 的检查入口与日常 App 启动整理。
+- 本机：`~/Applications/Sonori.app` 是 main d1b2502 的 0.12.0 build 30 构建，内容与公开版相同；Apple Development 固定签名，经生命周期安装器替换后，用登录启动的那组环境变量启动。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。
 - 没有待实施的既定里程碑；新需求另开工单。
