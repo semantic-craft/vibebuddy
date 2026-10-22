@@ -50,10 +50,13 @@ struct SourceSettingsView: View {
                     }
                     ActionNotice(model: model)
                 }.formStyle(.grouped)
+                    // On the Form, not the Group above it: a Group is no accessibility element, so an identifier
+                    // there lands on the first child and, in the detail state, hid the back button's own (#325).
+                    .accessibilityIdentifier(AXID.sourceSettings)
                     // Read from disk once per visit, so a hook file edited by hand shows after reopening the page.
                     .task { model.refreshInstalledHooks() }
             }
-        }.accessibilityIdentifier(AXID.sourceSettings)
+        }
     }
 }
 
