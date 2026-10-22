@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 import SonoriCore
 
-private enum LineupSelection: Hashable {
+enum LineupSelection: Hashable {
     case all, platform(String), group(String)
 }
 
@@ -14,6 +14,8 @@ struct LineupWall: View {
     @Environment(\.openSettings) private var openSettings
     @State private var selection: LineupSelection? = .all
     @State private var selected: AgentIdentity?
+    /// The row to scroll into view once the menu's requested speaker is selected (#309).
+    @State private var scrollTarget: AgentIdentity?
     @State private var query = ""
     @State private var searchRequest = 0
     @FocusState private var searchField: LineupSearchField?
@@ -82,38 +84,45 @@ struct LineupWall: View {
             VStack(spacing: Theme.Space.none) {
                 lifecycleBar(visible: visible.count)
                 Divider()
-                List(selection: $selected) {
-                    // 「平台 › 项目」: one section per platform, one row per project (or platform) speaker.
-                    ForEach(Self.platformSections(visible), id: \.source) { section in
-                        Section {
-                            ForEach(section.members) { profile in row(profile) }
-                        } header: {
-                            HStack(spacing: Theme.Space.sm) {
-                                PlatformBadge(source: section.source, size: Theme.Size.tileInline)
-                                Text(Platform.display(section.source).name).font(Theme.Font.rowTitle)
-                                Spacer()
-                                let muted = section.members.filter { store.isMuted($0.id) }.count
-                                Text(muted > 0 ? "\(section.members.count) 个声音配置 · \(muted) 个已静音" : "\(section.members.count) 个声音配置").font(Theme.Font.meta).foregroundStyle(.secondary)
-                            }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineupPlatformSection(section.source))
-                        }
-                    }
-                }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
-                    .overlay {
-                        if case .platform(let source) = selection, !model.sourceEnabled(source) {
-                            let platform = Platform.display(source)
-                            EmptyState(title: model.awaitsOptIn(source) ? "未启用 · 在设置里打开" : "已停用 · 在设置里打开", symbol: "pause.circle", detail: "\(platform.name) 关闭时不扫描、不接收、不播报，成员不在阵容中显示。", identifier: AXID.lineup("platformDisabled")) {
-                                Button("打开 \(platform.name) 设置") { preferences.panel = .sources; preferences.sourceDetail = source; ShellWindowOpener.settings(using: openSettings) }
-                                    .accessibilityIdentifier(AXID.lineup("enablePlatform"))
-                            }
-                        } else if visible.isEmpty {
-                            EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，6 小时无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
-                                Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
-                                    .accessibilityIdentifier(AXID.lineup("resetFilters"))
-                                Button("连接平台…") { preferences.panel = .sources; ShellWindowOpener.settings(using: openSettings) }
-                                    .accessibilityIdentifier(AXID.lineup("connect"))
+                ScrollViewReader { proxy in
+                    List(selection: $selected) {
+                        // 「平台 › 项目」: one section per platform, one row per project (or platform) speaker.
+                        ForEach(Self.platformSections(visible), id: \.source) { section in
+                            Section {
+                                ForEach(section.members) { profile in row(profile) }
+                            } header: {
+                                HStack(spacing: Theme.Space.sm) {
+                                    PlatformBadge(source: section.source, size: Theme.Size.tileInline)
+                                    Text(Platform.display(section.source).name).font(Theme.Font.rowTitle)
+                                    Spacer()
+                                    let muted = section.members.filter { store.isMuted($0.id) }.count
+                                    Text(muted > 0 ? "\(section.members.count) 个声音配置 · \(muted) 个已静音" : "\(section.members.count) 个声音配置").font(Theme.Font.meta).foregroundStyle(.secondary)
+                                }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.lineupPlatformSection(section.source))
                             }
                         }
+                    }.accessibilityIdentifier(AXID.lineup("list")).listStyle(.inset).environment(\.defaultMinListRowHeight, Theme.Size.row)
+                        .overlay {
+                            if case .platform(let source) = selection, !model.sourceEnabled(source) {
+                                let platform = Platform.display(source)
+                                EmptyState(title: model.awaitsOptIn(source) ? "未启用 · 在设置里打开" : "已停用 · 在设置里打开", symbol: "pause.circle", detail: "\(platform.name) 关闭时不扫描、不接收、不播报，成员不在阵容中显示。", identifier: AXID.lineup("platformDisabled")) {
+                                    Button("打开 \(platform.name) 设置") { preferences.panel = .sources; preferences.sourceDetail = source; ShellWindowOpener.settings(using: openSettings) }
+                                        .accessibilityIdentifier(AXID.lineup("enablePlatform"))
+                                }
+                            } else if visible.isEmpty {
+                                EmptyState(title: showEnded ? "暂无已结束会话" : "没有匹配的说话者", symbol: "person.2", detail: showEnded ? "未单独设置或钉住的会话，6 小时无新回报后归入这里。" : "在设置 › 平台接入平台，或调整筛选。", identifier: AXID.lineup("empty")) {
+                                    Button("查看全部说话者") { showEnded = false; selection = .all; query = "" }
+                                        .accessibilityIdentifier(AXID.lineup("resetFilters"))
+                                    Button("连接平台…") { preferences.panel = .sources; ShellWindowOpener.settings(using: openSettings) }
+                                        .accessibilityIdentifier(AXID.lineup("connect"))
+                                }
+                            }
+                        }
+                    .onChange(of: scrollTarget) { _, identity in
+                        guard let identity else { return }
+                        proxy.scrollTo(identity, anchor: .center)
+                        scrollTarget = nil
                     }
+                }
                 Text(noticeText).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(noticeText).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
             }.buttonStyle(RegularButtonStyle()).frame(minWidth: Theme.Size.lineupContentMin)
         }
@@ -155,16 +164,30 @@ struct LineupWall: View {
         }
         .background(LineupSearchShortcut(search: focusSearch))
         .focusedSceneValue(\.lineupActions, LineupActions(search: focusSearch))
-        .onChange(of: selection) { _, _ in selected = nil }
+        .onChange(of: selection) { _, _ in selected = nil; showRequestedSpeaker() }
         .onChange(of: selected) { _, identity in
             guard let identity else { return }
             model.perform { try store.acknowledgeNewSession(identity) }
         }
-        .onChange(of: showEnded) { _, _ in selected = nil }
+        .onChange(of: showEnded) { _, _ in selected = nil; showRequestedSpeaker() }
+        .onChange(of: preferences.lineupFocus, initial: true) { _, _ in showRequestedSpeaker() }
         .task { LineupPreviewFixture.seed(model: model, store: store) }
     }
     static func subtitle(count: Int, muted: Int, speaking: Bool) -> String {
         [count.description + " 个声音配置", muted > 0 ? "\(muted) 个项目已静音" : "", speaking ? "正在朗读" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+    /// Selects the speaker the menu asked for (#309): filters that hide it change first, and the
+    /// selection lands once they show it, after `selection`'s own change handler has run.
+    private func showRequestedSpeaker() {
+        guard let identity = preferences.lineupFocus, let profile = store.snapshot.agents.first(where: { $0.id == identity }) else { return }
+        let filters = Self.filters(showing: identity, selection: selection, showEnded: showEnded, active: model.isActive(profile, pinned: preferences.isPinned(identity)))
+        if filters.selection != selection || filters.showEnded != showEnded { query = ""; selection = filters.selection; showEnded = filters.showEnded; return }
+        query = ""; selected = identity; scrollTarget = identity; preferences.lineupFocus = nil
+    }
+    /// The platform filter stays when it already matches; the lifecycle segment follows the speaker.
+    static func filters(showing identity: AgentIdentity, selection: LineupSelection?, showEnded: Bool, active: Bool) -> (selection: LineupSelection?, showEnded: Bool) {
+        let keep = if case .platform(let source) = selection { source == identity.source } else { selection == .all }
+        return (keep ? selection : .all, !active)
     }
     private func focusSearch() {
         if selected == nil { searchRequest += 1 } else { searchField = .voice }

@@ -59,6 +59,7 @@ enum AXID {
     static let menuPersonaManage = "sonori.menu.personaManage"
     static let menuNowPlayingText = "sonori.menu.nowPlayingText"
     static let panelMute = "sonori.menu.mute"
+    static let menuRetry = "sonori.menu.retry"
     static func sourceToggle(_ id: String) -> String { "sonori.sources.toggle.\(id)" }
     static func sourceDetail(_ id: String) -> String { "sonori.settings.platform.\(id)" }
     static func report(_ id: String) -> String { "sonori.menu.report.\(id)" }

@@ -15,8 +15,11 @@ import Combine
     @Published private(set) var muteUntil: Date?
     private var muteTask: Task<Void, Never>?
     static let temporaryMute: TimeInterval = 15 * 60
+    var quietMode: QuietMode { manualDoNotDisturb ? muteUntil.map { .timed(until: $0) } ?? .manual : .off }
     /// 勿扰 for a fixed while: reports keep arriving and queue, nothing plays until it lifts.
+    /// 勿扰 switched on by hand has no end, and the timed mute must not quietly give it one (#306).
     func muteTemporarily(for duration: TimeInterval = AppModel.temporaryMute, now: Date = .now) {
+        guard quietMode != .manual else { return }
         muteTask?.cancel()
         let until = now.addingTimeInterval(duration)
         manualDoNotDisturb = true

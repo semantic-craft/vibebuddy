@@ -12,6 +12,8 @@ import SonoriAudio
     var doNotDisturb = false { didSet { updateAudioGate(); if !doNotDisturb { pump() } } }
     /// The report in flight, published for the panel and lineup; follows `session`.
     @Published private(set) var current: SpeechJob?
+    /// The report behind a `.failed` phase and its reason; cleared when the next lifecycle starts (#307).
+    @Published private(set) var lastFailure: PlaybackFailure?
     /// The playback in flight, report or preview; the single source of what is running.
     private var session: PlaybackSession? {
         didSet { if session?.job != current { current = session?.job } }
@@ -97,6 +99,7 @@ import SonoriAudio
     /// Enter a lifecycle phase; its wording replaces any one-off notice.
     private func enter(_ next: PlaybackPhase) {
         phase = next
+        lastFailure = nil
         if let text = next.statusText(now: now()) { status = text }
     }
     /// In-flight phases resume as they were; resting ones are recomputed from the queue.
@@ -333,6 +336,7 @@ import SonoriAudio
         endSession()
         isSpeaking = false
         phase = state == .failed ? .failed(provider: job.voice.provider, reason: reason) : restingPhase
+        lastFailure = state == .failed ? PlaybackFailure(reportID: job.reportID, message: failure ?? phase.statusText ?? "播放失败") : nil
         do {
             try store.finish(job, state: state, failure: failure)
             status = failure ?? (state == .played ? "播放结束" : "已跳过")
