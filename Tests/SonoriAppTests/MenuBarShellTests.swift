@@ -82,10 +82,49 @@ import SonoriCore
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: true, isPaused: true), .paused)
         XCTAssertEqual(MenuBarState.resolve(isQuiet: false, isSpeaking: false, hasPending: false, isPaused: true), .quiet, "paused with nothing waiting holds nothing back")
         XCTAssertEqual(MenuBarState.paused.accessibilityText, "已暂停")
-        XCTAssertEqual(MenuBarState.restingText(paused: true, pending: 3, manualDoNotDisturb: false, quietUntilHour: nil), "已暂停，3 条待播；按「继续」播放")
-        XCTAssertEqual(MenuBarState.restingText(paused: true, pending: 0, manualDoNotDisturb: false, quietUntilHour: nil), "安静，等下一条回报")
-        XCTAssertEqual(MenuBarState.restingText(paused: false, pending: 2, manualDoNotDisturb: true, quietUntilHour: nil), "勿扰中，回报先排队")
-        XCTAssertEqual(MenuBarState.restingText(paused: false, pending: 0, manualDoNotDisturb: false, quietUntilHour: 8), "勿扰到 08:00")
+        XCTAssertEqual(status(isPaused: true, pending: 3).line, "已暂停，3 条待播；按「继续」播放")
+        XCTAssertEqual(status(pending: 2, quiet: .manual).line, "勿扰中，回报先排队")
+        XCTAssertEqual(status(quietUntilHour: 8).line, "勿扰到 08:00")
+    }
+
+    private func status(reading: Bool = false, phase: PlaybackPhase = .idle, failure: PlaybackFailure? = nil, isPaused: Bool = false, pending: Int = 0,
+                        quiet: QuietMode = .off, quietUntilHour: Int? = nil, now: Date = Date(timeIntervalSince1970: 1_000)) -> PanelStatus {
+        PanelStatus.resolve(reading: reading, phase: phase, failure: failure, isPaused: isPaused, pending: pending, quiet: quiet, quietUntilHour: quietUntilHour, now: now)
+    }
+
+    /// The headline, the card line and the spoken value come from one place (#305, #307, #308): paused
+    /// with nothing queued says so, a failure names its reason and report, and nothing reads 「等待朗读」
+    /// while the card says otherwise.
+    func testPanelStatusSaysPausedFailedAndQuietConsistently() {
+        let paused = status(isPaused: true)
+        XCTAssertEqual(paused.headline, "已暂停")
+        XCTAssertEqual(paused.line, "已暂停；新回报先排队，按「继续」播放")
+        XCTAssertEqual(paused.accessibilityValue, paused.line)
+        let quiet = status(quiet: .manual)
+        XCTAssertEqual(quiet.headline, "勿扰"); XCTAssertEqual(quiet.accessibilityValue, "勿扰中，回报先排队")
+        let now = Date(timeIntervalSince1970: 1_000)
+        let timed = status(quiet: .timed(until: now.addingTimeInterval(14 * 60 + 58)), now: now)
+        XCTAssertEqual(timed.headline, "静音中"); XCTAssertEqual(timed.line, "静音中，约 15 分钟后恢复；回报先排队")
+        XCTAssertEqual(status(pending: 2).headline, "等待播放"); XCTAssertEqual(status(pending: 2).line, "2 条等待播放")
+        XCTAssertEqual(status().line, "安静，等下一条回报")
+        let failed = status(phase: .failed(provider: "system", reason: .other), failure: PlaybackFailure(reportID: "r1", message: "指定系统声音不可用"))
+        XCTAssertEqual(failed.headline, "播放失败"); XCTAssertEqual(failed.line, "指定系统声音不可用")
+        XCTAssertEqual(failed.retryReportID, "r1"); XCTAssertEqual(failed.accessibilityValue, "指定系统声音不可用")
+        XCTAssertEqual(status(phase: .failed(provider: "minimax", reason: .quota)).line, "MiniMax 生成失败 · 额度不足", "without a record the phase's reason still shows")
+        XCTAssertNil(status(phase: .failed(provider: "minimax", reason: .quota)).retryReportID)
+        XCTAssertEqual(status(reading: true, phase: .playing(voice: "Ara")).accessibilityValue, "播放中 · Ara")
+        XCTAssertNil(status(reading: true, phase: .playing(voice: "Ara")).line)
+    }
+
+    /// The lineup shows the speaker the menu asked for (#309): a platform filter that hides it
+    /// gives way to 全部, one that already shows it stays, and the lifecycle segment follows the speaker.
+    func testLineupFiltersShowTheRequestedSpeaker() {
+        let codex = AgentIdentity.projectSpeaker("codex", project: "p1")
+        XCTAssertEqual(LineupWall.filters(showing: codex, selection: .platform("claude-code"), showEnded: false, active: true).selection, .all)
+        XCTAssertEqual(LineupWall.filters(showing: codex, selection: .platform("codex"), showEnded: false, active: true).selection, .platform("codex"))
+        XCTAssertEqual(LineupWall.filters(showing: codex, selection: .group("团队"), showEnded: false, active: true).selection, .all)
+        XCTAssertTrue(LineupWall.filters(showing: codex, selection: .all, showEnded: false, active: false).showEnded)
+        XCTAssertFalse(LineupWall.filters(showing: codex, selection: .all, showEnded: true, active: true).showEnded)
     }
 
     func testThreeStatesAndQuietPrecedence() {

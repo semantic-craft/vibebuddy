@@ -68,6 +68,10 @@ import SonoriCore
         player.togglePause()
         XCTAssertEqual(store.snapshot.reports.first?.playback,.failed)
         XCTAssertEqual(store.snapshot.agents.first?.voice,voice)
+        // The panel can name the report and the reason, and offer 「重试」 on it (#307); pausing starts a new lifecycle.
+        XCTAssertEqual(player.lastFailure, PlaybackFailure(reportID: try XCTUnwrap(store.snapshot.reports.first?.id), message: "朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。"))
+        player.togglePause()
+        XCTAssertNil(player.lastFailure)
         XCTAssertNil(store.snapshot.reports.first?.actualVoice)
     }
     func testSpokenPrefixIsThePrefixPhraseElseTheSpeakerName() throws {

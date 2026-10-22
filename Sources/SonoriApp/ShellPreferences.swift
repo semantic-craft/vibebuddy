@@ -21,6 +21,8 @@ enum SettingsPanel: String, CaseIterable {
         defaults.set(Array(pinnedSpeakers).sorted(), forKey: "lineupPinnedSpeakers")
     }
     @Published var sourceDetail: String?
+    /// A speaker the menu asked the lineup to select; the lineup clears it once shown (#309).
+    @Published var lineupFocus: AgentIdentity?
     @Published private var storedPanel: SettingsPanel
     @Published private var storedShowMenuBar: Bool
     var panel: SettingsPanel {

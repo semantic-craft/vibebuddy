@@ -30,6 +30,28 @@ import SonoriCore
         model.endTemporaryMute()
         XCTAssertFalse(model.manualDoNotDisturb); XCTAssertNil(model.muteUntil)
     }
+    /// 勿扰 switched on by hand keeps no end: the timed mute neither shortens it nor, when pressed
+    /// again, switches it off (#306). The button says what pressing it does.
+    func testTimedMuteLeavesManualDoNotDisturbAloneAndTheButtonNamesItsAction() throws {
+        let (store, root) = try store(); defer { try? FileManager.default.removeItem(at: root) }
+        let model = AppModel(store: store, housekeeping: false, voiceServices: VoiceServices(credentials: MemoryVoiceCredentials()))
+        let now = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(model.quietMode, .off)
+        model.manualDoNotDisturb = true
+        XCTAssertEqual(model.quietMode, .manual)
+        model.muteTemporarily(for: 60, now: now)
+        XCTAssertNil(model.muteUntil, "manual 勿扰 must not become a 15-minute one")
+        XCTAssertTrue(model.manualDoNotDisturb)
+        let manual = MuteControl.resolve(quiet: .manual, now: now)
+        XCTAssertFalse(manual.enabled); XCTAssertEqual(manual.title, "静音 15 分")
+        model.manualDoNotDisturb = false
+        model.muteTemporarily(for: 898, now: now)
+        XCTAssertEqual(model.quietMode, .timed(until: now.addingTimeInterval(898)))
+        let timed = MuteControl.resolve(quiet: model.quietMode, now: now)
+        XCTAssertEqual(timed.title, "取消静音"); XCTAssertEqual(timed.accessibilityLabel, "取消静音"); XCTAssertEqual(timed.accessibilityValue, "剩余 14:58")
+        XCTAssertEqual(model.quietMode.menuValue(now: now), "已开启，约 15 分钟后自动关闭")
+        XCTAssertEqual(MuteControl.resolve(quiet: .off, now: now), MuteControl(title: "静音 15 分", accessibilityLabel: "静音 15 分钟", accessibilityValue: "未静音", enabled: true))
+    }
     func testLineupSectionsFollowPlatformOrderAndSubtitleCountsMutedProjects() {
         let voice = AgentProfile.defaultSystemVoice
         let profiles = [

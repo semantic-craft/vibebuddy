@@ -13,13 +13,6 @@ enum MenuBarState {
     var accessibilityText: String {
         switch self { case .quiet: "安静"; case .speaking: "正在朗读"; case .doNotDisturb: "勿扰"; case .pending: "等待播放"; case .paused: "已暂停" }
     }
-    /// The resting line of the panel card when nothing is being read.
-    static func restingText(paused: Bool, pending: Int, manualDoNotDisturb: Bool, quietUntilHour: Int?) -> String {
-        if paused, pending > 0 { return "已暂停，\(pending) 条待播；按「继续」播放" }
-        if manualDoNotDisturb { return "勿扰中，回报先排队" }
-        if let quietUntilHour { return String(format: "勿扰到 %02d:00", quietUntilHour) }
-        return "安静，等下一条回报"
-    }
 }
 
 struct MenuBarIcon: View {
@@ -221,10 +214,11 @@ struct MenuBarPanel: View {
     static let recentCount = 3
     var body: some View {
         let recent = store.recentReports(Self.recentCount)
+        let status = panelStatus(now: .now)
         VStack(alignment: .leading, spacing: Theme.Space.sm) {
             HStack {
                 PhaseDot(indicator: player.phase.indicator)
-                Text(headline).fontWeight(.semibold).accessibilityIdentifier(AXID.panelPhase).accessibilityLabel("朗读状态").accessibilityValue(player.phase.accessibilityText)
+                Text(status.headline).fontWeight(.semibold).accessibilityIdentifier(AXID.panelPhase).accessibilityLabel("朗读状态").accessibilityValue(status.accessibilityValue)
                 Spacer()
                 Text(player.pendingCount > 0 ? "待播 \(player.pendingCount) 条" : "没有待播").font(Theme.Font.meta).foregroundStyle(.secondary)
                     .accessibilityIdentifier(AXID.menuPending)
@@ -261,9 +255,10 @@ struct MenuBarPanel: View {
                 }
             } else {
                 Text("最近播报").font(Theme.Font.meta).fontWeight(.semibold).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.sm)
+                // The row is the one replay target (#309); the container is its own element, so
+                // its identifier stops spilling onto every row.
                 VStack(spacing: Theme.Space.none) {
-                ForEach(recent) { report in
-                    HStack(spacing: Theme.Space.xs) {
+                    ForEach(recent) { report in
                         Button { replay(report.id) } label: {
                             SonoriRow {
                                 PlatformBadge(source: report.agent.source, size: Theme.Size.tileInline)
@@ -284,16 +279,18 @@ struct MenuBarPanel: View {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(report.text, forType: .string)
                                 }
-                                Button("调整此说话者…") { ShellWindowOpener.open(id: "lineup", using: openWindow) }
-                                Button("调整 \(Platform.display(report.agent.source).name) 默认…") {
+                                Button("在阵容里调整 \(speakerName(store.speaker(of: report.agent), fallback: report.agent))…") {
+                                    ShellPreferences.shared.lineupFocus = store.speaker(of: report.agent)
+                                    ShellWindowOpener.open(id: "lineup", using: openWindow)
+                                }
+                                Button("\(Platform.display(report.agent.source).name) 的平台默认…") {
                                     ShellPreferences.shared.sourceDetail = report.agent.source
                                     openSources()
                                 }
                             }
-                        IconButton(title: "重播", symbol: "play.fill", identifier: AXID.child(AXID.report(report.id), "replay")) { replay(report.id) }
                     }
                 }
-                }
+                .accessibilityElement(children: .contain)
                 // Arrow keys move a highlight kept by report id, so a new arrival does not shift it;
                 // Return replays and ⌘C copies the highlighted report, like the row's own actions.
                 .focusable().focused($recentFocused).focusEffectDisabled()
@@ -322,7 +319,7 @@ struct MenuBarPanel: View {
             VStack(spacing: Theme.Space.none) {
                 ShellMenuItem(title: "勿扰", key: "d", modifiers: [.command, .shift], checked: model.manualDoNotDisturb, identifier: AXID.panelQuiet) {
                     model.manualDoNotDisturb.toggle()
-                }.accessibilityValue(model.manualDoNotDisturb ? "已开启" : "已关闭")
+                }.accessibilityValue(model.quietMode.menuValue(now: .now))
                 ShellMenuItem(title: "退出", key: "q", identifier: AXID.panelQuit) { NSApp.terminate(nil) }
             }
         }.font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion()).buttonStyle(RegularButtonStyle()).padding(Theme.Space.md).frame(width: Theme.Size.menuWidth).tint(.accentColor)
@@ -345,13 +342,17 @@ struct MenuBarPanel: View {
                 }.accessibilityElement(children: .combine).accessibilityValue(player.phase.accessibilityText)
                 Text(job.phase == .started ? (job.preparedText ?? report.title) : report.title).font(Theme.Font.body).lineLimit(3)
                     .accessibilityIdentifier(AXID.menuNowPlayingText)
-            } else if case .failed = player.phase, let failure = player.phase.statusText {
-                Text(failure).foregroundStyle(.secondary).lineLimit(2).accessibilityLabel("朗读状态").accessibilityValue(player.phase.accessibilityText)
             } else {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text(MenuBarState.restingText(paused: player.isPaused, pending: player.pendingCount, manualDoNotDisturb: model.manualDoNotDisturb,
-                                                  quietUntilHour: store.snapshot.isQuiet(at: context.date) ? store.snapshot.quietEnd : nil))
-                        .foregroundStyle(.secondary).accessibilityIdentifier(AXID.menuNowPlayingText)
+                    let status = panelStatus(now: context.date)
+                    VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                        Text(status.line ?? "").foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier(AXID.menuNowPlayingText)
+                        // A failure names its report and offers the one thing to do about it (#307).
+                        if let id = status.retryReportID {
+                            Button("重试") { replay(id) }.accessibilityLabel("重试播放这条回报").accessibilityIdentifier(AXID.menuRetry)
+                        }
+                    }
                 }
             }
             HStack(spacing: Theme.Space.sm) {
@@ -361,23 +362,23 @@ struct MenuBarPanel: View {
                 Button("跳过") { player.skip() }.disabled(player.current == nil)
                     .accessibilityLabel("跳过当前回报").accessibilityIdentifier(AXID.panelSkip).frame(maxWidth: .infinity)
                 TimelineView(.periodic(from: .now, by: Theme.Duration.relativeTimeRefresh)) { context in
-                    let until = model.muteUntil
+                    let control = MuteControl.resolve(quiet: model.quietMode, now: context.date)
                     Button {
-                        if model.muteUntil != nil { model.endTemporaryMute() } else { model.muteTemporarily() }
+                        if case .timed = model.quietMode { model.endTemporaryMute() } else { model.muteTemporarily() }
                     } label: {
-                        Text(until.map { "静音 " + Self.countdown(until: $0, now: context.date) } ?? "静音 15 分").lineLimit(1).minimumScaleFactor(0.85)
+                        Text(control.title).lineLimit(1).minimumScaleFactor(0.85)
                     }
-                    .accessibilityLabel(until == nil ? "静音 15 分钟" : "取消静音").accessibilityValue(until.map { "剩余 " + Self.countdown(until: $0, now: context.date) } ?? "未静音")
+                    .disabled(!control.enabled).help(control.enabled ? "" : "勿扰中；在下方「勿扰」关闭")
+                    .accessibilityLabel(control.accessibilityLabel).accessibilityValue(control.accessibilityValue)
                     .accessibilityIdentifier(AXID.panelMute).frame(maxWidth: .infinity).monospacedDigit()
                 }
             }
         }
     }
-    private var headline: String {
-        if player.current != nil { return "正在播报" }
-        if player.isPaused, player.pendingCount > 0 { return "已暂停" }
-        if model.manualDoNotDisturb { return model.muteUntil == nil ? "勿扰" : "已静音" }
-        return player.pendingCount > 0 ? "等待播放" : "安静"
+    private func panelStatus(now: Date) -> PanelStatus {
+        PanelStatus.resolve(reading: player.current != nil, phase: player.phase, failure: player.lastFailure, isPaused: player.isPaused,
+                            pending: player.pendingCount, quiet: model.quietMode,
+                            quietUntilHour: store.snapshot.isQuiet(at: now) ? store.snapshot.quietEnd : nil, now: now)
     }
     /// 「14:58」 for the timed mute; never negative.
     static func countdown(until: Date, now: Date) -> String {
