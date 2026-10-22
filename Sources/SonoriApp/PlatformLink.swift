@@ -49,12 +49,6 @@ enum PlatformLink: Equatable {
                 hookInstalled: model.hookInstalled(platform.id), installable: HookInstaller.hookFile(for: platform.id) != nil,
                 watched: platform.id == GrokBotCache.source || platform.id == HerdrFeed.source)
     }
-    /// The receive notice while no action notice is showing: the same facts as the sidebar.
-    static func notice(_ links: [PlatformLink]) -> String {
-        if links.contains(.hookReceived) { return "已收到回报。" }
-        if links.contains(where: \.isLinked) || links.contains(.external) { return "Hook 已安装，等待首条回报。" }
-        return "在设置 › 平台安装接入，再发送一条测试任务。"
-    }
 }
 
 /// "已接入 N/M 个平台" over the sidebar's platforms. A platform the user turned off is left

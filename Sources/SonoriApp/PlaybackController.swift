@@ -84,6 +84,8 @@ import SonoriAudio
         }
     }
     var isPreviewing: Bool { session?.preview != nil }
+    /// What the running preview plays, nil while a report plays or nothing does (#321).
+    var previewTarget: PreviewTarget? { session?.preview?.target }
     var pendingCount: Int { store.snapshot.queue.filter { $0.id != current?.id }.count }
     var isPaused: Bool { session?.preview?.paused ?? store.snapshot.paused }
     var isPlatformPaused: Bool {
@@ -282,13 +284,14 @@ import SonoriAudio
         else { sample = "这是 \(profile.name) 的声音试听示例。收到回报不表示任务已经完成。" }
         // A neutral line cannot demonstrate a persona.
         if let styled = Self.styledPreview(profile.voice, personas: PersonaLibrary.shared.catalog) { sample = styled }
+        let target = PreviewTarget(speaker: selected.id, delivery: delivery)
         if profile.voice.provider != "system" {
-            startCloud(text: sample, subject: .preview(.init(voice: profile.voice))); return true
+            startCloud(text: sample, subject: .preview(.init(voice: profile.voice, target: target))); return true
         }
         guard let voice = AVSpeechSynthesisVoice(identifier: profile.voice.voiceID), voice.language == profile.voice.language else {
             status = "指定系统声音不可用"; return false
         }
-        session = PlaybackSession(subject: .preview(.init(voice: profile.voice)), stage: .system(utterance: nil, remaining: [sample]))
+        session = PlaybackSession(subject: .preview(.init(voice: profile.voice, target: target)), stage: .system(utterance: nil, remaining: [sample]))
         speakNext(voice: voice, profile: profile.voice)
         return true
     }

@@ -14,7 +14,9 @@ public enum ComboSource: Equatable, Sendable {
     case preset(String)
     /// Filled in by a preset, then changed on its own.
     case edited
-    /// Never part of the current preset (or no preset at all).
+    /// Follows another setting (#320): the global persona, the persona's own delivery, the platform voice.
+    case inherited
+    /// Chosen on this speaker, from no card.
     case custom
 }
 
@@ -76,7 +78,7 @@ extension AgentProfile {
     /// global preference, so a value other than what the card filled in counts as edited wherever
     /// it was changed; the shape card keeps its origin under a persona card's title and vice versa.
     public func comboSource(_ field: ComboField, preset: QuickPreset?, globalShape: ContentStyle?) -> ComboSource {
-        guard let preset, preset.id == presetID, (presetFields ?? preset.fields).contains(field) else { return .custom }
+        guard let preset, preset.id == presetID, (presetFields ?? preset.fields).contains(field) else { return inherits(field) ? .inherited : .custom }
         if (presetEdits ?? []).contains(field) { return .edited }
         if field == .shape {
             let card = preset.shape == nil ? QuickPreset.shapeCard : preset
@@ -84,6 +86,17 @@ extension AgentProfile {
             return shape == globalShape ? .preset(card.name) : .edited
         }
         return .preset(preset.name)
+    }
+    /// Whether `field` follows another setting instead of a choice made here (#320): the persona
+    /// the global one, a project speaker's voice its platform. The shape is a global preference,
+    /// a platform speaker's voice is the platform default itself, and a delivery of nil already
+    /// reads 「跟随人设」 where it is shown.
+    public func inherits(_ field: ComboField) -> Bool {
+        switch field {
+        case .persona: voice.style == nil
+        case .voice: !id.isPlatformSpeaker && !overridesVoice
+        case .delivery, .shape: false
+        }
     }
     /// The 「当前组合」 title: the preset's name, 「X（已改 N 项）」, or 「自定组合」.
     public func comboTitle(preset: QuickPreset?, globalShape: ContentStyle?) -> String {

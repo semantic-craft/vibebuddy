@@ -12,6 +12,7 @@ struct LineupWall: View {
     @ObservedObject var player: PlaybackController
     @ObservedObject private var preferences = ShellPreferences.shared
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: LineupSelection? = .all
     @State private var selected: AgentIdentity?
     /// The row to scroll into view once the menu's requested speaker is selected (#309).
@@ -123,8 +124,11 @@ struct LineupWall: View {
                         scrollTarget = nil
                     }
                 }
-                Text(noticeText).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("接收状态").accessibilityValue(noticeText).accessibilityIdentifier(AXID.lineup("notice")).font(Theme.Font.meta).foregroundStyle(.secondary).padding(.horizontal, Theme.Space.lg).padding(.vertical, Theme.Space.sm)
             }.buttonStyle(RegularButtonStyle()).frame(minWidth: Theme.Size.lineupContentMin)
+                // An action's outcome rises over the list for a few seconds (#322); the receive
+                // standing stays in the sidebar's platform cards, so the footer is otherwise empty.
+                .overlay(alignment: .bottom) { noticeToast }
+                .animation(Theme.Motion.or(Theme.Motion.normal, reduce: reduceMotion), value: model.notice)
         }
         // Bordered style is scoped to the columns: on the root it also restyles the
         // system sidebar toggle in the toolbar (the grey plate PR70 tried to hide).
@@ -145,11 +149,16 @@ struct LineupWall: View {
                 ToolbarSearchField(text: $query, focusRequest: searchRequest)
                     .frame(width: Theme.Size.toolbarSearchWidth)
             }
+            // Plain buttons, not a one-item 「⋯」 menu (#322); 套用预设包 appears with a group.
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("新建分组…") { addingGroup = true }.accessibilityIdentifier(AXID.lineup("newGroup"))
-                    if case .group(let name) = selection { Button("套用预设包…") { presetDepartment = name }.accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets")) }
-                } label: { Label("打开阵容操作", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }.accessibilityLabel("打开阵容操作").accessibilityIdentifier(AXID.lineupActions)
+                Button { addingGroup = true } label: { Label("新建分组…", systemImage: "folder.badge.plus").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }
+                    .help("新建分组").accessibilityLabel("新建分组").accessibilityIdentifier(AXID.lineup("newGroup"))
+            }
+            if case .group(let name) = selection {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { presetDepartment = name } label: { Label("套用预设包…", systemImage: "wand.and.stars").labelStyle(.iconOnly).font(Theme.Font.icon).hitArea() }
+                        .help("为「\(name)」套用预设包").accessibilityLabel("套用预设包").accessibilityIdentifier(AXID.child(AXID.lineupGroup(name), "presets"))
+                }
             }
         }
         .alert("新建分组", isPresented: $addingGroup) {
@@ -194,8 +203,21 @@ struct LineupWall: View {
     }
     static let rowInsets = EdgeInsets(top: Theme.Space.none, leading: Theme.Space.sm, bottom: Theme.Space.none, trailing: Theme.Space.sm)
     private func platformLink(_ platform: Platform) -> PlatformLink { PlatformLink.resolve(platform, model: model, store: store) }
-    /// The action notice when there is one, else the receive standing the sidebar also shows (#239).
-    private var noticeText: String { model.notice.isEmpty ? PlatformLink.notice(platforms.map(platformLink)) : model.notice }
+    @ViewBuilder private var noticeToast: some View {
+        if !model.notice.isEmpty {
+            Button { model.notice = "" } label: {
+                Text(model.notice).font(Theme.Font.body).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
+                    .padding(.horizontal, Theme.Space.md).padding(.vertical, Theme.Space.sm)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous).strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke) }
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
+            }
+            .buttonStyle(.plain).padding(Theme.Space.lg).help("点击关闭")
+            .accessibilityLabel("操作结果").accessibilityValue(model.notice).accessibilityHint("关闭这条提示")
+            .accessibilityIdentifier(AXID.lineup("notice"))
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
     private func platformStatus(_ platform: Platform) -> some View {
         let link = platformLink(platform)
         let color: Color = switch link { case .hookReceived: .green; default: .secondary }
@@ -278,7 +300,7 @@ struct LineupWall: View {
         let muted = store.isMuted(profile.id)
         let name = model.displayName(profile)
         return Toggle("静音 \(name)", isOn: Binding(get: { store.isMuted(profile.id) }, set: { value in model.perform { try store.setMuted(value, speaker: profile.id) } }))
-            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+            .toggleStyle(.switch).labelsHidden().controlSize(.regular).hitArea()
             .accessibilityLabel("静音 \(name)").accessibilityValue(muted ? "已静音，回报只记不播" : "播报")
             .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "mute"))
             .accessibilityAction { model.perform { try store.setMuted(!muted, speaker: profile.id) } }
@@ -291,10 +313,11 @@ struct LineupWall: View {
         let muted = store.isMuted(profile.id)
         let rule = effective.milestoneRule.effectiveAnnouncement
         let isCurrent = player.current.flatMap { job in store.snapshot.reports.first { $0.id == job.reportID }?.agent } == profile.id
-        let playback = isCurrent ? (player.isPaused ? "朗读已暂停" : "正在朗读") : muted ? "项目已静音，回报只记不播" : profile.automatic ? "自动朗读已开启" : "已静音"
+        let standing = SpeakerStanding(automatic: profile.automatic, muted: muted, reading: isCurrent ? (player.isPaused ? .paused : .reading) : nil)
+        let voiceName = LineupCatalog.voice(of: effective).name
         return HStack(spacing: Theme.Space.xs) {
-        SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "检查\(profile.id.isProjectSpeaker ? "项目" : "平台")声音 \(model.displayName(profile))", selected: selected == profile.id, value: [playback, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", InheritanceCopy.voiceValue(source: voiceSource, voice: LineupCatalog.voice(of: effective).name, speakerName: speakerName), rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
-            SonoriRowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"), title: "试听 \(model.displayName(profile))", symbol: "play.fill") { player.preview(profile) }
+        SonoriActionRow(identifier: AXID.lineupRow(profile.id.dragToken), title: "选择 \(model.displayName(profile))", selected: selected == profile.id, value: [standing.spoken, profile.isNewSession == true ? "新接收的会话" : "", preferences.isPinned(profile.id) ? "已钉住" : "", InheritanceCopy.voiceValue(source: voiceSource, voice: voiceName, speakerName: speakerName, isPlatformSpeaker: profile.id.isPlatformSpeaker), rule.label].filter { !$0.isEmpty }.joined(separator: "，"), activate: { selected = profile.id }, actions: [
+            SpeakerPreview(profile: profile, player: player, model: model).rowAction(id: AXID.child(AXID.lineupRow(profile.id.dragToken), "preview"))
         ]) {
             PlatformBadge(source: profile.id.source, size: Theme.Size.tileInline)
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
@@ -309,15 +332,17 @@ struct LineupWall: View {
                     .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "new"))
                     .accessibilityLabel("新接收的会话")
             }
-            Text(InheritanceCopy.voiceChip(source: voiceSource, voice: LineupCatalog.voice(of: effective).name, speakerName: speakerName)).font(Theme.Font.meta).foregroundStyle(.secondary)
+            Text(InheritanceCopy.voiceChip(source: voiceSource, voice: voiceName, speakerName: speakerName, isPlatformSpeaker: profile.id.isPlatformSpeaker)).font(Theme.Font.meta).foregroundStyle(.secondary)
                 .padding(.horizontal, Theme.Space.sm).padding(.vertical, Theme.Space.xxs)
                 .overlay { RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous).strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke) }
+            // One standing per row (#318): 正在朗读 › 已静音 · 只记不播 › 手动朗读; automatic rows stay quiet.
             if isCurrent {
-                HStack(spacing: Theme.Space.xs) { PhaseDot(indicator: player.phase.indicator); Text(playback) }
+                HStack(spacing: Theme.Space.xs) { PhaseDot(indicator: player.phase.indicator); Text(standing.label ?? "") }
                     .font(Theme.Font.meta).foregroundStyle(Color.accentColor)
+            } else if let label = standing.label {
+                Label(label, systemImage: standing.symbol).font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    .accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "standing"))
             }
-            if !profile.automatic { Label("已静音", systemImage: "speaker.slash").font(Theme.Font.body) }
-            if muted { Text("已静音 · 只记不播").font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(1).fixedSize().accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "muted")) }
             if preferences.isPinned(profile.id) { Image(systemName: "pin.fill").accessibilityLabel("已钉住") }
             // Fixed trailing columns keep rule icons and times aligned across rows.
             Image(systemName: rule == .chimeOnly ? "bell" : rule == .milestones ? "star" : "text.bubble")

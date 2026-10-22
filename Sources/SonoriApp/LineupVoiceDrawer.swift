@@ -180,28 +180,31 @@ struct LineupVoiceDrawer: View {
         Section("快捷预设（可选）") {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Theme.Space.sm) {
                 ForEach(presets) { preset in
-                    // A radio circle says "pick one"; 「当前」 marks the applied card even while another waits for 「应用」.
-                    let selected = pendingPreset?.id == preset.id || (pendingPreset == nil && profile.presetID == preset.id)
+                    // A card is a form fill, not a radio choice (#320): no selected state, a 「填入」
+                    // affordance, and 「上次填入」 on the card the combination came from.
+                    let pending = pendingPreset?.id == preset.id
+                    let last = profile.presetID == preset.id
                     Button {
-                        reveal { pendingPreset = pendingPreset?.id == preset.id ? nil : preset }
+                        reveal { pendingPreset = pending ? nil : preset }
                     } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
-                            Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                                .foregroundStyle(selected ? Color.accentColor : .secondary).accessibilityHidden(true)
+                        HStack(alignment: .top, spacing: Theme.Space.sm) {
                             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                                 HStack(spacing: Theme.Space.xs) {
                                     Text(preset.name).font(Theme.Font.emphasis).foregroundStyle(.primary)
-                                    if profile.presetID == preset.id { CardTag(title: "当前") }
-                                    if pendingPreset?.id == preset.id { CardTag(title: "待确认") }
+                                    if last { CardTag(title: "上次填入") }
                                 }
                                 Text(preset.description).font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
-                            }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Text(pending ? "待确认" : "填入").font(Theme.Font.meta).fontWeight(.medium).lineLimit(1)
+                                .padding(.horizontal, Theme.Space.sm).padding(.vertical, Theme.Space.xxs)
+                                .foregroundStyle(pending ? Color.white : Color.accentColor)
+                                .background(pending ? Color.accentColor : Color.accentColor.opacity(Theme.Opacity.selected), in: Capsule())
+                                .accessibilityHidden(true)
                         }
                     }
-                    .buttonStyle(PresetCardStyle(selected: selected))
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityLabel("预设 \(preset.name)").accessibilityHint(preset.description)
-                    .accessibilityValue(profile.presetID == preset.id ? "当前组合来自它" : pendingPreset?.id == preset.id ? "待确认" : "未应用")
+                    .buttonStyle(PresetCardStyle(selected: pending))
+                    .accessibilityLabel("填入预设 \(preset.name)").accessibilityHint(preset.description)
+                    .accessibilityValue(pending ? "待确认" : last ? "上次填入" : "")
                     .accessibilityIdentifier(ax("preset.\(preset.id)"))
                 }
             }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("preset"))
@@ -257,7 +260,7 @@ struct LineupVoiceDrawer: View {
             }
             comboRow(.shape, value: effectiveReading.summary ? store.contentStyle.configuration.style.label : "读原文") { shapeControls }
             comboRow(.voice, value: LineupCatalog.voice(of: effectiveProfile).name) {
-                LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: LineupCatalog.voice(of: effectiveProfile).name, speakerName: speakerName)).accessibilityIdentifier(ax("currentVoice"))
+                LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: LineupCatalog.voice(of: effectiveProfile).name, speakerName: speakerName, isPlatformSpeaker: profile.id.isPlatformSpeaker)).accessibilityIdentifier(ax("currentVoice"))
                 if profile.id.isPlatformSpeaker || profile.overridesVoice {
                     Button(profile.id.isPlatformSpeaker ? "使用全局系统声音" : "跟随平台声音") {
                         model.perform { try store.followPlatformVoice(for: profile.id) }
@@ -382,8 +385,9 @@ struct LineupVoiceDrawer: View {
                 Text(rendering.text).font(Theme.Font.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     .id(rendering.text).transition(.opacity).accessibilityIdentifier(ax("sample.text"))
                     .animation(Theme.Motion.or(Theme.Motion.reveal, reduce: reduceMotion), value: rendering.text)
-                Button("试听当前组合") { player.preview(profile) }.accessibilityIdentifier(ax("preview"))
-                    .accessibilityHint("和正式播报同一套人设、音色与演绎解析")
+                let preview = SpeakerPreview(profile: profile, player: player, model: model)
+                Button(preview.title("试听当前组合")) { preview.toggle() }.accessibilityIdentifier(ax("preview"))
+                    .accessibilityHint(preview.isPlaying ? "停止这次试听" : "和正式播报同一套人设、音色与演绎解析")
                 Text(ComboSample.instructionLine(resolution: resolution, voice: voice)).font(Theme.Font.meta).foregroundStyle(.secondary).textSelection(.enabled).accessibilityIdentifier(ax("sample.instruction"))
                 Text("speaker 保持「\(LineupCatalog.voice(of: effectiveProfile).name)」").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("sample.speaker"))
                 Text(shape == nil ? "读原文：正文不改写，人设「\(persona?.name ?? "标准")」只管声线。"
@@ -423,22 +427,25 @@ struct LineupVoiceDrawer: View {
             if capability != .none { compareRow(voice, capability: capability) }
         }
     }
+    private func compareChip(title: String, label: String, delivery: String?, selected: Bool, identifier: String) -> some View {
+        let preview = SpeakerPreview(profile: profile, player: player, model: model, delivery: delivery)
+        return Chip(title: preview.title(title), symbol: preview.isPlaying ? "stop.fill" : nil, selected: selected, identifier: identifier) { preview.toggle() }
+            .accessibilityLabel(preview.isPlaying ? "停止试听\(label)" : "试听\(label)")
+    }
     /// 对比试听 (#263): same line, same voice, same persona; only the direction differs. The
     /// saved choice is highlighted and nothing is written.
     @ViewBuilder private func compareRow(_ voice: VoiceProfile, capability: DeliveryCapability) -> some View {
         let isCustom = voice.delivery == DeliveryPreset.customID
         let current = isCustom ? "自定义指令" : DeliveryCatalog[voice.delivery]?.name ?? "跟随人设"
         Text("对比试听 · 当前：\(current)").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("compareCurrent"))
+        // The chip whose audition plays reads 「停止」 and stops it (#321); the saved choice stays highlighted.
         ChipFlow {
-            Chip(title: "跟随人设", selected: voice.delivery == nil, identifier: ax("compare.none")) { player.preview(profile, delivery: "") }
-                .accessibilityLabel("试听跟随人设的演绎")
+            compareChip(title: "跟随人设", label: "跟随人设的演绎", delivery: "", selected: voice.delivery == nil, identifier: ax("compare.none"))
             ForEach(DeliveryCatalog.presets) { preset in
-                Chip(title: preset.name, selected: voice.delivery == preset.id, identifier: ax("compare.\(preset.id)")) { player.preview(profile, delivery: preset.id) }
-                    .accessibilityLabel("试听「\(preset.name)」演绎")
+                compareChip(title: preset.name, label: "「\(preset.name)」演绎", delivery: preset.id, selected: voice.delivery == preset.id, identifier: ax("compare.\(preset.id)"))
             }
             if isCustom {
-                Chip(title: "自定义指令", selected: true, identifier: ax("compare.custom")) { player.preview(profile) }
-                    .accessibilityLabel("试听自定义指令演绎")
+                compareChip(title: "自定义指令", label: "自定义指令演绎", delivery: nil, selected: true, identifier: ax("compare.custom"))
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("compare"))
         Text(capability == .prosodyOnly ? "点一个就用同一句、同一音色试听；这个服务只换语速和音高，不换语气。不改保存的选择。"
