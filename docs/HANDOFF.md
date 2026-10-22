@@ -5,7 +5,7 @@
 ## 版本与交付（2026-10-22）
 
 - 公开版：[0.11.0 build 29](https://github.com/semantic-craft/sonori/releases/tag/v0.11.0) 已发布（main fd62b78）：arm64 ZIP 与 SHA256 回下载一致，Developer ID 签名、公证 stapling 与 Gatekeeper（Notarized Developer ID）通过，隔离原生烟测 38 项通过。内容是 #304、#323–#329 的交互整理：面板空状态按接入状态分支、焦点不落在「暂停」、状态文字／按钮／AX 值同源、平台安装状态可观察、设置页每个动作有反馈、预设卡片改填入、试听有停止态、AX 标识不被容器覆盖。发布与核验命令见 [PR #331](https://github.com/semantic-craft/sonori/pull/331)。
-- 本机：`~/Applications/Sonori.app` 为 0.11.0 build 29（同一 main 以 Apple Development 固定签名构建，经生命周期安装器从 0.10.1 升级，已启动）。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
+- 本机：`~/Applications/Sonori.app` 是 [PR #332](https://github.com/semantic-craft/sonori/pull/332) 的构建：版本号仍显示 0.11.0 build 29，内容比公开版多了摘要口头简报与自我介绍不念人设，尚未发版；Apple Development 固定签名，经生命周期安装器替换后已启动。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。
 - 没有待实施的既定里程碑；新需求另开工单。
