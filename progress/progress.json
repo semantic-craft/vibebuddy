@@ -61,9 +61,135 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-10-21T05:46:58Z"
+      },
+      {
+        "number": 303,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T00:05:49Z"
+      },
+      {
+        "number": 305,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:12:59Z"
+      },
+      {
+        "number": 306,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:35:21Z"
+      },
+      {
+        "number": 307,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:35:23Z"
+      },
+      {
+        "number": 308,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:35:26Z"
+      },
+      {
+        "number": 309,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:35:29Z"
+      },
+      {
+        "number": 310,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:34:11Z"
+      },
+      {
+        "number": 311,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:35:32Z"
+      },
+      {
+        "number": 312,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:35:34Z"
+      },
+      {
+        "number": 313,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T01:35:37Z"
+      },
+      {
+        "number": 314,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T02:36:57Z"
+      },
+      {
+        "number": 315,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T02:36:58Z"
+      },
+      {
+        "number": 316,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T02:36:58Z"
+      },
+      {
+        "number": 317,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T02:36:58Z"
+      },
+      {
+        "number": 318,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T03:23:49Z"
+      },
+      {
+        "number": 319,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T03:23:50Z"
+      },
+      {
+        "number": 320,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T03:23:50Z"
+      },
+      {
+        "number": 321,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T03:23:51Z"
+      },
+      {
+        "number": 322,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T03:23:50Z"
+      },
+      {
+        "number": 325,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T03:37:46Z"
+      },
+      {
+        "number": 328,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-22T03:37:46Z"
       }
     ],
-    "main": "df22d940ab4808b868bb9f5ab43eb9ad83daf96b",
+    "main": "478f801bf646e0d9988023357592cd19bfede8fc",
     "open_pulls": [],
     "pulls": [
       {
@@ -185,6 +311,54 @@
         "merged": true,
         "number": 298,
         "state": "closed"
+      },
+      {
+        "base": "4c2e28c85e961331b68d038cf0dac6fc1ca38ca8",
+        "head": "cb02b4e63d91349e98b5d4933943e0281f4b3bb9",
+        "merge_commit": "592bd39bfbb4c0ffe2c97d5075a8f78f8d3449d2",
+        "merged": true,
+        "number": 304,
+        "state": "closed"
+      },
+      {
+        "base": "592bd39bfbb4c0ffe2c97d5075a8f78f8d3449d2",
+        "head": "0e5424afd5922a402c9088ce44a1f2499f0fc6f1",
+        "merge_commit": "865e9e894b4a9fda2211eefbb1b55dc48371bd5d",
+        "merged": true,
+        "number": 323,
+        "state": "closed"
+      },
+      {
+        "base": "865e9e894b4a9fda2211eefbb1b55dc48371bd5d",
+        "head": "4a435a29edf003b50a17ddb30adefdce23dcf727",
+        "merge_commit": "51611834bedb72bf8c0293ee80a613434039bcf2",
+        "merged": true,
+        "number": 324,
+        "state": "closed"
+      },
+      {
+        "base": "51611834bedb72bf8c0293ee80a613434039bcf2",
+        "head": "c4f88cf22eca7838b5999407714822cdf1524602",
+        "merge_commit": "437f3376e40db05036b8756156d789f666486280",
+        "merged": true,
+        "number": 326,
+        "state": "closed"
+      },
+      {
+        "base": "437f3376e40db05036b8756156d789f666486280",
+        "head": "b74215a6ec10b46f136e1f57aba6b436c3746bd3",
+        "merge_commit": "5345aad912d14fc744aa1357b91e6fc4ad7ddb76",
+        "merged": true,
+        "number": 327,
+        "state": "closed"
+      },
+      {
+        "base": "5345aad912d14fc744aa1357b91e6fc4ad7ddb76",
+        "head": "c86f24558195cd4af981946d86e3bcdfecd7c218",
+        "merge_commit": "478f801bf646e0d9988023357592cd19bfede8fc",
+        "merged": true,
+        "number": 329,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -254,7 +428,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-21T14:35:02.196733Z",
+  "observed_at": "2026-10-22T04:37:42.865301Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -352,6 +526,45 @@
           "status": "done",
           "summary": "覆盖安装说明、测试入口与 0.10.1 交付记录；仓库交付、实际安装与试听结果分别核对。",
           "title": "交付说明与测试入口维护"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "pull",
+              "note": "空状态按接入状态分支，焦点不落「暂停」（#303）。",
+              "ref": 304
+            },
+            {
+              "kind": "pull",
+              "note": "菜单栏面板标题、卡片与 AX 值同源，失败可重试（#305–#309）。",
+              "ref": 323
+            },
+            {
+              "kind": "pull",
+              "note": "设置 › 平台安装状态可观察、行内安装、移除先确认（#310–#313）。",
+              "ref": 324
+            },
+            {
+              "kind": "pull",
+              "note": "设置 › 声音／摘要／状态／播报的状态与反馈（#314–#317）。",
+              "ref": 326
+            },
+            {
+              "kind": "pull",
+              "note": "阵容与声音侧栏：行状态同源、预设改填入、试听停止态、操作结果浮层（#318–#322）。",
+              "ref": 327
+            },
+            {
+              "kind": "pull",
+              "note": "AX 标识不被容器覆盖（#325、#328）。",
+              "ref": 329
+            }
+          ],
+          "id": "interaction-polish",
+          "next": "日常 App 上的真实回报与听感按 HANDOFF 用户验收清单核对。",
+          "status": "done",
+          "summary": "菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。",
+          "title": "前端交互走查修复"
         }
       ],
       "title": "来源、设置与交付维护"
@@ -359,6 +572,20 @@
     {
       "id": "releases",
       "items": [
+        {
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "版本与构建号的来源。",
+              "ref": "scripts/build-app.sh"
+            }
+          ],
+          "id": "release-0110",
+          "next": "合并后构建、公证并发布 v0.11.0，回下载核验后把本项改为 done 并更新 HANDOFF 与本机安装记录。",
+          "status": "in_progress",
+          "summary": "版本号与构建号已定为 0.11.0 build 29，内容为前端交互走查修复；发行包构建、公证、GitHub Release 与回下载核验尚未进行。",
+          "title": "0.11.0 发布"
+        },
         {
           "evidence": [
             {
@@ -382,9 +609,9 @@
             }
           ],
           "id": "installation-record",
-          "next": "需要核对设备现状时，以实际安装包与当次试听为准。",
+          "next": "0.11.0 发布后用生命周期安装器更新日常 App，并核对版本与构建号。",
           "status": "unverified",
-          "summary": "本项关注安装版本、构建号、签名身份与 DSH 正文播报结果；HANDOFF 提供记录依据，设备现状需以当次核验为准。",
+          "summary": "本机 Sonori.app 为 0.10.1 build 28（main 478f801 以 Apple Development 固定签名构建）；0.11.0 发布后按安装器结果更新。HANDOFF 提供记录依据，设备现状以当次核验为准。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -476,7 +703,28 @@
       264,
       273,
       283,
-      290
+      290,
+      303,
+      305,
+      306,
+      307,
+      308,
+      309,
+      310,
+      311,
+      312,
+      313,
+      314,
+      315,
+      316,
+      317,
+      318,
+      319,
+      320,
+      321,
+      322,
+      325,
+      328
     ],
     "pulls": [
       282,
@@ -493,7 +741,13 @@
       295,
       296,
       297,
-      298
+      298,
+      304,
+      323,
+      324,
+      326,
+      327,
+      329
     ]
   }
 }

@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-10-21T14:35:02.196733Z</p>
-<p>Main: <code>main: df22d940ab4808b868bb9f5ab43eb9ad83daf96b</code></p>
+<p>Observed: 2026-10-22T04:37:42.865301Z</p>
+<p>Main: <code>main: 478f801bf646e0d9988023357592cd19bfede8fc</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
@@ -24,14 +24,25 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/297">pull 297: 0.10.1 版本交付准备。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/298">pull 298: 0.10.1 发布核验记录。</a></li>
 </ul><p>Next: 后续版本按实际发布与安装结果分别更新记录。</p></article>
+<article id="interaction-polish"><h3>前端交互走查修复</h3><span class="badge">done</span><p>菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/304">pull 304: 空状态按接入状态分支，焦点不落「暂停」（#303）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/323">pull 323: 菜单栏面板标题、卡片与 AX 值同源，失败可重试（#305–#309）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/324">pull 324: 设置 › 平台安装状态可观察、行内安装、移除先确认（#310–#313）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/326">pull 326: 设置 › 声音／摘要／状态／播报的状态与反馈（#314–#317）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/327">pull 327: 阵容与声音侧栏：行状态同源、预设改填入、试听停止态、操作结果浮层（#318–#322）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/329">pull 329: AX 标识不被容器覆盖（#325、#328）。</a></li>
+</ul><p>Next: 日常 App 上的真实回报与听感按 HANDOFF 用户验收清单核对。</p></article>
 </section>
 <section id="releases"><h2>发布</h2>
+<article id="release-0110"><h3>0.11.0 发布</h3><span class="badge">in_progress</span><p>版本号与构建号已定为 0.11.0 build 29，内容为前端交互走查修复；发行包构建、公证、GitHub Release 与回下载核验尚未进行。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/build-app.sh">file scripts/build-app.sh: 版本与构建号的来源。</a></li>
+</ul><p>Next: 合并后构建、公证并发布 v0.11.0，回下载核验后把本项改为 done 并更新 HANDOFF 与本机安装记录。</p></article>
 <article id="release-0101"><h3>0.10.1 发布依据</h3><span class="badge">done</span><p>以 GitHub Release 快照中的发布时间与发布标记判断发布状态；发布证据不代表用户安装或设备验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">release v0.10.1: GitHub Release 的发布时间与发布标记。</a></li>
 </ul><p>Next: 安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。</p></article>
-<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本项关注安装版本、构建号、签名身份与 DSH 正文播报结果；HANDOFF 提供记录依据，设备现状需以当次核验为准。</p><ul>
+<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机 Sonori.app 为 0.10.1 build 28（main 478f801 以 Apple Development 固定签名构建）；0.11.0 发布后按安装器结果更新。HANDOFF 提供记录依据，设备现状以当次核验为准。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 版本与交付段记录安装身份及 DSH 用户试听结果；这是仓库既有记录。</a></li>
-</ul><p>Next: 需要核对设备现状时，以实际安装包与当次试听为准。</p></article>
+</ul><p>Next: 0.11.0 发布后用生命周期安装器更新日常 App，并核对版本与构建号。</p></article>
 </section>
 <section id="acceptance"><h2>验收边界</h2>
 <article id="human-acceptance"><h3>真实 Hook 与听感验收</h3><span class="badge">unverified</span><p>覆盖 Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感；具体人工检查范围以 HANDOFF 用户验收清单为准。</p><ul>
