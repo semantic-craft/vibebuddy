@@ -195,8 +195,13 @@
         "updated_at": "2026-10-22T12:39:02Z"
       }
     ],
-    "main": "d436d82cbf06ed4c00b3e7cbf1ede013d175c25c",
-    "open_pulls": [],
+    "main": "d4d21eb545f3cd53f50e9942c27c020e894f1139",
+    "open_pulls": [
+      {
+        "head": "61e373241441a9b393776f445e8209e8d8ac0c20",
+        "number": 336
+      }
+    ],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -389,6 +394,14 @@
         "merged": true,
         "number": 334,
         "state": "closed"
+      },
+      {
+        "base": "d4d21eb545f3cd53f50e9942c27c020e894f1139",
+        "head": "61e373241441a9b393776f445e8209e8d8ac0c20",
+        "merge_commit": "7f7ef4d73b37a08918b9fd46a05087afe502107a",
+        "merged": false,
+        "number": 336,
+        "state": "open"
       }
     ],
     "releases": [
@@ -465,7 +478,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-22T12:43:59.989967Z",
+  "observed_at": "2026-10-22T13:01:36.966838Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -575,6 +588,11 @@
               "kind": "pull",
               "note": "0.11.0 定版，HANDOFF／DECISIONS／DESIGN-SPEC 与进度页对齐交互整理。",
               "ref": 330
+            },
+            {
+              "kind": "pull",
+              "note": "测试入口在所有步骤前去掉继承的开发凭据变量；scripts/test-check.py 对原入口失败、改后通过。",
+              "ref": 336
             }
           ],
           "id": "delivery-docs",
@@ -831,7 +849,8 @@
       329,
       330,
       332,
-      334
+      334,
+      336
     ]
   }
 }
