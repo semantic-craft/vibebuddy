@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-10-22T13:14:51.481429Z</p>
-<p>Main: <code>main: 441b49ac445f69f43b470996207026b20b1cd329</code></p>
+<p>Observed: 2026-10-22T13:30:00.662200Z</p>
+<p>Main: <code>main: c6d1e458001d86f0d00531a9cac04293b8711479</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
@@ -29,6 +29,7 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/330">pull 330: 0.11.0 定版，HANDOFF／DECISIONS／DESIGN-SPEC 与进度页对齐交互整理。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/336">pull 336: 测试入口在所有步骤前去掉继承的开发凭据变量；scripts/test-check.py 对原入口失败、改后通过。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/337">pull 337: 日常 App 由 install 装好后按登录启动的环境启动，并按变量名核对；在带开发凭据的 shell 里重装同一构建，新进程只有登录那组变量。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/338">pull 338: 不换构建只重启日常 App 用 start：同一组登录变量、同样按变量名核对，运行中拒绝；在带开发凭据的 shell 里退出后再 start，新进程只有登录那组变量。</a></li>
 </ul><p>Next: 后续版本按实际发布与安装结果分别更新记录。</p></article>
 <article id="interaction-polish"><h3>前端交互走查修复</h3><span class="badge">done</span><p>菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/304">pull 304: 空状态按接入状态分支，焦点不落「暂停」（#303）。</a></li>
@@ -73,7 +74,7 @@
 </ul><p>Next: 按 HANDOFF 清单记录实际结果；更新进度时先 refresh，再 render 与 check。</p></article>
 </section>
 <section><h2>Open pull requests</h2><ul>
-<li><a href="https://github.com/semantic-craft/sonori/pull/337">#337</a> <code>b354686d6d6697815c92e8dad532c1e60bb82310</code></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/338">#338</a> <code>e25c69ce1731cef8f6d65a85e59fcab37d1332ad</code></li>
 </ul><h2>Recent releases</h2><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.11.0">v0.11.0</a> 2026-10-22T04:43:01Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">v0.10.1</a> 2026-10-21T06:34:24Z (draft: False, prerelease: False)</li>
