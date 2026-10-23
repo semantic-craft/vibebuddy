@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import OSLog
 
 /// One bounded HTTP/1 request per connection. No CORS, chunking, pipelining or bodies in logs.
 public enum HookHTTP {
@@ -99,9 +100,9 @@ public final class HookListener: @unchecked Sendable {
             if let data { buffer.append(data) }
             switch HookHTTP.parse(buffer, tokens: self.tokens) {
             case .incomplete:
-                if complete || error != nil { self.respond(connection, id: id, code: 400) }
+                if complete || error != nil { self.refuse(connection, id: id, code: 400) }
                 else { self.read(connection, id: id, buffer: buffer) }
-            case .rejected(let code): self.respond(connection, id: id, code: code)
+            case .rejected(let code): self.refuse(connection, id: id, code: code)
             case .request(let request):
                 Task { @MainActor in
                     let code = await self.handler(request)
@@ -109,6 +110,12 @@ public final class HookListener: @unchecked Sendable {
                 }
             }
         }
+    }
+    /// Refused before decoding; the status names the check: 401 token, 403 browser origin or
+    /// chunked body, 404 path, 413/431 size, 400 malformed or cut off.
+    private func refuse(_ connection: NWConnection, id: UUID, code: Int) {
+        Logger(subsystem: "Sonori", category: "Hook").notice("Listener refused a request: HTTP \(code, privacy: .public)")
+        respond(connection, id: id, code: code)
     }
     private func respond(_ connection: NWConnection, id: UUID, code: Int) {
         guard connections[id] != nil else { return }

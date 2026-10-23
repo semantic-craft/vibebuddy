@@ -32,11 +32,11 @@
 - Antigravity transcript 按 App 2.25 随附的会话记录说明解析，仍非稳定协议：钩子给完整版或精简版路径，都读精简 transcript 尾部 1 MiB，只对被截断的回复按 `step_index` 回查完整版；取消、出错与达到上限按内置终止原因识别，真实载荷只核对过字段名，没核对取值。格式变化或授权等待的终态仍可能漏收；收不到时查系统日志 `subsystem == "Sonori" AND category == "Hook"` 的原因代码。
 - Grok Build 的 Stop 可被其他 Hook 要求继续；最终文本变化时可能再报。Grok Bot 使用 0.72.1 客户端缓存格式，只在缓存写入后播、旧 grok-bot-cache 音色不迁移。Herdr 依赖其状态判断，只连默认本机 socket，不支持命名会话或远程机器。
 - 既往一小时常驻相对启动增长约 68 MiB，超过旧 50 MiB 门槛但按 #166 不阻塞发布，健康提醒保留；本轮未跑长期压测。
-- MiMo ASR 曾返回 HTTP 402（非播报主功能）；日语摘要存在措辞偏差，韩语未获人耳确认。
+- MiMo ASR 曾返回 HTTP 402（非播报主功能）；日语摘要存在措辞偏差，韩语未获人耳确认。不能播时念的提示句（[#345](https://github.com/semantic-craft/sonori/issues/345)）只在离线测试里核对过文本，没在真机上听过。
 - 未完整验证 VoiceOver 焦点顺序、注销后登录项自启、系统字号／增强对比度／减弱动态效果、胶囊切换 Space、全新 macOS 账号安装。
 - 整机断网未测；既有 App 离线静默入箱、单进程恢复播报已有证据，用户已决定不额外验整机网络切换。
 - 阵容初始焦点在工具栏搜索框。Edge 分块流式实验默认关闭，段间停顿尚未解决。
 
 ## 开发入口
 
-`scripts/check` 做本地离线检查；`bash scripts/build-app.sh` 构建；`python3 scripts/app-lifecycle.py run --preview lineup` 启动隔离实例。日常安装必须带 `SONORI_SIGN_IDENTITY=auto` 构建并走生命周期安装器。临时报告放 `.scratch`，交付后清理。
+回报收不到或没播时查 `/usr/bin/log show --predicate 'subsystem == "Sonori"' --info --last 1h`：类别 `Hook` 记钩子结果，`Playback` 记每条回报的终态与原因代码；不能播的回报会用说话者的音色念一句没播和原因。`scripts/check` 做本地离线检查；`bash scripts/build-app.sh` 构建；`python3 scripts/app-lifecycle.py run --preview lineup` 启动隔离实例。日常安装必须带 `SONORI_SIGN_IDENTITY=auto` 构建并走生命周期安装器。临时报告放 `.scratch`，交付后清理。

@@ -256,6 +256,11 @@ private struct PlatformDefaultSettings: View {
         model.perform { try store.updatePlatformDefaults(for: source, change) }
     }
     private var entries: [LineupCatalog.Entry] { model.voiceDirectory.snapshot.entries }
+    /// The platform's voice cannot speak its reading language, so playback refuses its reports.
+    private var languageMismatch: Bool {
+        let voice = defaults.voice ?? store.defaultVoice
+        return !(defaults.reading ?? store.snapshot.milestoneReading ?? ReadingSettings()).language.accepts(voice.language, provider: voice.provider)
+    }
     @State private var choosing = false
     var body: some View {
         Section {
@@ -290,6 +295,10 @@ private struct PlatformDefaultSettings: View {
                 Picker("朗读语言", selection: Binding(get: { defaults.reading?.language ?? .original }, set: { language in update { $0.reading?.language = language } })) {
                     ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
+            }
+            if languageMismatch {
+                Text("朗读语言与音色不兼容，回报不会朗读；请改选对应语言的音色或朗读语言。").foregroundStyle(.secondary)
+                    .accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "languageWarning"))
             }
         } header: { Text("平台默认") } footer: {
             Text("新说话者默认用这里的音色；已在上面单独选过音色的说话者不受影响。人设和演绎在每位说话者里选。")

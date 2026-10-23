@@ -14,6 +14,18 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 试听前先查默认输出设备
+- 出事：2026-10-23 Antigravity 试听两轮，用户一条都没听到；代理先归因于开场被队列顶掉和 Gemini 限流，后来才查到 Mac 的默认声音输出是 AirPlay（音量 25、未静音），Sonori 的播报都送去了那台设备，Studio Display 扬声器只放系统提示音。用户手动切回扬声器后重跑。
+- 修复：本 PR 记下这条；输出设备和音量属于系统设置，代理只读不改。
+- Done right: 请用户试听前，先只读核对 `system_profiler SPAudioDataType` 里 `Default Output Device: Yes` 的设备和 `osascript -e 'get volume settings'`；设备不是用户在用的那台、静音或音量很低时，先请用户切换再发。用户说没听到时也先查这两项，再查队列和合成。
+- Seen 1x (2026-10-23)
+
+### 不播的回报要让用户听到没播和原因，并在日志里留原因代码
+- 出事：2026-10-23 Antigravity 第二次试听，日语音色、日语朗读的 Loyal Knight 有一条完成回报被标成失败、没出声；摘要或翻译失败、正文不是日语都走这条静默路径，原因不进系统日志，事后分不出是哪一种。新平台的默认设置还会配出朗读语言与音色对不上的组合，每条回报都静默拒播，界面上也没有提示。
+- 修复：本 PR 拒播时用该说话者自己的音色念一句「〈说话者〉的回报没有播出」和原因类别，再照常标失败；播放终态和钩子收下、去重、拒收都按原因代码写系统日志（类别 `Playback`、`Hook`），只记代码、平台和报告键，不记正文；新平台默认朗读语言不被建议音色接受时改为「跟随音色」，平台默认页显示不兼容提示。
+- Done right: 新增拒播或丢弃路径时，同时给用户一个能感知的信号（听得到或看得到）和一条不含正文的原因代码；回归测试断言实际念了什么，不只断言状态。
+- Seen 1x (2026-10-23)
+
 ### 接第三方 Hook 时，路径和字段以随附程序实际发出的为准，文档示例只算线索
 - 出事：2026-10-22 #334 按 Antigravity Hooks 文档与 App 随附的会话记录说明写解码器，只收 `transcript.jsonl`；App 2.25.0 的 `BuildHookArgsCommon` 实际填 `transcript_full.jsonl`（`GetFullTranscriptPath`），真机每次 PreInvocation／Stop 都被 422 拒收，0.12.0 发布后用户才发现「不生效」（#341）。
 - 修复：#342 让拒收写明原因、日志记载荷顶层字段名；一轮真实对话读出 `transcriptNotLog` 后，本 PR 两种日志名都收、都读同目录精简版，回归测试用真实回合的键集合。
@@ -29,8 +41,8 @@ Format: one-line rule — reason — evidence — Seen N×.
 ### 检查入口自己清掉开发凭据变量，不靠调用者记得 `env -u`
 - 出事：2026-10-22 #334 和 #332 验收时，代理 shell 经本仓库的 direnv 继承了 `SONORI_DEVELOPMENT_CREDENTIALS=1` 和 `XAI_API_KEY`；DEBUG 测试构建按环境选了开发凭据，`CloudPlaybackTests.testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle` 失败，`scripts/check` 返回 1。两个会话都要手动 `env -u` 重跑，检查也违反了「验收不加载开发凭据」。
 - 修复：本 PR 的 `scripts/check` 在所有步骤前去掉 `SONORI_DEVELOPMENT_CREDENTIALS` 和名字以 `_API_KEY` 结尾的变量；`scripts/test-check.py` 用桩工具确认每一步都看不到它们（改动前三个变量名全部漏进去）。
-- Done right: 检查对环境的前提写进入口脚本，不写成给调用者的提醒；以后新增从环境读的凭据，名字沿用 `*_API_KEY`，否则同时改 `scripts/check`。
-- Seen 1x (2026-10-22)
+- Done right: 检查对环境的前提写进入口脚本，不写成给调用者的提醒；以后新增从环境读的凭据，名字沿用 `*_API_KEY`，否则同时改 `scripts/check`。只跑部分测试（`swift test --filter`）时也照入口先去掉这些变量：2026-10-23 代理绕过入口直接跑，同一条测试又失败。
+- Seen 2x (2026-10-22, 2026-10-23)
 
 ### 给模型的提示词先写清给谁、要达到什么，再写防错规则；只堆「不许」会把输出压成最短的安全答案
 - 出事：摘要提示词由历次事故补丁堆成（不编造、区分计划与验收、测试用途不等于成功），「给耳朵听」只剩一句「可直接朗读」，简短形态写死「两到三句、约 100 字」并只按「做了什么／结果／要不要处理」汇报：问答和调研类回复的内容被压没，路径和标识符照念；自我介绍还念「使用〈人设〉人设」。用户 2026-10-22 指出播报像 AI 腔、太短。

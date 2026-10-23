@@ -242,7 +242,10 @@ public enum InboxFailure: Error { case unsupportedVersion, invalidProfile, confl
             if let suggested {
                 var defaults = PlatformDefaults(); defaults.voice = suggested
                 var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
-                defaults.reading = state.milestoneReading ?? reading
+                reading = state.milestoneReading ?? reading
+                // A global language the suggested voice cannot speak would refuse every report.
+                if !reading.language.accepts(suggested.language, provider: suggested.provider) { reading.language = .voice }
+                defaults.reading = reading
                 if state.sourcePreferences == nil { state.sourcePreferences = SourcePreferences() }
                 if state.sourcePreferences?.defaults == nil { state.sourcePreferences?.defaults = [:] }
                 state.sourcePreferences?.defaults?[profile.id.source] = defaults
