@@ -3,16 +3,19 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-10-22T13:58:12.492626Z</p>
-<p>Main: <code>main: d1b250206435c0f206a773e1648f0c5f86686d83</code></p>
+<p>Observed: 2026-10-23T02:18:51.418784Z</p>
+<p>Main: <code>main: a093a43fa4d6797cfe5b4882c4a617b68ec77ed0</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/284">pull 284: Herdr 接入实现。</a></li>
 </ul><p>Next: 按 HANDOFF 的来源限制使用；真实使用发现问题时记录平台与版本。</p></article>
-<article id="antigravity-app"><h3>Antigravity 桌面 App 2.x 回合读取</h3><span class="badge">done</span><p>Antigravity 桌面 App 2.x（2.6.0 起运行回合结束 Hook）沿用同一组钩子；先读精简 transcript，回复被截断才回查完整版；回复取最后一次工具调用之后的文字；取消、出错、达到上限的回合不播完成；同一提示词再输入算新一轮。证据是已合并 PR 的回归测试，真实 App 载荷未核对。</p><ul>
+<article id="antigravity-app"><h3>Antigravity 桌面 App 2.x 回合读取</h3><span class="badge">done</span><p>Antigravity 桌面 App 2.x（2.6.0 起运行回合结束 Hook）沿用同一组钩子；钩子给完整版或精简版 transcript 路径都收，一律先读同目录精简版，回复被截断才回查完整版；回复取最后一次工具调用之后的文字；取消、出错、达到上限的回合不播完成；同一提示词再输入算新一轮。#334 只收精简版路径，App 2.25.0 实际给完整版，真机全部 422（#341）；#343 修复后收下两种路径，真机核对过载荷字段名，没核对取值。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/334">pull 334: transcript 读法与终止原因过滤，附回归测试（#333）。</a></li>
-</ul><p>Next: 真实 App 按 HANDOFF 用户验收清单的 Antigravity 一行核对。</p></article>
+<li><a href="https://github.com/semantic-craft/sonori/issues/341">issue 341: 真机每个 PreInvocation／Stop 都被拒收；拒收原因与载荷字段名来自真实回合的系统日志。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/342">pull 342: 拒收写明哪一项不符，系统日志记原因代码和载荷顶层字段名。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/343">pull 343: 收下 App 2.25.0 给的 transcript_full.jsonl 路径并读同目录精简版；回归测试用真实回合的键集合，改动前以 transcriptNotLog 失败。</a></li>
+</ul><p>Next: 日常 App 装上 #343 后跑一轮真实回合，核对系统日志无拒收、开场与完成各入箱一次（结果补在 #343 评论）；听感按 HANDOFF 用户验收清单。</p></article>
 <article id="speaker-settings"><h3>平台说话者设置与详情组织</h3><span class="badge">done</span><p>平台详情的音色、人设与演绎选择，以及说话者详情的分段组织；听感与交互验收需独立判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/285">pull 285: 平台详情说话者编辑入口。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/289">pull 289: 详情分段、预设单选与组合行折叠。</a></li>
@@ -56,8 +59,8 @@
 <article id="release-0101"><h3>0.10.1 发布依据</h3><span class="badge">done</span><p>以 GitHub Release 快照中的发布时间与发布标记判断发布状态；发布证据不代表用户安装或设备验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">release v0.10.1: GitHub Release 的发布时间与发布标记。</a></li>
 </ul><p>Next: 安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。</p></article>
-<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机 Sonori.app 是 main d1b2502 的 0.12.0 build 30 构建（Apple Development 固定签名），由生命周期安装器替换后用登录启动的那组环境变量启动并按变量名核对，安装后的二进制与构建产物一致，隔离烟测 38 项通过；新包上的 Hook／DSH 真实试听、摘要听感与 Antigravity 真机一轮未跑。</p><ul>
-<li><a href="https://github.com/semantic-craft/sonori/commit/d1b250206435c0f206a773e1648f0c5f86686d83">commit d1b250206435c0f206a773e1648f0c5f86686d83: 日常 App 由此提交构建：签名校验、隔离烟测 38 项通过与安装核对写在 #340 正文。</a></li>
+<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机 Sonori.app 由 main 上 #343 合并后的提交构建（版本号仍为 0.12.0 build 30，Apple Development 固定签名），比公开版多 Antigravity 拒收原因日志和完整版 transcript 路径的接收；经生命周期安装器替换后用登录启动的那组环境变量启动。新包上的 Hook／DSH 真实试听与摘要听感未跑。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/343">pull 343: 日常 App 由该 PR 合并后的 main 构建；签名校验、隔离烟测与 Antigravity 真实回合结果写在 PR 评论。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 版本与交付段记录当前安装身份；DSH 试听结果是更早版本的用户确认。</a></li>
 </ul><p>Next: 按 HANDOFF 用户验收清单在本机 0.12.0 上跑真实回报与试听，用户确认后再改状态。</p></article>
 </section>
@@ -79,7 +82,7 @@
 </ul><p>Next: 按 HANDOFF 清单记录实际结果；更新进度时先 refresh，再 render 与 check。</p></article>
 </section>
 <section><h2>Open pull requests</h2><ul>
-<li><a href="https://github.com/semantic-craft/sonori/pull/340">#340</a> <code>382b152c09e6b9707fb151517e7bfc6d39696db8</code></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/343">#343</a> <code>ab010fee9e1a8829f334d21471a9af025e2776b9</code></li>
 </ul><h2>Recent releases</h2><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.0">v0.12.0</a> 2026-10-22T13:53:25Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.11.0">v0.11.0</a> 2026-10-22T04:43:01Z (draft: False, prerelease: False)</li>

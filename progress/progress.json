@@ -193,13 +193,19 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-10-22T12:39:02Z"
+      },
+      {
+        "number": 341,
+        "reason": null,
+        "state": "open",
+        "updated_at": "2026-10-23T01:54:02Z"
       }
     ],
-    "main": "d1b250206435c0f206a773e1648f0c5f86686d83",
+    "main": "a093a43fa4d6797cfe5b4882c4a617b68ec77ed0",
     "open_pulls": [
       {
-        "head": "382b152c09e6b9707fb151517e7bfc6d39696db8",
-        "number": 340
+        "head": "ab010fee9e1a8829f334d21471a9af025e2776b9",
+        "number": 343
       }
     ],
     "pulls": [
@@ -429,10 +435,26 @@
       },
       {
         "base": "d1b250206435c0f206a773e1648f0c5f86686d83",
-        "head": "382b152c09e6b9707fb151517e7bfc6d39696db8",
-        "merge_commit": "bfd7be52c6ad95221b0dc2e07dc942865eb1e037",
-        "merged": false,
+        "head": "2a54b2c2c0fdaba513e999c6317a388a94d3ba3c",
+        "merge_commit": "74d1736ddc2f01775b5941dbc048b950ffc7ddf7",
+        "merged": true,
         "number": 340,
+        "state": "closed"
+      },
+      {
+        "base": "74d1736ddc2f01775b5941dbc048b950ffc7ddf7",
+        "head": "05430d898d3f54f558a242a4f409accbd34b9f79",
+        "merge_commit": "a093a43fa4d6797cfe5b4882c4a617b68ec77ed0",
+        "merged": true,
+        "number": 342,
+        "state": "closed"
+      },
+      {
+        "base": "a093a43fa4d6797cfe5b4882c4a617b68ec77ed0",
+        "head": "ab010fee9e1a8829f334d21471a9af025e2776b9",
+        "merge_commit": "c6a265b875fc2bcf302f2cca490aca0ca3f8a2dd",
+        "merged": false,
+        "number": 343,
         "state": "open"
       }
     ],
@@ -510,7 +532,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-22T13:58:12.492626Z",
+  "observed_at": "2026-10-23T02:18:51.418784Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -548,12 +570,27 @@
               "kind": "pull",
               "note": "transcript 读法与终止原因过滤，附回归测试（#333）。",
               "ref": 334
+            },
+            {
+              "kind": "issue",
+              "note": "真机每个 PreInvocation／Stop 都被拒收；拒收原因与载荷字段名来自真实回合的系统日志。",
+              "ref": 341
+            },
+            {
+              "kind": "pull",
+              "note": "拒收写明哪一项不符，系统日志记原因代码和载荷顶层字段名。",
+              "ref": 342
+            },
+            {
+              "kind": "pull",
+              "note": "收下 App 2.25.0 给的 transcript_full.jsonl 路径并读同目录精简版；回归测试用真实回合的键集合，改动前以 transcriptNotLog 失败。",
+              "ref": 343
             }
           ],
           "id": "antigravity-app",
-          "next": "真实 App 按 HANDOFF 用户验收清单的 Antigravity 一行核对。",
+          "next": "日常 App 装上 #343 后跑一轮真实回合，核对系统日志无拒收、开场与完成各入箱一次（结果补在 #343 评论）；听感按 HANDOFF 用户验收清单。",
           "status": "done",
-          "summary": "Antigravity 桌面 App 2.x（2.6.0 起运行回合结束 Hook）沿用同一组钩子；先读精简 transcript，回复被截断才回查完整版；回复取最后一次工具调用之后的文字；取消、出错、达到上限的回合不播完成；同一提示词再输入算新一轮。证据是已合并 PR 的回归测试，真实 App 载荷未核对。",
+          "summary": "Antigravity 桌面 App 2.x（2.6.0 起运行回合结束 Hook）沿用同一组钩子；钩子给完整版或精简版 transcript 路径都收，一律先读同目录精简版，回复被截断才回查完整版；回复取最后一次工具调用之后的文字；取消、出错、达到上限的回合不播完成；同一提示词再输入算新一轮。#334 只收精简版路径，App 2.25.0 实际给完整版，真机全部 422（#341）；#343 修复后收下两种路径，真机核对过载荷字段名，没核对取值。",
           "title": "Antigravity 桌面 App 2.x 回合读取"
         },
         {
@@ -762,9 +799,9 @@
         {
           "evidence": [
             {
-              "kind": "commit",
-              "note": "日常 App 由此提交构建：签名校验、隔离烟测 38 项通过与安装核对写在 #340 正文。",
-              "ref": "d1b250206435c0f206a773e1648f0c5f86686d83"
+              "kind": "pull",
+              "note": "日常 App 由该 PR 合并后的 main 构建；签名校验、隔离烟测与 Antigravity 真实回合结果写在 PR 评论。",
+              "ref": 343
             },
             {
               "kind": "file",
@@ -775,7 +812,7 @@
           "id": "installation-record",
           "next": "按 HANDOFF 用户验收清单在本机 0.12.0 上跑真实回报与试听，用户确认后再改状态。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 是 main d1b2502 的 0.12.0 build 30 构建（Apple Development 固定签名），由生命周期安装器替换后用登录启动的那组环境变量启动并按变量名核对，安装后的二进制与构建产物一致，隔离烟测 38 项通过；新包上的 Hook／DSH 真实试听、摘要听感与 Antigravity 真机一轮未跑。",
+          "summary": "本机 Sonori.app 由 main 上 #343 合并后的提交构建（版本号仍为 0.12.0 build 30，Apple Development 固定签名），比公开版多 Antigravity 拒收原因日志和完整版 transcript 路径的接收；经生命周期安装器替换后用登录启动的那组环境变量启动。新包上的 Hook／DSH 真实试听与摘要听感未跑。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -889,7 +926,8 @@
       322,
       325,
       328,
-      333
+      333,
+      341
     ],
     "pulls": [
       282,
@@ -920,7 +958,9 @@
       337,
       338,
       339,
-      340
+      340,
+      342,
+      343
     ]
   }
 }
