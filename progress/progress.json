@@ -207,7 +207,7 @@
         "updated_at": "2026-10-23T08:42:17Z"
       }
     ],
-    "main": "ee59fe97ccd93aa53e85c93c5fcbc3365226b5b0",
+    "main": "a40bbbf972b0de4969f67c94cf3300c76dc36925",
     "open_pulls": [],
     "pulls": [
       {
@@ -541,7 +541,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T08:48:57.377470Z",
+  "observed_at": "2026-10-23T15:08:44.436312Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -874,12 +874,17 @@
               "kind": "file",
               "note": "已知限制段界定存储、来源协议与未完整验证的系统行为。",
               "ref": "docs/HANDOFF.md"
+            },
+            {
+              "kind": "note",
+              "note": "2026-10-23 回读 #267 与 #270 正文：真实合成与人耳听感均标为未做。",
+              "ref": "https://github.com/semantic-craft/sonori/pull/267"
             }
           ],
           "id": "runtime-limits",
           "next": "遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。",
           "status": "unverified",
-          "summary": "关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。",
+          "summary": "关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。",
           "title": "运行与无障碍限制"
         }
       ],
