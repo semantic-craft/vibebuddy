@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-10-23T15:08:44.436312Z</p>
-<p>Main: <code>main: a40bbbf972b0de4969f67c94cf3300c76dc36925</code></p>
+<p>Observed: 2026-10-23T15:28:55.771652Z</p>
+<p>Main: <code>main: 9e6c18151643769755296d085fb0383a63f14d25</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
@@ -49,6 +49,9 @@
 <li><a href="https://github.com/semantic-craft/sonori/issues/345">issue 345: 用户要求与约定：何时念、念什么、日志记哪些代码、不兼容组合怎么处理。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/346">pull 346: 实现与回归测试；改动前静默拒播没有提示句、种子配出中文摘要 + 日语音色的 4 条新测试失败；隔离实例里平台默认页的不兼容提示按 AX 核对。合并后的 PR 评论记有真机日志：Hook 与 Playback 行用同一报告键对上；一次 Codex 日语目标摘要语言不符时，提示句用 MiniMax 音色播完（notice=spoken）。</a></li>
 </ul><p>Next: 查 Codex 日语目标摘要为什么被判语言不符（模型返回别的语言，还是语言识别误判）；提示句听感等用户下次听到时确认，不单列验收。</p></article>
+<article id="build-registration-cleanup"><h3>构建与打包暂存注册清理</h3><span class="badge">in_progress</span><p>公证、打包和开发构建替换入口补齐按路径注销；运行中的副本或注销失败时保留。隔离原生 App 清理及 scripts/check 通过，待 PR 评审交付；未发布安装。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/cleanup_app_registrations.py">file scripts/cleanup_app_registrations.py: 按目录限定注销，含嵌套与重复记录</a></li>
+</ul><p>Next: 完成 PR 评审与合并。</p></article>
 </section>
 <section id="releases"><h2>发布</h2>
 <article id="release-0120"><h3>0.12.0 发布</h3><span class="badge">done</span><p>0.12.0 build 30 已发布：Developer ID 签名、公证与 stapling、Gatekeeper 评估、回下载 SHA256 与逐字节比对通过；隔离原生烟测 38 项通过。发布证据不代表用户安装或试听。</p><ul>

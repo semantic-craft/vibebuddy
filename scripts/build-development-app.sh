@@ -14,7 +14,16 @@ app="$PWD/dist/development/Sonori.app"
 mkdir -p "$(dirname "$app")"
 # Stage a fresh bundle; stale signed resources must not survive a rebuild.
 stage=$(mktemp -d "$PWD/dist/development/stage.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
+cleanup_stage() {
+  local status=$?
+  trap - EXIT
+  if ! python3 "scripts/cleanup_app_registrations.py" --remove "$stage"; then
+    echo "cleanup: retained $stage; unregister failed or the build is running" >&2
+    [[ "$status" != 0 ]] || status=1
+  fi
+  exit "$status"
+}
+trap cleanup_stage EXIT
 # Building must not inherit the development key. The development code path
 # (1Password/direnv credentials) is compiled in only with -DSONORI_DEVELOPMENT,
 # in a separate build directory, so dist/Sonori.app stays release-clean.
@@ -36,7 +45,8 @@ PY
 codesign --force --sign "$(bash scripts/stable-sign-identity.sh)" "$stage/Sonori.app"
 codesign --verify --strict "$stage/Sonori.app"
 # Only replace the generated development output, never an installed App.
-if [[ -d "$app" ]]; then rm -rf "$app"; fi
+python3 scripts/cleanup_app_registrations.py --remove "$app"
+python3 scripts/cleanup_app_registrations.py "$stage"
 mv "$stage/Sonori.app" "$app"
 if ! python3 scripts/finish-app-registration.py --generated development; then
   echo "warning: Development App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation." >&2

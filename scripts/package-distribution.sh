@@ -48,7 +48,18 @@ if [[ "$mode" == release ]]; then
   spctl --assess --type execute "$app"
 fi
 stage=$(mktemp -d "${TMPDIR:-/tmp}/sonori-package.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
+cleanup_stage() {
+  local status=$?
+  trap - EXIT
+  if ! python3 "scripts/cleanup_app_registrations.py" --remove "$stage"; then
+    echo "cleanup: retained $stage; unregister failed or the build is running" >&2
+    [[ "$status" != 0 ]] || status=1
+  fi
+  exit "$status"
+}
+trap cleanup_stage EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 package="Sonori-$version-$architecture-$mode"
 mkdir -p "$stage/$package" dist
 # ditto preserves the signed bundle and its resource metadata.

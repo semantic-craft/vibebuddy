@@ -158,6 +158,11 @@ class BuildHookTests(unittest.TestCase):
         self.tool("ditto", '#!/bin/bash\nexec /bin/cp -R "$1" "$2"\n')
         self.tool("python3", "#!" + sys.executable + '''
 import os, sys
+if sys.argv[1:2] == ['scripts/cleanup_app_registrations.py']:
+    import shutil
+    if '--remove' in sys.argv and os.path.isdir(sys.argv[-1]):
+        shutil.rmtree(sys.argv[-1])
+    sys.exit(0)
 if sys.argv[1:2] == ['scripts/finish-app-registration.py']:
     with open(os.environ['FIXTURE_HOOK_LOG'], 'a') as out:
         out.write(sys.argv[-1] + '\\n')
