@@ -1,5 +1,15 @@
 import AppKit
+import OSLog
 import SonoriCore
+
+private let hookLog = Logger(subsystem: "Sonori", category: "Hook")
+
+/// A refused payload's top-level field names (its schema, never its values), for the log: the
+/// one trace of a changed payload shape that stays on the user's Mac.
+private func fieldNames(_ body: Data) -> String {
+    guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return "(not an object)" }
+    return object.keys.sorted().prefix(32).map { String($0.prefix(64)) }.joined(separator: ",")
+}
 
 @MainActor extension AppModel {
     func startHooks(directory: URL, preview: Bool, port: UInt16, tokenFile: URL?) {
@@ -88,8 +98,11 @@ import SonoriCore
         } catch InboxFailure.conflict { return 409 }
         catch HookFailure.missingCompletion { return 422 }
         catch {
-            hookStatus = "Hook 回报未保存：载荷、身份或存储检查失败"
-            writeHookPreview(directory, preview: preview, result: "rejected:" + ((error as? HookFailure).map { String(describing: $0) } ?? String(describing: type(of: error))))
+            let refusal = error as? AntigravityHook.Rejection
+            let reason = refusal?.rawValue ?? (error as? HookFailure).map { String(describing: $0) } ?? String(describing: type(of: error))
+            hookStatus = refusal.map { "Antigravity 回报未保存：" + $0.explanation } ?? "Hook 回报未保存：载荷、身份或存储检查失败"
+            hookLog.error("Rejected \(String(request.agent.prefix(64)), privacy: .public) \(String(request.event.prefix(64)), privacy: .public): \(reason, privacy: .public); fields \(fieldNames(request.body), privacy: .public)")
+            writeHookPreview(directory, preview: preview, result: "rejected:" + reason)
             return 422
         }
     }
