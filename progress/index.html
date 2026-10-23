@@ -3,7 +3,7 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-10-23T15:28:55.771652Z</p>
+<p>Observed: 2026-10-23T15:43:29.830760Z</p>
 <p>Main: <code>main: 9e6c18151643769755296d085fb0383a63f14d25</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
@@ -48,7 +48,7 @@
 <article id="refusal-notice"><h3>不能播的回报念一句原因；钩子与播放写原因代码</h3><span class="badge">unverified</span><p>要求的摘要或翻译失败、正文与朗读语言不符、朗读语言与音色对不上或内容超长时，用说话者自己的音色念一句「没有播出」和原因类别，再标失败并保留原因；勿扰时段里等到结束再念。系统日志（子系统 Sonori）的 Hook 类别记每个钩子的结果和监听端拒收的 HTTP 状态码，Playback 类别记每条回报的终态、原因代码与提示句结果，用报告键对上，不记正文。新平台默认朗读语言不被建议音色接受时改为跟随音色，平台默认页显示不兼容提示。已合并并装进日常 App；真机日志里 received、played、failed 与 notice=spoken 已出现，duplicate、disabled、ignored 与监听端拒收尚未出现；提示句有没有被人听到未确认。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/issues/345">issue 345: 用户要求与约定：何时念、念什么、日志记哪些代码、不兼容组合怎么处理。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/346">pull 346: 实现与回归测试；改动前静默拒播没有提示句、种子配出中文摘要 + 日语音色的 4 条新测试失败；隔离实例里平台默认页的不兼容提示按 AX 核对。合并后的 PR 评论记有真机日志：Hook 与 Playback 行用同一报告键对上；一次 Codex 日语目标摘要语言不符时，提示句用 MiniMax 音色播完（notice=spoken）。</a></li>
-</ul><p>Next: 查 Codex 日语目标摘要为什么被判语言不符（模型返回别的语言，还是语言识别误判）；提示句听感等用户下次听到时确认，不单列验收。</p></article>
+</ul><p>Next: 日语专名误判已由 #349 的离线链路复现并修复；历史失败摘要未留存，不能追认归因。新构建尚未安装，真实模型与听感未验证。</p></article>
 <article id="build-registration-cleanup"><h3>构建与打包暂存注册清理</h3><span class="badge">in_progress</span><p>公证、打包和开发构建替换入口补齐按路径注销；运行中的副本或注销失败时保留。隔离原生 App 清理及 scripts/check 通过，待 PR 评审交付；未发布安装。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/cleanup_app_registrations.py">file scripts/cleanup_app_registrations.py: 按目录限定注销，含嵌套与重复记录</a></li>
 </ul><p>Next: 完成 PR 评审与合并。</p></article>
@@ -76,7 +76,7 @@
 <article id="human-acceptance"><h3>真实 Hook 与听感验收</h3><span class="badge">unverified</span><p>覆盖 Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感；具体人工检查范围以 HANDOFF 用户验收清单为准。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 用户验收清单列出已有自动化证据、必须人工确认的原因与预计时间。</a></li>
 </ul><p>Next: 仅按 HANDOFF 的唯一用户验收清单执行，不在此新增检查项。</p></article>
-<article id="runtime-limits"><h3>运行与无障碍限制</h3><span class="badge">unverified</span><p>关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。</p><ul>
+<article id="runtime-limits"><h3>运行与无障碍限制</h3><span class="badge">unverified</span><p>关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。 日语目标的产品名／版本号误判已有离线链路修复（#349）；历史失败原文未留存，真实模型输出语言仍不能追认。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 已知限制段界定存储、来源协议与未完整验证的系统行为。</a></li>
 <li>note https://github.com/semantic-craft/sonori/pull/267: 2026-10-23 回读 #267 与 #270 正文：真实合成与人耳听感均标为未做。</li>
 </ul><p>Next: 遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。</p></article>

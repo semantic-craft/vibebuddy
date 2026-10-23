@@ -205,6 +205,12 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-10-23T08:42:17Z"
+      },
+      {
+        "number": 349,
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-23T15:25:26Z"
       }
     ],
     "main": "9e6c18151643769755296d085fb0383a63f14d25",
@@ -541,7 +547,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T15:28:55.771652Z",
+  "observed_at": "2026-10-23T15:43:29.830760Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -756,24 +762,24 @@
             }
           ],
           "id": "refusal-notice",
-          "next": "查 Codex 日语目标摘要为什么被判语言不符（模型返回别的语言，还是语言识别误判）；提示句听感等用户下次听到时确认，不单列验收。",
+          "next": "日语专名误判已由 #349 的离线链路复现并修复；历史失败摘要未留存，不能追认归因。新构建尚未安装，真实模型与听感未验证。",
           "status": "unverified",
           "summary": "要求的摘要或翻译失败、正文与朗读语言不符、朗读语言与音色对不上或内容超长时，用说话者自己的音色念一句「没有播出」和原因类别，再标失败并保留原因；勿扰时段里等到结束再念。系统日志（子系统 Sonori）的 Hook 类别记每个钩子的结果和监听端拒收的 HTTP 状态码，Playback 类别记每条回报的终态、原因代码与提示句结果，用报告键对上，不记正文。新平台默认朗读语言不被建议音色接受时改为跟随音色，平台默认页显示不兼容提示。已合并并装进日常 App；真机日志里 received、played、failed 与 notice=spoken 已出现，duplicate、disabled、ignored 与监听端拒收尚未出现；提示句有没有被人听到未确认。",
           "title": "不能播的回报念一句原因；钩子与播放写原因代码"
         },
         {
-          "id": "build-registration-cleanup",
-          "title": "构建与打包暂存注册清理",
           "evidence": [
             {
               "kind": "file",
-              "ref": "scripts/cleanup_app_registrations.py",
-              "note": "按目录限定注销，含嵌套与重复记录"
+              "note": "按目录限定注销，含嵌套与重复记录",
+              "ref": "scripts/cleanup_app_registrations.py"
             }
           ],
+          "id": "build-registration-cleanup",
+          "next": "完成 PR 评审与合并。",
           "status": "in_progress",
           "summary": "公证、打包和开发构建替换入口补齐按路径注销；运行中的副本或注销失败时保留。隔离原生 App 清理及 scripts/check 通过，待 PR 评审交付；未发布安装。",
-          "next": "完成 PR 评审与合并。"
+          "title": "构建与打包暂存注册清理"
         }
       ],
       "title": "来源、设置与交付维护"
@@ -898,7 +904,7 @@
           "id": "runtime-limits",
           "next": "遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。",
           "status": "unverified",
-          "summary": "关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。",
+          "summary": "关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。 日语目标的产品名／版本号误判已有离线链路修复（#349）；历史失败原文未留存，真实模型输出语言仍不能追认。",
           "title": "运行与无障碍限制"
         }
       ],
@@ -980,7 +986,8 @@
       328,
       333,
       341,
-      345
+      345,
+      349
     ],
     "pulls": [
       282,

@@ -110,6 +110,12 @@ import SonoriAudio
         for data in try [response(valid,reason:"length"),response(""),response(valid,tool:true),response("这是中文摘要，不能冒充英文译文，也不能改变任务尚未完成的事实。")] {
             XCTAssertThrowsError(try ReportTextService.decode(data,reading:reading,model:"fixture"))
         }
+        reading.language = .ja
+        for text in ["Sonori API 已完成修复，所有测试通过。", "The Sonori API is fixed. All tests passed.", "The API is fixed. テスト", "部署成功。"] {
+            XCTAssertThrowsError(try ReportTextService.decode(response(text), reading: reading, model: "fixture")) {
+                XCTAssertEqual($0 as? TextProcessingFailure, .languageMismatch)
+            }
+        }
     }
 }
 
