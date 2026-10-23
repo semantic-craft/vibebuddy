@@ -14,6 +14,18 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 接第三方 Hook 时，路径和字段以随附程序实际发出的为准，文档示例只算线索
+- 出事：2026-10-22 #334 按 Antigravity Hooks 文档与 App 随附的会话记录说明写解码器，只收 `transcript.jsonl`；App 2.25.0 的 `BuildHookArgsCommon` 实际填 `transcript_full.jsonl`（`GetFullTranscriptPath`），真机每次 PreInvocation／Stop 都被 422 拒收，0.12.0 发布后用户才发现「不生效」（#341）。
+- 修复：#342 让拒收写明原因、日志记载荷顶层字段名；一轮真实对话读出 `transcriptNotLog` 后，本 PR 两种日志名都收、都读同目录精简版，回归测试用真实回合的键集合。
+- Done right: 新接入先让接收端对拒收和「收下但没回报」留下不含值的原因代码，装上后跑一轮真实回合再算接入完成；不能读真实载荷时，从随附二进制的函数表和调用点（pclntab 函数名 + `llvm-objdump`）找字段从哪来。
+- Seen 1x (2026-10-23)
+
+### 判断 Hook 有没有被调用，不靠 ps 轮询短命子进程
+- 出事：2026-10-23 诊断 #341 时用 ps 轮询找 Antigravity 派生的 `sonori-hook.sh`，几十毫秒就退出的子进程全被漏掉，一度误判 Antigravity 没跑钩子。
+- 修复：改用 libproc 每毫秒列子进程（`proc_listchildpids` + `KERN_PROCARGS2`）后，每轮都看到 PreInvocation／Stop 调用；接收端日志随 #342 补上。
+- Done right: 先看接收端证据（状态、系统日志、HTTP 状态码）；要看调用方时用不会漏掉短命进程的手段，轮询抽样「没看到」不当证据。
+- Seen 1x (2026-10-23)
+
 ### 检查入口自己清掉开发凭据变量，不靠调用者记得 `env -u`
 - 出事：2026-10-22 #334 和 #332 验收时，代理 shell 经本仓库的 direnv 继承了 `SONORI_DEVELOPMENT_CREDENTIALS=1` 和 `XAI_API_KEY`；DEBUG 测试构建按环境选了开发凭据，`CloudPlaybackTests.testReleaseDefaultCredentialsIgnoreEnvironmentWithoutDevelopmentBundle` 失败，`scripts/check` 返回 1。两个会话都要手动 `env -u` 重跑，检查也违反了「验收不加载开发凭据」。
 - 修复：本 PR 的 `scripts/check` 在所有步骤前去掉 `SONORI_DEVELOPMENT_CREDENTIALS` 和名字以 `_API_KEY` 结尾的变量；`scripts/test-check.py` 用桩工具确认每一步都看不到它们（改动前三个变量名全部漏进去）。

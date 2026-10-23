@@ -2,10 +2,10 @@
 
 当前能力见 [README](../README.md)，实现约束见 [DECISIONS](DECISIONS.md)，安装见 [INSTALL](INSTALL.md)。已完成工作的细节留在 PR 与 GitHub Release。
 
-## 版本与交付（2026-10-22）
+## 版本与交付（2026-10-23）
 
 - 公开版：[0.12.0 build 30](https://github.com/semantic-craft/sonori/releases/tag/v0.12.0) 为最新发布（main d1b2502），内容是 [PR #332](https://github.com/semantic-craft/sonori/pull/332) 的摘要口头简报与自我介绍不念人设、[PR #334](https://github.com/semantic-craft/sonori/pull/334) 的 Antigravity 桌面 App 2.x 回合读取，以及 #336–#338 的检查入口与日常 App 启动整理。
-- 本机：`~/Applications/Sonori.app` 是 main d1b2502 的 0.12.0 build 30 构建，内容与公开版相同；Apple Development 固定签名，经生命周期安装器替换后，用登录启动的那组环境变量启动。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
+- 本机：`~/Applications/Sonori.app` 是 main 上 Antigravity 钩子修复（[#341](https://github.com/semantic-craft/sonori/issues/341)）合并后的构建，版本号仍为 0.12.0 build 30，比公开版多拒收原因日志和对 `transcript_full.jsonl` 路径的接收；Apple Development 固定签名，经生命周期安装器替换后，用登录启动的那组环境变量启动。公开下载包单独使用 Developer ID 签名、公证与 Gatekeeper 验证，不能把它的签名状态套在日常安装上。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。
 - 没有待实施的既定里程碑；新需求另开工单。
@@ -17,7 +17,7 @@
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
 | 设置 › 平台里给 Claude Code 和 Codex 各点行内「安装 Hook」（已装过的在详情页显示「更新 Hook」或「重新安装」），然后各跑一轮真实任务，每轮应听到开场一句和完成回报各一次 | 安装器写坏真实 `settings.json`／`hooks.json`，真实载荷字段与 fixture 不符导致收不到或重复播，开场与完成播成两次或一次没有 | 三平台 UserPromptSubmit + Stop 在隔离实例（fixture 合成器）各播一次；安装器只在仓库 fixture 的临时 home 验过；Codex UserPromptSubmit 字段名未在真机核实 | 代理不得读写真实 `~/.claude`、`~/.codex`，也不能替用户点 Hook 安装；真实 CLI 发出的载荷只有真机能产生 | 4 分钟 |
-| 设置 › 平台 › Antigravity 点「安装 Hook」，在 Antigravity 桌面 App（2.6.0 及以上；IDE 共用同一组钩子）新开会话跑一轮任务，应听到开场一句和完成回报各一次；再跑第二轮，开场应再播一次 | 真实 `transcript.jsonl` 记录与 fixture 不符（收不到正文或念出中间叙述）、PreInvocation 时本轮用户输入尚未写入 transcript（没有开场）、`fullyIdle` 两次 Stop 播成两次、Antigravity 不认 `sonori` 组的写法 | 解码器、安装器、转发脚本有回归测试；transcript 字段与截断回查按 App 2.25 随附的会话记录说明，终止原因按其内置枚举；官方文档未给 PreInvocation 时序 | 代理不得读真实 `~/.gemini`，真实钩子载荷与 transcript 只有真机能产生 | 3 分钟 |
+| 设置 › 平台 › Antigravity 点「安装 Hook」，在 Antigravity 桌面 App（2.6.0 及以上；IDE 共用同一组钩子）新开会话跑一轮任务，应听到开场一句和完成回报各一次；再跑第二轮，开场应再播一次 | 真实 `transcript.jsonl` 记录与 fixture 不符（收不到正文或念出中间叙述）、PreInvocation 时本轮用户输入尚未写入 transcript（没有开场）、`fullyIdle` 两次 Stop 播成两次 | 解码器、安装器、转发脚本有回归测试；transcript 字段与截断回查按 App 2.25 随附的会话记录说明，终止原因按其内置枚举；官方文档未给 PreInvocation 时序；真机已确认 App 2.25.0 按 `sonori` 组调用 PreInvocation／Stop，载荷字段名和 `transcriptPath` 指向完整版已核对（[#341](https://github.com/semantic-craft/sonori/issues/341)） | 代理不得读真实 `~/.gemini`，真实钩子载荷与 transcript 只有真机能产生 | 3 分钟 |
 | 菜单栏面板或设置 › 人设换一个全局人设，再跑一轮任务 | 切换不生效（还是旧声线／旧口吻），或开场短语没跟人设 `## 开场` 变 | 人设文件解析、全局切换与说话者覆盖有单元测试；设置页截图核过 | 声线和口吻变没变只有耳朵能判断 | 2 分钟 |
 | 阵容 ⌘L 里给当前项目的说话者打开静音开关，再跑一轮任务；确认整轮不出声，设置 › 播报「静音的项目」里能看到它；关掉静音后再跑一轮恢复 | 静音了还响，或恢复后不响；静音被当成全局勿扰影响别的项目 | 项目级静音在隔离实例验过：回报照收、标跳过、不入队；静音开关有回归测试 | 真实回报是否真的无声、恢复是否及时只能真机听 | 2 分钟 |
 | 设置 › 声音与摘要选 Gemini 3.8 Flash、简短形态，阵容里把说话者的「内容」设为「读摘要」；跑一轮回复很长的真实任务（如做完一次改动或解释一段代码），再跑一轮回复只有一两句的任务。长回复应先听到结论，再听到要点、风险和要你做的事，不念路径和哈希，约半分钟；短回复的摘要也应很短 | 新提示词在真实模型上仍太短、漏掉风险或待办、念出路径／哈希，或超过 300 字被拒后改读整段原文 | 提示词结构、各形态上限和超长回退有单元测试；离线测试不调用真实模型，真实模型输出未验证 | 代理不得用真实凭据调用 Gemini；好不好懂、长短是否合适只有耳朵能判断 | 3 分钟 |
@@ -29,7 +29,7 @@
 
 - 只播启用之后开始的 DSH 新回合；默认 `~/.dsh/sessions`、V4 格式、8192 文件／32 活动回合／16 MiB 帧／256 KiB 正文上限，其他版本不播。里程碑规则仍要求标记，想每轮读正文需选全部朗读。
 - 重启清空回报与队列。Hook 去重只在进程内，重投可能再播；Claude Code 同会话完全相同的提示词只播一次开场。Codex 首轮没收到时核对其 `features.codex_hooks`；安装器和载荷完整性的人工作业见上表。
-- Antigravity transcript 按 App 2.25 随附的会话记录说明解析，仍非稳定协议：每次 Hook 读精简 transcript 尾部 1 MiB，只对被截断的回复按 `step_index` 回查完整版；取消、出错与达到上限按内置终止原因识别，未用真实载荷核对。格式变化或授权等待的终态仍可能漏收。
+- Antigravity transcript 按 App 2.25 随附的会话记录说明解析，仍非稳定协议：钩子给完整版或精简版路径，都读精简 transcript 尾部 1 MiB，只对被截断的回复按 `step_index` 回查完整版；取消、出错与达到上限按内置终止原因识别，真实载荷只核对过字段名，没核对取值。格式变化或授权等待的终态仍可能漏收；收不到时查系统日志 `subsystem == "Sonori" AND category == "Hook"` 的原因代码。
 - Grok Build 的 Stop 可被其他 Hook 要求继续；最终文本变化时可能再报。Grok Bot 使用 0.72.1 客户端缓存格式，只在缓存写入后播、旧 grok-bot-cache 音色不迁移。Herdr 依赖其状态判断，只连默认本机 socket，不支持命名会话或远程机器。
 - 既往一小时常驻相对启动增长约 68 MiB，超过旧 50 MiB 门槛但按 #166 不阻塞发布，健康提醒保留；本轮未跑长期压测。
 - MiMo ASR 曾返回 HTTP 402（非播报主功能）；日语摘要存在措辞偏差，韩语未获人耳确认。

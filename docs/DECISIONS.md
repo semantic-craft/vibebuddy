@@ -98,10 +98,11 @@ Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个�
 
 用户要求支持最新的 Antigravity 桌面 App（`com.google.antigravity`，不是 IDE）。App、IDE 与 `agy` 共用一个 harness 和 `~/.gemini/config/hooks.json`，沿用名为 `sonori` 的一组 `PreInvocation`／`Stop`，不另装一套；App 自 2.6.0 起才在回合结束时运行自定义 Hook。命令 Hook 的载荷不带正文（`lastUserInput`、`finalModelOutput` 是内部字段，交给命令前被剥掉），仍按钩子给的路径读本轮 transcript：
 
+- `transcriptPath` 收本会话 `brain/<会话>/.system_generated/logs/` 下的 `transcript.jsonl` 或 `transcript_full.jsonl`：App 2.25.0 实际给完整版（`BuildHookArgsCommon` 调 `GetFullTranscriptPath`），官方文档示例写的是精简版。给哪个都读同目录的精简版。
 - 先读精简的 `transcript.jsonl`；回复那几步被截断（`truncated_fields` 含 `content`）时，才按 `step_index` 到 `transcript_full.jsonl` 尾部取完整正文，取不到用精简版。完整版保留全部工具输出，长回合的尾部 1 MiB 可能已不含本轮提示词，所以不再优先读它。
 - 回复是运行结束时模型最后的文字：最后一次工具调用之后的 `PLANNER_RESPONSE`。带工具调用的那句是过程叙述，不当回复。
 - `terminationReason` 为取消、停下（HALT）、出错或达到上限（`MAX_*`），或 `error` 非空时，不当完成回报；不认识的原因照常回报。与 Grok Build「失败、取消、子任务不当完成回报」一致。`fullyIdle` 不过滤：后台进程可能一直不结束，同一回复的第二次 `Stop` 由去重吞掉。
 - 回合身份含提示词的 `step_index`：同一会话再输入同样的话（如「继续」）是新的一轮，会再播开场。
-- 载荷对不上时（缺字段，或 `transcriptPath` 不是本会话在 `~/.gemini/antigravity*/brain/` 下的 `transcript.jsonl`），状态栏写明哪一项不符；系统日志（子系统 `Sonori`、类别 `Hook`）记事件、原因代码和载荷顶层字段名，不记字段值。真实载荷只在用户的 Mac 上出现，代理不读，这是对不上时唯一能看到的线索。
+- 载荷对不上时（缺字段，或 `transcriptPath` 不是本会话在 `~/.gemini/antigravity*/brain/` 下的这两个日志之一），状态栏写明哪一项不符；系统日志（子系统 `Sonori`、类别 `Hook`）记事件、原因代码和载荷顶层字段名，不记字段值。收下却没有回报的事件（运行没以回复结束、精简版里没有本轮、没有回复）也在这里记原因代码。真实载荷只在用户的 Mac 上出现，代理不读，这是对不上时唯一能看到的线索。
 
-依据：App 2.25.0 随附的会话记录说明（字段含义，以及「先读精简版、有截断才回查完整版对应行」）；App 内置 language server 的终止原因枚举（`EXECUTOR_TERMINATION_REASON_*`）；[官方 Hooks 文档](https://antigravity.google/docs/hooks)与 2.6.0 更新说明。只看了字段名与枚举，没有读真实 `~/.gemini`。
+依据：App 2.25.0 随附的会话记录说明（字段含义，以及「先读精简版、有截断才回查完整版对应行」）；App 内置 language server 的终止原因枚举（`EXECUTOR_TERMINATION_REASON_*`）；[官方 Hooks 文档](https://antigravity.google/docs/hooks)与 2.6.0 更新说明；2.25.0 language server 函数表中 `hooks.BuildHookArgsCommon` 对 `artifacts.GetFullTranscriptPath` 的调用，以及一轮真实对话的拒收日志（`transcriptNotLog` 与载荷字段名，[#341](https://github.com/semantic-craft/sonori/issues/341)）。只看了字段名、枚举与函数表，没有读真实 `~/.gemini` 的内容。

@@ -1,15 +1,16 @@
 import CryptoKit
 import Foundation
+import OSLog
 
 /// Antigravity (the desktop App, the IDE and the `agy` CLI share one harness) runs hooks from
 /// `~/.gemini/config/hooks.json`; the App runs the turn-end `Stop` from 2.6.0. Its payloads are
 /// camelCase and carry no event name, no prompt and no reply text (the harness strips its own
 /// `lastUserInput` and `finalModelOutput` before a command hook sees them): every event names
-/// `conversationId`, `workspacePaths` and `transcriptPath`
-/// (`brain/<conversationId>/.system_generated/logs/transcript.jsonl`). So the forwarder passes
-/// the event in the query, and Sonori reads the tail of that transcript once per event: the last
-/// explicit user input is the turn's prompt, the planner records the run ended on are the final
-/// reply. `PreInvocation` fires before every model call of a turn; all of them key the same
+/// `conversationId`, `workspacePaths` and `transcriptPath`, one of the two logs in
+/// `brain/<conversationId>/.system_generated/logs/` (App 2.25.0 names `transcript_full.jsonl`, the
+/// hook docs `transcript.jsonl`). So the forwarder passes the event in the query, and Sonori reads
+/// the tail of the compact log once per event: the last explicit user input is the turn's prompt,
+/// the planner records the run ended on are the final reply. `PreInvocation` fires before every model call of a turn; all of them key the same
 /// start (the prompt's step), so the store's dedupe keeps one opening.
 public enum AntigravityHook {
     public static let source = "antigravity"
@@ -31,7 +32,7 @@ public enum AntigravityHook {
             case .transcriptNotAbsolute: "transcriptPath 不是绝对路径"
             case .transcriptOutsideGemini: "transcriptPath 不在 ~/.gemini 下"
             case .transcriptOutsideAntigravity: "transcriptPath 不在 ~/.gemini/antigravity… 下"
-            case .transcriptNotLog: "transcriptPath 不是 brain/<会话>/.system_generated/logs/transcript.jsonl"
+            case .transcriptNotLog: "transcriptPath 不是 brain/<会话>/.system_generated/logs/ 下的 transcript.jsonl 或 transcript_full.jsonl"
             case .transcriptOtherConversation: "transcriptPath 属于另一个会话"
             }
         }
@@ -44,18 +45,26 @@ public enum AntigravityHook {
         guard let transcript = object["transcriptPath"] as? String else { throw Rejection.transcriptMissing }
         let workspace = (object["workspacePaths"] as? [Any])?.first as? String
         let file = try Transcript.validated(transcript, conversation: conversation, home: home)
-        if event == "Stop", !endedWithReply(object) { return nil }
-        guard let turn = Transcript.read(file) else { return nil }
+        if event == "Stop", !endedWithReply(object) { return noReport(event, "runEndedWithoutReply") }
+        guard let turn = Transcript.read(file) else { return noReport(event, "noTurnInCompactLog") }
         if event == "PreInvocation" {
-            guard let prompt = turn.prompt else { return nil }
+            guard let prompt = turn.prompt else { return noReport(event, "noPrompt") }
             var completion = HookCompletion(source: source, session: conversation, nativeID: "start:" + digest(turn.key), text: "",
                                             context: String(prompt.prefix(16_384)), occurredAt: Date(), workspace: workspace)
             completion.phase = .started
             return completion
         }
-        guard let text = turn.reply, text.utf8.count <= maximumTextBytes else { return nil }
+        guard let text = turn.reply else { return noReport(event, "noReply") }
+        guard text.utf8.count <= maximumTextBytes else { return noReport(event, "replyTooLong") }
         return HookCompletion(source: source, session: conversation, nativeID: "hook:" + digest(turn.key + "\u{0}" + text),
                               text: text, context: turn.prompt.map { String($0.prefix(16_384)) }, occurredAt: Date(), workspace: workspace)
+    }
+
+    /// An accepted event that leaves no report, logged by reason only: with real transcripts only on
+    /// the user's Mac, this tells a run that ended without a reply from a log Sonori could not use.
+    private static func noReport(_ event: String, _ reason: String) -> HookCompletion? {
+        Logger(subsystem: "Sonori", category: "Hook").notice("Antigravity \(event, privacy: .public) left no report: \(reason, privacy: .public)")
+        return nil
     }
 
     /// Only a run the model itself ended has a final reply; one the user stopped or halted, that
@@ -87,8 +96,8 @@ public enum AntigravityHook {
         var key: String { (step.map { "\($0)\u{0}" } ?? "") + (prompt ?? "") }
     }
     enum Transcript {
-        /// Accepts only the canonical transcript of this conversation under the user's `~/.gemini`
-        /// (App, IDE or CLI data directory), after resolving symlinks.
+        /// Accepts only a log of this conversation under the user's `~/.gemini` (App, IDE or CLI
+        /// data directory), after resolving symlinks, and returns the compact one beside it.
         static func validated(_ path: String, conversation: String, home: URL) throws -> URL {
             guard path.hasPrefix("/") else { throw Rejection.transcriptNotAbsolute }
             let gemini = home.appendingPathComponent(".gemini").resolvingSymlinksInPath().standardizedFileURL.pathComponents
@@ -96,11 +105,12 @@ public enum AntigravityHook {
             let parts = resolved.pathComponents
             guard parts.count > gemini.count, Array(parts.prefix(gemini.count)) == gemini else { throw Rejection.transcriptOutsideGemini }
             guard parts[gemini.count].hasPrefix("antigravity") else { throw Rejection.transcriptOutsideAntigravity }
-            // brain/<conversation>/.system_generated/logs/transcript.jsonl, below the product directory.
+            // brain/<conversation>/.system_generated/logs/<log>, below the product directory.
             let tail = Array(parts.dropFirst(gemini.count + 1).suffix(5))
-            guard tail.count == 5, tail[0] == "brain", Array(tail[2...]) == [".system_generated", "logs", "transcript.jsonl"] else { throw Rejection.transcriptNotLog }
+            guard tail.count == 5, tail[0] == "brain", Array(tail[2...3]) == [".system_generated", "logs"],
+                  ["transcript.jsonl", "transcript_full.jsonl"].contains(tail[4]) else { throw Rejection.transcriptNotLog }
             guard tail[1] == conversation else { throw Rejection.transcriptOtherConversation }
-            return resolved
+            return resolved.deletingLastPathComponent().appendingPathComponent("transcript.jsonl")
         }
         /// Reads the compact log, where a long tool output is cut short and a long turn still
         /// fits the tail; a reply step it cut short is taken whole from `transcript_full.jsonl`
