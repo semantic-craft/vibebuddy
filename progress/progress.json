@@ -196,18 +196,13 @@
       },
       {
         "number": 341,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-10-23T01:54:02Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-23T02:25:01Z"
       }
     ],
-    "main": "a093a43fa4d6797cfe5b4882c4a617b68ec77ed0",
-    "open_pulls": [
-      {
-        "head": "ab010fee9e1a8829f334d21471a9af025e2776b9",
-        "number": 343
-      }
-    ],
+    "main": "d9f52d3b6b5fff7c4300b39ec0b41147db570639",
+    "open_pulls": [],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -451,11 +446,11 @@
       },
       {
         "base": "a093a43fa4d6797cfe5b4882c4a617b68ec77ed0",
-        "head": "ab010fee9e1a8829f334d21471a9af025e2776b9",
-        "merge_commit": "c6a265b875fc2bcf302f2cca490aca0ca3f8a2dd",
-        "merged": false,
+        "head": "746c7e4e39772e213edfc62e44b7348a68a74507",
+        "merge_commit": "d9f52d3b6b5fff7c4300b39ec0b41147db570639",
+        "merged": true,
         "number": 343,
-        "state": "open"
+        "state": "closed"
       }
     ],
     "releases": [
@@ -532,7 +527,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T02:18:51.418784Z",
+  "observed_at": "2026-10-23T03:14:45.097805Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -583,14 +578,14 @@
             },
             {
               "kind": "pull",
-              "note": "收下 App 2.25.0 给的 transcript_full.jsonl 路径并读同目录精简版；回归测试用真实回合的键集合，改动前以 transcriptNotLog 失败。",
+              "note": "收下 App 2.25.0 给的 transcript_full.jsonl 路径并读同目录精简版；回归测试用真实回合的键集合，改动前以 transcriptNotLog 失败。合并后的真机回合核对写在 PR 评论。",
               "ref": 343
             }
           ],
           "id": "antigravity-app",
-          "next": "日常 App 装上 #343 后跑一轮真实回合，核对系统日志无拒收、开场与完成各入箱一次（结果补在 #343 评论）；听感按 HANDOFF 用户验收清单。",
+          "next": "按 HANDOFF 用户验收清单的 Antigravity 一行由用户试听：新会话第一轮的开场与完成、第二轮的开场，以及调用工具的回合只念最后的回复。",
           "status": "done",
-          "summary": "Antigravity 桌面 App 2.x（2.6.0 起运行回合结束 Hook）沿用同一组钩子；钩子给完整版或精简版 transcript 路径都收，一律先读同目录精简版，回复被截断才回查完整版；回复取最后一次工具调用之后的文字；取消、出错、达到上限的回合不播完成；同一提示词再输入算新一轮。#334 只收精简版路径，App 2.25.0 实际给完整版，真机全部 422（#341）；#343 修复后收下两种路径，真机核对过载荷字段名，没核对取值。",
+          "summary": "Antigravity 桌面 App 2.x（2.6.0 起运行回合结束 Hook）沿用同一组钩子；钩子给完整版或精简版 transcript 路径都收，一律先读同目录精简版，回复被截断才回查完整版；回复取最后一次工具调用之后的文字；取消、出错、达到上限的回合不播完成；同一提示词再输入算新一轮。#334 只收精简版路径，App 2.25.0 实际给完整版，真机全部 422（#341）；#343 修复后收下两种路径；装上合并后的构建，在已有会话跑两轮不调用工具的真机回合，无拒收，前一轮开场与完成各入箱一次。载荷取值、新会话第一轮的开场、后一轮开场是否入箱和听感未核对。",
           "title": "Antigravity 桌面 App 2.x 回合读取"
         },
         {
@@ -812,7 +807,7 @@
           "id": "installation-record",
           "next": "按 HANDOFF 用户验收清单在本机 0.12.0 上跑真实回报与试听，用户确认后再改状态。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 由 main 上 #343 合并后的提交构建（版本号仍为 0.12.0 build 30，Apple Development 固定签名），比公开版多 Antigravity 拒收原因日志和完整版 transcript 路径的接收；经生命周期安装器替换后用登录启动的那组环境变量启动。新包上的 Hook／DSH 真实试听与摘要听感未跑。",
+          "summary": "本机 Sonori.app 由 main 上 #343 合并后的提交构建（版本号仍为 0.12.0 build 30，Apple Development 固定签名），比公开版多 Antigravity 拒收原因日志和完整版 transcript 路径的接收；经生命周期安装器替换后用登录启动的那组环境变量启动。新包上 Antigravity 两轮真实回合已入箱、无拒收（#343 评论）；各平台 Hook 与 DSH 的真实试听、摘要听感未跑。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
