@@ -208,13 +208,18 @@
       },
       {
         "number": 349,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-10-23T15:20:14Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-23T15:25:26Z"
       }
     ],
-    "main": "c563377c87a89f84729c3d14fa1d8c5c71ea9a13",
-    "open_pulls": [],
+    "main": "9e6c18151643769755296d085fb0383a63f14d25",
+    "open_pulls": [
+      {
+        "head": "065d1342aaca9137d6626712ba02138785c223f5",
+        "number": 351
+      }
+    ],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -471,6 +476,14 @@
         "merged": true,
         "number": 346,
         "state": "closed"
+      },
+      {
+        "base": "9e6c18151643769755296d085fb0383a63f14d25",
+        "head": "065d1342aaca9137d6626712ba02138785c223f5",
+        "merge_commit": "3f8e91a0d58ada13117e2e072cfea3cfc566b629",
+        "merged": false,
+        "number": 351,
+        "state": "open"
       }
     ],
     "releases": [
@@ -547,7 +560,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T15:22:33.510187Z",
+  "observed_at": "2026-10-23T15:47:12.796240Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -766,6 +779,25 @@
           "status": "unverified",
           "summary": "要求的摘要或翻译失败、正文与朗读语言不符、朗读语言与音色对不上或内容超长时，用说话者自己的音色念一句「没有播出」和原因类别，再标失败并保留原因；勿扰时段里等到结束再念。系统日志（子系统 Sonori）的 Hook 类别记每个钩子的结果和监听端拒收的 HTTP 状态码，Playback 类别记每条回报的终态、原因代码与提示句结果，用报告键对上，不记正文。新平台默认朗读语言不被建议音色接受时改为跟随音色，平台默认页显示不兼容提示。已合并并装进日常 App；真机日志里 received、played、failed 与 notice=spoken 已出现，duplicate、disabled、ignored 与监听端拒收尚未出现；提示句有没有被人听到未确认。",
           "title": "不能播的回报念一句原因；钩子与播放写原因代码"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "file",
+              "note": "按目录限定注销，含嵌套与重复记录",
+              "ref": "scripts/cleanup_app_registrations.py"
+            },
+            {
+              "kind": "pull",
+              "note": "清理脚本改动、复审与验证记录；不代表安装或用户体验验收。",
+              "ref": 351
+            }
+          ],
+          "id": "build-registration-cleanup",
+          "next": "后续打包和验收沿用清理入口；运行副本或注销失败时保留目录并报告。",
+          "status": "done",
+          "summary": "构建清理入口已实现；7 项保护回归、真实 macOS 隔离样例与项目 scripts/check 通过。代码合并状态见关联 PR；未发布安装。",
+          "title": "构建与打包暂存注册清理"
         }
       ],
       "title": "来源、设置与交付维护"
@@ -1007,7 +1039,8 @@
       340,
       342,
       343,
-      346
+      346,
+      351
     ]
   }
 }
