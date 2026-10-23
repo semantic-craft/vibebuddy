@@ -114,18 +114,21 @@ import XCTest
         }
     }
 
-    func testALongTurnKeepsItsPromptBecauseToolOutputIsReadCompact() throws {
+    /// App 2.25.0 names the full log in `transcriptPath`, though its hook docs show the compact one;
+    /// the payload keys are the ones a real turn sent, the values fixtures.
+    func testTheAppNamesTheFullLogAndALongTurnIsReadFromTheCompactOne() throws {
         let home = temporary()
-        // Whole tool output in transcript_full.jsonl pushes the prompt out of its tail; the compact log keeps the turn.
+        // Whole tool output in transcript_full.jsonl pushes the prompt out of its tail; the compact log beside it keeps the turn.
         var compact = [user("Migrate the store")], full = compact
         for _ in 0..<5 {
             compact.append(truncated(tool("xxxx…")))
             full.append(tool(String(repeating: "x", count: 300 * 1024)))
         }
         compact.append(planner("Migrated.")); full.append(planner("Migrated."))
-        let transcript = try writeTranscript(home, compact)
-        _ = try writeTranscript(home, name: "transcript_full.jsonl", full)
-        let finish = try XCTUnwrap(try payload(transcript, event: "Stop", extra: ["executionNum": 1, "terminationReason": "NO_TOOL_CALL", "fullyIdle": true]))
+        _ = try writeTranscript(home, app: "antigravity", compact)
+        let named = try writeTranscript(home, app: "antigravity", name: "transcript_full.jsonl", full)
+        XCTAssertEqual(try payload(named, event: "PreInvocation", extra: ["invocationNum": 0, "initialNumSteps": 1])?.context, "Migrate the store")
+        let finish = try XCTUnwrap(try payload(named, event: "Stop", extra: ["executionNum": 1, "terminationReason": "NO_TOOL_CALL", "fullyIdle": true, "error": ""]))
         XCTAssertEqual(finish.text, "Migrated.")
         XCTAssertEqual(finish.context, "Migrate the store")
     }
@@ -173,9 +176,9 @@ import XCTest
         // A home-relative path, as Antigravity displays paths.
         let relative = "~/" + transcript.path.dropFirst(home.path.count + 1)
         XCTAssertEqual(refusal(["conversationId": conversation, "transcriptPath": relative]), .transcriptNotAbsolute)
-        // The full log beside the compact one.
-        let full = transcript.deletingLastPathComponent().appendingPathComponent("transcript_full.jsonl").path
-        XCTAssertEqual(refusal(["conversationId": conversation, "transcriptPath": full]), .transcriptNotLog)
+        // A log straight under the product directory, as the hook docs' example has it.
+        let flat = home.appendingPathComponent(".gemini/antigravity/transcript.jsonl").path
+        XCTAssertEqual(refusal(["conversationId": conversation, "transcriptPath": flat]), .transcriptNotLog)
     }
 
     func testTranscriptParserTakesTheLastExplicitTurnOnly() throws {
