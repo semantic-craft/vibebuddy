@@ -214,7 +214,12 @@
       }
     ],
     "main": "9e6c18151643769755296d085fb0383a63f14d25",
-    "open_pulls": [],
+    "open_pulls": [
+      {
+        "head": "065d1342aaca9137d6626712ba02138785c223f5",
+        "number": 351
+      }
+    ],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -471,6 +476,14 @@
         "merged": true,
         "number": 346,
         "state": "closed"
+      },
+      {
+        "base": "9e6c18151643769755296d085fb0383a63f14d25",
+        "head": "065d1342aaca9137d6626712ba02138785c223f5",
+        "merge_commit": "3f8e91a0d58ada13117e2e072cfea3cfc566b629",
+        "merged": false,
+        "number": 351,
+        "state": "open"
       }
     ],
     "releases": [
@@ -547,7 +560,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T15:43:29.830760Z",
+  "observed_at": "2026-10-23T15:47:12.796240Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -773,12 +786,17 @@
               "kind": "file",
               "note": "按目录限定注销，含嵌套与重复记录",
               "ref": "scripts/cleanup_app_registrations.py"
+            },
+            {
+              "kind": "pull",
+              "note": "清理脚本改动、复审与验证记录；不代表安装或用户体验验收。",
+              "ref": 351
             }
           ],
           "id": "build-registration-cleanup",
-          "next": "完成 PR 评审与合并。",
-          "status": "in_progress",
-          "summary": "公证、打包和开发构建替换入口补齐按路径注销；运行中的副本或注销失败时保留。隔离原生 App 清理及 scripts/check 通过，待 PR 评审交付；未发布安装。",
+          "next": "后续打包和验收沿用清理入口；运行副本或注销失败时保留目录并报告。",
+          "status": "done",
+          "summary": "构建清理入口已实现；7 项保护回归、真实 macOS 隔离样例与项目 scripts/check 通过。代码合并状态见关联 PR；未发布安装。",
           "title": "构建与打包暂存注册清理"
         }
       ],
@@ -1021,7 +1039,8 @@
       340,
       342,
       343,
-      346
+      346,
+      351
     ]
   }
 }
