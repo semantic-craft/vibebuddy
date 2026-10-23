@@ -1,5 +1,4 @@
 import Foundation
-import NaturalLanguage
 import SonoriAudio
 
 /// Single-request text processing extracted from CompletionSummary's evidence-only boundary.
@@ -84,7 +83,7 @@ public struct ReportTextService: Sendable {
         guard !text.contains("`"), !text.contains("**"),
               text.range(of: #"(?m)^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>)|\[[^\]\n]+\]\([^)]+\)"#, options: .regularExpression) == nil else { throw TextProcessingFailure.invalidOutput }
         if reading.language != .original {
-            guard let language = NLLanguageRecognizer.dominantLanguage(for: text), language.rawValue.hasPrefix(reading.language.rawValue) else { throw TextProcessingFailure.languageMismatch }
+            guard TextLanguageCheck.accepts(text, language: reading.language) else { throw TextProcessingFailure.languageMismatch }
         }
         return ProcessedText(text: text, settings: reading, model: model)
     }

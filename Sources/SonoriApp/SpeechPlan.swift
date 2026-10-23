@@ -1,5 +1,4 @@
 import AVFoundation
-import NaturalLanguage
 import SonoriAudio
 import SonoriCore
 
@@ -53,7 +52,7 @@ import SonoriCore
         let text = job.preparedText ?? job.text
         guard text.count <= 11800 else { return .failure(Refusal("朗读文本超过 11800 字符；原文已保留，未截断朗读。", code: "textTooLong", cause: .tooLong)) }
         // Guard the final payload, including original-language and persisted prepared jobs.
-        guard !job.voice.language.hasPrefix("ja") || NLLanguageRecognizer.dominantLanguage(for: text) == .japanese else {
+        guard !job.voice.language.hasPrefix("ja") || TextLanguageCheck.accepts(text, language: .ja) else {
             return .failure(Refusal("原文已保留；非日语文本不会发送给日语音色。", code: "textNotJapanese", cause: .voiceLanguage))
         }
         let spoken = spokenText(text, job: job)

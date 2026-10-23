@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 语言识别的第一名不是模型输出语言的事实，专名较多的短摘要要做链路回归
+- 出事：#349 排查 #346 的 languageMismatch 时，合法日语「GitHub Actions、CI、PR、API、Swift、Codex の設定を更新しました。」被系统识别为 en，含版本号的短句被识别为 ca；解码和播放两处都直接拒绝。原真机摘要未留存，不能把复现当作那条历史回报的归因。
+- 修复：本 PR 两处共用 TextLanguageCheck，有平假名时去掉识别副本里的专名与版本号后复判，正文不变；不强制目标语言，并保留非日语拒绝及不含正文的诊断。
+- Done right: ReadingPlaybackTests.testJapaneseSummaryWithProductNamesReachesJapaneseVoice 在旧代码出现 6 处失败，修后确认未改写的摘要到达合成器；同时检查真正中文／英文仍拒绝。记录模拟输出和真实模型输出的证据边界。
+- Seen 1x (2026-10-23)
+
 ### 试听前先查默认输出设备
 - 出事：2026-10-23 Antigravity 试听两轮，用户一条都没听到；代理先归因于开场被队列顶掉和 Gemini 限流，后来才查到 Mac 的默认声音输出是 AirPlay（音量 25、未静音），Sonori 的播报都送去了那台设备，Studio Display 扬声器只放系统提示音。用户手动切回扬声器后重跑。
 - 修复：本 PR 记下这条；输出设备和音量属于系统设置，代理只读不改。
