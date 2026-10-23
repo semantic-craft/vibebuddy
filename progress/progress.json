@@ -211,15 +211,16 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-10-23T15:25:26Z"
-      }
-    ],
-    "main": "1282f76e7076b83015dbe0457a14d51c2df0f179",
-    "open_pulls": [
+      },
       {
-        "head": "a19aeb18e7d2227f4838a06478b0946183f5cfbb",
-        "number": 352
+        "number": 353,
+        "reason": null,
+        "state": "open",
+        "updated_at": "2026-10-23T23:01:22Z"
       }
     ],
+    "main": "14fcf25c449c115a7ea82e174e6ac2631b1246a9",
+    "open_pulls": [],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -487,11 +488,11 @@
       },
       {
         "base": "1282f76e7076b83015dbe0457a14d51c2df0f179",
-        "head": "a19aeb18e7d2227f4838a06478b0946183f5cfbb",
-        "merge_commit": "7a3d51156da5164441d19bcef655c70f67c1c984",
-        "merged": false,
+        "head": "622f3e70678a74d8f02732086a4aeb300a059ea8",
+        "merge_commit": "14fcf25c449c115a7ea82e174e6ac2631b1246a9",
+        "merged": true,
         "number": 352,
-        "state": "open"
+        "state": "closed"
       }
     ],
     "releases": [
@@ -568,7 +569,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T15:56:18.762887Z",
+  "observed_at": "2026-10-23T23:02:58.858325Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -783,7 +784,7 @@
             }
           ],
           "id": "refusal-notice",
-          "next": "日语专名误判已由 #349 的离线链路复现并修复；历史失败摘要未留存，不能追认归因。新构建尚未安装，真实模型与听感未验证。",
+          "next": "提示句真实日志为 notice=spoken；摘要本身仍失败，按 #353 核对模型返回与语言识别。",
           "status": "unverified",
           "summary": "要求的摘要或翻译失败、正文与朗读语言不符、朗读语言与音色对不上或内容超长时，用说话者自己的音色念一句「没有播出」和原因类别，再标失败并保留原因；勿扰时段里等到结束再念。系统日志（子系统 Sonori）的 Hook 类别记每个钩子的结果和监听端拒收的 HTTP 状态码，Playback 类别记每条回报的终态、原因代码与提示句结果，用报告键对上，不记正文。新平台默认朗读语言不被建议音色接受时改为跟随音色，平台默认页显示不兼容提示。已合并并装进日常 App；真机日志里 received、played、failed 与 notice=spoken 已出现，duplicate、disabled、ignored 与监听端拒收尚未出现；提示句有没有被人听到未确认。",
           "title": "不能播的回报念一句原因；钩子与播放写原因代码"
@@ -878,25 +879,20 @@
         {
           "evidence": [
             {
-              "kind": "pull",
-              "note": "日常 App 由该 PR 合并后的 main ee59fe9 构建；签名、隔离烟测（38 项 passed）、安装与真机日志写在 PR 评论。",
-              "ref": 346
+              "kind": "commit",
+              "note": "本次固定签名构建与本机安装来源；安装后可执行文件逐字节相同。",
+              "ref": "14fcf25"
             },
             {
-              "kind": "pull",
-              "note": "上一版日常 App 由该 PR 合并后的 main 构建；Antigravity 真实回合结果写在 PR 评论。",
-              "ref": 343
-            },
-            {
-              "kind": "file",
-              "note": "版本与交付段记录当前安装身份；DSH 试听结果是更早版本的用户确认。",
-              "ref": "docs/HANDOFF.md"
+              "kind": "issue",
+              "note": "真实服务一轮失败，语言识别 zh-Hans，未播放摘要正文。",
+              "ref": 353
             }
           ],
           "id": "installation-record",
-          "next": "按 HANDOFF 用户验收清单在本机 0.12.0 上跑真实回报与试听，用户确认后再改状态。",
+          "next": "安装完成；真实日语摘要 zh-Hans 拒播转 #353 排查，其他体验仍按 HANDOFF。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 由 main 上 #346 合并后的提交 ee59fe9 构建（版本号仍为 0.12.0 build 30，Apple Development 固定签名），比公开版多 Antigravity 拒收原因日志、完整版 transcript 路径的接收（#343）和不能播时的提示句与原因代码日志（#346）；经生命周期安装器替换后用登录启动的那组环境变量启动。装上后真实 Codex 与 Claude Code 回合的 Hook 与 Playback 日志已核对（#346 评论）；Antigravity 两轮真实回合在 #343 的构建上入箱、无拒收；各平台 Hook 与 DSH 的真实试听、摘要听感未跑。",
+          "summary": "本机已安装 main 14fcf25 构建，版本仍为 0.12.0 build 30，Apple Development 固定签名，包含 #350 日语识别修复和 #351–#352 安装清理修复。安装前后 state.json 一致；临时摘要设置已恢复。隔离烟测 38 项通过。真实 DeepSeek Flash 日语摘要验证失败，只播放拒播提示；不标作真实体验验收通过。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -935,7 +931,7 @@
           "id": "runtime-limits",
           "next": "遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。",
           "status": "unverified",
-          "summary": "关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。 日语目标的产品名／版本号误判已有离线链路修复（#349）；历史失败原文未留存，真实模型输出语言仍不能追认。",
+          "summary": "关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。 日语目标的产品名／版本号误判已有离线链路修复（#349）；历史失败原文未留存，真实模型输出语言仍不能追认。修复安装后真实 DeepSeek 日语摘要仍被判 zh-Hans，#353 保持开放。",
           "title": "运行与无障碍限制"
         }
       ],
@@ -1018,7 +1014,8 @@
       333,
       341,
       345,
-      349
+      349,
+      353
     ],
     "pulls": [
       282,
