@@ -8,6 +8,8 @@
 
 系统日志（子系统 `Sonori`）同样不记正文：只记原因代码、平台、服务商和报告键（来源、会话与原生 ID 的 SHA-256 前 4 字节），不记提示词、字段值或原始 ID。类别 `Hook` 记每个钩子的结果（`received`、`duplicate`、`disabled`、`ignored`、`lifecycle`、`conflict`、`missingCompletion`、`retired`）和监听端拒收的 HTTP 状态码；类别 `Playback` 记每条回报的终态、失败原因代码和提示句结果（`notice=spoken|failed|skipped|cancelled`）。
 
+语言检查共用 `TextLanguageCheck`：先识别全文；日语目标未通过且含平假名时，仅在识别副本去掉大写开头的拉丁专名／缩写和数字开头的版本号，再无约束识别，朗读正文不变。保留普通小写英文和汉字；无假名的短文本仍可能因无法确定语言而被拒。不得用强制日语语言提示放行（会把明确中文也判成日语）。`TextLanguage` 日志只在全文未通过时记录目标、全文识别、复判语言代码和接受结果，不记录正文；这些代码是识别器判断，不等于真实模型语言的人工确认。
+
 ## 单一所有权
 
 - `Platform` 登记平台身份、接入与启用策略；`SourcePreferences` 拥有启用状态。新增来源默认关闭，关闭后不接收、不入队，阵容隐藏对应说话者。

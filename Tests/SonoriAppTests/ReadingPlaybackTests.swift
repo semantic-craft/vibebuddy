@@ -171,6 +171,26 @@ private struct RecordingSynth: SpeechSynthesizer {
             XCTAssertEqual(texts, ["模拟摘要验收の報告は読み上げませんでした。読み上げの言語が音声と合っていません。"])
         }
     }
+    func testJapaneseSummaryWithProductNamesReachesJapaneseVoice() async throws {
+        for text in ["GitHub Actions、CI、PR、API、Swift、Codex の設定を更新しました。", "Sonori 0.12.0 build 30、公開済み。"] {
+            let (store, root) = try fixture(language: .ja)
+            defer { try? FileManager.default.removeItem(at: root) }
+            try store.update { $0.queue[0].voice = VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini") }
+            let spoken = SpokenTexts()
+            let player = PlaybackController(store: store, services: try recordingServices(spoken), makeAudioPlayer: { _ in FinishingAudio() },
+                processText: { _, reading, _, _ in
+                    let data = try JSONSerialization.data(withJSONObject: ["choices": [["finish_reason": "stop", "message": ["role": "assistant", "content": text]]]])
+                    return try ReportTextService.decode(data, reading: reading, model: "fixture")
+                })
+            player.togglePause()
+            try await wait { store.snapshot.reports.first?.playback == .played || store.snapshot.reports.first?.playback == .failed }
+            XCTAssertEqual(store.snapshot.reports.first?.playback, .played)
+            XCTAssertEqual(store.snapshot.reports.first?.summary, text)
+            let texts = await spoken.texts
+            XCTAssertTrue(texts.contains { $0.contains(text) }, "The unchanged Japanese summary must reach synthesis, not a refusal notice")
+        }
+    }
+
     func testFailedJapaneseSummarySaysSoInsteadOfStayingSilent() async throws {
         let (store, root) = try fixture(language: .ja); defer { try? FileManager.default.removeItem(at: root) }
         try store.update { $0.queue[0].voice = VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini") }
