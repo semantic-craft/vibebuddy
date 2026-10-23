@@ -1,8 +1,36 @@
 import XCTest
+import SonoriAudio
 import SonoriCore
 @testable import SonoriApp
 
+/// What cloud synthesis was asked to say; no audio is produced or played.
+private actor SpokenTexts {
+    var texts: [String] = []
+    func record(_ text: String) { texts.append(text) }
+}
+private struct RecordingSynth: SpeechSynthesizer {
+    let spoken: SpokenTexts
+    func synthesize(_ text: String, apiKey: String) async throws -> Data { await spoken.record(text); return Data([1]) }
+}
+@MainActor private final class FinishingAudio: SpeechAudioPlayer {
+    var onCompletion: ((Bool) -> Void)?
+    var volume: Float = 1
+    var rate: Float = 1
+    var isPlaying = false
+    func play() -> Bool {
+        isPlaying = true
+        Task { @MainActor in self.isPlaying = false; self.onCompletion?(true) }
+        return true
+    }
+    func pause() { isPlaying = false }
+    func stop() { isPlaying = false }
+}
+
 @MainActor final class ReadingPlaybackTests: XCTestCase {
+    private func recordingServices(_ spoken: SpokenTexts) throws -> VoiceServices {
+        let keys = MemoryVoiceCredentials(); try keys.save("fixture-only", for: .gemini)
+        return VoiceServices(credentials: keys, makeSynthesizer: { _ in RecordingSynth(spoken: spoken) })
+    }
     func fixture(language: ReadingLanguage = .original, configured: Bool = true) throws -> (InboxStore, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SonoriReadingPlayback-\(UUID())")
         let store = try InboxStore(url:root.appendingPathComponent("inbox.json"))
@@ -61,12 +89,18 @@ import SonoriCore
         XCTAssertEqual(store.snapshot.reports.first?.playback,.skipped)
         XCTAssertTrue(store.snapshot.queue.isEmpty); XCTAssertNil(store.snapshot.reports.first?.summary)
     }
-    func testLanguageMismatchFailsWithoutChangingVoice() async throws {
+    func testLanguageMismatchSaysSoInItsOwnVoiceThenFailsWithoutChangingVoice() async throws {
         let (store,root) = try fixture(language:.ja); defer { try? FileManager.default.removeItem(at:root) }
         let voice = store.snapshot.queue.first?.voice
-        let player = PlaybackController(store:store,processText: { _,_,_,_ in XCTFail("Incompatible voice must not send text"); throw TextProcessingFailure.network })
+        let synthesizer = StubSpeechSynthesizer()
+        let player = PlaybackController(store:store,synthesizer:synthesizer,processText: { _,_,_,_ in XCTFail("Incompatible voice must not send text"); throw TextProcessingFailure.network })
         player.togglePause()
-        XCTAssertEqual(store.snapshot.reports.first?.playback,.failed)
+        // Not silent: the speaker's own Chinese voice says the report was not read, and why.
+        let notice = try XCTUnwrap(synthesizer.submitted.first)
+        XCTAssertEqual(notice.speechString, "模拟摘要验收的回报没有播出：朗读语言和音色对不上。")
+        synthesizer.emitStart(notice); synthesizer.emitFinish(notice)
+        try await wait { store.snapshot.reports.first?.playback == .failed }
+        XCTAssertEqual(synthesizer.submitted.count, 1)
         XCTAssertEqual(store.snapshot.agents.first?.voice,voice)
         // The panel can name the report and the reason, and offer 「重试」 on it (#307); pausing starts a new lifecycle.
         XCTAssertEqual(player.lastFailure, PlaybackFailure(reportID: try XCTUnwrap(store.snapshot.reports.first?.id), message: "朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。"))
@@ -115,7 +149,7 @@ import SonoriCore
         XCTAssertEqual(store.preferredNewSourceVoice?()?.language, "ja-JP")
         withExtendedLifetime(player) {}
     }
-    func testChinesePreparedAndOriginalNeverReachJapaneseTTS() throws {
+    func testChinesePreparedAndOriginalNeverReachJapaneseTTS() async throws {
         for prepared in [false, true] {
             let (store, root) = try fixture()
             defer { try? FileManager.default.removeItem(at: root) }
@@ -124,17 +158,32 @@ import SonoriCore
                 state.queue[0].reading = ReadingSettings()
                 if prepared { state.queue[0].preparedText = "这是错误的中文译文。" }
             }
-            let services = VoiceServices(credentials: MemoryVoiceCredentials(), makeSynthesizer: { _ in
-                XCTFail("Chinese must be rejected before Japanese synthesis"); return nil
-            })
-            let player = PlaybackController(store: store, services: services, processText: { _, _, _, _ in
+            let spoken = SpokenTexts()
+            let player = PlaybackController(store: store, services: try recordingServices(spoken), makeAudioPlayer: { _ in FinishingAudio() }, processText: { _, _, _, _ in
                 XCTFail("Original/prepared payload should be checked directly"); throw TextProcessingFailure.network
             })
             player.togglePause()
-            XCTAssertEqual(store.snapshot.reports.first?.playback, .failed)
+            try await wait { store.snapshot.reports.first?.playback == .failed }
             XCTAssertTrue(store.snapshot.reports.first?.failure?.contains("非日语") == true)
             XCTAssertNil(store.snapshot.reports.first?.actualVoice)
+            // Only Sonori's own Japanese line reaches the Japanese voice, never the Chinese text.
+            let texts = await spoken.texts
+            XCTAssertEqual(texts, ["模拟摘要验收の報告は読み上げませんでした。読み上げの言語が音声と合っていません。"])
         }
+    }
+    func testFailedJapaneseSummarySaysSoInsteadOfStayingSilent() async throws {
+        let (store, root) = try fixture(language: .ja); defer { try? FileManager.default.removeItem(at: root) }
+        try store.update { $0.queue[0].voice = VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini") }
+        let spoken = SpokenTexts()
+        let player = PlaybackController(store: store, services: try recordingServices(spoken), makeAudioPlayer: { _ in FinishingAudio() },
+                                        processText: { _, _, _, _ in throw TextProcessingFailure.network })
+        player.togglePause()
+        try await wait { store.snapshot.reports.first?.playback == .failed }
+        let texts = await spoken.texts
+        XCTAssertEqual(texts, ["模拟摘要验收の報告は読み上げませんでした。要約か翻訳ができませんでした。"])
+        XCTAssertEqual(store.snapshot.reports.first?.failure, TextProcessingFailure.network.message, "the reason stays the service's")
+        XCTAssertNil(store.snapshot.reports.first?.summary)
+        XCTAssertNil(store.snapshot.reports.first?.actualVoice, "the report itself was never started")
     }
     func testSimulatedSummaryNativePlayback() async throws {
         guard ProcessInfo.processInfo.environment["SONORI_SUMMARY_AUDIO"] == "1" else { throw XCTSkip("Opt-in audible simulated model output") }

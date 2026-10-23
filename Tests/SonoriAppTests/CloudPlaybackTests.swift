@@ -365,7 +365,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
         }
     }
 
-    func testGrokJapaneseRejectsChinesePreparedTextBeforeSynthesis() throws {
+    func testGrokJapaneseRejectsChinesePreparedTextBeforeSynthesis() async throws {
         let (store, root) = try fixture(provider: "grok")
         defer { try? FileManager.default.removeItem(at: root) }
         try store.update { state in
@@ -379,7 +379,7 @@ private struct StubCloudSynth: SpeechSynthesizer {
         })
         let player = PlaybackController(store: store, services: services)
         player.togglePause()
-        XCTAssertEqual(store.snapshot.reports[0].playback, .failed)
+        try await wait { store.snapshot.reports[0].playback == .failed }
         XCTAssertTrue(store.snapshot.reports[0].failure?.contains("非日语") == true)
         XCTAssertNil(store.snapshot.reports[0].actualVoice)
     }

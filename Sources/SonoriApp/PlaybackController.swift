@@ -1,7 +1,12 @@
 import AVFoundation
 import Combine
+import OSLog
 import SonoriCore
 import SonoriAudio
+
+/// One line per finished report: state, platform, provider and reason code, keyed like the hook
+/// log (`Report.logKey`). Never the report text, failure message or identities.
+private let playbackLog = Logger(subsystem: "Sonori", category: "Playback")
 
 @MainActor final class PlaybackController: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var isSpeaking = false
@@ -150,7 +155,7 @@ import SonoriAudio
         job.voice = job.voice.binding(job.catalogVoice).forReading(job.reading?.language ?? .original)
         fallbackNotice = nil
         if job.tier == .cue { startChime(job); return }
-        if let refusal = SpeechPlan.admit(job) { finish(job, .failed, refusal.message); return }
+        if let refusal = SpeechPlan.admit(job) { refuse(job, refusal); return }
         let reading = job.reading ?? ReadingSettings()
         guard SpeechPlan.needsPreparation(job) else { begin(job); return }
         enter(.preparing)
@@ -167,13 +172,13 @@ import SonoriAudio
                 try self.store.prepared(job, result: result, text: result.text, failure: result.fallbackReason)
             } catch {
                 guard !Task.isCancelled, self.current?.id == job.id else { return }
-                let message = (error as? TextProcessingFailure)?.message ?? "文本处理失败；原文已保留。"
+                let refusal = SpeechPlan.Refusal.text(error)
                 // A requested translation must not be replaced by original text in the target voice.
                 if reading.language != .original {
-                    self.finish(job, .failed, message); return
+                    self.refuse(job, refusal); return
                 }
-                do { try self.store.prepared(job, result: nil, text: job.text, failure: message + " 本次回退朗读原文。") }
-                catch { self.finish(job, .failed, "文本处理结果无法保存。"); return }
+                do { try self.store.prepared(job, result: nil, text: job.text, failure: refusal.message + " 本次回退朗读原文。") }
+                catch { self.finish(job, .failed, "文本处理结果无法保存。", code: "persistence"); return }
             }
             guard let prepared = self.store.snapshot.queue.first(where: { $0.id == job.id }), self.current?.id == job.id else { return }
             self.begin(prepared)
@@ -207,7 +212,7 @@ import SonoriAudio
                 self.finish(job, .played)
             } catch {
                 guard !Task.isCancelled, self.isCloud(generation) else { return }
-                self.finish(job, .failed, "提示音播放失败；回报已保留。")
+                self.finish(job, .failed, "提示音播放失败；回报已保留。", code: "chime")
             }
         }
     }
@@ -217,28 +222,72 @@ import SonoriAudio
         let spoken: String
         switch SpeechPlan.utterance(for: job) {
         case .success(let text): spoken = text
-        case .failure(let refusal): finish(job, .failed, refusal.message); return
+        case .failure(let refusal): refuse(job, refusal); return
         }
         if job.voice.provider != "system" {
             startCloud(text: spoken, subject: .report(job))
             return
         }
         guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else {
-            finish(job, .failed, "指定系统声音不可用"); return
+            finish(job, .failed, "指定系统声音不可用", code: "systemVoiceUnavailable"); return
         }
         advance(.report(job), .system(utterance: nil, remaining: SpeechPlan.chunks(spoken)))
         speakNext(voice: voice, profile: job.voice)
     }
+    /// A report that will not be read. A finished one first says so in its own voice, so a failed
+    /// summary or a language that does not fit the voice is never silent; it then ends failed
+    /// with the refusal's reason either way. No notice for openings or when the voice itself
+    /// cannot speak; in quiet hours it waits like any report.
+    private func refuse(_ job: SpeechJob, _ refusal: SpeechPlan.Refusal) {
+        guard let cause = refusal.cause, job.phase != .started,
+              let line = SpeechPlan.notice(for: job, cause: cause) else {
+            return finish(job, .failed, refusal.message, code: refusal.code)
+        }
+        if job.voice.provider != "system" { return startNotice(line, job: job, refusal: refusal) }
+        guard let voice = AVSpeechSynthesisVoice(identifier: job.voice.voiceID) else {
+            return finish(job, .failed, refusal.message, code: refusal.code)
+        }
+        advance(.report(job), .system(utterance: nil, remaining: [line]))
+        session?.notice = refusal
+        speakNext(voice: voice, profile: job.voice)
+    }
+    /// One attempt in the bound voice: no retry and no other voice. The report is never marked
+    /// started, since its own text is not what plays.
+    private func startNotice(_ line: String, job: SpeechJob, refusal: SpeechPlan.Refusal) {
+        let generation = UUID()
+        advance(.report(job), .cloud(generation: generation))
+        session?.notice = refusal
+        cloudQueue.enqueue(id: job.id.uuidString) { [weak self] in
+            guard let self else { return }
+            let voice = job.voice
+            var outcome = "spoken"
+            do {
+                self.enter(.synthesizing(provider: voice.provider))
+                self.updateAudioGate()
+                let settings = self.store.snapshot.voiceProviderSettings?[voice.provider] ?? VoiceProviderSettings()
+                try await self.audioExecution.run(volume: voice.volume, rate: Self.cloudRate(voice), generate: {
+                    try await self.services.synthesize(line, voice: voice, settings: settings)
+                }, beforeStart: {}, onStart: {
+                    self.session?.announced = true
+                    self.enter(.playing(voice: voice.voiceID))
+                })
+            } catch { outcome = "failed" }
+            guard !Task.isCancelled, self.isCloud(generation) else { return }
+            self.finish(job, .failed, refusal.message, code: refusal.code, notice: outcome)
+        }
+    }
+    private static func cloudRate(_ voice: VoiceProfile) -> Float { max(0.5, min(2, voice.rate / 0.5)) }
     private func speakNext(voice: AVSpeechSynthesisVoice, profile: VoiceProfile) {
         guard let session, case .system(_, var remaining) = session.stage, !remaining.isEmpty else {
-            if let job = current { finish(job, .played) }
+            if let job = current, let notice = self.session?.notice { finish(job, .failed, notice.message, code: notice.code, notice: "spoken") }
+            else if let job = current { finish(job, .played) }
             else { session = nil; status = "试听播放结束"; pump() }
             return
         }
         if isPaused { enter(.paused); return }
         if let job = session.job {
             if doNotDisturb && !session.announced { enter(.held); return }
-            if !session.announced {
+            if !session.announced, session.notice == nil {
                 // Preserve the inbox's existing write-before-speech failure boundary.
                 do { try store.started(job, fallback: session.fallbackNote) }
                 catch { self.session = nil; status = "无法保存播放状态，已停止"; phase = restingPhase; return }
@@ -320,22 +369,29 @@ import SonoriAudio
         } catch { status = "暂停状态保存失败" }
     }
     func skip() {
-        let job = current
+        let job = current, notice = session?.notice
         endSession()
         isSpeaking = false
         _ = synthesizer.stopSpeaking(at: .immediate)
-        if let job { finish(job, .skipped) }
+        // Skipping a notice does not make its report skipped: the reason it was not read stays.
+        if let job, let notice { finish(job, .failed, notice.message, code: notice.code, notice: "skipped") }
+        else if let job { finish(job, .skipped) }
         else { status = "已停止试听"; pump() }
     }
     func cancelTextPreparation() {
         guard case .preparing = session?.stage, let job = current else { return }
-        finish(job, .failed, "文本服务已关闭，当前处理已取消；原文保留。")
+        finish(job, .failed, "文本服务已关闭，当前处理已取消；原文保留。", code: "textServiceClosed")
     }
     func stopAll() {
         do { try store.update { $0.paused = true }; try store.removePending(except: current?.id); skip() }
         catch { status = "停止状态保存失败" }
     }
-    private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil, reason: PlaybackFailureReason = .other) {
+    /// `code` is the failure's stable reason for the log; `notice` how its spoken notice ended.
+    private func finish(_ job: SpeechJob, _ state: PlaybackState, _ failure: String? = nil, code: String? = nil,
+                        reason: PlaybackFailureReason = .other, notice: String? = nil) {
+        let key = store.snapshot.reports.first { $0.id == job.reportID }?.logKey ?? "-"
+        let detail = (state == .failed ? " " + (code ?? "other") : "") + (notice.map { " notice=" + $0 } ?? "")
+        playbackLog.notice("\(state.rawValue, privacy: .public) \(job.source ?? "-", privacy: .public) \(job.voice.provider, privacy: .public)\(detail, privacy: .public) report \(key, privacy: .public)")
         endSession()
         isSpeaking = false
         phase = state == .failed ? .failed(provider: job.voice.provider, reason: reason) : restingPhase
@@ -381,7 +437,7 @@ import SonoriAudio
                     // A rate-limited primary is the one switch users cannot infer; surface it (#133).
                     if retriedRateLimit, index > 0 { self.fallbackNotice = note }
                     self.updateAudioGate()
-                    let rate = max(0.5, min(2, candidate.rate / 0.5))
+                    let rate = Self.cloudRate(candidate)
                     let beforeStart = {
                         if let actual {
                             do { try self.store.started(actual, fallback: note) }
@@ -411,12 +467,12 @@ import SonoriAudio
                 } catch {
                     guard !Task.isCancelled, self.isCloud(generation) else { return }
                     if error is PlaybackPersistenceFailure {
-                        if let job { self.finish(job, .failed, "无法保存播放状态，已停止") }
+                        if let job { self.finish(job, .failed, "无法保存播放状态，已停止", code: "persistence") }
                         return
                     }
                     if let interrupted = error as? AudioExecution.StreamInterrupted {
                         let message = "朗读中途生成失败，已停止：" + VoiceServices.message(interrupted.underlying)
-                        if let actual = self.current { self.finish(actual, .failed, message, reason: PlaybackFailureReason(interrupted.underlying)) }
+                        if let actual = self.current { self.finish(actual, .failed, message, code: "streamInterrupted", reason: PlaybackFailureReason(interrupted.underlying)) }
                         else { self.endCloudPreview(message) }
                         return
                     }
@@ -424,13 +480,13 @@ import SonoriAudio
                         switch failure {
                         case .decode, .resumeRejected:
                             let message = failure == .decode ? "音频解码失败，未自动换声" : "音频恢复播放失败"
-                            if let actual = self.current { self.finish(actual, .failed, message, reason: PlaybackFailureReason(failure)) }
+                            if let actual = self.current { self.finish(actual, .failed, message, code: failure == .decode ? "audioDecode" : "audioResume", reason: PlaybackFailureReason(failure)) }
                             else { self.endCloudPreview(message) }
                             return
                         case .startRejected:
                             if let job {
                                 do { try self.store.notStarted(job) }
-                                catch { self.finish(job, .failed, "无法保存播放失败状态，已停止"); return }
+                                catch { self.finish(job, .failed, "无法保存播放失败状态，已停止", code: "persistence"); return }
                             }
                         }
                     }
@@ -460,7 +516,8 @@ import SonoriAudio
                     self.speakNext(voice: system, profile: fallback)
                 }
             case .failed(let message):
-                if let job { self.finish(job, .failed, message, reason: PlaybackFailureReason(lastError)) }
+                let reason = PlaybackFailureReason(lastError)
+                if let job { self.finish(job, .failed, message, code: "synthesis.\(reason)", reason: reason) }
                 else { self.endCloudPreview(message) }
             }
         }
@@ -494,7 +551,7 @@ import SonoriAudio
                 return
             }
             self.session?.announced = true
-            onReportPlayback?(job)
+            if session.notice == nil { onReportPlayback?(job) }
         }
         isSpeaking = true
         let voiceName = AVSpeechSynthesisVoice(identifier: session.voice.voiceID)?.name
@@ -523,7 +580,8 @@ import SonoriAudio
         let identifier = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
             guard let self, self.session?.isSpeaking(identifier) == true else { return }
-            if let job = self.current { self.finish(job, .failed, "系统语音意外取消，可重试") }
+            if let job = self.current, let notice = self.session?.notice { self.finish(job, .failed, notice.message, code: notice.code, notice: "cancelled") }
+            else if let job = self.current { self.finish(job, .failed, "系统语音意外取消，可重试", code: "systemVoiceCancelled") }
             else { self.isSpeaking = false; self.session = nil; self.status = "试听已取消"; self.settlePhase() }
         }
     }

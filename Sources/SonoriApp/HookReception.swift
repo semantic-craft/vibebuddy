@@ -84,24 +84,32 @@ private func fieldNames(_ body: Data) -> String {
         guard request.path == "/hook" else { return 202 }
         // DSH now has one owner: the read-only file observer. Old installed
         // plugins may keep sending, but cannot duplicate or bypass its baseline.
-        if request.agent == "deepseek-harness", !preview { return 410 }
+        let agent = String(request.agent.prefix(64)), event = request.event.isEmpty ? "-" : String(request.event.prefix(64))
+        if request.agent == "deepseek-harness", !preview { hookLog.notice("\(agent, privacy: .public) \(event, privacy: .public) retired"); return 410 }
         do {
             guard let completion = try HookPayload.decode(request.body, agent: request.agent, event: request.event, home: sourceRoots.home) else {
                 hookStatus = "Hook 已收到生命周期事件；尚无最终正文"
+                hookLog.notice("\(agent, privacy: .public) \(event, privacy: .public) lifecycle")
                 writeHookPreview(directory, preview: preview, result: "lifecycle")
                 return 202
             }
             let outcome = try await HookIngest.receive(completion, in: store, roots: sourceRoots, silent: preview && !summaryPreview)
             if case .received = outcome { notice = "已收到 Hook 回报。" }
+            let key = Report.logKey(source: completion.source, session: completion.session, nativeID: completion.nativeID)
+            hookLog.notice("\(completion.source, privacy: .public) \(completion.phase.rawValue, privacy: .public) \(outcome.logName, privacy: .public) report \(key, privacy: .public)")
             recordHookOutcome(outcome, directory: directory, preview: preview)
             switch outcome { case .received: return 201; case .duplicate: return 200; case .disabled: return 403; case .ignored: return 202 }
-        } catch InboxFailure.conflict { return 409 }
-        catch HookFailure.missingCompletion { return 422 }
-        catch {
+        } catch InboxFailure.conflict {
+            hookLog.notice("\(agent, privacy: .public) \(event, privacy: .public) conflict")
+            return 409
+        } catch HookFailure.missingCompletion {
+            hookLog.notice("\(agent, privacy: .public) \(event, privacy: .public) missingCompletion")
+            return 422
+        } catch {
             let refusal = error as? AntigravityHook.Rejection
             let reason = refusal?.rawValue ?? (error as? HookFailure).map { String(describing: $0) } ?? String(describing: type(of: error))
             hookStatus = refusal.map { "Antigravity 回报未保存：" + $0.explanation } ?? "Hook 回报未保存：载荷、身份或存储检查失败"
-            hookLog.error("Rejected \(String(request.agent.prefix(64)), privacy: .public) \(String(request.event.prefix(64)), privacy: .public): \(reason, privacy: .public); fields \(fieldNames(request.body), privacy: .public)")
+            hookLog.error("Rejected \(agent, privacy: .public) \(event, privacy: .public): \(reason, privacy: .public); fields \(fieldNames(request.body), privacy: .public)")
             writeHookPreview(directory, preview: preview, result: "rejected:" + reason)
             return 422
         }

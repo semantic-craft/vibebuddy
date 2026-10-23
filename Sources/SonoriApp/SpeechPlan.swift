@@ -8,8 +8,23 @@ import SonoriCore
 @MainActor enum SpeechPlan {
     /// Why a job cannot be spoken; shown to the user and stored with the report.
     struct Refusal: Error, Equatable {
+        /// The kind of reason a spoken notice names; nil when the voice itself is the problem.
+        enum Cause: Equatable {
+            case textService, voiceLanguage, tooLong
+            func pick(_ text: String, _ language: String, _ long: String) -> String {
+                switch self { case .textService: text; case .voiceLanguage: language; case .tooLong: long }
+            }
+        }
         let message: String
-        init(_ message: String) { self.message = message }
+        /// Stable reason for the system log; never the message or the report text.
+        let code: String
+        let cause: Cause?
+        init(_ message: String, code: String, cause: Cause? = nil) { self.message = message; self.code = code; self.cause = cause }
+        /// A summary or translation that could not be produced.
+        static func text(_ error: Error) -> Refusal {
+            guard let failure = error as? TextProcessingFailure else { return Refusal("文本处理失败；原文已保留。", code: "text.unknown", cause: .textService) }
+            return Refusal(failure.message, code: "text." + failure.rawValue, cause: failure == .inputTooLong ? .tooLong : .textService)
+        }
     }
 
     /// Checks that need neither text processing nor the network. `job.voice` is already bound
@@ -17,14 +32,14 @@ import SonoriCore
     static func admit(_ job: SpeechJob,
                       systemVoiceLanguage: (String) -> String? = { AVSpeechSynthesisVoice(identifier: $0)?.language }) -> Refusal? {
         if job.voice.provider == "system", systemVoiceLanguage(job.voice.voiceID) != job.voice.language {
-            return Refusal("指定系统声音缺失或语言不匹配；请重新选择音色。")
+            return Refusal("指定系统声音缺失或语言不匹配；请重新选择音色。", code: "systemVoiceMissing")
         }
         let reading = job.reading ?? ReadingSettings()
         guard reading.language != .voice else {
-            return Refusal("跟随音色仅支持中、日、韩、英；请明确选择原语言或更换朗读语言。")
+            return Refusal("跟随音色仅支持中、日、韩、英；请明确选择原语言或更换朗读语言。", code: "followVoiceUnsupported", cause: .voiceLanguage)
         }
         guard reading.language.accepts(job.voice.language, provider: job.voice.provider) else {
-            return Refusal("朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。")
+            return Refusal("朗读语言与指定音色不兼容；请在声音设置选择兼容音色，未自动替换。", code: "voiceLanguageMismatch", cause: .voiceLanguage)
         }
         return nil
     }
@@ -36,14 +51,14 @@ import SonoriCore
     /// The full spoken text of a prepared job (source prefix included), or why it is refused.
     static func utterance(for job: SpeechJob) -> Result<String, Refusal> {
         let text = job.preparedText ?? job.text
-        guard text.count <= 11800 else { return .failure(Refusal("朗读文本超过 11800 字符；原文已保留，未截断朗读。")) }
+        guard text.count <= 11800 else { return .failure(Refusal("朗读文本超过 11800 字符；原文已保留，未截断朗读。", code: "textTooLong", cause: .tooLong)) }
         // Guard the final payload, including original-language and persisted prepared jobs.
         guard !job.voice.language.hasPrefix("ja") || NLLanguageRecognizer.dominantLanguage(for: text) == .japanese else {
-            return .failure(Refusal("原文已保留；非日语文本不会发送给日语音色。"))
+            return .failure(Refusal("原文已保留；非日语文本不会发送给日语音色。", code: "textNotJapanese", cause: .voiceLanguage))
         }
         let spoken = spokenText(text, job: job)
         guard job.reading?.summary != true || spoken.count <= 900 else {
-            return .failure(Refusal("摘要加来源前缀超过 900 字；原文已保留，未截断播报。"))
+            return .failure(Refusal("摘要加来源前缀超过 900 字；原文已保留，未截断播报。", code: "summaryTooLong", cause: .tooLong))
         }
         return .success(spoken)
     }
@@ -55,6 +70,18 @@ import SonoriCore
         if job.phase == .started { return job.voice.language.hasPrefix("ja") ? "\(prefix)です。\(text)" : "\(prefix)。\(text)" }
         if job.voice.language.hasPrefix("ja") { return "\(prefix)から、\(text)との通知です。" }
         return "\(prefix)。\(text)"
+    }
+    /// What a finished report says in its own voice when it will not be read: who, that it was
+    /// not read, and the kind of reason, in the voice's language. Nil without a line for it.
+    static func notice(for job: SpeechJob, cause: Refusal.Cause) -> String? {
+        guard let language = PlaybackController.voiceLanguage(job.voice.language) else { return nil }
+        let name = job.prefix.flatMap { $0.isEmpty ? nil : $0 } ?? job.name
+        return switch language {
+        case .chinese: "\(name)的回报没有播出：" + cause.pick("摘要或翻译没有成功。", "朗读语言和音色对不上。", "内容太长。")
+        case .japanese: "\(name)の報告は読み上げませんでした。" + cause.pick("要約か翻訳ができませんでした。", "読み上げの言語が音声と合っていません。", "内容が長すぎます。")
+        case .english: "\(name)'s report was not read. " + cause.pick("The summary or translation failed.", "The reading language does not match the voice.", "It is too long.")
+        case .korean: "\(name)의 보고를 읽지 못했습니다. " + cause.pick("요약이나 번역에 실패했습니다.", "읽기 언어가 음성과 맞지 않습니다.", "내용이 너무 깁니다.")
+        }
     }
     /// System speech takes at most 700 characters per utterance.
     static func chunks(_ text: String) -> [String] {

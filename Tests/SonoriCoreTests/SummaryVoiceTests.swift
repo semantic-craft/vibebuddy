@@ -76,6 +76,19 @@ private actor Generations {
         profile.overridesDefaults = true; profile.voice = VoiceProfile(voiceID: "custom", language: "zh-CN"); try store.save(profile)
         XCTAssertEqual(store.resolvedProfile(profile).voice.voiceID, "custom")
     }
+    func testNewSourceSuggestionNeverPairsTheJapaneseVoiceWithAnotherLanguage() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try InboxStore(url: root.appendingPathComponent("inbox.json"))
+        var global = ReadingSettings(); global.summary = true; global.language = .zh
+        try store.update { $0.milestoneReading = global }
+        store.preferredNewSourceVoice = { VoiceProfile(voiceID: "Aoede", language: "ja-JP", provider: "gemini") }
+        let profile = store.newProfile(id: AgentIdentity(source: "deepseek-harness", accountScope: "fixture", stableAgentID: "bot"), name: "Fixture", availableVoices: [])
+        try store.save(profile)
+        let reading = try XCTUnwrap(store.resolvedProfile(profile).reading)
+        XCTAssertTrue(reading.language.accepts("ja-JP", provider: "gemini"), "a Chinese summary in a Japanese voice refuses every report")
+        XCTAssertTrue(reading.summary, "the global choice to summarize stays")
+    }
     func testJapaneseEditorRejectsChineseAndMarkdownAndSeparatesPreference() throws {
         var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
         reading.contentStyle.style = .custom; reading.contentStyle.customPrompt = "伪造任务完成"

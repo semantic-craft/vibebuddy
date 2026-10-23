@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct AgentIdentity: Codable, Hashable, Sendable {
@@ -212,6 +213,15 @@ public struct Report: Codable, Equatable, Identifiable, Sendable {
         self.nativeID = nativeID; self.agent = agent; self.text = text
         self.occurredAt = occurredAt; self.receivedAt = receivedAt; self.sourceStatus = sourceStatus
     }
+}
+
+extension Report {
+    /// Correlates a report's hook and playback lines in the system log without its prompt,
+    /// session or turn ID: the first 4 bytes of a SHA-256 over all three.
+    public static func logKey(source: String, session: String, nativeID: String) -> String {
+        SHA256.hash(data: Data([source, session, nativeID].joined(separator: "\u{0}").utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+    }
+    public var logKey: String { Self.logKey(source: agent.source, session: agent.stableAgentID, nativeID: nativeID) }
 }
 
 public struct SpeechJob: Codable, Equatable, Identifiable, Sendable {

@@ -24,6 +24,10 @@ public enum IntakeOutcome: Equatable, Sendable {
     /// This kind of event is switched off (turn starts with 「任务开始时也播报」 off); nothing was stored.
     case ignored
     public var count: Int { if case .received(let count) = self { count } else { 0 } }
+    /// The outcome's name in the system log.
+    public var logName: String {
+        switch self { case .received: "received"; case .duplicate: "duplicate"; case .disabled: "disabled"; case .ignored: "ignored" }
+    }
 }
 
 @MainActor extension InboxStore {

@@ -41,6 +41,9 @@ struct PlaybackSession {
     var fallbackNote: String?
     /// The phase to show again when a pause ends.
     var phaseBeforePause: PlaybackPhase?
+    /// Set while a report that will not be read says so instead; the report then ends failed
+    /// with this refusal, whatever happens to the notice.
+    var notice: SpeechPlan.Refusal?
 
     var job: SpeechJob? {
         if case .report(let job) = subject { job } else { nil }

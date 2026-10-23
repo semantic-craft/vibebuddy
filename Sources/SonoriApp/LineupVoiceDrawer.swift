@@ -151,7 +151,7 @@ struct LineupVoiceDrawer: View {
                 ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
             }.accessibilityIdentifier(ax("readingLanguage"))
             if !(effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)).language.accepts(effectiveProfile.voice.binding(effectiveProfile.catalogVoice).language, provider: effectiveProfile.voice.binding(effectiveProfile.catalogVoice).provider) {
-                Text("朗读语言与音色不兼容，请选择对应语言的音色。").foregroundStyle(.secondary).accessibilityIdentifier(ax("languageWarning"))
+                Text("朗读语言与音色不兼容，回报不会朗读；请改选对应语言的音色或朗读语言。").foregroundStyle(.secondary).accessibilityIdentifier(ax("languageWarning"))
             }
         }
     }
