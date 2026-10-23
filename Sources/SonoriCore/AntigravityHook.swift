@@ -10,8 +10,9 @@ import OSLog
 /// `brain/<conversationId>/.system_generated/logs/` (App 2.25.0 names `transcript_full.jsonl`, the
 /// hook docs `transcript.jsonl`). So the forwarder passes the event in the query, and Sonori reads
 /// the tail of the compact log once per event: the last explicit user input is the turn's prompt,
-/// the planner records the run ended on are the final reply. `PreInvocation` fires before every model call of a turn; all of them key the same
-/// start (the prompt's step), so the store's dedupe keeps one opening.
+/// the planner records the run ended on are the final reply. `PreInvocation` fires before every
+/// model call of a turn; all of them key the same start (the prompt's step), so the store's dedupe
+/// keeps one opening.
 public enum AntigravityHook {
     public static let source = "antigravity"
     public static let events = ["PreInvocation", "Stop"]
