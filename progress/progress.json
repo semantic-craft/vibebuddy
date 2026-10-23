@@ -202,18 +202,13 @@
       },
       {
         "number": 345,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-10-23T08:34:25Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-23T08:42:17Z"
       }
     ],
-    "main": "4e5516639a634665b0477745af313e85824c924b",
-    "open_pulls": [
-      {
-        "head": "4e1b829d759ce44c9e9dde0b77c20dea31f09d25",
-        "number": 346
-      }
-    ],
+    "main": "ee59fe97ccd93aa53e85c93c5fcbc3365226b5b0",
+    "open_pulls": [],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -465,11 +460,11 @@
       },
       {
         "base": "4e5516639a634665b0477745af313e85824c924b",
-        "head": "4e1b829d759ce44c9e9dde0b77c20dea31f09d25",
-        "merge_commit": "da9b4e148b21da8b7a82b19dc369828862d02e5a",
-        "merged": false,
+        "head": "8a1c97773a555ee0fd19bbe0187fc98cf26ab456",
+        "merge_commit": "ee59fe97ccd93aa53e85c93c5fcbc3365226b5b0",
+        "merged": true,
         "number": 346,
-        "state": "open"
+        "state": "closed"
       }
     ],
     "releases": [
@@ -546,7 +541,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T08:39:51.067122Z",
+  "observed_at": "2026-10-23T08:48:57.377470Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -756,14 +751,14 @@
             },
             {
               "kind": "pull",
-              "note": "实现与回归测试；改动前静默拒播没有提示句、种子配出中文摘要 + 日语音色的 4 条新测试失败；隔离实例里平台默认页的不兼容提示按 AX 核对。",
+              "note": "实现与回归测试；改动前静默拒播没有提示句、种子配出中文摘要 + 日语音色的 4 条新测试失败；隔离实例里平台默认页的不兼容提示按 AX 核对。合并后的 PR 评论记有真机日志：Hook 与 Playback 行用同一报告键对上；一次 Codex 日语目标摘要语言不符时，提示句用 MiniMax 音色播完（notice=spoken）。",
               "ref": 346
             }
           ],
           "id": "refusal-notice",
-          "next": "装上合并后的构建，在真机系统日志里核对 Hook 与 Playback 行；提示句的听感等真实拒播出现时由用户确认，不单列验收。",
+          "next": "查 Codex 日语目标摘要为什么被判语言不符（模型返回别的语言，还是语言识别误判）；提示句听感等用户下次听到时确认，不单列验收。",
           "status": "unverified",
-          "summary": "要求的摘要或翻译失败、正文与朗读语言不符、朗读语言与音色对不上或内容超长时，用说话者自己的音色念一句「没有播出」和原因类别，再标失败并保留原因；勿扰时段里等到结束再念。系统日志（子系统 Sonori）的 Hook 类别记每个钩子的结果和监听端拒收的 HTTP 状态码，Playback 类别记每条回报的终态、原因代码与提示句结果，用报告键对上，不记正文。新平台默认朗读语言不被建议音色接受时改为跟随音色，平台默认页显示不兼容提示。证据是回归测试和隔离实例的 AX；真机日志与提示句听感未核对。",
+          "summary": "要求的摘要或翻译失败、正文与朗读语言不符、朗读语言与音色对不上或内容超长时，用说话者自己的音色念一句「没有播出」和原因类别，再标失败并保留原因；勿扰时段里等到结束再念。系统日志（子系统 Sonori）的 Hook 类别记每个钩子的结果和监听端拒收的 HTTP 状态码，Playback 类别记每条回报的终态、原因代码与提示句结果，用报告键对上，不记正文。新平台默认朗读语言不被建议音色接受时改为跟随音色，平台默认页显示不兼容提示。已合并并装进日常 App；真机日志里 received、played、failed 与 notice=spoken 已出现，duplicate、disabled、ignored 与监听端拒收尚未出现；提示句有没有被人听到未确认。",
           "title": "不能播的回报念一句原因；钩子与播放写原因代码"
         }
       ],
@@ -833,7 +828,12 @@
           "evidence": [
             {
               "kind": "pull",
-              "note": "日常 App 由该 PR 合并后的 main 构建；签名校验、隔离烟测与 Antigravity 真实回合结果写在 PR 评论。",
+              "note": "日常 App 由该 PR 合并后的 main ee59fe9 构建；签名、隔离烟测（38 项 passed）、安装与真机日志写在 PR 评论。",
+              "ref": 346
+            },
+            {
+              "kind": "pull",
+              "note": "上一版日常 App 由该 PR 合并后的 main 构建；Antigravity 真实回合结果写在 PR 评论。",
               "ref": 343
             },
             {
@@ -845,7 +845,7 @@
           "id": "installation-record",
           "next": "按 HANDOFF 用户验收清单在本机 0.12.0 上跑真实回报与试听，用户确认后再改状态。",
           "status": "unverified",
-          "summary": "本机 Sonori.app 由 main 上 #343 合并后的提交构建（版本号仍为 0.12.0 build 30，Apple Development 固定签名），比公开版多 Antigravity 拒收原因日志和完整版 transcript 路径的接收；经生命周期安装器替换后用登录启动的那组环境变量启动。新包上 Antigravity 两轮真实回合已入箱、无拒收（#343 评论）；各平台 Hook 与 DSH 的真实试听、摘要听感未跑。",
+          "summary": "本机 Sonori.app 由 main 上 #346 合并后的提交 ee59fe9 构建（版本号仍为 0.12.0 build 30，Apple Development 固定签名），比公开版多 Antigravity 拒收原因日志、完整版 transcript 路径的接收（#343）和不能播时的提示句与原因代码日志（#346）；经生命周期安装器替换后用登录启动的那组环境变量启动。装上后真实 Codex 与 Claude Code 回合的 Hook 与 Playback 日志已核对（#346 评论）；Antigravity 两轮真实回合在 #343 的构建上入箱、无拒收；各平台 Hook 与 DSH 的真实试听、摘要听感未跑。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
