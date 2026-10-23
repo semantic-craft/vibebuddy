@@ -25,6 +25,13 @@ public enum ContentStyle: String, Codable, CaseIterable, Sendable {
         case .custom: (300, 1200)
         }
     }
+    /// Japanese needs more space for particles and inflections; the concise target stays short.
+    public func cjkLimit(for language: ReadingLanguage) -> Int {
+        self == .concise && language == .ja ? 450 : limits.cjk
+    }
+    public var lengthHelp: String {
+        self == .concise ? "中文／韩语最多 300 字，日语最多 450 字。" : "中日韩最多 \(limits.cjk) 字。"
+    }
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         guard let value = ContentStyle(rawValue: raw) ?? (raw == "decision" ? .detailed : nil) else {

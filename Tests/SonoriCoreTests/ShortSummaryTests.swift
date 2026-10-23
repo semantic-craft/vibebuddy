@@ -36,6 +36,16 @@ final class ShortSummaryTests: XCTestCase {
         XCTAssertNoThrow(try ReportTextService.decode(response("修复了阵容对齐，测试全部通过，不需要你处理。"), reading: summary, model: "m"))
     }
 
+    func testJapaneseConciseAllows450CharactersButStillRejectsLongerText() {
+        var reading = summary; reading.language = .ja
+        let sentence = "修正をインストールしましたが、聞こえ方はまだ確認していません。"
+        let text = String(repeating: sentence, count: 20)
+        XCTAssertNoThrow(try ReportTextService.decode(response(String(text.prefix(450))), reading: reading, model: "fixture"))
+        XCTAssertThrowsError(try ReportTextService.decode(response(String(text.prefix(451))), reading: reading, model: "fixture")) {
+            XCTAssertEqual($0 as? TextProcessingFailure, .invalidOutput)
+        }
+    }
+
     func testEnglishSummaryGetsAlphabeticLimit() {
         let english = String(repeating: "Tests pass. ", count: 30) // 360 chars
         XCTAssertNoThrow(try ReportTextService.decode(response(english), reading: summary, model: "m"))

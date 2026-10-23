@@ -13,7 +13,7 @@ struct ContentStyleEditor: View {
             Picker("播报内容", selection: $draft.style) {
                 ForEach(ContentStyle.allCases, id: \.self) { Text($0.label).tag($0) }
             }.accessibilityIdentifier("sonori.summary.style")
-            Text("\(draft.style.help) 中日韩最多 \(draft.style.limits.cjk) 字。").foregroundStyle(.secondary).accessibilityIdentifier("sonori.summary.styleHelp")
+            Text("\(draft.style.help) \(draft.style.lengthHelp)").foregroundStyle(.secondary).accessibilityIdentifier("sonori.summary.styleHelp")
             Text("作用于所有说话者的摘要；读原文的说话者不改写。人设只管措辞，不随这里变。").foregroundStyle(.secondary)
             if draft.style == .custom {
                 TextField("表达偏好", text: $draft.customPrompt, axis: .vertical)
