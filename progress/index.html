@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-10-23T08:48:57.377470Z</p>
-<p>Main: <code>main: ee59fe97ccd93aa53e85c93c5fcbc3365226b5b0</code></p>
+<p>Observed: 2026-10-23T15:08:44.436312Z</p>
+<p>Main: <code>main: a40bbbf972b0de4969f67c94cf3300c76dc36925</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
@@ -73,8 +73,9 @@
 <article id="human-acceptance"><h3>真实 Hook 与听感验收</h3><span class="badge">unverified</span><p>覆盖 Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感；具体人工检查范围以 HANDOFF 用户验收清单为准。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 用户验收清单列出已有自动化证据、必须人工确认的原因与预计时间。</a></li>
 </ul><p>Next: 仅按 HANDOFF 的唯一用户验收清单执行，不在此新增检查项。</p></article>
-<article id="runtime-limits"><h3>运行与无障碍限制</h3><span class="badge">unverified</span><p>关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。</p><ul>
+<article id="runtime-limits"><h3>运行与无障碍限制</h3><span class="badge">unverified</span><p>关注回报与队列的重启行为、Antigravity 格式依赖，以及 VoiceOver、登录项和系统显示选项；判断依据为 HANDOFF 的限制说明与当次设备测试。 #267、#270 的交付记录明确：固定音色下切换演绎及组合预设未完成真实供应商合成与人耳确认；不能用请求层和隔离界面证据认定听感已验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 已知限制段界定存储、来源协议与未完整验证的系统行为。</a></li>
+<li>note https://github.com/semantic-craft/sonori/pull/267: 2026-10-23 回读 #267 与 #270 正文：真实合成与人耳听感均标为未做。</li>
 </ul><p>Next: 遇到可复现问题时附平台、版本、实际结果与期望，形成独立工单。</p></article>
 </section>
 <section id="next"><h2>下一步与覆盖范围</h2>
