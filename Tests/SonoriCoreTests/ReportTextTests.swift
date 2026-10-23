@@ -173,3 +173,76 @@ extension ReportTextTests {
         XCTAssertEqual(pool.services, ["https://example.invalid"])
     }
 }
+
+// #353: a successful HTTP response can still contain Chinese for a Japanese reading.
+extension ReportTextTests {
+    func testJapaneseSummaryRepairsWrongLanguageWithoutRewritingTheReport() async throws {
+        let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [LanguageRepairProtocol.self]
+        let session = URLSession(configuration: config); defer { session.invalidateAndCancel() }
+        for scenario in ["success", "long"] {
+            var service = TextServiceSettings(); service.endpoint = "https://repair.invalid/" + scenario; service.model = "fixture-353"
+            var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
+            reading.styleWording = "播报人设：热情直接，叫人亲爱的。"
+            let result = try await ReportTextService(session: session).generate(text: "修复已安装，尚未确认听感。", reading: reading, service: service, key: "fixture", requirementContext: "核对安装，不得把未听过说成已验收。")
+            XCTAssertEqual(result.text, "修正をインストールしました。聞こえ方はまだ確認していません。")
+            XCTAssertEqual(result.settings, reading)
+            // The prepared result must also pass the playback language gate.
+            XCTAssertTrue(TextLanguageCheck.accepts(result.text, language: .ja))
+        }
+    }
+    func testJapaneseLanguageRepairStillRejectsWrongLanguageAndOversizedOutput() async throws {
+        for scenario in ["wrong", "oversized", "tools"] {
+            let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [LanguageRepairProtocol.self]
+            let session = URLSession(configuration: config); defer { session.invalidateAndCancel() }
+            var service = TextServiceSettings(); service.endpoint = "https://repair.invalid/" + scenario; service.model = "fixture-353"
+            var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
+            do {
+                _ = try await ReportTextService(session: session).generate(text: "修复已安装，尚未确认听感。", reading: reading, service: service, key: "fixture")
+                XCTFail("Invalid repair must never become spoken text")
+            } catch {
+                XCTAssertEqual(error as? TextProcessingFailure, scenario == "wrong" ? .languageMismatch : .invalidOutput)
+            }
+        }
+    }
+}
+private final class LanguageRepairProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "repair.invalid" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        do {
+            var body = request.httpBody ?? Data()
+            if let stream = request.httpBodyStream {
+                stream.open(); defer { stream.close() }
+                var bytes = [UInt8](repeating: 0, count: 4096)
+                while stream.hasBytesAvailable { let n = stream.read(&bytes, maxLength: bytes.count); if n <= 0 { break }; body.append(contentsOf: bytes.prefix(n)) }
+            }
+            let root = try JSONSerialization.jsonObject(with: body) as! [String: Any]
+            let messages = root["messages"] as! [[String: String]]
+            let material = try JSONSerialization.jsonObject(with: Data(messages.last!["content"]!.utf8)) as! [String: String]
+            let firstOutput = request.url!.lastPathComponent == "long"
+                ? String(repeating: "聞こえ方はまだ確認していません。", count: 40)
+                : "亲爱的，修复已经安装，听感还没有确认。"
+            let repair = material["finalText"] == firstOutput
+            if repair {
+                XCTAssertEqual(material, ["finalText": firstOutput], "Translate the bounded summary, without source history or task context")
+                XCTAssertFalse(messages.first!["content"]!.contains("播报人设"))
+            } else {
+                XCTAssertEqual(material["finalText"], "修复已安装，尚未确认听感。", "An invalid repair must not cause a third request")
+            }
+            var text = firstOutput
+            if repair {
+                switch request.url!.lastPathComponent {
+                case "wrong": text = "修复已经安装，但尚未确认听感。"
+                case "oversized": text = String(repeating: "聞こえ方はまだ確認していません。", count: 40)
+                default: text = "修正をインストールしました。聞こえ方はまだ確認していません。"
+                }
+            }
+            var message: [String: Any] = ["role": "assistant", "content": text]
+            if repair && request.url!.lastPathComponent == "tools" { message["tool_calls"] = [["name": "execute"]] }
+            let data = try JSONSerialization.data(withJSONObject: ["choices": [["finish_reason": "stop", "message": message]]])
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data); client?.urlProtocolDidFinishLoading(self)
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+    override func stopLoading() {}
+}

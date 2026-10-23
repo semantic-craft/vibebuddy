@@ -345,7 +345,7 @@ struct LineupVoiceDrawer: View {
                 model.perform { try store.setReading(value, for: profile.id) }
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("shape"))
-        Text(reading.summary ? "\(configuration.style.help) 中日韩最多 \(configuration.style.limits.cjk) 字。全局偏好：所有读摘要的说话者一起变（设置 › 声音与摘要）。"
+        Text(reading.summary ? "\(configuration.style.help) \(configuration.style.lengthHelp)全局偏好：所有读摘要的说话者一起变（设置 › 声音与摘要）。"
              : "这个说话者读原文，不改写、不限长度；人设只管声线。").font(Theme.Font.meta).foregroundStyle(.secondary)
         if configuration.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text("「自定义」要先在设置 › 声音与摘要写下表达偏好。").font(Theme.Font.meta).foregroundStyle(.secondary)
@@ -372,7 +372,7 @@ struct LineupVoiceDrawer: View {
         let voice = sampleVoice
         let persona = catalog[voice.style]
         let shape = globalShape
-        let rendering = ComboSample.render(persona: persona?.id, shape: shape)
+        let rendering = ComboSample.render(persona: persona?.id, shape: shape, language: effectiveReading.resolved(for: effectiveProfile.voice.language).language)
         let resolution = PersonaResolution(voice: voice, reading: reading, catalog: catalog, qwenUseIntl: store.snapshot.voiceProviderSettings?["qwen"]?.qwenUseIntl ?? false)
         Section("这条回报会这样播") {
             VStack(alignment: .leading, spacing: Theme.Space.sm) {

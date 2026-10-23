@@ -18,7 +18,7 @@ enum ComboSample {
     }
 
     /// `persona` nil is the standard editor; `shape` nil reads the original.
-    static func render(persona: String?, shape: ContentStyle?) -> Rendering {
+    static func render(persona: String?, shape: ContentStyle?, language: ReadingLanguage = .original) -> Rendering {
         guard let shape else { return Rendering(text: report, limit: nil, standardWording: false) }
         let known = persona.flatMap { texts[$0] }
         let wording = known ?? texts[""]!
@@ -27,7 +27,7 @@ enum ComboSample {
         case .detailed: wording.detailed
         case .action: wording.action
         }
-        return Rendering(text: text, limit: shape.limits.cjk, standardWording: persona != nil && known == nil)
+        return Rendering(text: text, limit: shape.cjkLimit(for: language), standardWording: persona != nil && known == nil)
     }
 
     private struct Wording { let concise: String; let detailed: String; let action: String }

@@ -1,8 +1,9 @@
 import Foundation
 import SonoriAudio
 
-/// Single-request text processing extracted from CompletionSummary's evidence-only boundary.
-/// Only report plus bounded first-user context; no source IDs, other history, tools, retries or cookies.
+/// Text processing at CompletionSummary's evidence-only boundary.
+/// Only report plus bounded first-user context; no source IDs, other history, tools or cookies.
+/// A Japanese summary outside its language/length bounds gets one bounded correction.
 public struct ReportTextService: Sendable {
     public static let shared = ReportTextService()
     /// One session per text endpoint and key, reused across reports (#142).
@@ -22,14 +23,32 @@ public struct ReportTextService: Sendable {
     }
     public func generate(text: String, reading: ReadingSettings, service: TextServiceSettings, key: String, requirementContext: String? = nil) async throws -> ProcessedText {
         let request = try Self.request(text: text, reading: reading, service: service, key: key, requirementContext: requirementContext)
-        let id = ReportTextCache.fingerprint(["report-editor-v5", service.provider?.rawValue ?? "custom", text, reading.summary ? "summary" : "translation", reading.language.rawValue,
+        let id = ReportTextCache.fingerprint(["report-editor-v6", service.provider?.rawValue ?? "custom", text, reading.summary ? "summary" : "translation", reading.language.rawValue,
             service.id.uuidString, service.endpoint, service.model, key, requirementContext ?? "",
             reading.contentStyle.style.rawValue, reading.contentStyle.customPrompt, reading.styleWording ?? ""])
         return try await ReportTextCache.shared.value(for: id, cacheFailures: false) {
-            try await self.fetch(request, reading: reading, service: service)
+            let data = try await self.fetch(request)
+            do {
+                return try Self.decode(data, reading: reading, model: service.model)
+            } catch let failure as TextProcessingFailure where reading.summary && reading.language == .ja
+                && (failure == .languageMismatch || failure == .invalidOutput) {
+                // Only repair language/length: first validate the envelope and plain text
+                // under the translation input bound. Tools, refusals and malformed output
+                // still fail immediately. Never resend source history or persona (#353).
+                var plainText = reading; plainText.language = .original; plainText.summary = false
+                let summary = try Self.decode(data, reading: plainText, model: service.model).text
+                try Task.checkCancellation()
+                var translation = reading; translation.summary = false; translation.styleWording = nil
+                let prompt = ReportEditorPrompt.japaneseCorrection(limit: reading.contentStyle.style.cjkLimit(for: .ja))
+                let repair = try Self.makeRequest(text: summary, reading: translation, service: service, key: key, requirementContext: nil, prompt: prompt)
+                let repaired = try await self.fetch(repair)
+                // Reapply the original summary length, format and language gates. A second
+                // mismatch propagates normally; no recursive retry and no invalid cache entry.
+                return try Self.decode(repaired, reading: reading, model: service.model)
+            }
         }
     }
-    private func fetch(_ request: URLRequest, reading: ReadingSettings, service: TextServiceSettings) async throws -> ProcessedText {
+    private func fetch(_ request: URLRequest) async throws -> Data {
         do {
             let session = self.session ?? pool.session(for: request)
             let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect())
@@ -40,7 +59,7 @@ public struct ReportTextService: Sendable {
                 data.append(byte)
             }
             try Task.checkCancellation()
-            return try Self.decode(data, reading: reading, model: service.model)
+            return data
         } catch let failure as TextProcessingFailure { throw failure }
         catch is CancellationError { throw CancellationError() }
         catch {
@@ -50,6 +69,11 @@ public struct ReportTextService: Sendable {
         }
     }
     public static func request(text: String, reading: ReadingSettings, service: TextServiceSettings, key: String, requirementContext: String? = nil) throws -> URLRequest {
+        try makeRequest(text: text, reading: reading, service: service, key: key, requirementContext: requirementContext,
+                        prompt: ReportEditorPrompt.instructions(reading))
+    }
+    private static func makeRequest(text: String, reading: ReadingSettings, service: TextServiceSettings, key: String,
+                                    requirementContext: String?, prompt: String) throws -> URLRequest {
         let url = try service.validatedURL()
         guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw TextProcessingFailure.missingKey }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= 12_000 else { throw TextProcessingFailure.inputTooLong }
@@ -57,7 +81,6 @@ public struct ReportTextService: Sendable {
         request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         guard reading.contentStyle.isValid else { throw TextProcessingFailure.configuration }
-        let prompt = ReportEditorPrompt.instructions(reading)
         var material = ["finalText": text]
         if reading.summary, reading.contentStyle.style == .custom { material["expressionPreference"] = reading.contentStyle.customPrompt }
         if reading.summary, let context = RequirementContext.bounded(requirementContext) { material["taskContext"] = context }
@@ -79,7 +102,7 @@ public struct ReportTextService: Sendable {
               absent(message["tool_calls"]), absent(message["function_call"]), absent(message["refusal"]),
               let raw = message["content"] as? String else { throw TextProcessingFailure.invalidOutput }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= (reading.summary ? ReportEditorPrompt.summaryLimit(for: text, style: reading.contentStyle.style) : 11800) else { throw TextProcessingFailure.invalidOutput }
+        guard !text.isEmpty, text.count <= (reading.summary ? ReportEditorPrompt.summaryLimit(for: text, style: reading.contentStyle.style, language: reading.language) : 11800) else { throw TextProcessingFailure.invalidOutput }
         guard !text.contains("`"), !text.contains("**"),
               text.range(of: #"(?m)^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>)|\[[^\]\n]+\]\([^)]+\)"#, options: .regularExpression) == nil else { throw TextProcessingFailure.invalidOutput }
         if reading.language != .original {
