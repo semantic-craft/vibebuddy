@@ -141,18 +141,41 @@ import XCTest
             .deletingLastPathComponent().appendingPathComponent("other-conversation/.system_generated/logs/transcript.jsonl")
         try FileManager.default.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("{}\n".utf8).write(to: other)
-        XCTAssertThrowsError(try payload(other, event: "Stop")) { XCTAssertEqual($0 as? HookFailure, .invalid) }
+        XCTAssertThrowsError(try payload(other, event: "Stop")) { XCTAssertEqual($0 as? AntigravityHook.Rejection, .transcriptOtherConversation) }
         let outside = home.appendingPathComponent("elsewhere/transcript.jsonl")
         try FileManager.default.createDirectory(at: outside.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("{}\n".utf8).write(to: outside)
         let object: [String: Any] = ["conversationId": conversation, "transcriptPath": outside.path]
-        XCTAssertThrowsError(try HookPayload.decode(JSONSerialization.data(withJSONObject: object), agent: "antigravity", event: "Stop", home: home)) { XCTAssertEqual($0 as? HookFailure, .invalid) }
+        XCTAssertThrowsError(try HookPayload.decode(JSONSerialization.data(withJSONObject: object), agent: "antigravity", event: "Stop", home: home)) { XCTAssertEqual($0 as? AntigravityHook.Rejection, .transcriptOutsideGemini) }
         // A symlinked transcript_full.jsonl is not followed: the cut reply stays as the compact log has it.
         let plain = try writeTranscript(home, app: "antigravity", [user("Say hi"), truncated(planner("Short (truncated…"))])
         let leaked = home.appendingPathComponent("elsewhere/full.jsonl")
         try Data(#"{"step_index":1,"type":"PLANNER_RESPONSE","source":"MODEL","content":"leaked"}"#.utf8).write(to: leaked)
         try FileManager.default.createSymbolicLink(at: plain.deletingLastPathComponent().appendingPathComponent("transcript_full.jsonl"), withDestinationURL: leaked)
         XCTAssertEqual(try payload(plain, event: "Stop")?.text, "Short (truncated…")
+    }
+
+    /// Real payloads exist only on the user's Mac, so a refused one says which field did not fit:
+    /// the shapes a payload could plausibly arrive in besides the documented one.
+    func testARefusalNamesTheFieldThatDidNotFit() throws {
+        let home = temporary()
+        let transcript = try writeTranscript(home, app: "antigravity", [user("Say hi"), planner("Hi.")])
+        func decode(_ object: [String: Any]) throws -> HookCompletion? {
+            try HookPayload.decode(JSONSerialization.data(withJSONObject: object), agent: "antigravity", event: "Stop", home: home)
+        }
+        func refusal(_ object: [String: Any]) -> AntigravityHook.Rejection? {
+            do { _ = try decode(object); return nil } catch { return error as? AntigravityHook.Rejection }
+        }
+        let fields: [String: Any] = ["conversationId": conversation, "transcriptPath": transcript.path]
+        XCTAssertEqual(try decode(fields)?.text, "Hi.")
+        // The fields one level down, as the raw `HookArgs` message nests them.
+        XCTAssertEqual(refusal(["common": fields, "stopHookArgs": ["terminationReason": "NO_TOOL_CALL"]]), .conversationMissing)
+        // A home-relative path, as Antigravity displays paths.
+        let relative = "~/" + transcript.path.dropFirst(home.path.count + 1)
+        XCTAssertEqual(refusal(["conversationId": conversation, "transcriptPath": relative]), .transcriptNotAbsolute)
+        // The full log beside the compact one.
+        let full = transcript.deletingLastPathComponent().appendingPathComponent("transcript_full.jsonl").path
+        XCTAssertEqual(refusal(["conversationId": conversation, "transcriptPath": full]), .transcriptNotLog)
     }
 
     func testTranscriptParserTakesTheLastExplicitTurnOnly() throws {

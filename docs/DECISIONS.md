@@ -102,5 +102,6 @@ Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个�
 - 回复是运行结束时模型最后的文字：最后一次工具调用之后的 `PLANNER_RESPONSE`。带工具调用的那句是过程叙述，不当回复。
 - `terminationReason` 为取消、停下（HALT）、出错或达到上限（`MAX_*`），或 `error` 非空时，不当完成回报；不认识的原因照常回报。与 Grok Build「失败、取消、子任务不当完成回报」一致。`fullyIdle` 不过滤：后台进程可能一直不结束，同一回复的第二次 `Stop` 由去重吞掉。
 - 回合身份含提示词的 `step_index`：同一会话再输入同样的话（如「继续」）是新的一轮，会再播开场。
+- 载荷对不上时（缺字段，或 `transcriptPath` 不是本会话在 `~/.gemini/antigravity*/brain/` 下的 `transcript.jsonl`），状态栏写明哪一项不符；系统日志（子系统 `Sonori`、类别 `Hook`）记事件、原因代码和载荷顶层字段名，不记字段值。真实载荷只在用户的 Mac 上出现，代理不读，这是对不上时唯一能看到的线索。
 
 依据：App 2.25.0 随附的会话记录说明（字段含义，以及「先读精简版、有截断才回查完整版对应行」）；App 内置 language server 的终止原因枚举（`EXECUTOR_TERMINATION_REASON_*`）；[官方 Hooks 文档](https://antigravity.google/docs/hooks)与 2.6.0 更新说明。只看了字段名与枚举，没有读真实 `~/.gemini`。

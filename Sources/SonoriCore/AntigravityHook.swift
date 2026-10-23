@@ -18,10 +18,30 @@ public enum AntigravityHook {
     static let tailBytes = 1 << 20
     private static let maximumTextBytes = 256 * 1024
 
+    /// Why a payload was turned away, named without its values: real payloads exist only on the
+    /// user's Mac, so the status line and the log keep this much to go on.
+    public enum Rejection: String, Error {
+        case conversationMissing, conversationMalformed, transcriptMissing, transcriptNotAbsolute,
+             transcriptOutsideGemini, transcriptOutsideAntigravity, transcriptNotLog, transcriptOtherConversation
+        public var explanation: String {
+            switch self {
+            case .conversationMissing: "载荷顶层没有 conversationId"
+            case .conversationMalformed: "conversationId 不是会话编号"
+            case .transcriptMissing: "载荷顶层没有 transcriptPath"
+            case .transcriptNotAbsolute: "transcriptPath 不是绝对路径"
+            case .transcriptOutsideGemini: "transcriptPath 不在 ~/.gemini 下"
+            case .transcriptOutsideAntigravity: "transcriptPath 不在 ~/.gemini/antigravity… 下"
+            case .transcriptNotLog: "transcriptPath 不是 brain/<会话>/.system_generated/logs/transcript.jsonl"
+            case .transcriptOtherConversation: "transcriptPath 属于另一个会话"
+            }
+        }
+    }
+
     static func decode(_ object: [String: Any], event: String, home: URL) throws -> HookCompletion? {
         guard events.contains(event) else { return nil }
-        guard let conversation = object["conversationId"] as? String, isConversationID(conversation),
-              let transcript = object["transcriptPath"] as? String else { throw HookFailure.invalid }
+        guard let conversation = object["conversationId"] as? String else { throw Rejection.conversationMissing }
+        guard isConversationID(conversation) else { throw Rejection.conversationMalformed }
+        guard let transcript = object["transcriptPath"] as? String else { throw Rejection.transcriptMissing }
         let workspace = (object["workspacePaths"] as? [Any])?.first as? String
         let file = try Transcript.validated(transcript, conversation: conversation, home: home)
         if event == "Stop", !endedWithReply(object) { return nil }
@@ -70,14 +90,16 @@ public enum AntigravityHook {
         /// Accepts only the canonical transcript of this conversation under the user's `~/.gemini`
         /// (App, IDE or CLI data directory), after resolving symlinks.
         static func validated(_ path: String, conversation: String, home: URL) throws -> URL {
-            let gemini = home.appendingPathComponent(".gemini").resolvingSymlinksInPath().standardizedFileURL
+            guard path.hasPrefix("/") else { throw Rejection.transcriptNotAbsolute }
+            let gemini = home.appendingPathComponent(".gemini").resolvingSymlinksInPath().standardizedFileURL.pathComponents
             let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
-            let expectedTail = ["brain", conversation, ".system_generated", "logs", "transcript.jsonl"]
             let parts = resolved.pathComponents
-            guard parts.count >= gemini.pathComponents.count + expectedTail.count + 1,
-                  Array(parts.prefix(gemini.pathComponents.count)) == gemini.pathComponents,
-                  Array(parts.suffix(expectedTail.count)) == expectedTail,
-                  parts[gemini.pathComponents.count].hasPrefix("antigravity") else { throw HookFailure.invalid }
+            guard parts.count > gemini.count, Array(parts.prefix(gemini.count)) == gemini else { throw Rejection.transcriptOutsideGemini }
+            guard parts[gemini.count].hasPrefix("antigravity") else { throw Rejection.transcriptOutsideAntigravity }
+            // brain/<conversation>/.system_generated/logs/transcript.jsonl, below the product directory.
+            let tail = Array(parts.dropFirst(gemini.count + 1).suffix(5))
+            guard tail.count == 5, tail[0] == "brain", Array(tail[2...]) == [".system_generated", "logs", "transcript.jsonl"] else { throw Rejection.transcriptNotLog }
+            guard tail[1] == conversation else { throw Rejection.transcriptOtherConversation }
             return resolved
         }
         /// Reads the compact log, where a long tool output is cut short and a long turn still
