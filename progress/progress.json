@@ -213,11 +213,11 @@
         "updated_at": "2026-10-23T15:25:26Z"
       }
     ],
-    "main": "9e6c18151643769755296d085fb0383a63f14d25",
+    "main": "1282f76e7076b83015dbe0457a14d51c2df0f179",
     "open_pulls": [
       {
-        "head": "065d1342aaca9137d6626712ba02138785c223f5",
-        "number": 351
+        "head": "a19aeb18e7d2227f4838a06478b0946183f5cfbb",
+        "number": 352
       }
     ],
     "pulls": [
@@ -479,10 +479,18 @@
       },
       {
         "base": "9e6c18151643769755296d085fb0383a63f14d25",
-        "head": "065d1342aaca9137d6626712ba02138785c223f5",
-        "merge_commit": "3f8e91a0d58ada13117e2e072cfea3cfc566b629",
-        "merged": false,
+        "head": "2d78555578aba50adaca794df76e746864c2acdc",
+        "merge_commit": "1282f76e7076b83015dbe0457a14d51c2df0f179",
+        "merged": true,
         "number": 351,
+        "state": "closed"
+      },
+      {
+        "base": "1282f76e7076b83015dbe0457a14d51c2df0f179",
+        "head": "a19aeb18e7d2227f4838a06478b0946183f5cfbb",
+        "merge_commit": "7a3d51156da5164441d19bcef655c70f67c1c984",
+        "merged": false,
+        "number": 352,
         "state": "open"
       }
     ],
@@ -560,7 +568,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-23T15:47:12.796240Z",
+  "observed_at": "2026-10-23T15:56:18.762887Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -791,12 +799,17 @@
               "kind": "pull",
               "note": "清理脚本改动、复审与验证记录；不代表安装或用户体验验收。",
               "ref": 351
+            },
+            {
+              "kind": "pull",
+              "note": "补齐缩进 dump 和大量重复记录回归；真实隔离样例复验通过。",
+              "ref": 352
             }
           ],
           "id": "build-registration-cleanup",
           "next": "后续打包和验收沿用清理入口；运行副本或注销失败时保留目录并报告。",
           "status": "done",
-          "summary": "构建清理入口已实现；7 项保护回归、真实 macOS 隔离样例与项目 scripts/check 通过。代码合并状态见关联 PR；未发布安装。",
+          "summary": "构建清理入口已实现；10 项保护回归、真实 macOS 隔离样例与项目 scripts/check 通过。代码合并状态见关联 PR；未发布安装。",
           "title": "构建与打包暂存注册清理"
         }
       ],
@@ -1040,7 +1053,8 @@
       342,
       343,
       346,
-      351
+      351,
+      352
     ]
   }
 }
