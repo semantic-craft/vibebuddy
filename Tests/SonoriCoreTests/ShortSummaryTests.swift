@@ -18,7 +18,7 @@ final class ShortSummaryTests: XCTestCase {
     func testJapanesePromptIsShortToo() {
         var r = summary; r.language = .ja
         let p = ReportEditorPrompt.instructions(r)
-        XCTAssertTrue(p.contains("約100〜200文字"))
+        XCTAssertTrue(p.contains("約80〜120文字"))
         XCTAssertFalse(p.contains("900"))
     }
 
@@ -36,14 +36,25 @@ final class ShortSummaryTests: XCTestCase {
         XCTAssertNoThrow(try ReportTextService.decode(response("修复了阵容对齐，测试全部通过，不需要你处理。"), reading: summary, model: "m"))
     }
 
-    func testJapaneseConciseAllows450CharactersButStillRejectsLongerText() {
+    func testJapaneseConciseAllows160CharactersButStillRejectsLongerText() {
         var reading = summary; reading.language = .ja
-        let sentence = "修正をインストールしましたが、聞こえ方はまだ確認していません。"
-        let text = String(repeating: sentence, count: 20)
-        XCTAssertNoThrow(try ReportTextService.decode(response(String(text.prefix(450))), reading: reading, model: "fixture"))
-        XCTAssertThrowsError(try ReportTextService.decode(response(String(text.prefix(451))), reading: reading, model: "fixture")) {
+        let sentence = "動作の確認"
+        let text = String(repeating: sentence, count: 40)
+        XCTAssertNoThrow(try ReportTextService.decode(response(String(text.prefix(160))), reading: reading, model: "fixture"))
+        XCTAssertThrowsError(try ReportTextService.decode(response(String(text.prefix(161))), reading: reading, model: "fixture")) {
             XCTAssertEqual($0 as? TextProcessingFailure, .invalidOutput)
         }
+    }
+
+    func testJapaneseBriefRejectsFourSentencesButOtherShapesAndTranslationKeepThem() {
+        var reading = summary; reading.language = .ja
+        let text = "同期を修正しました。テストは通りました。実機では未確認です。待ち時間を選んでください。"
+        XCTAssertThrowsError(try ReportTextService.decode(response(text), reading: reading, model: "fixture"))
+        XCTAssertNoThrow(try ReportTextService.decode(response("同期を修正しました。実機では未確認です。待ち時間を選んでください。"), reading: reading, model: "fixture"))
+        reading.contentStyle.style = .detailed
+        XCTAssertNoThrow(try ReportTextService.decode(response(text), reading: reading, model: "fixture"))
+        reading.contentStyle.style = .concise; reading.summary = false
+        XCTAssertNoThrow(try ReportTextService.decode(response(text), reading: reading, model: "fixture"))
     }
 
     func testEnglishSummaryGetsAlphabeticLimit() {

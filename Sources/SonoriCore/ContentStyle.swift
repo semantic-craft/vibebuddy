@@ -10,7 +10,7 @@ public enum ContentStyle: String, Codable, CaseIterable, Sendable {
     /// What the settings page says under the picker.
     public var help: String {
         switch self {
-        case .concise: "先说结论，再讲要点、风险和要你做的事，通常三到五句。"
+        case .concise: "先说结论，再讲要点、风险和要你做的事，日语两三句，其他语言通常三到五句。"
         case .detailed: "展开原文里的经过、依据、结果和取舍；没有的不补。"
         case .action: "第一句就是你下一步能做的事，再说刚完成什么，最后只留一件待你决定的事。"
         case .custom: "你的表达偏好；事实、语言和长度约束仍然生效。"
@@ -25,12 +25,12 @@ public enum ContentStyle: String, Codable, CaseIterable, Sendable {
         case .custom: (300, 1200)
         }
     }
-    /// Japanese needs more space for particles and inflections; the concise target stays short.
+    /// Japanese concise summaries are short news briefs.
     public func cjkLimit(for language: ReadingLanguage) -> Int {
-        self == .concise && language == .ja ? 450 : limits.cjk
+        self == .concise && language == .ja ? 160 : limits.cjk
     }
     public var lengthHelp: String {
-        self == .concise ? "中文／韩语最多 300 字，日语最多 450 字。" : "中日韩最多 \(limits.cjk) 字。"
+        self == .concise ? "中文／韩语最多 300 字，日语约 80～120 字，最多 160 字。" : "中日韩最多 \(limits.cjk) 字。"
     }
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
