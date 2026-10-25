@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 import SonoriAudio
 
 /// Text processing at CompletionSummary's evidence-only boundary.
@@ -23,7 +24,7 @@ public struct ReportTextService: Sendable {
     }
     public func generate(text: String, reading: ReadingSettings, service: TextServiceSettings, key: String, requirementContext: String? = nil) async throws -> ProcessedText {
         let request = try Self.request(text: text, reading: reading, service: service, key: key, requirementContext: requirementContext)
-        let id = ReportTextCache.fingerprint(["report-editor-v6", service.provider?.rawValue ?? "custom", text, reading.summary ? "summary" : "translation", reading.language.rawValue,
+        let id = ReportTextCache.fingerprint(["report-editor-v7", service.provider?.rawValue ?? "custom", text, reading.summary ? "summary" : "translation", reading.language.rawValue,
             service.id.uuidString, service.endpoint, service.model, key, requirementContext ?? "",
             reading.contentStyle.style.rawValue, reading.contentStyle.customPrompt, reading.styleWording ?? ""])
         return try await ReportTextCache.shared.value(for: id, cacheFailures: false) {
@@ -32,14 +33,14 @@ public struct ReportTextService: Sendable {
                 return try Self.decode(data, reading: reading, model: service.model)
             } catch let failure as TextProcessingFailure where reading.summary && reading.language == .ja
                 && (failure == .languageMismatch || failure == .invalidOutput) {
-                // Only repair language/length: first validate the envelope and plain text
+                // Only repair language/length/brief sentence count: first validate the envelope and plain text
                 // under the translation input bound. Tools, refusals and malformed output
                 // still fail immediately. Never resend source history or persona (#353).
                 var plainText = reading; plainText.language = .original; plainText.summary = false
                 let summary = try Self.decode(data, reading: plainText, model: service.model).text
                 try Task.checkCancellation()
                 var translation = reading; translation.summary = false; translation.styleWording = nil
-                let prompt = ReportEditorPrompt.japaneseCorrection(limit: reading.contentStyle.style.cjkLimit(for: .ja))
+                let prompt = ReportEditorPrompt.japaneseCorrection(style: reading.contentStyle.style)
                 let repair = try Self.makeRequest(text: summary, reading: translation, service: service, key: key, requirementContext: nil, prompt: prompt)
                 let repaired = try await self.fetch(repair)
                 // Reapply the original summary length, format and language gates. A second
@@ -105,6 +106,14 @@ public struct ReportTextService: Sendable {
         guard !text.isEmpty, text.count <= (reading.summary ? ReportEditorPrompt.summaryLimit(for: text, style: reading.contentStyle.style, language: reading.language) : 11800) else { throw TextProcessingFailure.invalidOutput }
         guard !text.contains("`"), !text.contains("**"),
               text.range(of: #"(?m)^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>)|\[[^\]\n]+\]\([^)]+\)"#, options: .regularExpression) == nil else { throw TextProcessingFailure.invalidOutput }
+        if reading.summary && reading.language == .ja && reading.contentStyle.style == .concise {
+            let tokenizer = NLTokenizer(unit: .sentence)
+            tokenizer.setLanguage(.japanese)
+            tokenizer.string = text
+            guard tokenizer.tokens(for: text.startIndex..<text.endIndex).count <= 3 else {
+                throw TextProcessingFailure.invalidOutput
+            }
+        }
         if reading.language != .original {
             guard TextLanguageCheck.accepts(text, language: reading.language) else { throw TextProcessingFailure.languageMismatch }
         }

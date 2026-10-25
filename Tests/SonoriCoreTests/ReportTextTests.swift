@@ -179,7 +179,7 @@ extension ReportTextTests {
     func testJapaneseSummaryRepairsWrongLanguageWithoutRewritingTheReport() async throws {
         let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [LanguageRepairProtocol.self]
         let session = URLSession(configuration: config); defer { session.invalidateAndCancel() }
-        for scenario in ["success", "long"] {
+        for scenario in ["success", "long", "four-sentences"] {
             var service = TextServiceSettings(); service.endpoint = "https://repair.invalid/" + scenario; service.model = "fixture-353"
             var reading = ReadingSettings(); reading.summary = true; reading.language = .ja
             reading.styleWording = "播报人设：热情直接，叫人亲爱的。"
@@ -191,7 +191,7 @@ extension ReportTextTests {
         }
     }
     func testJapaneseLanguageRepairStillRejectsWrongLanguageAndOversizedOutput() async throws {
-        for scenario in ["wrong", "oversized", "tools"] {
+        for scenario in ["wrong", "oversized", "tools", "four-again"] {
             let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [LanguageRepairProtocol.self]
             let session = URLSession(configuration: config); defer { session.invalidateAndCancel() }
             var service = TextServiceSettings(); service.endpoint = "https://repair.invalid/" + scenario; service.model = "fixture-353"
@@ -222,16 +222,19 @@ private final class LanguageRepairProtocol: URLProtocol, @unchecked Sendable {
             let firstOutput = request.url!.lastPathComponent == "long"
                 ? String(repeating: "聞こえ方はまだ確認していません。", count: 40)
                 : "亲爱的，修复已经安装，听感还没有确认。"
-            let repair = material["finalText"] == firstOutput
+            let initialOutput = request.url!.lastPathComponent == "four-sentences"
+                ? "修正をインストールしました。テストは通りました。聞こえ方は未確認です。確認をお願いします。" : firstOutput
+            let repair = material["finalText"] == initialOutput
             if repair {
-                XCTAssertEqual(material, ["finalText": firstOutput], "Translate the bounded summary, without source history or task context")
+                XCTAssertEqual(material, ["finalText": initialOutput], "Translate the bounded summary, without source history or task context")
                 XCTAssertFalse(messages.first!["content"]!.contains("播报人设"))
             } else {
                 XCTAssertEqual(material["finalText"], "修复已安装，尚未确认听感。", "An invalid repair must not cause a third request")
             }
-            var text = firstOutput
+            var text = initialOutput
             if repair {
                 switch request.url!.lastPathComponent {
+                case "four-again": text = "同期を修正しました。テストは通りました。実機では未確認です。待ち時間を選んでください。"
                 case "wrong": text = "修复已经安装，但尚未确认听感。"
                 case "oversized": text = String(repeating: "聞こえ方はまだ確認していません。", count: 40)
                 default: text = "修正をインストールしました。聞こえ方はまだ確認していません。"
