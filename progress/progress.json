@@ -220,12 +220,12 @@
       },
       {
         "number": 356,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-10-25T02:06:27Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-10-25T02:09:30Z"
       }
     ],
-    "main": "079f7fae55dec697e8b8ac2d8fce2253fd34c1cd",
+    "main": "86ec5c4e2e91c7525ba9fa8df399aa5b322bc9e4",
     "open_pulls": [],
     "pulls": [
       {
@@ -499,9 +499,24 @@
         "merged": true,
         "number": 352,
         "state": "closed"
+      },
+      {
+        "base": "079f7fae55dec697e8b8ac2d8fce2253fd34c1cd",
+        "head": "a6750e366a710cb727dc09628d9b21887ef78bf8",
+        "merge_commit": "86ec5c4e2e91c7525ba9fa8df399aa5b322bc9e4",
+        "merged": true,
+        "number": 357,
+        "state": "closed"
       }
     ],
     "releases": [
+      {
+        "draft": false,
+        "id": 423099302,
+        "prerelease": false,
+        "published_at": "2026-10-25T02:13:24Z",
+        "tag": "v0.12.1"
+      },
       {
         "draft": false,
         "id": 420787542,
@@ -564,18 +579,11 @@
         "prerelease": false,
         "published_at": "2026-10-19T06:46:04Z",
         "tag": "v0.6.0"
-      },
-      {
-        "draft": false,
-        "id": 416853112,
-        "prerelease": false,
-        "published_at": "2026-10-19T02:44:34Z",
-        "tag": "v0.5.0"
       }
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-25T02:08:13.088177Z",
+  "observed_at": "2026-10-25T02:15:07.883457Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -773,12 +781,17 @@
               "kind": "issue",
               "note": "用户确认日语短讯方案；离线回归核对长度、句数和一次重写，不代表真实模型与听感。",
               "ref": 356
+            },
+            {
+              "kind": "pull",
+              "note": "日语短讯已合并；离线回归通过。",
+              "ref": 357
             }
           ],
           "id": "summary-digest",
-          "next": "更新日常 App 后，按 HANDOFF 现有摘要验收项核对日语长短两轮；本轮不安装。",
+          "next": "按 HANDOFF 现有摘要验收项确认日语短讯是否简洁、好懂。",
           "status": "unverified",
-          "summary": "摘要先说结果，保留重要限制和明确判断事项，不念路径、哈希或命令。日语简短形态按 #356 改为两三句新闻短讯，目标 80–120 字、上限 160 字；超长或超过三句沿用一次重写，仍不合规拒播。其他语言、形态与全文翻译保留原有行为。新规则未安装，真实模型和人耳听感未验证。",
+          "summary": "摘要先说结果，保留重要限制和明确判断事项，不念路径、哈希或命令。日语简短形态按 #356 改为两三句新闻短讯，目标 80–120 字、上限 160 字；超长或超过三句沿用一次重写，仍不合规拒播。其他语言、形态与全文翻译保留原有行为。新规则已随 0.12.1 发布并安装，已提交长版本说明试听；人耳听感未确认。",
           "title": "摘要改为口头简报；自我介绍不念人设"
         },
         {
@@ -893,12 +906,17 @@
               "kind": "issue",
               "note": "内存核对确认实际中文输出；修复后真实两家 TTS 完成正文播放，最终安装包另验 MiniMax，听感未确认。",
               "ref": 353
+            },
+            {
+              "kind": "release",
+              "ref": "v0.12.1",
+              "note": "arm64 公开包及 SHA256 发布，公证和 Gatekeeper 通过；日常安装使用原开发签名。"
             }
           ],
           "id": "installation-record",
-          "next": "技术安装与真实播放已验证；主观听感及其他体验仍按 HANDOFF。",
+          "next": "确认本轮日语短讯的真实播报和听感；其他体验仍按 HANDOFF。",
           "status": "unverified",
-          "summary": "本机已安装 #353 修复构建，仍为 0.12.0 build 30，Apple Development 固定签名；日语简短摘要上限 450 字，模型输出语言或长度不符时最多修正一次。最终包离线检查通过，隔离原生检查 40 项通过；真实 DeepSeek Flash → MiniMax 完成摘要正文播放，诊断构建同正文 Gemini 对照也完成。用户选择按技术结果交付，听感未确认。",
+          "summary": "本机已更新为 0.12.1 build 31，沿用 Apple Development 固定签名，经生命周期安装器备份旧包、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包源自同一提交，另以 Developer ID 签名、公证、staple 和 Gatekeeper 验证后发布；日常包不套用其公证结论。已提交长版本说明到真实播报链路，人耳听感未确认。 本轮发现 Codex 原选读原文，已通过界面切到简短摘要，并回读项目为读摘要／日文，Gentle Butler 音色不变。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -1058,7 +1076,8 @@
       343,
       346,
       351,
-      352
+      352,
+      357
     ]
   }
 }
