@@ -128,3 +128,5 @@ xerj def --prefix sonori "InboxRetention"                          # 本仓库�
 ### Domain docs
 
 单上下文：根目录 `GLOSSARY.md`，决策记录在 `docs/DECISIONS.md`。见 `docs/agents/domain.md`。
+
+When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code.
