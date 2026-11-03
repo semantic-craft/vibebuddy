@@ -48,4 +48,4 @@ python3 scripts/verify-cindy.py --app dist/Sonori.app
 
 导入说明见 [INSTALL](../INSTALL.md)，当前边界见 [HANDOFF](../HANDOFF.md)。使用目标 Cindy 的官方 `ghost_forge_pack` 校验并生成插件包；单独通过 manifest 校验不等于完成打包。本机可在 Cindy 的项目会话中调用 `mcp__cindy__ghost_forge_pack`，传入作者源码目录的绝对路径。工具将包生成到源码目录，再原样移到 `dist/cindy/`；不手工压缩代替官方校验。
 
-本机已确认安装与启用，不等于 worker 或出口事件运行成功。发布前仍须在真实 Cindy 宿主中确认实际出口事件、目标引擎正常结束与取消／失败、其他来源双播风险及 worker 失败仍放行。只做覆盖这些缺口的短任务，不重复已有离线回归；在包可用前不向用户追加试听清单。架构约束统一维护在 [DECISIONS](../DECISIONS.md)。
+本机 Cindy 0.1.124 的 Codex 引擎短任务已确认：最终回复经插件进入日常 Sonori，界面显示收到 1 条回报，同一回报的 Gemini 播放已完成；本次观察窗口未见其他来源回报。此证据仅覆盖该引擎正常结束；其他引擎、取消／失败、worker 故障的真实宿主行为及人耳听感仍未覆盖，不保证所有配置均无双播。后续只补实际需要的缺口，不重复已有离线回归。架构约束统一维护在 [DECISIONS](../DECISIONS.md)。
