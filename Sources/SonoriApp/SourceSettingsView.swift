@@ -97,6 +97,7 @@ private struct PlatformSettingsDetail: View {
     @ObservedObject var store: InboxStore
     private var footer: String {
         switch platform.id {
+        case CindyHook.source: "只接收 Cindy 插件送来的最终回复。不播开始信号、不补播历史；Sonori 未运行时跳过回报，发送失败不影响 Cindy 对话。"
         case "deepseek-harness": "文件变化时只读新增内容，完成后播报最终回复；不保存正文副本、不补播历史任务。"
         case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；中途停止、出错或达到上限的一轮不播完成。不轮询，不读其他会话。"
         case GrokBotCache.source: "Grok Bot 没有本机钩子：开启后 Sonori 监听 Grok Bot 桌面版在本机的会话缓存，你发消息时播开场，Bot 每条回复到达即播，每个 Bot 是一位说话者、可单独选声音。只播开启之后的新消息，不轮询，不保存回报，不读登录信息；群聊不播。"
@@ -123,6 +124,13 @@ private struct PlatformSettingsDetail: View {
                 PlatformSpeakersSection(platform: platform, model: model, store: store)
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
                 else if platform.id == "deepseek-harness" { DSHInstructions(model: model, platform: platform) }
+                else if platform.id == CindyHook.source {
+                    Section("接入 Cindy") {
+                        Text("在 Cindy 导入 Sonori 插件，允许最终回复订阅和随包 Node 工作进程。开启此处的接收开关并保持 Sonori 运行，再完成一条新任务。")
+                        Text("等待回报不代表插件已安装；本页不修改 Cindy 的配置。")
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
                     Text(footer)

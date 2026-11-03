@@ -84,3 +84,15 @@ extension LineupSidebarLayoutTests {
         XCTAssertEqual(all.filter(\.offersInstall), [.unlinked], "the switch is the row's control for every other state")
     }
 }
+
+extension LineupSidebarLayoutTests {
+    func testCindyPluginWaitsWithoutOfferingHookFileInstallation() {
+        let pending = PlatformLink.resolve(enabled: true, awaitsOptIn: false, hasReports: false, hookInstalled: false, installable: false, plugin: true)
+        XCTAssertEqual(pending, .awaitingPlugin)
+        XCTAssertFalse(pending.offersInstall)
+        XCTAssertFalse(pending.isLinked)
+        XCTAssertEqual(LineupSetupProgress([(Platform.display("cindy"), pending)])?.nextStep, "下一步：在 Cindy 导入 Sonori 插件并完成一条新任务")
+        XCTAssertEqual(PlatformLink.resolve(enabled: false, awaitsOptIn: true, hasReports: false, hookInstalled: false, installable: false, plugin: true), .awaitingOptIn)
+        XCTAssertEqual(PlatformLink.resolve(enabled: true, awaitsOptIn: false, hasReports: true, hookInstalled: false, installable: false, plugin: true), .hookReceived)
+    }
+}

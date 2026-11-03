@@ -26,6 +26,7 @@ public struct Platform: Hashable, Sendable, Identifiable {
 
     /// In display order.
     public static let all: [Platform] = [
+        .init(id: CindyHook.source, name: "Cindy", requiresOptIn: true, speakerPolicy: .platform),
         .init(id: "claude-code", name: "Claude Code", requiresOptIn: true, speakerPolicy: .project),
         .init(id: "codex", name: "Codex", requiresOptIn: false, speakerPolicy: .project),
         .init(id: "deepseek-harness", name: "DeepSeek Harness", requiresOptIn: true, speakerPolicy: .platform),

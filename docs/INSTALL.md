@@ -118,3 +118,16 @@ python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app" --apply
 手工打开其他 App 副本仍可能重新注册，系统注册表不是永久封禁名单；统一入口和下面的检查是仓库支持的防复发路径。
 
 离线回归：`python3 scripts/test-app-lifecycle.py` 与 `python3 scripts/test-app-registration.py`。
+
+
+## Cindy 接入（开发版）
+
+Cindy 通过独立的 Sonori 插件发送最终回复。插件源码位于 [plugins/cindy](../plugins/cindy)，目标宿主为 Cindy 0.1.124 起；当前没有随公开 Sonori 发行包提供已验收的 Cindy 插件。
+
+1. 在 Cindy 的 Forge 环境中，对该源码目录调用 `ghost_forge_pack` 校验和打包。当前开发环境没有 Forge 工具，清单校验不能替代插件包校验。
+2. 在 Cindy 导入生成的 `.cindy` 包并启用。按宿主显示确认读取回复和 Node 工作进程能力；不需要提供模型密钥，也不需要在聊天里粘贴 Sonori 令牌。
+3. 启动包含 Cindy 接收功能的 Sonori，在「设置 › 平台」启用 Cindy。使用同一平台说话者设置音色和播报方式。
+
+插件只在本机发送一次回报；Sonori 没运行、来源关闭或请求失败时不补送，Cindy 回复照常完成。worker 只读取本用户 Sonori 的 `hook-token`，不使用 Cindy 的语音或模型凭据。不要更改共享令牌来停用插件，在 Cindy 停用插件或在 Sonori 关闭 Cindy 来源即可。
+
+本接入不订阅思考、工具调用或任务开始，也不读取 Cindy 数据库。出口事件的投递 ID 只能识别同次投递；Cindy 重新生成 hook 或其他来源同时回报时，不保证跨来源去重。插件包加载、真实引擎事件和双源播报仍需宿主验收，当前状态以 [HANDOFF](HANDOFF.md) 为准。

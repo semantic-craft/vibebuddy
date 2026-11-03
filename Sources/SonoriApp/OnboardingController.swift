@@ -89,7 +89,7 @@ import SonoriCore
 
 /// First-run view of each platform's hook, so a new user sees why nothing arrives yet.
 struct OnboardingHookStatus: Identifiable, Equatable {
-    enum State: Equatable { case listener, missing, installed }
+    enum State: Equatable { case listener, missing, installed, pluginWaiting, pluginReceived }
     let platform: Platform
     let state: State
     let enabled: Bool
@@ -99,13 +99,24 @@ struct OnboardingHookStatus: Identifiable, Equatable {
         case .listener: enabled ? "只读监听新任务完成" : "未启用"
         case .missing: "未安装 Hook"
         case .installed: enabled ? "Hook 已安装" : "Hook 已安装 · 接收已关闭"
+        case .pluginWaiting: enabled ? "等待 Cindy 回报" : "未启用"
+        case .pluginReceived: enabled ? "已收到 Cindy 回报" : "接收已关闭"
         }
     }
-    var isReady: Bool { state == .installed && enabled || state == .listener && enabled }
+    var isReady: Bool { enabled && (state == .installed || state == .listener || state == .pluginReceived) }
+    var connectionHint: String {
+        if platform.id == CindyHook.source { return "在 Cindy 导入 Sonori 插件" }
+        return HookInstaller.hookFile(for: platform.id).map { "~/" + $0 } ?? "只读会话监听"
+    }
 
     @MainActor static func scan(model: AppModel) -> [Self] {
         Platform.all.map { platform in
-            let state: State = HookInstaller.hookFile(for: platform.id) == nil ? .listener : model.hookInstalled(platform.id) ? .installed : .missing
+            let state: State
+            if platform.id == CindyHook.source {
+                state = model.store.snapshot.reports.contains { $0.agent.source == CindyHook.source } ? .pluginReceived : .pluginWaiting
+            } else {
+                state = HookInstaller.hookFile(for: platform.id) == nil ? .listener : model.hookInstalled(platform.id) ? .installed : .missing
+            }
             return Self(platform: platform, state: state, enabled: model.sourceEnabled(platform.id))
         }
     }

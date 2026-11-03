@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-10-25T02:15:07.883457Z</p>
-<p>Main: <code>main: 86ec5c4e2e91c7525ba9fa8df399aa5b322bc9e4</code></p>
+<p>Observed: 2026-11-03T16:19:44.210613Z</p>
+<p>Main: <code>main: 193dbddd092e1eb5cf966e0e13bf82e369e2da74</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
@@ -92,9 +92,11 @@
 <article id="next-verification"><h3>以当前版本补齐真实体验证据</h3><span class="badge">unverified</span><p>真实体验验证以 HANDOFF 用户验收清单为依据；页面生成与检查只验证进度产物，不作为体验验收证据。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 用户验收清单是待确认体验与下一步操作的依据。</a></li>
 </ul><p>Next: 按 HANDOFF 清单记录实际结果；更新进度时先 refresh，再 render 与 check。</p></article>
-<article id="cindy-announcements"><h3>Cindy 本机回报播报</h3><span class="badge">planned</span><p>设计已批准：出口 hook 与随包 Node worker 转发到 Sonori 现有 HTTP；只转发最终回复，不保存正文、不重试补播。产品尚未实现、安装或验收。</p><ul>
-<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/designs/cindy-announcements.md">file docs/designs/cindy-announcements.md: 已批准的技术方案、逐文件实施计划及验证边界。</a></li>
-</ul><p>Next: 按设计文件清单实现，以 scripts/check 和有限 QA 验证自检；插件包校验与真实 Cindy 宿主验证单独完成。</p></article>
+<article id="cindy-announcements"><h3>Cindy 本机回报播报</h3><span class="badge">unverified</span><p>Cindy 出口 hook 与随包 Node worker 已接入现有 HTTP、收件箱与播放链路；默认关闭，只收最终回复，不落正文、不重试。源码与隔离自验证已提供；尚未用 Forge 打包、安装插件或验证真实 Cindy 宿主，不在当前公开包中。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/designs/cindy-announcements.md">file docs/designs/cindy-announcements.md: 现行接口、验证入口及宿主未验证边界。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/verify-cindy.py">file scripts/verify-cindy.py: 真实 worker 到隔离 Sonori 接收器和合成播放链路的有限验证入口。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/issues/361">issue 361: 源码接入与离线、隔离自验证的实现范围，不含宿主安装。</a></li>
+</ul><p>Next: 补官方插件包与短宿主任务，核对实际出口事件和跨来源双播；已有离线与隔离检查不重复验收。</p></article>
 </section>
 <section><h2>Open pull requests</h2><ul>
 </ul><h2>Recent releases</h2><ul>

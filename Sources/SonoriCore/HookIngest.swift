@@ -46,6 +46,7 @@ public enum HookPayload {
         // then share one receipt identity rather than creating two platform speakers.
         let source = (agent == ClaudeCodeHook.source && GrokBuildHook.isNativePayload(object)) ? GrokBuildHook.source : agent
         guard Platform.named(source) != nil else { throw HookFailure.unsupported }
+        if source == CindyHook.source { return try CindyHook.decode(data) }
         if source == GrokBuildHook.source { return try GrokBuildHook.decode(object) }
         if source == AntigravityHook.source {
             guard let home else { throw HookFailure.invalid }

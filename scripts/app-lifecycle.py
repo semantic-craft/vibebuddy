@@ -192,7 +192,23 @@ def stale_build(app, root=ROOT):
     return None
 
 
-def run(app, preview, minutes=30, open_windows=(), data_directory=None):
+def hook_arguments(preview, data_directory, port, token_file, pipeline):
+    if preview != 'hook':
+        if port is not None or token_file is not None or pipeline:
+            raise ValueError('hook options require --preview hook')
+        return []
+    temporary = Path(tempfile.gettempdir()).resolve()
+    if data_directory is None or not data_directory.resolve().is_relative_to(temporary):
+        raise ValueError('hook preview needs a temporary --data-directory')
+    if token_file is None or not token_file.is_file() or token_file.is_symlink() or not token_file.resolve().is_relative_to(data_directory.resolve()):
+        raise ValueError('hook token must be a regular file inside the temporary data directory')
+    if port is None or not 1024 <= port <= 65535 or port == 9876:
+        raise ValueError('hook preview needs a non-daily port between 1024 and 65535')
+    return ['--hook-port', str(port), '--hook-token-file', str(token_file.resolve()), *(['--hook-pipeline-fixture'] if pipeline else [])]
+
+
+def run(app, preview, minutes=30, open_windows=(), data_directory=None, hook_port=None, hook_token_file=None, pipeline_fixture=False):
+    hook = hook_arguments(preview, data_directory, hook_port, hook_token_file, pipeline_fixture)
     # A failed build leaves the previous App in dist/; running it would test old code (2026-10-19).
     newer = stale_build(app)
     if newer is not None:
@@ -200,7 +216,7 @@ def run(app, preview, minutes=30, open_windows=(), data_directory=None):
     with qa_bundle(app) as (target, locks, directory):
         environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
         # The App quits itself after this many seconds, so a forgotten QA copy never lingers.
-        arguments = ['--ui-smoke-test', '--qa-lifetime-seconds', str(int(minutes * 60))]
+        arguments = ['--ui-smoke-test', '--qa-lifetime-seconds', str(int(minutes * 60)), *hook]
         if preview != 'smoke':
             arguments.append('--' + preview + '-preview')
         # QA-only windows to open at launch (settings, a hosted copy of the menu bar panel).
@@ -395,10 +411,13 @@ def main():
     sub = parser.add_subparsers(dest='action', required=True)
     verify = sub.add_parser('run')
     verify.add_argument('--app', type=Path, default=ROOT / 'dist/Sonori.app')
-    verify.add_argument('--preview', choices=['smoke', 'lineup', 'onboarding'], default='lineup')
+    verify.add_argument('--preview', choices=['smoke', 'lineup', 'onboarding', 'hook'], default='lineup')
     verify.add_argument('--minutes', type=float, default=30, help='the QA App quits itself after this long')
     verify.add_argument('--open', action='append', default=[], choices=['settings', 'menu-panel'], help='also open this window at launch (repeatable)')
     verify.add_argument('--data-directory', type=Path, help='keep the isolated state here so a second QA launch finds it (restart checks)')
+    verify.add_argument('--hook-port', type=int)
+    verify.add_argument('--hook-token-file', type=Path)
+    verify.add_argument('--pipeline-fixture', action='store_true')
     sub.add_parser('recover')
     installer = sub.add_parser('install')
     installer.add_argument('--app', required=True, type=Path)
@@ -408,7 +427,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == 'run':
-            return run(args.app.absolute(), args.preview, args.minutes, args.open, args.data_directory and args.data_directory.absolute())
+            return run(args.app.absolute(), args.preview, args.minutes, args.open, args.data_directory and args.data_directory.absolute(), args.hook_port, args.hook_token_file, args.pipeline_fixture)
         if args.action == 'recover':
             recover(session_root())
         elif args.action == 'start':

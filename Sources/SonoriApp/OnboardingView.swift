@@ -139,7 +139,7 @@ struct OnboardingView: View {
                     Image(systemName: status.isReady ? "checkmark.circle.fill" : "circle.dashed")
                         .foregroundStyle(status.isReady ? .green : .secondary).accessibilityHidden(true)
                     Text(status.platform.name).frame(width: Theme.Size.onboardingSourceLabel, alignment: .leading)
-                    Text(HookInstaller.hookFile(for: status.platform.id).map { "~/" + $0 } ?? "只读会话监听").font(Theme.Font.meta.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Text(status.connectionHint).font(Theme.Font.meta.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
                     Text(status.label).font(Theme.Font.meta).foregroundStyle(status.isReady ? .primary : .secondary)
                 }.accessibilityElement(children: .combine).accessibilityIdentifier(AXID.child(AXID.onboardingSourcePath, status.id))

@@ -223,9 +223,15 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-10-25T02:09:30Z"
+      },
+      {
+        "number": 361,
+        "reason": null,
+        "state": "open",
+        "updated_at": "2026-11-03T16:10:50Z"
       }
     ],
-    "main": "86ec5c4e2e91c7525ba9fa8df399aa5b322bc9e4",
+    "main": "193dbddd092e1eb5cf966e0e13bf82e369e2da74",
     "open_pulls": [],
     "pulls": [
       {
@@ -583,7 +589,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-10-25T02:15:07.883457Z",
+  "observed_at": "2026-11-03T16:19:44.210613Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -909,8 +915,8 @@
             },
             {
               "kind": "release",
-              "ref": "v0.12.1",
-              "note": "arm64 公开包及 SHA256 发布，公证和 Gatekeeper 通过；日常安装使用原开发签名。"
+              "note": "arm64 公开包及 SHA256 发布，公证和 Gatekeeper 通过；日常安装使用原开发签名。",
+              "ref": "v0.12.1"
             }
           ],
           "id": "installation-record",
@@ -998,18 +1004,28 @@
           "title": "以当前版本补齐真实体验证据"
         },
         {
-          "id": "cindy-announcements",
-          "title": "Cindy 本机回报播报",
-          "status": "planned",
-          "summary": "设计已批准：出口 hook 与随包 Node worker 转发到 Sonori 现有 HTTP；只转发最终回复，不保存正文、不重试补播。产品尚未实现、安装或验收。",
-          "next": "按设计文件清单实现，以 scripts/check 和有限 QA 验证自检；插件包校验与真实 Cindy 宿主验证单独完成。",
           "evidence": [
             {
               "kind": "file",
-              "ref": "docs/designs/cindy-announcements.md",
-              "note": "已批准的技术方案、逐文件实施计划及验证边界。"
+              "note": "现行接口、验证入口及宿主未验证边界。",
+              "ref": "docs/designs/cindy-announcements.md"
+            },
+            {
+              "kind": "file",
+              "note": "真实 worker 到隔离 Sonori 接收器和合成播放链路的有限验证入口。",
+              "ref": "scripts/verify-cindy.py"
+            },
+            {
+              "kind": "issue",
+              "note": "源码接入与离线、隔离自验证的实现范围，不含宿主安装。",
+              "ref": 361
             }
-          ]
+          ],
+          "id": "cindy-announcements",
+          "next": "补官方插件包与短宿主任务，核对实际出口事件和跨来源双播；已有离线与隔离检查不重复验收。",
+          "status": "unverified",
+          "summary": "Cindy 出口 hook 与随包 Node worker 已接入现有 HTTP、收件箱与播放链路；默认关闭，只收最终回复，不落正文、不重试。源码与隔离自验证已提供；尚未用 Forge 打包、安装插件或验证真实 Cindy 宿主，不在当前公开包中。",
+          "title": "Cindy 本机回报播报"
         }
       ],
       "title": "下一步与覆盖范围"
@@ -1054,7 +1070,8 @@
       345,
       349,
       353,
-      356
+      356,
+      361
     ],
     "pulls": [
       282,
