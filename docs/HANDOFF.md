@@ -37,6 +37,10 @@
 - 整机断网未测；既有 App 离线静默入箱、单进程恢复播报已有证据，用户已决定不额外验整机网络切换。
 - 阵容初始焦点在工具栏搜索框。Edge 分块流式实验默认关闭，段间停顿尚未解决。
 
+## 待实现设计
+
+- [Cindy 播报设计](designs/cindy-announcements.md) 已批准：出口 hook → 随包 Node worker → 现有 HTTP 收件与播报链路。尚未实现或安装；下一步按设计中的文件清单、离线门禁和隔离链路验证推进，真实 Cindy 宿主验收另记。
+
 ## 开发入口
 
 回报收不到或没播时查 `/usr/bin/log show --predicate 'subsystem == "Sonori"' --info --last 1h`：类别 `Hook` 记钩子结果，`Playback` 记每条回报的终态与原因代码；不能播的回报会用说话者的音色念一句没播和原因。`scripts/check` 做本地离线检查；`bash scripts/build-app.sh` 构建；`python3 scripts/app-lifecycle.py run --preview lineup` 启动隔离实例。日常安装必须带 `SONORI_SIGN_IDENTITY=auto` 构建并走生命周期安装器。临时报告放 `.scratch`，交付后清理。

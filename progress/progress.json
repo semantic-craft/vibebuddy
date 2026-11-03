@@ -996,6 +996,20 @@
           "status": "unverified",
           "summary": "真实体验验证以 HANDOFF 用户验收清单为依据；页面生成与检查只验证进度产物，不作为体验验收证据。",
           "title": "以当前版本补齐真实体验证据"
+        },
+        {
+          "id": "cindy-announcements",
+          "title": "Cindy 本机回报播报",
+          "status": "planned",
+          "summary": "设计已批准：出口 hook 与随包 Node worker 转发到 Sonori 现有 HTTP；只转发最终回复，不保存正文、不重试补播。产品尚未实现、安装或验收。",
+          "next": "按设计文件清单实现，以 scripts/check 和有限 QA 验证自检；插件包校验与真实 Cindy 宿主验证单独完成。",
+          "evidence": [
+            {
+              "kind": "file",
+              "ref": "docs/designs/cindy-announcements.md",
+              "note": "已批准的技术方案、逐文件实施计划及验证边界。"
+            }
+          ]
         }
       ],
       "title": "下一步与覆盖范围"
