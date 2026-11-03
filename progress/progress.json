@@ -226,12 +226,12 @@
       },
       {
         "number": 361,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-11-03T16:10:50Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-11-03T16:23:05Z"
       }
     ],
-    "main": "193dbddd092e1eb5cf966e0e13bf82e369e2da74",
+    "main": "56b5df78a538e16977422c67549c4f4c57a31ee9",
     "open_pulls": [],
     "pulls": [
       {
@@ -513,6 +513,14 @@
         "merged": true,
         "number": 357,
         "state": "closed"
+      },
+      {
+        "base": "193dbddd092e1eb5cf966e0e13bf82e369e2da74",
+        "head": "83e0bd945de81b2cf02a1ab68a440b411f0725c7",
+        "merge_commit": "56b5df78a538e16977422c67549c4f4c57a31ee9",
+        "merged": true,
+        "number": 362,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -589,7 +597,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-03T16:19:44.210613Z",
+  "observed_at": "2026-11-03T16:35:13.950959Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1019,12 +1027,17 @@
               "kind": "issue",
               "note": "源码接入与离线、隔离自验证的实现范围，不含宿主安装。",
               "ref": 361
+            },
+            {
+              "kind": "pull",
+              "note": "实现证据及后续评论中的官方 Forge 打包、安装启用回执；不代表真实出口事件通过。",
+              "ref": 362
             }
           ],
           "id": "cindy-announcements",
-          "next": "补官方插件包与短宿主任务，核对实际出口事件和跨来源双播；已有离线与隔离检查不重复验收。",
+          "next": "恢复宿主操作，核对 Sonori 接收端版本后做短任务；只补实际出口事件、失败放行和跨来源双播证据。",
           "status": "unverified",
-          "summary": "Cindy 出口 hook 与随包 Node worker 已接入现有 HTTP、收件箱与播放链路；默认关闭，只收最终回复，不落正文、不重试。源码与隔离自验证已提供；尚未用 Forge 打包、安装插件或验证真实 Cindy 宿主，不在当前公开包中。",
+          "summary": "接入源码与隔离自验证已交付。Cindy 自带 Forge 已生成 sonori-reports 0.1.0，包内四个文件与源码一致；本机 Cindy 0.1.124 个人实例已安装启用。安装后电脑操作接口持续超时，未送出宿主测试任务，真实出口事件与端到端播报仍未验证，接收功能不在当前公开 Sonori 包中。",
           "title": "Cindy 本机回报播报"
         }
       ],
@@ -1108,7 +1121,8 @@
       346,
       351,
       352,
-      357
+      357,
+      362
     ]
   }
 }

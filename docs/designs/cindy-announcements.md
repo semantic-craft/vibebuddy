@@ -1,6 +1,6 @@
 # Cindy 本机最终回复播报
 
-Cindy 的出口 hook 经随包 Node worker 向 Sonori 发送最终回复，再复用现有收件箱、摘要、说话者设置和播放队列。来源默认关闭，只使用一个 Cindy 平台说话者。接入源码已实现；插件打包、安装与真实 Cindy 宿主验证仍未完成。
+Cindy 的出口 hook 经随包 Node worker 向 Sonori 发送最终回复，再复用现有收件箱、摘要、说话者设置和播放队列。来源默认关闭，只使用一个 Cindy 平台说话者。接入源码已实现；0.1.0 插件已由 Cindy 自带 Forge 打包，并在本机 Cindy 0.1.124 的个人范围安装启用。实际出口事件与端到端播报仍未验证。
 
 ## 接入契约
 
@@ -46,6 +46,6 @@ python3 scripts/verify-cindy.py --app dist/Sonori.app
 
 ## 插件交付
 
-导入说明见 [INSTALL](../INSTALL.md)，当前边界见 [HANDOFF](../HANDOFF.md)。使用目标 Cindy 的官方 `ghost_forge_pack` 校验并生成插件包；单独通过 manifest 校验不等于完成打包。当前环境没有 Forge 工具，不以手工压缩包冒充官方校验包。
+导入说明见 [INSTALL](../INSTALL.md)，当前边界见 [HANDOFF](../HANDOFF.md)。使用目标 Cindy 的官方 `ghost_forge_pack` 校验并生成插件包；单独通过 manifest 校验不等于完成打包。本机可在 Cindy 的项目会话中调用 `mcp__cindy__ghost_forge_pack`，传入作者源码目录的绝对路径。工具将包生成到源码目录，再原样移到 `dist/cindy/`；不手工压缩代替官方校验。
 
-发布前须在获准的 Cindy 宿主中确认插件装载、实际出口事件、目标引擎正常结束与取消／失败、其他来源双播风险及 worker 失败仍放行。只做覆盖这些缺口的短任务，不重复已有离线回归；在包可用前不向用户追加试听清单。架构约束统一维护在 [DECISIONS](../DECISIONS.md)。
+本机已确认安装与启用，不等于 worker 或出口事件运行成功。发布前仍须在真实 Cindy 宿主中确认实际出口事件、目标引擎正常结束与取消／失败、其他来源双播风险及 worker 失败仍放行。只做覆盖这些缺口的短任务，不重复已有离线回归；在包可用前不向用户追加试听清单。架构约束统一维护在 [DECISIONS](../DECISIONS.md)。
