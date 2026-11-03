@@ -421,5 +421,21 @@ class EntryContractTests(unittest.TestCase):
         self.assertIn('lifecycle.qa_bundle', verification)
 
 
+class HookPreviewTests(unittest.TestCase):
+    def test_requires_isolated_directory_token_and_port(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            token = root / 'hook-token'; token.write_text('x' * 64)
+            args = life.hook_arguments('hook', root, 19876, token, True)
+            self.assertIn('--hook-pipeline-fixture', args)
+            self.assertIn(str(token), args)
+            for preview, directory, port, file in [('lineup', root, 19876, token), ('hook', root, 9876, token), ('hook', Path('/Applications'), 19876, token), ('hook', root, 19876, root / 'missing')]:
+                with self.assertRaises(ValueError):
+                    life.hook_arguments(preview, directory, port, file, True)
+            link = root / 'link'; link.symlink_to(token)
+            with self.assertRaises(ValueError):
+                life.hook_arguments('hook', root, 19876, link, False)
+
+
 if __name__ == '__main__':
     unittest.main()

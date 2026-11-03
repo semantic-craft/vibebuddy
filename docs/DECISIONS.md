@@ -114,3 +114,12 @@ Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个�
 - 载荷对不上时（缺字段，或 `transcriptPath` 不是本会话在 `~/.gemini/antigravity*/brain/` 下的这两个日志之一），状态栏写明哪一项不符；系统日志（子系统 `Sonori`、类别 `Hook`）记事件、原因代码和载荷顶层字段名，不记字段值。收下却没有回报的事件（运行没以回复结束、精简版里没有本轮、没有回复）也在这里记原因代码。真实载荷只在用户的 Mac 上出现，代理不读，这是对不上时唯一能看到的线索。
 
 依据：App 2.25.0 随附的会话记录说明（字段含义，以及「先读精简版、有截断才回查完整版对应行」）；App 内置 language server 的终止原因枚举（`EXECUTOR_TERMINATION_REASON_*`）；[官方 Hooks 文档](https://antigravity.google/docs/hooks)与 2.6.0 更新说明；2.25.0 language server 函数表中 `hooks.BuildHookArgsCommon` 对 `artifacts.GetFullTranscriptPath` 的调用，以及一轮真实对话的拒收日志（`transcriptNotLog` 与载荷字段名，[#341](https://github.com/semantic-craft/sonori/issues/341)）。只看了字段名、枚举与函数表，没有读真实 `~/.gemini` 的内容。
+
+
+## Cindy 最终回复接入
+
+Cindy 来源采用出口 hook、随包 Node worker 和现有 `/hook` 接收链路，默认关闭，统一使用 Cindy 平台说话者。适配器只提供身份、投递 ID、正文与时间，入箱、去重、摘要和声音沿用现有所有者。不读取数据库来补工作目录，不另建正文存储或播放器。
+
+每条回报只尝试发送一次；失败仍向 Cindy 返回 allow，不重写原回复、不补送历史。Node worker 按需运行，通信只到本机 Sonori，RPC 参数不能改变端口或令牌路径。测试通过依赖注入使用临时令牌和隔离端口，不读取真实配置。
+
+Cindy 的 hook ID 是投递 ID，不是持久回合 ID。只保证相同投递身份在当前收件状态下去重；宿主重发、账号切换与底层引擎的跨来源重叠需要真实宿主证据，不能用正文相等猜测身份。接收成功、合成播放和人耳听感分别报告。

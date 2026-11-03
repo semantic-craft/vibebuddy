@@ -166,15 +166,28 @@ final class OnboardingSourceStatusTests: XCTestCase {
         let model = AppModel(store: store, housekeeping: false, sourceRoots: SourceRoots(home: home.appendingPathComponent("home"), localScope: "local:test"))
         var statuses = OnboardingHookStatus.scan(model: model)
         XCTAssertEqual(statuses.map(\.platform.id), Platform.all.map(\.id))
-        XCTAssertEqual(statuses.map(\.state), [.missing, .missing, .listener, .missing, .missing, .listener, .listener])
-        XCTAssertEqual(statuses.map(\.label), ["未安装 Hook", "未安装 Hook", "未启用", "未安装 Hook", "未安装 Hook", "未启用", "未启用"])
+        for status in statuses {
+            switch status.id {
+            case "cindy": XCTAssertEqual(status.state, .pluginWaiting); XCTAssertEqual(status.label, "未启用")
+            case "claude-code", "codex", "antigravity", "grok-build":
+                XCTAssertEqual(status.state, .missing); XCTAssertEqual(status.label, "未安装 Hook")
+            default: XCTAssertEqual(status.state, .listener); XCTAssertEqual(status.label, "未启用")
+            }
+        }
         XCTAssertFalse(statuses.contains(where: \.isReady))
+        model.setPlatformEnabled("cindy", true)
+        let cindy = try XCTUnwrap(OnboardingHookStatus.scan(model: model).first { $0.id == "cindy" })
+        XCTAssertEqual(cindy.state, .pluginWaiting)
+        XCTAssertEqual(cindy.label, "等待 Cindy 回报")
+        XCTAssertEqual(cindy.connectionHint, "在 Cindy 导入 Sonori 插件")
+        XCTAssertFalse(cindy.isReady)
         _ = model.setHookInstalled("codex", true)
         statuses = OnboardingHookStatus.scan(model: model)
-        XCTAssertEqual(statuses[1].state, .installed)
-        XCTAssertTrue(statuses[1].isReady)
+        let codex = try XCTUnwrap(statuses.first { $0.id == "codex" })
+        XCTAssertEqual(codex.state, .installed)
+        XCTAssertTrue(codex.isReady)
         model.setPlatformEnabled("codex", false)
-        XCTAssertEqual(OnboardingHookStatus.scan(model: model)[1].label, "Hook 已安装 · 接收已关闭")
+        XCTAssertEqual(OnboardingHookStatus.scan(model: model).first { $0.id == "codex" }?.label, "Hook 已安装 · 接收已关闭")
     }
 
     @MainActor func testNoSourceUserCanAuditionSystemVoiceAndDefer() throws {

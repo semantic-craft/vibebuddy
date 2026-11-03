@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 3,
+  "id": "sonori-reports",
+  "name": "Sonori",
+  "description": "将 Cindy 的最终回复交给本机 Sonori 播报。需要 Sonori 正在运行并已开启 Cindy 来源；不补播历史回报。",
+  "version": "0.1.0",
+  "minCindyVersion": "0.1.124",
+  "entry": "main.js",
+  "launch": "resident",
+  "subscribe": {
+    "hooks": [
+      "will-assistant-message"
+    ]
+  },
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "json-rpc-stdio",
+    "lifecycle": "on-demand",
+    "idleTimeoutSeconds": 30
+  }
+}
