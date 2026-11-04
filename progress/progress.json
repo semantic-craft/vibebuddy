@@ -231,7 +231,7 @@
         "updated_at": "2026-11-03T16:23:05Z"
       }
     ],
-    "main": "6fe73e869a495991c98e416b29b10675f394d363",
+    "main": "72e94e577d469281ae045b9340201d514e036dc7",
     "open_pulls": [],
     "pulls": [
       {
@@ -526,6 +526,13 @@
     "releases": [
       {
         "draft": false,
+        "id": 433008808,
+        "prerelease": false,
+        "published_at": "2026-11-03T17:25:21Z",
+        "tag": "v0.13.0"
+      },
+      {
+        "draft": false,
         "id": 423099302,
         "prerelease": false,
         "published_at": "2026-10-25T02:13:24Z",
@@ -586,18 +593,11 @@
         "prerelease": false,
         "published_at": "2026-10-19T09:37:48Z",
         "tag": "v0.6.1"
-      },
-      {
-        "draft": false,
-        "id": 416986074,
-        "prerelease": false,
-        "published_at": "2026-10-19T06:46:04Z",
-        "tag": "v0.6.0"
       }
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-03T17:14:53.893709Z",
+  "observed_at": "2026-11-04T14:28:22.835268Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -930,7 +930,7 @@
           "id": "installation-record",
           "next": "确认本轮日语短讯的真实播报和听感；其他体验仍按 HANDOFF。",
           "status": "unverified",
-          "summary": "本机已更新为 0.12.1 build 31，沿用 Apple Development 固定签名，经生命周期安装器备份旧包、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包源自同一提交，另以 Developer ID 签名、公证、staple 和 Gatekeeper 验证后发布；日常包不套用其公证结论。已提交长版本说明到真实播报链路，人耳听感未确认。 本轮发现 Codex 原选读原文，已通过界面切到简短摘要，并回读项目为读摘要／日文，Gentle Butler 音色不变。",
+          "summary": "本机已更新为 0.13.0 build 32，沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包另以 Developer ID 签名，经公证、staple 和 Gatekeeper 验证发布。Cindy 的真实收件与 Gemini 播放完成已有证据，人耳听感未确认；日语短讯体验仍按 HANDOFF。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -1035,9 +1035,9 @@
             }
           ],
           "id": "cindy-announcements",
-          "next": "本机正常回报链路已验证；公开发布时按目标引擎补必要缺口，不重复离线验收。",
+          "next": "接入已发布并安装；遇到具体问题时补对应场景，不重复已有验收。",
           "status": "done",
-          "summary": "源码与隔离自验证已交付。官方 Forge 0.1.0 插件在 Cindy 0.1.124 安装启用；本机稳定签名 Sonori 已更新并开启 Cindy。真实 Codex 短任务的最终回复已收件，界面为 1 条，同一回报的 Gemini 播放完成；本次未见其他来源回报。公开发行、其他引擎、取消／失败与人耳听感未覆盖。",
+          "summary": "Sonori 0.13.0 build 32 与官方 Forge 0.1.0 插件已公开发布，附 SHA256。本机已更新并保持 Cindy 接收启用；Cindy 0.1.124 Codex 短任务已确认最终回复收件、界面 1 条与同一回报 Gemini 播放完成。本次未见其他来源回报；其他引擎、取消／失败、worker 故障与人耳听感未覆盖。",
           "title": "Cindy 本机回报播报"
         }
       ],

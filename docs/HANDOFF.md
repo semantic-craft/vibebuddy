@@ -2,10 +2,10 @@
 
 当前能力见 [README](../README.md)，实现约束见 [DECISIONS](DECISIONS.md)，安装见 [INSTALL](INSTALL.md)。已完成工作的细节留在 PR 与 GitHub Release。
 
-## 版本与交付（2026-10-25）
+## 版本与交付（2026-11-04）
 
-- 公开版：[0.12.1 build 31](https://github.com/semantic-craft/sonori/releases/tag/v0.12.1) 已发布 arm64 安装包，Developer ID 签名、Apple 公证、staple 和 Gatekeeper 通过；包含日语新闻短讯（#357）、摘要语言修正（#355）及 0.12.0 后的钩子与拒播诊断修复。
-- 本机：`~/Applications/Sonori.app` 已更新为 0.12.1 build 31，沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置。与公开包源自同一提交，签名身份不同；日常包不套用公开包的公证结论。
+- 公开版：[0.13.0 build 32](https://github.com/semantic-craft/sonori/releases/tag/v0.13.0) 已发布 arm64 安装包与 Cindy 插件包，Developer ID 签名、Apple 公证、staple 和 Gatekeeper 通过；包含 Cindy 回报播报（#362、#364）和 0.12.1 已有的日语短讯与播报诊断修复。
+- 本机：`~/Applications/Sonori.app` 已更新为 0.13.0 build 32，沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。与公开包源自同一提交，签名身份不同；日常包不套用公开包的公证结论。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。
 - 日语简短摘要为两三句新闻短讯，目标 80–120 字、上限 160 字；本轮将 Codex 从读原文切到简短摘要，项目回读为读摘要／日文，Gentle Butler 音色不变；已送入长版本说明试听，人耳确认仍按下表。
@@ -39,7 +39,7 @@
 
 ## Cindy 接入
 
-- [Cindy 接入契约与自验证](designs/cindy-announcements.md)：源码与隔离验证已交付；官方 Forge 0.1.0 插件已在 Cindy 0.1.124 安装启用。本机 Sonori 已更新为包含 Cindy 的稳定签名构建并开启接收。真实 Codex 引擎短任务已完成：Cindy 最终回复 → Sonori 收到 1 条 → Gemini 播放完成，同一回报标识对应；本次未见其他来源回报。公开发行包尚未包含此接入，其他引擎、取消／失败及人耳听感未覆盖；不重复已有离线验收。
+- [Cindy 接入契约与自验证](designs/cindy-announcements.md)：接收端与官方 Forge 0.1.0 插件已随 [v0.13.0](https://github.com/semantic-craft/sonori/releases/tag/v0.13.0) 分发；本机 0.13.0 build 32 已安装，插件保持启用。真实 Codex 引擎短任务已完成：Cindy 最终回复 → Sonori 收到 1 条 → Gemini 播放完成，同一回报标识对应；本次未见其他来源回报。其他引擎、取消／失败、worker 故障及人耳听感未覆盖；不重复已有离线验收。
 
 ## 开发入口
 
