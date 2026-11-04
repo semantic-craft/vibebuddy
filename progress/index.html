@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-03T17:14:53.893709Z</p>
-<p>Main: <code>main: 6fe73e869a495991c98e416b29b10675f394d363</code></p>
+<p>Observed: 2026-11-04T14:28:22.835268Z</p>
+<p>Main: <code>main: 72e94e577d469281ae045b9340201d514e036dc7</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
@@ -70,7 +70,7 @@
 <article id="release-0101"><h3>0.10.1 发布依据</h3><span class="badge">done</span><p>以 GitHub Release 快照中的发布时间与发布标记判断发布状态；发布证据不代表用户安装或设备验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">release v0.10.1: GitHub Release 的发布时间与发布标记。</a></li>
 </ul><p>Next: 安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。</p></article>
-<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机已更新为 0.12.1 build 31，沿用 Apple Development 固定签名，经生命周期安装器备份旧包、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包源自同一提交，另以 Developer ID 签名、公证、staple 和 Gatekeeper 验证后发布；日常包不套用其公证结论。已提交长版本说明到真实播报链路，人耳听感未确认。 本轮发现 Codex 原选读原文，已通过界面切到简短摘要，并回读项目为读摘要／日文，Gentle Butler 音色不变。</p><ul>
+<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机已更新为 0.13.0 build 32，沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包另以 Developer ID 签名，经公证、staple 和 Gatekeeper 验证发布。Cindy 的真实收件与 Gemini 播放完成已有证据，人耳听感未确认；日语短讯体验仍按 HANDOFF。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/issues/353">issue 353: 内存核对确认实际中文输出；修复后真实两家 TTS 完成正文播放，最终安装包另验 MiniMax，听感未确认。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.1">release v0.12.1: arm64 公开包及 SHA256 发布，公证和 Gatekeeper 通过；日常安装使用原开发签名。</a></li>
 </ul><p>Next: 确认本轮日语短讯的真实播报和听感；其他体验仍按 HANDOFF。</p></article>
@@ -92,15 +92,16 @@
 <article id="next-verification"><h3>以当前版本补齐真实体验证据</h3><span class="badge">unverified</span><p>真实体验验证以 HANDOFF 用户验收清单为依据；页面生成与检查只验证进度产物，不作为体验验收证据。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 用户验收清单是待确认体验与下一步操作的依据。</a></li>
 </ul><p>Next: 按 HANDOFF 清单记录实际结果；更新进度时先 refresh，再 render 与 check。</p></article>
-<article id="cindy-announcements"><h3>Cindy 本机回报播报</h3><span class="badge">done</span><p>源码与隔离自验证已交付。官方 Forge 0.1.0 插件在 Cindy 0.1.124 安装启用；本机稳定签名 Sonori 已更新并开启 Cindy。真实 Codex 短任务的最终回复已收件，界面为 1 条，同一回报的 Gemini 播放完成；本次未见其他来源回报。公开发行、其他引擎、取消／失败与人耳听感未覆盖。</p><ul>
+<article id="cindy-announcements"><h3>Cindy 本机回报播报</h3><span class="badge">done</span><p>Sonori 0.13.0 build 32 与官方 Forge 0.1.0 插件已公开发布，附 SHA256。本机已更新并保持 Cindy 接收启用；Cindy 0.1.124 Codex 短任务已确认最终回复收件、界面 1 条与同一回报 Gemini 播放完成。本次未见其他来源回报；其他引擎、取消／失败、worker 故障与人耳听感未覆盖。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/designs/cindy-announcements.md">file docs/designs/cindy-announcements.md: 现行接口、验证入口及宿主未验证边界。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/verify-cindy.py">file scripts/verify-cindy.py: 真实 worker 到隔离 Sonori 接收器和合成播放链路的有限验证入口。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/issues/361">issue 361: 源码接入与离线、隔离自验证的实现范围，不含宿主安装。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/362">pull 362: 实现及后续评论中的 Forge、安装、真实 Codex 回报与 Gemini 播放完成证据。</a></li>
-</ul><p>Next: 本机正常回报链路已验证；公开发布时按目标引擎补必要缺口，不重复离线验收。</p></article>
+</ul><p>Next: 接入已发布并安装；遇到具体问题时补对应场景，不重复已有验收。</p></article>
 </section>
 <section><h2>Open pull requests</h2><ul>
 </ul><h2>Recent releases</h2><ul>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.13.0">v0.13.0</a> 2026-11-03T17:25:21Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.1">v0.12.1</a> 2026-10-25T02:13:24Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.0">v0.12.0</a> 2026-10-22T13:53:25Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.11.0">v0.11.0</a> 2026-10-22T04:43:01Z (draft: False, prerelease: False)</li>
@@ -110,5 +111,4 @@
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.8.0">v0.8.0</a> 2026-10-20T05:21:59Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.7.0">v0.7.0</a> 2026-10-19T10:39:52Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.6.1">v0.6.1</a> 2026-10-19T09:37:48Z (draft: False, prerelease: False)</li>
-<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.6.0">v0.6.0</a> 2026-10-19T06:46:04Z (draft: False, prerelease: False)</li>
 </ul></section></html>

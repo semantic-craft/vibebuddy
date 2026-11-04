@@ -120,13 +120,13 @@ python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app" --apply
 离线回归：`python3 scripts/test-app-lifecycle.py` 与 `python3 scripts/test-app-registration.py`。
 
 
-## Cindy 接入（开发版）
+## Cindy 接入
 
-Cindy 通过独立的 Sonori 插件发送最终回复。插件源码位于 [plugins/cindy](../plugins/cindy)，目标宿主为 Cindy 0.1.124 起；当前没有随公开 Sonori 发行包提供已验收的 Cindy 插件。
+Cindy 通过独立的 Sonori 插件发送最终回复。插件源码位于 [plugins/cindy](../plugins/cindy)，目标宿主为 Cindy 0.1.124 起。Sonori 0.13.0 起的 Release 提供 `sonori-reports-0.1.0.cindy` 与 `.sha256`；下载后先核对校验文件。
 
-1. 在 Cindy 的 Forge 环境中，对该源码目录调用 `ghost_forge_pack` 校验和打包。可在 Cindy 的项目会话调用 `mcp__cindy__ghost_forge_pack`，传入 `plugins/cindy` 的绝对路径。工具在源码目录生成包，可原样移到 `dist/cindy/`。
+1. 使用 Release 附带的插件包；维护者重新打包时，在 Cindy 的 Forge 环境中对源码目录调用 `ghost_forge_pack`，不手工压缩代替官方校验。
 2. 在 Cindy 导入生成的 `.cindy` 包并启用。按宿主显示确认读取回复和 Node 工作进程能力；不需要提供模型密钥，也不需要在聊天里粘贴 Sonori 令牌。
-3. 启动包含 Cindy 接收功能的 Sonori，在「设置 › 平台」启用 Cindy。使用同一平台说话者设置音色和播报方式。
+3. 启动 Sonori 0.13.0 或以上版本，在「设置 › 平台」启用 Cindy。使用同一平台说话者设置音色和播报方式。
 
 插件只在本机发送一次回报；Sonori 没运行、来源关闭或请求失败时不补送，Cindy 回复照常完成。worker 只读取本用户 Sonori 的 `hook-token`，不使用 Cindy 的语音或模型凭据。不要更改共享令牌来停用插件，在 Cindy 停用插件或在 Sonori 关闭 Cindy 来源即可。
 
