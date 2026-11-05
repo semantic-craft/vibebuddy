@@ -1,29 +1,9 @@
 import SonoriCore
 import SwiftUI
 
-/// Icon and colour only; every other platform fact lives in `SonoriCore.Platform`.
+/// Platform display facts that need a view or the SwiftUI colour vocabulary. The icon and
+/// tile colour live only in `BrandMark.platform(_:)`, so there is one mapping to keep right.
 extension Platform {
-    var symbol: String {
-        switch id {
-        case "claude-code": "asterisk"
-        case "deepseek-harness", "codex", "grok-build": "terminal"
-        case "antigravity": "sparkles"
-        case "grok-bot": "bubble.left.and.bubble.right"
-        case "herdr": "rectangle.split.3x1"
-        default: "app.dashed"
-        }
-    }
-    var color: Color {
-        switch id {
-        case "claude-code": .orange
-        case "deepseek-harness", "codex": .blue
-        case "antigravity": .indigo
-        case "grok-build": .primary
-        case "grok-bot": .teal
-        case "herdr": .mint
-        default: .secondary
-        }
-    }
     /// The known platform, else a 「其他平台」 placeholder for display.
     static func display(_ id: String) -> Platform {
         named(id) ?? Platform(id: id, name: "其他平台", requiresOptIn: false, speakerPolicy: .platform)

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Brand marks as 24×24 SVG path data, drawn white on a brand-coloured rounded
@@ -5,13 +6,25 @@ import SwiftUI
 /// for OpenAI, Cursor, Gemini, MiniMax, ByteDance (Doubao), DeepSeek, Qwen,
 /// Microsoft Edge and Apple; VibeBuddy's reductions (MIT, same author) for
 /// Grok, Grok Bot and Antigravity.
+///
+/// Cindy's mark is a bundled bitmap instead of a path: its official icon is an
+/// illustration (red field, girl and black cat), so it cannot be reduced to a single
+/// path the way the flat logos above can. The images in `Resources/cindy-mark-*.png`
+/// were exported from the Cindy app icon installed on this Mac
+/// (`/Applications/Cindy.app/Contents/Resources/electron.icns`, 1024×1024), cropped to
+/// the artwork's opaque bounds, then scaled to the two tile sizes Sonori draws (28pt and
+/// 20pt) at 1× and 2×. It is Cindy's own artwork; no further licence is claimed here.
 struct BrandMark: Equatable {
     let path: String?
     let symbol: String
     let tint: Color
+    /// Bundled raster mark for artwork that cannot be reduced to one path; nil keeps the
+    /// path/symbol form. `BrandTile` resolves it through `MarkImage`.
+    var image: String? = nil
 
     static func platform(_ source: String) -> BrandMark {
         switch source {
+        case "cindy": return .init(path: nil, symbol: "sparkles", tint: .brand(0xF70121), image: "cindy-mark")
         case "claude-code": return .init(path: nil, symbol: "asterisk", tint: .brand(0xD97757))
         case "deepseek-harness": return .init(path: Paths.deepseek, symbol: "terminal", tint: .brand(0x4D6BFE))
         case "codex": return .init(path: Paths.openai, symbol: "terminal", tint: .brand(0x1D1D1F))
@@ -63,17 +76,53 @@ extension Color {
 struct BrandTile: View {
     let mark: BrandMark
     var size: CGFloat = Theme.Size.tile
+    private var tile: RoundedRectangle { RoundedRectangle(cornerRadius: size * Theme.Radius.tileRatio, style: .continuous) }
     var body: some View {
-        RoundedRectangle(cornerRadius: size * Theme.Radius.tileRatio, style: .continuous)
-            .fill(mark.tint)
-            .overlay {
-                if let path = mark.path {
-                    SVGPathShape(path).fill(.white).frame(width: size * Theme.Size.markRatio, height: size * Theme.Size.markRatio)
-                } else {
-                    Image(systemName: mark.symbol).font(Theme.Font.tileSymbol).foregroundStyle(.white)
-                }
+        ZStack {
+            tile.fill(mark.tint)
+            // A bitmap mark fills the tile edge to edge like an app icon; the tile's own
+            // continuous corners do the clipping. A missing image falls back to the symbol.
+            if let image = mark.image, let raster = MarkImage.load(image, size: size) {
+                Image(nsImage: raster).resizable().interpolation(.high)
+            } else if let path = mark.path {
+                SVGPathShape(path).fill(.white).frame(width: size * Theme.Size.markRatio, height: size * Theme.Size.markRatio)
+            } else {
+                Image(systemName: mark.symbol).font(Theme.Font.tileSymbol).foregroundStyle(.white)
             }
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        }
+        .frame(width: size, height: size)
+        .clipShape(tile)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Raster brand marks bundled in `Resources`. Each is prepared at the size its tile draws
+/// (`<base>-<pt>.png`) plus a 2× companion (`<base>-<pt>@2x.png`), so both Retina and 1×
+/// windows draw a natively sized bitmap instead of scaling one large render.
+enum MarkImage {
+    /// Decoded marks by tier; the tiles redraw on every list update and a decode per draw
+    /// would be wasted work. `NSCache` is thread-safe, and tiles are only built on the main actor.
+    private nonisolated(unsafe) static let cache = NSCache<NSString, NSImage>()
+
+    static func url(_ base: String, size: CGFloat, scale: Int = 1) -> URL? {
+        let name = "\(base)-\(Int(size.rounded()))" + (scale > 1 ? "@\(scale)x" : "")
+        return Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Resources")
+    }
+
+    static func load(_ base: String, size: CGFloat) -> NSImage? {
+        let key = "\(base)-\(Int(size.rounded()))" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        let logical = NSSize(width: size, height: size)
+        let image = NSImage(size: logical)
+        for scale in [1, 2] {
+            guard let source = url(base, size: size, scale: scale),
+                  let data = try? Data(contentsOf: source),
+                  let representation = NSBitmapImageRep(data: data) else { continue }
+            representation.size = logical
+            image.addRepresentation(representation)
+        }
+        guard !image.representations.isEmpty else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
     }
 }
