@@ -77,13 +77,13 @@ import SonoriCore
     func testRegistryPreservesSourceOptInAndUnknownFallback() {
         let expected: [String: Bool] = ["cindy": true, "claude-code": true, "codex": false,
                                       "deepseek-harness": true, "antigravity": true, "grok-build": true,
-                                      "grok-bot": true, "herdr": true]
+                                      "zcode": true, "grok-bot": true, "herdr": true]
         XCTAssertEqual(Set(Platform.all.map(\.id)), Set(expected.keys))
         for (source, requiresOptIn) in expected {
             XCTAssertEqual(Platform.named(source)?.requiresOptIn, requiresOptIn, source)
         }
         XCTAssertTrue(Platform.all.allSatisfy(\.isShortLived))
         XCTAssertEqual(Platform.display("fixture-unknown").name, "其他平台")
-        XCTAssertNil(Platform.named("cursor")); XCTAssertNil(Platform.named("zcode")); XCTAssertNil(Platform.named("grok-bot-cache"))
+        XCTAssertNil(Platform.named("cursor")); XCTAssertNil(Platform.named("grok-bot-cache"))
     }
 }

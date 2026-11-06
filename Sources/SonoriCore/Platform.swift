@@ -1,8 +1,8 @@
 import Foundation
 
 /// One agent tool that produces reports (GLOSSARY: 平台). Claude Code, Codex,
-/// Antigravity and Grok Build use hooks; Antigravity reads the transcript named by its hook.
-/// DSH watches session files, Grok Bot watches its client cache, and Herdr subscribes
+/// Antigravity, Grok Build and ZCode use hooks; Antigravity reads the transcript named by its
+/// hook. DSH watches session files, Grok Bot watches its client cache, and Herdr subscribes
 /// to agent states over a local socket. This registry is the sole platform list.
 public struct Platform: Hashable, Sendable, Identifiable {
     /// Which speaker voices a session (#176).
@@ -32,6 +32,7 @@ public struct Platform: Hashable, Sendable, Identifiable {
         .init(id: "deepseek-harness", name: "DeepSeek Harness", requiresOptIn: true, speakerPolicy: .platform),
         .init(id: AntigravityHook.source, name: "Antigravity", requiresOptIn: true, speakerPolicy: .project),
         .init(id: GrokBuildHook.source, name: "Grok Build", requiresOptIn: true, speakerPolicy: .project),
+        .init(id: ZCodeHook.source, name: "ZCode", requiresOptIn: true, speakerPolicy: .project),
         // Each bot is a speaker of its own, filed like a project (`GrokBotFeed`).
         .init(id: GrokBotCache.source, name: "Grok Bot", requiresOptIn: true, speakerPolicy: .project),
         // Each agent in each project Herdr runs is a speaker (`HerdrFeed`).

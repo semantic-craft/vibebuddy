@@ -48,6 +48,7 @@ public enum HookPayload {
         guard Platform.named(source) != nil else { throw HookFailure.unsupported }
         if source == CindyHook.source { return try CindyHook.decode(data) }
         if source == GrokBuildHook.source { return try GrokBuildHook.decode(object) }
+        if source == ZCodeHook.source { return try ZCodeHook.decode(object) }
         if source == AntigravityHook.source {
             guard let home else { throw HookFailure.invalid }
             return try AntigravityHook.decode(object, event: event, home: home)

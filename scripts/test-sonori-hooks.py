@@ -23,22 +23,56 @@ class InstallerTests(unittest.TestCase):
             installer.configure(home, "uninstall", ["grok-build"], custom)
             self.assertNotIn("sonori-hook.sh", path.read_text())
 
-    def test_retired_zcode_uninstall_cleans_only_owned_entry(self):
+    def test_zcode_installs_under_events_and_turns_on_the_switch(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root).resolve()
+            installer.configure(home, "install", ["zcode"])
+            path = home / ".zcode/cli/config.json"
+            value = json.loads(path.read_text())
+            self.assertTrue(value["hooks"]["enabled"])
+            self.assertEqual(sorted(value["hooks"][installer.ZCODE_EVENTS_KEY]), ["Stop", "UserPromptSubmit"])
+            script = str(home / "Library/Application Support/Sonori/bin/sonori-hook.sh")
+            for event in ["UserPromptSubmit", "Stop"]:
+                [entry] = value["hooks"][installer.ZCODE_EVENTS_KEY][event]
+                self.assertEqual(entry["hooks"], [{"type": "process", "command": script, "args": ["zcode"], "timeoutMs": 10000}])
+            installer.configure(home, "install", ["zcode"])
+            self.assertEqual(json.loads(path.read_text()), value)
+
+    def test_zcode_switched_off_hooks_stop_the_install_and_leave_the_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root).resolve()
+            path = home / ".zcode/cli/config.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"mcp": {"keep": True}, "hooks": {"enabled": False, "timeoutMs": 700}}))
+            raw = path.read_bytes()
+            with self.assertRaises(ValueError): installer.configure(home, "install", ["zcode"])
+            self.assertEqual(path.read_bytes(), raw)
+            # An explicit `enabled: true` installs without touching it.
+            path.write_text(json.dumps({"mcp": {"keep": True}, "hooks": {"enabled": True, "timeoutMs": 700}}))
+            installer.configure(home, "install", ["zcode"])
+            value = json.loads(path.read_text())
+            self.assertEqual(value["mcp"], {"keep": True})
+            self.assertTrue(value["hooks"]["enabled"])
+            self.assertEqual(value["hooks"]["timeoutMs"], 700)
+
+    def test_zcode_legacy_shell_entry_migrates_and_uninstall_cleans_both_forms(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root).resolve()
             path = home / ".zcode/cli/config.json"
             path.parent.mkdir(parents=True)
             script = str(home / "Library/Application Support/Sonori/bin/sonori-hook.sh")
-            own = {"type": "process", "command": script, "args": ["zcode"]}
+            command = f"'{script}' zcode"
+            legacy = {"type": "command", "command": command}
+            own = {"type": "process", "command": script, "args": ["zcode"], "timeoutMs": 10000}
             other = {"type": "command", "command": "other"}
-            path.write_text(json.dumps({"hooks": {"enabled": False, "timeoutMs": 700,
-                "events": {"Stop": [{"hooks": [other]}, {"hooks": [own]}]}}}))
-            with self.assertRaises(ValueError): installer.configure(home, "install", ["zcode"])
-            installer.configure(home, "uninstall", ["zcode"])
+            path.write_text(json.dumps({"hooks": {"timeoutMs": 700, "events": {"Stop": [{"hooks": [other]}, {"hooks": [legacy]}]}}}))
+            installer.configure(home, "install", ["zcode"])
             value = json.loads(path.read_text())
-            self.assertFalse(value["hooks"]["enabled"])
-            self.assertEqual(value["hooks"]["timeoutMs"], 700)
-            self.assertEqual(value["hooks"]["events"]["Stop"], [{"hooks": [other]}])
+            self.assertTrue(value["hooks"]["enabled"])
+            self.assertEqual(value["hooks"]["events"]["Stop"], [{"hooks": [other]}, {"hooks": [own]}])
+            installer.configure(home, "uninstall", ["zcode"])
+            self.assertEqual(json.loads(path.read_text()),
+                             {"hooks": {"enabled": True, "timeoutMs": 700, "events": {"Stop": [{"hooks": [other]}]}}})
 
     def test_all_agents_idempotent_and_uninstall_preserves_other_hooks(self):
         with tempfile.TemporaryDirectory() as root:
@@ -111,7 +145,7 @@ class InstallerTests(unittest.TestCase):
             self.assertIn('77',p.read_text())
 
     def test_retired_target_rejected_before_any_write(self):
-        for agent in ["claude", "gemini", "cursor", "zcode", "opencode"]:
+        for agent in ["claude", "gemini", "cursor", "opencode"]:
             with self.subTest(agent=agent), tempfile.TemporaryDirectory() as root:
                 result = subprocess.run([sys.executable, str(Path(__file__).with_name("sonori-hooks.py")),
                                          "install", "--home", root, "--agents", agent], capture_output=True)

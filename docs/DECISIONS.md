@@ -52,6 +52,14 @@ Edge 分块边合成边播实验保持默认关闭：目前每段独立播放器
 
 用户要求恢复 Grok Build 并核对最新文档。采用 [官方 Hooks](https://docs.x.ai/build/features/hooks) 的 `~/.grok/hooks/sonori.json`，注册 `UserPromptSubmit` 与 `Stop`；不恢复已删除的会话文件轮询。按 [官方源码 event.rs](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs) 解析原生 camelCase 载荷，以 `promptId` 和回复内容的哈希生成回执身份，旧载荷无 promptId 时用事件时间；保持默认关闭，安装即启用，按平台 × 项目分配声音。Grok 会兼容加载 Claude 的 Hook，所以经 Claude 命令转发的原生 Grok 载荷也归回 Grok，不能绕过 Grok 开关或双播。失败、取消、子任务不当完成回报。`Stop` 是停止检查点，其他 Hook 可以要求继续，无法仅凭这一事件保证最终回复绝不再变；正文变化允许产生新回报。自定义 `GROK_HOME` 由 Sonori 进程环境或安装脚本 `--grok-home` 指定，隔离实例不继承真实目录。
 
+## 2026-11-06 · ZCode 恢复为原生 Hook 平台
+
+用户要求把 ZCode 接回来，按其他智能体的方式播报任务进展。不复用 #107 读 ZCode 本地 SQLite 等最终 anchor 的做法：上游已改用原生 Hook（[zai-org/ZCode](https://github.com/zai-org/ZCode) v3.17.2，`a9fe401`，本机桌面 App 与随附 CLI 同版本）。采用用户配置 `~/.zcode/cli/config.json` 的 `hooks.events`，注册 `UserPromptSubmit` 与 `Stop` 两条 `process` 钩子；ZCode 的配置级钩子默认不运行（`hooks.enabled: false`），安装时开关未设置就打开，用户显式关闭则拒绝安装并提示自行打开。卸载只删 Sonori 自己的条目（含 2026-10 旧 `command` 形式），不动 `enabled`、`timeoutMs` 与其他钩子。默认关闭，安装即启用，按平台 × 项目分配声音；`zcode` 离开下线平台表，历史说话者若仍在会被保留。
+
+解码按上游 contracts 与 `runStopHooks`／`runUserPromptSubmitHooks` 实发载荷：`Stop` 用完整最终回复 `responseText`（缺省用截断的 `responsePreview`）加 `turnId` 作回执身份，同一 `turnId` 重投去重；`stop_hook_active` 为真表示另一条钩子要求继续、非最终回复，不当完成；子代理与工作流子会话带 `agentName`（`zcode-<type>`、`zcode-workflow`、`zcode-expert`），只有不带它的主会话回合才算用户回合。`turnId` 是上游 camelCase 原生字段，兼容别名不含 snake_case 版本，解码以实发字段为准。
+
+依据：#367 用户要求；上游 v3.17.2 源码（`apps/zcode-cli/packages/contracts/src/hooks/index.ts`、`core/src/runtime/methods/hooks.ts`、`core/src/hooks/configured-runner-input.ts`）；本机 ZCode 3.17.2 桌面 App 随附 CLI（`glm/zcode.cjs`，包版本 0.17.1）在隔离 HOME 下实跑核对两事件载荷；真实 CLI → Sonori 隔离实例验收见 PR。
+
 ## 2026-10-21 · Grok Bot 以缓存监视重新接入
 
 用户要求把 Grok Bot（桌面聊天 App，`com.anysphere.sand`，不是 Grok Build）接回来，原话：「每个机器人都有自己的声音设置，实时播报，不存储任何记录」。这部分推翻 2026-10-20 去掉文件轮询的取舍，只对 Grok Bot：它的 Bot 跑在云端，本机没有 Hook 可装，客户端缓存是唯一能拿到回复的地方。

@@ -3,9 +3,15 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-04T14:28:22.835268Z</p>
-<p>Main: <code>main: 72e94e577d469281ae045b9340201d514e036dc7</code></p>
+<p>Observed: 2026-11-06T03:22:06.336755Z</p>
+<p>Main: <code>main: 830d2cb42aa224676193283cb812fd3f7033c95d</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
+<article id="zcode-hooks"><h3>ZCode 原生 Hook 播报</h3><span class="badge">done</span><p>ZCode（上游 v3.17.2，CLI 与桌面 App 共用配置）按原生 UserPromptSubmit／Stop 钩子接入：安装写 hooks.events 并打开 hooks.enabled（显式关闭则拒绝并提示），Stop 用完整最终回复与 turnId 去重，续跑检查点、子代理与工作流子会话不播；默认关闭、按项目分配声音。真实 CLI → Hook → 隔离实例验收：两事件各收一次、重投去重、开场与完成（含摘要）各播一次。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/368">pull 368: ZCode 原生 Hook 接入实现与验收。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/issues/367">issue 367: 需求与验收范围。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/DECISIONS.md">file docs/DECISIONS.md: 2026-11-06 ZCode 恢复为原生 Hook 平台的取舍与上游依据。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/test-zcode-hook.py">file scripts/test-zcode-hook.py: 真实 ZCode CLI → 本机 Hook → 隔离实例的离线验收脚本（本地模型替身）。</a></li>
+</ul><p>Next: 桌面 App 内会话、带工具回合与人耳听感按 HANDOFF 用户验收清单确认。</p></article>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/284">pull 284: Herdr 接入实现。</a></li>
@@ -100,6 +106,7 @@
 </ul><p>Next: 接入已发布并安装；遇到具体问题时补对应场景，不重复已有验收。</p></article>
 </section>
 <section><h2>Open pull requests</h2><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/368">#368</a> <code>6fb649ec06c582a209a8200b663dede4dcfaa4ac</code></li>
 </ul><h2>Recent releases</h2><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.13.0">v0.13.0</a> 2026-11-03T17:25:21Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.1">v0.12.1</a> 2026-10-25T02:13:24Z (draft: False, prerelease: False)</li>

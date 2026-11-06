@@ -169,7 +169,7 @@ final class OnboardingSourceStatusTests: XCTestCase {
         for status in statuses {
             switch status.id {
             case "cindy": XCTAssertEqual(status.state, .pluginWaiting); XCTAssertEqual(status.label, "未启用")
-            case "claude-code", "codex", "antigravity", "grok-build":
+            case "claude-code", "codex", "antigravity", "grok-build", "zcode":
                 XCTAssertEqual(status.state, .missing); XCTAssertEqual(status.label, "未安装 Hook")
             default: XCTAssertEqual(status.state, .listener); XCTAssertEqual(status.label, "未启用")
             }

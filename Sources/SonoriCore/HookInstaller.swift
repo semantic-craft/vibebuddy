@@ -22,14 +22,17 @@ public enum CodexHook {
     public static let source = "codex"
 }
 
-public enum HookInstallFailure: Error, Equatable { case unreadableSettings, symlink, changedConcurrently, unsupportedPlatform }
+public enum HookInstallFailure: Error, Equatable { case unreadableSettings, symlink, changedConcurrently, unsupportedPlatform, switchedOff }
 
 /// Edits only Sonori's own entries in the agent's hook file and keeps every other key and hook.
-/// Two layouts: Claude Code and Codex (`~/.claude/settings.json`, `~/.codex/hooks.json`) nest
+/// Three layouts: Claude Code and Codex (`~/.claude/settings.json`, `~/.codex/hooks.json`) nest
 /// `hooks → event → [{hooks: [entry]}]`, one entry under `UserPromptSubmit` (the turn's start)
 /// and one under `Stop` (its end); Antigravity (`~/.gemini/config/hooks.json`) maps a hook name
 /// to `event → [entry]`, so Sonori owns one named group, `sonori`, with `PreInvocation` and
-/// `Stop`. The entries match `scripts/sonori-hooks.py`, so either installer recognises them.
+/// `Stop`; ZCode (`~/.zcode/cli/config.json`) nests one more level, `hooks → enabled + events →
+/// event → [{hooks: [entry]}]`, and runs nothing while `hooks.enabled` is false, so installing
+/// turns that switch on unless the user switched it off explicitly. The entries match
+/// `scripts/sonori-hooks.py`, so either installer recognises them.
 public struct HookInstaller {
     public let home: URL
     public let platform: String
@@ -45,6 +48,7 @@ public struct HookInstaller {
         case CodexHook.source: ".codex/hooks.json"
         case AntigravityHook.source: ".gemini/config/hooks.json"
         case GrokBuildHook.source: ".grok/hooks/sonori.json"
+        case ZCodeHook.source: ".zcode/cli/config.json"
         default: nil
         }
     }
@@ -54,6 +58,8 @@ public struct HookInstaller {
         self.grokHome = grokHome ?? home.appendingPathComponent(".grok")
     }
     private var named: Bool { platform == AntigravityHook.source }
+    /// ZCode keeps its events one level deeper (`hooks.events`) behind an `enabled` switch.
+    private var nestedEvents: Bool { platform == ZCodeHook.source }
     /// This platform's events, in the hook file's key order.
     public var events: [String] { named ? AntigravityHook.events : Self.events }
     public var settings: URL {
@@ -64,7 +70,10 @@ public struct HookInstaller {
     /// Antigravity's payload names no event, so the forwarder is told it as a second argument.
     func command(for event: String) -> String { named ? command + " " + event : command }
     func entry(for event: String) -> [String: Any] {
-        named ? ["type": "command", "command": command(for: event), "timeout": 10] : ["type": "command", "command": command(for: event)]
+        if named { return ["type": "command", "command": command(for: event), "timeout": 10] }
+        // ZCode runs the forwarder without a shell; `timeoutMs` is its only timeout field.
+        if nestedEvents { return ["type": "process", "command": script.path, "args": [platform], "timeoutMs": 10_000] }
+        return ["type": "command", "command": command(for: event)]
     }
 
     /// Both events registered. An installation from before the start line (only `Stop`) reads as
@@ -82,41 +91,73 @@ public struct HookInstaller {
         try writeScript(forwarder)
         var hooks = object[container] as? [String: Any] ?? [:]
         var changed = false
+        if nestedEvents {
+            // ZCode only runs its hooks with `hooks.enabled`; switching it on for the user is
+            // part of installing, but an explicit off is the user's word and stops the install.
+            if hooks["enabled"] as? Bool == false { throw HookInstallFailure.switchedOff }
+            if hooks["enabled"] == nil { hooks["enabled"] = true; changed = true }
+        }
+        var eventMap = nestedEvents ? hooks["events"] as? [String: Any] ?? [:] : hooks
         for event in events {
-            var groups = hooks[event] as? [Any] ?? []
-            guard !groups.contains(where: { ownsEntry($0, event) }) else { continue }
-            let addition: [String: Any] = named ? entry(for: event) : ["hooks": [entry(for: event)]]
-            groups.append(addition)
-            hooks[event] = groups; changed = true
+            let groups = eventMap[event] as? [Any] ?? []
+            // ZCode's first installation (2026-10-15) used the shell `command` form; it moves to
+            // the `process` form so only one entry of ours ever remains.
+            let cleaned = nestedEvents ? groups.removingLegacyZCodeEntries(command: command) : groups
+            if cleaned.count != groups.count {
+                if cleaned.isEmpty { eventMap.removeValue(forKey: event) } else { eventMap[event] = cleaned }
+                changed = true
+            }
+            guard !cleaned.contains(where: { ownsEntry($0, event) }) else { continue }
+            var updated = cleaned
+            if named {
+                updated.append(entry(for: event))
+            } else {
+                updated.append(["hooks": [entry(for: event)]])
+            }
+            eventMap[event] = updated; changed = true
         }
         guard changed else { return }
-        object[container] = hooks
+        if nestedEvents {
+            hooks["events"] = eventMap
+            object[container] = hooks
+        } else {
+            object[container] = eventMap
+        }
         try write(object, replacing: &original)
     }
 
     public func uninstall() throws {
         var (object, original) = try read()
         guard original != nil, var hooks = object[container] as? [String: Any] else { return }
+        var eventMap = nestedEvents ? hooks["events"] as? [String: Any] ?? [:] : hooks
         var changed = false
         for event in events {
-            guard let groups = hooks[event] as? [Any], groups.contains(where: { ownsEntry($0, event) }) else { continue }
+            guard let groups = eventMap[event] as? [Any], groups.contains(where: { ownsEntry($0, event) }) else { continue }
             let kept: [Any]
             if named {
                 kept = groups.filter { !isEntry($0, event) }
             } else {
                 kept = groups.compactMap { group in
                     guard var value = group as? [String: Any], ownsEntry(value, event) else { return group }
-                    let rest = (value["hooks"] as? [Any] ?? []).filter { !isEntry($0, event) }
+                    let rest = (value["hooks"] as? [Any] ?? []).filter { !isEntry($0, event) && !isLegacyEntry($0) }
                     value["hooks"] = rest
                     return rest.isEmpty && Set(value.keys).isSubset(of: ["hooks", "matcher"]) ? nil : value
                 }
             }
-            if kept.isEmpty { hooks.removeValue(forKey: event) } else { hooks[event] = kept }
+            if kept.isEmpty { eventMap.removeValue(forKey: event) } else { eventMap[event] = kept }
             changed = true
         }
         guard changed else { return }
-        // The named group is Sonori's alone; the shared `hooks` map may hold other agents' hooks.
-        if hooks.isEmpty || (named && hooks.keys.allSatisfy({ $0 == "enabled" })) { object.removeValue(forKey: container) } else { object[container] = hooks }
+        // The named group is Sonori's alone; the shared `hooks` map may hold other agents' hooks,
+        // and ZCode's `enabled` switch or timeout stays as the user (or a remaining hook) needs it.
+        if nestedEvents {
+            if eventMap.isEmpty { hooks.removeValue(forKey: "events") } else { hooks["events"] = eventMap }
+            if hooks.isEmpty { object.removeValue(forKey: container) } else { object[container] = hooks }
+        } else if eventMap.isEmpty || (named && eventMap.keys.allSatisfy({ $0 == "enabled" })) {
+            object.removeValue(forKey: container)
+        } else {
+            object[container] = eventMap
+        }
         try write(object, replacing: &original)
     }
 
@@ -124,14 +165,22 @@ public struct HookInstaller {
     private var container: String { named ? Self.antigravityGroup : "hooks" }
     private func isEntry(_ value: Any, _ event: String) -> Bool {
         guard let hook = value as? [String: Any] else { return false }
+        if nestedEvents { return hook["type"] as? String == "process" && hook["command"] as? String == script.path && hook["args"] as? [String] == [platform] }
         return hook["type"] as? String == "command" && hook["command"] as? String == command(for: event)
+    }
+    /// The shell `command` entry Sonori's first ZCode installation wrote (2026-10-15).
+    private func isLegacyEntry(_ value: Any) -> Bool {
+        guard let hook = value as? [String: Any] else { return false }
+        return nestedEvents && hook["type"] as? String == "command" && hook["command"] as? String == command
     }
     private func ownsEntry(_ group: Any, _ event: String) -> Bool {
         if named { return isEntry(group, event) }
-        return ((group as? [String: Any])?["hooks"] as? [Any] ?? []).contains { isEntry($0, event) }
+        // ZCode's legacy shell entry still proves this event was installed; `install` migrates it.
+        return ((group as? [String: Any])?["hooks"] as? [Any] ?? []).contains { isEntry($0, event) || isLegacyEntry($0) }
     }
     private func groups(_ object: [String: Any], _ event: String) -> [Any] {
-        (object[container] as? [String: Any])?[event] as? [Any] ?? []
+        let hooks = object[container] as? [String: Any]
+        return (nestedEvents ? hooks?["events"] as? [String: Any] : hooks)?[event] as? [Any] ?? []
     }
 
     private func read() throws -> (object: [String: Any], original: Data?) {
@@ -164,5 +213,22 @@ public struct HookInstaller {
         if (try? script.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true { throw HookInstallFailure.symlink }
         if (try? Data(contentsOf: script)) != forwarder { try forwarder.write(to: script, options: .atomic) }
         try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+    }
+}
+
+private extension [Any] {
+    /// Drops the shell `command` entries of Sonori's first ZCode installation, keeping every
+    /// other hook (and a group's own `matcher` even when its hooks empty out).
+    func removingLegacyZCodeEntries(command: String) -> [Any] {
+        compactMap { group in
+            guard var value = group as? [String: Any], let hooks = value["hooks"] as? [Any] else { return group }
+            let rest = hooks.filter { entry in
+                guard let entry = entry as? [String: Any] else { return true }
+                return !(entry["type"] as? String == "command" && entry["command"] as? String == command)
+            }
+            guard rest.count != hooks.count else { return value }
+            value["hooks"] = rest
+            return rest.isEmpty && Set(value.keys).isSubset(of: ["hooks", "matcher"]) ? nil : value
+        }
     }
 }
