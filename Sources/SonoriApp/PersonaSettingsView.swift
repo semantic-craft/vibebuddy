@@ -15,7 +15,7 @@ struct PersonaSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.lg) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.md) {
-                    Text("全局用「\(globalName)」。点「用作全局」应用到跟随全局的项目；项目自定义人设不受影响。试听使用默认系统声音和预写示例句，实际播报效果取决于项目的音色、语言及朗读方式。")
+                    Text("全局人设：\(globalName)。项目未单独指定时跟随此处设置。")
                         .font(Theme.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AXID.persona("global"))
                     Spacer(minLength: Theme.Space.sm)
@@ -25,7 +25,7 @@ struct PersonaSettingsView: View {
                     }
                 }
                 HStack(spacing: Theme.Space.sm) {
-                    Text("不用人设时").font(Theme.Font.meta).foregroundStyle(.secondary)
+                    Text("默认").font(Theme.Font.meta).foregroundStyle(.secondary)
                     Chip(title: store.snapshot.persona == nil ? "标准（当前全局）" : "标准（不改语气）", selected: store.snapshot.persona == nil, identifier: AXID.persona("row.none")) { model.perform { try store.setPersona(nil) } }
                         .accessibilityHint("用说话者自己的音色直接念，不改语气")
                 }
@@ -35,15 +35,15 @@ struct PersonaSettingsView: View {
                 if !library.failures.isEmpty {
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
                         ForEach(library.failures.sorted(by: { $0.key < $1.key }), id: \.key) { failure in
-                            Label("\(failure.key).md 解析失败：\(failure.value)。其余人设正常。", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Label("\(failure.key).md 解析失败：\(failure.value)。其余人设正常。", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.Surface.caution)
                                 .accessibilityIdentifier(AXID.persona("failure." + failure.key))
                         }
                         Button("重新载入") { library.reload() }.accessibilityIdentifier(AXID.persona("reload"))
                     }.padding(Theme.Space.md).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange.opacity(Theme.Opacity.hover), in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
+                        .background(Theme.Surface.caution.opacity(Theme.Opacity.hover), in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
                 }
                 if !notice.isEmpty { Text(notice).font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(AXID.persona("notice")) }
-                Text(library.directory.map { "每个人设是 \($0.path) 里的一个 Markdown 文件：元数据写名字、语速、音高和各服务商的配套音色，正文「## 声线」是发音指令，「## 口吻」是摘要语气，「## 示例」是试听句，「## 开场」是接到任务时的那句。改完文件点「重新载入」。" } ?? "隔离实例只用内置人设。")
+                Text(library.directory.map { "人设目录：\($0.path)（修改后点「重新载入人设文件」生效）" } ?? "隔离实例只用内置人设。")
                     .font(Theme.Font.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("重新载入人设文件") { library.reload() }.accessibilityIdentifier(AXID.persona("reloadAll"))
             }.padding(Theme.Space.xl)
@@ -70,11 +70,11 @@ struct PersonaSettingsView: View {
                         .accessibilityLabel("当前全局人设")
                 }
             }
+            Divider()
             Text("“\((persona.previewLine(.chinese) ?? persona.previewLine(.japanese) ?? persona.previewLine(.english)) ?? "（没有示例句）")”")
                 .font(Theme.Font.body).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Theme.Space.sm).background(Theme.Surface.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
             Text(Self.bindingSummary(persona)).font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(2)
-            Text("示例试听 · " + PersonaFeedback.describe(profile: PersonaFeedback.previewProfile(persona, store: store), store: store, catalog: library.catalog))
+            Text("示例试听：" + PersonaFeedback.describe(profile: PersonaFeedback.previewProfile(persona, store: store), store: store, catalog: library.catalog))
                 .font(Theme.Font.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Theme.Space.sm) {
                 Button(previewing ? "停止" : "试听") { preview(persona) }
@@ -114,14 +114,14 @@ struct PersonaSettingsView: View {
     }
     static func tint(_ id: String) -> Color {
         switch id {
-        case "serious": .brand(0x3A3A3C); case "coquettish": .brand(0xE0809A); case "sultry": .brand(0x8E5EA2)
-        case "sajiao": .brand(0xF28C28); case "huola": .brand(0xC8102E); default: .brand(0x6E6E73)
+        case "serious": .brand(0x3A3835); case "coquettish": .brand(0xB86B7D); case "sultry": .brand(0x6E5B8A)
+        case "sajiao": .brand(0x8C6D3F); case "huola": .brand(0xA83E53); default: .brand(0x6E6A63)
         }
     }
     static func bindingSummary(_ persona: Persona) -> String {
         let voices = persona.voices.keys.map { LineupCatalog.providerName($0.rawValue) }.sorted()
         let voiceText = voices.isEmpty ? "不推荐音色" : "推荐音色：" + voices.joined(separator: "、")
         let languages = Set(persona.tones.keys).union(persona.wordings.keys).map(\.rawValue).sorted().joined(separator: " ")
-        return voiceText + " · 语言：" + (languages.isEmpty ? "无" : languages)
+        return voiceText + "（语言：" + (languages.isEmpty ? "无" : languages) + "）"
     }
 }

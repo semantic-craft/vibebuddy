@@ -97,12 +97,12 @@ private struct PlatformSettingsDetail: View {
     @ObservedObject var store: InboxStore
     private var footer: String {
         switch platform.id {
-        case CindyHook.source: "只接收 Cindy 插件送来的最终回复。不播开始信号、不补播历史；Sonori 未运行时跳过回报，发送失败不影响 Cindy 对话。"
-        case "deepseek-harness": "文件变化时只读新增内容，完成后播报最终回复；不保存正文副本、不补播历史任务。"
-        case AntigravityHook.source: "Antigravity 的钩子不带正文：每次收到钩子，Sonori 按钩子给的路径读一次该轮的 transcript，取用户输入做开场、取最后的回复做回报；中途停止、出错或达到上限的一轮不播完成。不轮询，不读其他会话。"
-        case GrokBotCache.source: "Grok Bot 没有本机钩子：开启后 Sonori 监听 Grok Bot 桌面版在本机的会话缓存，你发消息时播开场，Bot 每条回复到达即播，每个 Bot 是一位说话者、可单独选声音。只播开启之后的新消息，不轮询，不保存回报，不读登录信息；群聊不播。"
-        case HerdrFeed.source: "Herdr 只报告智能体状态、不带回复正文：开启后 Sonori 连接 Herdr 的本机 socket，智能体开始时播开场，完成时说「完成了」，等授权时说「在等你确认」。每个智能体在每个项目是一位说话者、可单独选声音。Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 由各自的钩子播报，Herdr 里不重复播。不轮询，不读窗格内容，不保存回报。"
-        default: "只接收每轮的开始信号和最终回复，不读取会话记录。"
+        case CindyHook.source: "只接收 Cindy 插件发来的最终回复，不补播历史。"
+        case "deepseek-harness": "只读监听新任务的最终回复，不保存正文副本。"
+        case AntigravityHook.source: "每轮对话完成时按 Hook 路径读取最终回复并播报，不轮询其他会话。"
+        case GrokBotCache.source: "监听本机新消息并按 Bot 区分说话者，群聊不播。"
+        case HerdrFeed.source: "接收智能体开始、完成与待确认状态；已有独立 Hook 的平台不重复播。"
+        default: "只接收每轮开始信号和最终回复，不读取历史会话。"
         }
     }
     var body: some View {
@@ -121,17 +121,15 @@ private struct PlatformSettingsDetail: View {
                         .accessibilityValue(model.sourceEnabled(platform.id) ? "已开启" : "已关闭")
                     PlatformConnectionStatus(platform: platform, link: PlatformLink.resolve(platform, model: model, store: store), store: store)
                 }
+                PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 PlatformSpeakersSection(platform: platform, model: model, store: store)
                 if HookInstaller.hookFile(for: platform.id) != nil { HookInstallSection(platform: platform, model: model) }
                 else if platform.id == "deepseek-harness" { DSHInstructions(model: model, platform: platform) }
                 else if platform.id == CindyHook.source {
                     Section("接入 Cindy") {
-                        Text("在 Cindy 导入 Sonori 插件，允许最终回复订阅和随包 Node 工作进程。开启此处的接收开关并保持 Sonori 运行，再完成一条新任务。")
-                        Text("等待回报不代表插件已安装；本页不修改 Cindy 的配置。")
-                            .foregroundStyle(.secondary)
+                        Text("在 Cindy 导入 Sonori 插件并保持 Sonori 运行，完成一条新任务即可播报。")
                     }
                 }
-                PlatformDefaultSettings(source: platform.id, model: model, store: store, services: model.voiceServices)
                 Section { EmptyView() } footer: {
                     Text(footer)
                 }
@@ -158,7 +156,7 @@ private struct PlatformSpeakersSection: View {
         let speakers = speakers
         Section {
             if speakers.isEmpty {
-                Text(platform.speakerPolicy == .project ? "收到第一条回报后，每位说话者会出现在这里，可分别选音色、人设和演绎。" : "收到第一条回报后，平台说话者会出现在这里，可选音色、人设和演绎。")
+                Text(platform.speakerPolicy == .project ? "收到首条回报后，项目说话者会出现在这里，可单独设置音色与人设。" : "收到首条回报后，说话者会出现在这里，可单独设置音色与人设。")
                     .foregroundStyle(.secondary).accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "speakers.empty"))
             }
             ForEach(speakers) { profile in
@@ -168,17 +166,17 @@ private struct PlatformSpeakersSection: View {
                     SonoriRow {
                         VStack(alignment: .leading, spacing: Theme.Space.xs) {
                             Text(model.displayName(profile))
-                            Text("\(persona) · \(LineupCatalog.voice(of: resolved).name)").font(Theme.Font.meta).foregroundStyle(.secondary)
+                            Text("\(persona)  \(LineupCatalog.voice(of: resolved).name)").font(Theme.Font.meta).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text("选择声音").foregroundStyle(.secondary)
+                        Text("设置音色").foregroundStyle(.secondary)
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.buttonStyle(SonoriRowStyle()).accessibilityElement(children: .combine)
                     .accessibilityLabel("\(model.displayName(profile))，\(persona)，\(LineupCatalog.voice(of: resolved).name)").accessibilityHint("选择音色、人设和演绎")
                     .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "speaker." + profile.id.dragToken))
             }
-        } header: { Text(speakers.isEmpty ? "说话者" : "说话者 · \(speakers.count)") }
+        } header: { Text(speakers.isEmpty ? "说话者" : "说话者（\(speakers.count)）") }
         .sheet(item: $editing) { profile in
             SpeakerVoiceSheet(identity: profile.id, model: model, store: store) { editing = nil }
         }
@@ -193,7 +191,7 @@ private struct SpeakerVoiceSheet: View {
     var body: some View {
         if let profile = store.snapshot.agents.first(where: { $0.id == identity }) {
             LineupVoiceDrawer(profile: profile, model: model, store: store, player: model.player, services: model.voiceServices, searchField: $searchField, close: close)
-                .frame(minWidth: Theme.Size.inspectorIdeal, idealWidth: Theme.Size.inspectorMax, minHeight: 420, idealHeight: 600, maxHeight: 640)
+                .frame(minWidth: Theme.Size.inspectorIdeal, idealWidth: Theme.Size.inspectorMax, minHeight: Theme.Size.connectionHeight, idealHeight: Theme.Size.settingsHeight)
         } else {
             Button("完成", action: close).padding(Theme.Space.lg)
         }
@@ -211,7 +209,7 @@ private struct HookInstallSection: View {
     }
     var body: some View {
         Section {
-            LabeledContent("Hook", value: installed ? "已安装" : needsUpgrade ? "需更新（缺一条钩子）" : "未安装")
+            LabeledContent("Hook", value: installed ? "已安装" : needsUpgrade ? "需更新" : "未安装")
                 .accessibilityIdentifier(AXID.child(AXID.sourceDetail(platform.id), "hook"))
             HStack {
                 // Both write within the frame; the outcome shows in the shared notice and the 接收 row,
@@ -224,17 +222,11 @@ private struct HookInstallSection: View {
                 }
             }
         } header: { Text("\(platform.name) Hook") } footer: {
-            Text(footer)
+            Text(footer).font(Theme.Font.mono)
         }.task(id: platform.id) { refresh() }
     }
     private var footer: String {
-        switch platform.id {
-        case CodexHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
-        case GrokBuildHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，只修改 Sonori 的文件并先备份。新开的 Grok Build 会话生效；可用 grok inspect 或 /hooks 核对。自定义 GROK_HOME 时，可用仓库安装脚本的 --grok-home 指定。"
-        case AntigravityHook.source: "在 \(file) 加名为 sonori 的一组钩子（PreInvocation 与 Stop），先备份，保留其他钩子。Antigravity 桌面 App（2.6.0 及以上）、IDE 与 agy 命令行共用这份文件；新开的会话生效。"
-        case ZCodeHook.source: "在 \(file) 的 hooks.events 加 UserPromptSubmit 与 Stop 两条 process 钩子，先备份，保留其他设置。hooks.enabled 未设置时打开它；已显式关闭时不改动，需要先自行打开。ZCode CLI 与桌面 App 共用这份配置，新开的会话生效。"
-        default: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。"
-        }
+        "\(file)（新开会话生效）"
     }
     private func refresh() {
         needsUpgrade = (try? HookInstaller(home: model.sourceRoots.home, platform: platform.id, grokHome: model.sourceRoots.grokHome))?.needsUpgrade() ?? false
@@ -248,9 +240,9 @@ private struct DSHInstructions: View {
     var body: some View {
         Section {
             Text(model.dshStatus)
-            Text("只读监听新任务的完成回复，无需插件。启用前的任务不补播，回报正文只保留在内存。").font(Theme.Font.body)
+            Text("只读监听新任务的完成回复，无需插件。").font(Theme.Font.body)
         } header: { Text("\(platform.name) 只读监听") } footer: {
-            Text("读取 ~/.dsh/sessions 的新增内容；不修改或复制会话文件。")
+            Text("~/.dsh/sessions").font(Theme.Font.mono)
         }
     }
 }
@@ -270,26 +262,38 @@ private struct PlatformDefaultSettings: View {
         let voice = defaults.voice ?? store.defaultVoice
         return !(defaults.reading ?? store.snapshot.milestoneReading ?? ReadingSettings()).language.accepts(voice.language, provider: voice.provider)
     }
-    @State private var choosing = false
+    @State private var choosing = true
+    @State private var connectingProvider: VoiceProvider?
+    @State private var query = ""
     var body: some View {
         Section {
-            LabeledContent("默认音色", value: defaults.voice.map { LineupCatalog.voiceName($0) } ?? "跟随全局（系统声音）")
+            LabeledContent("默认音色", value: defaults.voice.map { "\(LineupCatalog.providerName($0.provider))  \(LineupCatalog.voiceName($0))" } ?? "跟随全局（系统声音）")
                 .accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "currentVoice"))
             if defaults.voice != nil {
-                Button("改回跟随全局（系统声音）") { update { $0.voice = nil } }
+                Button("恢复默认") { update { $0.voice = nil } }
                     .accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "followGlobalVoice"))
             }
+            TextField("搜索服务商或音色（如 OpenAI、Alloy）", text: $query)
+                .labelsHidden().textFieldStyle(SonoriTextFieldStyle())
+                .accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "searchVoice"))
             SonoriDisclosure("选择默认音色", isExpanded: $choosing) {
                 VoicePicker(entries: entries, current: defaults.voice.map { LineupVoice(provider: $0.provider, voiceID: $0.voiceID, name: LineupCatalog.voiceName($0), language: $0.language, model: $0.model) },
                             configured: Set(services.configured.map(\.rawValue)), identifier: AXID.child(AXID.sourceDetail(source), "defaultVoice"),
+                            query: query,
                             select: { entry in
                                 model.perform {
                                     try model.voiceDirectory.ensureAvailable([entry.binding])
                                     update { $0.voice = ($0.voice ?? store.defaultVoice).binding(entry.binding) }
                                 }
-                            }, connect: { _ in
-                                ShellPreferences.shared.panel = .voices
-                            })
+                            }, connect: { id in
+                                if let provider = VoiceProvider(rawValue: id) { connectingProvider = provider }
+                                else { ShellPreferences.shared.panel = .voices }
+                            }, preview: { entry in
+                                var preview = AgentProfile(id: .platformSpeaker(source), name: Platform.name(of: source), voice: (defaults.voice ?? store.defaultVoice).binding(entry.binding))
+                                preview.overridesDefaults = true
+                                preview.catalogVoice = entry.binding
+                                _ = model.player.preview(preview)
+                            }, resetQuery: { query = "" })
             }
             Picker("提示规则", selection: Binding(get: { defaults.milestoneRule?.effectiveAnnouncement ?? .milestones }, set: { rule in
                 update { var value = $0.milestoneRule ?? MilestoneRule(); value.announcement = rule; $0.milestoneRule = value }
@@ -306,14 +310,16 @@ private struct PlatformDefaultSettings: View {
                 }
             }
             if languageMismatch {
-                Text("朗读语言与音色不兼容，回报不会朗读；请改选对应语言的音色或朗读语言。").foregroundStyle(.secondary)
+                Text("朗读语言与音色不兼容，请改选对应语言的音色或朗读语言。").foregroundStyle(.secondary)
                     .accessibilityIdentifier(AXID.child(AXID.sourceDetail(source), "languageWarning"))
             }
-        } header: { Text("平台默认") } footer: {
-            Text("新说话者默认用这里的音色；已在上面单独选过音色的说话者不受影响。人设和演绎在每位说话者里选。")
-        }.onAppear {
+        } header: { Text("默认音色与朗读") }
+        .sheet(item: $connectingProvider) { provider in
+            VoiceConnectionSheet(provider: provider, services: services, store: store)
+        }
+        .onAppear {
             services.refresh()
-        }.onChange(of: source) { _, _ in choosing = false }
+        }.onChange(of: source) { _, _ in choosing = true; query = "" }
     }
 }
 

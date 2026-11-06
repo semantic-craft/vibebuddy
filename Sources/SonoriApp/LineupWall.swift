@@ -208,7 +208,7 @@ struct LineupWall: View {
             Button { model.notice = "" } label: {
                 Text(model.notice).font(Theme.Font.body).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
                     .padding(.horizontal, Theme.Space.md).padding(.vertical, Theme.Space.sm)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
+                    .background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous).strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke) }
                     .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
             }
@@ -234,7 +234,7 @@ struct LineupWall: View {
             .frame(width: Theme.Size.lineupFilterWidth)
             Spacer(minLength: Theme.Space.sm)
             if let notice = player.fallbackNotice {
-                Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(Theme.Font.meta).lineLimit(2).help(notice)
+                Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.Surface.caution).font(Theme.Font.meta).lineLimit(2).help(notice)
                     .accessibilityLabel("备用声音提示").accessibilityValue(notice).accessibilityIdentifier(AXID.lineup("fallbackNotice"))
             }
             if player.isPreviewing {
@@ -250,7 +250,7 @@ struct LineupWall: View {
                 .accessibilityIdentifier(AXID.lineup("playbackStatus")).accessibilityLabel("朗读状态").accessibilityValue(player.status)
             }
             HStack(spacing: Theme.Space.xs) {
-                StatusDot(color: store.snapshot.paused ? .orange : .green)
+                StatusDot(color: store.snapshot.paused ? Theme.Surface.caution : .green)
                 Text(store.snapshot.paused ? "队列已暂停 · \(store.snapshot.queue.count)" : "队列 \(store.snapshot.queue.count)")
             }
             .font(Theme.Font.meta).foregroundStyle(.secondary).fixedSize()
@@ -365,7 +365,7 @@ struct LineupWall: View {
             .opacity(muted && !isCurrent ? Theme.Opacity.mutedRow : Theme.Opacity.visible)
             .draggable(profile.id.dragToken)
             .contextMenu {
-                Button("检查说话者") { selected = profile.id }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "inspect"))
+                Button("设置音色") { selected = profile.id }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "inspect"))
                 Menu("添加到分组") {
                     ForEach(store.lineupGroups, id: \.self) { name in
                         Button(name) { model.perform { try store.moveAgent(profile.id, to: name) } }.accessibilityIdentifier(AXID.child(AXID.lineupRow(profile.id.dragToken), "group.\(name)"))

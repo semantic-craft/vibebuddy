@@ -85,8 +85,22 @@ enum Theme {
         static let pressedScale: CGFloat = 0.98
     }
     enum Surface {
-        static let canvas = Color(nsColor: .windowBackgroundColor)
-        static let card = Color(nsColor: .controlBackgroundColor)
+        static let canvas = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.11, green: 0.106, blue: 0.098, alpha: 1)
+                : NSColor(srgbRed: 0.98, green: 0.973, blue: 0.96, alpha: 1)
+        })
+        static let card = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.15, green: 0.141, blue: 0.13, alpha: 1)
+                : NSColor(srgbRed: 0.953, green: 0.941, blue: 0.918, alpha: 1)
+        })
+        /// 传统中国色「秋香／缃色」：替代刺眼的亮橙色做温和提示，避免同页双强调色冲突。
+        static let caution = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.788, green: 0.659, blue: 0.416, alpha: 1)
+                : NSColor(srgbRed: 0.549, green: 0.427, blue: 0.247, alpha: 1)
+        })
     }
 }
 

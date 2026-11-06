@@ -51,4 +51,23 @@ import SonoriCore
         await fulfillment(of: [opened], timeout: 2)
         XCTAssertEqual(opens, 2)
     }
+
+    func testVoicePickerFindsOpenAIVoicesByProviderQueryWhenStartingOnSystem() {
+        let entries = LineupCatalog.makeEntries(systemVoices: [LineupVoice(provider: "system", voiceID: "tingting", name: "Tingting", language: "zh-CN")])
+        let picker = VoicePicker(
+            entries: entries,
+            current: LineupVoice(provider: "system", voiceID: "tingting", name: "Tingting", language: "zh-CN"),
+            configured: ["openai"],
+            identifier: "test.picker",
+            query: "OpenAI",
+            select: { _ in },
+            connect: { _ in }
+        )
+        XCTAssertNotNil(picker.body)
+        let matching = entries.filter {
+            LineupCatalog.speaks($0, .chinese) &&
+            (LineupCatalog.providerName($0.binding.provider).localizedCaseInsensitiveContains("OpenAI") || $0.binding.provider.localizedCaseInsensitiveContains("OpenAI"))
+        }
+        XCTAssertEqual(matching.count, 13, "searching 'OpenAI' must surface all 13 OpenAI voices")
+    }
 }

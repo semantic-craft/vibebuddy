@@ -224,7 +224,7 @@ struct VoiceEditor: View {
                 LabeledContent("原始身份", value: LineupCatalog.identityTooltip(profile.id)).textSelection(.enabled)
             }.accessibilityIdentifier(AXID.editor("identity"))
             if let selected = profile.catalogVoice {
-                Text("当前音色：\(selected.name) · \(LineupCatalog.providerName(selected.provider))").font(Theme.Font.body).foregroundStyle(.orange)
+                Text("当前音色：\(selected.name)（\(LineupCatalog.providerName(selected.provider))）").font(Theme.Font.body).foregroundStyle(Theme.Surface.caution)
                 Button("改用系统音色") { if let voice = PlaybackController.defaultVoice { profile.catalogVoice = nil; profile.voice = voice } }
             }
             Picker("系统音色", selection: $profile.voice.voiceID) {
@@ -251,7 +251,7 @@ struct VoiceEditor: View {
                 Text("跟随平台或全局的默认朗读方案和语言。").font(Theme.Font.body)
             }
             if !(profile.reading ?? model.store.inheritedReading(for: profile.id.source)).language.accepts(profile.voice.binding(profile.catalogVoice).language, provider: profile.voice.binding(profile.catalogVoice).provider) {
-                Text("目标语言与当前音色不兼容；请选择兼容音色，否则本次朗读会明确失败。").foregroundStyle(.orange)
+                Text("目标语言与当前音色不兼容；请选择兼容音色，否则本次朗读会明确失败。").foregroundStyle(Theme.Surface.caution)
             }
             Text("摘要／翻译在播放时处理。未配置摘要服务时原语言摘要回退全文；翻译失败停止该条，不用错误语言朗读。已入队任务保留原设置。").font(Theme.Font.body)
             Toggle("自动朗读新回报", isOn: $profile.automatic)
