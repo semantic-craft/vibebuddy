@@ -2,12 +2,12 @@
 
 当前能力见 [README](../README.md)，实现约束见 [DECISIONS](DECISIONS.md)，安装见 [INSTALL](INSTALL.md)。已完成工作的细节留在 PR 与 GitHub Release。
 
-## 版本与交付（2026-11-04）
+## 版本与交付（2026-11-06）
 
 - 公开版：[0.13.0 build 32](https://github.com/semantic-craft/sonori/releases/tag/v0.13.0) 已发布 arm64 安装包与 Cindy 插件包，Developer ID 签名、Apple 公证、staple 和 Gatekeeper 通过；包含 Cindy 回报播报（#362、#364）和 0.12.1 已有的日语短讯与播报诊断修复。
-- 本机：`~/Applications/Sonori.app` 已更新为 0.13.0 build 32，沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。与公开包源自同一提交，签名身份不同；日常包不套用公开包的公证结论。
+- 本机：`~/Applications/Sonori.app` 已更新为含 #366、#368 的 main 构建（版本号仍为 0.13.0 build 32），沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。代码比公开包多这两个 PR，签名身份也不同；日常包不套用公开包的公证结论。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
-- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。ZCode 已按原生 Hook 接回（#368，上游 v3.17.2）：本机日常 App 尚未装此构建，装机与真机试听见下表第一行同款流程（设置 › 平台 › ZCode 点「安装 Hook」）。
+- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。ZCode 已按原生 Hook 接回（#368，上游 v3.17.2）：本机日常 App 已装此构建并接收 ZCode，Hook 尚未安装；装 Hook 与真机试听见下表第一行（设置 › 平台 › ZCode 点「安装 Hook」）。
 - 日语简短摘要为两三句新闻短讯，目标 80–120 字、上限 160 字；本轮将 Codex 从读原文切到简短摘要，项目回读为读摘要／日文，Gentle Butler 音色不变；已送入长版本说明试听，人耳确认仍按下表。
 
 ### 用户验收清单（约 16 分钟，真机试听）
