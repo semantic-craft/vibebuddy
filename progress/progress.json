@@ -238,7 +238,12 @@
       }
     ],
     "main": "830d2cb42aa224676193283cb812fd3f7033c95d",
-    "open_pulls": [],
+    "open_pulls": [
+      {
+        "head": "6fb649ec06c582a209a8200b663dede4dcfaa4ac",
+        "number": 368
+      }
+    ],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -527,6 +532,14 @@
         "merged": true,
         "number": 362,
         "state": "closed"
+      },
+      {
+        "base": "830d2cb42aa224676193283cb812fd3f7033c95d",
+        "head": "6fb649ec06c582a209a8200b663dede4dcfaa4ac",
+        "merge_commit": "bdc34cb9f6099dd63b5b8031a8bce015c1163655",
+        "merged": false,
+        "number": 368,
+        "state": "open"
       }
     ],
     "releases": [
@@ -603,7 +616,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-06T03:19:13.795506Z",
+  "observed_at": "2026-11-06T03:22:06.336755Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -618,6 +631,11 @@
       "items": [
         {
           "evidence": [
+            {
+              "kind": "pull",
+              "note": "ZCode 原生 Hook 接入实现与验收。",
+              "ref": 368
+            },
             {
               "kind": "issue",
               "note": "需求与验收范围。",
@@ -1153,7 +1171,8 @@
       351,
       352,
       357,
-      362
+      362,
+      368
     ]
   }
 }
