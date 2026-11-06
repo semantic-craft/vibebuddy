@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-06T13:04:52.572229Z</p>
-<p>Main: <code>main: 92a3b784f66b84ec9e117d54dfcb615be097d5a6</code></p>
+<p>Observed: 2026-11-06T17:33:13.395752Z</p>
+<p>Main: <code>main: 404b57ddb6b385992bb93fd93e39a4d0361a4332</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="zcode-hooks"><h3>ZCode 原生 Hook 播报</h3><span class="badge">done</span><p>ZCode（上游 v3.17.2，CLI 与桌面 App 共用配置）按原生 UserPromptSubmit／Stop 钩子接入：安装写 hooks.events 并打开 hooks.enabled（显式关闭则拒绝并提示），Stop 用完整最终回复与 turnId 去重，续跑检查点、子代理与工作流子会话不播；默认关闭、按项目分配声音。真实 CLI → Hook → 隔离实例验收：两事件各收一次、重投去重、开场与完成（含摘要）各播一次。本机日常 App（11-06）：经用户授权由代理装好 Hook，agent-fleet 派发的桌面会话与 CLI 单轮的开场、完成都已送达；本机 OpenAI 密钥被服务商拒绝，CLI 那轮两条由 Edge 备用音色播完。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/368">pull 368: ZCode 原生 Hook 接入实现与验收。</a></li>
@@ -24,9 +24,10 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/342">pull 342: 拒收写明哪一项不符，系统日志记原因代码和载荷顶层字段名。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/343">pull 343: 收下 App 2.25.0 给的 transcript_full.jsonl 路径并读同目录精简版；回归测试用真实回合的键集合，改动前以 transcriptNotLog 失败。合并后的真机回合核对写在 PR 评论。</a></li>
 </ul><p>Next: 按 HANDOFF 用户验收清单的 Antigravity 一行由用户试听：新会话第一轮的开场与完成、第二轮的开场，以及调用工具的回合只念最后的回复。</p></article>
-<article id="speaker-settings"><h3>平台说话者设置与详情组织</h3><span class="badge">done</span><p>平台详情的音色、人设与演绎选择，以及说话者详情的分段组织；听感与交互验收需独立判断。</p><ul>
+<article id="speaker-settings"><h3>平台说话者设置与详情组织</h3><span class="badge">done</span><p>平台详情与阵容侧栏置顶并默认展开音色选择，已连接服务商（如 OpenAI）排在未连接服务商前，支持跨服务商搜索与原位连接，快捷预设一步生效；听感与交互验收需独立判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/285">pull 285: 平台详情说话者编辑入口。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/289">pull 289: 详情分段、预设单选与组合行折叠。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/371">pull 371: 已连接服务商置顶、跨服务商搜索、平台详情与阵容侧栏默认展开音色选择、原位连接服务商及预设一步生效。</a></li>
 </ul><p>Next: 人设与前缀听感检查统一按 HANDOFF 用户验收清单执行。</p></article>
 <article id="dsh-listener"><h3>DSH 桌面任务文件监听</h3><span class="badge">done</span><p>DSH 通过只读文件监听接收桌面任务完成回报；证据覆盖监听实现与协议回归，不将代码状态等同于设备验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/291">pull 291: DSH 只读监听实现。</a></li>
@@ -42,13 +43,14 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/337">pull 337: 日常 App 由 install 装好后按登录启动的环境启动，并按变量名核对；在带开发凭据的 shell 里重装同一构建，新进程只有登录那组变量。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/338">pull 338: 不换构建只重启日常 App 用 start：同一组登录变量、同样按变量名核对，运行中拒绝；在带开发凭据的 shell 里退出后再 start，新进程只有登录那组变量。</a></li>
 </ul><p>Next: 后续版本按实际发布与安装结果分别更新记录。</p></article>
-<article id="interaction-polish"><h3>前端交互走查修复</h3><span class="badge">done</span><p>菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。</p><ul>
+<article id="interaction-polish"><h3>前端交互走查修复</h3><span class="badge">done</span><p>菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖；全仓按 11 条 UI 原则统一为纯平宣纸暖灰与中国传统色、补齐滑块单位并去掉冗余说明。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/304">pull 304: 空状态按接入状态分支，焦点不落「暂停」（#303）。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/323">pull 323: 菜单栏面板标题、卡片与 AX 值同源，失败可重试（#305–#309）。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/324">pull 324: 设置 › 平台安装状态可观察、行内安装、移除先确认（#310–#313）。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/326">pull 326: 设置 › 声音／摘要／状态／播报的状态与反馈（#314–#317）。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/327">pull 327: 阵容与声音侧栏：行状态同源、预设改填入、试听停止态、操作结果浮层（#318–#322）。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/329">pull 329: AX 标识不被容器覆盖（#325、#328）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/371">pull 371: 按 11 条产品与 UI 原则整改：宣纸暖灰与中国传统色、去毛玻璃与叠卡、补齐语速音量单位、移除字号缩放与冗余文案。</a></li>
 </ul><p>Next: 日常 App 上的真实回报与听感按 HANDOFF 用户验收清单核对。</p></article>
 <article id="summary-digest"><h3>摘要改为口头简报；自我介绍不念人设</h3><span class="badge">unverified</span><p>摘要先说结果，保留重要限制和明确判断事项，不念路径、哈希或命令。日语简短形态按 #356 改为两三句新闻短讯，目标 80–120 字、上限 160 字；超长或超过三句沿用一次重写，仍不合规拒播。其他语言、形态与全文翻译保留原有行为。新规则已随 0.12.1 发布并安装，已提交长版本说明试听；人耳听感未确认。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/332">pull 332: 提示词重写、上限调整与自我介绍改动；改动前自我介绍念出人设、200 字摘要被拒的回归测试先失败后通过。</a></li>
@@ -78,10 +80,12 @@
 <article id="release-0101"><h3>0.10.1 发布依据</h3><span class="badge">done</span><p>以 GitHub Release 快照中的发布时间与发布标记判断发布状态；发布证据不代表用户安装或设备验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">release v0.10.1: GitHub Release 的发布时间与发布标记。</a></li>
 </ul><p>Next: 安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。</p></article>
-<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机已更新为含 #366、#368 的 main 构建（版本号仍为 0.13.0 build 32），沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包另以 Developer ID 签名，经公证、staple 和 Gatekeeper 验证发布。Cindy 的真实收件与 Gemini 播放完成已有证据，人耳听感未确认；日语短讯体验仍按 HANDOFF。</p><ul>
+<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机已更新为含 #366、#368、#371 的 main 构建（版本号仍为 0.13.0 build 32），沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包另以 Developer ID 签名，经公证、staple 和 Gatekeeper 验证发布。Cindy 的真实收件与 Gemini 播放完成已有证据，人耳听感未确认；日语短讯体验仍按 HANDOFF。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/issues/353">issue 353: 内存核对确认实际中文输出；修复后真实两家 TTS 完成正文播放，最终安装包另验 MiniMax，听感未确认。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.1">release v0.12.1: arm64 公开包及 SHA256 发布，公证和 Gatekeeper 通过；日常安装使用原开发签名。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/369">pull 369: 2026-11-06 本机换装含 ZCode 的 main 构建，安装器备份与登录环境核对通过。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/370">pull 370: 2026-11-06 本机 ZCode Hook 实测送达与备用音色播报记录。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/371">pull 371: 2026-11-06 本机换装含音色直达与 11 条 UI 原则修复的 main 构建。</a></li>
 </ul><p>Next: 确认本轮日语短讯的真实播报和听感；其他体验仍按 HANDOFF。</p></article>
 </section>
 <section id="acceptance"><h2>验收边界</h2>
