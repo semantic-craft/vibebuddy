@@ -16,7 +16,7 @@ struct SonoriKeyField: View {
             SecureField(title, text: $text, prompt: Text(prompt ?? (hasSavedKey ? "已保存，留空保留；输入则替换" : "粘贴 API 密钥")))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
-                .frame(minWidth: 220)
+                .frame(minWidth: Theme.Size.toolbarSearchWidth)
                 .onSubmit(onSubmit)
         }
     }

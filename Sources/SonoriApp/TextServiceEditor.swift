@@ -164,7 +164,7 @@ private struct TextServiceConnectionSheet: View {
                     LabeledContent("模型名称") {
                         HStack {
                             TextField("模型名称", text: $settings.model, prompt: Text("模型或接入点 ID"))
-                                .labelsHidden().textFieldStyle(.roundedBorder).frame(minWidth: 220)
+                                .labelsHidden().textFieldStyle(.roundedBorder).frame(minWidth: Theme.Size.toolbarSearchWidth)
                                 .focused($editing, equals: .model).onSubmit(applyExisting)
                             Menu("推荐模型") {
                                 ForEach((settings.provider ?? .custom).models, id: \.self) { name in

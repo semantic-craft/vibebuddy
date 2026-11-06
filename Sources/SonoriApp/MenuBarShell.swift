@@ -366,7 +366,7 @@ struct MenuBarPanel: View {
                     Button {
                         if case .timed = model.quietMode { model.endTemporaryMute() } else { model.muteTemporarily() }
                     } label: {
-                        Text(control.title).lineLimit(1).minimumScaleFactor(0.85)
+                        Text(control.title).lineLimit(1)
                     }
                     .disabled(!control.enabled).help(control.enabled ? "" : "勿扰中；在下方「勿扰」关闭")
                     .accessibilityLabel(control.accessibilityLabel).accessibilityValue(control.accessibilityValue)
@@ -410,37 +410,19 @@ struct RecentCursor: Equatable {
     }
 }
 
-/// The report being read as a card; queued reports peek out beneath it (up to two edges),
-/// and a skipped card slides away while the next one takes its place.
+/// Flat now-playing card without stacked card-under-card shadows.
 private struct NowPlayingStack<Content: View>: View {
     let pending: Int
     let key: String?
     @ViewBuilder let content: Content
-    private static var peek: CGFloat { Theme.Space.xs }
     var body: some View {
-        let depth = min(pending, 2)
         content
             .padding(Theme.Space.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background { card() }
             .id(key)
             .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
-            // Peeks are sized by the card itself, then shifted down and inset so only their edges show.
-            .background {
-                ZStack {
-                    ForEach(Array((0..<depth).reversed()), id: \.self) { level in
-                        let step = CGFloat(level + 1)
-                        card()
-                            .padding(.horizontal, Theme.Space.sm * step)
-                            .offset(y: Self.peek * step)
-                            .opacity(level == 0 ? 0.8 : 0.5)
-                    }
-                }
-                .accessibilityHidden(true)
-            }
-            .padding(.bottom, Self.peek * CGFloat(depth))
             .animation(Theme.Motion.panel, value: key)
-            .animation(Theme.Motion.normal, value: depth)
     }
     private func card() -> some View {
         RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
@@ -588,8 +570,7 @@ private struct CapsuleBody: View {
             .opacity(appeared || reduceMotion ? Theme.Opacity.visible : Theme.Opacity.hidden)
             .onAppear { withAnimation(Theme.Motion.or(Theme.Motion.capsuleSpring, reduce: reduceMotion)) { appeared = true } }
             .background {
-                if reduceTransparency { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).fill(Theme.Surface.card) }
-                else { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).fill(.regularMaterial) }
+                RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).fill(Theme.Surface.card)
             }
             .overlay { RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous).strokeBorder(Color.primary.opacity(contrast == .increased ? Theme.Opacity.contrastBorder : Theme.Opacity.border)) }
     }

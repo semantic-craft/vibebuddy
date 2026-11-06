@@ -69,7 +69,11 @@ private struct VoiceProviderRow: View {
     }
 }
 
-private struct VoiceConnectionSheet: View {
+extension VoiceProvider: Identifiable {
+    public var id: String { rawValue }
+}
+
+struct VoiceConnectionSheet: View {
     let provider: VoiceProvider
     @ObservedObject var services: VoiceServices
     @ObservedObject var store: InboxStore

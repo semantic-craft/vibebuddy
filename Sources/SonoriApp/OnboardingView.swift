@@ -23,9 +23,9 @@ struct OnboardingView: View {
             Text("开始使用 Sonori").font(Theme.Font.title.bold())
             Text("安装 Hook → 选择声音 → 验证新回报").foregroundStyle(.secondary)
             if ProcessInfo.processInfo.arguments.contains("--installation-check") {
-                Text("安装验收：来源与凭据隔离，登录项操作会更改真实系统状态。").foregroundStyle(.orange)
+                Text("安装验收：来源与凭据隔离，登录项操作会更改真实系统状态。").foregroundStyle(Theme.Surface.caution)
             } else if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test") {
-                Text("隔离验收：这里只使用示例来源，不代表真实接入成功。").foregroundStyle(.orange)
+                Text("隔离验收：这里只使用示例来源，不代表真实接入成功。").foregroundStyle(Theme.Surface.caution)
             }
             switch flow.step {
             case .sources:
@@ -68,7 +68,7 @@ struct OnboardingView: View {
                 }
                 Text(player.status).font(Theme.Font.body)
                 if let profile = selectedProfile, !flow.isCompatible(profile) {
-                    Text("所选声音与已有朗读语言不兼容。请选择同语言声音，或先在通用设置中调整默认朗读语言。").foregroundStyle(.orange)
+                    Text("所选声音与已有朗读语言不兼容。请选择同语言声音，或先在通用设置中调整默认朗读语言。").foregroundStyle(Theme.Surface.caution)
                 }
                 Toggle("我已听到所选声音", isOn: $heard).disabled(!auditionRequested)
                 if configuringPlatform && !readyPlatforms.isEmpty {
@@ -120,7 +120,7 @@ struct OnboardingView: View {
                 }
                 Spacer()
             }
-            if !flow.message.isEmpty { Text(flow.message).foregroundStyle(.orange) }
+            if !flow.message.isEmpty { Text(flow.message).foregroundStyle(Theme.Surface.caution) }
             Divider()
             HStack {
                 if flow.step != .sources { Button("返回接入") { flow.step = .sources } }

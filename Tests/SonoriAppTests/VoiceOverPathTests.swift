@@ -59,7 +59,9 @@ import ApplicationServices
         let profile = try XCTUnwrap(store.snapshot.agents.first { $0.id == codex })
         host(LineupVoiceDrawer(profile: profile, model: model, store: store, player: model.player, services: model.voiceServices, searchField: $field, close: {}), size: NSSize(width: 420, height: 900))
         let drawer = AXID.child(AXID.lineupRow(codex.dragToken), "inspector.")
-        XCTAssertNil(element { $0.hasPrefix(drawer + "voices.") }, "voice list starts collapsed")
+        XCTAssertNotNil(element { $0.hasPrefix(drawer + "voices.") && $0.hasSuffix(".select") }, "voice list starts open so providers like OpenAI are immediately reachable")
+        try press(drawer + "voiceDisclosure")
+        XCTAssertNil(element { $0.hasPrefix(drawer + "voices.") }, "pressing the disclosure collapses the list")
         try press(drawer + "voiceDisclosure")
         // Before #168 the press reported success but the group stayed shut: no voice could be chosen.
         XCTAssertNotNil(element { $0.hasPrefix(drawer + "voices.") && $0.hasSuffix(".select") })

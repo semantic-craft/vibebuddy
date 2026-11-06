@@ -49,7 +49,7 @@ struct SonoriActionRow<Content: View>: View {
         }
         // Sidebar rows: hover actions float over the trailing edge instead of reserving
         // width, so counts line up whether or not a row has actions.
-        .overlay(alignment: .trailing) { if listSelection && !actions.isEmpty { actionButtons.background(.regularMaterial.opacity(showsActions ? Theme.Opacity.visible : Theme.Opacity.hidden), in: Capsule()) } }
+        .overlay(alignment: .trailing) { if listSelection && !actions.isEmpty { actionButtons.background(Theme.Surface.card.opacity(showsActions ? Theme.Opacity.visible : Theme.Opacity.hidden), in: Capsule()) } }
         .font(Theme.Font.body).controlSize(.regular)
         .onHover { hovered = $0 }
         .animation(Theme.Motion.or(Theme.Motion.fast, reduce: reduceMotion), value: showsActions)

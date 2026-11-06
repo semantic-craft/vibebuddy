@@ -34,10 +34,12 @@ struct CountSegmented<ID: Hashable>: View {
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.hitMin)
                     .background {
                         if picked {
-                            // The raised pill sits lighter than the track in both appearances.
                             RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous)
                                 .fill(colorScheme == .dark ? Color.primary.opacity(Theme.Opacity.selected) : Theme.Surface.card)
-                                .shadow(color: .black.opacity(Theme.Opacity.border), radius: 1, y: 0.5)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: Theme.Radius.base, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(Theme.Opacity.border), lineWidth: Theme.Size.stroke)
+                                }
                         }
                     }
                     .contentShape(Rectangle())
@@ -58,9 +60,9 @@ struct CountSegmented<ID: Hashable>: View {
     @ViewBuilder private func count(_ n: Int) -> some View {
         switch countStyle {
         case .attention where n > 0:
-            Text("\(n)").font(Theme.Font.meta).monospacedDigit().foregroundStyle(.orange)
+            Text("\(n)").font(Theme.Font.meta).monospacedDigit().foregroundStyle(Theme.Surface.caution)
                 .padding(.horizontal, Theme.Space.xs + Theme.Space.xxs)
-                .background(Capsule().fill(Color.orange.opacity(Theme.Opacity.selected)))
+                .background(Capsule().fill(Theme.Surface.caution.opacity(Theme.Opacity.selected)))
         case .plain:
             Text("\(n)").monospacedDigit().foregroundStyle(.secondary)
         default:

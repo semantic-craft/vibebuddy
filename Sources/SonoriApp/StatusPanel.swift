@@ -105,7 +105,7 @@ struct StatusPanel: View {
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
                         Text("变化稳定 5 秒后记录；提示最多每分钟一次，勿扰和播报中静音。JSON 仅变化时写，台账不自动改 LESSONS。")
                         if let notice = dashboard.notice { Text(notice).foregroundStyle(.secondary).accessibilityIdentifier("sonori.status.notice") }
-                        if let error = dashboard.error { Text(error).foregroundStyle(.orange).accessibilityIdentifier("sonori.status.error") }
+                        if let error = dashboard.error { Text(error).foregroundStyle(Theme.Surface.caution).accessibilityIdentifier("sonori.status.error") }
                     }
                 }
             }
@@ -144,14 +144,14 @@ struct StatusPanel: View {
                     .padding(.vertical, Theme.Space.xs)
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
-                        Image(systemName: symbol(fact.state)).foregroundStyle(fact.state == .mismatch ? Color.orange : Color.secondary)
+                        Image(systemName: symbol(fact.state)).foregroundStyle(fact.state == .mismatch ? Theme.Surface.caution : Color.secondary)
                             .frame(width: Theme.Size.icon).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                             Text(fact.title).font(Theme.Font.emphasis)
                             Text(fact.actual).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: Theme.Space.sm)
-                        Text(label(fact.state)).font(Theme.Font.meta).foregroundStyle(fact.state == .mismatch ? Color.orange : Color.secondary)
+                        Text(label(fact.state)).font(Theme.Font.meta).foregroundStyle(fact.state == .mismatch ? Theme.Surface.caution : Color.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -178,14 +178,14 @@ struct StatusPanel: View {
             ForEach(metrics) { metric in
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
                     Image(systemName: metric.isBreached ? "exclamationmark.triangle.fill" : "checkmark.circle")
-                        .foregroundStyle(metric.isBreached ? Color.orange : Color.secondary)
+                        .foregroundStyle(metric.isBreached ? Theme.Surface.caution : Color.secondary)
                         .frame(width: Theme.Size.icon).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                         Text(metric.title).font(Theme.Font.emphasis)
                         let detail = [metric.threshold.isEmpty ? nil : "阈值 " + metric.threshold, metric.breach.map { "超限：" + $0 }].compactMap { $0 }
                         if !detail.isEmpty {
                             Text(detail.joined(separator: " · ")).font(Theme.Font.meta)
-                                .foregroundStyle(metric.isBreached ? Color.orange : Color.secondary)
+                                .foregroundStyle(metric.isBreached ? Theme.Surface.caution : Color.secondary)
                         }
                     }
                     Spacer(minLength: Theme.Space.sm)
@@ -221,7 +221,7 @@ private struct StatusFilterChips: View {
                     HStack(spacing: Theme.Space.xs) {
                         if let symbol = symbol(filter) {
                             Image(systemName: symbol).font(Theme.Font.meta)
-                                .foregroundStyle(picked ? Color.accentColor : filter == .unknown ? Color.secondary : Color.orange)
+                                .foregroundStyle(picked ? Color.accentColor : filter == .unknown ? Color.secondary : Theme.Surface.caution)
                         }
                         Text(filter.title)
                         Text("\(n)").monospacedDigit().foregroundStyle(picked ? Color.accentColor : Color.secondary)

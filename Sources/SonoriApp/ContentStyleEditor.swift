@@ -29,7 +29,7 @@ struct ContentStyleEditor: View {
                     Label("已保存", systemImage: "checkmark.circle").font(Theme.Font.meta).foregroundStyle(.secondary)
                         .accessibilityIdentifier("sonori.summary.saveResult")
                 case .failed(let reason)?:
-                    Label(reason, systemImage: "exclamationmark.triangle").font(Theme.Font.meta).foregroundStyle(.orange)
+                    Label(reason, systemImage: "exclamationmark.triangle").font(Theme.Font.meta).foregroundStyle(Theme.Surface.caution)
                         .accessibilityIdentifier("sonori.summary.saveResult")
                 case nil:
                     if let reason = blockedReason {

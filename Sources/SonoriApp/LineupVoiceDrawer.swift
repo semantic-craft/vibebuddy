@@ -18,19 +18,22 @@ struct LineupVoiceDrawer: View {
         return base.filter { $0.binding.provider != "grok" } + grokEntries
     }
     @State private var errorMessage: String?
-    @State private var choosingVoice = false
+    @State private var choosingVoice = true
+    @State private var connectingProvider: VoiceProvider?
     @ObservedObject private var preferences = ShellPreferences.shared
     @State private var query = ""
     /// The custom direction while it is being typed; saved on commit, not per keystroke.
     @State private var cueDraft: String?
-    /// The quick preset whose confirmation block is open (#264); nothing is written until 「应用」.
-    @State private var pendingPreset: QuickPreset?
     @State private var tab: DrawerTab = .voice
     /// The one combination row shown open; the others show only their current value.
     @State private var expandedField: ComboField? = .voice
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openSettings) private var openSettings
-    private func connectProvider() {
+    private func connectProvider(_ id: String? = nil) {
+        if let id, let provider = VoiceProvider(rawValue: id) {
+            connectingProvider = provider
+            return
+        }
         ShellPreferences.shared.panel = .voices
         NSApp.setActivationPolicy(.regular)
         openSettings()
@@ -54,8 +57,8 @@ struct LineupVoiceDrawer: View {
                     Button("完成", action: close).accessibilityIdentifier(ax("close"))
                 }
                 Text(profile.id.isProjectSpeaker
-                     ? "项目声音 · 应用于 \(model.sourceLabel(profile.id.source)) 在此项目中的所有对话；不能为单个对话另选音色。"
-                     : "平台声音 · 用于此平台的默认播报；项目可另行自定义。")
+                     ? "项目声音（应用于 \(model.sourceLabel(profile.id.source)) 在此项目中的所有对话）"
+                     : "平台声音（用于此平台的默认播报，项目可单独覆盖）")
                     .font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("scope"))
                 Picker("分段", selection: $tab) {
                     ForEach(tabs, id: \.self) { Text($0.label).tag($0) }
@@ -63,8 +66,8 @@ struct LineupVoiceDrawer: View {
             }
             switch tab {
             case .voice:
-                presetSection
                 comboSection
+                presetSection
                 sampleSection
             case .announcement:
                 announcementSections
@@ -75,6 +78,9 @@ struct LineupVoiceDrawer: View {
             }
         }.formStyle(.grouped).font(Theme.Font.body).controlSize(.regular).modifier(AccessibleMotion())
             .buttonStyle(RegularButtonStyle()).textFieldStyle(SonoriTextFieldStyle()).accessibilityIdentifier(ax("form"))
+            .sheet(item: $connectingProvider) { provider in
+                VoiceConnectionSheet(provider: provider, services: services, store: store)
+            }
             .onExitCommand(perform: close)
             .onAppear { services.refresh() }
             .task {
@@ -89,7 +95,7 @@ struct LineupVoiceDrawer: View {
                         LineupCatalog.Entry(binding: LineupVoice(provider: "grok", voiceID: voice.voiceID, name: voice.name, language: grokCatalogLanguage, model: GrokSpeechSynthesizer.defaultModel),
                             catalog: CatalogVoice(voice.voiceID, voice.name, category: "多语言"))
                     }
-                } catch is CancellationError {} catch { errorMessage = "Grok 音色刷新失败 · " + VoiceServices.message(error) }
+                } catch is CancellationError {} catch { errorMessage = "Grok 音色刷新失败：" + VoiceServices.message(error) }
             }
     }
 
@@ -104,7 +110,7 @@ struct LineupVoiceDrawer: View {
     @ViewBuilder private var sessionsSection: some View {
         if hasSessions {
             let sessions = store.mergedSessions(of: profile.id)
-            Section("使用此声音的对话 · \(sessions.count)") {
+            Section("使用此声音的对话（\(sessions.count)）") {
                 Text(profile.id.isProjectSpeaker
                      ? "\(model.sourceLabel(profile.id.source)) 在这个项目里的会话都用它的音色和风格朗读。"
                      : Platform.named(profile.id.source)?.speakerPolicy == .project
@@ -129,12 +135,11 @@ struct LineupVoiceDrawer: View {
         Section("播报") {
             TextField("前缀语", text: Binding(get: { profile.prefix ?? "" }, set: { value in model.perform { try store.setPrefix(value, for: profile.id) } }), prompt: Text(SpeechPrefix.text(speaker: profile, preferences: store.announcements) ?? profile.name))
                 .accessibilityIdentifier(ax("prefix")).accessibilityHint("每条播报开头先说这句；留空按「播报」页的默认前缀语")
-            Text("每条播报开头先说这句，便于盲听分辨。留空则按设置 › 播报的默认规则（现在是「\(store.announcements.prefixMode.label)」）。").font(Theme.Font.meta).foregroundStyle(.secondary)
+            Text("留空按「播报」页的默认规则（当前：\(store.announcements.prefixMode.label)）。").font(Theme.Font.meta).foregroundStyle(.secondary)
             Toggle("新会话自我介绍", isOn: Binding(get: { profile.introducesSession ?? store.announcements.introducesSessions }, set: { value in model.perform { try store.setIntroducesSession(value, for: profile.id) } }))
                 .hitArea().accessibilityIdentifier(ax("introduce")).accessibilityValue((profile.introducesSession ?? store.announcements.introducesSessions) ? "已开启" : "已关闭")
-            Text("第一次收到这个会话的回报时，先说「\(SpeechPrefix.introduction(name: profile.name, language: .chinese).trimmingCharacters(in: CharacterSet(charactersIn: "。 ")))」。").font(Theme.Font.meta).foregroundStyle(.secondary)
             if profile.introducesSession != nil {
-                Button("跟随全局设置") { model.perform { try store.setIntroducesSession(nil, for: profile.id) } }.accessibilityIdentifier(ax("introduceFollow"))
+                Button("恢复默认") { model.perform { try store.setIntroducesSession(nil, for: profile.id) } }.accessibilityIdentifier(ax("introduceFollow"))
             }
         }
         Section("什么时候出声") {
@@ -151,14 +156,14 @@ struct LineupVoiceDrawer: View {
                 ForEach(ReadingLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
             }.accessibilityIdentifier(ax("readingLanguage"))
             if !(effectiveProfile.reading ?? store.inheritedReading(for: profile.id.source)).language.accepts(effectiveProfile.voice.binding(effectiveProfile.catalogVoice).language, provider: effectiveProfile.voice.binding(effectiveProfile.catalogVoice).provider) {
-                Text("朗读语言与音色不兼容，回报不会朗读；请改选对应语言的音色或朗读语言。").foregroundStyle(.secondary).accessibilityIdentifier(ax("languageWarning"))
+                Text("朗读语言与音色不兼容，请改选对应语言的音色或朗读语言。").foregroundStyle(.secondary).accessibilityIdentifier(ax("languageWarning"))
             }
         }
     }
     @ViewBuilder private var advancedSection: some View {
         Section("高级") {
             Toggle("允许备用声音", isOn: Binding(get: { effectiveProfile.voice.allowsFallback }, set: { value in updateVoice { $0.allowsFallback = value } })).accessibilityIdentifier(ax("fallback")).accessibilityValue(effectiveProfile.voice.allowsFallback ? "已开启" : "已关闭").hitArea()
-            Text("云端失败后尝试 Edge，再尝试同语言系统声音。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("fallbackHelp"))
+            Text("云端失败后依次尝试微软 Edge 与本机系统声音。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("fallbackHelp"))
             Toggle("钉住", isOn: Binding(get: { preferences.isPinned(profile.id) }, set: { preferences.setPinned($0, for: profile.id) })).accessibilityIdentifier(ax("pin")).accessibilityValue(preferences.isPinned(profile.id) ? "已钉住" : "未钉住").hitArea()
             Text("钉住的说话者优先显示。").font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("pinHelp"))
             LabeledContent("原始身份") { Text(LineupCatalog.identityTooltip(profile.id)).font(Theme.Font.body).foregroundStyle(.secondary).textSelection(.enabled) }.accessibilityIdentifier(ax("identity"))
@@ -175,101 +180,59 @@ struct LineupVoiceDrawer: View {
         withAnimation(Theme.Motion.or(Theme.Motion.reveal, reduce: reduceMotion), change)
     }
 
-    // MARK: 快捷预设 (#264): a one-time form fill, confirmed before anything is written.
+    // MARK: 快捷预设: one-click reversible form fill (no confirmation dialog).
     @ViewBuilder private var presetSection: some View {
         Section("快捷预设（可选）") {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Theme.Space.sm) {
                 ForEach(presets) { preset in
-                    // A card is a form fill, not a radio choice (#320): no selected state, a 「填入」
-                    // affordance, and 「上次填入」 on the card the combination came from.
-                    let pending = pendingPreset?.id == preset.id
                     let last = profile.presetID == preset.id
                     Button {
-                        reveal { pendingPreset = pending ? nil : preset }
+                        let plan = store.quickPresetPlan(preset, for: profile, voiceName: { LineupCatalog.voice(of: $0).name })
+                        model.perform { try store.applyQuickPreset(plan, to: profile.id) }
                     } label: {
                         HStack(alignment: .top, spacing: Theme.Space.sm) {
                             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                                 HStack(spacing: Theme.Space.xs) {
                                     Text(preset.name).font(Theme.Font.emphasis).foregroundStyle(.primary)
-                                    if last { CardTag(title: "上次填入") }
+                                    if last { CardTag(title: "当前预设") }
                                 }
                                 Text(preset.description).font(Theme.Font.meta).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                             }.frame(maxWidth: .infinity, alignment: .leading)
-                            Text(pending ? "待确认" : "填入").font(Theme.Font.meta).fontWeight(.medium).lineLimit(1)
+                            Text("填入").font(Theme.Font.meta).fontWeight(.medium).lineLimit(1)
                                 .padding(.horizontal, Theme.Space.sm).padding(.vertical, Theme.Space.xxs)
-                                .foregroundStyle(pending ? Color.white : Color.accentColor)
-                                .background(pending ? Color.accentColor : Color.accentColor.opacity(Theme.Opacity.selected), in: Capsule())
+                                .foregroundStyle(Color.accentColor)
+                                .background(Color.accentColor.opacity(Theme.Opacity.selected), in: Capsule())
                                 .accessibilityHidden(true)
                         }
                     }
-                    .buttonStyle(PresetCardStyle(selected: pending))
+                    .buttonStyle(PresetCardStyle(selected: last))
                     .accessibilityLabel("填入预设 \(preset.name)").accessibilityHint(preset.description)
-                    .accessibilityValue(pending ? "待确认" : last ? "上次填入" : "")
+                    .accessibilityValue(last ? "当前预设" : "")
                     .accessibilityIdentifier(ax("preset.\(preset.id)"))
                 }
             }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("preset"))
-            if let preset = pendingPreset {
-                presetConfirmation(store.quickPresetPlan(preset, for: profile, voiceName: { LineupCatalog.voice(of: $0).name }))
-                    .transition(.opacity)
-            }
-            Text("预设只是一次性填表；填完每一项仍可单独改。").font(Theme.Font.meta).foregroundStyle(.secondary)
         }
     }
-    @ViewBuilder private func presetConfirmation(_ plan: QuickPresetPlan) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text("应用「\(plan.preset.name)」会改这些").font(Theme.Font.headline)
-            ForEach(plan.items, id: \.field) { item in
-                VStack(alignment: .leading, spacing: Theme.Space.none) {
-                    if let after = item.after {
-                        Text("\(item.field.label)：\(item.before) → \(after)").font(Theme.Font.body)
-                    } else {
-                        Text("\(item.field.label)：保持「\(item.before)」").font(Theme.Font.body).foregroundStyle(.secondary)
-                    }
-                    if let note = item.note { Text(note).font(Theme.Font.meta).foregroundStyle(.secondary) }
-                }.accessibilityElement(children: .combine).accessibilityIdentifier(ax("preset.confirm.\(item.field.rawValue)"))
-            }
-            HStack(spacing: Theme.Space.sm) {
-                Button("取消") { reveal { pendingPreset = nil } }.accessibilityIdentifier(ax("preset.cancel"))
-                Button("应用") {
-                    // The block closes only when the write went through; a failure shows in the notice and keeps it open.
-                    do { try store.applyQuickPreset(plan, to: profile.id); reveal { pendingPreset = nil } }
-                    catch { model.perform { throw error } }
-                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).accessibilityIdentifier(ax("preset.apply"))
-            }
-        }.padding(Theme.Space.sm)
-            .background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
-            .accessibilityElement(children: .contain).accessibilityIdentifier(ax("preset.confirm"))
-    }
 
-    // MARK: 当前组合: four rows, each with its selector and where it came from.
+    // MARK: 当前组合: voice first, then persona, delivery and shape.
     @ViewBuilder private var comboSection: some View {
         let voice = effectiveProfile.voice.binding(effectiveProfile.catalogVoice)
+        let currentVoiceEntry = LineupCatalog.voice(of: effectiveProfile)
         Section {
-            if profile.id.isPlatformSpeaker {
-                Text("平台音色与设置 › 平台同步，跟随平台的项目会一起更新。").font(Theme.Font.meta).foregroundStyle(.secondary)
-            } else {
+            if !profile.id.isPlatformSpeaker {
                 LabeledContent("设置", value: InheritanceCopy.settingSummary(fields: profile.overriddenFields, platformName: model.sourceLabel(profile.id.source))).accessibilityIdentifier(ax("settingSummary"))
-                Text("默认跟随平台声音；改哪项只固定哪项。人设跟随全局，演绎跟随人设。").font(Theme.Font.meta).foregroundStyle(.secondary)
             }
-            let globalName = catalog[store.snapshot.persona]?.name ?? "标准"
-            comboRow(.persona, value: catalog[voice.style]?.name ?? "跟随全局（\(globalName)）") {
-                PersonaChips(personas: catalog.personas, selection: catalog[voice.style]?.id ?? "", firstTitle: "跟随全局（\(globalName)）", identifier: ax("style")) { value in
-                    updateVoice { $0.style = value.isEmpty ? nil : value }
-                }
-                Text(voice.style == nil ? "跟随设置里的全局人设；在面板里一键切换时它会一起变。" : "这个说话者固定用「\(catalog[voice.style]?.name ?? "")」，换全局人设不影响它。").font(Theme.Font.meta).foregroundStyle(.secondary)
-            }
-            comboRow(.shape, value: effectiveReading.summary ? store.contentStyle.configuration.style.label : "读原文") { shapeControls }
-            comboRow(.voice, value: LineupCatalog.voice(of: effectiveProfile).name) {
-                LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: LineupCatalog.voice(of: effectiveProfile).name, speakerName: speakerName, isPlatformSpeaker: profile.id.isPlatformSpeaker)).accessibilityIdentifier(ax("currentVoice"))
+            comboRow(.voice, value: "\(LineupCatalog.providerName(currentVoiceEntry.provider))  \(currentVoiceEntry.name)") {
+                LabeledContent("当前音色", value: InheritanceCopy.currentVoice(source: store.voiceSource(of: profile), voice: currentVoiceEntry.name, speakerName: speakerName, isPlatformSpeaker: profile.id.isPlatformSpeaker)).accessibilityIdentifier(ax("currentVoice"))
                 if profile.id.isPlatformSpeaker || profile.overridesVoice {
-                    Button(profile.id.isPlatformSpeaker ? "使用全局系统声音" : "跟随平台声音") {
+                    Button("恢复默认") {
                         model.perform { try store.followPlatformVoice(for: profile.id) }
                     }.accessibilityIdentifier(ax("followVoice"))
                 }
-                TextField("搜索音色", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
+                TextField("搜索服务商或音色（如 OpenAI、Alloy）", text: $query).labelsHidden().textFieldStyle(SonoriTextFieldStyle()).focused($searchField, equals: .voice).accessibilityIdentifier(ax("search"))
                 SonoriDisclosure("选择音色", isExpanded: $choosingVoice) {
-                    VoicePicker(entries: catalogEntries, current: LineupCatalog.voice(of: effectiveProfile), configured: Set(services.configured.map(\.rawValue)), identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "inspector"), query: query,
-                                favorites: store.snapshot.favoriteVoices ?? [], select: choose, connect: { _ in connectProvider() },
+                    VoicePicker(entries: catalogEntries, current: currentVoiceEntry, configured: Set(services.configured.map(\.rawValue)), identifier: AXID.child(AXID.lineupRow(profile.id.dragToken), "inspector"), query: query,
+                                favorites: store.snapshot.favoriteVoices ?? [], select: choose, connect: { provider in connectProvider(provider) },
                                 preview: { entry in
                                     var preview = effectiveProfile; preview.overridesDefaults = true; preview.catalogVoice = entry.binding
                                     preview.voice = preview.voice.binding(entry.binding)
@@ -281,13 +244,34 @@ struct LineupVoiceDrawer: View {
                 .accessibilityIdentifier(ax("voiceDisclosure"))
                 .onChange(of: query) { _, _ in choosingVoice = true }
             }
+            let globalName = catalog[store.snapshot.persona]?.name ?? "标准"
+            comboRow(.persona, value: catalog[voice.style]?.name ?? "跟随全局（\(globalName)）") {
+                PersonaChips(personas: catalog.personas, selection: catalog[voice.style]?.id ?? "", firstTitle: "跟随全局（\(globalName)）", identifier: ax("style")) { value in
+                    updateVoice { $0.style = value.isEmpty ? nil : value }
+                }
+            }
             comboRow(.delivery, value: voice.delivery == DeliveryPreset.customID ? "自定义指令" : DeliveryCatalog[voice.delivery]?.name ?? "跟随人设") { deliveryControls(voice) }
+            comboRow(.shape, value: effectiveReading.summary ? store.contentStyle.configuration.style.label : "读原文") { shapeControls }
             Text(PersonaFeedback.describe(profile: effectiveProfile, store: store, catalog: catalog))
                 .font(Theme.Font.body).foregroundStyle(.secondary).accessibilityIdentifier(ax("styleNote"))
-            Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in updateVoice { $0.rate = value } }), in: 0.25...0.75) { Text("语速") }
-                .accessibilityIdentifier(ax("rate"))
-            Slider(value: Binding(get: { effectiveProfile.voice.volume }, set: { value in updateVoice { $0.volume = value } }), in: 0...1) { Text("音量") }
-                .accessibilityIdentifier(ax("volume"))
+            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+                HStack {
+                    Text("语速")
+                    Spacer()
+                    Text(String(format: "%.1f×", effectiveProfile.voice.rate * 2.0)).font(Theme.Font.meta).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Slider(value: Binding(get: { effectiveProfile.voice.rate }, set: { value in updateVoice { $0.rate = value } }), in: 0.25...0.75) { Text("语速") }
+                    .labelsHidden().accessibilityIdentifier(ax("rate"))
+            }
+            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+                HStack {
+                    Text("音量")
+                    Spacer()
+                    Text("\(Int((effectiveProfile.voice.volume * 100).rounded()))%").font(Theme.Font.meta).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Slider(value: Binding(get: { effectiveProfile.voice.volume }, set: { value in updateVoice { $0.volume = value } }), in: 0...1) { Text("音量") }
+                    .labelsHidden().accessibilityIdentifier(ax("volume"))
+            }
             if let errorMessage {
                 EmptyState(title: "声音设置未完成", symbol: "exclamationmark.triangle", detail: errorMessage, identifier: ax("error")) {
                     Button("检查声音服务") { connectProvider() }.accessibilityIdentifier(ax("resolveError"))
@@ -296,11 +280,11 @@ struct LineupVoiceDrawer: View {
         } header: {
             HStack(alignment: .firstTextBaseline) {
                 Text(currentPreset.map { $0.id == profile.presetID } == true
-                     ? "当前组合 · 来自 \(profile.comboTitle(preset: currentPreset, globalShape: globalShape))" : "当前组合 · 自定")
+                     ? "当前组合（来自 \(profile.comboTitle(preset: currentPreset, globalShape: globalShape))）" : "当前组合")
                     .accessibilityIdentifier(ax("combo.title"))
                 Spacer()
                 if profile.hasOverrides {
-                    Button(profile.id.isPlatformSpeaker ? "恢复人设、演绎与朗读默认" : "恢复默认（人设跟随全局）") {
+                    Button("恢复默认") {
                         model.perform { try store.setOverrides(false, for: profile.id) }
                     }.buttonStyle(.link).font(Theme.Font.meta).accessibilityIdentifier(ax("inheritance"))
                 }
@@ -345,11 +329,8 @@ struct LineupVoiceDrawer: View {
                 model.perform { try store.setReading(value, for: profile.id) }
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("shape"))
-        Text(reading.summary ? "\(configuration.style.help) \(configuration.style.lengthHelp)全局偏好：所有读摘要的说话者一起变（设置 › 声音与摘要）。"
-             : "这个说话者读原文，不改写、不限长度；人设只管声线。").font(Theme.Font.meta).foregroundStyle(.secondary)
-        if configuration.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text("「自定义」要先在设置 › 声音与摘要写下表达偏好。").font(Theme.Font.meta).foregroundStyle(.secondary)
-        }
+        Text(reading.summary ? "\(configuration.style.help) \(configuration.style.lengthHelp)"
+             : "直接播报原文，不限长度。").font(Theme.Font.meta).foregroundStyle(.secondary)
     }
     private func setShape(_ shape: ContentStyle) {
         model.perform {
@@ -374,12 +355,12 @@ struct LineupVoiceDrawer: View {
         let shape = globalShape
         let rendering = ComboSample.render(persona: persona?.id, shape: shape, language: effectiveReading.resolved(for: effectiveProfile.voice.language).language)
         let resolution = PersonaResolution(voice: voice, reading: reading, catalog: catalog, qwenUseIntl: store.snapshot.voiceProviderSettings?["qwen"]?.qwenUseIntl ?? false)
-        Section("这条回报会这样播") {
+        Section("试听与示例") {
             VStack(alignment: .leading, spacing: Theme.Space.sm) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("示例回报 · 手写示意").font(Theme.Font.meta).foregroundStyle(.secondary)
+                    Text("示例回报").font(Theme.Font.meta).foregroundStyle(.secondary)
                     Spacer()
-                    Text(rendering.limit.map { "\(rendering.count) 字 · 目标 ≤ \($0) 字" } ?? "读原文 · \(rendering.count) 字")
+                    Text(rendering.limit.map { "\(rendering.count) 字（上限 \($0) 字）" } ?? "读原文（\(rendering.count) 字）")
                         .font(Theme.Font.meta).foregroundStyle(.secondary).monospacedDigit().accessibilityIdentifier(ax("sample.count"))
                 }
                 Text(rendering.text).font(Theme.Font.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -389,13 +370,7 @@ struct LineupVoiceDrawer: View {
                 Button(preview.title("试听当前组合")) { preview.toggle() }.accessibilityIdentifier(ax("preview"))
                     .accessibilityHint(preview.isPlaying ? "停止这次试听" : "和正式播报同一套人设、音色与演绎解析")
                 Text(ComboSample.instructionLine(resolution: resolution, voice: voice)).font(Theme.Font.meta).foregroundStyle(.secondary).textSelection(.enabled).accessibilityIdentifier(ax("sample.instruction"))
-                Text("speaker 保持「\(LineupCatalog.voice(of: effectiveProfile).name)」").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("sample.speaker"))
-                Text(shape == nil ? "读原文：正文不改写，人设「\(persona?.name ?? "标准")」只管声线。"
-                     : rendering.standardWording ? "「\(persona?.name ?? "")」没有手写示例，这里按标准措辞示意；结构来自「\(shape?.label ?? "")」。示例是手写的，不是模型实时生成。"
-                     : "措辞来自人设「\(persona?.name ?? "标准")」，结构来自「\(shape?.label ?? "")」，二者互不影响。示例是手写的，不是模型实时生成。").font(Theme.Font.meta).foregroundStyle(.secondary).accessibilityIdentifier(ax("sample.rule"))
-            }.padding(Theme.Space.sm)
-                .background(Theme.Surface.card, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
-                .accessibilityElement(children: .contain).accessibilityIdentifier(ax("sample"))
+            }.accessibilityElement(children: .contain).accessibilityIdentifier(ax("sample"))
         }
     }
     /// Delivery (#261): how the chosen voice performs, independent of the persona and the voice.

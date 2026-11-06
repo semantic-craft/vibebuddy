@@ -50,9 +50,9 @@ struct PhaseDot: View {
     static func color(_ tint: PlaybackIndicator.Tint) -> Color {
         switch tint {
         case .neutral: .secondary
-        case .active: .blue
-        case .pending: .purple
-        case .attention: .orange
+        case .active: .accentColor
+        case .pending: .secondary
+        case .attention: Theme.Surface.caution
         case .failure: .red
         }
     }

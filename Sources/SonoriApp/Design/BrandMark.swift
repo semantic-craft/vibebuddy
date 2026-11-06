@@ -25,29 +25,29 @@ struct BrandMark: Equatable {
     static func platform(_ source: String) -> BrandMark {
         switch source {
         case "cindy": return .init(path: nil, symbol: "sparkles", tint: .brand(0xF70121), image: "cindy-mark")
-        case "claude-code": return .init(path: nil, symbol: "asterisk", tint: .brand(0xD97757))
-        case "deepseek-harness": return .init(path: Paths.deepseek, symbol: "terminal", tint: .brand(0x4D6BFE))
-        case "codex": return .init(path: Paths.openai, symbol: "terminal", tint: .brand(0x1D1D1F))
-        case "grok-build": return .init(path: Paths.grok, symbol: "terminal", tint: .brand(0x1D1D1F))
-        case "zcode": return .init(path: Paths.zcode, symbol: "terminal", tint: .brand(0x2D2D2D))
-        case "antigravity": return .init(path: nil, symbol: "sparkles", tint: .brand(0x4285F4))
+        case "claude-code": return .init(path: nil, symbol: "asterisk", tint: .brand(0x6E5544))
+        case "deepseek-harness": return .init(path: Paths.deepseek, symbol: "terminal", tint: .brand(0x3B5384))
+        case "codex": return .init(path: Paths.openai, symbol: "terminal", tint: .brand(0x23211E))
+        case "grok-build": return .init(path: Paths.grok, symbol: "terminal", tint: .brand(0x23211E))
+        case "zcode": return .init(path: Paths.zcode, symbol: "terminal", tint: .brand(0x33302C))
+        case "antigravity": return .init(path: nil, symbol: "sparkles", tint: .brand(0x3B5B7C))
         case "grok-bot": return .init(path: Paths.grokBot, symbol: "bubble.left.and.bubble.right", tint: .brand(0x397B84))
-        case "herdr": return .init(path: nil, symbol: "rectangle.split.3x1", tint: .brand(0x2E9E7F))
-        default: return .init(path: nil, symbol: "app.dashed", tint: .gray)
+        case "herdr": return .init(path: nil, symbol: "rectangle.split.3x1", tint: .brand(0x2E7D6B))
+        default: return .init(path: nil, symbol: "app.dashed", tint: .brand(0x6E6A63))
         }
     }
 
     static func provider(_ id: String) -> BrandMark {
         switch id {
-        case "grok": return .init(path: Paths.grok, symbol: "waveform", tint: .brand(0x1D1D1F))
-        case "gemini": return .init(path: Paths.gemini, symbol: "waveform", tint: .brand(0x8E75B2))
-        case "openai": return .init(path: Paths.openai, symbol: "waveform", tint: .brand(0x10A37F))
-        case "qwen": return .init(path: Paths.qwen, symbol: "waveform", tint: .brand(0x615CED))
-        case "doubao": return .init(path: Paths.bytedance, symbol: "waveform", tint: .brand(0x3C8CFF))
-        case "minimax": return .init(path: Paths.minimax, symbol: "waveform", tint: .brand(0xE73562))
-        case "deepseek": return .init(path: Paths.deepseek, symbol: "waveform", tint: .brand(0x4D6BFE))
-        case "edgeTTS": return .init(path: Paths.edge, symbol: "waveform", tint: .brand(0x0078D7))
-        default: return .init(path: Paths.apple, symbol: "apple.logo", tint: .brand(0x6E6E73))
+        case "grok": return .init(path: Paths.grok, symbol: "waveform", tint: .brand(0x23211E))
+        case "gemini": return .init(path: Paths.gemini, symbol: "waveform", tint: .brand(0x6E5B8A))
+        case "openai": return .init(path: Paths.openai, symbol: "waveform", tint: .brand(0x1E7A65))
+        case "qwen": return .init(path: Paths.qwen, symbol: "waveform", tint: .brand(0x524DA3))
+        case "doubao": return .init(path: Paths.bytedance, symbol: "waveform", tint: .brand(0x3D6E85))
+        case "minimax": return .init(path: Paths.minimax, symbol: "waveform", tint: .brand(0xA83E53))
+        case "deepseek": return .init(path: Paths.deepseek, symbol: "waveform", tint: .brand(0x3B5384))
+        case "edgeTTS": return .init(path: Paths.edge, symbol: "waveform", tint: .brand(0x2E7D6B))
+        default: return .init(path: Paths.apple, symbol: "apple.logo", tint: .brand(0x6E6A63))
         }
     }
 
