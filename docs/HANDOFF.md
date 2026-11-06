@@ -8,7 +8,7 @@
 - 本机：`~/Applications/Sonori.app` 已更新为 0.14.0 build 33（PID 20515），沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。与公开包源自同一提交（`39a803c`），签名身份不同；日常包不套用公开包的公证结论。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。ZCode 已按原生 Hook 接回（#368，上游 v3.17.2）：11-06 经用户授权，代理在本机设置 › 平台装好 Hook；桌面 App 会话与 CLI 回合的开场、完成都送到了日常 App。
-- 本机声音（11-06）：ZCode 平台默认 OpenAI marin、读摘要·日文，提示规则仍是里程碑朗读；ZCode 与 Grok Bot 平台打开「允许备用声音」。本机 OpenAI 密钥被服务商拒绝（设置 › 声音与摘要显示「服务商拒绝请求」；不带密钥的请求返回普通 401，不是地区屏蔽），ZCode 现由 Edge Nanami 备用播出，用户换新密钥后才是 marin。Grok Bot 当天因 Gemini 限流有 259 条未播。
+- 本机声音（11-07）：设置 › 声音与摘要里 OpenAI 重新测试通过（显示「已连接」）；Antigravity 与 ZCode 平台默认均已设为 OpenAI marin、读摘要·日文（Antigravity 下 7 个说话者跟随 marin）；系统日志 `Playback` 已确认 `played antigravity openai`（`f8476b6c`、`5ad888e2`、`db9acd5a`、`726a673a`）与 `played zcode openai`（`7250d987`、`2aa2ada0`、`0edf3b94`、`fd434dfa`）真实播完。ZCode 与 Grok Bot 平台保持开启「允许备用声音」。
 - 日语简短摘要为两三句新闻短讯，目标 80–120 字、上限 160 字；本轮将 Codex 从读原文切到简短摘要，项目回读为读摘要／日文，Gentle Butler 音色不变；已送入长版本说明试听，人耳确认仍按下表。
 
 ### 用户验收清单（约 16 分钟，真机试听）
@@ -31,7 +31,7 @@
 - 只播启用之后开始的 DSH 新回合；默认 `~/.dsh/sessions`、V4 格式、8192 文件／32 活动回合／16 MiB 帧／256 KiB 正文上限，其他版本不播。里程碑规则仍要求标记，想每轮读正文需选全部朗读。
 - 重启清空回报与队列。Hook 去重只在进程内，重投可能再播；Claude Code 同会话完全相同的提示词只播一次开场。Codex 首轮没收到时核对其 `features.codex_hooks`；ZCode 首轮没收到时核对其 `~/.zcode/cli/config.json` 的 `hooks.enabled` 是否为 true（显式关闭时安装器拒绝安装）。安装器和载荷完整性的人工作业见上表。
 - Antigravity transcript 按 App 2.25 随附的会话记录说明解析，仍非稳定协议：钩子给完整版或精简版路径，都读精简 transcript 尾部 1 MiB，只对被截断的回复按 `step_index` 回查完整版；取消、出错与达到上限按内置终止原因识别，真实载荷只核对过字段名，没核对取值。格式变化或授权等待的终态仍可能漏收；收不到时查系统日志 `subsystem == "Sonori" AND category == "Hook"` 的原因代码。
-- Grok Build 的 Stop 可被其他 Hook 要求继续；最终文本变化时可能再报。ZCode 同理：`stop_hook_active` 的续跑检查点不播，续跑后变化的最终回复按新回执再播；子代理与工作流子会话不播。ZCode 真实验收（11-06，本机日常 App）：agent-fleet 派发的桌面 App 会话和 CLI 单轮（都不调工具）的开场、完成都已送达，CLI 那轮两条由备用音色播完；带工具回合未覆盖，marin 还没在本机出过声，人耳听感未确认。Grok Bot 使用 0.72.1 客户端缓存格式，只在缓存写入后播、旧 grok-bot-cache 音色不迁移。Herdr 依赖其状态判断，只连默认本机 socket，不支持命名会话或远程机器。
+- Grok Build 的 Stop 可被其他 Hook 要求继续；最终文本变化时可能再报。ZCode 同理：`stop_hook_active` 的续跑检查点不播，续跑后变化的最终回复按新回执再播；子代理与工作流子会话不播。ZCode 真实验收（11-06／11-07，本机日常 App）：agent-fleet 派发的桌面 App 会话和 CLI 单轮的开场、完成都已送达，11-07 已通过 OpenAI marin 真实合成播完（`played zcode openai`）；带工具回合与人耳听感未确认。Grok Bot 使用 0.72.1 客户端缓存格式，只在缓存写入后播、旧 grok-bot-cache 音色不迁移。Herdr 依赖其状态判断，只连默认本机 socket，不支持命名会话或远程机器。
 - 既往一小时常驻相对启动增长约 68 MiB，超过旧 50 MiB 门槛但按 #166 不阻塞发布，健康提醒保留；本轮未跑长期压测。
 - MiMo ASR 曾返回 HTTP 402（非播报主功能）；韩语未获人耳确认。#353 在内存核对到 DeepSeek Flash 为日语目标返回中文，识别器正确拒绝，尚未进入 TTS；修复后实际中文返回经一次修正变成日语，MiniMax 与 Gemini 对照均完成摘要正文播放。最终安装包另跑真实摘要验证，听感按用户要求仍标未确认。语言／长度修正最多一次，模型若仍不合规会拒播，不能保证任意输入成功。历史 #346 未留存正文，不能追认当时失败根因。
 - 未完整验证 VoiceOver 焦点顺序、注销后登录项自启、系统字号／增强对比度／减弱动态效果、胶囊切换 Space、全新 macOS 账号安装。
