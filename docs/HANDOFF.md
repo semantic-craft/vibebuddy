@@ -2,10 +2,10 @@
 
 当前能力见 [README](../README.md)，实现约束见 [DECISIONS](DECISIONS.md)，安装见 [INSTALL](INSTALL.md)。已完成工作的细节留在 PR 与 GitHub Release。
 
-## 版本与交付（2026-11-06）
+## 版本与交付（2026-11-07）
 
-- 公开版：[0.13.0 build 32](https://github.com/semantic-craft/sonori/releases/tag/v0.13.0) 已发布 arm64 安装包与 Cindy 插件包，Developer ID 签名、Apple 公证、staple 和 Gatekeeper 通过；包含 Cindy 回报播报（#362、#364）和 0.12.1 已有的日语短讯与播报诊断修复。
-- 本机：`~/Applications/Sonori.app` 已更新为含 #366、#368、#371 的 main 构建（版本号仍为 0.13.0 build 32），沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。代码比公开包多这三个 PR，签名身份也不同；日常包不套用公开包的公证结论。
+- 公开版：[0.14.0 build 33](https://github.com/semantic-craft/sonori/releases/tag/v0.14.0) 已发布 arm64 安装包与 Cindy 插件包，Developer ID 签名、Apple 公证、staple 和 Gatekeeper 通过；包含 ZCode 原生 Hook 播报（#368）、服务商音色直达与 11 条 UI 原则整改（#371）、Cindy 官方图标与回报播报（#362、#364、#366）及日语短讯修复。
+- 本机：`~/Applications/Sonori.app` 已更新为 0.14.0 build 33（PID 20515），沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。与公开包源自同一提交（`39a803c`），签名身份不同；日常包不套用公开包的公证结论。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。ZCode 已按原生 Hook 接回（#368，上游 v3.17.2）：11-06 经用户授权，代理在本机设置 › 平台装好 Hook；桌面 App 会话与 CLI 回合的开场、完成都送到了日常 App。
 - 本机声音（11-06）：ZCode 平台默认 OpenAI marin、读摘要·日文，提示规则仍是里程碑朗读；ZCode 与 Grok Bot 平台打开「允许备用声音」。本机 OpenAI 密钥被服务商拒绝（设置 › 声音与摘要显示「服务商拒绝请求」；不带密钥的请求返回普通 401，不是地区屏蔽），ZCode 现由 Edge Nanami 备用播出，用户换新密钥后才是 marin。Grok Bot 当天因 Gemini 限流有 259 条未播。
