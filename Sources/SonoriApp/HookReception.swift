@@ -179,6 +179,8 @@ private func fieldNames(_ body: Data) -> String {
             return "未修改：hook 文件是符号链接，请手动添加"
         } catch HookInstallFailure.unsupportedPlatform {
             return "\(name) 的接入由其自己的插件完成，Sonori 不写它的配置"
+        } catch HookInstallFailure.switchedOff {
+            return "未修改：ZCode 配置里 hooks.enabled 已显式关闭。要播报请在 ZCode 里重新打开它，再点安装。"
         } catch {
             return "未修改：\(Self.failureMessage(error))"
         }

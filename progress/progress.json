@@ -229,9 +229,15 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-11-03T16:23:05Z"
+      },
+      {
+        "number": 367,
+        "reason": null,
+        "state": "open",
+        "updated_at": "2026-11-06T02:35:23Z"
       }
     ],
-    "main": "72e94e577d469281ae045b9340201d514e036dc7",
+    "main": "830d2cb42aa224676193283cb812fd3f7033c95d",
     "open_pulls": [],
     "pulls": [
       {
@@ -597,7 +603,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-04T14:28:22.835268Z",
+  "observed_at": "2026-11-06T03:19:13.795506Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -610,6 +616,30 @@
     {
       "id": "merged",
       "items": [
+        {
+          "evidence": [
+            {
+              "kind": "issue",
+              "note": "需求与验收范围。",
+              "ref": 367
+            },
+            {
+              "kind": "file",
+              "note": "2026-11-06 ZCode 恢复为原生 Hook 平台的取舍与上游依据。",
+              "ref": "docs/DECISIONS.md"
+            },
+            {
+              "kind": "file",
+              "note": "真实 ZCode CLI → 本机 Hook → 隔离实例的离线验收脚本（本地模型替身）。",
+              "ref": "scripts/test-zcode-hook.py"
+            }
+          ],
+          "id": "zcode-hooks",
+          "next": "桌面 App 内会话、带工具回合与人耳听感按 HANDOFF 用户验收清单确认。",
+          "status": "done",
+          "summary": "ZCode（上游 v3.17.2，CLI 与桌面 App 共用配置）按原生 UserPromptSubmit／Stop 钩子接入：安装写 hooks.events 并打开 hooks.enabled（显式关闭则拒绝并提示），Stop 用完整最终回复与 turnId 去重，续跑检查点、子代理与工作流子会话不播；默认关闭、按项目分配声音。真实 CLI → Hook → 隔离实例验收：两事件各收一次、重投去重、开场与完成（含摘要）各播一次。",
+          "title": "ZCode 原生 Hook 播报"
+        },
         {
           "evidence": [
             {
@@ -1084,7 +1114,8 @@
       349,
       353,
       356,
-      361
+      361,
+      367
     ],
     "pulls": [
       282,

@@ -232,6 +232,7 @@ private struct HookInstallSection: View {
         case CodexHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。Codex CLI 与 Codex 桌面 App 共用这份文件；新开的会话生效。"
         case GrokBuildHook.source: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，只修改 Sonori 的文件并先备份。新开的 Grok Build 会话生效；可用 grok inspect 或 /hooks 核对。自定义 GROK_HOME 时，可用仓库安装脚本的 --grok-home 指定。"
         case AntigravityHook.source: "在 \(file) 加名为 sonori 的一组钩子（PreInvocation 与 Stop），先备份，保留其他钩子。Antigravity 桌面 App（2.6.0 及以上）、IDE 与 agy 命令行共用这份文件；新开的会话生效。"
+        case ZCodeHook.source: "在 \(file) 的 hooks.events 加 UserPromptSubmit 与 Stop 两条 process 钩子，先备份，保留其他设置。hooks.enabled 未设置时打开它；已显式关闭时不改动，需要先自行打开。ZCode CLI 与桌面 App 共用这份配置，新开的会话生效。"
         default: "在 \(file) 加 UserPromptSubmit 与 Stop 两条钩子，先备份，保留其他设置。命令行和 Claude 桌面 App 的 Code 页共用这份设置；新开的会话生效。"
         }
     }

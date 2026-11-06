@@ -7,7 +7,7 @@
 - 公开版：[0.13.0 build 32](https://github.com/semantic-craft/sonori/releases/tag/v0.13.0) 已发布 arm64 安装包与 Cindy 插件包，Developer ID 签名、Apple 公证、staple 和 Gatekeeper 通过；包含 Cindy 回报播报（#362、#364）和 0.12.1 已有的日语短讯与播报诊断修复。
 - 本机：`~/Applications/Sonori.app` 已更新为 0.13.0 build 32，沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。与公开包源自同一提交，签名身份不同；日常包不套用公开包的公证结论。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
-- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。
+- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。ZCode 已按原生 Hook 接回（#367，上游 v3.17.2）：本机日常 App 尚未装此构建，装机与真机试听见下表第一行同款流程（设置 › 平台 › ZCode 点「安装 Hook」）。
 - 日语简短摘要为两三句新闻短讯，目标 80–120 字、上限 160 字；本轮将 Codex 从读原文切到简短摘要，项目回读为读摘要／日文，Gentle Butler 音色不变；已送入长版本说明试听，人耳确认仍按下表。
 
 ### 用户验收清单（约 16 分钟，真机试听）
@@ -16,7 +16,7 @@
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
-| 设置 › 平台里给 Claude Code 和 Codex 各点行内「安装 Hook」（已装过的在详情页显示「更新 Hook」或「重新安装」），然后各跑一轮真实任务，每轮应听到开场一句和完成回报各一次 | 安装器写坏真实 `settings.json`／`hooks.json`，真实载荷字段与 fixture 不符导致收不到或重复播，开场与完成播成两次或一次没有 | 三平台 UserPromptSubmit + Stop 在隔离实例（fixture 合成器）各播一次；安装器只在仓库 fixture 的临时 home 验过；Codex UserPromptSubmit 字段名未在真机核实 | 代理不得读写真实 `~/.claude`、`~/.codex`，也不能替用户点 Hook 安装；真实 CLI 发出的载荷只有真机能产生 | 4 分钟 |
+| 设置 › 平台里给 Claude Code 和 Codex 各点行内「安装 Hook」（已装过的在详情页显示「更新 Hook」或「重新安装」），再给 ZCode 点「安装 Hook」（ZCode 会同时打开 `hooks.enabled`；若配置里已显式关它，Sonori 会提示先自行打开），然后各跑一轮真实任务，每轮应听到开场一句和完成回报各一次 | 安装器写坏真实 `settings.json`／`hooks.json`／`config.json`，真实载荷字段与 fixture 不符导致收不到或重复播，开场与完成播成两次或一次没有；ZCode 开关没打开导致整轮无声 | 三平台 UserPromptSubmit + Stop 在隔离实例（fixture 合成器）各播一次；ZCode 另有真实 CLI（3.17.2 随附）→ 本机 Hook → 隔离实例验收：两事件各收一次、重投去重、开场与完成（含摘要）各播一次；安装器只在仓库 fixture 的临时 home 验过；Codex UserPromptSubmit 字段名未在真机核实 | 代理不得读写真实 `~/.claude`、`~/.codex`、`~/.zcode`，也不能替用户点 Hook 安装；真实使用中的听感与所选音色只有真机能确认 | 5 分钟 |
 | 在 Antigravity 桌面 App（2.6.0 及以上；IDE 共用同一组钩子）新开会话，跑一轮会调用工具的任务，应听到开场一句和完成回报各一次，完成回报只念最后的回复；再跑第二轮，开场应再播一次。Hook 已装在本机；没装过先在设置 › 平台 › Antigravity 点「安装 Hook」 | 真实 transcript 与 fixture 不符（调用工具的回合收不到正文或念出中间叙述）、PreInvocation 时本轮用户输入尚未写入 transcript（没有开场）、`fullyIdle` 两次 Stop 播成两次 | 解码器、安装器、转发脚本有回归测试；transcript 字段与截断回查按 App 2.25 随附的会话记录说明，终止原因按其内置枚举；官方文档未给 PreInvocation 时序。真机 App 2.25.0：按 `sonori` 组调用 PreInvocation／Stop，载荷字段名和 `transcriptPath` 指向完整版已核对（[#341](https://github.com/semantic-craft/sonori/issues/341)）；装上 #343 后在已有会话跑两轮不调用工具的回合，无拒收，前一轮开场与完成各入箱一次，后一轮开场是否入箱分不出，新会话第一轮未测（[#343 评论](https://github.com/semantic-craft/sonori/pull/343#issuecomment-6356415998)） | 代理不得读真实 `~/.gemini`，看不到所念内容；有没有开场、念的是不是最后的回复只有耳朵能判断 | 3 分钟 |
 | 菜单栏面板或设置 › 人设换一个全局人设，再跑一轮任务 | 切换不生效（还是旧声线／旧口吻），或开场短语没跟人设 `## 开场` 变 | 人设文件解析、全局切换与说话者覆盖有单元测试；设置页截图核过 | 声线和口吻变没变只有耳朵能判断 | 2 分钟 |
 | 阵容 ⌘L 里给当前项目的说话者打开静音开关，再跑一轮任务；确认整轮不出声，设置 › 播报「静音的项目」里能看到它；关掉静音后再跑一轮恢复 | 静音了还响，或恢复后不响；静音被当成全局勿扰影响别的项目 | 项目级静音在隔离实例验过：回报照收、标跳过、不入队；静音开关有回归测试 | 真实回报是否真的无声、恢复是否及时只能真机听 | 2 分钟 |
@@ -28,9 +28,9 @@
 ## 已知限制
 
 - 只播启用之后开始的 DSH 新回合；默认 `~/.dsh/sessions`、V4 格式、8192 文件／32 活动回合／16 MiB 帧／256 KiB 正文上限，其他版本不播。里程碑规则仍要求标记，想每轮读正文需选全部朗读。
-- 重启清空回报与队列。Hook 去重只在进程内，重投可能再播；Claude Code 同会话完全相同的提示词只播一次开场。Codex 首轮没收到时核对其 `features.codex_hooks`；安装器和载荷完整性的人工作业见上表。
+- 重启清空回报与队列。Hook 去重只在进程内，重投可能再播；Claude Code 同会话完全相同的提示词只播一次开场。Codex 首轮没收到时核对其 `features.codex_hooks`；ZCode 首轮没收到时核对其 `~/.zcode/cli/config.json` 的 `hooks.enabled` 是否为 true（显式关闭时安装器拒绝安装）。安装器和载荷完整性的人工作业见上表。
 - Antigravity transcript 按 App 2.25 随附的会话记录说明解析，仍非稳定协议：钩子给完整版或精简版路径，都读精简 transcript 尾部 1 MiB，只对被截断的回复按 `step_index` 回查完整版；取消、出错与达到上限按内置终止原因识别，真实载荷只核对过字段名，没核对取值。格式变化或授权等待的终态仍可能漏收；收不到时查系统日志 `subsystem == "Sonori" AND category == "Hook"` 的原因代码。
-- Grok Build 的 Stop 可被其他 Hook 要求继续；最终文本变化时可能再报。Grok Bot 使用 0.72.1 客户端缓存格式，只在缓存写入后播、旧 grok-bot-cache 音色不迁移。Herdr 依赖其状态判断，只连默认本机 socket，不支持命名会话或远程机器。
+- Grok Build 的 Stop 可被其他 Hook 要求继续；最终文本变化时可能再报。ZCode 同理：`stop_hook_active` 的续跑检查点不播，续跑后变化的最终回复按新回执再播；子代理与工作流子会话不播。ZCode 真实验收只跑过 CLI（不调工具的单轮），带工具回合、桌面 App 内会话与人耳听感未覆盖。Grok Bot 使用 0.72.1 客户端缓存格式，只在缓存写入后播、旧 grok-bot-cache 音色不迁移。Herdr 依赖其状态判断，只连默认本机 socket，不支持命名会话或远程机器。
 - 既往一小时常驻相对启动增长约 68 MiB，超过旧 50 MiB 门槛但按 #166 不阻塞发布，健康提醒保留；本轮未跑长期压测。
 - MiMo ASR 曾返回 HTTP 402（非播报主功能）；韩语未获人耳确认。#353 在内存核对到 DeepSeek Flash 为日语目标返回中文，识别器正确拒绝，尚未进入 TTS；修复后实际中文返回经一次修正变成日语，MiniMax 与 Gemini 对照均完成摘要正文播放。最终安装包另跑真实摘要验证，听感按用户要求仍标未确认。语言／长度修正最多一次，模型若仍不合规会拒播，不能保证任意输入成功。历史 #346 未留存正文，不能追认当时失败根因。
 - 未完整验证 VoiceOver 焦点顺序、注销后登录项自启、系统字号／增强对比度／减弱动态效果、胶囊切换 Space、全新 macOS 账号安装。

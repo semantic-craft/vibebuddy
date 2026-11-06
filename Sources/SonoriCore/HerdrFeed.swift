@@ -10,8 +10,8 @@ import SonoriAudio
 public struct HerdrFeed: Sendable {
     public static let source = "herdr"
     /// Herdr's agent labels for the platforms Sonori hooks natively (Claude Code, Codex,
-    /// Antigravity, Grok Build, DeepSeek Harness).
-    public static let nativeAgents: Set<String> = ["claude", "codex", "agy", "antigravity", "grok", "dsh", "deepseek"]
+    /// Antigravity, Grok Build, DeepSeek Harness, ZCode).
+    public static let nativeAgents: Set<String> = ["claude", "codex", "agy", "antigravity", "grok", "dsh", "deepseek", "zcode"]
 
     public enum Status: String, Sendable { case idle, working, blocked, done, unknown }
     /// What a finish or a wait says; the start is `TurnOpening`'s line.
