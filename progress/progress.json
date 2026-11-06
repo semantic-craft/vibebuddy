@@ -237,7 +237,7 @@
         "updated_at": "2026-11-06T03:23:28Z"
       }
     ],
-    "main": "92a3b784f66b84ec9e117d54dfcb615be097d5a6",
+    "main": "404b57ddb6b385992bb93fd93e39a4d0361a4332",
     "open_pulls": [],
     "pulls": [
       {
@@ -543,6 +543,22 @@
         "merged": true,
         "number": 369,
         "state": "closed"
+      },
+      {
+        "base": "92a3b784f66b84ec9e117d54dfcb615be097d5a6",
+        "head": "31376d844f2a0e40d113d844fd07c8592f619889",
+        "merge_commit": "3a22137e57bb44c2315b73f599e88309fb635a26",
+        "merged": true,
+        "number": 370,
+        "state": "closed"
+      },
+      {
+        "base": "3a22137e57bb44c2315b73f599e88309fb635a26",
+        "head": "1b2b85616c42b6a44bf526029b86320342a8d3eb",
+        "merge_commit": "404b57ddb6b385992bb93fd93e39a4d0361a4332",
+        "merged": true,
+        "number": 371,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -619,7 +635,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-06T13:04:52.572229Z",
+  "observed_at": "2026-11-06T17:33:13.395752Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -730,12 +746,17 @@
               "kind": "pull",
               "note": "详情分段、预设单选与组合行折叠。",
               "ref": 289
+            },
+            {
+              "kind": "pull",
+              "note": "已连接服务商置顶、跨服务商搜索、平台详情与阵容侧栏默认展开音色选择、原位连接服务商及预设一步生效。",
+              "ref": 371
             }
           ],
           "id": "speaker-settings",
           "next": "人设与前缀听感检查统一按 HANDOFF 用户验收清单执行。",
           "status": "done",
-          "summary": "平台详情的音色、人设与演绎选择，以及说话者详情的分段组织；听感与交互验收需独立判断。",
+          "summary": "平台详情与阵容侧栏置顶并默认展开音色选择，已连接服务商（如 OpenAI）排在未连接服务商前，支持跨服务商搜索与原位连接，快捷预设一步生效；听感与交互验收需独立判断。",
           "title": "平台说话者设置与详情组织"
         },
         {
@@ -837,12 +858,17 @@
               "kind": "pull",
               "note": "AX 标识不被容器覆盖（#325、#328）。",
               "ref": 329
+            },
+            {
+              "kind": "pull",
+              "note": "按 11 条产品与 UI 原则整改：宣纸暖灰与中国传统色、去毛玻璃与叠卡、补齐语速音量单位、移除字号缩放与冗余文案。",
+              "ref": 371
             }
           ],
           "id": "interaction-polish",
           "next": "日常 App 上的真实回报与听感按 HANDOFF 用户验收清单核对。",
           "status": "done",
-          "summary": "菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。",
+          "summary": "菜单栏面板空状态按接入状态分支、焦点不落在「暂停」；面板、设置 › 平台／声音／摘要／状态／播报、阵容与声音侧栏的状态文字、按钮与 AX 值同源，每个动作有反馈；AX 标识不再被容器覆盖；全仓按 11 条 UI 原则统一为纯平宣纸暖灰与中国传统色、补齐滑块单位并去掉冗余说明。证据是已合并 PR 与隔离实例核对，不代表日常 App 真实回报的验收。",
           "title": "前端交互走查修复"
         },
         {
@@ -991,12 +1017,22 @@
               "kind": "pull",
               "note": "2026-11-06 本机换装含 ZCode 的 main 构建，安装器备份与登录环境核对通过。",
               "ref": 369
+            },
+            {
+              "kind": "pull",
+              "note": "2026-11-06 本机 ZCode Hook 实测送达与备用音色播报记录。",
+              "ref": 370
+            },
+            {
+              "kind": "pull",
+              "note": "2026-11-06 本机换装含音色直达与 11 条 UI 原则修复的 main 构建。",
+              "ref": 371
             }
           ],
           "id": "installation-record",
           "next": "确认本轮日语短讯的真实播报和听感；其他体验仍按 HANDOFF。",
           "status": "unverified",
-          "summary": "本机已更新为含 #366、#368 的 main 构建（版本号仍为 0.13.0 build 32），沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包另以 Developer ID 签名，经公证、staple 和 Gatekeeper 验证发布。Cindy 的真实收件与 Gemini 播放完成已有证据，人耳听感未确认；日语短讯体验仍按 HANDOFF。",
+          "summary": "本机已更新为含 #366、#368、#371 的 main 构建（版本号仍为 0.13.0 build 32），沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包另以 Developer ID 签名，经公证、staple 和 Gatekeeper 验证发布。Cindy 的真实收件与 Gemini 播放完成已有证据，人耳听感未确认；日语短讯体验仍按 HANDOFF。",
           "title": "本机安装与 DSH 试听记录"
         }
       ],
@@ -1191,7 +1227,9 @@
       357,
       362,
       368,
-      369
+      369,
+      370,
+      371
     ]
   }
 }
