@@ -1,0 +1,105 @@
+{
+  "activation_policy_cases": [
+    {
+      "description": "initial launch with menu bar shown and no visible shell windows stays accessory",
+      "show_menu_bar": true,
+      "visible_windows": [],
+      "expected_policy": "accessory",
+      "expected_key_window": null
+    },
+    {
+      "description": "opening lineup and settings windows elevates to regular with settings as key",
+      "show_menu_bar": true,
+      "visible_windows": ["lineup", "settings"],
+      "expected_policy": "regular",
+      "expected_key_window": "settings"
+    },
+    {
+      "description": "closing lineup while settings remains open keeps regular policy",
+      "show_menu_bar": true,
+      "visible_windows": ["settings"],
+      "expected_policy": "regular",
+      "expected_key_window": "settings"
+    },
+    {
+      "description": "hiding menu bar icon with all windows closed forces regular policy so app remains reachable in Dock",
+      "show_menu_bar": false,
+      "visible_windows": [],
+      "expected_policy": "regular",
+      "expected_key_window": null
+    },
+    {
+      "description": "restoring menu bar icon with all windows closed returns to accessory policy",
+      "show_menu_bar": true,
+      "visible_windows": [],
+      "expected_policy": "accessory",
+      "expected_key_window": null
+    }
+  ],
+  "capsule_cases": [
+    {
+      "description": "showing capsule over active settings window preserves key window and never becomes key or main",
+      "initial_key_window": "settings",
+      "manual_dnd": false,
+      "speaker_title": "Stub",
+      "text": "检查已聚焦窗口",
+      "expected_visible": true,
+      "expected_key_window": "settings",
+      "can_become_key": false,
+      "can_become_main": false
+    },
+    {
+      "description": "enabling manual do-not-disturb hides visible capsule without altering key window",
+      "initial_key_window": null,
+      "manual_dnd": true,
+      "speaker_title": "Stub",
+      "text": "隔离回报",
+      "expected_visible": false,
+      "expected_key_window": null,
+      "can_become_key": false,
+      "can_become_main": false
+    }
+  ],
+  "required_smoke_checks": [
+    "launchAccessory",
+    "launchNoShellWindows",
+    "menuBarRegistered",
+    "bothWindowsOpen",
+    "windowsRegular",
+    "capsuleObservedActiveShellKey",
+    "capsulePreservesActiveShellKey",
+    "searchCommandF",
+    "noGlobalDrawerEscapeCommand",
+    "lineupCommandL",
+    "settingsCommandComma",
+    "playbackPauseShortcut",
+    "playbackSkipShortcut",
+    "playbackQuietShortcut",
+    "pauseShortcutChangesState",
+    "quietShortcutChangesState",
+    "skipShortcutHandled",
+    "searchShortcutFocusesText",
+    "shellToolbarsUnified",
+    "settingsZoomDisabled",
+    "settingsPanelTitle",
+    "sourceSettingsPanelTitle",
+    "summaryPanelTitle",
+    "summaryConnectionControl",
+    "lineupNewGroupToolbar",
+    "menuPanelPlaybackControls",
+    "closeAllAccessory",
+    "closeAllMenuBarRetained",
+    "reopenOneClosedKeepsDock",
+    "reopenAllClosedHidesDock",
+    "reopenMenuBarRetained",
+    "applicationReopenShowsLineup",
+    "settingsPanelRemembered",
+    "hiddenMenuBarKeepsDock",
+    "restoredMenuBarHidesDock",
+    "capsulePreservesKeyWindow",
+    "capsulePreservesForeground",
+    "capsuleCannotBecomeKey",
+    "doNotDisturbHidesCapsule",
+    "previewReusesLineupWindow"
+  ]
+}

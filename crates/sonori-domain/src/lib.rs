@@ -201,6 +201,14 @@ impl CoreReducer for CoreState {
                 UserIntent::SetPaused { paused } => {
                     self.is_paused = paused;
                 }
+                UserIntent::TogglePause => {
+                    self.is_paused = !self.is_paused;
+                }
+                UserIntent::SkipPlayback
+                | UserIntent::ToggleQuiet { .. }
+                | UserIntent::OpenWindow { .. }
+                | UserIntent::CloseWindow { .. }
+                | UserIntent::SelectSettingsPanel { .. } => {}
                 UserIntent::PinSpeaker { speaker, pinned } => {
                     if pinned {
                         self.pinned_speakers.insert(speaker);

@@ -213,8 +213,121 @@ pub struct IngestEvent {
 pub enum UserIntent {
     SetPlatformEnabled { platform_id: String, enabled: bool },
     SetPaused { paused: bool },
+    TogglePause,
+    SkipPlayback,
+    ToggleQuiet { enabled: bool },
     PinSpeaker { speaker: SpeakerIdentity, pinned: bool },
     FollowPlatformVoice { speaker: SpeakerIdentity },
+    OpenWindow { window: ShellWindowId },
+    CloseWindow { window: ShellWindowId },
+    SelectSettingsPanel { panel: SettingsPanelId },
+}
+
+/// macOS `NSApplicationActivationPolicy` mirror (`Regular = 0`, `Accessory = 1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[repr(i64)]
+pub enum ActivationPolicy {
+    Regular = 0,
+    Accessory = 1,
+}
+
+impl ActivationPolicy {
+    pub fn compute(show_menu_bar: bool, has_visible_shell_windows: bool) -> Self {
+        if !show_menu_bar || has_visible_shell_windows {
+            Self::Regular
+        } else {
+            Self::Accessory
+        }
+    }
+}
+
+/// Canonical shell windows managed by the host (`MenuBarShell.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShellWindowId {
+    Lineup,
+    Settings,
+    Onboarding,
+    MenuPanelPreview,
+}
+
+impl ShellWindowId {
+    pub fn ax_identifier(self) -> &'static str {
+        match self {
+            Self::Lineup => "lineup",
+            Self::Settings => AxIdentifier::SETTINGS_WINDOW,
+            Self::Onboarding => "onboarding",
+            Self::MenuPanelPreview => "menuPanelPreview",
+        }
+    }
+
+    pub fn is_shell_window(self) -> bool {
+        matches!(self, Self::Lineup | Self::Settings | Self::Onboarding)
+    }
+}
+
+/// Settings sidebar panels (`SettingsPanel` in `MenuBarShell.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsPanelId {
+    General,
+    Voices,
+    Personas,
+    Sources,
+}
+
+impl SettingsPanelId {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::General => "通用",
+            Self::Voices => "声音与摘要",
+            Self::Personas => "人设",
+            Self::Sources => "来源",
+        }
+    }
+}
+
+/// Global/window keyboard shortcuts verified by `ShellSmokeAcceptance`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShellShortcut {
+    Search,
+    LineupToggle,
+    SettingsOpen,
+    PlaybackTogglePause,
+    PlaybackSkip,
+    PlaybackQuiet,
+}
+
+/// Canonical Accessibility identifiers (`AXID` in `MenuBarShell.swift`).
+pub struct AxIdentifier;
+
+impl AxIdentifier {
+    pub const MENU_ICON: &'static str = "menuIcon";
+    pub const SETTINGS_WINDOW: &'static str = "settingsWindow";
+    pub const SUMMARY_CONNECT: &'static str = "summaryConnect";
+    pub const LINEUP_NEW_GROUP: &'static str = "lineup(newGroup)";
+    pub const PANEL_PAUSE: &'static str = "panelPause";
+    pub const PANEL_SKIP: &'static str = "panelSkip";
+    pub const PANEL_QUIET: &'static str = "panelQuiet";
+    pub const PANEL_QUIT: &'static str = "panelQuit";
+}
+
+/// Deterministic host transition input stepped by `sonori-macos-sys::HostShellMachine`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "transition", rename_all = "camelCase")]
+pub enum HostTransition {
+    OpenWindow { window: ShellWindowId },
+    CloseWindow { window: ShellWindowId },
+    CloseAllWindows,
+    SelectSettingsPanel { panel: SettingsPanelId },
+    SetShowMenuBar { show: bool },
+    SetManualDoNotDisturb { enabled: bool },
+    ShowCapsule { speaker_title: String, text: String },
+    HideCapsule,
+    TriggerShortcut { shortcut: ShellShortcut },
+    ApplicationReopen { has_visible_windows: bool },
 }
 
 /// Input to the pure domain state machine.
@@ -258,4 +371,52 @@ pub struct ViewModelSnapshot {
 pub trait CoreReducer {
     fn apply(&mut self, cmd: DomainCommand, now_secs: i64) -> Vec<DomainEffect>;
     fn snapshot(&self) -> ViewModelSnapshot;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, Deserialize)]
+    struct GoldenHostFile {
+        activation_policy_cases: Vec<ActivationPolicyCase>,
+        required_smoke_checks: Vec<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct ActivationPolicyCase {
+        description: String,
+        show_menu_bar: bool,
+        visible_windows: Vec<ShellWindowId>,
+        expected_policy: ActivationPolicy,
+    }
+
+    #[test]
+    fn activation_policy_compute_matches_golden_cases() {
+        let raw = include_str!("../../../Tests/golden/host_smoke_invariants.json");
+        let golden: GoldenHostFile = serde_json::from_str(raw).expect("valid host golden json");
+        assert_eq!(golden.required_smoke_checks.len(), 40);
+        for case in golden.activation_policy_cases {
+            let has_shell = case.visible_windows.iter().any(|w| w.is_shell_window());
+            assert_eq!(
+                ActivationPolicy::compute(case.show_menu_bar, has_shell),
+                case.expected_policy,
+                "policy mismatch for {}",
+                case.description
+            );
+        }
+    }
+
+    #[test]
+    fn settings_panel_titles_and_ax_identifiers_match_spec() {
+        assert_eq!(SettingsPanelId::General.title(), "通用");
+        assert_eq!(SettingsPanelId::Voices.title(), "声音与摘要");
+        assert_eq!(SettingsPanelId::Personas.title(), "人设");
+        assert_eq!(SettingsPanelId::Sources.title(), "来源");
+        assert_eq!(ShellWindowId::Lineup.ax_identifier(), "lineup");
+        assert_eq!(
+            ShellWindowId::Settings.ax_identifier(),
+            AxIdentifier::SETTINGS_WINDOW
+        );
+    }
 }
