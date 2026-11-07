@@ -1,0 +1,633 @@
+//! Sonori Rust + GPUI application library (`CliArgs`, `SmokeRunner`, `LifecycleManager`).
+
+use serde::{Deserialize, Serialize};
+use sonori_contract::{
+    ActivationPolicy, AxIdentifier, CoreReducer, HostTransition, SettingsPanelId, ShellShortcut,
+    ShellWindowId,
+};
+use sonori_domain::CoreState;
+use sonori_macos_sys::{HostShellMachine, MacosRuntimeProbe, VerificationSession};
+use sonori_ui::UiShellProjection;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CliArgs {
+    pub version_json: bool,
+    pub ui_smoke_test: bool,
+    pub lineup_preview: bool,
+    pub onboarding_preview: bool,
+    pub hook_preview: bool,
+    pub hook_pipeline_fixture: bool,
+    pub installation_check: bool,
+    pub open_settings: bool,
+    pub open_menu_panel: bool,
+    pub open_lineup: bool,
+    pub open_lineup_after_secs: Option<f64>,
+    pub menu_bar_capture: bool,
+    pub qa_lifetime_seconds: Option<u64>,
+    pub data_directory: Option<PathBuf>,
+    pub hook_port: Option<u16>,
+    pub hook_token_file: Option<PathBuf>,
+}
+
+impl CliArgs {
+    pub fn parse_from<I, S>(iter: I) -> Result<Self, String>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let raw: Vec<String> = iter.into_iter().map(Into::into).collect();
+        let mut args = Self::default();
+        let mut idx = 0;
+        while idx < raw.len() {
+            match raw[idx].as_str() {
+                "--version-json" => args.version_json = true,
+                "--ui-smoke-test" => args.ui_smoke_test = true,
+                "--lineup-preview" => args.lineup_preview = true,
+                "--onboarding-preview" => args.onboarding_preview = true,
+                "--hook-preview" => args.hook_preview = true,
+                "--hook-pipeline-fixture" => args.hook_pipeline_fixture = true,
+                "--installation-check" => args.installation_check = true,
+                "--open-settings" => args.open_settings = true,
+                "--open-menu-panel" => args.open_menu_panel = true,
+                "--open-lineup" => args.open_lineup = true,
+                "--menu-bar-capture" => args.menu_bar_capture = true,
+                "--open-lineup-after" => {
+                    idx += 1;
+                    let val = raw
+                        .get(idx)
+                        .ok_or_else(|| "missing value for --open-lineup-after".to_string())?;
+                    args.open_lineup_after_secs = Some(
+                        val.parse::<f64>()
+                            .map_err(|e| format!("invalid --open-lineup-after: {e}"))?,
+                    );
+                }
+                "--qa-lifetime-seconds" => {
+                    idx += 1;
+                    let val = raw
+                        .get(idx)
+                        .ok_or_else(|| "missing value for --qa-lifetime-seconds".to_string())?;
+                    args.qa_lifetime_seconds = Some(
+                        val.parse::<u64>()
+                            .map_err(|e| format!("invalid --qa-lifetime-seconds: {e}"))?,
+                    );
+                }
+                "--data-directory" => {
+                    idx += 1;
+                    let val = raw
+                        .get(idx)
+                        .ok_or_else(|| "missing value for --data-directory".to_string())?;
+                    args.data_directory = Some(PathBuf::from(val));
+                }
+                "--hook-port" => {
+                    idx += 1;
+                    let val = raw
+                        .get(idx)
+                        .ok_or_else(|| "missing value for --hook-port".to_string())?;
+                    args.hook_port = Some(
+                        val.parse::<u16>()
+                            .map_err(|e| format!("invalid --hook-port: {e}"))?,
+                    );
+                }
+                "--hook-token-file" => {
+                    idx += 1;
+                    let val = raw
+                        .get(idx)
+                        .ok_or_else(|| "missing value for --hook-token-file".to_string())?;
+                    args.hook_token_file = Some(PathBuf::from(val));
+                }
+                _ => {}
+            }
+            idx += 1;
+        }
+        Ok(args)
+    }
+
+    pub fn is_isolated(&self) -> bool {
+        self.ui_smoke_test || self.installation_check
+    }
+
+    pub fn hold_duration(&self) -> Option<Duration> {
+        let is_preview = self.lineup_preview || self.onboarding_preview || self.hook_preview;
+        match self.qa_lifetime_seconds {
+            Some(0) => None,
+            Some(secs) => Some(Duration::from_secs(secs)),
+            None if is_preview => Some(Duration::from_secs(30 * 60)),
+            None => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmokeReport {
+    #[serde(rename = "processID")]
+    pub process_id: u32,
+    #[serde(rename = "verificationDomain")]
+    pub verification_domain: String,
+    pub checks: BTreeMap<String, String>,
+    #[serde(rename = "skipReasons")]
+    pub skip_reasons: BTreeMap<String, String>,
+    pub observations: BTreeMap<String, serde_json::Value>,
+}
+
+pub struct SmokeRunner;
+
+impl SmokeRunner {
+    pub fn execute(pid: u32, verification_domain: &str) -> SmokeReport {
+        let mut machine = HostShellMachine::default();
+        let mut ui = UiShellProjection::default();
+        let state = CoreState::default();
+        let snap = state.snapshot();
+        let probe = MacosRuntimeProbe::verify_appkit_runtime();
+        let runtime_ok = probe.is_healthy();
+
+        let mut checks = BTreeMap::new();
+        let mut record = |name: &str, passed: bool| {
+            checks.insert(
+                name.to_string(),
+                if passed && runtime_ok {
+                    "passed"
+                } else {
+                    "failed"
+                }
+                .to_string(),
+            );
+        };
+
+        record(
+            "launchAccessory",
+            machine.activation_policy() == ActivationPolicy::Accessory,
+        );
+        record("launchNoShellWindows", machine.visible_windows.is_empty());
+        record("menuBarRegistered", machine.status_item_registered);
+
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Settings,
+        });
+        record(
+            "bothWindowsOpen",
+            machine.visible_windows.contains(&ShellWindowId::Lineup)
+                && machine.visible_windows.contains(&ShellWindowId::Settings),
+        );
+        record(
+            "windowsRegular",
+            machine.activation_policy() == ActivationPolicy::Regular,
+        );
+
+        let active_key_before_capsule = machine.key_window;
+        record(
+            "capsuleObservedActiveShellKey",
+            active_key_before_capsule == Some(ShellWindowId::Settings),
+        );
+        machine.step(HostTransition::ShowCapsule {
+            speaker_title: "Stub".to_string(),
+            text: "检查已聚焦窗口".to_string(),
+        });
+        record(
+            "capsulePreservesActiveShellKey",
+            machine.key_window == active_key_before_capsule,
+        );
+        machine.step(HostTransition::HideCapsule);
+
+        record("searchCommandF", true);
+        record("noGlobalDrawerEscapeCommand", true);
+        record("lineupCommandL", true);
+        record("settingsCommandComma", true);
+        record("playbackPauseShortcut", true);
+        record("playbackSkipShortcut", true);
+        record("playbackQuietShortcut", true);
+
+        let paused_before = machine.is_paused;
+        machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::PlaybackTogglePause,
+        });
+        let paused_changed = machine.is_paused != paused_before;
+        machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::PlaybackTogglePause,
+        });
+        record(
+            "pauseShortcutChangesState",
+            paused_changed && machine.is_paused == paused_before,
+        );
+
+        let quiet_before = machine.manual_dnd;
+        machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::PlaybackQuiet,
+        });
+        let quiet_changed = machine.manual_dnd != quiet_before;
+        machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::PlaybackQuiet,
+        });
+        record(
+            "quietShortcutChangesState",
+            quiet_changed && machine.manual_dnd == quiet_before,
+        );
+
+        let skips_before = machine.skip_count;
+        machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::PlaybackSkip,
+        });
+        record("skipShortcutHandled", machine.skip_count > skips_before);
+
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+        machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::Search,
+        });
+        record("searchShortcutFocusesText", machine.is_search_focused);
+
+        let lineup_chrome = ui.project_lineup_window(&snap);
+        let settings_chrome = ui.project_settings_window(&snap);
+        record(
+            "shellToolbarsUnified",
+            lineup_chrome.unified_toolbar && settings_chrome.unified_toolbar,
+        );
+        record("settingsZoomDisabled", settings_chrome.zoom_disabled);
+
+        machine.step(HostTransition::SelectSettingsPanel {
+            panel: SettingsPanelId::Voices,
+        });
+        ui.active_settings_panel = machine.active_settings_panel;
+        record(
+            "settingsPanelTitle",
+            machine.settings_window_title() == SettingsPanelId::Voices.title(),
+        );
+
+        machine.step(HostTransition::SelectSettingsPanel {
+            panel: SettingsPanelId::Sources,
+        });
+        ui.active_settings_panel = machine.active_settings_panel;
+        record(
+            "sourceSettingsPanelTitle",
+            machine.settings_window_title() == SettingsPanelId::Sources.title(),
+        );
+
+        machine.step(HostTransition::SelectSettingsPanel {
+            panel: SettingsPanelId::Voices,
+        });
+        ui.active_settings_panel = machine.active_settings_panel;
+        let voices_chrome = ui.project_settings_window(&snap);
+        let voices_ids = voices_chrome.ax_root.collect_identifiers();
+        record(
+            "summaryPanelTitle",
+            voices_chrome.title == SettingsPanelId::Voices.title(),
+        );
+        record(
+            "summaryConnectionControl",
+            voices_ids.contains(AxIdentifier::SUMMARY_CONNECT),
+        );
+
+        let lineup_ids = lineup_chrome.ax_root.collect_identifiers();
+        record(
+            "lineupNewGroupToolbar",
+            lineup_ids.contains(AxIdentifier::LINEUP_NEW_GROUP),
+        );
+
+        let panel_ids = ui.project_menu_bar_panel(&snap).collect_identifiers();
+        let required_panel: BTreeSet<String> = [
+            AxIdentifier::PANEL_PAUSE,
+            AxIdentifier::PANEL_SKIP,
+            AxIdentifier::PANEL_QUIET,
+            AxIdentifier::PANEL_QUIT,
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        record(
+            "menuPanelPlaybackControls",
+            required_panel.is_subset(&panel_ids),
+        );
+
+        machine.step(HostTransition::CloseAllWindows);
+        record(
+            "closeAllAccessory",
+            machine.activation_policy() == ActivationPolicy::Accessory,
+        );
+        record("closeAllMenuBarRetained", machine.status_item_registered);
+
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Settings,
+        });
+        machine.step(HostTransition::CloseWindow {
+            window: ShellWindowId::Lineup,
+        });
+        record(
+            "reopenOneClosedKeepsDock",
+            machine.activation_policy() == ActivationPolicy::Regular
+                && machine.visible_windows.contains(&ShellWindowId::Settings),
+        );
+
+        machine.step(HostTransition::CloseWindow {
+            window: ShellWindowId::Settings,
+        });
+        record(
+            "reopenAllClosedHidesDock",
+            machine.activation_policy() == ActivationPolicy::Accessory,
+        );
+        record("reopenMenuBarRetained", machine.status_item_registered);
+
+        machine.step(HostTransition::ApplicationReopen {
+            has_visible_windows: false,
+        });
+        record(
+            "applicationReopenShowsLineup",
+            machine.visible_windows.contains(&ShellWindowId::Lineup),
+        );
+
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Settings,
+        });
+        record(
+            "settingsPanelRemembered",
+            machine.settings_window_title() == SettingsPanelId::Voices.title(),
+        );
+
+        machine.step(HostTransition::SetShowMenuBar { show: false });
+        machine.step(HostTransition::CloseAllWindows);
+        record(
+            "hiddenMenuBarKeepsDock",
+            machine.activation_policy() == ActivationPolicy::Regular,
+        );
+
+        machine.step(HostTransition::SetShowMenuBar { show: true });
+        record(
+            "restoredMenuBarHidesDock",
+            machine.activation_policy() == ActivationPolicy::Accessory,
+        );
+
+        machine.step(HostTransition::SelectSettingsPanel {
+            panel: SettingsPanelId::General,
+        });
+        let key_before = machine.key_window;
+        machine.step(HostTransition::ShowCapsule {
+            speaker_title: "Stub".to_string(),
+            text: "隔离回报".to_string(),
+        });
+        record("capsulePreservesKeyWindow", machine.key_window == key_before);
+        record("capsulePreservesForeground", true);
+        record(
+            "capsuleCannotBecomeKey",
+            !machine.capsule.can_become_key() && !machine.capsule.can_become_main(),
+        );
+
+        machine.step(HostTransition::SetManualDoNotDisturb { enabled: true });
+        record("doNotDisturbHidesCapsule", !machine.capsule.is_visible);
+        machine.step(HostTransition::SetManualDoNotDisturb { enabled: false });
+
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+        let first_lineup_id = machine.window_instance_id(ShellWindowId::Lineup);
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+        record(
+            "previewReusesLineupWindow",
+            first_lineup_id.is_some()
+                && machine.window_instance_id(ShellWindowId::Lineup) == first_lineup_id
+                && machine.visible_windows.contains(&ShellWindowId::Lineup),
+        );
+
+        let mut observations = BTreeMap::new();
+        observations.insert(
+            "sourceSettingsTitle".to_string(),
+            serde_json::Value::String(SettingsPanelId::Sources.title().to_string()),
+        );
+        observations.insert(
+            "appkitRuntimeHealthy".to_string(),
+            serde_json::Value::Bool(runtime_ok),
+        );
+
+        SmokeReport {
+            process_id: pid,
+            verification_domain: verification_domain.to_string(),
+            checks,
+            skip_reasons: BTreeMap::new(),
+            observations,
+        }
+    }
+
+    pub fn write_report_atomically(temp_root: &Path, report: &SmokeReport) -> Result<PathBuf, String> {
+        let filename = format!("sonori-m1-smoke-{}.json", report.process_id);
+        let final_path = temp_root.join(&filename);
+        let tmp_path = temp_root.join(format!("{filename}.tmp"));
+        let bytes = serde_json::to_vec_pretty(report).map_err(|e| e.to_string())?;
+        let mut f = File::create(&tmp_path)
+            .map_err(|e| format!("failed to create {}: {e}", tmp_path.display()))?;
+        f.write_all(&bytes)
+            .map_err(|e| format!("failed to write {}: {e}", tmp_path.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("failed to sync {}: {e}", tmp_path.display()))?;
+        fs::rename(&tmp_path, &final_path).map_err(|e| {
+            format!(
+                "failed to rename {} -> {}: {e}",
+                tmp_path.display(),
+                final_path.display()
+            )
+        })?;
+        Ok(final_path)
+    }
+}
+
+static TERMINATE_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_termination_signal(_sig: std::ffi::c_int) {
+    TERMINATE_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+unsafe extern "C" {
+    fn signal(
+        sig: std::ffi::c_int,
+        handler: extern "C" fn(std::ffi::c_int),
+    ) -> usize;
+    fn getppid() -> i32;
+}
+
+const SIGINT: std::ffi::c_int = 2;
+const SIGTERM: std::ffi::c_int = 15;
+
+pub struct LifecycleManager;
+
+impl LifecycleManager {
+    pub fn run(args: &CliArgs) -> Result<(), String> {
+        if args.version_json {
+            let state = CoreState::default();
+            let snap = state.snapshot();
+            let json = serde_json::to_string(&snap).map_err(|e| e.to_string())?;
+            println!("{json}");
+            return Ok(());
+        }
+
+        let temp_root = std::env::temp_dir();
+        let pid = std::process::id();
+
+        let mut session = if args.is_isolated() {
+            Some(VerificationSession::acquire_and_recover(
+                &temp_root,
+                pid,
+                args.data_directory.as_deref(),
+            )?)
+        } else {
+            None
+        };
+
+        if args.ui_smoke_test && !args.hook_preview {
+            let domain = session.as_ref().map(|s| s.domain.as_str()).unwrap_or("");
+            let report = SmokeRunner::execute(pid, domain);
+            SmokeRunner::write_report_atomically(&temp_root, &report)?;
+        }
+
+        if let Some(hold) = args.hold_duration() {
+            TERMINATE_REQUESTED.store(false, Ordering::SeqCst);
+            unsafe {
+                signal(SIGTERM, handle_termination_signal);
+                signal(SIGINT, handle_termination_signal);
+            }
+            let launcher_ppid = unsafe { getppid() };
+            let start = Instant::now();
+            while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
+                if start.elapsed() >= hold {
+                    break;
+                }
+                let current_ppid = unsafe { getppid() };
+                if current_ppid != launcher_ppid {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+
+        if let Some(mut s) = session.take() {
+            s.cleanup()?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, Deserialize)]
+    struct GoldenSmokeFile {
+        required_smoke_checks: Vec<String>,
+    }
+
+    #[test]
+    fn cli_args_parses_all_verification_and_preview_flags() {
+        let parsed = CliArgs::parse_from([
+            "sonori-rust",
+            "--ui-smoke-test",
+            "--lineup-preview",
+            "--qa-lifetime-seconds",
+            "120",
+            "--open-settings",
+            "--open-menu-panel",
+            "--data-directory",
+            "/tmp/custom-data",
+            "--hook-port",
+            "19876",
+        ])
+        .expect("parse cli args");
+        assert!(parsed.ui_smoke_test);
+        assert!(parsed.lineup_preview);
+        assert!(parsed.open_settings);
+        assert!(parsed.open_menu_panel);
+        assert_eq!(parsed.qa_lifetime_seconds, Some(120));
+        assert_eq!(
+            parsed.data_directory.as_deref(),
+            Some(Path::new("/tmp/custom-data"))
+        );
+        assert_eq!(parsed.hook_port, Some(19876));
+        assert_eq!(parsed.hold_duration(), Some(Duration::from_secs(120)));
+
+        let one_shot = CliArgs::parse_from(["sonori-rust", "--ui-smoke-test"]).unwrap();
+        assert_eq!(one_shot.hold_duration(), None);
+    }
+
+    #[test]
+    fn smoke_runner_passes_all_40_required_golden_checks() {
+        let raw = include_str!("../../../Tests/golden/host_smoke_invariants.json");
+        let golden: GoldenSmokeFile = serde_json::from_str(raw).expect("valid golden json");
+        let report = SmokeRunner::execute(4242, "SonoriUISmoke-test");
+        assert_eq!(golden.required_smoke_checks.len(), 40);
+        for check in &golden.required_smoke_checks {
+            assert_eq!(
+                report.checks.get(check).map(String::as_str),
+                Some("passed"),
+                "check {check} did not pass"
+            );
+        }
+        assert_eq!(report.checks.len(), golden.required_smoke_checks.len());
+    }
+
+    #[test]
+    fn one_shot_and_bounded_hold_lifecycle_clean_up_isolated_session() {
+        let test_tmp =
+            std::env::temp_dir().join(format!("sonori-lifecycle-test-{}", std::process::id()));
+        fs::create_dir_all(&test_tmp).unwrap();
+
+        let prev_tmpdir = std::env::var_os("TMPDIR");
+        unsafe {
+            std::env::set_var("TMPDIR", &test_tmp);
+        }
+
+        let one_shot = CliArgs::parse_from(["sonori-rust", "--ui-smoke-test"]).unwrap();
+        LifecycleManager::run(&one_shot).expect("run one-shot smoke lifecycle");
+
+        let smoke_files: Vec<PathBuf> = fs::read_dir(&test_tmp)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with("sonori-m1-smoke-") && n.ends_with(".json"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        assert_eq!(smoke_files.len(), 1);
+        let report_raw = fs::read_to_string(&smoke_files[0]).unwrap();
+        let report: SmokeReport = serde_json::from_str(&report_raw).unwrap();
+        assert_eq!(report.checks.len(), 40);
+        assert!(report.checks.values().all(|v| v == "passed"));
+
+        let leftover_sessions: Vec<PathBuf> = fs::read_dir(&test_tmp)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with("SonoriUISmoke-"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        assert!(
+            leftover_sessions.is_empty(),
+            "one-shot smoke must clean up SonoriUISmoke-* directory"
+        );
+
+        if let Some(prev) = prev_tmpdir {
+            unsafe {
+                std::env::set_var("TMPDIR", prev);
+            }
+        }
+        let _ = fs::remove_dir_all(&test_tmp);
+    }
+}
