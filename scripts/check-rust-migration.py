@@ -85,9 +85,11 @@ def check_architecture_boundaries() -> None:
 
 
 def count_golden_vectors() -> tuple[int, int]:
-    golden_dir = ROOT / "tests" / "golden"
+    golden_dir = ROOT / "Tests" / "golden"
     if not golden_dir.is_dir():
-        raise SystemExit("[FAIL] Missing tests/golden directory")
+        golden_dir = ROOT / "tests" / "golden"
+    if not golden_dir.is_dir():
+        raise SystemExit("[FAIL] Missing Tests/golden directory")
     files = sorted(golden_dir.glob("*.json"))
     if not files:
         raise SystemExit("[FAIL] No golden JSON files found in tests/golden/")

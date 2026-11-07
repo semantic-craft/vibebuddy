@@ -67,13 +67,13 @@
 
 ### [ ] Slice G: GPUI 阵容墙、四段折叠声音抽屉与菜单栏面板（`sonori-ui` 前半）
 - **Playbook**: `Feature`
-- **Outcome**: 在 `crates/sonori-ui` 中基于 `GPUI + gpui-component` 实现菜单栏面板（`PanelStatus` 同源推导标题/卡片/AX 值、`MenuEmptyState` 按 `PlatformLink` 分支）、阵容墙 `LineupWall`（`⌘L`）、以及四段手风琴折叠的声音侧栏 `LineupVoiceDrawer`（声音/播报/对话/高级、快捷预设即点即用无二次确认、等宽语速音量数值）。
+- **Outcome**: 在 Slice B 已建立的 `UiShellProjection`、`WindowChrome` 与无障碍/菜单内省骨架之上，于 `crates/sonori-ui` 中实现菜单栏面板（`PanelStatus` 同源推导标题/卡片/AX 值、`MenuEmptyState` 按 `PlatformLink` 分支）、阵容墙 `LineupWall`（`⌘L`）、以及四段手风琴折叠的声音侧栏 `LineupVoiceDrawer`（声音/播报/对话/高级、快捷预设即点即用无二次确认、等宽语速音量数值）及 `gpui-component` 视图绑定。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，且隔离预览模式下阵容与声音抽屉状态投影检查全部通过。
 - **Evidence**: `PENDING`
 
 ### [ ] Slice H: GPUI 设置窗口、首次引导、打包切流与收尾审计（`sonori-ui` 后半 + `sonori-app`）
 - **Playbook**: `Feature` + `Shipping`
-- **Outcome**: 完成 GPUI 设置窗口（`⌘,`：通用、声音与摘要、人设、平台详情置顶默认音色并直达同一 `LineupVoiceDrawer`）与首次引导 `Onboarding`；将 `scripts/build-app.sh` 切换为打包 Rust + GPUI 产出的 `Sonori` 二进制，确保 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 原生全绿通过，执行对抗审查与最终审计。
+- **Outcome**: 完成 GPUI 设置窗口（`⌘,`：通用、声音与摘要、人设、平台详情置顶默认音色并直达同一 `LineupVoiceDrawer`）与首次引导 `Onboarding`；将 `sonori-macos-sys` 原生窗口事件循环与 `scripts/build-app.sh` 切换为打包 Rust + GPUI 产出的 `Sonori` 二进制，确保 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 原生全绿通过，执行对抗审查与最终审计。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup && scripts/check && scripts/pstack-relay status --require-all-done` 全部 `PASS`。
 - **Evidence**: `PENDING`
 

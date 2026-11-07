@@ -96,6 +96,7 @@ pub struct HostShellMachine {
     pub is_paused: bool,
     pub is_search_focused: bool,
     pub skip_count: u64,
+    pub frontmost_pid: u32,
     pub capsule: CapsulePanelState,
 }
 
@@ -114,6 +115,7 @@ impl Default for HostShellMachine {
             is_paused: false,
             is_search_focused: false,
             skip_count: 0,
+            frontmost_pid: std::process::id(),
             capsule: CapsulePanelState::default(),
         }
     }

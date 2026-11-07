@@ -197,13 +197,40 @@ impl SmokeRunner {
         );
         machine.step(HostTransition::HideCapsule);
 
-        record("searchCommandF", true);
-        record("noGlobalDrawerEscapeCommand", true);
-        record("lineupCommandL", true);
-        record("settingsCommandComma", true);
-        record("playbackPauseShortcut", true);
-        record("playbackSkipShortcut", true);
-        record("playbackQuietShortcut", true);
+        let menu_items = ui.project_main_menu(machine.is_paused);
+        let has_cmd = |title: &str, key: &str, cmd: bool, shift: bool| {
+            menu_items.iter().any(|item| {
+                item.title == title
+                    && item.key_equivalent == key
+                    && item.command_modifier == cmd
+                    && item.shift_modifier == shift
+                    && item.enabled
+            })
+        };
+        let has_global_escape = menu_items.iter().any(|item| {
+            item.title == "关闭声音侧栏"
+                && item.key_equivalent == "\u{1b}"
+                && !item.command_modifier
+                && !item.shift_modifier
+        });
+        record("searchCommandF", has_cmd("搜索", "f", true, false));
+        record("noGlobalDrawerEscapeCommand", !has_global_escape);
+        record("lineupCommandL", has_cmd("阵容…", "l", true, false));
+        record("settingsCommandComma", has_cmd("设置…", ",", true, false));
+        record(
+            "playbackPauseShortcut",
+            has_cmd(
+                if machine.is_paused { "继续" } else { "暂停" },
+                " ",
+                true,
+                true,
+            ),
+        );
+        record(
+            "playbackSkipShortcut",
+            has_cmd("跳过", "\u{f703}", true, true),
+        );
+        record("playbackQuietShortcut", has_cmd("勿扰", "d", true, true));
 
         let paused_before = machine.is_paused;
         machine.step(HostTransition::TriggerShortcut {
@@ -371,12 +398,16 @@ impl SmokeRunner {
             panel: SettingsPanelId::General,
         });
         let key_before = machine.key_window;
+        let frontmost_before = machine.frontmost_pid;
         machine.step(HostTransition::ShowCapsule {
             speaker_title: "Stub".to_string(),
             text: "隔离回报".to_string(),
         });
         record("capsulePreservesKeyWindow", machine.key_window == key_before);
-        record("capsulePreservesForeground", true);
+        record(
+            "capsulePreservesForeground",
+            machine.frontmost_pid == frontmost_before,
+        );
         record(
             "capsuleCannotBecomeKey",
             !machine.capsule.can_become_key() && !machine.capsule.can_become_main(),

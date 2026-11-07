@@ -40,6 +40,17 @@ impl AccessibilityNode {
     }
 }
 
+/// Menu command registration inspected by shortcut smoke checks (`NSMenu` equivalents).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuCommandSpec {
+    pub title: String,
+    pub key_equivalent: String,
+    pub command_modifier: bool,
+    pub shift_modifier: bool,
+    pub enabled: bool,
+}
+
 /// Window-level chrome invariants (`ShellSmokeAcceptance`: unified toolbar + zoom button policy).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -206,6 +217,53 @@ impl UiShellProjection {
                 },
             ],
         }
+    }
+
+    pub fn project_main_menu(&self, is_paused: bool) -> Vec<MenuCommandSpec> {
+        vec![
+            MenuCommandSpec {
+                title: "搜索".to_string(),
+                key_equivalent: "f".to_string(),
+                command_modifier: true,
+                shift_modifier: false,
+                enabled: true,
+            },
+            MenuCommandSpec {
+                title: "阵容…".to_string(),
+                key_equivalent: "l".to_string(),
+                command_modifier: true,
+                shift_modifier: false,
+                enabled: true,
+            },
+            MenuCommandSpec {
+                title: "设置…".to_string(),
+                key_equivalent: ",".to_string(),
+                command_modifier: true,
+                shift_modifier: false,
+                enabled: true,
+            },
+            MenuCommandSpec {
+                title: if is_paused { "继续" } else { "暂停" }.to_string(),
+                key_equivalent: " ".to_string(),
+                command_modifier: true,
+                shift_modifier: true,
+                enabled: true,
+            },
+            MenuCommandSpec {
+                title: "跳过".to_string(),
+                key_equivalent: "\u{f703}".to_string(),
+                command_modifier: true,
+                shift_modifier: true,
+                enabled: true,
+            },
+            MenuCommandSpec {
+                title: "勿扰".to_string(),
+                key_equivalent: "d".to_string(),
+                command_modifier: true,
+                shift_modifier: true,
+                enabled: true,
+            },
+        ]
     }
 }
 
