@@ -1,5 +1,7 @@
 # Sonori 代理指南
 
+- **PStack 自动接力约定（A → B → C 跨对话推进）**：全景切片队列在 [docs/pstack-relay.md](docs/pstack-relay.md)，决策账本在 `.scratch/pstack-relay/decisions.tsv`。每次对话完成一个切片并通过验证后，必须运行 `scripts/pstack-relay advance <SLICE_ID> --evidence "<sha/receipt>" --copy`（若仅查询状态则运行 `scripts/pstack-relay status --copy`），并在回复末尾附上生成的 `## Next Chat Prompt (Copy & Paste)` 代码块，供用户直接粘贴到下一个新对话。
+
 Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
 
 规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[现行决策](docs/DECISIONS.md) 按主题列出当前约束。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时更新 DECISIONS 对应主题，并删除被替代的约束。

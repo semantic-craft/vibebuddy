@@ -1,0 +1,11 @@
+[package]
+name = "sonori-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sonori-contract = { path = "../sonori-contract" }
+sonori-macos-sys = { path = "../sonori-macos-sys" }
+serde.workspace = true
+serde_json.workspace = true
