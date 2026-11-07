@@ -59,7 +59,7 @@ struct MuteControl: Equatable {
     let accessibilityLabel: String
     let accessibilityValue: String
     let enabled: Bool
-    static func resolve(quiet: QuietMode, now: Date) -> MuteControl {
+    @MainActor static func resolve(quiet: QuietMode, now: Date) -> MuteControl {
         switch quiet {
         case .off: MuteControl(title: "静音 15 分", accessibilityLabel: "静音 15 分钟", accessibilityValue: "未静音", enabled: true)
         case .manual: MuteControl(title: "静音 15 分", accessibilityLabel: "静音 15 分钟", accessibilityValue: "勿扰中，在下方「勿扰」关闭", enabled: false)

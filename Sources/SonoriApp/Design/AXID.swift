@@ -4,7 +4,6 @@ enum AXID {
     static func settings(_ element: String) -> String { "sonori.settings.\(element)" }
     static func persona(_ element: String) -> String { "sonori.persona.\(element)" }
     static func editor(_ element: String) -> String { "sonori.editor.\(element)" }
-    static func preview(_ element: String) -> String { "sonori.preview.\(element)" }
 
     static func lineup(_ element: String) -> String { "sonori.lineup.\(element)" }
     static func lineupRow(_ id: String) -> String { "sonori.lineup.row.\(id)" }
@@ -17,7 +16,6 @@ enum AXID {
 
     static let menuLineup = "sonori.menu.lineup"
     static let menuSettings = "sonori.menu.settings"
-    static let previewHeading = "sonori.preview.heading"
     static let settingsWindow = "sonori.settings.window"
     static let panelPause = "sonori.menu.pause"
     static let panelPhase = "sonori.menu.phase"
@@ -45,12 +43,6 @@ enum AXID {
     static let onboardingLater = "sonori.onboarding.later"
     static let loginItemToggle = "sonori.settings.itemToggle"
     static let openOnboarding = "sonori.settings.onboarding"
-    static let previewReport = "sonori.preview.report"
-    static let previewPause = "sonori.preview.pause"
-    static let previewSkip = "sonori.preview.skip"
-    static let previewEmpty = "sonori.preview.empty"
-    static let previewConnect = "sonori.preview.connect"
-    static let previewRetry = "sonori.preview.retry"
     static let capsuleClose = "sonori.capsule.close"
     static let menuEmpty = "sonori.menu.empty"
     static let menuRecent = "sonori.menu.recent"

@@ -12,7 +12,6 @@ import SonoriCore
     init() {
         do {
             let installationCheck = ProcessInfo.processInfo.arguments.contains("--installation-check")
-            let grokAcceptance = ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke")
             let isolated = VerificationRuntime.isolated
             let verification = try VerificationRuntime.session.get()
             let arguments = ProcessInfo.processInfo.arguments
@@ -41,15 +40,9 @@ import SonoriCore
             PersonaLibrary.shared.configure(directory: directory.appendingPathComponent("personalities", isDirectory: true))
             if hookPreview { try store.update { $0.automatic = false; $0.paused = true } }
             AppDelegate.storeToFlush = store
-            #if DEBUG || SONORI_DEVELOPMENT
-            let voiceServices = grokAcceptance
-                ? VoiceServices(credentials: DevelopmentVoiceCredentials(environment: ProcessInfo.processInfo.environment, fallback: MemoryVoiceCredentials()))
-                : isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
-            #else
             let voiceServices = isolated ? VoiceServices(credentials: MemoryVoiceCredentials()) : VoiceServices()
-            #endif
             lease = acquiredLease
-            let createdModel = AppModel(store: store, housekeeping: !hookPreview && !grokAcceptance && !installationCheck, voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser,
+            let createdModel = AppModel(store: store, housekeeping: !hookPreview && !installationCheck, voiceServices: voiceServices, sourceRoots: SourceRoots(home: isolated ? directory.appendingPathComponent("source-fixtures") : FileManager.default.homeDirectoryForCurrentUser,
                 grokHome: isolated ? nil : ProcessInfo.processInfo.environment["GROK_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }))
             // MetricKit is not subscribed in isolated instances; the sampler itself runs there too.
             let health = RuntimeHealthMonitor(store: store, subscribeMetricKit: !isolated)

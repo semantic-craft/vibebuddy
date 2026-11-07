@@ -4,8 +4,7 @@ import SonoriCore
 @MainActor enum VerificationRuntime {
     static func isIsolated(_ arguments: [String]) -> Bool {
         !Set(arguments).isDisjoint(with: [
-            "--ui-smoke-test", "--installation-check", "--grok-audio-smoke",
-            "--edge-audio-smoke", "--korean-audio-smoke", ListenSamples.flag, LiveChainAcceptance.flag
+            "--ui-smoke-test", "--installation-check"
         ])
     }
     static let isolated = isIsolated(ProcessInfo.processInfo.arguments)
@@ -37,7 +36,7 @@ import SonoriCore
         case .success(let value): try value?.cleanup()
         case .failure(let error):
             fallback.removePersistentDomain(forName: fallbackDomain)
-            fallback.synchronize()
+            _ = fallback.synchronize()
             throw error
         }
     }
