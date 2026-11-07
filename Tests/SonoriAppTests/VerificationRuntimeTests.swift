@@ -3,8 +3,7 @@ import XCTest
 
 @MainActor final class VerificationRuntimeTests: XCTestCase {
     func testEveryExistingVerificationFlagStaysIsolated() {
-        for flag in ["--ui-smoke-test", "--installation-check", "--grok-audio-smoke",
-                     "--edge-audio-smoke", "--korean-audio-smoke", "--listen-samples", "--live-chain-acceptance"] {
+        for flag in ["--ui-smoke-test", "--installation-check"] {
             XCTAssertTrue(VerificationRuntime.isIsolated(["Sonori", flag]), flag)
         }
         XCTAssertFalse(VerificationRuntime.isIsolated(["Sonori"]))
@@ -21,8 +20,8 @@ import XCTest
         XCTAssertTrue(window.isOver(elapsed: 60, parent: 1), "launcher exited")
         let short = IsolatedLifetime(arguments: ["Sonori", "--ui-smoke-test", IsolatedLifetime.flag, "90"], launcher: 4242)
         XCTAssertTrue(short.isOver(elapsed: 90, parent: 4242))
-        let audio = IsolatedLifetime(arguments: ["Sonori", "--edge-audio-smoke"], launcher: 4242)
-        XCTAssertNil(audio.limit, "runs that finish by themselves get no time limit")
-        XCTAssertFalse(audio.isOver(elapsed: 86_400, parent: 4242))
+        let installCheck = IsolatedLifetime(arguments: ["Sonori", "--installation-check"], launcher: 4242)
+        XCTAssertNil(installCheck.limit, "runs that finish by themselves get no time limit")
+        XCTAssertFalse(installCheck.isOver(elapsed: 86_400, parent: 4242))
     }
 }

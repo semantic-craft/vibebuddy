@@ -33,8 +33,6 @@ enum Theme {
         static let lineupContentMin: CGFloat = 360, lineupFilterWidth: CGFloat = 200
         static let inspectorMin: CGFloat = 320, inspectorIdeal: CGFloat = 380, inspectorMax: CGFloat = 440
         static let voiceListHeight: CGFloat = 220, presetWidth: CGFloat = 520
-        // S8 preview fits all shared components without clipping (inferred).
-        static let designPreviewHeight: CGFloat = 560
         static let hitMin: CGFloat = 28, row: CGFloat = 32, rowCompact: CGFloat = 28
         static let icon: CGFloat = 16, avatar: CGFloat = 24
         // Direction A: 28pt brand tile column, 20pt inline provider tile, 52pt two-line sidebar row.

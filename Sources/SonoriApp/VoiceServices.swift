@@ -554,7 +554,7 @@ enum ConnectionAction: Equatable {
                             guard !data.isEmpty else { throw SpeechSynthesisFailure.emptyAudio }
                             ready[index] = data
                             while let piece = ready.removeValue(forKey: emitted) {
-                                if emitted == 0 { await report(nil) }
+                                if emitted == 0 { report(nil) }
                                 continuation.yield(piece); emitted += 1
                             }
                             try Task.checkCancellation()

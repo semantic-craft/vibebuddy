@@ -39,29 +39,11 @@ struct MenuBarIcon: View {
             // SwiftUI puts only the label on the status bar item itself; VoiceOver reads the value from AppKit (#243).
             .onChange(of: accessibilityValue, initial: true) { _, value in StatusItemAccessibility.apply(label: "打开 Sonori 菜单", value: value) }
             .task {
-                await SummaryAcceptance.run(model: model)
-                if ProcessInfo.processInfo.arguments.contains(LiveChainAcceptance.flag) {
-                    await LiveChainAcceptance.run()
-                    return
-                }
-                if ProcessInfo.processInfo.arguments.contains(ListenSamples.flag) {
-                    await ListenSamples.run()
-                    return
-                }
-                if ProcessInfo.processInfo.arguments.contains("--style-audio-acceptance") {
-                    await StyleAudioAcceptance.run(model: model)
-                    return
-                }
-                if ProcessInfo.processInfo.arguments.contains("--grok-audio-smoke") {
-                    await GrokAudioAcceptance.run(model: model)
-                    return
-                }
                 if ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), ProcessInfo.processInfo.arguments.contains("--onboarding-preview") {
                     ShellWindowOpener.open(id: "onboarding", using: openWindow)
                 } else if !ProcessInfo.processInfo.arguments.contains("--ui-smoke-test"), model.onboarding.claimAutomaticPresentation() {
                     ShellWindowOpener.open(id: "onboarding", using: openWindow)
                 }
-                await EdgeAudioAcceptance.run(model: model)
                 if !ProcessInfo.processInfo.arguments.contains("--onboarding-preview") {
                     Task { await ShellSmokeAcceptance.run(model: model, openWindow: openWindow, openSettings: openSettings) }
                 }

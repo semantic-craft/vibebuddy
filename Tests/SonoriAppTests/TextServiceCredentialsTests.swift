@@ -35,8 +35,7 @@ import SonoriCore
     /// Before: only --ui-smoke-test and --installation-check did; audio smokes, listen samples
     /// and live-chain acceptance read the real keychain for summaries.
     func testEveryIsolatedRunKeepsSummaryKeysInMemory() {
-        for flag in ["--ui-smoke-test", "--installation-check", "--grok-audio-smoke", "--edge-audio-smoke",
-                     "--korean-audio-smoke", ListenSamples.flag, LiveChainAcceptance.flag] {
+        for flag in ["--ui-smoke-test", "--installation-check"] {
             XCTAssertTrue(TextServiceCredentials.live(arguments: ["Sonori", flag], testHost: false).isInMemory, flag)
         }
         XCTAssertFalse(TextServiceCredentials.live(arguments: ["Sonori"], testHost: false).isInMemory)

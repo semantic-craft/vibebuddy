@@ -30,6 +30,8 @@ import SonoriCore
         XCTAssertFalse(reopened.showMenuBar)
         defaults.set("future-panel", forKey: "settingsPanel")
         XCTAssertEqual(ShellPreferences(defaults: defaults).panel, .general)
+        defaults.set("summary", forKey: "settingsPanel")
+        XCTAssertEqual(ShellPreferences(defaults: defaults).panel, .voices)
     }
 
     func testThereIsAlwaysAnEntryPoint() {
