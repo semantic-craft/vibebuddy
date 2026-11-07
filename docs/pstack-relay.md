@@ -35,11 +35,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && scripts/pstack-relay selftest && scripts/check` 全部退出码为 0。
 - **Evidence**: Cargo.toml;crates/sonori-contract/src/lib.rs;crates/sonori-domain/src/lib.rs;tests/golden/domain_invariants.json;scripts/check-rust-migration.py;docs/pstack-relay.md
 
-### [ ] Slice B: GPUI + macOS 原生宿主与隔离验收探针（攻克最高未知风险）
+### [x] Slice B: GPUI + macOS 原生宿主与隔离验收探针（攻克最高未知风险）
 - **Playbook**: `Prototype` + `Feature`
 - **Outcome**: 在 `crates/sonori-macos-sys` 与 `crates/sonori-ui` / `crates/sonori-app` 中跑通 macOS 菜单栏 `NSStatusItem`（关窗不退出、开窗显 Dock / 全关回菜单栏）、不抢焦点的顶部胶囊窗（`NSPanel`）、GPUI 内容窗口（阵容与设置骨架）以及 `--ui-smoke-test` / `--lineup-preview` 参数兼容，使其能输出合规的 `sonori-m1-smoke-<PID>.json` 并验证无障碍（AX）或测试内省通道。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-app -p sonori-macos-sys` 全部 `PASS`，且带 `--ui-smoke-test` 启动 `sonori-rust` 能生成全 `passed` 的 smoke JSON 报告。
-- **Evidence**: `PENDING`
+- **Evidence**: 70c116f;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-ui/src/lib.rs;crates/sonori-app/src/lib.rs;Tests/golden/host_smoke_invariants.json
 
 ### [ ] Slice C: 纯内存领域状态机完整闭环（`sonori-domain`）
 - **Playbook**: `Feature`
