@@ -16,7 +16,6 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// Language compliance verdict returned by `TextLanguageCheck`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LanguageCheckResult {
     Accepted {
@@ -296,6 +295,18 @@ unsafe extern "C" {
         attributes_to_update: *const std::ffi::c_void,
     ) -> i32;
     fn SecItemDelete(query: *const std::ffi::c_void) -> i32;
+    static kSecClass: *const std::ffi::c_void;
+    static kSecClassGenericPassword: *const std::ffi::c_void;
+    static kSecAttrService: *const std::ffi::c_void;
+    static kSecAttrAccount: *const std::ffi::c_void;
+    static kSecAttrLabel: *const std::ffi::c_void;
+    static kSecValueData: *const std::ffi::c_void;
+    static kSecReturnData: *const std::ffi::c_void;
+    static kSecReturnAttributes: *const std::ffi::c_void;
+    static kSecMatchLimit: *const std::ffi::c_void;
+    static kSecMatchLimitOne: *const std::ffi::c_void;
+    static kCFBooleanTrue: *const std::ffi::c_void;
+    fn CFRelease(cf: *const std::ffi::c_void);
 }
 
 unsafe extern "C" {
@@ -343,7 +354,11 @@ impl MacosRuntimeProbe {
             let nl_cls = objc_getClass(b"NLLanguageRecognizer\0".as_ptr().cast());
             let dom_sel = sel_registerName(b"dominantLanguageForString:\0".as_ptr().cast());
             let sec_fn = SecItemCopyMatching as *const ();
-            !nl_cls.is_null() && !dom_sel.is_null() && !sec_fn.is_null()
+            !nl_cls.is_null()
+                && !dom_sel.is_null()
+                && !sec_fn.is_null()
+                && !kSecClassGenericPassword.is_null()
+                && !kCFBooleanTrue.is_null()
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -659,33 +674,213 @@ pub trait KeychainBackend: Send + Sync {
 
 pub struct SecurityFrameworkKeychain;
 
+#[cfg(target_os = "macos")]
+impl SecurityFrameworkKeychain {
+    unsafe fn ns_string(s: &str) -> *const std::ffi::c_void {
+        type MsgSendBytesLenEnc = unsafe extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            usize,
+            usize,
+        ) -> *const std::ffi::c_void;
+        type MsgSendNoArg = unsafe extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+        ) -> *const std::ffi::c_void;
+
+        let cls = unsafe { objc_getClass(b"NSString\0".as_ptr().cast()) };
+        let alloc_sel = unsafe { sel_registerName(b"alloc\0".as_ptr().cast()) };
+        let init_sel =
+            unsafe { sel_registerName(b"initWithBytes:length:encoding:\0".as_ptr().cast()) };
+        let autorelease_sel = unsafe { sel_registerName(b"autorelease\0".as_ptr().cast()) };
+        let msg_no_arg: MsgSendNoArg =
+            unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        let msg_init: MsgSendBytesLenEnc =
+            unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        let allocated = unsafe { msg_no_arg(cls, alloc_sel) };
+        let initialized =
+            unsafe { msg_init(allocated, init_sel, s.as_ptr().cast(), s.len(), 4) };
+        unsafe { msg_no_arg(initialized, autorelease_sel) }
+    }
+
+    unsafe fn ns_data(s: &str) -> *const std::ffi::c_void {
+        type MsgSendBytesLen = unsafe extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            usize,
+        ) -> *const std::ffi::c_void;
+        let cls = unsafe { objc_getClass(b"NSData\0".as_ptr().cast()) };
+        let sel = unsafe { sel_registerName(b"dataWithBytes:length:\0".as_ptr().cast()) };
+        let msg: MsgSendBytesLen =
+            unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        unsafe { msg(cls, sel, s.as_ptr().cast(), s.len()) }
+    }
+
+    unsafe fn new_mutable_dict() -> *const std::ffi::c_void {
+        type MsgSendNoArg = unsafe extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+        ) -> *const std::ffi::c_void;
+        let cls = unsafe { objc_getClass(b"NSMutableDictionary\0".as_ptr().cast()) };
+        let sel = unsafe { sel_registerName(b"dictionary\0".as_ptr().cast()) };
+        let msg: MsgSendNoArg =
+            unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        unsafe { msg(cls, sel) }
+    }
+
+    unsafe fn dict_set(
+        dict: *const std::ffi::c_void,
+        key: *const std::ffi::c_void,
+        val: *const std::ffi::c_void,
+    ) {
+        type MsgSendSet = unsafe extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+        );
+        if !dict.is_null() && !key.is_null() && !val.is_null() {
+            let sel = unsafe { sel_registerName(b"setObject:forKey:\0".as_ptr().cast()) };
+            let msg: MsgSendSet =
+                unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+            unsafe { msg(dict, sel, val, key) };
+        }
+    }
+
+    unsafe fn dict_get(
+        dict: *const std::ffi::c_void,
+        key: *const std::ffi::c_void,
+    ) -> *const std::ffi::c_void {
+        type MsgSendGet = unsafe extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+        ) -> *const std::ffi::c_void;
+        if dict.is_null() || key.is_null() {
+            return std::ptr::null();
+        }
+        let sel = unsafe { sel_registerName(b"objectForKey:\0".as_ptr().cast()) };
+        let msg: MsgSendGet =
+            unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        unsafe { msg(dict, sel, key) }
+    }
+
+    unsafe fn base_query(service: &str, account: &str) -> *const std::ffi::c_void {
+        let dict = unsafe { Self::new_mutable_dict() };
+        unsafe {
+            Self::dict_set(dict, kSecClass, kSecClassGenericPassword);
+            Self::dict_set(dict, kSecAttrService, Self::ns_string(service));
+            Self::dict_set(dict, kSecAttrAccount, Self::ns_string(account));
+        }
+        dict
+    }
+}
+
 impl KeychainBackend for SecurityFrameworkKeychain {
-    fn copy_matching(&self, _service: &str, _account: &str) -> Result<KeychainRecord, i32> {
+    fn copy_matching(&self, service: &str, account: &str) -> Result<KeychainRecord, i32> {
         #[cfg(target_os = "macos")]
         unsafe {
+            type MsgSendPtr = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+            ) -> *const u8;
+            type MsgSendLen =
+                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> usize;
+            type MsgSendCstr = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+            ) -> *const std::ffi::c_char;
+
+            let pool = objc_autoreleasePoolPush();
+            let query = Self::base_query(service, account);
+            Self::dict_set(query, kSecReturnData, kCFBooleanTrue);
+            Self::dict_set(query, kSecReturnAttributes, kCFBooleanTrue);
+            Self::dict_set(query, kSecMatchLimit, kSecMatchLimitOne);
+
             let mut result: *const std::ffi::c_void = std::ptr::null();
-            let status = SecItemCopyMatching(std::ptr::null(), &mut result);
-            if status == ERR_SEC_SUCCESS {
-                Err(ERR_SEC_ITEM_NOT_FOUND)
-            } else {
-                Err(status)
+            let status = SecItemCopyMatching(query, &mut result);
+            if status != ERR_SEC_SUCCESS || result.is_null() {
+                objc_autoreleasePoolPop(pool);
+                return Err(if status == ERR_SEC_SUCCESS {
+                    ERR_SEC_ITEM_NOT_FOUND
+                } else {
+                    status
+                });
             }
+
+            let data_obj = Self::dict_get(result, kSecValueData);
+            let label_obj = Self::dict_get(result, kSecAttrLabel);
+
+            let value = if data_obj.is_null() {
+                String::new()
+            } else {
+                let bytes_sel = sel_registerName(b"bytes\0".as_ptr().cast());
+                let len_sel = sel_registerName(b"length\0".as_ptr().cast());
+                let msg_ptr: MsgSendPtr =
+                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                let msg_len: MsgSendLen =
+                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                let ptr = msg_ptr(data_obj, bytes_sel);
+                let len = msg_len(data_obj, len_sel);
+                if ptr.is_null() || len == 0 {
+                    String::new()
+                } else {
+                    let slice = std::slice::from_raw_parts(ptr, len);
+                    String::from_utf8_lossy(slice).into_owned()
+                }
+            };
+
+            let label = if label_obj.is_null() {
+                None
+            } else {
+                let utf8_sel = sel_registerName(b"UTF8String\0".as_ptr().cast());
+                let msg_cstr: MsgSendCstr =
+                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                let c_ptr = msg_cstr(label_obj, utf8_sel);
+                if c_ptr.is_null() {
+                    None
+                } else {
+                    Some(
+                        std::ffi::CStr::from_ptr(c_ptr)
+                            .to_string_lossy()
+                            .into_owned(),
+                    )
+                }
+            };
+
+            CFRelease(result);
+            objc_autoreleasePoolPop(pool);
+            Ok(KeychainRecord { value, label })
         }
         #[cfg(not(target_os = "macos"))]
         {
+            let _ = (service, account);
             Err(ERR_SEC_ITEM_NOT_FOUND)
         }
     }
 
-    fn upsert(&self, _service: &str, _account: &str, _label: &str, _value: &str) -> Result<(), i32> {
+    fn upsert(&self, service: &str, account: &str, label: &str, value: &str) -> Result<(), i32> {
         #[cfg(target_os = "macos")]
         unsafe {
-            let mut result: *const std::ffi::c_void = std::ptr::null();
-            let add_status = SecItemAdd(std::ptr::null(), &mut result);
+            let pool = objc_autoreleasePoolPush();
+            let add_query = Self::base_query(service, account);
+            Self::dict_set(add_query, kSecAttrLabel, Self::ns_string(label));
+            Self::dict_set(add_query, kSecValueData, Self::ns_data(value));
+
+            let add_status = SecItemAdd(add_query, std::ptr::null_mut());
             if add_status == ERR_SEC_SUCCESS {
+                objc_autoreleasePoolPop(pool);
                 return Ok(());
             }
-            let upd_status = SecItemUpdate(std::ptr::null(), std::ptr::null());
+
+            let search_query = Self::base_query(service, account);
+            let attrs = Self::new_mutable_dict();
+            Self::dict_set(attrs, kSecAttrLabel, Self::ns_string(label));
+            Self::dict_set(attrs, kSecValueData, Self::ns_data(value));
+            let upd_status = SecItemUpdate(search_query, attrs);
+            objc_autoreleasePoolPop(pool);
             if upd_status == ERR_SEC_SUCCESS {
                 Ok(())
             } else {
@@ -694,14 +889,18 @@ impl KeychainBackend for SecurityFrameworkKeychain {
         }
         #[cfg(not(target_os = "macos"))]
         {
+            let _ = (service, account, label, value);
             Err(ERR_SEC_ITEM_NOT_FOUND)
         }
     }
 
-    fn delete(&self, _service: &str, _account: &str) -> Result<(), i32> {
+    fn delete(&self, service: &str, account: &str) -> Result<(), i32> {
         #[cfg(target_os = "macos")]
         unsafe {
-            let status = SecItemDelete(std::ptr::null());
+            let pool = objc_autoreleasePoolPush();
+            let query = Self::base_query(service, account);
+            let status = SecItemDelete(query);
+            objc_autoreleasePoolPop(pool);
             if status == ERR_SEC_SUCCESS || status == ERR_SEC_ITEM_NOT_FOUND {
                 Ok(())
             } else {
@@ -710,6 +909,7 @@ impl KeychainBackend for SecurityFrameworkKeychain {
         }
         #[cfg(not(target_os = "macos"))]
         {
+            let _ = (service, account);
             Ok(())
         }
     }
