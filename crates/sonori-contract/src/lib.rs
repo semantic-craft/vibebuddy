@@ -377,6 +377,22 @@ pub struct IngestEvent {
     pub source_time_unknown: bool,
 }
 
+impl IngestEvent {
+    pub fn canonical_report_id(source: &str, scope: &str, session: &str, native_id: &str) -> String {
+        format!(
+            "{}:{}{}:{}{}:{}{}:{}",
+            source.len(),
+            source,
+            scope.len(),
+            scope,
+            session.len(),
+            session,
+            native_id.len(),
+            native_id
+        )
+    }
+}
+
 /// Explicit user actions emitted by GPUI views (`sonori-ui`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "intent", rename_all = "camelCase")]
@@ -617,5 +633,9 @@ mod tests {
             serde_json::from_str(&serialized).expect("deserialize profile");
         assert!(!roundtrip.automatic_voice);
         assert_eq!(roundtrip.custom_voice.as_deref(), Some("voice-1"));
+        assert_eq!(
+            IngestEvent::canonical_report_id("codex", "local:test:codex-rollout", "sess-1", "turn-9"),
+            "5:codex24:local:test:codex-rollout6:sess-16:turn-9"
+        );
     }
 }
