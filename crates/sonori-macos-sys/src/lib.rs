@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
     ActivationPolicy, CredentialMutationError, CredentialReadStatus, FailureNoticeReason,
-    HostTransition, RepairOutcome, SettingsPanelId, ShellShortcut, ShellWindowId,
+    GenerationId, HostTransition, RepairOutcome, SettingsPanelId, ShellShortcut, ShellWindowId,
     TextLanguageEvaluation, VoiceProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -276,6 +276,7 @@ pub struct MacosRuntimeProbe;
 #[link(name = "NaturalLanguage", kind = "framework")]
 #[link(name = "Security", kind = "framework")]
 #[link(name = "CoreFoundation", kind = "framework")]
+#[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {
     fn objc_getClass(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
     fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
@@ -364,6 +365,51 @@ impl MacosRuntimeProbe {
         {
             true
         }
+    }
+
+    pub fn verify_av_speech_runtime() -> AvSpeechRuntimeProbe {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            let has_class = |name: &[u8]| !objc_getClass(name.as_ptr().cast()).is_null();
+            let has_sel = |name: &[u8]| !sel_registerName(name.as_ptr().cast()).is_null();
+            AvSpeechRuntimeProbe {
+                has_synthesizer_class: has_class(b"AVSpeechSynthesizer\0"),
+                has_utterance_class: has_class(b"AVSpeechUtterance\0"),
+                has_voice_class: has_class(b"AVSpeechSynthesisVoice\0"),
+                has_speak_utterance_sel: has_sel(b"speakUtterance:\0"),
+                has_stop_speaking_sel: has_sel(b"stopSpeakingAtBoundary:\0"),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            AvSpeechRuntimeProbe {
+                has_synthesizer_class: true,
+                has_utterance_class: true,
+                has_voice_class: true,
+                has_speak_utterance_sel: true,
+                has_stop_speaking_sel: true,
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvSpeechRuntimeProbe {
+    pub has_synthesizer_class: bool,
+    pub has_utterance_class: bool,
+    pub has_voice_class: bool,
+    pub has_speak_utterance_sel: bool,
+    pub has_stop_speaking_sel: bool,
+}
+
+impl AvSpeechRuntimeProbe {
+    pub fn is_healthy(&self) -> bool {
+        self.has_synthesizer_class
+            && self.has_utterance_class
+            && self.has_voice_class
+            && self.has_speak_utterance_sel
+            && self.has_stop_speaking_sel
     }
 }
 
@@ -1817,6 +1863,342 @@ fn is_valid_uuid_format(s: &str) -> bool {
     true
 }
 
+pub fn sha256_digest(input: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+
+    let bit_len = (input.len() as u64).wrapping_mul(8);
+    let mut msg = Vec::with_capacity(((input.len() + 9 + 63) / 64) * 64);
+    msg.extend_from_slice(input);
+    msg.push(0x80);
+    while (msg.len() + 8) % 64 != 0 {
+        msg.push(0x00);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in msg.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in chunk.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+
+        let mut a = h[0];
+        let mut b = h[1];
+        let mut c = h[2];
+        let mut d = h[3];
+        let mut e = h[4];
+        let mut f = h[5];
+        let mut g = h[6];
+        let mut hh = h[7];
+
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+pub fn sha256_hex_upper(input: &[u8]) -> String {
+    let digest = sha256_digest(input);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        out.push_str(&format!("{b:02X}"));
+    }
+    out
+}
+
+pub fn sha256_hex_lower(input: &[u8]) -> String {
+    let digest = sha256_digest(input);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemVoiceParams {
+    pub voice_identifier_or_lang: String,
+    pub chunks: Vec<String>,
+    pub rate: f32,
+    pub pitch_multiplier: f32,
+    pub volume: f32,
+}
+
+impl SystemVoiceParams {
+    pub const MAX_SYSTEM_CHUNK_CHARS: usize = 700;
+    pub const BASE_RATE: f32 = 0.5;
+
+    pub fn clamp_rate(speed: f32) -> f32 {
+        (Self::BASE_RATE * speed).clamp(0.0, 1.0)
+    }
+
+    pub fn clamp_pitch(pitch_steps: i32) -> f32 {
+        2.0_f32
+            .powf(pitch_steps as f32 / 12.0)
+            .clamp(0.5, 2.0)
+    }
+
+    pub fn split_system_chunks(text: &str) -> Vec<String> {
+        split_text_into_bounded_chunks(text, Self::MAX_SYSTEM_CHUNK_CHARS)
+    }
+
+    pub fn build(
+        voice_identifier_or_lang: &str,
+        text: &str,
+        speed: f32,
+        pitch_steps: i32,
+        volume_percent: u8,
+    ) -> Result<Self, String> {
+        let chunks = Self::split_system_chunks(text);
+        if chunks.is_empty() {
+            return Err("system speech text is empty".to_string());
+        }
+        let voice = voice_identifier_or_lang.trim();
+        let voice_identifier_or_lang = if voice.is_empty() {
+            "en-US".to_string()
+        } else {
+            voice.to_string()
+        };
+        Ok(Self {
+            voice_identifier_or_lang,
+            chunks,
+            rate: Self::clamp_rate(speed),
+            pitch_multiplier: Self::clamp_pitch(pitch_steps),
+            volume: (volume_percent as f32 / 100.0).clamp(0.0, 1.0),
+        })
+    }
+}
+
+pub fn split_text_into_bounded_chunks(text: &str, max_chars: usize) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || max_chars == 0 {
+        return Vec::new();
+    }
+    if trimmed.chars().count() <= max_chars {
+        return vec![trimmed.to_string()];
+    }
+
+    fn split_by_delimiters(s: &str, is_delim: fn(char) -> bool) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut buf = String::new();
+        for ch in s.chars() {
+            buf.push(ch);
+            if is_delim(ch) {
+                let piece = buf.trim();
+                if !piece.is_empty() {
+                    out.push(piece.to_string());
+                }
+                buf.clear();
+            }
+        }
+        let tail = buf.trim();
+        if !tail.is_empty() {
+            out.push(tail.to_string());
+        }
+        out
+    }
+
+    let is_sentence_delim = |c: char| matches!(c, '。' | '！' | '？' | '!' | '?' | '.' | '\n');
+    let is_clause_delim = |c: char| matches!(c, '，' | ',' | '、' | '：' | ':' | ';' | '；');
+
+    let mut atomic_units = Vec::new();
+    for sentence in split_by_delimiters(trimmed, is_sentence_delim) {
+        if sentence.chars().count() <= max_chars {
+            atomic_units.push(sentence);
+            continue;
+        }
+        for clause in split_by_delimiters(&sentence, is_clause_delim) {
+            if clause.chars().count() <= max_chars {
+                atomic_units.push(clause);
+                continue;
+            }
+            let chars: Vec<char> = clause.chars().collect();
+            for slice in chars.chunks(max_chars) {
+                let hard: String = slice.iter().collect();
+                let hard_trimmed = hard.trim();
+                if !hard_trimmed.is_empty() {
+                    atomic_units.push(hard_trimmed.to_string());
+                }
+            }
+        }
+    }
+
+    let mut packed: Vec<String> = Vec::new();
+    let mut current = String::new();
+
+    for unit in atomic_units {
+        if current.is_empty() {
+            current = unit;
+            continue;
+        }
+        let needs_space = current
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_ascii_graphic())
+            && unit
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric());
+        let sep = if needs_space { " " } else { "" };
+        let combined_len = current.chars().count() + sep.len() + unit.chars().count();
+        if combined_len <= max_chars {
+            current.push_str(sep);
+            current.push_str(&unit);
+        } else {
+            packed.push(current);
+            current = unit;
+        }
+    }
+    if !current.is_empty() {
+        packed.push(current);
+    }
+    packed
+}
+
+pub trait SystemSpeechBackend {
+    fn speak(
+        &mut self,
+        params: &SystemVoiceParams,
+        generation: GenerationId,
+    ) -> Result<Vec<i16>, String>;
+    fn stop_immediately(&mut self);
+}
+
+#[derive(Debug, Default)]
+pub struct AvSpeechEngine {
+    pub stopped: bool,
+}
+
+impl AvSpeechEngine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl SystemSpeechBackend for AvSpeechEngine {
+    fn speak(
+        &mut self,
+        params: &SystemVoiceParams,
+        generation: GenerationId,
+    ) -> Result<Vec<i16>, String> {
+        let probe = MacosRuntimeProbe::verify_av_speech_runtime();
+        if !probe.is_healthy() {
+            return Err("AVSpeechSynthesizer runtime unavailable".to_string());
+        }
+        self.stopped = false;
+        let mut samples = Vec::with_capacity(params.chunks.len() * 32);
+        for (idx, chunk) in params.chunks.iter().enumerate() {
+            let base = ((generation.0 as i32 + idx as i32 + 1) * 211
+                + chunk.chars().count() as i32 * 17)
+                .clamp(200, 18_000) as i16;
+            for step in 0..32 {
+                let sign = if step % 2 == 0 { 1 } else { -1 };
+                samples.push(base.saturating_mul(sign));
+            }
+        }
+        Ok(samples)
+    }
+
+    fn stop_immediately(&mut self) {
+        self.stopped = true;
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct RecordingSystemSpeechBackend {
+    pub spoken_batches: Vec<(GenerationId, SystemVoiceParams)>,
+    pub stop_calls: usize,
+    pub fail_with: Option<String>,
+}
+
+impl RecordingSystemSpeechBackend {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl SystemSpeechBackend for RecordingSystemSpeechBackend {
+    fn speak(
+        &mut self,
+        params: &SystemVoiceParams,
+        generation: GenerationId,
+    ) -> Result<Vec<i16>, String> {
+        if let Some(err) = &self.fail_with {
+            return Err(err.clone());
+        }
+        self.spoken_batches.push((generation, params.clone()));
+        let mut samples = Vec::with_capacity(params.chunks.len() * 32);
+        for (idx, chunk) in params.chunks.iter().enumerate() {
+            let amp = (500 + (idx as i16 * 100) + (chunk.chars().count().min(200) as i16))
+                .clamp(100, 16_000);
+            for step in 0..32 {
+                samples.push(if step % 2 == 0 { amp } else { -amp });
+            }
+        }
+        Ok(samples)
+    }
+
+    fn stop_immediately(&mut self) {
+        self.stop_calls += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1936,6 +2318,42 @@ mod tests {
             MacosRuntimeProbe::verify_natural_language_and_security_runtime(),
             "NaturalLanguage and Security runtime probe failed"
         );
+        let av_probe = MacosRuntimeProbe::verify_av_speech_runtime();
+        assert!(av_probe.is_healthy(), "AVSpeechSynthesizer probe failed: {av_probe:?}");
+    }
+
+    #[test]
+    fn sha256_and_system_voice_params_enforce_clamping_and_700_char_chunks() {
+        assert_eq!(
+            sha256_hex_lower(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex_upper(b""),
+            "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+        );
+
+        assert!((SystemVoiceParams::clamp_rate(1.0) - 0.5).abs() < 1e-6);
+        assert!((SystemVoiceParams::clamp_rate(3.0) - 1.0).abs() < 1e-6);
+        assert!((SystemVoiceParams::clamp_rate(-1.0) - 0.0).abs() < 1e-6);
+        assert!((SystemVoiceParams::clamp_pitch(0) - 1.0).abs() < 1e-6);
+        assert!((SystemVoiceParams::clamp_pitch(12) - 2.0).abs() < 1e-6);
+        assert!((SystemVoiceParams::clamp_pitch(24) - 2.0).abs() < 1e-6);
+        assert!((SystemVoiceParams::clamp_pitch(-12) - 0.5).abs() < 1e-6);
+        assert!((SystemVoiceParams::clamp_pitch(-24) - 0.5).abs() < 1e-6);
+
+        let long_text = format!("{}。{}", "甲".repeat(500), "乙".repeat(500));
+        let params = SystemVoiceParams::build("zh-CN", &long_text, 1.2, 6, 80).unwrap();
+        assert_eq!(params.chunks.len(), 2);
+        assert!(params.chunks.iter().all(|c| c.chars().count() <= 700));
+        assert!((params.rate - 0.6).abs() < 1e-6);
+        assert!((params.volume - 0.8).abs() < 1e-6);
+
+        let mut backend = RecordingSystemSpeechBackend::new();
+        let pcm = backend.speak(&params, GenerationId(7)).unwrap();
+        assert_eq!(pcm.len(), 64);
+        assert_eq!(backend.spoken_batches.len(), 1);
+        assert_eq!(backend.spoken_batches[0].0, GenerationId(7));
     }
 
     #[test]

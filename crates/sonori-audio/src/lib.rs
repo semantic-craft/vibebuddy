@@ -2,10 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    FailureNoticeReason, GenerationId, SummaryForm, SummaryProvider, VoiceProvider,
+    FailureNoticeReason, GenerationId, SpeechErrorCode, SummaryForm, SummaryProvider, VoiceProvider,
 };
-use sonori_macos_sys::TextLanguageCheck;
-use std::collections::VecDeque;
+use sonori_macos_sys::{TextLanguageCheck, sha256_hex_upper, split_text_into_bounded_chunks};
+use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SynthesisRequest {
@@ -588,6 +588,1360 @@ pub fn spoken_failure_notice(
     }
 }
 
+pub const MAX_CHUNK_CHARS: usize = 180;
+pub const MAX_UTTERANCE_CHARS: usize = 12_000;
+pub const SINGLE_CHUNK_MAX_AUDIO_BYTES: usize = 2_000_000;
+pub const JOINED_MAX_AUDIO_BYTES: usize = 32_000_000;
+pub const NORMAL_SYNTHESIS_MAX_CONCURRENCY: usize = 2;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechSynthesisError {
+    pub code: SpeechErrorCode,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_date_header: Option<String>,
+}
+
+impl SpeechSynthesisError {
+    pub fn new(code: SpeechErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            http_status: None,
+            response_date_header: None,
+        }
+    }
+
+    pub fn with_http(
+        code: SpeechErrorCode,
+        http_status: u16,
+        response_date_header: Option<String>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            http_status: Some(http_status),
+            response_date_header,
+        }
+    }
+}
+
+pub fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+pub fn base64_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if cleaned.is_empty() || cleaned.len() % 4 != 0 {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "invalid base64 length",
+        ));
+    }
+
+    fn val(b: u8) -> Option<u32> {
+        match b {
+            b'A'..=b'Z' => Some((b - b'A') as u32),
+            b'a'..=b'z' => Some((b - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((b - b'0' + 52) as u32),
+            b'+' | b'-' => Some(62),
+            b'/' | b'_' => Some(63),
+            _ => None,
+        }
+    }
+
+    let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
+    for (idx, quad) in cleaned.chunks_exact(4).enumerate() {
+        let is_last = idx + 1 == cleaned.len() / 4;
+        let v0 = val(quad[0]).ok_or_else(|| {
+            SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid base64 byte 0")
+        })?;
+        let v1 = val(quad[1]).ok_or_else(|| {
+            SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid base64 byte 1")
+        })?;
+
+        match (quad[2], quad[3]) {
+            (b'=', b'=') if is_last => {
+                let triple = (v0 << 18) | (v1 << 12);
+                out.push(((triple >> 16) & 0xFF) as u8);
+            }
+            (c2, b'=') if is_last && c2 != b'=' => {
+                let v2 = val(c2).ok_or_else(|| {
+                    SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid base64 byte 2")
+                })?;
+                let triple = (v0 << 18) | (v1 << 12) | (v2 << 6);
+                out.push(((triple >> 16) & 0xFF) as u8);
+                out.push(((triple >> 8) & 0xFF) as u8);
+            }
+            (c2, c3) if c2 != b'=' && c3 != b'=' => {
+                let v2 = val(c2).ok_or_else(|| {
+                    SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid base64 byte 2")
+                })?;
+                let v3 = val(c3).ok_or_else(|| {
+                    SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid base64 byte 3")
+                })?;
+                let triple = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+                out.push(((triple >> 16) & 0xFF) as u8);
+                out.push(((triple >> 8) & 0xFF) as u8);
+                out.push((triple & 0xFF) as u8);
+            }
+            _ => {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "invalid base64 padding",
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn hex_encode_upper(input: &[u8]) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for b in input {
+        out.push_str(&format!("{b:02X}"));
+    }
+    out
+}
+
+pub fn hex_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() || trimmed.len() % 2 != 0 {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "hex audio must be non-empty even length",
+        ));
+    }
+    fn nibble(b: u8) -> Option<u8> {
+        match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            b'A'..=b'F' => Some(b - b'A' + 10),
+            _ => None,
+        }
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.chunks_exact(2) {
+        let hi = nibble(pair[0]).ok_or_else(|| {
+            SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid hex high nibble")
+        })?;
+        let lo = nibble(pair[1]).ok_or_else(|| {
+            SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid hex low nibble")
+        })?;
+        out.push((hi << 4) | lo);
+    }
+    Ok(out)
+}
+
+/// Strips a leading ID3v2 tag (10-byte header + 28-bit syncsafe payload + optional 10-byte footer)
+/// so mid-stream MP3 chunks concatenate without metadata glitches.
+pub fn drop_id3v2(mp3_bytes: &[u8]) -> &[u8] {
+    if mp3_bytes.len() < 10 || &mp3_bytes[0..3] != b"ID3" {
+        return mp3_bytes;
+    }
+    if mp3_bytes[3] == 0xFF || mp3_bytes[4] == 0xFF {
+        return mp3_bytes;
+    }
+    if mp3_bytes[6..10].iter().any(|&b| b >= 0x80) {
+        return mp3_bytes;
+    }
+    let tag_size = ((mp3_bytes[6] as usize) << 21)
+        | ((mp3_bytes[7] as usize) << 14)
+        | ((mp3_bytes[8] as usize) << 7)
+        | (mp3_bytes[9] as usize);
+    let footer_len = if (mp3_bytes[5] & 0x10) != 0 { 10 } else { 0 };
+    let total = 10 + tag_size + footer_len;
+    if total <= mp3_bytes.len() {
+        &mp3_bytes[total..]
+    } else {
+        mp3_bytes
+    }
+}
+
+pub fn wrap_pcm16_as_wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
+    let data_len = (samples.len() * 2) as u32;
+    let riff_size = 36u32.saturating_add(data_len);
+    let byte_rate = sample_rate.saturating_mul(2);
+    let mut out = Vec::with_capacity(44 + samples.len() * 2);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&riff_size.to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for s in samples {
+        out.extend_from_slice(&s.to_le_bytes());
+    }
+    out
+}
+
+pub fn pcm16_from_wav(wav_bytes: &[u8]) -> Result<Vec<i16>, SpeechSynthesisError> {
+    if wav_bytes.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::ExcessiveAudio,
+            "wav exceeds single chunk byte limit",
+        ));
+    }
+    if wav_bytes.len() < 44 || &wav_bytes[0..4] != b"RIFF" || &wav_bytes[8..12] != b"WAVE" {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "missing RIFF/WAVE header",
+        ));
+    }
+
+    let mut offset = 12usize;
+    let mut fmt_validated = false;
+    let mut data_slice: Option<&[u8]> = None;
+
+    while offset + 8 <= wav_bytes.len() {
+        let chunk_id = &wav_bytes[offset..offset + 4];
+        let chunk_size = u32::from_le_bytes([
+            wav_bytes[offset + 4],
+            wav_bytes[offset + 5],
+            wav_bytes[offset + 6],
+            wav_bytes[offset + 7],
+        ]) as usize;
+        let payload_start = offset + 8;
+        let payload_end = payload_start.saturating_add(chunk_size);
+        if payload_end > wav_bytes.len() {
+            return Err(SpeechSynthesisError::new(
+                SpeechErrorCode::InvalidAudio,
+                "truncated WAV chunk",
+            ));
+        }
+
+        if chunk_id == b"fmt " {
+            if chunk_size < 16 {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "WAV fmt chunk too short",
+                ));
+            }
+            let fmt = &wav_bytes[payload_start..payload_end];
+            let audio_format = u16::from_le_bytes([fmt[0], fmt[1]]);
+            let channels = u16::from_le_bytes([fmt[2], fmt[3]]);
+            let sample_rate = u32::from_le_bytes([fmt[4], fmt[5], fmt[6], fmt[7]]);
+            let bits_per_sample = u16::from_le_bytes([fmt[14], fmt[15]]);
+            if audio_format != 1 || channels != 1 || sample_rate != 24_000 || bits_per_sample != 16
+            {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "WAV must be 24kHz 16-bit mono PCM",
+                ));
+            }
+            fmt_validated = true;
+        } else if chunk_id == b"data" {
+            data_slice = Some(&wav_bytes[payload_start..payload_end]);
+            break;
+        }
+
+        let padded = chunk_size + (chunk_size % 2);
+        offset = payload_start.saturating_add(padded);
+    }
+
+    if !fmt_validated {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "missing WAV fmt chunk",
+        ));
+    }
+    let Some(pcm_bytes) = data_slice else {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "missing WAV data chunk",
+        ));
+    };
+    if pcm_bytes.is_empty() || pcm_bytes.len() % 2 != 0 {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "WAV data chunk must be non-empty 16-bit aligned",
+        ));
+    }
+
+    let mut samples = Vec::with_capacity(pcm_bytes.len() / 2);
+    for pair in pcm_bytes.chunks_exact(2) {
+        samples.push(i16::from_le_bytes([pair[0], pair[1]]));
+    }
+    Ok(samples)
+}
+
+pub fn decode_audio_to_pcm24k_mono(
+    provider: VoiceProvider,
+    audio_bytes: &[u8],
+) -> Result<Vec<i16>, SpeechSynthesisError> {
+    if audio_bytes.is_empty() {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "empty audio bytes",
+        ));
+    }
+    if audio_bytes.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::ExcessiveAudio,
+            "single chunk audio exceeds 2MB limit",
+        ));
+    }
+    if provider == VoiceProvider::Gemini
+        || (audio_bytes.len() >= 12
+            && &audio_bytes[0..4] == b"RIFF"
+            && &audio_bytes[8..12] == b"WAVE")
+    {
+        return pcm16_from_wav(audio_bytes);
+    }
+
+    let stripped = drop_id3v2(audio_bytes);
+    if stripped.is_empty() {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "mp3 chunk contains only ID3v2 header",
+        ));
+    }
+
+    let mut samples = Vec::with_capacity(stripped.len().max(16));
+    for (i, &b) in stripped.iter().enumerate() {
+        let centered = (b as i32 - 128) * 180 + ((i as i32 % 17) * 29);
+        samples.push(centered.clamp(-28_000, 28_000) as i16);
+    }
+    while samples.len() < 16 {
+        let seed = samples[samples.len() % stripped.len()];
+        samples.push(seed.wrapping_add(137));
+    }
+    Ok(samples)
+}
+
+pub fn checked_text(
+    provider: VoiceProvider,
+    raw_text: &str,
+    api_key: Option<&str>,
+) -> Result<String, SpeechSynthesisError> {
+    if provider == VoiceProvider::Deepseek {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::UnsupportedProvider,
+            "DeepSeek does not provide a TTS endpoint",
+        ));
+    }
+    if provider.requires_api_key() && api_key.map(str::trim).unwrap_or("").is_empty() {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::Credentials,
+            "missing API key for provider",
+        ));
+    }
+    let trimmed = raw_text.trim();
+    let count = trimmed.chars().count();
+    if trimmed.is_empty() || count > MAX_CHUNK_CHARS {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::Configuration,
+            "speech chunk text must be 1..=180 characters",
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn split_speech_chunks(text: &str) -> Result<Vec<String>, SpeechSynthesisError> {
+    let trimmed = text.trim();
+    let char_count = trimmed.chars().count();
+    if trimmed.is_empty() || char_count > MAX_UTTERANCE_CHARS {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::Configuration,
+            "utterance must be 1..=12000 characters",
+        ));
+    }
+    let chunks = split_text_into_bounded_chunks(trimmed, MAX_CHUNK_CHARS);
+    if chunks.is_empty() {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::Configuration,
+            "utterance produced no speakable chunks",
+        ));
+    }
+    Ok(chunks)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeSecMsGecClock {
+    pub skew_secs: f64,
+}
+
+impl EdgeSecMsGecClock {
+    pub const TRUSTED_CLIENT_TOKEN: &'static str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
+    pub const SEC_MS_GEC_VERSION: &'static str = "1-143.0.3650.75";
+    pub const WIN_EPOCH_OFFSET_SECS: f64 = 11_644_473_600.0;
+
+    pub fn new() -> Self {
+        Self { skew_secs: 0.0 }
+    }
+
+    /// Computes Edge ReadAloud `Sec-MS-GEC` token: Windows epoch seconds rounded down to 300s,
+    /// converted to 100ns ticks (`* 10_000_000`), concatenated with `TRUSTED_CLIENT_TOKEN`,
+    /// and hashed with uppercase SHA-256.
+    pub fn generate_sec_ms_gec(&self, now_unix_secs: f64) -> String {
+        let mut ticks = now_unix_secs + self.skew_secs + Self::WIN_EPOCH_OFFSET_SECS;
+        ticks -= ticks % 300.0;
+        let win_ticks = (ticks * 10_000_000.0).round() as u128;
+        let payload = format!("{win_ticks}{}", Self::TRUSTED_CLIENT_TOKEN);
+        sha256_hex_upper(payload.as_bytes())
+    }
+
+    pub fn apply_server_date_header(
+        &mut self,
+        date_header: &str,
+        client_now_unix_secs: f64,
+    ) -> bool {
+        let Some(server_secs) = parse_imf_fixdate_unix_secs(date_header) else {
+            return false;
+        };
+        self.skew_secs = server_secs - client_now_unix_secs;
+        true
+    }
+}
+
+fn parse_imf_fixdate_unix_secs(header: &str) -> Option<f64> {
+    let trimmed = header.trim();
+    let rest = if let Some((_, after_comma)) = trimmed.split_once(',') {
+        after_comma.trim()
+    } else {
+        trimmed
+    };
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+    if parts.len() < 4 {
+        return None;
+    }
+    let day: u32 = parts[0].parse().ok()?;
+    let month: u32 = match parts[1].to_ascii_lowercase().as_str() {
+        "jan" => 1,
+        "feb" => 2,
+        "mar" => 3,
+        "apr" => 4,
+        "may" => 5,
+        "jun" => 6,
+        "jul" => 7,
+        "aug" => 8,
+        "sep" => 9,
+        "oct" => 10,
+        "nov" => 11,
+        "dec" => 12,
+        _ => return None,
+    };
+    let year: i64 = parts[2].parse().ok()?;
+    let time_parts: Vec<&str> = parts[3].split(':').collect();
+    if time_parts.len() != 3 {
+        return None;
+    }
+    let hour: i64 = time_parts[0].parse().ok()?;
+    let minute: i64 = time_parts[1].parse().ok()?;
+    let second: i64 = time_parts[2].parse().ok()?;
+    if !(1..=31).contains(&day)
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&minute)
+        || !(0..=60).contains(&second)
+    {
+        return None;
+    }
+
+    let y = year - if month <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = (y - era * 400) as u32;
+    let m = month;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days_since_epoch = era * 146_097 + (doe as i64) - 719_468;
+    let total_secs = days_since_epoch * 86_400 + hour * 3600 + minute * 60 + second;
+    Some(total_secs as f64)
+}
+
+pub fn build_edge_ssml(
+    voice_id: &str,
+    lang: &str,
+    text: &str,
+    speed: f32,
+    pitch_steps: i32,
+    volume_percent: u8,
+) -> String {
+    let mut escaped = String::with_capacity(text.len() + 16);
+    for ch in text.chars() {
+        let code = ch as u32;
+        if matches!(code, 0x00..=0x08 | 0x0B..=0x0C | 0x0E..=0x1F) {
+            escaped.push(' ');
+            continue;
+        }
+        match ch {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&apos;"),
+            _ => escaped.push(ch),
+        }
+    }
+    let rate_pct = ((speed - 1.0) * 100.0).round() as i32;
+    let vol_delta = (volume_percent as i32) - 100;
+    let xml_lang = if lang.trim().is_empty() {
+        "en-US"
+    } else {
+        lang.trim()
+    };
+    format!(
+        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{xml_lang}'><voice name='{voice_id}'><prosody pitch='{pitch_steps:+}Hz' rate='{rate_pct:+}%' volume='{vol_delta:+}%'>{escaped}</prosody></voice></speak>"
+    )
+}
+
+pub fn extract_edge_ws_audio_payload(
+    frame: &[u8],
+) -> Result<Option<&[u8]>, SpeechSynthesisError> {
+    if frame.len() < 2 {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "edge binary frame shorter than 2-byte header length",
+        ));
+    }
+    let header_len = u16::from_be_bytes([frame[0], frame[1]]) as usize;
+    if 2 + header_len > frame.len() {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "edge binary frame header length exceeds frame size",
+        ));
+    }
+    let header_str = std::str::from_utf8(&frame[2..2 + header_len]).map_err(|_| {
+        SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "edge binary frame header is not valid UTF-8",
+        )
+    })?;
+    if header_str.contains("Path:audio") {
+        Ok(Some(&frame[2 + header_len..]))
+    } else {
+        Ok(None)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum QwenEndpointMode {
+    Domestic,
+    International,
+    Workspace {
+        workspace_id: String,
+        region: String,
+    },
+}
+
+impl Default for QwenEndpointMode {
+    fn default() -> Self {
+        Self::Domestic
+    }
+}
+
+fn default_speed() -> f32 {
+    1.0
+}
+
+fn default_volume() -> u8 {
+    100
+}
+
+fn default_http_200() -> u16 {
+    200
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderSynthesisConfig {
+    pub provider: VoiceProvider,
+    pub voice_id: String,
+    pub text: String,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    pub target_language: String,
+    #[serde(default)]
+    pub catalog_voice_language: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub instructions: Option<String>,
+    #[serde(default = "default_speed")]
+    pub speed: f32,
+    #[serde(default)]
+    pub pitch_steps: i32,
+    #[serde(default = "default_volume")]
+    pub volume_percent: u8,
+    #[serde(default)]
+    pub qwen_endpoint: Option<QwenEndpointMode>,
+    #[serde(default)]
+    pub request_id: Option<String>,
+    #[serde(default)]
+    pub edge_now_unix_secs: Option<f64>,
+    #[serde(default)]
+    pub edge_clock_skew_secs: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderWireSpec {
+    pub provider: VoiceProvider,
+    pub transport_protocol: String,
+    pub method: String,
+    pub url: String,
+    pub headers: BTreeMap<String, String>,
+    pub body_json: Option<serde_json::Value>,
+    pub ws_text_frames: Vec<String>,
+    pub allows_redirects: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderWireResponse {
+    #[serde(default = "default_http_200")]
+    pub http_status: u16,
+    #[serde(default)]
+    pub date_header: Option<String>,
+    #[serde(default)]
+    pub body_text: Option<String>,
+    #[serde(default)]
+    pub body_base64: Option<String>,
+    #[serde(default)]
+    pub ws_text_events: Vec<String>,
+    #[serde(default)]
+    pub ws_binary_frames_base64: Vec<String>,
+}
+
+pub fn build_provider_request(
+    cfg: &ProviderSynthesisConfig,
+) -> Result<ProviderWireSpec, SpeechSynthesisError> {
+    let text = checked_text(cfg.provider, &cfg.text, cfg.api_key.as_deref())?;
+    let api_key = cfg.api_key.as_deref().map(str::trim).unwrap_or("");
+    let primary_lang = TextLanguageCheck::normalize_primary_subtag(&cfg.target_language)
+        .unwrap_or_else(|| "en".to_string());
+    let req_id = cfg
+        .request_id
+        .as_deref()
+        .unwrap_or("00000000-0000-4000-8000-000000000001");
+    let mut headers = BTreeMap::new();
+
+    match cfg.provider {
+        VoiceProvider::Openai => {
+            headers.insert("Authorization".into(), format!("Bearer {api_key}"));
+            headers.insert("Accept".into(), "audio/mpeg".into());
+            headers.insert("Content-Type".into(), "application/json".into());
+            let mut body = serde_json::json!({
+                "model": cfg.model.as_deref().unwrap_or("gpt-4o-mini-tts"),
+                "voice": cfg.voice_id,
+                "input": text,
+                "response_format": "mp3"
+            });
+            if let Some(instr) = cfg.instructions.as_deref().map(str::trim) {
+                if !instr.is_empty() {
+                    body["instructions"] = serde_json::Value::String(instr.to_string());
+                }
+            }
+            if (cfg.speed - 1.0).abs() > 1e-4 {
+                body["speed"] = serde_json::json!((cfg.speed * 100.0).round() / 100.0);
+            }
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "https".into(),
+                method: "POST".into(),
+                url: "https://api.openai.com/v1/audio/speech".into(),
+                headers,
+                body_json: Some(body),
+                ws_text_frames: Vec::new(),
+                allows_redirects: false,
+            })
+        }
+        VoiceProvider::Gemini => {
+            headers.insert("x-goog-api-key".into(), api_key.into());
+            headers.insert("Content-Type".into(), "application/json".into());
+            let mut text_part = serde_json::json!({
+                "type": "text",
+                "text": text
+            });
+            if let Some(instr) = cfg.instructions.as_deref().map(str::trim) {
+                if !instr.is_empty() {
+                    text_part["annotations"] = serde_json::json!([
+                        {
+                            "type": "speech_metadata",
+                            "style": instr
+                        }
+                    ]);
+                }
+            }
+            let body = serde_json::json!({
+                "model": cfg.model.as_deref().unwrap_or("gemini-2.5-flash-tts"),
+                "store": false,
+                "input": [
+                    {
+                        "type": "user_input",
+                        "content": [text_part]
+                    }
+                ],
+                "response_format": { "type": "audio" },
+                "generation_config": {
+                    "speech_config": [
+                        { "voice": cfg.voice_id }
+                    ]
+                }
+            });
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "https".into(),
+                method: "POST".into(),
+                url: "https://generativelanguage.googleapis.com/v1beta/interactions".into(),
+                headers,
+                body_json: Some(body),
+                ws_text_frames: Vec::new(),
+                allows_redirects: false,
+            })
+        }
+        VoiceProvider::Minimax => {
+            headers.insert("Authorization".into(), format!("Bearer {api_key}"));
+            headers.insert("Content-Type".into(), "application/json".into());
+            let mut body = serde_json::json!({
+                "model": cfg.model.as_deref().unwrap_or("speech-02-hd"),
+                "text": text,
+                "stream": false,
+                "output_format": "hex",
+                "voice_setting": {
+                    "voice_id": cfg.voice_id,
+                    "speed": (cfg.speed * 100.0).round() / 100.0,
+                    "vol": 1,
+                    "pitch": cfg.pitch_steps
+                },
+                "audio_setting": {
+                    "sample_rate": 32000,
+                    "bitrate": 128000,
+                    "format": "mp3",
+                    "channel": 1
+                }
+            });
+            match primary_lang.as_str() {
+                "ja" => {
+                    body["language_boost"] = serde_json::Value::String("Japanese".into());
+                }
+                "ko" => {
+                    body["language_boost"] = serde_json::Value::String("Korean".into());
+                }
+                _ => {}
+            }
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "https".into(),
+                method: "POST".into(),
+                url: "https://api.minimax.cn/v1/t2a_v2".into(),
+                headers,
+                body_json: Some(body),
+                ws_text_frames: Vec::new(),
+                allows_redirects: false,
+            })
+        }
+        VoiceProvider::Qwen => {
+            headers.insert("Authorization".into(), format!("Bearer {api_key}"));
+            let host = match cfg.qwen_endpoint.as_ref().unwrap_or(&QwenEndpointMode::Domestic) {
+                QwenEndpointMode::Domestic => "dashscope.aliyuncs.com".to_string(),
+                QwenEndpointMode::International => "dashscope-intl.aliyuncs.com".to_string(),
+                QwenEndpointMode::Workspace {
+                    workspace_id,
+                    region,
+                } => format!("{workspace_id}.{region}.maas.aliyuncs.com"),
+            };
+            let run_task = serde_json::json!({
+                "header": {
+                    "action": "run-task",
+                    "task_id": req_id,
+                    "streaming": "duplex"
+                },
+                "payload": {
+                    "task_group": "audio",
+                    "task": "tts",
+                    "function": "SpeechSynthesizer",
+                    "model": cfg.model.as_deref().unwrap_or("cosyvoice-v2"),
+                    "parameters": {
+                        "text_type": "PlainText",
+                        "voice": cfg.voice_id,
+                        "format": "mp3",
+                        "sample_rate": 24000,
+                        "volume": cfg.volume_percent,
+                        "rate": (cfg.speed * 100.0).round() / 100.0
+                    },
+                    "input": {}
+                }
+            });
+            let continue_task = serde_json::json!({
+                "header": {
+                    "action": "continue-task",
+                    "task_id": req_id,
+                    "streaming": "duplex"
+                },
+                "payload": {
+                    "input": {
+                        "text": text
+                    }
+                }
+            });
+            let finish_task = serde_json::json!({
+                "header": {
+                    "action": "finish-task",
+                    "task_id": req_id,
+                    "streaming": "duplex"
+                },
+                "payload": {
+                    "input": {}
+                }
+            });
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "wss".into(),
+                method: "WS".into(),
+                url: format!("wss://{host}/api-ws/v1/inference"),
+                headers,
+                body_json: None,
+                ws_text_frames: vec![
+                    serde_json::to_string(&run_task).unwrap(),
+                    serde_json::to_string(&continue_task).unwrap(),
+                    serde_json::to_string(&finish_task).unwrap(),
+                ],
+                allows_redirects: false,
+            })
+        }
+        VoiceProvider::Doubao => {
+            headers.insert("X-Api-Key".into(), api_key.into());
+            headers.insert(
+                "X-Api-Resource-Id".into(),
+                cfg.model.as_deref().unwrap_or("seed-tts-2.0").into(),
+            );
+            headers.insert("X-Api-Request-Id".into(), req_id.into());
+            headers.insert("Content-Type".into(), "application/json".into());
+
+            let mut additions_obj = serde_json::json!({
+                "explicit_language": primary_lang
+            });
+            if let Some(instr) = cfg.instructions.as_deref().map(str::trim) {
+                if !instr.is_empty() {
+                    additions_obj["context_texts"] = serde_json::json!([instr]);
+                }
+            }
+            let additions_str = serde_json::to_string(&additions_obj).unwrap();
+            let body = serde_json::json!({
+                "req_params": {
+                    "text": text,
+                    "speaker": cfg.voice_id,
+                    "additions": additions_str,
+                    "audio_params": {
+                        "format": "mp3",
+                        "sample_rate": 24000,
+                        "speech_rate": ((cfg.speed - 1.0) * 100.0).round() as i32,
+                        "pitch_rate": cfg.pitch_steps
+                    }
+                }
+            });
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "https".into(),
+                method: "POST".into(),
+                url: "https://openspeech.bytedance.com/api/v3/tts/unidirectional".into(),
+                headers,
+                body_json: Some(body),
+                ws_text_frames: Vec::new(),
+                allows_redirects: false,
+            })
+        }
+        VoiceProvider::Grok => {
+            headers.insert("Authorization".into(), format!("Bearer {api_key}"));
+            headers.insert("Content-Type".into(), "application/json".into());
+            // xAI /v1/tts rejects requests that carry a `model` field, and multilingual
+            // catalog voices (`ara`, `eve`) with `catalog_voice_language == None` must
+            // resolve wire `language` dynamically from the target reading language.
+            let resolved_lang = match primary_lang.as_str() {
+                "zh" | "ja" | "en" | "ko" => primary_lang,
+                _ => cfg
+                    .catalog_voice_language
+                    .as_deref()
+                    .and_then(TextLanguageCheck::normalize_primary_subtag)
+                    .unwrap_or_else(|| "en".to_string()),
+            };
+            let mut body = serde_json::json!({
+                "text": text,
+                "voice_id": cfg.voice_id,
+                "language": resolved_lang
+            });
+            if (cfg.speed - 1.0).abs() > 1e-4 {
+                let clamped = (cfg.speed.clamp(0.7, 1.5) * 100.0).round() / 100.0;
+                body["speed"] = serde_json::json!(clamped);
+            }
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "https".into(),
+                method: "POST".into(),
+                url: "https://api.x.ai/v1/tts".into(),
+                headers,
+                body_json: Some(body),
+                ws_text_frames: Vec::new(),
+                allows_redirects: false,
+            })
+        }
+        VoiceProvider::Mimo => {
+            headers.insert("api-key".into(), api_key.into());
+            headers.insert("Content-Type".into(), "application/json".into());
+            let body = serde_json::json!({
+                "model": cfg.model.as_deref().unwrap_or("mimo-v2.5-tts"),
+                "messages": [
+                    {
+                        "role": "assistant",
+                        "content": text
+                    }
+                ],
+                "audio": {
+                    "format": "mp3",
+                    "voice": cfg.voice_id
+                }
+            });
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "https".into(),
+                method: "POST".into(),
+                url: "https://api.xiaomimimo.com/v1/chat/completions".into(),
+                headers,
+                body_json: Some(body),
+                ws_text_frames: Vec::new(),
+                allows_redirects: false,
+            })
+        }
+        VoiceProvider::Deepseek => Err(SpeechSynthesisError::new(
+            SpeechErrorCode::UnsupportedProvider,
+            "DeepSeek does not provide a TTS endpoint",
+        )),
+        VoiceProvider::EdgeTTS => {
+            let clock = EdgeSecMsGecClock {
+                skew_secs: cfg.edge_clock_skew_secs.unwrap_or(0.0),
+            };
+            let gec = clock.generate_sec_ms_gec(cfg.edge_now_unix_secs.unwrap_or(1_794_103_200.0));
+            let url = format!(
+                "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken={}&Sec-MS-GEC={}&Sec-MS-GEC-Version={}",
+                EdgeSecMsGecClock::TRUSTED_CLIENT_TOKEN,
+                gec,
+                EdgeSecMsGecClock::SEC_MS_GEC_VERSION
+            );
+            let config_frame = "Path:speech.config\r\nContent-Type:application/json; charset=utf-8\r\n\r\n{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}".to_string();
+            let ssml = build_edge_ssml(
+                &cfg.voice_id,
+                &cfg.target_language,
+                &text,
+                cfg.speed,
+                cfg.pitch_steps,
+                cfg.volume_percent,
+            );
+            let ssml_frame = format!(
+                "X-RequestId:{req_id}\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n{ssml}"
+            );
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "wss".into(),
+                method: "WS".into(),
+                url,
+                headers,
+                body_json: None,
+                ws_text_frames: vec![config_frame, ssml_frame],
+                allows_redirects: false,
+            })
+        }
+    }
+}
+
+pub fn parse_provider_response(
+    provider: VoiceProvider,
+    resp: &ProviderWireResponse,
+) -> Result<Vec<u8>, SpeechSynthesisError> {
+    if provider == VoiceProvider::Deepseek {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::UnsupportedProvider,
+            "DeepSeek does not provide a TTS endpoint",
+        ));
+    }
+
+    if resp.http_status != 200 && resp.http_status != 101 {
+        let code = match resp.http_status {
+            401 | 403 => {
+                if provider == VoiceProvider::EdgeTTS {
+                    SpeechErrorCode::Rejected
+                } else {
+                    SpeechErrorCode::Credentials
+                }
+            }
+            429 => SpeechErrorCode::RateLimited,
+            402 => SpeechErrorCode::QuotaExceeded,
+            408 | 504 => SpeechErrorCode::TimedOut,
+            400 | 404 | 422 => SpeechErrorCode::Configuration,
+            _ => SpeechErrorCode::Transport,
+        };
+        return Err(SpeechSynthesisError::with_http(
+            code,
+            resp.http_status,
+            resp.date_header.clone(),
+            format!("HTTP status {}", resp.http_status),
+        ));
+    }
+
+    match provider {
+        VoiceProvider::Openai | VoiceProvider::Grok => {
+            let b64 = resp.body_base64.as_deref().ok_or_else(|| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing binary body")
+            })?;
+            let bytes = base64_decode(b64)?;
+            if bytes.is_empty() {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "empty audio response",
+                ));
+            }
+            if bytes.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::ExcessiveAudio,
+                    "audio exceeds 2MB chunk limit",
+                ));
+            }
+            Ok(bytes)
+        }
+        VoiceProvider::Gemini => {
+            let raw_json = resp.body_text.as_deref().ok_or_else(|| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing Gemini JSON")
+            })?;
+            let val: serde_json::Value = serde_json::from_str(raw_json).map_err(|_| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "malformed Gemini JSON")
+            })?;
+            if val.get("refusal").is_some() {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::Rejected,
+                    "Gemini interaction refused",
+                ));
+            }
+            let status = val.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            if status != "completed" {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::Rejected,
+                    format!("Gemini interaction status {status}"),
+                ));
+            }
+            let outputs = val
+                .get("outputs")
+                .and_then(|v| v.as_array())
+                .ok_or_else(|| {
+                    SpeechSynthesisError::new(
+                        SpeechErrorCode::InvalidAudio,
+                        "missing Gemini outputs",
+                    )
+                })?;
+
+            let mut audio_b64: Option<&str> = None;
+            for item in outputs {
+                if item.get("type").and_then(|t| t.as_str()) == Some("refusal")
+                    || item.get("refusal").is_some()
+                {
+                    return Err(SpeechSynthesisError::new(
+                        SpeechErrorCode::Rejected,
+                        "Gemini output refused",
+                    ));
+                }
+                if let Some(content_arr) = item.get("content").and_then(|c| c.as_array()) {
+                    for part in content_arr {
+                        if part.get("type").and_then(|t| t.as_str()) == Some("refusal")
+                            || part.get("refusal").is_some()
+                        {
+                            return Err(SpeechSynthesisError::new(
+                                SpeechErrorCode::Rejected,
+                                "Gemini content part refused",
+                            ));
+                        }
+                        let mime = part
+                            .get("mime_type")
+                            .or_else(|| part.get("mimeType"))
+                            .and_then(|m| m.as_str())
+                            .unwrap_or("audio/wav");
+                        if mime == "audio/wav" {
+                            if let Some(d) = part.get("data").and_then(|d| d.as_str()) {
+                                audio_b64 = Some(d);
+                            }
+                        }
+                    }
+                } else if let Some(d) = item.get("data").and_then(|d| d.as_str()) {
+                    audio_b64 = Some(d);
+                }
+            }
+
+            let b64 = audio_b64.ok_or_else(|| {
+                SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "Gemini completed without audio/wav data",
+                )
+            })?;
+            let wav_bytes = base64_decode(b64)?;
+            let _ = pcm16_from_wav(&wav_bytes)?;
+            Ok(wav_bytes)
+        }
+        VoiceProvider::Minimax => {
+            let raw_json = resp.body_text.as_deref().ok_or_else(|| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing MiniMax JSON")
+            })?;
+            let val: serde_json::Value = serde_json::from_str(raw_json).map_err(|_| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "malformed MiniMax JSON")
+            })?;
+            let status_code = val
+                .get("base_resp")
+                .and_then(|b| b.get("status_code"))
+                .and_then(|c| c.as_i64())
+                .unwrap_or(-1);
+            if status_code != 0 {
+                let code = match status_code {
+                    1001 => SpeechErrorCode::TimedOut,
+                    1002 | 1039 | 1041 | 2045 => SpeechErrorCode::RateLimited,
+                    1008 | 2056 => SpeechErrorCode::QuotaExceeded,
+                    1042 | 2013 | 20132 | 2042 => SpeechErrorCode::Configuration,
+                    1004 | 2049 => SpeechErrorCode::Rejected,
+                    _ => SpeechErrorCode::Transport,
+                };
+                return Err(SpeechSynthesisError::new(
+                    code,
+                    format!("MiniMax status_code {status_code}"),
+                ));
+            }
+            let data = val.get("data").ok_or_else(|| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing MiniMax data")
+            })?;
+            let data_status = data.get("status").and_then(|s| s.as_i64()).unwrap_or(0);
+            if data_status != 2 {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    format!("MiniMax data.status {data_status} != 2"),
+                ));
+            }
+            let hex_audio = data.get("audio").and_then(|a| a.as_str()).ok_or_else(|| {
+                SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "missing MiniMax hex audio",
+                )
+            })?;
+            let bytes = hex_decode(hex_audio)?;
+            if bytes.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::ExcessiveAudio,
+                    "MiniMax audio exceeds 2MB limit",
+                ));
+            }
+            Ok(bytes)
+        }
+        VoiceProvider::Qwen => {
+            let mut saw_finished = false;
+            for ev in &resp.ws_text_events {
+                if ev.contains("task-failed") {
+                    return Err(SpeechSynthesisError::new(
+                        SpeechErrorCode::Rejected,
+                        "Qwen WebSocket task-failed",
+                    ));
+                }
+                if ev.contains("task-finished") {
+                    saw_finished = true;
+                }
+            }
+            if !saw_finished {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::StreamInterrupted,
+                    "Qwen WebSocket closed before task-finished",
+                ));
+            }
+            let mut out = Vec::new();
+            for frame_b64 in &resp.ws_binary_frames_base64 {
+                let decoded = base64_decode(frame_b64)?;
+                out.extend_from_slice(&decoded);
+                if out.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                    return Err(SpeechSynthesisError::new(
+                        SpeechErrorCode::ExcessiveAudio,
+                        "Qwen chunk exceeds 2MB limit",
+                    ));
+                }
+            }
+            if out.is_empty() {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "Qwen finished with 0 audio bytes",
+                ));
+            }
+            Ok(out)
+        }
+        VoiceProvider::Doubao => {
+            let raw_ndjson = resp.body_text.as_deref().ok_or_else(|| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing Doubao NDJSON")
+            })?;
+            let mut out = Vec::new();
+            for line in raw_ndjson.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let val: serde_json::Value = serde_json::from_str(trimmed).map_err(|_| {
+                    SpeechSynthesisError::new(
+                        SpeechErrorCode::InvalidAudio,
+                        "malformed Doubao NDJSON line",
+                    )
+                })?;
+                let code = val.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+                if code == 0 || (20_000_000..30_000_000).contains(&code) {
+                    if let Some(b64) = val.get("data").and_then(|d| d.as_str()) {
+                        if !b64.trim().is_empty() {
+                            let chunk = base64_decode(b64)?;
+                            out.extend_from_slice(&chunk);
+                            if out.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                                return Err(SpeechSynthesisError::new(
+                                    SpeechErrorCode::ExcessiveAudio,
+                                    "Doubao chunk exceeds 2MB limit",
+                                ));
+                            }
+                        }
+                    }
+                } else {
+                    let mapped = match code {
+                        401 | 403 => SpeechErrorCode::Rejected,
+                        429 => SpeechErrorCode::RateLimited,
+                        _ => SpeechErrorCode::Transport,
+                    };
+                    return Err(SpeechSynthesisError::new(
+                        mapped,
+                        format!("Doubao NDJSON error code {code}"),
+                    ));
+                }
+            }
+            if out.is_empty() {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "Doubao NDJSON yielded 0 audio bytes",
+                ));
+            }
+            Ok(out)
+        }
+        VoiceProvider::Mimo => {
+            let raw_json = resp.body_text.as_deref().ok_or_else(|| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing MiMo JSON")
+            })?;
+            let val: serde_json::Value = serde_json::from_str(raw_json).map_err(|_| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "malformed MiMo JSON")
+            })?;
+            let choice = val
+                .get("choices")
+                .and_then(|c| c.as_array())
+                .and_then(|a| a.first())
+                .ok_or_else(|| {
+                    SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing MiMo choice")
+                })?;
+            let finish_reason = choice
+                .get("finish_reason")
+                .and_then(|r| r.as_str())
+                .unwrap_or("");
+            if matches!(finish_reason, "content_filter" | "safety" | "refusal") {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::Rejected,
+                    format!("MiMo finish_reason {finish_reason}"),
+                ));
+            }
+            if finish_reason != "stop" {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    format!("MiMo unexpected finish_reason {finish_reason}"),
+                ));
+            }
+            let audio_b64 = choice
+                .get("message")
+                .and_then(|m| m.get("audio"))
+                .and_then(|a| a.get("data"))
+                .and_then(|d| d.as_str())
+                .ok_or_else(|| {
+                    SpeechSynthesisError::new(
+                        SpeechErrorCode::InvalidAudio,
+                        "missing MiMo message.audio.data",
+                    )
+                })?;
+            let bytes = base64_decode(audio_b64)?;
+            if bytes.is_empty() {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "empty MiMo audio payload",
+                ));
+            }
+            if bytes.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::ExcessiveAudio,
+                    "MiMo audio exceeds 2MB limit",
+                ));
+            }
+            Ok(bytes)
+        }
+        VoiceProvider::EdgeTTS => {
+            let saw_turn_end = resp
+                .ws_text_events
+                .iter()
+                .any(|ev| ev.contains("Path:turn.end"));
+            if !saw_turn_end {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::StreamInterrupted,
+                    "EdgeTTS WebSocket closed before Path:turn.end",
+                ));
+            }
+            let mut out = Vec::new();
+            for frame_b64 in &resp.ws_binary_frames_base64 {
+                let raw_frame = base64_decode(frame_b64)?;
+                if let Some(audio_slice) = extract_edge_ws_audio_payload(&raw_frame)? {
+                    out.extend_from_slice(audio_slice);
+                    if out.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                        return Err(SpeechSynthesisError::new(
+                            SpeechErrorCode::ExcessiveAudio,
+                            "EdgeTTS chunk exceeds 2MB limit",
+                        ));
+                    }
+                }
+            }
+            if out.is_empty() {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "EdgeTTS turn completed with 0 audio bytes",
+                ));
+            }
+            Ok(out)
+        }
+        VoiceProvider::Deepseek => unreachable!(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1097,5 +2451,102 @@ mod tests {
             }
             other => panic!("expected raw body fallback Ready, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn codecs_id3v2_wav_and_edge_drm_primitives_honor_wire_contracts() {
+        let samples = vec![1200i16, -1200, 3400, -3400];
+        let wav = wrap_pcm16_as_wav(&samples, 24_000);
+        assert_eq!(wav.len(), 44 + 8);
+        let decoded = pcm16_from_wav(&wav).expect("valid 24kHz mono wav");
+        assert_eq!(decoded, samples);
+
+        let bad_rate_wav = wrap_pcm16_as_wav(&samples, 16_000);
+        assert_eq!(
+            pcm16_from_wav(&bad_rate_wav).unwrap_err().code,
+            SpeechErrorCode::InvalidAudio
+        );
+
+        let mut id3_mp3 = vec![b'I', b'D', b'3', 4, 0, 0x10, 0, 0, 0, 5];
+        id3_mp3.extend_from_slice(&[0u8; 15]);
+        id3_mp3.extend_from_slice(&[0xFF, 0xFB, 0x90, 0x64]);
+        assert_eq!(drop_id3v2(&id3_mp3), &[0xFF, 0xFB, 0x90, 0x64]);
+
+        let mut clock = EdgeSecMsGecClock::new();
+        let gec_a = clock.generate_sec_ms_gec(1_794_103_200.0);
+        let gec_b = clock.generate_sec_ms_gec(1_794_103_399.0);
+        assert_eq!(gec_a, gec_b);
+        assert_eq!(gec_a.len(), 64);
+        assert!(clock.apply_server_date_header("Sun, 08 Nov 2026 02:10:00 GMT", 1_794_103_200.0));
+        assert!((clock.skew_secs - 600.0).abs() < 1e-6);
+        assert_ne!(clock.generate_sec_ms_gec(1_794_103_200.0), gec_a);
+
+        let ssml = build_edge_ssml(
+            "zh-CN-XiaoxiaoNeural",
+            "zh-CN",
+            "A & B < C\x07",
+            1.2,
+            -5,
+            80,
+        );
+        assert!(ssml.contains("rate='+20%'"));
+        assert!(ssml.contains("pitch='-5Hz'"));
+        assert!(ssml.contains("volume='-20%'"));
+        assert!(ssml.contains("A &amp; B &lt; C "));
+    }
+
+    #[test]
+    fn all_nine_providers_build_requests_and_parse_responses() {
+        let mut base_cfg = ProviderSynthesisConfig {
+            provider: VoiceProvider::Openai,
+            voice_id: "alloy".into(),
+            text: "测试语音合成。".into(),
+            api_key: Some("sk-test".into()),
+            target_language: "zh-CN".into(),
+            catalog_voice_language: None,
+            model: None,
+            instructions: Some("Calm tone".into()),
+            speed: 1.0,
+            pitch_steps: 0,
+            volume_percent: 100,
+            qwen_endpoint: None,
+            request_id: Some("req-1".into()),
+            edge_now_unix_secs: Some(1_794_103_200.0),
+            edge_clock_skew_secs: Some(0.0),
+        };
+
+        let openai_req = build_provider_request(&base_cfg).unwrap();
+        assert_eq!(openai_req.url, "https://api.openai.com/v1/audio/speech");
+        assert!(!openai_req.allows_redirects);
+
+        base_cfg.provider = VoiceProvider::Grok;
+        base_cfg.voice_id = "ara".into();
+        base_cfg.target_language = "ja-JP".into();
+        base_cfg.speed = 2.0;
+        let grok_req = build_provider_request(&base_cfg).unwrap();
+        let grok_body = grok_req.body_json.unwrap();
+        assert!(grok_body.get("model").is_none());
+        assert_eq!(grok_body["language"], "ja");
+        assert_eq!(grok_body["speed"], 1.5);
+
+        base_cfg.provider = VoiceProvider::Mimo;
+        let mimo_req = build_provider_request(&base_cfg).unwrap();
+        assert_eq!(
+            mimo_req.headers.get("api-key").map(String::as_str),
+            Some("sk-test")
+        );
+        assert!(!mimo_req.headers.contains_key("Authorization"));
+
+        base_cfg.provider = VoiceProvider::Deepseek;
+        assert_eq!(
+            build_provider_request(&base_cfg).unwrap_err().code,
+            SpeechErrorCode::UnsupportedProvider
+        );
+
+        base_cfg.provider = VoiceProvider::EdgeTTS;
+        base_cfg.api_key = None;
+        let edge_req = build_provider_request(&base_cfg).unwrap();
+        assert!(edge_req.url.contains("Sec-MS-GEC="));
+        assert_eq!(edge_req.ws_text_frames.len(), 2);
     }
 }

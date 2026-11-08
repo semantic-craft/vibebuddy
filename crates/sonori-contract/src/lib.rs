@@ -265,6 +265,42 @@ pub enum ReportPlaybackState {
     Failed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SpeechErrorCode {
+    Configuration,
+    Credentials,
+    RateLimited,
+    QuotaExceeded,
+    TimedOut,
+    Rejected,
+    Transport,
+    InvalidAudio,
+    ExcessiveAudio,
+    StreamInterrupted,
+    UnsupportedProvider,
+    Cancelled,
+}
+
+impl SpeechErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Configuration => "configuration",
+            Self::Credentials => "credentials",
+            Self::RateLimited => "rateLimited",
+            Self::QuotaExceeded => "quotaExceeded",
+            Self::TimedOut => "timedOut",
+            Self::Rejected => "rejected",
+            Self::Transport => "transport",
+            Self::InvalidAudio => "invalidAudio",
+            Self::ExcessiveAudio => "excessiveAudio",
+            Self::StreamInterrupted => "streamInterrupted",
+            Self::UnsupportedProvider => "unsupportedProvider",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "transition", rename_all = "camelCase")]
 pub enum PlaybackTransition {
