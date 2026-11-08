@@ -65,11 +65,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ingest` 全部 `PASS`，100% 跑通 9 大平台的正常、重复、取消/子代理过滤与坏数据容错 Golden 向量。
 - **Evidence**: aa47307;crates/sonori-contract/src/lib.rs;crates/sonori-ingest/src/lib.rs;Tests/golden/ingest_payloads.json
 
-### [ ] Slice G: GPUI 阵容墙、四段折叠声音抽屉与菜单栏面板（`sonori-ui` 前半）
+### [x] Slice G: GPUI 阵容墙、四段折叠声音抽屉与菜单栏面板（`sonori-ui` 前半）
 - **Playbook**: `Feature`
 - **Outcome**: 在 Slice B 已建立的 `UiShellProjection`、`WindowChrome` 与无障碍/菜单内省骨架之上，于 `crates/sonori-ui` 中实现菜单栏面板（`PanelStatus` 同源推导标题/卡片/AX 值、`MenuEmptyState` 按 `PlatformLink` 分支）、阵容墙 `LineupWall`（`⌘L`）、以及四段手风琴折叠的声音侧栏 `LineupVoiceDrawer`（声音/播报/对话/高级、快捷预设即点即用无二次确认、等宽语速音量数值）及 `gpui-component` 视图绑定。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，且隔离预览模式下阵容与声音抽屉状态投影检查全部通过。
-- **Evidence**: `PENDING`
+- **Evidence**: ea9f42d;crates/sonori-contract/src/lib.rs;crates/sonori-ui/src/lib.rs;Tests/golden/ui_lineup_panel.json
 
 ### [ ] Slice H: GPUI 设置窗口、首次引导、打包切流与收尾审计（`sonori-ui` 后半 + `sonori-app`）
 - **Playbook**: `Feature` + `Shipping`
