@@ -89,6 +89,23 @@ impl AccessibilityNode {
         }
     }
 
+    pub fn menu_top_status_focus_trap(status: &PanelStatus) -> Self {
+        Self {
+            identifier: Some(AxIdentifier::MENU_PHASE.to_string()),
+            role: "AXStaticText".to_string(),
+            label: status.headline.clone(),
+            value: Some(status.ax_value.clone()),
+            enabled: true,
+            focusable: true,
+            focus_effect_disabled: true,
+            component_binding: Some(GpuiComponentBinding::MenuTopStatusFocusTrap {
+                focusable: true,
+                focus_effect_disabled: true,
+            }),
+            children: Vec::new(),
+        }
+    }
+
     pub fn collect_identifiers(&self) -> BTreeSet<String> {
         let mut ids = BTreeSet::new();
         self.collect_into(&mut ids);
@@ -446,22 +463,7 @@ impl MenuBarPanel {
         let mut synced_cursor = cursor.clone();
         synced_cursor.sync(&visible_recent);
 
-        // `#303`: Top status row absorbs initial focus with `focus_effect_disabled: true`
-        // so pressing Space after opening the menu bar panel never triggers Pause by mistake.
-        let phase_node = AccessibilityNode {
-            identifier: Some(AxIdentifier::MENU_PHASE.to_string()),
-            role: "AXStaticText".to_string(),
-            label: status.headline.clone(),
-            value: Some(status.ax_value.clone()),
-            enabled: true,
-            focusable: true,
-            focus_effect_disabled: true,
-            component_binding: Some(GpuiComponentBinding::MenuTopStatusFocusTrap {
-                focusable: true,
-                focus_effect_disabled: true,
-            }),
-            children: Vec::new(),
-        };
+        let phase_node = AccessibilityNode::menu_top_status_focus_trap(&status);
 
         let is_paused =
             status_input.is_paused || matches!(status_input.phase, PlaybackPhase::Paused { .. });
@@ -706,7 +708,6 @@ pub struct LineupSpeakerCandidate {
     pub opening_prefix: Option<String>,
 }
 
-/// Projected speaker card on `LineupWall`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineupCard {
@@ -724,7 +725,6 @@ pub struct LineupCard {
     pub opening_prefix: Option<String>,
 }
 
-/// Projected platform section on `LineupWall`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineupPlatformGroup {
@@ -1036,7 +1036,6 @@ impl SourceBadge {
     }
 }
 
-/// Interactive state of `LineupVoiceDrawer`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineupVoiceDrawerState {
@@ -1066,7 +1065,6 @@ impl LineupVoiceDrawerState {
     }
 }
 
-/// User interactions handled by `LineupVoiceDrawer`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", content = "payload", rename_all = "camelCase")]
 pub enum DrawerInteraction {
@@ -1080,7 +1078,6 @@ pub enum DrawerInteraction {
     SetVolumeMilli(u16),
 }
 
-/// Domain context supplied to project `LineupVoiceDrawer`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceDrawerContext {
@@ -1095,7 +1092,6 @@ pub struct VoiceDrawerContext {
     pub language_incompatible: bool,
 }
 
-/// Projected view state and Accessibility tree for `LineupVoiceDrawer`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineupVoiceDrawerProjection {
@@ -1167,8 +1163,6 @@ impl LineupVoiceDrawer {
                 Vec::new()
             }
             DrawerInteraction::ToggleInnerVoicePicker => {
-                // `#371`: Custom button header isolates inner voice-picker disclosure so
-                // toggling `choosing_voice` never collapses outer `ComboField::Voice`.
                 state.choosing_voice = !state.choosing_voice;
                 Vec::new()
             }
