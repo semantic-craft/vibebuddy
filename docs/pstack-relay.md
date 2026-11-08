@@ -52,11 +52,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，三栏布局、筛选、分组与行内静音切换测试通过。
 - **Evidence**: d12af9e;crates/sonori-ui/src/lineup_wall.rs;crates/sonori-ui/src/lib.rs;scripts/check-rust-migration.py
 
-### [ ] Slice E: 原版右侧四段手风琴声音抽屉 `LineupVoiceDrawer`（380pt 检查器）
+### [x] Slice E: 原版右侧四段手风琴声音抽屉 `LineupVoiceDrawer`（380pt 检查器）
 - **Playbook**: `Feature`
 - **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.3、`crates/sonori-ui/src/lineup_wall.rs`、按需查 `git show 52c4997~1:Sources/SonoriApp/LineupVoiceDrawer.swift`】新建 `crates/sonori-ui/src/voice_drawer.rs`，使用 `gpui-kit` 的 `TabBar`、`Collapsible`、`Input`、`Slider` 与 `Select` 1:1 还原 380pt 右侧检查器 `LineupVoiceDrawer`：头部（20pt `BrandTile`、名称 `Input`、`"完成"` 按钮、作用域文案、四段切换 `声音`/`播报`/`对话`/`高级`）；「声音」段的四行互斥折叠 `comboRow`（`音色` 含 `VoicePicker` 与搜索收藏、`人设`、`演绎` 含 `对比试听`、`内容`）加 `SourceBadge`、等宽数字 `语速`/`音量` 滑块、两列 `快捷预设（可选）` 填入卡、`试听与示例`；以及「播报」「对话」「高级」三段完整表单，嵌入 `LineupWall` 右栏。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，四段切换、单行互斥手风琴展开、快捷预设与试听状态测试全部通过。
-- **Evidence**: `PENDING`
+- **Evidence**: 4589817;crates/sonori-ui/src/voice_drawer.rs;crates/sonori-ui/src/lineup_wall.rs;crates/sonori-ui/src/lib.rs;scripts/check-rust-migration.py
 
 ### [ ] Slice F: 原版六栏设置窗 `ShellSettingsView`、首次引导 `OnboardingView` 与异步常驻收口
 - **Playbook**: `Feature` + `Shipping`
