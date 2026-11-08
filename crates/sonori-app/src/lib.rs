@@ -651,6 +651,16 @@ impl LifecycleManager {
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
+        } else if !args.is_isolated() && std::env::var_os("SONORI_NO_RESIDENT_LOOP").is_none() {
+            TERMINATE_REQUESTED.store(false, Ordering::SeqCst);
+            unsafe {
+                signal(SIGTERM, handle_termination_signal);
+                signal(SIGINT, handle_termination_signal);
+            }
+            while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
+                let _ = NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(50));
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
 
         if let Some(mut s) = session.take() {
