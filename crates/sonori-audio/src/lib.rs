@@ -1247,6 +1247,15 @@ pub struct ProviderWireResponse {
     pub ws_binary_frames_base64: Vec<String>,
 }
 
+fn resolve_grok_wire_language(primary_lang: &str, catalog_voice_language: Option<&str>) -> String {
+    match primary_lang {
+        "zh" | "ja" | "en" | "ko" => primary_lang.to_string(),
+        _ => catalog_voice_language
+            .and_then(TextLanguageCheck::normalize_primary_subtag)
+            .unwrap_or_else(|| "en".to_string()),
+    }
+}
+
 pub fn build_provider_request(
     cfg: &ProviderSynthesisConfig,
 ) -> Result<ProviderWireSpec, SpeechSynthesisError> {
@@ -1489,17 +1498,8 @@ pub fn build_provider_request(
         VoiceProvider::Grok => {
             headers.insert("Authorization".into(), format!("Bearer {api_key}"));
             headers.insert("Content-Type".into(), "application/json".into());
-            // xAI /v1/tts rejects requests that carry a `model` field, and multilingual
-            // catalog voices (`ara`, `eve`) with `catalog_voice_language == None` must
-            // resolve wire `language` dynamically from the target reading language.
-            let resolved_lang = match primary_lang.as_str() {
-                "zh" | "ja" | "en" | "ko" => primary_lang,
-                _ => cfg
-                    .catalog_voice_language
-                    .as_deref()
-                    .and_then(TextLanguageCheck::normalize_primary_subtag)
-                    .unwrap_or_else(|| "en".to_string()),
-            };
+            let resolved_lang =
+                resolve_grok_wire_language(&primary_lang, cfg.catalog_voice_language.as_deref());
             let mut body = serde_json::json!({
                 "text": text,
                 "voice_id": cfg.voice_id,
@@ -1967,9 +1967,6 @@ pub enum QueuePlaybackState {
 }
 
 /// Single continuous 24kHz 16-bit mono PCM buffer bound to [`GenerationId`].
-/// Appending synthesized chunks directly into one stream avoids `#188` inter-chunk player
-/// tear-down/re-init pauses, while `update_gate` enforces `#114` so natural drain (`Idle`)
-/// never latches `needs_resume`.
 #[derive(Debug, Clone)]
 pub struct ContinuousPcmQueue {
     pub current_generation: GenerationId,
