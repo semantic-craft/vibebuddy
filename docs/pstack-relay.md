@@ -1,10 +1,10 @@
-# PStack 接力队列（将 Sonori 从 Swift/SwiftUI/AppKit 完整迁移为 Rust + GPUI）
+# PStack 接力队列（基于 `gpui-kit` 1:1 还原 Sonori 原版桌面 UI 与原生常驻闭环）
 
 本文件是 PStack 跨对话自动接力的唯一全景队列（对应 Lauren Tan `pstack` 的 `figure-it-out`、`sequence-verifiable-units` 与 `Session pickup`）。
-只维护每个对话切片（Slice）的**用户可感知效果（Outcome）**与**可证伪验收条件（Done Predicate）**，不在此写死内部代码实现细节。
+只维护每个对话切片（Slice）的**用户可感知效果（Outcome）**、**最佳上下文包（Context Pack）**与**可证伪验收条件（Done Predicate）**。
 
-- 总目标：将 Sonori 从 Swift/SwiftUI/AppKit 完整迁移为 Rust + GPUI（加极薄 macOS 原生宿主桥），保持全部 9 个智能体平台接入、内存收件箱与播报规则、钥匙串信任、无障碍与隔离验收（`app-lifecycle.py`）100% 行为等价
-- 参考实现/材料：`docs/DECISIONS.md`、`crates/sonori-contract/src/lib.rs`、`tests/golden/*.json`
+- 总目标：拒绝任何 `WKWebView`/HTML/外部命令胶水代码，使用 `gpui-kit = "0.9.0"` 与 `gpui-tray = "0.3.0"`（加 `sonori-macos-sys` 原生窗口/钥匙串桥）按 `docs/ORIGINAL-UI-SPEC.md` 1:1 还原 Sonori 原版菜单栏神社铃铛、300pt 菜单栏面板、1180×740 三栏阵容墙、380pt 四段手风琴声音抽屉、820×620 六栏设置窗与 720×620 首次引导；在全部 UI 还原并通过视觉验收前，保持后台服务暂停。
+- 权威设计基准：`docs/ORIGINAL-UI-SPEC.md`、`docs/DESIGN-SPEC.md`、`crates/sonori-contract/src/lib.rs`
 - 自动验收入口：`python3 scripts/check-rust-migration.py` 与 `scripts/check`
 - 决策账本（`show-me-your-work`）：`.scratch/pstack-relay/decisions.tsv`
 - 棘轮高水位账本：`.scratch/pstack-relay/ratchet.json`
@@ -12,78 +12,54 @@
 
 ---
 
-## 跨会话自治铁律（防上下文腐烂与防前后自相矛盾）
+## 跨会话自治铁律（防胶水代码、防上下文膨胀、防设计走样）
 
-1. **编译期宪法优先（Zero Contradiction）**：
-   - 全系统分为 4 层单向数据流：`sonori-ingest` -> `sonori-domain` -> `sonori-audio` / `sonori-macos-sys` -> `sonori-ui`（GPUI），所有跨层通信必须且只能使用 `crates/sonori-contract/src/lib.rs` 定义的类型与 Trait。
-   - `python3 scripts/check-rust-migration.py` 会在每一棒结束时静态检查 `Cargo.toml` 依赖方向（例如严禁 `sonori-domain` 依赖 `tokio`/`gpui`/`reqwest`，严禁 `sonori-ui` 依赖 `sonori-ingest`），并检查测试与 Golden 向量数量的**单调递增棘轮（Ratchet）**，绝不允许后一棒破坏前一棒已通过的测试。
-2. **三层上下文漏斗（Optimal Context Budget）**：
-   - **必读交接包**：每次新会话启动只读 `.scratch/pstack-relay/NEXT_PROMPT.md`、`.scratch/pstack-relay/decisions.tsv` 最后 10 行、`crates/sonori-contract/src/lib.rs`。
-   - **本棒工作舱**：只读写当前 Slice 负责的 1–2 个子 Crate 与对应的 `tests/golden/*.json`。
-   - **旧 Swift 源码隔离**：主会话禁止直接通读 `Sources/*.swift`（16,744 行）。若确需核对某处历史边界行为，派发只读子代理（`research` 或 `poteto-agent`）读取单个 Swift 文件并仅向主会话返回 15 行以内的纯规则摘要与新增 Golden JSON 向量。
-3. **动态滚动修正（Rolling Wave Re-planning）**：
-   - 遇到技术选型分叉（如 GPUI 窗口绑定、音频流缓冲、无障碍暴露方式），当前 Agent 必须自己写最小原型或测试实测拍板（`never-block-on-the-human`），严禁把技术问题抛给主理人。
-   - 若本棒实测推翻了后续未完成 Slice 的某项假设，当前 Agent 在运行 `scripts/pstack-relay advance` 之前，**必须直接更新本文件中后续 `[ ]` 切片的描述**，并在 `.scratch/pstack-relay/decisions.tsv` 记录转向理由。
+1. **零胶水代码硬门禁（Zero Glue Code）**：
+   - `scripts/check-rust-migration.py` 静态扫描全部 `crates/**/*.rs`，严禁出现 `WKWebView`、`loadHTMLString`、`WebKit` 或 `/usr/bin/curl`。
+   - 所有桌面视图必须使用 `gpui-kit`（`gpui` + `gpui-base` + `gpui-component`）的原生 GPU 渲染组件构建，状态由 `gpui::Entity<SonoriStore>` 驱动，严格复用 `sonori-domain` 纯函数 Reducer 与 `sonori-ui` 既有 `UiShellProjection` 投影模型。
+2. **每棒最佳上下文包（Optimal Context Budget，<450 行）**：
+   - 每次新对话只读三样东西：① `.scratch/pstack-relay/NEXT_PROMPT.md`；② `docs/ORIGINAL-UI-SPEC.md` 中与本棒对应的章节（<80 行）；③ 本棒负责的 1–2 个 Rust 模块文件。
+   - `crates/sonori-ui/src/` 按职责拆分为独立子模块（`theme.rs`、`brand.rs`、`menu_panel.rs`、`lineup_wall.rs`、`voice_drawer.rs`、`settings_view.rs`、`onboarding_view.rs`），避免单文件膨胀导致上下文退化。
+   - 若需核对原版 Swift 某处细微交互，只用 `git show 52c4997~1:Sources/SonoriApp/<FileName>.swift` 读取对应单文件，绝不通读历史目录。
+3. **完成全部 UI 切片前不拉起常驻后台语音服务**：
+   - Slice B → E 仅在隔离预览或单组件窗口下验证，不恢复 `~/Applications/Sonori.app` 后台常驻，直到 Slice F 全部 UI 验收通过后再一键启用。
 
 ---
 
-## 全景切片队列（A → H）
+## 全景切片队列（A → F）
 
-### [x] Slice A: 现状摸底、编译期架构宪法、黄金测试杠杆与接力门禁就位
+### [x] Slice A: 结构清淤、剥离 WebView 胶水代码与固化原版 UI 规格基准
 - **Playbook**: `Investigation` + `figure-it-out`
-- **Outcome**: 盘点 Swift 现状（140 文件 / 16,744 行）与 Rust + GPUI 目标差距；建立 7 个子 Crate 的 Cargo Workspace 与 `crates/sonori-contract` 单向数据流宪法；落地首批 `tests/golden/domain_invariants.json` 与 `sonori-domain` 纯函数实现（平台启停与内存保留规则）；建立 `scripts/check-rust-migration.py` 架构防呆与棘轮门禁。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && scripts/pstack-relay selftest && scripts/check` 全部退出码为 0。
-- **Evidence**: Cargo.toml;crates/sonori-contract/src/lib.rs;crates/sonori-domain/src/lib.rs;tests/golden/domain_invariants.json;scripts/check-rust-migration.py;docs/pstack-relay.md
+- **Outcome**: 停止无 UI 的后台 `Sonori` 进程并将 `state.json` 置为暂停；回滚并彻底清除 `sonori-macos-sys` 与 `sonori-app` 中的 `WKWebView`/HTML/`curl` 胶水代码；从 `52c4997~1:Sources/SonoriApp/` 恢复 `Resources/cindy-mark-*.png` 并提取 180 行精炼权威基准 `docs/ORIGINAL-UI-SPEC.md`；在 `scripts/check-rust-migration.py` 加上反胶水静态门禁，重排 Slice B → F 最佳上下文切片队列。
+- **Done Predicate**: `python3 scripts/check-rust-migration.py && scripts/pstack-relay selftest && scripts/check` 全部 `PASS`，且 `lsof -nP -iTCP:9876 -sTCP:LISTEN` 无监听进程。
+- **Evidence**: docs/ORIGINAL-UI-SPEC.md;docs/pstack-relay.md;scripts/check-rust-migration.py;Resources/cindy-mark-28@2x.png
 
-### [x] Slice B: GPUI + macOS 原生宿主与隔离验收探针（攻克最高未知风险）
-- **Playbook**: `Prototype` + `Feature`
-- **Outcome**: 在 `crates/sonori-macos-sys` 与 `crates/sonori-ui` / `crates/sonori-app` 中跑通 macOS 菜单栏 `NSStatusItem`（关窗不退出、开窗显 Dock / 全关回菜单栏）、不抢焦点的顶部胶囊窗（`NSPanel`）、GPUI 内容窗口（阵容与设置骨架）以及 `--ui-smoke-test` / `--lineup-preview` 参数兼容，使其能输出合规的 `sonori-m1-smoke-<PID>.json` 并验证无障碍（AX）或测试内省通道。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-app -p sonori-macos-sys` 全部 `PASS`，且带 `--ui-smoke-test` 启动 `sonori-rust` 能生成全 `passed` 的 smoke JSON 报告。
-- **Evidence**: 70c116f;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-ui/src/lib.rs;crates/sonori-app/src/lib.rs;Tests/golden/host_smoke_invariants.json
-
-### [x] Slice C: 纯内存领域状态机完整闭环（`sonori-domain`）
+### [ ] Slice B: 接入 `gpui-kit` 与 `gpui-tray`、暖色纸墨主题 `Theme`、`BrandTile` 与五态铃铛 `SuzuGlyph`
 - **Playbook**: `Feature`
-- **Outcome**: 导出说话者继承、平台默认音色单一所有权（`#273`）、开场与完成去重、完成先到跳过未播开场、`state.json` 仅存设置不存正文、以及旧 SQLite 一次性迁移的 Golden 向量（`tests/golden/domain_state.json`），并在 `crates/sonori-domain` 中以 100% 纯函数实现。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-domain` 全部 `PASS`，且棘轮计数高于 Slice B。
-- **Evidence**: 5194020;crates/sonori-contract/src/lib.rs;crates/sonori-domain/src/lib.rs;Tests/golden/domain_state.json
+- **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §1–§2、`Cargo.toml`、`crates/sonori-ui/src/lib.rs` 前 120 行】在 Workspace 引入 `gpui-kit = "0.9.0"` 与 `gpui-tray = "0.3.0"`；新建 `crates/sonori-ui/src/theme.rs`（实现 Dark `#1C1B19`/`#262421`、Light `#FAF8F5`/`#F3F0EA`、秋香色 `#C9A86A`/`#8C6D3F` 及原版间距/圆角/字号 Token）与 `crates/sonori-ui/src/brand.rs`（实现 9 大平台与 9 家语音服务商的 28pt/20pt `BrandTile` 24×24 SVG 渲染 + Cindy 位图加载，以及 18×18pt 五态神社铃铛 `SuzuGlyph` 渲染器）；在 `scripts/check-rust-migration.py` 锁定 `sonori-ui` 对 `gpui-kit` 的依赖检查。
+- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，且 `SuzuGlyph` 五态与 18 个 `BrandMark` 渲染测试通过。
+- **Evidence**: `PENDING`
 
-### [x] Slice D: 系统语言检查、钥匙串队列与摘要一次重写管道（`sonori-macos-sys` + `sonori-audio`）
+### [ ] Slice C: 原版 300pt 菜单栏面板 `MenuBarPanel`、托盘铃铛挂载与顶部悬浮胶囊 `CapsulePanel`
 - **Playbook**: `Feature`
-- **Outcome**: 用 `objc2` / 原生绑定桥接 macOS `NLLanguageRecognizer`（含平假名去大写专名与版本号复判逻辑）和 `Security.framework` 钥匙串（工作队列限时读取、5 秒超时、测试进程默认内存替身）；在 `sonori-audio` 实现 LLM 摘要与日语简短摘要（80–120 字目标、160 字/三句上限、至多一次纯文本重写）及失败原因语音提示判定。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-macos-sys -p sonori-audio` 全部 `PASS`，覆盖专名日语放行、中文误返重写及测试宿主内存凭据断言。
-- **Evidence**: d22c1f3;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-audio/src/lib.rs;Tests/golden/language_keychain_summary.json
+- **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.1、`crates/sonori-ui/src/theme.rs`、`crates/sonori-ui/src/brand.rs`、按需查 `git show 52c4997~1:Sources/SonoriApp/MenuBarShell.swift`】新建 `crates/sonori-ui/src/menu_panel.rs`，使用 `gpui-kit` 组件 1:1 还原 300pt 宽的 `MenuBarPanel`（顶栏 `PhaseDot` + `朗读状态` + `待播 N 条`、`NowPlayingStack` 卡片与 `暂停`/`跳过`/`静音 15 分钟` 三键、`全局人设` 胶囊区、`最近播报` 3 行列表或 `EmptyState`、底部 `阵容 ⌘L` 与 `设置 ⌘,` 双键、`勿扰` 与 `退出` 菜单行）以及 520×48 不抢焦点的顶部 `CapsulePanel`；接通菜单栏点击弹出与收起。
+- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui -p sonori-macos-sys` 全部 `PASS`，菜单栏面板状态投影与快捷键动作全覆盖。
+- **Evidence**: `PENDING`
 
-### [x] Slice E: 多供应商 TTS 合成与连续 PCM 播放引擎（`sonori-audio`）
+### [ ] Slice D: 原版三栏阵容墙窗口 `LineupWall`（1180×740：左栏平台导航 + 中栏说话者列表）
 - **Playbook**: `Feature`
-- **Outcome**: 在 `crates/sonori-audio` 实现 9 大语音供应商（OpenAI、Gemini、MiniMax、千问、Doubao、Grok、MiMo、DeepSeek、Edge TTS `Sec-MS-GEC`）及 macOS `AVSpeechSynthesizer` 系统声音合成器；建立基于连续 PCM 缓冲区的播放队列与 `GenerationId` 代数取消机制，消除分块合成段间停顿（`#188`）。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-audio` 全部 `PASS`，验证分块连续入队、代数取消抢占、备用声音串行回退与拒播提示句合成。
-- **Evidence**: c916ffe;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-audio/src/lib.rs;Tests/golden/tts_playback_queue.json
+- **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.2、`crates/sonori-ui/src/theme.rs`、`crates/sonori-ui/src/brand.rs`、按需查 `git show 52c4997~1:Sources/SonoriApp/LineupWall.swift`】新建 `crates/sonori-ui/src/lineup_wall.rs`，使用 `gpui_kit::component::resizable::h_resizable`、`Sidebar`、`List`、`TabBar`、`Tag::outline()` 与 `Switch` 1:1 还原 1180×740 的 `"阵容"` 窗口：左栏 280pt（`setupProgress` 进度卡、`"全部"`、9 大平台 28pt `BrandTile` 行与绿点状态、`"我的分组"`）；中栏（统一工具栏含 220pt `"搜索说话者或音色"` 与 `"新建分组…"`，`lifecycleBar` 含 `使用中`/`不活跃` 计数分段与队列状态，按平台分组的说话者行含 20pt `BrandTile`、继承音色芯片、规则图标、64pt 时间列、试听按钮与行尾独立静音 `Switch`）。
+- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，三栏布局、筛选、分组与行内静音切换测试通过。
+- **Evidence**: `PENDING`
 
-### [x] Slice F: 9 大智能体平台摄取边界与 Hook 安装器（`sonori-ingest`）
+### [ ] Slice E: 原版右侧四段手风琴声音抽屉 `LineupVoiceDrawer`（380pt 检查器）
 - **Playbook**: `Feature`
-- **Outcome**: 导出 9 大平台（Cindy、Claude Code、Codex、DeepSeek Harness V4 `zstd` 增量帧、Antigravity 精简/完整双轨 JSONL 回查、Grok Build、ZCode `turnId`/`stop_hook_active`、Grok Bot base32 缓存监听、Herdr Unix Socket 状态订阅）的 Golden 载荷测试集（`tests/golden/ingest_payloads.json`），并在 `crates/sonori-ingest` 实现全部解码器、Loopback `/hook` HTTP 接收端与隔离 Home Hook 安装卸载器。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ingest` 全部 `PASS`，100% 跑通 9 大平台的正常、重复、取消/子代理过滤与坏数据容错 Golden 向量。
-- **Evidence**: aa47307;crates/sonori-contract/src/lib.rs;crates/sonori-ingest/src/lib.rs;Tests/golden/ingest_payloads.json
+- **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.3、`crates/sonori-ui/src/lineup_wall.rs`、按需查 `git show 52c4997~1:Sources/SonoriApp/LineupVoiceDrawer.swift`】新建 `crates/sonori-ui/src/voice_drawer.rs`，使用 `gpui-kit` 的 `TabBar`、`Collapsible`、`Input`、`Slider` 与 `Select` 1:1 还原 380pt 右侧检查器 `LineupVoiceDrawer`：头部（20pt `BrandTile`、名称 `Input`、`"完成"` 按钮、作用域文案、四段切换 `声音`/`播报`/`对话`/`高级`）；「声音」段的四行互斥折叠 `comboRow`（`音色` 含 `VoicePicker` 与搜索收藏、`人设`、`演绎` 含 `对比试听`、`内容`）加 `SourceBadge`、等宽数字 `语速`/`音量` 滑块、两列 `快捷预设（可选）` 填入卡、`试听与示例`；以及「播报」「对话」「高级」三段完整表单，嵌入 `LineupWall` 右栏。
+- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，四段切换、单行互斥手风琴展开、快捷预设与试听状态测试全部通过。
+- **Evidence**: `PENDING`
 
-### [x] Slice G: GPUI 阵容墙、四段折叠声音抽屉与菜单栏面板（`sonori-ui` 前半）
-- **Playbook**: `Feature`
-- **Outcome**: 在 Slice B 已建立的 `UiShellProjection`、`WindowChrome` 与无障碍/菜单内省骨架之上，于 `crates/sonori-ui` 中实现菜单栏面板（`PanelStatus` 同源推导标题/卡片/AX 值、`MenuEmptyState` 按 `PlatformLink` 分支）、阵容墙 `LineupWall`（`⌘L`）、以及四段手风琴折叠的声音侧栏 `LineupVoiceDrawer`（声音/播报/对话/高级、快捷预设即点即用无二次确认、等宽语速音量数值）及 `gpui-component` 视图绑定。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，且隔离预览模式下阵容与声音抽屉状态投影检查全部通过。
-- **Evidence**: ea9f42d;crates/sonori-contract/src/lib.rs;crates/sonori-ui/src/lib.rs;Tests/golden/ui_lineup_panel.json
-
-### [x] Slice H: GPUI 设置窗口、首次引导、打包切流与收尾审计（`sonori-ui` 后半 + `sonori-app`）
+### [ ] Slice F: 原版六栏设置窗 `ShellSettingsView`、首次引导 `OnboardingView` 与异步常驻收口
 - **Playbook**: `Feature` + `Shipping`
-- **Outcome**: 完成 GPUI 设置窗口（`⌘,`：通用、声音与摘要、人设、平台详情置顶默认音色并直达同一 `LineupVoiceDrawer`）与首次引导 `Onboarding`；将 `sonori-macos-sys` 原生窗口事件循环与 `scripts/build-app.sh` 切换为打包 Rust + GPUI 产出的 `Sonori` 二进制，确保 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 原生全绿通过，执行对抗审查与最终审计。
-- **Done Predicate**: `python3 scripts/check-rust-migration.py && bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup && scripts/check && scripts/pstack-relay status --require-all-done` 全部 `PASS`。
-- **Evidence**: 419ae8c;crates/sonori-contract/src/lib.rs;crates/sonori-ui/src/lib.rs;crates/sonori-app/src/lib.rs;scripts/build-app.sh;Tests/golden/ui_settings_onboarding.json
-
----
-
-## 现状 vs 目标差距对表与防冲突护栏
-
-| 维度 | 当前 Swift 实现 (`Sources/`) | 目标 Rust + GPUI 实现 (`crates/`) | 防自相矛盾护栏 |
-|---|---|---|---|
-| **领域状态与内存边界** | `SonoriCore` (48 文件, 4,821 行)，`@MainActor InboxStore` + `LiveRetention` + `VoiceInheritance` | `sonori-contract` + `sonori-domain` 纯函数 Reducer，零异步/零 I/O 依赖 | `check-rust-migration.py` 禁止 `sonori-domain` 引入任何 I/O 或 UI crate；行为由 `tests/golden/*.json` 锁死 |
-| **音频与摘要管道** | `SonoriAudio` (22 文件, 2,121 行)，`AVAudioPlayer` 分段播放存在 Edge 段间停顿 (`#188`) | `sonori-audio`，Tokio + 连续 PCM 播放队列 + `GenerationId` 代际取消 | 代际取消令牌 `GenerationId` 写入 `sonori-contract`，过期回调在类型层面被拦截 |
-| **macOS 系统语义与钥匙串** | `NaturalLanguage` (`TextLanguageCheck`)、`Security` (`CredentialVault`)、`AVSpeechSynthesizer` | `sonori-macos-sys` 通过 `objc2` 直接调系统原生 API，不换第三方纯 Rust 语言识别库 | 保持与系统底层库 100% 同一实现，钥匙串 Service/Account 与固定证书签名 (`stable-sign-identity.sh`) 零改动 |
-| **菜单栏宿主与 GPUI 视图** | `SonoriApp` (70 文件, 9,802 行)，SwiftUI `MenuBarExtra` + `NavigationSplitView` + `NSPanel` 胶囊 | `sonori-macos-sys` 管 `NSStatusItem` / `NSPanel` / Dock 显隐；`sonori-ui` (GPUI) 管阵容、抽屉与设置窗 | Slice B 优先验证 GPUI 宿主、无障碍与 `app-lifecycle.py` smoke 报告契约，视图只读 `ViewModelSnapshot`、只发 `UserIntent` |
+- **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.4、`crates/sonori-ui/src/voice_drawer.rs`、`crates/sonori-app/src/lib.rs`】新建 `crates/sonori-ui/src/settings_view.rs`（820×620，左栏 170pt 固定六项：`通用`、`平台` 置顶默认音色直达 `LineupVoiceDrawer`、`声音与摘要` 9 家供应商钥匙串配置、`人设`、`播报`、`状态` 筛选胶囊与 24h 指标）与 `onboarding_view.rs`（720×620 三步首次引导）；在 `sonori-app` 接入非阻塞异步运行时（严禁主线程同步阻塞调用外部进程），打通 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 真窗渲染验收，最后重装 `~/Applications/Sonori.app` 并恢复 OpenAI + MiniMax 实时播报。
+- **Done Predicate**: `python3 scripts/check-rust-migration.py && bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup && python3 scripts/app-lifecycle.py run --preview onboarding && scripts/check && scripts/pstack-relay status --require-all-done` 全部 `PASS`。
+- **Evidence**: `PENDING`
