@@ -59,11 +59,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-audio` 全部 `PASS`，验证分块连续入队、代数取消抢占、备用声音串行回退与拒播提示句合成。
 - **Evidence**: c916ffe;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-audio/src/lib.rs;Tests/golden/tts_playback_queue.json
 
-### [ ] Slice F: 9 大智能体平台摄取边界与 Hook 安装器（`sonori-ingest`）
+### [x] Slice F: 9 大智能体平台摄取边界与 Hook 安装器（`sonori-ingest`）
 - **Playbook**: `Feature`
 - **Outcome**: 导出 9 大平台（Cindy、Claude Code、Codex、DeepSeek Harness V4 `zstd` 增量帧、Antigravity 精简/完整双轨 JSONL 回查、Grok Build、ZCode `turnId`/`stop_hook_active`、Grok Bot base32 缓存监听、Herdr Unix Socket 状态订阅）的 Golden 载荷测试集（`tests/golden/ingest_payloads.json`），并在 `crates/sonori-ingest` 实现全部解码器、Loopback `/hook` HTTP 接收端与隔离 Home Hook 安装卸载器。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ingest` 全部 `PASS`，100% 跑通 9 大平台的正常、重复、取消/子代理过滤与坏数据容错 Golden 向量。
-- **Evidence**: `PENDING`
+- **Evidence**: aa47307;crates/sonori-contract/src/lib.rs;crates/sonori-ingest/src/lib.rs;Tests/golden/ingest_payloads.json
 
 ### [ ] Slice G: GPUI 阵容墙、四段折叠声音抽屉与菜单栏面板（`sonori-ui` 前半）
 - **Playbook**: `Feature`
