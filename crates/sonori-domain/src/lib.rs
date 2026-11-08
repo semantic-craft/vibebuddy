@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
-/// Normalizes historical platform source aliases to canonical platform IDs (`InboxPersistence`).
 pub fn normalize_source_id(raw: &str) -> String {
     match raw {
         "claude" | "claude_code" => "claude-code".to_string(),
@@ -23,7 +22,6 @@ pub fn normalize_source_id(raw: &str) -> String {
     }
 }
 
-/// Returns true if a platform ID belongs to a retired platform (`Platform.retiredIDs`).
 /// `zcode` is an active canonical platform (`#367`) and is never retired.
 pub fn is_retired_platform(source: &str) -> bool {
     let normalized = normalize_source_id(source);
@@ -223,7 +221,6 @@ impl Default for DomainSettings {
     }
 }
 
-/// Pure representation of a legacy SQLite database (`LegacyInboxImport.swift`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LegacySqliteDump {
@@ -238,14 +235,11 @@ pub struct LegacySqliteDump {
 }
 
 impl DomainSettings {
-    /// Parses a raw `state.json` string (ignoring legacy `reports`, `queue`, `paused`, or
-    /// `automaticallySeparateVoices` fields) and normalizes it to schema v5.
     pub fn from_raw_state_json(raw: &str) -> Result<Self, serde_json::Error> {
         let parsed: Self = serde_json::from_str(raw)?;
         Ok(parsed.sanitized())
     }
 
-    /// One-time migration from legacy SQLite when `state.json` is absent (`LegacyInboxImport`).
     pub fn load_or_migrate(
         existing_state_json: Option<&DomainSettings>,
         legacy_sqlite: Option<&LegacySqliteDump>,
@@ -265,7 +259,6 @@ impl DomainSettings {
         Self::default().sanitized()
     }
 
-    /// Idempotent normalization boundary (`InboxPersistence.stored` + `#273` `unifyPlatformVoices`).
     pub fn sanitized(mut self) -> Self {
         self.schema_version = CURRENT_SCHEMA_VERSION;
 
@@ -386,7 +379,6 @@ impl DomainSettings {
         }
     }
 
-    /// Resolves which speaker identity voices a target speaker (`SpeakerDirectory.resolvedSpeaker`).
     pub fn resolve_speaker(&self, target: &SpeakerIdentity) -> SpeakerIdentity {
         let norm = normalize_speaker_identity(target);
         if norm.is_platform_speaker() || norm.is_project_speaker() {
@@ -410,7 +402,6 @@ impl DomainSettings {
         SpeakerIdentity::platform_speaker(&norm.source)
     }
 
-    /// Resolves the effective voice and provenance (`VoiceInheritance.swift`).
     pub fn resolve_voice(
         &self,
         target: &SpeakerIdentity,

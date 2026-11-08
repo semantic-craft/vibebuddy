@@ -151,7 +151,6 @@ pub enum VoiceSource {
     PlatformDefault,
 }
 
-/// Resolved voice and provenance for a speaker (`VoiceInheritance.swift`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceResolution {
@@ -160,7 +159,6 @@ pub struct VoiceResolution {
     pub source: VoiceSource,
 }
 
-/// Persistent speaker configuration (`AgentProfile` settings subset).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpeakerProfile {
@@ -187,7 +185,6 @@ impl SpeakerProfile {
     }
 }
 
-/// Per-report playback lifecycle state (`InboxStore` in Swift).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReportPlaybackState {
@@ -198,7 +195,6 @@ pub enum ReportPlaybackState {
     Failed,
 }
 
-/// Playback lifecycle transition reported by `sonori-audio` back into `sonori-domain`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "transition", rename_all = "camelCase")]
 pub enum PlaybackTransition {
