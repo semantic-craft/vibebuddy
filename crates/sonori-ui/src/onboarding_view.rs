@@ -14,8 +14,9 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Si
 use gpui_kit::{
     actions, div, prelude::FluentBuilder as _, px, rgb, AnyWindowHandle, App, AppContext as _,
     Bounds, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyBinding,
-    MouseButton, ParentElement, Point, Render, RenderOnce, SharedString, Styled, TitlebarOptions,
-    Window, WindowBounds, WindowKind, WindowOptions,
+    MouseButton, ParentElement, Point, Render, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled, TitlebarOptions, Window, WindowBounds, WindowKind,
+    WindowOptions,
 };
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
@@ -108,7 +109,16 @@ impl UiShellProjection {
 
         match action {
             OnboardingViewAction::StepWizard(interaction) => {
-                let intents = self.step_onboarding(interaction);
+                let is_audition = matches!(
+                    interaction,
+                    OnboardingInteraction::RequestAudition {
+                        playback_accepted: true
+                    }
+                );
+                let mut intents = self.step_onboarding(interaction);
+                if is_audition {
+                    intents.push(UserIntent::PreviewAnnouncementSample);
+                }
                 for intent in &intents {
                     match intent {
                         UserIntent::OpenWindow { window } => {
@@ -237,7 +247,7 @@ impl OnboardingViewElement {
                     .px(Space::md())
                     .py(Space::xs())
                     .rounded(Radius::base())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .items_center()
@@ -250,6 +260,7 @@ impl OnboardingViewElement {
                             .child(
                                 div()
                                     .w(px(Size::ONBOARDING_SOURCE_LABEL))
+                                    .whitespace_nowrap()
                                     .text_size(Font::BODY.size())
                                     .font_weight(Font::ROW_TITLE.weight)
                                     .text_color(cx.theme().foreground)
@@ -331,7 +342,7 @@ impl OnboardingViewElement {
                     .bg(if is_selected {
                         cx.theme().accent.opacity(Opacity::SELECTED)
                     } else {
-                        cx.theme().secondary
+                        cx.theme().group_box
                     })
                     .border_1()
                     .border_color(cx.theme().border)
@@ -394,7 +405,7 @@ impl OnboardingViewElement {
                         .w_full()
                         .p(Space::sm())
                         .rounded(Radius::base())
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .text_size(Font::META.size())
                         .text_color(cx.theme().muted_foreground)
                         .child("尚未接入平台，你可以先试听声音，稍后接入。"),
@@ -419,7 +430,7 @@ impl OnboardingViewElement {
                     .w_full()
                     .p(Space::md())
                     .rounded(Radius::lg())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .items_center()
@@ -563,7 +574,7 @@ impl OnboardingViewElement {
                 .p(Space::md())
                 .gap(Space::xs())
                 .rounded(Radius::lg())
-                .bg(cx.theme().secondary)
+                .bg(cx.theme().group_box)
                 .border_1()
                 .border_color(cx.theme().border)
                 .child(
@@ -590,7 +601,7 @@ impl OnboardingViewElement {
                     .p(Space::md())
                     .gap(Space::sm())
                     .rounded(Radius::lg())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .child(
@@ -696,9 +707,10 @@ impl RenderOnce for OnboardingViewElement {
 
         v_flex()
             .id(ShellWindowId::Onboarding.ax_identifier())
-            .w(px(Size::ONBOARDING_WIDTH))
-            .h(px(Size::ONBOARDING_HEIGHT))
-            .p(Space::lg())
+            .size_full()
+            .px(Space::lg())
+            .pb(Space::lg())
+            .pt(px(40.0))
             .gap(Space::md())
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
@@ -734,10 +746,11 @@ impl RenderOnce for OnboardingViewElement {
             .child(Separator::horizontal())
             .child(
                 div()
+                    .id("sonori.onboarding.stepBodyScroll")
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .overflow_hidden()
+                    .overflow_y_scroll()
                     .child(body),
             )
             .child(Separator::horizontal())
@@ -834,13 +847,21 @@ impl Render for OnboardingView {
         Theme::apply(mode, cx);
 
         let view_entity = cx.entity().clone();
+        let user_cb = self.on_action.clone();
         let callback: OnboardingActionCallback = Rc::new(move |action, window, cx| {
-            view_entity.update(cx, |this, cx| {
-                this.dispatch(action, window, cx);
-            });
+            if action == OnboardingViewAction::CopyVerificationPrompt {
+                let _ = view_entity.update(cx, |this, cx| {
+                    this.snapshot.copied_prompt_feedback = true;
+                    cx.notify();
+                });
+            }
+            if let Some(cb) = &user_cb {
+                cb(action, window, cx);
+            }
         });
 
         div()
+            .size_full()
             .key_context(Self::KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &CloseOnboardingWindow, window, cx| {
@@ -903,16 +924,33 @@ impl OnboardingWindowController {
         on_action: Option<OnboardingActionCallback>,
         cx: &mut App,
     ) -> gpui_kit::Result<()> {
-        if let Some(handle) = &self.window_handle {
+        if let Some(handle) = self.window_handle {
+            let still_alive = cx.windows().contains(&handle);
+            let view = self.view.clone();
+            let snap_now = snapshot.clone();
             let synced = handle.update(cx, |_, window, cx| {
                 window.activate_window();
-                if let Some(view) = &self.view {
-                    view.update(cx, |this, cx| {
-                        this.update_snapshot(snapshot.clone(), window, cx);
+                if let Some(v) = &view {
+                    v.update(cx, |this, cx| {
+                        this.update_snapshot(snap_now, window, cx);
                     });
                 }
             });
             if synced.is_ok() {
+                return Ok(());
+            }
+            if still_alive {
+                let view = self.view.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        window.activate_window();
+                        if let Some(v) = &view {
+                            v.update(cx, |this, cx| {
+                                this.update_snapshot(snapshot, window, cx);
+                            });
+                        }
+                    });
+                });
                 return Ok(());
             }
             self.window_handle = None;
@@ -931,9 +969,18 @@ impl OnboardingWindowController {
     pub fn close(&mut self, cx: &mut App) -> bool {
         self.view = None;
         if let Some(handle) = self.window_handle.take() {
-            let _ = handle.update(cx, |_, window, _| {
-                window.remove_window();
-            });
+            if handle
+                .update(cx, |_, window, _| {
+                    window.remove_window();
+                })
+                .is_err()
+            {
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, _| {
+                        window.remove_window();
+                    });
+                });
+            }
             true
         } else {
             false
@@ -941,15 +988,28 @@ impl OnboardingWindowController {
     }
 
     pub fn sync_snapshot(&mut self, snapshot: OnboardingViewSnapshot, cx: &mut App) {
-        if let Some(handle) = &self.window_handle {
+        if let Some(handle) = self.window_handle {
             let view = self.view.clone();
-            let _ = handle.update(cx, |_, window, cx| {
-                if let Some(v) = view {
+            let snap_now = snapshot.clone();
+            let res = handle.update(cx, |_, window, cx| {
+                if let Some(v) = &view {
                     v.update(cx, |this, cx| {
-                        this.update_snapshot(snapshot, window, cx);
+                        this.update_snapshot(snap_now, window, cx);
                     });
                 }
             });
+            if res.is_err() {
+                let view = self.view.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        if let Some(v) = &view {
+                            v.update(cx, |this, cx| {
+                                this.update_snapshot(snapshot, window, cx);
+                            });
+                        }
+                    });
+                });
+            }
         }
     }
 }
@@ -969,7 +1029,7 @@ mod tests {
                 OnboardingViewSnapshot::WINDOW_HEIGHT_PT,
                 OnboardingViewSnapshot::SOURCE_LABEL_WIDTH_PT
             ),
-            (720.0, 620.0, 110.0)
+            (720.0, 620.0, 156.0)
         );
 
         let mut shell = UiShellProjection::default();
@@ -1004,11 +1064,14 @@ mod tests {
         assert_eq!(snap1.step_index, 1);
         assert!(!snap1.can_confirm_voice);
 
-        shell.apply_onboarding_view_action(OnboardingViewAction::StepWizard(
+        let audition_outcome = shell.apply_onboarding_view_action(OnboardingViewAction::StepWizard(
             OnboardingInteraction::RequestAudition {
                 playback_accepted: true,
             },
         ));
+        assert!(audition_outcome
+            .intents
+            .contains(&UserIntent::PreviewAnnouncementSample));
         shell.apply_onboarding_view_action(OnboardingViewAction::StepWizard(
             OnboardingInteraction::SetHeard(true),
         ));

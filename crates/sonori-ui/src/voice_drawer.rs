@@ -22,7 +22,7 @@ use gpui_kit::component::{
 use gpui_kit::{
     div, prelude::FluentBuilder as _, px, App, AppContext as _, Context, Entity, FocusHandle,
     Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render, RenderOnce,
-    SharedString, Styled, Subscription, Window,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
 };
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
@@ -3748,7 +3748,7 @@ impl LineupVoiceDrawerElement {
             } else {
                 cx.theme().border
             })
-            .bg(cx.theme().secondary)
+            .bg(cx.theme().group_box)
             .child(
                 Collapsible::new()
                     .open(row.is_expanded)
@@ -3809,7 +3809,7 @@ impl LineupVoiceDrawerElement {
                         } else {
                             cx.theme().border
                         })
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .child(
                             h_flex()
                                 .w_full()
@@ -4050,7 +4050,7 @@ impl LineupVoiceDrawerElement {
                     .rounded(Radius::base())
                     .border_1()
                     .border_color(cx.theme().border)
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .child(
                         h_flex()
                             .w_full()
@@ -4403,7 +4403,7 @@ impl LineupVoiceDrawerElement {
             .rounded(Radius::sm())
             .border_1()
             .border_color(cx.theme().border)
-            .bg(cx.theme().secondary)
+            .bg(cx.theme().group_box)
             .items_center()
             .justify_between()
             .gap(Space::xs())
@@ -4659,10 +4659,12 @@ impl RenderOnce for LineupVoiceDrawerElement {
             .child(header)
             .child(
                 div()
+                    .id("sonori.voiceDrawer.tabBodyScroll")
                     .flex_1()
                     .min_h_0()
                     .w_full()
                     .p(Space::md())
+                    .overflow_y_scroll()
                     .child(tab_body),
             )
     }
@@ -4743,12 +4745,7 @@ impl Render for LineupVoiceDrawerView {
         let mode = AppearanceMode::from_window_appearance(window.appearance());
         Theme::apply(mode, cx);
 
-        let view_entity = cx.entity().clone();
-        let callback: VoiceDrawerActionCallback = Rc::new(move |action, window, cx| {
-            view_entity.update(cx, |this, cx| {
-                this.dispatch(action, window, cx);
-            });
-        });
+        let callback = self.on_action.clone();
 
         div()
             .key_context(Self::KEY_CONTEXT)
@@ -4759,7 +4756,7 @@ impl Render for LineupVoiceDrawerView {
                     .theme(self.theme)
                     .reduce_motion(self.reduce_motion)
                     .widgets(self.widgets.clone())
-                    .on_action(callback),
+                    .with_action_callback(callback),
             )
     }
 }

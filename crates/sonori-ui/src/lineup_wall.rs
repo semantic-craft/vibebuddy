@@ -13,7 +13,6 @@ use crate::{
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::{List, ListDelegate, ListEvent, ListItem, ListState};
-use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::sidebar::{
     Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenu, SidebarMenuItem,
 };
@@ -26,8 +25,9 @@ use gpui_kit::component::{
 use gpui_kit::{
     actions, div, prelude::FluentBuilder as _, px, rgb, AnyWindowHandle, App, AppContext as _,
     Bounds, Context, Entity, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement,
-    KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, SharedString,
-    Styled, Subscription, TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions,
+    KeyBinding, MouseButton, ParentElement, Point, Render, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowKind, WindowOptions,
 };
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
@@ -2298,6 +2298,10 @@ impl LineupWallElement {
         self
     }
 
+    pub const fn uses_h_resizable(&self) -> bool {
+        false
+    }
+
     fn render_sidebar_header(
         setup_progress: Option<&SetupProgressCard>,
         sidebar_all: &SidebarAllRow,
@@ -2314,7 +2318,9 @@ impl LineupWallElement {
         v_flex()
             .w_full()
             .gap(Space::sm())
-            .p(Space::sm())
+            .px(Space::sm())
+            .pb(Space::sm())
+            .pt(px(38.0))
             .when_some(setup_progress.cloned(), |col, card| {
                 let fill_ratio = (card.progress_permille as f32 / 1000.0).clamp(0.0, 1.0);
                 col.child(
@@ -2324,7 +2330,7 @@ impl LineupWallElement {
                         .p(Space::sm())
                         .gap(Space::xs())
                         .rounded(Radius::base())
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .border_1()
                         .border_color(cx.theme().border)
                         .child(
@@ -3108,7 +3114,12 @@ impl RenderOnce for LineupWallElement {
                 .p(Space::xs())
                 .into_any_element()
         } else {
-            let mut static_list = v_flex().size_full().p(Space::xs()).gap(Space::xs());
+            let mut static_list = v_flex()
+                .id("sonori.lineup.staticList")
+                .size_full()
+                .p(Space::xs())
+                .gap(Space::xs())
+                .overflow_y_scroll();
             for (s_idx, sec) in self.snapshot.sections.iter().enumerate() {
                 let mark = BrandMark::platform(&sec.platform_id);
                 static_list = static_list.child(
@@ -3169,55 +3180,52 @@ impl RenderOnce for LineupWallElement {
                         .py(Space::xs())
                         .border_t_1()
                         .border_color(cx.theme().border)
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .text_size(Font::META.size())
                         .text_color(cx.theme().foreground)
                         .child(notice),
                 )
             });
 
-        let has_inspector = self.snapshot.inspector.is_some();
-        let inspector_pane = match &self.snapshot.inspector {
-            Some(insp) => Self::render_inspector(
-                insp,
-                mode,
-                self.reduce_motion,
-                self.drawer_widgets.clone(),
-                self.on_action.clone(),
-            )
-            .into_any_element(),
-            None => div().into_any_element(),
-        };
-
-        div()
+        h_flex()
             .id(ax_id::WINDOW)
-            .w(px(Size::LINEUP_WIDTH))
-            .h(px(Size::LINEUP_HEIGHT))
+            .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
-                h_resizable("sonori.lineup.split")
-                    .child(
-                        resizable_panel()
-                            .size(px(Size::LINEUP_SIDEBAR_IDEAL))
-                            .size_range(px(Size::LINEUP_SIDEBAR_MIN)..px(Size::LINEUP_SIDEBAR_MAX))
-                            .fixed()
-                            .child(sidebar),
-                    )
-                    .child(
-                        resizable_panel()
-                            .size_range(px(Size::LINEUP_CONTENT_MIN)..Pixels::MAX)
-                            .child(center_pane),
-                    )
-                    .child(
-                        resizable_panel()
-                            .size(px(Size::INSPECTOR_IDEAL))
-                            .size_range(px(Size::INSPECTOR_MIN)..px(Size::INSPECTOR_MAX))
-                            .fixed()
-                            .visible(has_inspector)
-                            .child(inspector_pane),
-                    ),
+                div()
+                    .w(px(Size::LINEUP_SIDEBAR_IDEAL))
+                    .h_full()
+                    .flex_shrink_0()
+                    .border_r_1()
+                    .border_color(cx.theme().sidebar_border)
+                    .bg(cx.theme().sidebar)
+                    .child(sidebar),
             )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(center_pane),
+            )
+            .when_some(self.snapshot.inspector.as_ref(), |row, insp| {
+                row.child(
+                    div()
+                        .w(px(Size::INSPECTOR_IDEAL))
+                        .h_full()
+                        .flex_shrink_0()
+                        .border_l_1()
+                        .border_color(cx.theme().border)
+                        .child(Self::render_inspector(
+                            insp,
+                            mode,
+                            self.reduce_motion,
+                            self.drawer_widgets.clone(),
+                            self.on_action.clone(),
+                        )),
+                )
+            })
     }
 }
 
@@ -3386,12 +3394,7 @@ impl Render for LineupWallView {
         let mode = AppearanceMode::from_window_appearance(window.appearance());
         Theme::apply(mode, cx);
 
-        let view_entity = cx.entity().clone();
-        let callback: LineupActionCallback = Rc::new(move |action, window, cx| {
-            view_entity.update(cx, |this, cx| {
-                this.dispatch(action, window, cx);
-            });
-        });
+        let callback = self.on_action.clone();
 
         let reduce_motion = self.reduce_motion;
         let elapsed_secs = self.elapsed_secs;
@@ -3399,10 +3402,11 @@ impl Render for LineupWallView {
         self.list_state.update(cx, |ls, _| {
             ls.delegate_mut().reduce_motion = reduce_motion;
             ls.delegate_mut().elapsed_secs = elapsed_secs;
-            ls.delegate_mut().set_action_callback(Some(cb_for_delegate));
+            ls.delegate_mut().set_action_callback(cb_for_delegate);
         });
 
         div()
+            .size_full()
             .key_context(Self::KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &MoveSpeakerUp, window, cx| {
@@ -3456,7 +3460,7 @@ impl Render for LineupWallView {
                     .with_new_group_input(Some(self.new_group_input.clone()))
                     .with_list_state(Some(self.list_state.clone()))
                     .with_drawer_widgets(self.drawer_widgets.clone())
-                    .with_action_callback(Some(callback)),
+                    .with_action_callback(callback),
             )
     }
 }
@@ -3514,16 +3518,33 @@ impl LineupWindowController {
         on_action: Option<LineupActionCallback>,
         cx: &mut App,
     ) -> gpui_kit::Result<()> {
-        if let Some(handle) = &self.window_handle {
+        if let Some(handle) = self.window_handle {
+            let still_alive = cx.windows().contains(&handle);
+            let view = self.view.clone();
+            let snap_now = snapshot.clone();
             let synced = handle.update(cx, |_, window, cx| {
                 window.activate_window();
-                if let Some(view) = &self.view {
-                    view.update(cx, |this, cx| {
-                        this.update_snapshot(snapshot.clone(), window, cx);
+                if let Some(v) = &view {
+                    v.update(cx, |this, cx| {
+                        this.update_snapshot(snap_now, window, cx);
                     });
                 }
             });
             if synced.is_ok() {
+                return Ok(());
+            }
+            if still_alive {
+                let view = self.view.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        window.activate_window();
+                        if let Some(v) = &view {
+                            v.update(cx, |this, cx| {
+                                this.update_snapshot(snapshot, window, cx);
+                            });
+                        }
+                    });
+                });
                 return Ok(());
             }
             self.window_handle = None;
@@ -3542,9 +3563,18 @@ impl LineupWindowController {
     pub fn close(&mut self, cx: &mut App) -> bool {
         self.view = None;
         if let Some(handle) = self.window_handle.take() {
-            let _ = handle.update(cx, |_, window, _| {
-                window.remove_window();
-            });
+            if handle
+                .update(cx, |_, window, _| {
+                    window.remove_window();
+                })
+                .is_err()
+            {
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, _| {
+                        window.remove_window();
+                    });
+                });
+            }
             true
         } else {
             false
@@ -3552,15 +3582,28 @@ impl LineupWindowController {
     }
 
     pub fn sync_snapshot(&mut self, snapshot: LineupWallSnapshot, cx: &mut App) {
-        if let Some(handle) = &self.window_handle {
+        if let Some(handle) = self.window_handle {
             let view = self.view.clone();
-            let _ = handle.update(cx, |_, window, cx| {
-                if let Some(v) = view {
+            let snap_now = snapshot.clone();
+            let res = handle.update(cx, |_, window, cx| {
+                if let Some(v) = &view {
                     v.update(cx, |this, cx| {
-                        this.update_snapshot(snapshot, window, cx);
+                        this.update_snapshot(snap_now, window, cx);
                     });
                 }
             });
+            if res.is_err() {
+                let view = self.view.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        if let Some(v) = &view {
+                            v.update(cx, |this, cx| {
+                                this.update_snapshot(snapshot, window, cx);
+                            });
+                        }
+                    });
+                });
+            }
         }
     }
 }

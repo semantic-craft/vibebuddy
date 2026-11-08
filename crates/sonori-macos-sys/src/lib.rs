@@ -549,9 +549,57 @@ impl AvSpeechRuntimeProbe {
     }
 }
 
+pub struct AppKitHostBridge;
+
+impl AppKitHostBridge {
+    pub fn apply_activation_policy(policy: ActivationPolicy) -> bool {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            type MsgSendNoArgObj = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+            ) -> *const std::ffi::c_void;
+            type MsgSendIsizeBool = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+                isize,
+            ) -> i8;
+
+            let ns_app_cls = objc_getClass(b"NSApplication\0".as_ptr().cast());
+            let sel_shared = sel_registerName(b"sharedApplication\0".as_ptr().cast());
+            let sel_set_policy = sel_registerName(b"setActivationPolicy:\0".as_ptr().cast());
+            if ns_app_cls.is_null() || sel_shared.is_null() || sel_set_policy.is_null() {
+                return false;
+            }
+            let msg_shared: MsgSendNoArgObj =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let msg_set: MsgSendIsizeBool =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let app = msg_shared(ns_app_cls, sel_shared);
+            if app.is_null() {
+                return false;
+            }
+            let raw_policy: isize = match policy {
+                ActivationPolicy::Regular => 0,
+                ActivationPolicy::Accessory => 1,
+            };
+            msg_set(app, sel_set_policy, raw_policy) != 0
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = policy;
+            true
+        }
+    }
+}
+
 pub struct NativeEventLoopBridge;
 
 impl NativeEventLoopBridge {
+    pub fn apply_activation_policy(policy: ActivationPolicy) -> bool {
+        AppKitHostBridge::apply_activation_policy(policy)
+    }
+
     pub fn pump_main_run_loop_briefly(duration: Duration) -> bool {
         let probe = MacosRuntimeProbe::verify_appkit_runtime();
         if !probe.is_healthy() {

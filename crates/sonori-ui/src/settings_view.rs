@@ -27,8 +27,9 @@ use gpui_kit::component::{
 use gpui_kit::{
     actions, div, prelude::FluentBuilder as _, px, rgb, AnyWindowHandle, App, AppContext as _,
     Bounds, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyBinding,
-    MouseButton, ParentElement, Point, Render, RenderOnce, SharedString, Styled, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions,
+    MouseButton, ParentElement, Point, Render, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowKind, WindowOptions,
 };
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
@@ -1204,6 +1205,7 @@ impl ShellSettingsElement {
     fn render_sidebar(
         active_tab: SettingsTab,
         on_action: Option<SettingsActionCallback>,
+        cx: &App,
     ) -> Sidebar<SidebarGroup<SidebarMenu>> {
         let mut menu = SidebarMenu::new();
         for tab in SettingsTab::ALL {
@@ -1221,6 +1223,9 @@ impl ShellSettingsElement {
         Sidebar::new("settingsSidebar")
             .collapsible(SidebarCollapsible::None)
             .w(px(Size::SIDEBAR))
+            .border_r_1()
+            .border_color(cx.theme().sidebar_border)
+            .header(div().h(px(32.0)).w_full())
             .child(SidebarGroup::new("设置").child(menu))
     }
 
@@ -1254,7 +1259,7 @@ impl ShellSettingsElement {
                     .p(Space::md())
                     .gap(Space::md())
                     .rounded(Radius::lg())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .child(
@@ -1377,15 +1382,17 @@ impl ShellSettingsElement {
                     .motion_id("sonori.settings.general.advanced")
                     .w_full()
                     .child(
-                        Button::new("sonori.settings.general.advanced.toggle")
-                            .ghost()
-                            .small()
-                            .label("高级选项")
-                            .on_click(move |_, window, cx| {
-                                if let Some(cb) = &cb_adv {
-                                    cb(SettingsViewAction::ToggleAdvancedSection, window, cx);
-                                }
-                            }),
+                        h_flex().w_full().justify_start().child(
+                            Button::new("sonori.settings.general.advanced.toggle")
+                                .ghost()
+                                .small()
+                                .label("高级选项")
+                                .on_click(move |_, window, cx| {
+                                    if let Some(cb) = &cb_adv {
+                                        cb(SettingsViewAction::ToggleAdvancedSection, window, cx);
+                                    }
+                                }),
+                        ),
                     )
                     .content(
                         v_flex()
@@ -1393,7 +1400,7 @@ impl ShellSettingsElement {
                             .p(Space::md())
                             .gap(Space::sm())
                             .rounded(Radius::lg())
-                            .bg(cx.theme().secondary)
+                            .bg(cx.theme().group_box)
                             .border_1()
                             .border_color(cx.theme().border)
                             .child(
@@ -1505,7 +1512,7 @@ impl ShellSettingsElement {
                         .px(Space::sm())
                         .py(Space::xs())
                         .rounded(Radius::base())
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .border_1()
                         .border_color(cx.theme().border)
                         .items_center()
@@ -1596,7 +1603,7 @@ impl ShellSettingsElement {
                         .p(Space::md())
                         .gap(Space::xs())
                         .rounded(Radius::lg())
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .border_1()
                         .border_color(cx.theme().border)
                         .child(
@@ -1656,7 +1663,7 @@ impl ShellSettingsElement {
                         .p(Space::md())
                         .gap(Space::xs())
                         .rounded(Radius::lg())
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .border_1()
                         .border_color(cx.theme().border)
                         .child(
@@ -1721,7 +1728,7 @@ impl ShellSettingsElement {
                         .child(speaker_list),
                 );
 
-            let mut row = h_flex().size_full().gap(Space::md()).child(detail_col);
+            let mut row = h_flex().w_full().min_h_0().items_start().gap(Space::md()).child(detail_col);
             if let Some(drawer_snap) = &snapshot.shared_voice_drawer {
                 let cb_drawer = on_action;
                 let drawer_cb: VoiceDrawerActionCallback = Rc::new(move |act, window, cx| {
@@ -1730,9 +1737,19 @@ impl ShellSettingsElement {
                     }
                 });
                 row = row.child(
-                    LineupVoiceDrawerElement::new(drawer_snap.clone())
-                        .widgets(widgets.drawer_widgets.clone())
-                        .with_action_callback(Some(drawer_cb)),
+                    div()
+                        .w(px(Size::INSPECTOR_IDEAL))
+                        .min_h(px(520.0))
+                        .flex_shrink_0()
+                        .rounded(Radius::lg())
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .overflow_hidden()
+                        .child(
+                            LineupVoiceDrawerElement::new(drawer_snap.clone())
+                                .widgets(widgets.drawer_widgets.clone())
+                                .with_action_callback(Some(drawer_cb)),
+                        ),
                 );
             }
             return row.into_any_element();
@@ -1761,7 +1778,7 @@ impl ShellSettingsElement {
                     .px(Space::md())
                     .py(Space::xs())
                     .rounded(Radius::base())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .items_center()
@@ -1899,7 +1916,7 @@ impl ShellSettingsElement {
                     .px(Space::md())
                     .py(Space::xs())
                     .rounded(Radius::base())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .items_center()
@@ -2131,7 +2148,7 @@ impl ShellSettingsElement {
                     .p(Space::md())
                     .gap(Space::sm())
                     .rounded(Radius::lg())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .child(
@@ -2220,7 +2237,7 @@ impl ShellSettingsElement {
                 .bg(if none_selected {
                     cx.theme().accent.opacity(Opacity::SELECTED)
                 } else {
-                    cx.theme().secondary
+                    cx.theme().group_box
                 })
                 .border_1()
                 .border_color(cx.theme().border)
@@ -2267,7 +2284,7 @@ impl ShellSettingsElement {
                     .bg(if is_selected {
                         cx.theme().accent.opacity(Opacity::SELECTED)
                     } else {
-                        cx.theme().secondary
+                        cx.theme().group_box
                     })
                     .border_1()
                     .border_color(cx.theme().border)
@@ -2436,7 +2453,7 @@ impl ShellSettingsElement {
                         .px(Space::sm())
                         .py(Space::xs())
                         .rounded(Radius::base())
-                        .bg(cx.theme().secondary)
+                        .bg(cx.theme().group_box)
                         .border_1()
                         .border_color(cx.theme().border)
                         .items_center()
@@ -2510,7 +2527,7 @@ impl ShellSettingsElement {
                     .p(Space::md())
                     .gap(Space::sm())
                     .rounded(Radius::lg())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .child(
@@ -2736,7 +2753,7 @@ impl ShellSettingsElement {
                     .p(Space::sm())
                     .gap(px(2.0))
                     .rounded(Radius::base())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .child(
@@ -2787,7 +2804,7 @@ impl ShellSettingsElement {
                     .px(Space::md())
                     .py(Space::xs())
                     .rounded(Radius::base())
-                    .bg(cx.theme().secondary)
+                    .bg(cx.theme().group_box)
                     .border_1()
                     .border_color(cx.theme().border)
                     .items_center()
@@ -2877,7 +2894,7 @@ impl RenderOnce for ShellSettingsElement {
         let mode = AppearanceMode::from_window_appearance(window.appearance());
         Theme::apply(mode, cx);
 
-        let sidebar = Self::render_sidebar(self.snapshot.active_tab, self.on_action.clone());
+        let sidebar = Self::render_sidebar(self.snapshot.active_tab, self.on_action.clone(), cx);
         let body = match self.snapshot.active_tab {
             SettingsTab::General => {
                 Self::render_general_tab(&self.snapshot, self.on_action.clone(), cx)
@@ -2916,18 +2933,19 @@ impl RenderOnce for ShellSettingsElement {
 
         h_flex()
             .id(AxIdentifier::SETTINGS_WINDOW)
-            .w(px(Size::SETTINGS_WIDTH))
-            .h(px(Size::SETTINGS_HEIGHT))
+            .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(sidebar)
             .child(
                 div()
+                    .id("sonori.settings.contentScroll")
                     .flex_1()
                     .min_w_0()
+                    .min_h_0()
                     .h_full()
                     .p(Space::lg())
-                    .overflow_hidden()
+                    .overflow_y_scroll()
                     .child(body),
             )
     }
@@ -3000,14 +3018,10 @@ impl Render for ShellSettingsView {
         let mode = AppearanceMode::from_window_appearance(window.appearance());
         Theme::apply(mode, cx);
 
-        let view_entity = cx.entity().clone();
-        let callback: SettingsActionCallback = Rc::new(move |action, window, cx| {
-            view_entity.update(cx, |this, cx| {
-                this.dispatch(action, window, cx);
-            });
-        });
+        let callback = self.on_action.clone();
 
         div()
+            .size_full()
             .key_context(Self::KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &DismissSettingsModal, window, cx| {
@@ -3023,7 +3037,7 @@ impl Render for ShellSettingsView {
             .child(
                 ShellSettingsElement::new(self.snapshot.clone())
                     .with_widgets(self.widgets.clone())
-                    .with_action_callback(Some(callback)),
+                    .with_action_callback(callback),
             )
     }
 }
@@ -3077,16 +3091,33 @@ impl SettingsWindowController {
         on_action: Option<SettingsActionCallback>,
         cx: &mut App,
     ) -> gpui_kit::Result<()> {
-        if let Some(handle) = &self.window_handle {
+        if let Some(handle) = self.window_handle {
+            let still_alive = cx.windows().contains(&handle);
+            let view = self.view.clone();
+            let snap_now = snapshot.clone();
             let synced = handle.update(cx, |_, window, cx| {
                 window.activate_window();
-                if let Some(view) = &self.view {
-                    view.update(cx, |this, cx| {
-                        this.update_snapshot(snapshot.clone(), window, cx);
+                if let Some(v) = &view {
+                    v.update(cx, |this, cx| {
+                        this.update_snapshot(snap_now, window, cx);
                     });
                 }
             });
             if synced.is_ok() {
+                return Ok(());
+            }
+            if still_alive {
+                let view = self.view.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        window.activate_window();
+                        if let Some(v) = &view {
+                            v.update(cx, |this, cx| {
+                                this.update_snapshot(snapshot, window, cx);
+                            });
+                        }
+                    });
+                });
                 return Ok(());
             }
             self.window_handle = None;
@@ -3105,9 +3136,18 @@ impl SettingsWindowController {
     pub fn close(&mut self, cx: &mut App) -> bool {
         self.view = None;
         if let Some(handle) = self.window_handle.take() {
-            let _ = handle.update(cx, |_, window, _| {
-                window.remove_window();
-            });
+            if handle
+                .update(cx, |_, window, _| {
+                    window.remove_window();
+                })
+                .is_err()
+            {
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, _| {
+                        window.remove_window();
+                    });
+                });
+            }
             true
         } else {
             false
@@ -3115,15 +3155,28 @@ impl SettingsWindowController {
     }
 
     pub fn sync_snapshot(&mut self, snapshot: SettingsViewSnapshot, cx: &mut App) {
-        if let Some(handle) = &self.window_handle {
+        if let Some(handle) = self.window_handle {
             let view = self.view.clone();
-            let _ = handle.update(cx, |_, window, cx| {
-                if let Some(v) = view {
+            let snap_now = snapshot.clone();
+            let res = handle.update(cx, |_, window, cx| {
+                if let Some(v) = &view {
                     v.update(cx, |this, cx| {
-                        this.update_snapshot(snapshot, window, cx);
+                        this.update_snapshot(snap_now, window, cx);
                     });
                 }
             });
+            if res.is_err() {
+                let view = self.view.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        if let Some(v) = &view {
+                            v.update(cx, |this, cx| {
+                                this.update_snapshot(snapshot, window, cx);
+                            });
+                        }
+                    });
+                });
+            }
         }
     }
 }

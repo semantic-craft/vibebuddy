@@ -5,18 +5,21 @@ use sonori_audio::{
     wrap_pcm16_as_wav, ContinuousPcmQueue, ProviderSynthesisConfig, ProviderWireResponse,
 };
 use sonori_contract::{
-    ActivationPolicy, AxIdentifier, CoreReducer, CredentialReadStatus, DomainCommand,
-    DomainEffect, GenerationId, HostTransition, IngestEvent, PlaybackPhase, PlaybackTransition,
-    ProviderAction, ProviderConnectionState, QuietMode, SettingsPanelId, ShellShortcut,
-    ShellWindowId, SpeakerIdentity, SpeakerProfile, SpeechErrorCode, UserIntent, VoiceProvider,
-    VoiceSource,
+    canonical_platforms, ActivationPolicy, AxIdentifier, CoreReducer, CredentialReadStatus,
+    DomainCommand, DomainEffect, GenerationId, HostTransition, IngestEvent, OnboardingStep,
+    PlatformLink, PlaybackPhase, PlaybackTransition, ProviderAction, ProviderConnectionState,
+    QuietMode, SettingsPanelId, ShellShortcut, ShellWindowId, SpeakerIdentity, SpeakerProfile,
+    SpeechErrorCode, UserIntent, VoiceProvider, VoiceSource,
 };
-use sonori_domain::{normalize_source_id, set_platform_enabled, CoreState, DomainSettings};
-use sonori_ingest::HookEndpoint;
+use sonori_domain::{
+    is_platform_enabled, normalize_source_id, platform_awaits_opt_in, set_platform_enabled,
+    CoreState, DomainSettings,
+};
+use sonori_ingest::{HookEndpoint, HookInstaller, PlatformId};
 use sonori_macos_sys::{
-    AvSpeechEngine, CredentialSlot, CredentialVault, HostShellMachine, InMemoryKeychainBackend,
-    MacosAudioPlayer, MacosHttpClient, MacosRuntimeProbe, NativeEventLoopBridge,
-    SystemSpeechBackend, SystemVoiceParams, VerificationSession,
+    AppKitHostBridge, AvSpeechEngine, CredentialSlot, CredentialVault, HostShellMachine,
+    InMemoryKeychainBackend, MacosAudioPlayer, MacosHttpClient, MacosRuntimeProbe,
+    NativeEventLoopBridge, SystemSpeechBackend, SystemVoiceParams, VerificationSession,
 };
 use sonori_ui::brand::MenuBarState;
 use sonori_ui::lineup_wall::{
@@ -25,7 +28,8 @@ use sonori_ui::lineup_wall::{
 };
 use sonori_ui::menu_panel::{
     bind_menu_panel_keys, CapsulePanelModel, CapsuleWindowController, MenuActionCallback,
-    MenuBarPanelSnapshot, MenuBarPopupController, MenuPanelAction, TrayMount,
+    MenuBarPanelSnapshot, MenuBarPopupController, MenuPanelAction, NowPlayingDisplay,
+    RecentReportItem, TrayMount,
 };
 use sonori_ui::onboarding_view::{
     bind_onboarding_view_keys, OnboardingActionCallback, OnboardingViewAction,
@@ -35,11 +39,12 @@ use sonori_ui::settings_view::{
     bind_settings_view_keys, SettingsActionCallback, SettingsTab, SettingsViewAction,
     SettingsViewSnapshot, SettingsViewState, SettingsWindowController, StatusFilterPill,
 };
-use sonori_ui::theme::{AppearanceMode, Theme};
+use sonori_ui::theme::Theme;
+use sonori_ui::voice_drawer::VoicePickerModel;
 use sonori_ui::{
-    LineupPreviewFixture, MutedSpeakerEntry, OnboardingBannerMode, OnboardingInteraction,
-    PanelStatusInput, PlatformDetailState, PlatformSpeakerRowSpec, SettingsInteraction,
-    UiShellProjection,
+    LineupPreviewFixture, LineupSpeakerCandidate, MutedSpeakerEntry, OnboardingBannerMode,
+    OnboardingInteraction, PanelStatusInput, PlatformDetailState, PlatformSpeakerRowSpec,
+    SettingsInteraction, UiShellProjection,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -275,6 +280,223 @@ impl SwiftV5StateBootstrap {
         (None, trimmed.to_string())
     }
 
+    pub fn voice_display_name_for_token(token: &str) -> String {
+        let (_, voice_id) = Self::split_voice_token(token);
+        for (vid, name, _, _, _) in VoicePickerModel::canonical_catalog() {
+            if vid.eq_ignore_ascii_case(&voice_id) || vid.eq_ignore_ascii_case(token.trim()) {
+                return name;
+            }
+        }
+        match voice_id.as_str() {
+            "zh-CN-XiaoxiaoNeural" => "晓晓".to_string(),
+            "zh-CN-YunxiNeural" => "云希".to_string(),
+            "marin" => "Marin".to_string(),
+            "alloy" | "openai-alloy" => "Alloy".to_string(),
+            "Cherry" | "cherry" | "qwen-cherry" => "芊悦 Cherry".to_string(),
+            "Ethan" | "ethan" | "qwen-ethan" => "晨煦 Ethan".to_string(),
+            "female-shaonv" => "少女".to_string(),
+            "Kore" | "kore" => "Kore".to_string(),
+            "Eve" | "eve" | "grok-eve" => "Eve".to_string(),
+            "zh_female_vv_uranus_bigtts" | "doubao-vv" => "灿灿".to_string(),
+            "Ting-Ting" | "system-tingting" => "婷婷 (macOS)".to_string(),
+            other => other.to_string(),
+        }
+    }
+
+    pub fn ensure_lineup_populated(
+        core: &CoreState,
+        shell: &mut UiShellProjection,
+        agents_json: Option<&Vec<Value>>,
+    ) {
+        let platforms = canonical_platforms();
+        let mut enabled_platforms = BTreeSet::new();
+        for p in &platforms {
+            let link = if !is_platform_enabled(p, &core.settings.preferences) {
+                if platform_awaits_opt_in(p, &core.settings.preferences) {
+                    PlatformLink::AwaitingOptIn
+                } else {
+                    PlatformLink::TurnedOff
+                }
+            } else {
+                enabled_platforms.insert(p.id.clone());
+                let prev = shell
+                    .settings_state
+                    .sources
+                    .platform_links
+                    .get(&p.id)
+                    .copied();
+                match prev {
+                    Some(
+                        PlatformLink::HookInstalled
+                        | PlatformLink::HookReceived { .. }
+                        | PlatformLink::External
+                        | PlatformLink::Watching
+                        | PlatformLink::AwaitingPlugin,
+                    ) => prev.unwrap(),
+                    _ if matches!(
+                        p.id.as_str(),
+                        "codex" | "deepseek-harness" | "grok-bot" | "herdr"
+                    ) =>
+                    {
+                        PlatformLink::Watching
+                    }
+                    _ if p.id == "cindy" => PlatformLink::AwaitingPlugin,
+                    _ => PlatformLink::HookInstalled,
+                }
+            };
+            shell
+                .settings_state
+                .sources
+                .platform_links
+                .insert(p.id.clone(), link);
+        }
+        if enabled_platforms.is_empty() {
+            enabled_platforms.insert("codex".to_string());
+        }
+
+        if shell.lineup_preview.is_some() && agents_json.is_none() && core.settings.speakers.is_empty() {
+            return;
+        }
+
+        let mut agent_meta: BTreeMap<SpeakerIdentity, (Option<String>, bool)> = BTreeMap::new();
+        if let Some(arr) = agents_json {
+            for agent_val in arr {
+                let Some(aobj) = agent_val.as_object() else {
+                    continue;
+                };
+                let identity = if let Some(id_obj) = aobj.get("id").and_then(Value::as_object) {
+                    let src = id_obj.get("source").and_then(Value::as_str).unwrap_or("");
+                    let sid = id_obj
+                        .get("sessionID")
+                        .or_else(|| id_obj.get("sessionId"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if src.is_empty() || sid.is_empty() {
+                        None
+                    } else {
+                        Some(SpeakerIdentity {
+                            source: normalize_source_id(src),
+                            session_id: sid.to_string(),
+                        })
+                    }
+                } else {
+                    let src = aobj.get("source").and_then(Value::as_str).unwrap_or("");
+                    let sid = aobj
+                        .get("sessionID")
+                        .or_else(|| aobj.get("sessionId"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if src.is_empty() || sid.is_empty() {
+                        None
+                    } else {
+                        Some(SpeakerIdentity {
+                            source: normalize_source_id(src),
+                            session_id: sid.to_string(),
+                        })
+                    }
+                };
+                let Some(spk) = identity else {
+                    continue;
+                };
+                let name = aobj
+                    .get("displayName")
+                    .or_else(|| aobj.get("title"))
+                    .or_else(|| aobj.get("nickname"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let active = aobj.get("ended").and_then(Value::as_bool) != Some(true);
+                agent_meta.insert(spk, (name, active));
+            }
+        }
+
+        let mut candidates = Vec::new();
+        for p in &platforms {
+            let plat_spk = SpeakerIdentity::platform_speaker(&p.id);
+            let res = core.settings.resolve_voice(&plat_spk, "zh-CN-XiaoxiaoNeural");
+            let voice_display_name = Self::voice_display_name_for_token(&res.voice_id);
+            let is_muted = shell
+                .settings_state
+                .general
+                .muted_projects
+                .iter()
+                .any(|m| m.identity == plat_spk);
+            candidates.push(LineupSpeakerCandidate {
+                identity: plat_spk.clone(),
+                display_name: p.name.clone(),
+                voice_display_name,
+                voice_source: VoiceSource::PlatformDefault,
+                followed_speaker_display_name: None,
+                is_pinned: core.settings.pinned_speakers.contains(&plat_spk),
+                is_active_session: true,
+                is_merged_into_project_or_platform: false,
+                is_muted,
+                is_manual: !shell.settings_state.general.automatic_speech,
+                is_speaking: false,
+                is_paused: core.ephemeral.is_paused,
+                opening_prefix: None,
+            });
+        }
+
+        for spk in core.settings.speakers.keys() {
+            if spk.is_platform_speaker() {
+                continue;
+            }
+            let res = core.settings.resolve_voice(spk, "zh-CN-XiaoxiaoNeural");
+            let voice_display_name = Self::voice_display_name_for_token(&res.voice_id);
+            let (meta_name, meta_active) = agent_meta.get(spk).cloned().unwrap_or((None, true));
+            let display_name = meta_name.unwrap_or_else(|| {
+                spk.session_id
+                    .strip_prefix("project:")
+                    .and_then(|p| Path::new(p).file_name().and_then(|n| n.to_str()))
+                    .unwrap_or(&spk.session_id)
+                    .to_string()
+            });
+            let plat_name = platforms
+                .iter()
+                .find(|p| p.id == spk.source)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| spk.source.clone());
+            let followed_speaker_display_name = match &res.source {
+                VoiceSource::Own => None,
+                VoiceSource::PlatformDefault | VoiceSource::Speaker(_) => Some(plat_name),
+            };
+            let is_muted = shell
+                .settings_state
+                .general
+                .muted_projects
+                .iter()
+                .any(|m| &m.identity == spk);
+            candidates.push(LineupSpeakerCandidate {
+                identity: spk.clone(),
+                display_name,
+                voice_display_name,
+                voice_source: res.source,
+                followed_speaker_display_name,
+                is_pinned: core.settings.pinned_speakers.contains(spk),
+                is_active_session: meta_active,
+                is_merged_into_project_or_platform: false,
+                is_muted,
+                is_manual: !shell.settings_state.general.automatic_speech,
+                is_speaking: false,
+                is_paused: core.ephemeral.is_paused,
+                opening_prefix: None,
+            });
+        }
+
+        shell.lineup_preview = Some(LineupPreviewFixture {
+            enabled_platforms,
+            global_persona_id: shell
+                .settings_state
+                .personas
+                .global_persona_id
+                .clone()
+                .unwrap_or_else(|| "sajiao".to_string()),
+            candidates,
+        });
+    }
+
     pub fn apply_json_str(
         raw_json: &str,
         core: &mut CoreState,
@@ -484,6 +706,8 @@ impl SwiftV5StateBootstrap {
             }
         }
 
+        Self::ensure_lineup_populated(core, shell, obj.get("agents").and_then(Value::as_array));
+
         Ok(())
     }
 
@@ -579,6 +803,8 @@ pub struct AsyncResidentRuntime {
     audio_tx: mpsc::Sender<RuntimeCommand>,
     event_rx: mpsc::Receiver<RuntimeEvent>,
     bound_hook_port: Option<u16>,
+    is_isolated: bool,
+    data_directory: Option<PathBuf>,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -871,8 +1097,18 @@ impl AsyncResidentRuntime {
             audio_tx,
             event_rx,
             bound_hook_port,
+            is_isolated: config.is_isolated,
+            data_directory: config.data_directory,
             workers,
         }
+    }
+
+    pub fn is_isolated(&self) -> bool {
+        self.is_isolated
+    }
+
+    pub fn data_directory(&self) -> Option<&Path> {
+        self.data_directory.as_deref()
     }
 
     fn execute_synthesis_job(
@@ -1584,12 +1820,168 @@ struct LiveHostSession {
 }
 
 impl LiveHostSession {
+    pub fn default_voice_for_provider(provider: VoiceProvider) -> &'static str {
+        match provider {
+            VoiceProvider::EdgeTTS => "zh-CN-XiaoxiaoNeural",
+            VoiceProvider::Openai => "marin",
+            VoiceProvider::Minimax => "female-shaonv",
+            VoiceProvider::Qwen => "Cherry",
+            VoiceProvider::Doubao => "zh_female_vv_uranus_bigtts",
+            VoiceProvider::Gemini => "Kore",
+            VoiceProvider::Grok => "Eve",
+            VoiceProvider::Mimo => "mimo_default",
+            VoiceProvider::Deepseek => "zh-CN-XiaoxiaoNeural",
+        }
+    }
+
     fn resolve_speaker_voice(&self, speaker: &SpeakerIdentity) -> (Option<VoiceProvider>, String) {
         let resolution = self
             .core
             .settings
             .resolve_voice(speaker, "zh-CN-XiaoxiaoNeural");
         SwiftV5StateBootstrap::split_voice_token(&resolution.voice_id)
+    }
+
+    fn safe_hook_home_dir(&self) -> Option<PathBuf> {
+        if self.runtime.is_isolated() {
+            self.runtime.data_directory().map(Path::to_path_buf)
+        } else {
+            self.runtime
+                .data_directory()
+                .map(Path::to_path_buf)
+                .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        }
+    }
+
+    fn speaker_display_name(&self, speaker: &SpeakerIdentity) -> String {
+        if let Some(fixture) = &self.shell.lineup_preview {
+            if let Some(cand) = fixture.candidates.iter().find(|c| &c.identity == speaker) {
+                return cand.display_name.clone();
+            }
+        }
+        if speaker.is_platform_speaker() {
+            return canonical_platforms()
+                .into_iter()
+                .find(|p| p.id == speaker.source)
+                .map(|p| p.name)
+                .unwrap_or_else(|| speaker.source.clone());
+        }
+        speaker
+            .session_id
+            .strip_prefix("project:")
+            .and_then(|p| Path::new(p).file_name().and_then(|n| n.to_str()))
+            .unwrap_or(&speaker.session_id)
+            .to_string()
+    }
+
+    fn build_menu_now_playing_and_recent(&self) -> (Option<NowPlayingDisplay>, Vec<RecentReportItem>) {
+        let snap = self.core.snapshot();
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        let platforms = canonical_platforms();
+
+        let now_playing = match &snap.playback_phase {
+            PlaybackPhase::Speaking { report_id, .. } => {
+                let matched_report = self
+                    .core
+                    .ephemeral
+                    .reports
+                    .iter()
+                    .find(|r| &r.report_id == report_id);
+                let speaker = matched_report
+                    .map(|r| r.agent.clone())
+                    .unwrap_or_else(|| SpeakerIdentity::platform_speaker("codex"));
+                let text = matched_report
+                    .map(|r| r.body_text.clone())
+                    .unwrap_or_else(|| "正在播报最新回报…".to_string());
+                let res = self
+                    .core
+                    .settings
+                    .resolve_voice(&speaker, "zh-CN-XiaoxiaoNeural");
+                let voice_name = SwiftV5StateBootstrap::voice_display_name_for_token(&res.voice_id);
+                let persona_name = self
+                    .shell
+                    .settings_state
+                    .personas
+                    .global_persona_id
+                    .as_deref()
+                    .and_then(|pid| {
+                        self.shell
+                            .settings_state
+                            .personas
+                            .personas
+                            .iter()
+                            .find(|p| p.id == pid)
+                            .map(|p| p.name.clone())
+                    });
+                Some(NowPlayingDisplay {
+                    report_id: report_id.clone(),
+                    speaker_display_name: self.speaker_display_name(&speaker),
+                    speaker,
+                    persona_name,
+                    voice_name,
+                    text,
+                })
+            }
+            _ => None,
+        };
+
+        let recent_reports: Vec<RecentReportItem> = self
+            .core
+            .ephemeral
+            .reports
+            .iter()
+            .rev()
+            .take(3)
+            .map(|ev| {
+                let speaker_display_name = self.speaker_display_name(&ev.agent);
+                let platform_display_name = platforms
+                    .iter()
+                    .find(|p| p.id == ev.agent.source)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_else(|| ev.agent.source.clone());
+                let first_line = ev
+                    .body_text
+                    .lines()
+                    .find(|l| !l.trim().is_empty())
+                    .unwrap_or(&ev.body_text)
+                    .trim();
+                let title: String = first_line.chars().take(48).collect();
+                let elapsed = (now_secs - ev.received_at_secs).max(0);
+                let relative_time_label = if elapsed < 60 {
+                    "刚刚".to_string()
+                } else if elapsed < 3600 {
+                    format!("{} 分钟前", elapsed / 60)
+                } else {
+                    format!("{} 小时前", elapsed / 3600)
+                };
+                RecentReportItem {
+                    report_id: ev.report_id.clone(),
+                    speaker: ev.agent.clone(),
+                    speaker_display_name,
+                    platform_display_name,
+                    title,
+                    full_text: ev.body_text.clone(),
+                    relative_time_label,
+                }
+            })
+            .collect();
+
+        (now_playing, recent_reports)
+    }
+
+    fn sync_activation_policy(&mut self, _cx: &mut gpui_kit::App) {
+        let any_regular_window_open = self.lineup_ctrl.is_open()
+            || self.settings_ctrl.is_open()
+            || self.onboarding_ctrl.is_open();
+        let target = if any_regular_window_open {
+            ActivationPolicy::Regular
+        } else {
+            ActivationPolicy::Accessory
+        };
+        let _ = AppKitHostBridge::apply_activation_policy(target);
     }
 
     fn build_panel_status_input(&self) -> PanelStatusInput {
@@ -1700,17 +2092,112 @@ impl LiveHostSession {
                     self.runtime.dispatch(RuntimeCommand::AuditionVoice {
                         speaker: SpeakerIdentity::platform_speaker("codex"),
                         provider: Some(*provider),
-                        voice_id: "marin".to_string(),
+                        voice_id: Self::default_voice_for_provider(*provider).to_string(),
                         text: "你好，这是 Sonori 服务商连接测试。".to_string(),
                     });
                 }
                 UserIntent::PreviewAnnouncementSample => {
+                    let (speaker, token) = if self.onboarding_ctrl.is_open()
+                        || self.shell.onboarding_wizard.step == OnboardingStep::Voice
+                    {
+                        (
+                            self.shell.onboarding_wizard.effective_preview_speaker(),
+                            self.shell.onboarding_wizard.selected_voice_id.clone(),
+                        )
+                    } else if let Some((drawer_state, _)) = &self.shell.voice_drawer {
+                        (
+                            drawer_state.speaker.clone(),
+                            self.shell.voice_drawer_extras.selected_voice_id.clone(),
+                        )
+                    } else if let Some(spk) = &self.shell.lineup_extras.previewing_speaker {
+                        let res = self
+                            .core
+                            .settings
+                            .resolve_voice(spk, "zh-CN-XiaoxiaoNeural");
+                        (spk.clone(), res.voice_id)
+                    } else {
+                        let spk = SpeakerIdentity::platform_speaker("codex");
+                        let res = self
+                            .core
+                            .settings
+                            .resolve_voice(&spk, "zh-CN-XiaoxiaoNeural");
+                        (spk, res.voice_id)
+                    };
+                    let (provider, voice_id) = SwiftV5StateBootstrap::split_voice_token(&token);
                     self.runtime.dispatch(RuntimeCommand::AuditionVoice {
-                        speaker: SpeakerIdentity::platform_speaker("codex"),
-                        provider: None,
-                        voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
+                        speaker,
+                        provider,
+                        voice_id,
                         text: "Codex 已完成当前任务，测试全部通过。".to_string(),
                     });
+                }
+                UserIntent::PreviewPersona { persona_id } => {
+                    let speaker = SpeakerIdentity::platform_speaker("codex");
+                    let (provider, voice_id) = self.resolve_speaker_voice(&speaker);
+                    let sample_text = match persona_id.as_str() {
+                        "sajiao" => "主人，人家已经乖乖把所有测试都跑完啦，快夸夸我嘛！",
+                        "serious" => "报告：当前代码改动已完成并通过全部自动化检查。",
+                        "coquettish" => "任务搞定啦，全部测试都顺顺利利通过啰！",
+                        "sultry" => "慢慢把你的任务都处理好了，来听听结果吧。",
+                        "huola" => "三下五除二给你整明白了，干脆利落，直接验收吧！",
+                        _ => "已完成当前任务，测试全部通过。",
+                    };
+                    self.runtime.dispatch(RuntimeCommand::AuditionVoice {
+                        speaker,
+                        provider,
+                        voice_id,
+                        text: sample_text.to_string(),
+                    });
+                }
+                UserIntent::InstallPlatformHook { platform_id } => {
+                    self.shell
+                        .settings_state
+                        .sources
+                        .platform_links
+                        .insert(platform_id.clone(), PlatformLink::HookInstalled);
+                    if let Some(pid) = PlatformId::from_slug(platform_id) {
+                        if let Some(safe_home) = self.safe_hook_home_dir() {
+                            let installer = HookInstaller::new(safe_home, None);
+                            let _ = installer.install(pid, b"#!/bin/sh\nexit 0\n");
+                        }
+                    }
+                }
+                UserIntent::UninstallPlatformHook { platform_id } => {
+                    self.shell
+                        .settings_state
+                        .sources
+                        .platform_links
+                        .insert(platform_id.clone(), PlatformLink::Unlinked);
+                    if let Some(pid) = PlatformId::from_slug(platform_id) {
+                        if let Some(safe_home) = self.safe_hook_home_dir() {
+                            let installer = HookInstaller::new(safe_home, None);
+                            let _ = installer.uninstall(pid);
+                        }
+                    }
+                }
+                UserIntent::SetPlatformEnabled {
+                    platform_id,
+                    enabled,
+                } => {
+                    let link = if *enabled {
+                        if matches!(
+                            platform_id.as_str(),
+                            "codex" | "deepseek-harness" | "grok-bot" | "herdr"
+                        ) {
+                            PlatformLink::Watching
+                        } else if platform_id == "cindy" {
+                            PlatformLink::AwaitingPlugin
+                        } else {
+                            PlatformLink::HookInstalled
+                        }
+                    } else {
+                        PlatformLink::TurnedOff
+                    };
+                    self.shell
+                        .settings_state
+                        .sources
+                        .platform_links
+                        .insert(platform_id.clone(), link);
                 }
                 UserIntent::SkipPlayback => {
                     self.runtime.dispatch(RuntimeCommand::StopPlayback);
@@ -1783,6 +2270,8 @@ impl LiveHostSession {
         self.machine.step(HostTransition::OpenWindow {
             window: ShellWindowId::Lineup,
         });
+        self.sync_activation_policy(cx);
+        cx.activate(true);
     }
 
     fn open_settings(&mut self, handle: &Rc<RefCell<Self>>, cx: &mut gpui_kit::App) {
@@ -1819,6 +2308,8 @@ impl LiveHostSession {
         self.machine.step(HostTransition::OpenWindow {
             window: ShellWindowId::Settings,
         });
+        self.sync_activation_policy(cx);
+        cx.activate(true);
     }
 
     fn open_onboarding(&mut self, handle: &Rc<RefCell<Self>>, cx: &mut gpui_kit::App) {
@@ -1830,6 +2321,9 @@ impl LiveHostSession {
                 let mut this = h.borrow_mut();
                 if matches!(action, OnboardingViewAction::CopyVerificationPrompt) {
                     this.copied_onboarding_prompt = true;
+                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                        sonori_ui::OnboardingWizard::TEST_PROMPT_SNIPPET.to_string(),
+                    ));
                 }
                 let outcome = this.shell.apply_onboarding_view_action(action);
                 this.apply_user_intents(outcome.intents, outcome.host_transitions, &h, cx);
@@ -1838,15 +2332,18 @@ impl LiveHostSession {
         self.machine.step(HostTransition::OpenWindow {
             window: ShellWindowId::Onboarding,
         });
+        self.sync_activation_policy(cx);
+        cx.activate(true);
     }
 
     fn toggle_menu_popup(&mut self, handle: &Rc<RefCell<Self>>, cx: &mut gpui_kit::App) {
         let status_input = self.build_panel_status_input();
+        let (now_playing, recent_reports) = self.build_menu_now_playing_and_recent();
         let panel_snap = MenuBarPanelSnapshot::from_shell(
             &self.shell,
             &status_input,
-            None,
-            Vec::new(),
+            now_playing,
+            recent_reports,
             false,
             None,
         );
@@ -1854,7 +2351,11 @@ impl LiveHostSession {
         let cb: MenuActionCallback = Rc::new(move |action: MenuPanelAction, _window, cx| {
             let mut this = h.borrow_mut();
             let toggled_dnd = matches!(action, MenuPanelAction::ToggleManualDoNotDisturb);
-            let outcome = this.shell.apply_menu_panel_action(action, &[]);
+            let (_, recent_for_action) = this.build_menu_now_playing_and_recent();
+            let outcome = this.shell.apply_menu_panel_action(action, &recent_for_action);
+            if let Some(text) = &outcome.clipboard_text {
+                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.clone()));
+            }
             if toggled_dnd {
                 let next_dnd = !this.machine.manual_dnd;
                 this.machine
@@ -1869,6 +2370,7 @@ impl LiveHostSession {
     }
 
     fn sync_all_views(&mut self, cx: &mut gpui_kit::App) {
+        self.sync_activation_policy(cx);
         let snap = self.core.snapshot();
         let status_input = self.build_panel_status_input();
         if self.lineup_ctrl.is_open() {
@@ -1893,11 +2395,12 @@ impl LiveHostSession {
             self.onboarding_ctrl.sync_snapshot(ob_snap, cx);
         }
         if self.popup_ctrl.is_open() {
+            let (now_playing, recent_reports) = self.build_menu_now_playing_and_recent();
             let panel_snap = MenuBarPanelSnapshot::from_shell(
                 &self.shell,
                 &status_input,
-                None,
-                Vec::new(),
+                now_playing,
+                recent_reports,
                 false,
                 None,
             );
@@ -2053,7 +2556,7 @@ impl LifecycleManager {
                     signal(SIGINT, handle_termination_signal);
                 }
                 gpui_kit::init(cx);
-                Theme::apply(AppearanceMode::DarkAqua, cx);
+                Theme::sync_system_appearance(None, cx);
                 bind_menu_panel_keys(cx);
                 bind_lineup_wall_keys(cx);
                 bind_settings_view_keys(cx);
@@ -2078,6 +2581,9 @@ impl LifecycleManager {
                 if let Some(path) = &state_json_path {
                     let _ =
                         SwiftV5StateBootstrap::load_from_path_if_exists(path, &mut core, &mut shell);
+                }
+                if shell.lineup_preview.is_none() {
+                    SwiftV5StateBootstrap::ensure_lineup_populated(&core, &mut shell, None);
                 }
 
                 let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
@@ -2450,6 +2956,80 @@ mod tests {
                 env_managed: false
             })
         );
+
+        let populated = shell
+            .lineup_preview
+            .as_ref()
+            .expect("ensure_lineup_populated populates lineup_preview");
+        assert!(populated.enabled_platforms.contains("codex"));
+        assert!(populated.enabled_platforms.contains("claude-code"));
+        assert!(populated.enabled_platforms.contains("zcode"));
+        assert!(!populated.enabled_platforms.contains("herdr"));
+        assert!(
+            populated
+                .candidates
+                .iter()
+                .any(|c| c.identity == SpeakerIdentity::platform_speaker("codex")
+                    && c.voice_display_name == "Marin"),
+            "codex platform speaker should reflect Marin default voice"
+        );
+        assert!(
+            populated
+                .candidates
+                .iter()
+                .any(|c| c.identity == proj_spk
+                    && c.display_name == "sonori"
+                    && c.is_pinned
+                    && c.is_muted),
+            "project speaker from state.json should appear in lineup candidates"
+        );
+    }
+
+    #[test]
+    fn provider_default_voices_and_lineup_bootstrap_cover_all_providers() {
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::EdgeTTS),
+            "zh-CN-XiaoxiaoNeural"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Openai),
+            "marin"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Minimax),
+            "female-shaonv"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Qwen),
+            "Cherry"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Doubao),
+            "zh_female_vv_uranus_bigtts"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Gemini),
+            "Kore"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Grok),
+            "Eve"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Mimo),
+            "mimo_default"
+        );
+        assert_eq!(
+            LiveHostSession::default_voice_for_provider(VoiceProvider::Deepseek),
+            "zh-CN-XiaoxiaoNeural"
+        );
+
+        let core = CoreState::default();
+        let mut shell = UiShellProjection::default();
+        assert!(shell.lineup_preview.is_none());
+        SwiftV5StateBootstrap::ensure_lineup_populated(&core, &mut shell, None);
+        let preview = shell.lineup_preview.as_ref().expect("populated from default core");
+        assert!(preview.candidates.len() >= 9);
     }
 
     #[test]

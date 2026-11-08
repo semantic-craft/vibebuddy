@@ -1676,6 +1676,7 @@ pub struct MenuBarPanelView {
     pub snapshot: MenuBarPanelSnapshot,
     pub reduce_motion: bool,
     pub elapsed_secs: f32,
+    has_become_active: bool,
     top_status_focus: FocusHandle,
     recent_focus: FocusHandle,
     on_action: Option<MenuActionCallback>,
@@ -1694,8 +1695,11 @@ impl MenuBarPanelView {
         let top_status_focus = cx.focus_handle();
         let recent_focus = cx.focus_handle();
         window.focus(&top_status_focus, cx);
+        let has_become_active = window.is_window_active();
         let activation_sub = cx.observe_window_activation(window, |this, window, cx| {
-            if !window.is_window_active() {
+            if window.is_window_active() {
+                this.has_become_active = true;
+            } else if this.has_become_active {
                 this.dispatch(MenuPanelAction::DismissPopup, window, cx);
                 window.remove_window();
             }
@@ -1704,6 +1708,7 @@ impl MenuBarPanelView {
             snapshot,
             reduce_motion: false,
             elapsed_secs: 0.0,
+            has_become_active,
             top_status_focus,
             recent_focus,
             on_action,
@@ -1744,12 +1749,7 @@ impl Render for MenuBarPanelView {
         snapshot.recent_focused =
             self.recent_focus.is_focused(window) || self.snapshot.recent_focused;
 
-        let view_entity = cx.entity().clone();
-        let callback: MenuActionCallback = Rc::new(move |action, window, cx| {
-            view_entity.update(cx, |this, cx| {
-                this.dispatch(action, window, cx);
-            });
-        });
+        let callback = self.on_action.clone();
 
         div()
             .key_context(Self::KEY_CONTEXT)
@@ -1788,7 +1788,7 @@ impl Render for MenuBarPanelView {
                     .reduce_motion(self.reduce_motion)
                     .at_time(self.elapsed_secs)
                     .track_top_focus(&self.top_status_focus)
-                    .with_action_callback(Some(callback)),
+                    .with_action_callback(callback),
             )
     }
 }
@@ -2127,9 +2127,18 @@ impl MenuBarPopupController {
     pub fn dismiss(&mut self, cx: &mut App) -> bool {
         self.view = None;
         if let Some(handle) = self.window_handle.take() {
-            let _ = handle.update(cx, |_, window, _| {
-                window.remove_window();
-            });
+            if handle
+                .update(cx, |_, window, _| {
+                    window.remove_window();
+                })
+                .is_err()
+            {
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, _| {
+                        window.remove_window();
+                    });
+                });
+            }
             true
         } else {
             false
@@ -2157,10 +2166,28 @@ impl MenuBarPopupController {
     }
 
     pub fn sync_snapshot(&mut self, snapshot: MenuBarPanelSnapshot, cx: &mut App) {
-        if let Some(view) = &self.view {
-            view.update(cx, |this, cx| {
-                this.update_snapshot(snapshot, cx);
+        if let Some(handle) = self.window_handle {
+            let view = self.view.clone();
+            let snap_now = snapshot.clone();
+            let res = handle.update(cx, |_, _, cx| {
+                if let Some(v) = &view {
+                    v.update(cx, |this, cx| {
+                        this.update_snapshot(snap_now, cx);
+                    });
+                }
             });
+            if res.is_err() {
+                let view = self.view.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, _, cx| {
+                        if let Some(v) = &view {
+                            v.update(cx, |this, cx| {
+                                this.update_snapshot(snapshot, cx);
+                            });
+                        }
+                    });
+                });
+            }
         }
     }
 }

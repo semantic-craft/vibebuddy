@@ -268,7 +268,7 @@ impl Size {
 
     pub const ONBOARDING_WIDTH: f32 = 720.0;
     pub const ONBOARDING_HEIGHT: f32 = 620.0;
-    pub const ONBOARDING_SOURCE_LABEL: f32 = 110.0;
+    pub const ONBOARDING_SOURCE_LABEL: f32 = 156.0;
     pub const FALLBACK_CONNECTION_HEIGHT: f32 = 520.0;
     pub const CONNECTION_WIDTH: f32 = 530.0;
     pub const CONNECTION_HEIGHT: f32 = 420.0;
@@ -403,12 +403,30 @@ impl Theme {
 
     pub fn apply(mode: AppearanceMode, cx: &mut App) -> SurfacePalette {
         let palette = Surface::for_mode(mode);
+        let card_surface = Hsla::from(rgb(if mode.is_dark() { 0x262421 } else { 0xFFFFFF }));
+        let canvas_surface = Hsla::from(rgb(if mode.is_dark() { 0x1C1B19 } else { 0xF7F5F0 }));
         KitTheme::change(mode.to_kit_theme_mode(), None, cx);
         KitTheme::update(cx, |kit| {
-            kit.background = palette.canvas;
-            kit.popover = palette.card;
-            kit.group_box = palette.card;
-            kit.sidebar = palette.canvas;
+            kit.background = canvas_surface;
+            kit.popover = card_surface;
+            kit.group_box = card_surface;
+            kit.secondary = Hsla::from(rgb(if mode.is_dark() { 0x32302B } else { 0xEAE7E0 }));
+            kit.secondary_hover = Hsla::from(rgb(if mode.is_dark() { 0x3D3A34 } else { 0xDFDBD2 }));
+            kit.secondary_foreground = Hsla::from(rgb(if mode.is_dark() { 0xF5F3EE } else { 0x1C1B19 }));
+            kit.primary = Hsla::from(rgb(0x0A84FF));
+            kit.primary_hover = Hsla::from(rgb(0x0070E0));
+            kit.primary_active = Hsla::from(rgb(0x005EC2));
+            kit.primary_foreground = Hsla::from(rgb(0xFFFFFF));
+            kit.accent = Hsla::from(rgb(0x0A84FF));
+            kit.accent_foreground = Hsla::from(rgb(0xFFFFFF));
+            kit.sidebar = Hsla::from(rgb(if mode.is_dark() { 0x181715 } else { 0xF0EDE6 }));
+            kit.sidebar_accent = Hsla::from(rgb(if mode.is_dark() { 0x2C2925 } else { 0xE2DFD7 }));
+            kit.sidebar_border = Hsla::from(rgb(if mode.is_dark() { 0x33302B } else { 0xE2DFD8 }));
+            kit.border = Hsla::from(rgb(if mode.is_dark() { 0x35322D } else { 0xE2DFD8 }));
+            kit.input = Hsla::from(rgb(if mode.is_dark() { 0x3A3731 } else { 0xD8D4CB }));
+            kit.list_active = Hsla::from(rgb(0x0A84FF)).opacity(if mode.is_dark() { 0.24 } else { 0.14 });
+            kit.list_active_border = Hsla::from(rgb(0x0A84FF)).opacity(0.35);
+            kit.list_hover = Hsla::from(rgb(if mode.is_dark() { 0xFFFFFF } else { 0x000000 })).opacity(0.05);
             kit.warning = palette.caution;
             kit.radius = Radius::base();
             kit.radius_lg = Radius::lg();
@@ -556,7 +574,7 @@ mod tests {
                 Size::ONBOARDING_HEIGHT,
                 Size::ONBOARDING_SOURCE_LABEL
             ),
-            (720.0, 620.0, 110.0)
+            (720.0, 620.0, 156.0)
         );
         assert_eq!(
             (Size::CAPSULE_WIDTH, Size::CAPSULE_HEIGHT, Size::CAPSULE_TOP),
