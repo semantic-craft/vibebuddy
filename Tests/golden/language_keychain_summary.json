@@ -1,0 +1,441 @@
+{
+  "language_check_cases": [
+    {
+      "description": "Japanese sentence with English product names passes on stripped retry",
+      "text": "GitHub Actions、CI、PR、API、Swift、Codex の設定を更新しました。",
+      "target_language": "ja-JP",
+      "expected_accepted": true,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "en",
+      "expected_retry_language": "ja",
+      "expected_stripped": "、 、 、 、 、 の設定を更新しました。"
+    },
+    {
+      "description": "Japanese sentence with version numbers and lowercase build passes",
+      "text": "Sonori 0.12.0 build 30、公開済み。",
+      "target_language": "ja",
+      "expected_accepted": true,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "ca",
+      "expected_retry_language": "ja",
+      "expected_stripped": "build 、公開済み。"
+    },
+    {
+      "description": "Pure Japanese sentence passes on initial check without retry",
+      "text": "すべてのテストが正常に完了しました。",
+      "target_language": "ja",
+      "expected_accepted": true,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "ja",
+      "expected_retry_language": null,
+      "expected_stripped": "すべてのテストが正常に完了しました。"
+    },
+    {
+      "description": "Pure Chinese sentence is rejected for Japanese target without retry",
+      "text": "已经完成所有测试并提交了代码。",
+      "target_language": "ja",
+      "expected_accepted": false,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "zh-Hans",
+      "expected_retry_language": null,
+      "expected_stripped": "已经完成所有测试并提交了代码。"
+    },
+    {
+      "description": "Chinese sentence with English product names has no Hiragana and is rejected for Japanese target",
+      "text": "GitHub Actions、CI、PR、API、Swift、Codex 的配置已更新。",
+      "target_language": "ja",
+      "expected_accepted": false,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "en",
+      "expected_retry_language": null,
+      "expected_stripped": "、 、 、 、 、 的配置已更新。"
+    },
+    {
+      "description": "Pure English sentence is rejected for Japanese target",
+      "text": "Updated the GitHub Actions CI workflow and merged the pull request.",
+      "target_language": "ja",
+      "expected_accepted": false,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "en",
+      "expected_retry_language": null,
+      "expected_stripped": "the workflow and merged the pull request."
+    },
+    {
+      "description": "Katakana-only with heavy English has no Hiragana and is rejected for Japanese target",
+      "text": "GitHub Actions CI PR API Swift Codex Test Build Release アップデート",
+      "target_language": "ja",
+      "expected_accepted": false,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "en",
+      "expected_retry_language": null,
+      "expected_stripped": "アップデート"
+    },
+    {
+      "description": "Short Han-only text without Hiragana is rejected for Japanese target",
+      "text": "部署成功。",
+      "target_language": "ja",
+      "expected_accepted": false,
+      "expected_target_primary": "ja",
+      "expected_initial_language": "zh-Hans",
+      "expected_retry_language": null,
+      "expected_stripped": "部署成功。"
+    },
+    {
+      "description": "Simplified Chinese text matches zh-CN target",
+      "text": "已经完成所有测试并提交了代码。",
+      "target_language": "zh-CN",
+      "expected_accepted": true,
+      "expected_target_primary": "zh",
+      "expected_initial_language": "zh-Hans",
+      "expected_retry_language": null,
+      "expected_stripped": "已经完成所有测试并提交了代码。"
+    }
+  ],
+  "keychain_cases": [
+    {
+      "description": "Test host defaults to memory backend and ignores SONORI_DEVELOPMENT_CREDENTIALS",
+      "scenario": "test_host_memory_default",
+      "status_code": 0,
+      "expected_status": "memoryDefault"
+    },
+    {
+      "description": "errSecUserCanceled (-128) maps to Denied(-128) and never Missing",
+      "scenario": "denied_status",
+      "status_code": -128,
+      "expected_status": "denied"
+    },
+    {
+      "description": "errSecAuthFailed (-25293) maps to Denied(-25293) and never Missing",
+      "scenario": "denied_status",
+      "status_code": -25293,
+      "expected_status": "denied"
+    },
+    {
+      "description": "errSecInteractionNotAllowed (-25308) maps to Denied(-25308) and never Missing",
+      "scenario": "denied_status",
+      "status_code": -25308,
+      "expected_status": "denied"
+    },
+    {
+      "description": "Timed-out raw read does not hold serial mutation queue",
+      "scenario": "timed_out_read_off_mutation_queue",
+      "status_code": 0,
+      "expected_status": "timedOutWithoutBlockingMutation"
+    },
+    {
+      "description": "Voice synthesis read waits on pending save and returns confirmed key",
+      "scenario": "voice_read_waits_for_pending_save",
+      "status_code": 0,
+      "expected_status": "loadedConfirmedKey"
+    },
+    {
+      "description": "3-state repair ticket cancels when expired in queue and aborts when superseded by newer write",
+      "scenario": "repair_ticket_three_state",
+      "status_code": 0,
+      "expected_status": "repairedOrSupersededSafely"
+    },
+    {
+      "description": "Summary snapshot read waits on multi-key update gate to prevent half-applied keys",
+      "scenario": "summary_atomic_snapshot",
+      "status_code": 0,
+      "expected_status": "atomicPairLoaded"
+    }
+  ],
+  "summary_pipeline_cases": [
+    {
+      "description": "Japanese short summary within 160 chars and 3 sentences passes on first call",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "ビルドとテストが正常に完了しました。新しい設定ファイルも反映されています。問題はありません。"
+        }
+      ],
+      "fallback_responses": [],
+      "expected_succeeded": true,
+      "expected_primary_calls": 1,
+      "expected_primary_rewrites": 0,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": null
+    },
+    {
+      "description": "Japanese short summary with 161 chars triggers 1 plain-text rewrite and succeeds",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんあいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんあいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんあいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめも。"
+        },
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "音声パイプラインの改修が完了し、すべての単体テストに合格しました。不要なキャッシュも削除されました。"
+        }
+      ],
+      "fallback_responses": [],
+      "expected_succeeded": true,
+      "expected_primary_calls": 2,
+      "expected_primary_rewrites": 1,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": null
+    },
+    {
+      "description": "Japanese short summary with 4 sentences triggers 1 rewrite and fails with TooLong when rewrite also has 4 sentences",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "一つ目の文です。二つ目の文です。三つ目の文です。四つ目の文です。"
+        },
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "修正後の一つ目です。二つ目です。三つ目です。四つ目です。"
+        }
+      ],
+      "fallback_responses": [],
+      "expected_succeeded": false,
+      "expected_primary_calls": 2,
+      "expected_primary_rewrites": 1,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": "tooLong"
+    },
+    {
+      "description": "Chinese returned for Japanese target triggers 1 plain-text rewrite without context and succeeds",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "这是错误的中文译文，所有的测试都已经顺利通过了。"
+        },
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "すべてのテストが正常に通過し、変更が反映されました。"
+        }
+      ],
+      "fallback_responses": [],
+      "expected_succeeded": true,
+      "expected_primary_calls": 2,
+      "expected_primary_rewrites": 1,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": null
+    },
+    {
+      "description": "Chinese returned twice for Japanese target fails after 1 rewrite with LanguageOrVoice",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "这是错误的中文译文，所有的测试都已经顺利通过了。"
+        },
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "第二次还是返回了错误的中文译文。"
+        }
+      ],
+      "fallback_responses": [],
+      "expected_succeeded": false,
+      "expected_primary_calls": 2,
+      "expected_primary_rewrites": 1,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": "languageOrVoice"
+    },
+    {
+      "description": "Truncated MAX_TOKENS response is rejected immediately with zero rewrites",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "MAX_TOKENS",
+          "has_tool_calls": false,
+          "text": "すべてのテストが正常に完了しました。"
+        }
+      ],
+      "fallback_responses": [],
+      "expected_succeeded": false,
+      "expected_primary_calls": 1,
+      "expected_primary_rewrites": 0,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": "summaryOrTranslation"
+    },
+    {
+      "description": "Markdown code fence wrapper is rejected immediately with zero rewrites",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "```json\n{\"summary\": \"すべてのテストが正常に完了しました。\"}\n```"
+        }
+      ],
+      "fallback_responses": [],
+      "expected_succeeded": false,
+      "expected_primary_calls": 1,
+      "expected_primary_rewrites": 0,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": "summaryOrTranslation"
+    },
+    {
+      "description": "Primary failure triggers serial fallback provider with max concurrency 1",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": false,
+      "primary_responses": [
+        {
+          "http_status": 503,
+          "finish_reason": null,
+          "has_tool_calls": false,
+          "text": null
+        }
+      ],
+      "fallback_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "バックアップモデルで要約が完了しました。問題はありません。"
+        }
+      ],
+      "expected_succeeded": true,
+      "expected_primary_calls": 1,
+      "expected_primary_rewrites": 0,
+      "expected_fallback_calls": 1,
+      "expected_used_fallback": true,
+      "expected_failure_reason": null
+    },
+    {
+      "description": "Cancelled job after primary failure never invokes fallback provider",
+      "target_language": "ja",
+      "form": "short",
+      "reading_mode_original_language": false,
+      "manual_retry": false,
+      "cancelled": true,
+      "primary_responses": [
+        {
+          "http_status": 500,
+          "finish_reason": null,
+          "has_tool_calls": false,
+          "text": null
+        }
+      ],
+      "fallback_responses": [
+        {
+          "http_status": 200,
+          "finish_reason": "stop",
+          "has_tool_calls": false,
+          "text": "呼ばれないはずのフォールバック。"
+        }
+      ],
+      "expected_succeeded": false,
+      "expected_primary_calls": 1,
+      "expected_primary_rewrites": 0,
+      "expected_fallback_calls": 0,
+      "expected_used_fallback": false,
+      "expected_failure_reason": null
+    }
+  ],
+  "failure_notice_cases": [
+    {
+      "description": "Chinese completion notice for SummaryOrTranslation",
+      "reason": "summaryOrTranslation",
+      "speaker_title": "Codex",
+      "voice_locale": "zh-CN",
+      "is_opening": false,
+      "expected_notice": "Codex的回报没有播出：摘要或翻译没有成功。"
+    },
+    {
+      "description": "Japanese completion notice for LanguageOrVoice",
+      "reason": "languageOrVoice",
+      "speaker_title": "Claude",
+      "voice_locale": "ja-JP",
+      "is_opening": false,
+      "expected_notice": "Claudeの報告は読み上げませんでした。読み上げの言語が音声と合っていません。"
+    },
+    {
+      "description": "English completion notice for TooLong",
+      "reason": "tooLong",
+      "speaker_title": "Sonori",
+      "voice_locale": "en-US",
+      "is_opening": false,
+      "expected_notice": "Sonori's report was not read. It is too long."
+    },
+    {
+      "description": "Korean completion notice for SummaryOrTranslation with default speaker fallback",
+      "reason": "summaryOrTranslation",
+      "speaker_title": "   ",
+      "voice_locale": "ko-KR",
+      "is_opening": false,
+      "expected_notice": "에이전트의 보고를 읽지 못했습니다. 요약이나 번역에 실패했습니다."
+    },
+    {
+      "description": "Opening report failure never emits spoken failure notice",
+      "reason": "summaryOrTranslation",
+      "speaker_title": "Codex",
+      "voice_locale": "zh-CN",
+      "is_opening": true,
+      "expected_notice": null
+    },
+    {
+      "description": "Unsupported voice locale primary subtag skips spoken failure notice",
+      "reason": "languageOrVoice",
+      "speaker_title": "Codex",
+      "voice_locale": "fr-FR",
+      "is_opening": false,
+      "expected_notice": null
+    }
+  ]
+}
