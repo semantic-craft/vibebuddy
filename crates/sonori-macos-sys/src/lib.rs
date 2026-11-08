@@ -27,6 +27,36 @@ pub enum LanguageCheckResult {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl ScreenRect {
+    pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[inline]
+    pub const fn mid_x(self) -> f32 {
+        self.x + self.width * 0.5
+    }
+
+    #[inline]
+    pub const fn max_y(self) -> f32 {
+        self.y + self.height
+    }
+}
+
 /// Non-activating top floating capsule (`NSPanel` with borderless + nonactivating style mask).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +64,12 @@ pub struct CapsulePanelState {
     pub is_visible: bool,
     pub speaker_title: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_platform: Option<String>,
+    #[serde(default)]
+    pub dismissal_generation: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at_secs: Option<i64>,
 }
 
 impl Default for CapsulePanelState {
@@ -42,6 +78,9 @@ impl Default for CapsulePanelState {
             is_visible: false,
             speaker_title: String::new(),
             text: String::new(),
+            source_platform: None,
+            dismissal_generation: 0,
+            shown_at_secs: None,
         }
     }
 }
@@ -49,6 +88,11 @@ impl Default for CapsulePanelState {
 impl CapsulePanelState {
     pub const STYLE_MASK_BORDERLESS: u64 = 0;
     pub const STYLE_MASK_NONACTIVATING_PANEL: u64 = 1 << 7;
+    pub const AUTO_DISMISS_SECS: i64 = 4;
+    pub const DEFAULT_WIDTH: f32 = 520.0;
+    pub const DEFAULT_HEIGHT: f32 = 48.0;
+    pub const TOP_OFFSET: f32 = 80.0;
+    pub const HORIZONTAL_MARGIN: f32 = 32.0;
 
     pub fn style_mask() -> u64 {
         Self::STYLE_MASK_BORDERLESS | Self::STYLE_MASK_NONACTIVATING_PANEL
@@ -62,24 +106,67 @@ impl CapsulePanelState {
         false
     }
 
+    pub fn compute_frame(&self, visible_frame: ScreenRect) -> ScreenRect {
+        let width = Self::DEFAULT_WIDTH
+            .min((visible_frame.width - Self::HORIZONTAL_MARGIN).max(120.0));
+        let x = visible_frame.mid_x() - width * 0.5;
+        let y = visible_frame.max_y() - Self::TOP_OFFSET;
+        ScreenRect::new(x, y, width, Self::DEFAULT_HEIGHT)
+    }
+
     pub fn show(
         &mut self,
         speaker_title: impl Into<String>,
         text: impl Into<String>,
         manual_dnd: bool,
     ) {
+        self.dismissal_generation = self.dismissal_generation.saturating_add(1);
         self.speaker_title = speaker_title.into();
         self.text = text.into();
+        self.source_platform = None;
+        self.shown_at_secs = None;
         self.is_visible = !manual_dnd;
+    }
+
+    pub fn show_timed(
+        &mut self,
+        speaker_title: impl Into<String>,
+        text: impl Into<String>,
+        source_platform: Option<String>,
+        manual_dnd: bool,
+        now_secs: i64,
+    ) -> GenerationId {
+        self.dismissal_generation = self.dismissal_generation.saturating_add(1);
+        self.speaker_title = speaker_title.into();
+        self.text = text.into();
+        self.source_platform = source_platform;
+        self.is_visible = !manual_dnd;
+        self.shown_at_secs = if manual_dnd { None } else { Some(now_secs) };
+        GenerationId(self.dismissal_generation)
+    }
+
+    pub fn expire_if_due(&mut self, generation: GenerationId, now_secs: i64) -> bool {
+        if self.is_visible
+            && self.dismissal_generation == generation.0
+            && self
+                .shown_at_secs
+                .is_some_and(|shown_at| now_secs - shown_at >= Self::AUTO_DISMISS_SECS)
+        {
+            self.hide();
+            true
+        } else {
+            false
+        }
     }
 
     pub fn hide(&mut self) {
         self.is_visible = false;
+        self.shown_at_secs = None;
     }
 
     pub fn on_dnd_changed(&mut self, manual_dnd: bool) {
         if manual_dnd {
-            self.is_visible = false;
+            self.hide();
         }
     }
 }
@@ -211,7 +298,56 @@ impl HostShellMachine {
         self.activation_policy()
     }
 
+    pub fn is_menu_panel_open(&self) -> bool {
+        self.visible_windows
+            .contains(&ShellWindowId::MenuPanelPreview)
+    }
+
+    pub fn toggle_menu_panel(&mut self) -> bool {
+        if self.is_menu_panel_open() {
+            self.close_window_internal(ShellWindowId::MenuPanelPreview);
+            false
+        } else {
+            self.open_window_internal(ShellWindowId::MenuPanelPreview);
+            true
+        }
+    }
+
+    pub fn dismiss_menu_panel(&mut self) -> bool {
+        if self.is_menu_panel_open() {
+            self.close_window_internal(ShellWindowId::MenuPanelPreview);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn show_capsule_with_auto_dismiss(
+        &mut self,
+        speaker_title: impl Into<String>,
+        text: impl Into<String>,
+        source_platform: Option<String>,
+        now_secs: i64,
+    ) -> GenerationId {
+        self.capsule.show_timed(
+            speaker_title,
+            text,
+            source_platform,
+            self.manual_dnd,
+            now_secs,
+        )
+    }
+
+    pub fn expire_capsule_if_due(&mut self, generation: GenerationId, now_secs: i64) -> bool {
+        self.capsule.expire_if_due(generation, now_secs)
+    }
+
     fn open_window_internal(&mut self, window: ShellWindowId) {
+        if window.is_shell_window() {
+            self.visible_windows.remove(&ShellWindowId::MenuPanelPreview);
+            self.window_instance_ids
+                .remove(&ShellWindowId::MenuPanelPreview);
+        }
         if window == ShellWindowId::Settings {
             self.active_settings_panel = self.remembered_settings_panel;
         }
@@ -2783,5 +2919,129 @@ mod tests {
         });
         assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
         assert_eq!(machine.key_window, None);
+    }
+
+    #[test]
+    fn tray_click_toggles_menu_panel_preserving_accessory_policy_and_key_window() {
+        let mut machine = HostShellMachine::default();
+        assert!(!machine.is_menu_panel_open());
+        assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
+        assert_eq!(machine.key_window, None);
+
+        assert!(machine.toggle_menu_panel());
+        assert!(machine.is_menu_panel_open());
+        assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
+        assert_eq!(machine.key_window, None);
+        assert!(machine
+            .window_instance_id(ShellWindowId::MenuPanelPreview)
+            .is_some());
+
+        assert!(!machine.toggle_menu_panel());
+        assert!(!machine.is_menu_panel_open());
+        assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
+        assert_eq!(machine.key_window, None);
+        assert_eq!(
+            machine.window_instance_id(ShellWindowId::MenuPanelPreview),
+            None
+        );
+    }
+
+    #[test]
+    fn opening_lineup_or_settings_auto_dismisses_menu_panel_and_elevates_activation_policy() {
+        let mut machine = HostShellMachine::default();
+        assert!(machine.toggle_menu_panel());
+        assert!(machine.is_menu_panel_open());
+
+        let policy = machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::LineupToggle,
+        });
+        assert_eq!(policy, ActivationPolicy::Regular);
+        assert!(!machine.is_menu_panel_open());
+        assert_eq!(machine.key_window, Some(ShellWindowId::Lineup));
+
+        machine.step(HostTransition::CloseWindow {
+            window: ShellWindowId::Lineup,
+        });
+        assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
+
+        assert!(machine.toggle_menu_panel());
+        assert!(machine.is_menu_panel_open());
+        let policy = machine.step(HostTransition::TriggerShortcut {
+            shortcut: ShellShortcut::SettingsOpen,
+        });
+        assert_eq!(policy, ActivationPolicy::Regular);
+        assert!(!machine.is_menu_panel_open());
+        assert_eq!(machine.key_window, Some(ShellWindowId::Settings));
+    }
+
+    #[test]
+    fn capsule_panel_frame_computes_centered_520x48_at_top_offset_and_clamps_narrow_screens() {
+        let capsule = CapsulePanelState::default();
+        let wide_screen = ScreenRect::new(0.0, 0.0, 1728.0, 1117.0);
+        let frame = capsule.compute_frame(wide_screen);
+        assert_eq!(frame.width, 520.0);
+        assert_eq!(frame.height, 48.0);
+        assert!((frame.x - (864.0 - 260.0)).abs() < 1e-4);
+        assert!((frame.y - (1117.0 - 80.0)).abs() < 1e-4);
+
+        let narrow_screen = ScreenRect::new(100.0, 40.0, 400.0, 800.0);
+        let clamped = capsule.compute_frame(narrow_screen);
+        assert_eq!(clamped.width, 368.0);
+        assert_eq!(clamped.height, 48.0);
+        assert!((clamped.x - (300.0 - 184.0)).abs() < 1e-4);
+        assert!((clamped.y - (840.0 - 80.0)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn capsule_auto_dismiss_enforces_4s_timer_generation_superseding_and_manual_dnd() {
+        let mut machine = HostShellMachine::default();
+        machine.frontmost_pid = 9001;
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+
+        let gen1 = machine.show_capsule_with_auto_dismiss(
+            "Codex · sonori",
+            "首条回报已播报",
+            Some("codex".to_string()),
+            100,
+        );
+        assert!(machine.capsule.is_visible);
+        assert_eq!(machine.capsule.source_platform.as_deref(), Some("codex"));
+        assert_eq!(machine.key_window, Some(ShellWindowId::Lineup));
+        assert_eq!(machine.frontmost_pid, 9001);
+        assert!(!machine.expire_capsule_if_due(gen1, 103));
+        assert!(machine.capsule.is_visible);
+
+        let gen2 = machine.show_capsule_with_auto_dismiss(
+            "Claude Code · sonori",
+            "第二条回报取代旧定时器",
+            Some("claude-code".to_string()),
+            102,
+        );
+        assert_ne!(gen1, gen2);
+        assert!(!machine.expire_capsule_if_due(gen1, 105));
+        assert!(machine.capsule.is_visible);
+        assert_eq!(
+            machine.capsule.speaker_title,
+            "Claude Code · sonori".to_string()
+        );
+
+        assert!(!machine.expire_capsule_if_due(gen2, 105));
+        assert!(machine.expire_capsule_if_due(gen2, 106));
+        assert!(!machine.capsule.is_visible);
+        assert!(!machine.expire_capsule_if_due(gen2, 110));
+
+        machine.step(HostTransition::SetManualDoNotDisturb { enabled: true });
+        let gen3 = machine.show_capsule_with_auto_dismiss(
+            "Codex · sonori",
+            "勿扰期间不显示",
+            Some("codex".to_string()),
+            200,
+        );
+        assert!(!machine.capsule.is_visible);
+        assert!(!machine.expire_capsule_if_due(gen3, 210));
+        assert_eq!(machine.key_window, Some(ShellWindowId::Lineup));
+        assert_eq!(machine.frontmost_pid, 9001);
     }
 }
