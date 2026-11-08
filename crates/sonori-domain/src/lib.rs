@@ -1268,4 +1268,324 @@ mod tests {
             "when state.json already exists, legacy SQLite must be ignored"
         );
     }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenDomainStateFile {
+        voice_inheritance_vectors: Vec<VoiceInheritanceVector>,
+        unify_platform_voices_vectors: Vec<UnifyPlatformVoicesVector>,
+        intake_lifecycle_vectors: Vec<IntakeLifecycleVector>,
+        persistence_sanitization_vectors: Vec<PersistenceSanitizationVector>,
+        legacy_sqlite_migration_vectors: Vec<LegacySqliteMigrationVector>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct VoiceInheritanceVector {
+        description: String,
+        system_default_voice: String,
+        platform_defaults: BTreeMap<String, String>,
+        speakers: Vec<SpeakerProfile>,
+        target: SpeakerIdentity,
+        expected_resolved_speaker: SpeakerIdentity,
+        expected_resolution: VoiceResolution,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct UnifyPlatformVoicesVector {
+        description: String,
+        input: DomainSettings,
+        expected_platform_defaults: BTreeMap<String, String>,
+        expected_platform_voices_unified: bool,
+        expected_speaker_overrides: BTreeMap<String, bool>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(tag = "cmd", rename_all = "camelCase")]
+    enum GoldenIntakeStep {
+        #[serde(rename_all = "camelCase")]
+        Ingest {
+            report_id: String,
+            agent: SpeakerIdentity,
+            is_opening: bool,
+            body_text: String,
+            occurred_at_secs: i64,
+            received_at_secs: i64,
+            source_time_unknown: bool,
+        },
+        #[serde(rename_all = "camelCase")]
+        Playback {
+            transition: String,
+            report_id: String,
+            generation: u64,
+        },
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct IntakeLifecycleVector {
+        description: String,
+        initial_enabled_platforms: Vec<String>,
+        steps: Vec<GoldenIntakeStep>,
+        expected_queued_report_ids: Vec<String>,
+        expected_report_states: BTreeMap<String, ReportPlaybackState>,
+        expected_emitted_speak_report_ids: Vec<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PersistenceSanitizationVector {
+        description: String,
+        raw_json: String,
+        expected_schema_version: u32,
+        expected_enabled_sources: Vec<String>,
+        expected_disabled_sources: Vec<String>,
+        expected_platform_defaults: BTreeMap<String, String>,
+        expected_pinned_speakers: Vec<SpeakerIdentity>,
+        forbidden_substrings_in_serialized: Vec<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct LegacySqliteMigrationVector {
+        description: String,
+        existing_state_json: Option<DomainSettings>,
+        legacy_sqlite: LegacySqliteDump,
+        expected_platform_defaults: BTreeMap<String, String>,
+        expected_enabled_sources: Vec<String>,
+        expected_pinned_speakers: Vec<SpeakerIdentity>,
+        expected_speaker_custom_voices: BTreeMap<String, Option<String>>,
+    }
+
+    fn load_domain_state_golden() -> GoldenDomainStateFile {
+        let raw = include_str!("../../../Tests/golden/domain_state.json");
+        serde_json::from_str(raw).expect("valid domain_state.json")
+    }
+
+    #[test]
+    fn golden_voice_inheritance_and_platform_unification_vectors_pass() {
+        let golden = load_domain_state_golden();
+        assert!(golden.voice_inheritance_vectors.len() >= 8);
+        for vec in golden.voice_inheritance_vectors {
+            let mut settings = DomainSettings {
+                platform_defaults: vec.platform_defaults,
+                ..DomainSettings::default()
+            };
+            for sp in vec.speakers {
+                settings.speakers.insert(sp.identity.clone(), sp);
+            }
+            assert_eq!(
+                settings.resolve_speaker(&vec.target),
+                vec.expected_resolved_speaker,
+                "speaker resolution mismatch in {}",
+                vec.description
+            );
+            assert_eq!(
+                settings.resolve_voice(&vec.target, &vec.system_default_voice),
+                vec.expected_resolution,
+                "voice resolution mismatch in {}",
+                vec.description
+            );
+        }
+
+        for vec in golden.unify_platform_voices_vectors {
+            let unified = vec.input.sanitized();
+            assert_eq!(
+                unified.platform_defaults, vec.expected_platform_defaults,
+                "platform_defaults mismatch in {}",
+                vec.description
+            );
+            assert_eq!(
+                unified.platform_voices_unified, vec.expected_platform_voices_unified,
+                "platform_voices_unified mismatch in {}",
+                vec.description
+            );
+            for (key, expected_override) in vec.expected_speaker_overrides {
+                let (src, sess) = key.split_once(':').expect("source:sessionId key");
+                let id = SpeakerIdentity {
+                    source: src.to_string(),
+                    session_id: sess.to_string(),
+                };
+                let profile = unified.speakers.get(&id).expect("speaker present");
+                assert_eq!(
+                    profile.overrides_defaults, expected_override,
+                    "overrides_defaults mismatch for {key} in {}",
+                    vec.description
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn golden_intake_lifecycle_persistence_and_sqlite_migration_vectors_pass() {
+        let golden = load_domain_state_golden();
+        for vec in golden.intake_lifecycle_vectors {
+            let mut state = CoreState::default();
+            for p in &vec.initial_enabled_platforms {
+                set_platform_enabled(p, true, &mut state.settings.preferences);
+            }
+            if !vec.initial_enabled_platforms.iter().any(|p| p == "codex") {
+                set_platform_enabled("codex", false, &mut state.settings.preferences);
+            }
+            let mut emitted_speak_ids = Vec::new();
+            for step in vec.steps {
+                let effects = match step {
+                    GoldenIntakeStep::Ingest {
+                        report_id,
+                        agent,
+                        is_opening,
+                        body_text,
+                        occurred_at_secs,
+                        received_at_secs,
+                        source_time_unknown,
+                    } => state.apply(
+                        DomainCommand::Ingest(IngestEvent {
+                            report_id,
+                            agent,
+                            is_opening,
+                            body_text,
+                            occurred_at_secs,
+                            received_at_secs,
+                            source_time_unknown,
+                        }),
+                        received_at_secs,
+                    ),
+                    GoldenIntakeStep::Playback {
+                        transition,
+                        report_id,
+                        generation,
+                    } => {
+                        let trans = match transition.as_str() {
+                            "started" => PlaybackTransition::Started {
+                                report_id,
+                                generation: GenerationId(generation),
+                            },
+                            "finished" => PlaybackTransition::Finished {
+                                report_id,
+                                generation: GenerationId(generation),
+                            },
+                            other => PlaybackTransition::Failed {
+                                report_id,
+                                generation: GenerationId(generation),
+                                reason_code: other.to_string(),
+                            },
+                        };
+                        state.apply(DomainCommand::Playback(trans), 0)
+                    }
+                };
+                for eff in effects {
+                    if let DomainEffect::SynthesizeAndSpeak { report_id, .. } = eff {
+                        emitted_speak_ids.push(report_id);
+                    }
+                }
+            }
+            assert_eq!(
+                state.ephemeral.queued_report_ids, vec.expected_queued_report_ids,
+                "queued_report_ids mismatch in {}",
+                vec.description
+            );
+            assert_eq!(
+                state.ephemeral.report_states, vec.expected_report_states,
+                "report_states mismatch in {}",
+                vec.description
+            );
+            assert_eq!(
+                emitted_speak_ids, vec.expected_emitted_speak_report_ids,
+                "emitted speak IDs mismatch in {}",
+                vec.description
+            );
+        }
+
+        for vec in golden.persistence_sanitization_vectors {
+            let sanitized =
+                DomainSettings::from_raw_state_json(&vec.raw_json).expect("parse raw_json");
+            assert_eq!(sanitized.schema_version, vec.expected_schema_version);
+            let enabled: Vec<String> = sanitized
+                .preferences
+                .hook_enabled_sources
+                .iter()
+                .cloned()
+                .collect();
+            let disabled: Vec<String> = sanitized
+                .preferences
+                .hook_disabled_sources
+                .iter()
+                .cloned()
+                .collect();
+            assert_eq!(
+                enabled, vec.expected_enabled_sources,
+                "enabled sources mismatch in {}",
+                vec.description
+            );
+            assert_eq!(
+                disabled, vec.expected_disabled_sources,
+                "disabled sources mismatch in {}",
+                vec.description
+            );
+            assert_eq!(
+                sanitized.platform_defaults, vec.expected_platform_defaults,
+                "platform_defaults mismatch in {}",
+                vec.description
+            );
+            let pinned: Vec<SpeakerIdentity> =
+                sanitized.pinned_speakers.iter().cloned().collect();
+            assert_eq!(
+                pinned, vec.expected_pinned_speakers,
+                "pinned_speakers mismatch in {}",
+                vec.description
+            );
+            let serialized = serde_json::to_string(&sanitized).expect("serialize sanitized");
+            for forbidden in vec.forbidden_substrings_in_serialized {
+                assert!(
+                    !serialized.contains(&forbidden),
+                    "serialized state.json leaked forbidden substring {forbidden:?} in {}",
+                    vec.description
+                );
+            }
+        }
+
+        for vec in golden.legacy_sqlite_migration_vectors {
+            let migrated = DomainSettings::load_or_migrate(
+                vec.existing_state_json.as_ref(),
+                Some(&vec.legacy_sqlite),
+            );
+            assert_eq!(
+                migrated.platform_defaults, vec.expected_platform_defaults,
+                "platform_defaults mismatch in {}",
+                vec.description
+            );
+            let enabled: Vec<String> = migrated
+                .preferences
+                .hook_enabled_sources
+                .iter()
+                .cloned()
+                .collect();
+            assert_eq!(
+                enabled, vec.expected_enabled_sources,
+                "enabled sources mismatch in {}",
+                vec.description
+            );
+            let pinned: Vec<SpeakerIdentity> =
+                migrated.pinned_speakers.iter().cloned().collect();
+            assert_eq!(
+                pinned, vec.expected_pinned_speakers,
+                "pinned_speakers mismatch in {}",
+                vec.description
+            );
+            for (key, expected_voice) in vec.expected_speaker_custom_voices {
+                let (src, sess) = key.split_once(':').expect("source:sessionId key");
+                let id = SpeakerIdentity {
+                    source: src.to_string(),
+                    session_id: sess.to_string(),
+                };
+                let profile = migrated.speakers.get(&id).expect("migrated speaker present");
+                assert_eq!(
+                    profile.custom_voice, expected_voice,
+                    "custom_voice mismatch for {key} in {}",
+                    vec.description
+                );
+            }
+        }
+    }
 }
