@@ -795,6 +795,7 @@ pub struct AsyncResidentRuntimeConfig {
     pub hook_token_file: Option<PathBuf>,
     pub data_directory: Option<PathBuf>,
     pub preview_mode: bool,
+    pub source_preferences: sonori_contract::SourcePreferences,
 }
 
 pub struct AsyncResidentRuntime {
@@ -829,13 +830,25 @@ impl AsyncResidentRuntime {
                 let _ = listener.set_nonblocking(true);
                 let hook_shutdown = Arc::clone(&shutdown);
                 let hook_event_tx = event_tx.clone();
-                let token_path = config.hook_token_file.clone().or_else(|| {
-                    config
-                        .data_directory
-                        .as_ref()
-                        .map(|d| d.join("hook-token"))
-                });
+                let token_path = config
+                    .hook_token_file
+                    .clone()
+                    .or_else(|| config.data_directory.as_ref().map(|d| d.join("hook-token")))
+                    .or_else(|| {
+                        if !config.is_isolated {
+                            std::env::var_os("HOME").map(|h| {
+                                PathBuf::from(h)
+                                    .join("Library")
+                                    .join("Application Support")
+                                    .join("Sonori")
+                                    .join("hook-token")
+                            })
+                        } else {
+                            None
+                        }
+                    });
                 let preview_mode = config.preview_mode;
+                let prefs = config.source_preferences.clone();
                 if let Ok(handle) = thread::Builder::new()
                     .name("sonori-hook-worker".to_string())
                     .spawn(move || {
@@ -856,7 +869,6 @@ impl AsyncResidentRuntime {
                             preview_mode,
                             ..Default::default()
                         };
-                        let prefs = sonori_contract::SourcePreferences::default();
                         let mut known_ids = BTreeSet::new();
 
                         while !hook_shutdown.load(Ordering::SeqCst) {
@@ -1262,6 +1274,7 @@ impl AsyncResidentRuntime {
             hook_token_file: None,
             data_directory: None,
             preview_mode: true,
+            source_preferences: sonori_contract::SourcePreferences::default(),
         });
         rt.dispatch(RuntimeCommand::SaveProviderSecret {
             provider: VoiceProvider::Openai,
@@ -2509,6 +2522,7 @@ impl LifecycleManager {
             hook_token_file: args.hook_token_file.clone(),
             data_directory: args.data_directory.clone(),
             preview_mode: args.hook_preview || args.lineup_preview || args.onboarding_preview,
+            source_preferences: sonori_contract::SourcePreferences::default(),
         });
 
         let launcher_ppid = unsafe { getppid() };
@@ -2594,6 +2608,7 @@ impl LifecycleManager {
                     preview_mode: args_cloned.hook_preview
                         || args_cloned.lineup_preview
                         || args_cloned.onboarding_preview,
+                    source_preferences: core.settings.preferences.clone(),
                 });
 
                 let host_rc = Rc::new(RefCell::new(LiveHostSession {
@@ -3046,6 +3061,7 @@ mod tests {
             hook_token_file: Some(token_path),
             data_directory: Some(tmp_dir.clone()),
             preview_mode: true,
+            source_preferences: sonori_contract::SourcePreferences::default(),
         });
         let port = rt.bound_hook_port().expect("ephemeral hook port bound");
 
