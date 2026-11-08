@@ -1,0 +1,1146 @@
+{
+  "provider_wire_cases": [
+    {
+      "description": "OpenAI /v1/audio/speech builds Bearer POST with instructions and speed, disables redirects, and decodes MP3 binary response",
+      "config": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "text": "构建与回归测试已经全部通过。",
+        "apiKey": "sk-openai-unit",
+        "targetLanguage": "zh-CN",
+        "model": "gpt-4o-mini-tts",
+        "instructions": "Calm and concise report tone",
+        "speed": 1.15,
+        "pitchSteps": 0,
+        "volumePercent": 100
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://api.openai.com/v1/audio/speech",
+      "expectedHeadersContain": {
+        "Authorization": "Bearer sk-openai-unit",
+        "Accept": "audio/mpeg",
+        "Content-Type": "application/json"
+      },
+      "expectedHeadersAbsent": [
+        "api-key",
+        "x-goog-api-key"
+      ],
+      "expectedBodyPointers": {
+        "/model": "gpt-4o-mini-tts",
+        "/voice": "alloy",
+        "/response_format": "mp3",
+        "/instructions": "Calm and concise report tone",
+        "/speed": 1.15
+      },
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyBase64": "//uQZA=="
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 4
+    },
+    {
+      "description": "Gemini /v1beta/interactions sets store:false, speech_metadata style annotation, and validates 24kHz 16-bit mono WAV output",
+      "config": {
+        "provider": "gemini",
+        "voiceId": "Kore",
+        "text": "All integration checks passed.",
+        "apiKey": "gk-gemini-unit",
+        "targetLanguage": "en-US",
+        "model": "gemini-2.5-flash-tts",
+        "instructions": "Warm broadcast style",
+        "speed": 1.0,
+        "pitchSteps": 0,
+        "volumePercent": 100
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://generativelanguage.googleapis.com/v1beta/interactions",
+      "expectedHeadersContain": {
+        "x-goog-api-key": "gk-gemini-unit",
+        "Content-Type": "application/json"
+      },
+      "expectedHeadersAbsent": [
+        "Authorization"
+      ],
+      "expectedBodyPointers": {
+        "/model": "gemini-2.5-flash-tts",
+        "/store": false,
+        "/response_format/type": "audio",
+        "/generation_config/speech_config/0/voice": "Kore",
+        "/input/0/content/0/annotations/0/type": "speech_metadata",
+        "/input/0/content/0/annotations/0/style": "Warm broadcast style"
+      },
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyText": "{\"status\":\"completed\",\"outputs\":[{\"content\":[{\"mime_type\":\"audio/wav\",\"data\":\"UklGRiwAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQgAAACwBFD7SA248g==\"}]}]}"
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 52
+    },
+    {
+      "description": "Gemini /v1beta/interactions refusal output maps to SpeechErrorCode::Rejected",
+      "config": {
+        "provider": "gemini",
+        "voiceId": "Kore",
+        "text": "Refused prompt test.",
+        "apiKey": "gk-gemini-unit",
+        "targetLanguage": "en-US"
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://generativelanguage.googleapis.com/v1beta/interactions",
+      "expectedHeadersContain": {
+        "x-goog-api-key": "gk-gemini-unit"
+      },
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {
+        "/store": false
+      },
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyText": "{\"status\":\"completed\",\"outputs\":[{\"type\":\"refusal\",\"refusal\":\"safety policy\"}]}"
+      },
+      "expectedResponseError": "rejected",
+      "expectedAudioBytesLen": null
+    },
+    {
+      "description": "MiniMax /v1/t2a_v2 injects Japanese language_boost and decodes hex audio when base_resp.status_code==0 and data.status==2",
+      "config": {
+        "provider": "minimax",
+        "voiceId": "Japanese_KindLady",
+        "text": "テストが完了しました。",
+        "apiKey": "mm-key-unit",
+        "targetLanguage": "ja-JP",
+        "speed": 1.1,
+        "pitchSteps": -2
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://api.minimax.cn/v1/t2a_v2",
+      "expectedHeadersContain": {
+        "Authorization": "Bearer mm-key-unit",
+        "Content-Type": "application/json"
+      },
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {
+        "/model": "speech-02-hd",
+        "/output_format": "hex",
+        "/language_boost": "Japanese",
+        "/voice_setting/voice_id": "Japanese_KindLady",
+        "/voice_setting/pitch": -2,
+        "/audio_setting/sample_rate": 32000
+      },
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyText": "{\"base_resp\":{\"status_code\":0},\"data\":{\"status\":2,\"audio\":\"FFFB906411223344\"}}"
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 8
+    },
+    {
+      "description": "MiniMax base_resp.status_code 1002 maps to SpeechErrorCode::RateLimited for retry eligibility",
+      "config": {
+        "provider": "minimax",
+        "voiceId": "male-qn-qingse",
+        "text": "限流状态码测试。",
+        "apiKey": "mm-key-unit",
+        "targetLanguage": "zh-CN"
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://api.minimax.cn/v1/t2a_v2",
+      "expectedHeadersContain": {},
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {},
+      "expectedBodyAbsentPointers": [
+        "/language_boost"
+      ],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyText": "{\"base_resp\":{\"status_code\":1002,\"status_msg\":\"rate limit\"}}"
+      },
+      "expectedResponseError": "rateLimited",
+      "expectedAudioBytesLen": null
+    },
+    {
+      "description": "MiniMax base_resp.status_code 1008 maps to SpeechErrorCode::QuotaExceeded",
+      "config": {
+        "provider": "minimax",
+        "voiceId": "male-qn-qingse",
+        "text": "余额不足状态码测试。",
+        "apiKey": "mm-key-unit",
+        "targetLanguage": "zh-CN"
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://api.minimax.cn/v1/t2a_v2",
+      "expectedHeadersContain": {},
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {},
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyText": "{\"base_resp\":{\"status_code\":1008,\"status_msg\":\"insufficient balance\"}}"
+      },
+      "expectedResponseError": "quotaExceeded",
+      "expectedAudioBytesLen": null
+    },
+    {
+      "description": "Qwen CosyVoice domestic WebSocket builds run-task/continue-task/finish-task duplex frames and concatenates binary MP3 frames",
+      "config": {
+        "provider": "qwen",
+        "voiceId": "longxiaochun_v2",
+        "text": "千问双工流式语音合成。",
+        "apiKey": "qw-key-unit",
+        "targetLanguage": "zh-CN",
+        "speed": 1.0,
+        "volumePercent": 90,
+        "qwenEndpoint": {
+          "mode": "domestic"
+        },
+        "requestId": "task-qwen-01"
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "wss",
+      "expectedMethod": "WS",
+      "expectedUrl": "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+      "expectedHeadersContain": {
+        "Authorization": "Bearer qw-key-unit"
+      },
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {},
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 3,
+      "expectedWsSubstrings": [
+        "\"action\":\"run-task\"",
+        "\"action\":\"continue-task\"",
+        "\"action\":\"finish-task\"",
+        "\"task_id\":\"task-qwen-01\""
+      ],
+      "mockResponse": {
+        "httpStatus": 101,
+        "wsTextEvents": [
+          "{\"header\":{\"event\":\"task-started\"}}",
+          "{\"header\":{\"event\":\"task-finished\"}}"
+        ],
+        "wsBinaryFramesBase64": [
+          "//uQZA==",
+          "//uQZA=="
+        ]
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 8
+    },
+    {
+      "description": "Qwen CosyVoice workspace WebSocket routes to workspace_id.region.maas.aliyuncs.com and maps task-failed to Rejected",
+      "config": {
+        "provider": "qwen",
+        "voiceId": "longxiaochun_v2",
+        "text": "千问专属工作空间测试。",
+        "apiKey": "qw-key-unit",
+        "targetLanguage": "zh-CN",
+        "qwenEndpoint": {
+          "mode": "workspace",
+          "workspace_id": "ws-prod99",
+          "region": "cn-beijing"
+        },
+        "requestId": "task-qwen-02"
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "wss",
+      "expectedMethod": "WS",
+      "expectedUrl": "wss://ws-prod99.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference",
+      "expectedHeadersContain": {
+        "Authorization": "Bearer qw-key-unit"
+      },
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {},
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 3,
+      "expectedWsSubstrings": [
+        "\"task_id\":\"task-qwen-02\""
+      ],
+      "mockResponse": {
+        "httpStatus": 101,
+        "wsTextEvents": [
+          "{\"header\":{\"event\":\"task-failed\",\"error_message\":\"invalid voice\"}}"
+        ],
+        "wsBinaryFramesBase64": []
+      },
+      "expectedResponseError": "rejected",
+      "expectedAudioBytesLen": null
+    },
+    {
+      "description": "Doubao /api/v3/tts/unidirectional stringifies additions JSON and reassembles NDJSON base64 audio lines",
+      "config": {
+        "provider": "doubao",
+        "voiceId": "zh_female_vv_uranus_bigtts",
+        "text": "豆包单向流式语音合成。",
+        "apiKey": "db-key-unit",
+        "targetLanguage": "zh-CN",
+        "model": "seed-tts-2.0",
+        "instructions": "Steady news anchor",
+        "speed": 1.2,
+        "pitchSteps": 3,
+        "requestId": "req-doubao-01"
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+      "expectedHeadersContain": {
+        "X-Api-Key": "db-key-unit",
+        "X-Api-Resource-Id": "seed-tts-2.0",
+        "X-Api-Request-Id": "req-doubao-01"
+      },
+      "expectedHeadersAbsent": [
+        "Authorization"
+      ],
+      "expectedBodyPointers": {
+        "/req_params/speaker": "zh_female_vv_uranus_bigtts",
+        "/req_params/audio_params/sample_rate": 24000,
+        "/req_params/audio_params/speech_rate": 20,
+        "/req_params/audio_params/pitch_rate": 3
+      },
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyText": "{\"code\":0,\"data\":\"//uQZA==\"}\n{\"code\":20000000,\"data\":\"//uQZA==\"}\n"
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 8
+    },
+    {
+      "description": "Grok /v1/tts omits model field, clamps speed to 1.5, and resolves multilingual ara voice language dynamically from targetLanguage",
+      "config": {
+        "provider": "grok",
+        "voiceId": "ara",
+        "text": "マルチリンガル音声の動的言語解決。",
+        "apiKey": "xai-key-unit",
+        "targetLanguage": "ja-JP",
+        "catalogVoiceLanguage": null,
+        "model": "grok-tts-ignored",
+        "speed": 1.9
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://api.x.ai/v1/tts",
+      "expectedHeadersContain": {
+        "Authorization": "Bearer xai-key-unit",
+        "Content-Type": "application/json"
+      },
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {
+        "/voice_id": "ara",
+        "/language": "ja",
+        "/speed": 1.5
+      },
+      "expectedBodyAbsentPointers": [
+        "/model"
+      ],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyBase64": "//uQZA=="
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 4
+    },
+    {
+      "description": "MiMo /v1/chat/completions sends api-key header without Authorization and decodes choices[0].message.audio.data",
+      "config": {
+        "provider": "mimo",
+        "voiceId": "mimo_default",
+        "text": "小米语音合成测试。",
+        "apiKey": "mimo-key-unit",
+        "targetLanguage": "zh-CN",
+        "model": "mimo-v2.5-tts"
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://api.xiaomimimo.com/v1/chat/completions",
+      "expectedHeadersContain": {
+        "api-key": "mimo-key-unit",
+        "Content-Type": "application/json"
+      },
+      "expectedHeadersAbsent": [
+        "Authorization"
+      ],
+      "expectedBodyPointers": {
+        "/model": "mimo-v2.5-tts",
+        "/messages/0/role": "assistant",
+        "/audio/format": "mp3",
+        "/audio/voice": "mimo_default"
+      },
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyText": "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"audio\":{\"data\":\"//uQZA==\"}}}]}"
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 4
+    },
+    {
+      "description": "DeepSeek voice synthesis fails fast with SpeechErrorCode::UnsupportedProvider",
+      "config": {
+        "provider": "deepseek",
+        "voiceId": "none",
+        "text": "DeepSeek does not have TTS.",
+        "apiKey": "ds-key-unit",
+        "targetLanguage": "en-US"
+      },
+      "expectedRequestError": "unsupportedProvider",
+      "expectedTransportProtocol": null,
+      "expectedMethod": null,
+      "expectedUrl": null,
+      "expectedHeadersContain": {},
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {},
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 0,
+      "expectedWsSubstrings": [],
+      "mockResponse": null,
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": null
+    },
+    {
+      "description": "EdgeTTS keyless WebSocket appends Sec-MS-GEC query params, escapes SSML entities, ignores Path:audio.metadata frames, and extracts Path:audio bytes on Path:turn.end",
+      "config": {
+        "provider": "edgeTTS",
+        "voiceId": "zh-CN-XiaoxiaoNeural",
+        "text": "Edge <TTS> & 免费兜底。",
+        "apiKey": null,
+        "targetLanguage": "zh-CN",
+        "speed": 1.1,
+        "pitchSteps": -3,
+        "volumePercent": 85,
+        "requestId": "edge-req-01",
+        "edgeNowUnixSecs": 1794103200.0,
+        "edgeClockSkewSecs": 0.0
+      },
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "wss",
+      "expectedMethod": "WS",
+      "expectedUrl": "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&Sec-MS-GEC=50F1BEF68963715354C8D4085E46DC6F9A0ED550227D5DF4F804ED7F5A9FE441&Sec-MS-GEC-Version=1-143.0.3650.75",
+      "expectedHeadersContain": {},
+      "expectedHeadersAbsent": [
+        "Authorization"
+      ],
+      "expectedBodyPointers": {},
+      "expectedBodyAbsentPointers": [],
+      "expectedWsFrameCount": 2,
+      "expectedWsSubstrings": [
+        "Path:speech.config",
+        "audio-24khz-48kbitrate-mono-mp3",
+        "X-RequestId:edge-req-01",
+        "Edge &lt;TTS&gt; &amp; 免费兜底。",
+        "pitch='-3Hz' rate='+10%' volume='-15%'"
+      ],
+      "mockResponse": {
+        "httpStatus": 101,
+        "wsTextEvents": [
+          "X-RequestId:edge-req-01\r\nPath:turn.start\r\n\r\n{}",
+          "X-RequestId:edge-req-01\r\nPath:turn.end\r\n\r\n{}"
+        ],
+        "wsBinaryFramesBase64": [
+          "ADRDb250ZW50LVR5cGU6YXBwbGljYXRpb24vanNvbg0KUGF0aDphdWRpby5tZXRhZGF0YQ0Ke30=",
+          "ACVDb250ZW50LVR5cGU6YXVkaW8vbXBlZw0KUGF0aDphdWRpbw0K//uQZBEiM0Q="
+        ]
+      },
+      "expectedResponseError": null,
+      "expectedAudioBytesLen": 8
+    }
+  ],
+  "edge_drm_cases": [
+    {
+      "description": "Edge Sec-MS-GEC produces deterministic 64-char uppercase SHA-256 hex at window boundary 1794103200",
+      "clientNowUnixSecs": 1794103200.0,
+      "initialSkewSecs": 0.0,
+      "serverDateHeader": null,
+      "expectedAppliedDateHeader": false,
+      "expectedSkewSecs": 0.0,
+      "expectedSecMsGec": "50F1BEF68963715354C8D4085E46DC6F9A0ED550227D5DF4F804ED7F5A9FE441"
+    },
+    {
+      "description": "Edge Sec-MS-GEC rounds down within the same 300-second window (1794103399 -> same token as 1794103200)",
+      "clientNowUnixSecs": 1794103399.0,
+      "initialSkewSecs": 0.0,
+      "serverDateHeader": null,
+      "expectedAppliedDateHeader": false,
+      "expectedSkewSecs": 0.0,
+      "expectedSecMsGec": "50F1BEF68963715354C8D4085E46DC6F9A0ED550227D5DF4F804ED7F5A9FE441"
+    },
+    {
+      "description": "Edge Sec-MS-GEC advances to a new 64-char uppercase token at the next 300-second boundary (1794103500)",
+      "clientNowUnixSecs": 1794103500.0,
+      "initialSkewSecs": 0.0,
+      "serverDateHeader": null,
+      "expectedAppliedDateHeader": false,
+      "expectedSkewSecs": 0.0,
+      "expectedSecMsGec": "AF796415BB0D821B48E20FC78ED5FDF04ABB1F0BFA76CC3432C2A74CBBEC4BC8"
+    },
+    {
+      "description": "Edge HTTP 403 Date header recalibrates clock skew (+600s) and rotates Sec-MS-GEC token",
+      "clientNowUnixSecs": 1794103200.0,
+      "initialSkewSecs": 0.0,
+      "serverDateHeader": "Sun, 08 Nov 2026 02:10:00 GMT",
+      "expectedAppliedDateHeader": true,
+      "expectedSkewSecs": 600.0,
+      "expectedSecMsGec": "28B50909F6963F1DAE68AFF0A27E20D05874523313D0E8E010E0DC9FC3DAC898"
+    }
+  ],
+  "chunking_and_framing_cases": [
+    {
+      "description": "Sentence and clause boundary splitter packs segments <= 180 chars and splits long clauses cleanly",
+      "kind": "split_speech_chunks",
+      "inputText": "第一句简短汇报已经完成，构建脚本与静态类型边界检查均顺利通过，所有模块耗时都在预期范围之内，没有任何警告或遗留临时目录，下面进入音频合成与连续播放队列的详细回归核验阶段以确保每一项契约都得到严格证明，并且每个分块的长度都准确受控在上限之内。第二句包含多个子句：首先验证了九家语音服务商的请求头与响应解码，其次检查了采样缓冲区的连续拼接与前置标签剥离，最后确认了门禁状态机在自然播完后不会误锁恢复标志；所有三十五个黄金测试向量均在预期时间内顺利完成，为后续桌面端界面接线打下坚实基础。",
+      "repeatCount": 1,
+      "expectedError": null,
+      "expectedChunkCount": 2,
+      "expectedMaxChunkChars": 180
+    },
+    {
+      "description": "Utterance exceeding 12,000 characters is rejected with SpeechErrorCode::Configuration",
+      "kind": "split_speech_chunks",
+      "inputText": "あ",
+      "repeatCount": 12001,
+      "expectedError": "configuration",
+      "expectedChunkCount": 0,
+      "expectedMaxChunkChars": 0
+    },
+    {
+      "description": "ID3v2 synchsafe tag without footer is stripped from mid-stream MP3 chunk",
+      "kind": "drop_id3v2",
+      "inputBase64": "SUQzBAAAAAAABQAAAAAA//uQZA==",
+      "expectedOutputBase64": "//uQZA=="
+    },
+    {
+      "description": "ID3v2 synchsafe tag with 10-byte footer flag (0x10) strips header, payload, and 10-byte footer",
+      "kind": "drop_id3v2",
+      "inputBase64": "SUQzBAAQAAAABQAAAAAAAAAAAAAAAAAAAP/7kGQ=",
+      "expectedOutputBase64": "//uQZA=="
+    },
+    {
+      "description": "44-byte 24kHz 16-bit mono WAV header is validated and stripped into exact signed 16-bit PCM samples",
+      "kind": "wav_to_pcm16",
+      "inputBase64": "UklGRiwAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQgAAACwBFD7SA248g==",
+      "expectedSamples": [
+        1200,
+        -1200,
+        3400,
+        -3400
+      ],
+      "expectedError": null
+    },
+    {
+      "description": "AVSpeechSynthesizer SystemVoiceParams splits at 700 chars and clamps rate (0.0..=1.0) and semitone pitch (0.5..=2.0)",
+      "kind": "system_voice_params",
+      "inputText": "系统语音分段测试。",
+      "repeatCount": 100,
+      "speed": 2.5,
+      "pitchSteps": -18,
+      "volumePercent": 80,
+      "expectedChunkCount": 2,
+      "expectedMaxChunkChars": 700,
+      "expectedRate": 1.0,
+      "expectedPitchMultiplier": 0.5,
+      "expectedVolume": 0.8
+    }
+  ],
+  "playback_session_cases": [
+    {
+      "description": "1. Multi-chunk continuous PCM queueing (#188): 3 chunks append into a single continuous stream (player_init_count == 1, max_concurrency_used == 2) with mid-stream ID3v2 tags stripped",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-multi-188",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "第一段语音用于启动连续播放队列并验证播放器初始化次数在整个多块播报周期内始终严格保持为一，同时通过补充足够丰富的上下文描述使当前句子的字符长度稳定保持在一百二十字以上，从而让分词器在句号边界处将其切分为独立的第一块合成请求并且绝不与后续句子合并。第二段语音带有内嵌的同步安全标签头与可选的十字节页脚，音频解码器需要在把采样帧追加进同一个连续单声道缓冲区之前自动剥离这些元数据字节，从而彻底消除多块拼接交界处的爆音与重新初始化停顿现象，并且保证此句同样超过一百一十字以维持独立分块。第三段语音用于完成整条长篇播报并验证正常合成路径下的最大并发度严格限制为二，确保前一块正在播放的同时下一块已经在后台完成预取合成，所有采样最终都顺畅地流入同一个世代绑定的播放队列之中，完美收尾整套多块连续合成与播放流程的自动化回归检验。",
+        "generation": 1
+      },
+      "context": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "apiKey": "sk-openai",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": false
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 200,
+            "bodyBase64": "SUQzBAAAAAAABQAAAAAA//uQZA=="
+          },
+          {
+            "httpStatus": 200,
+            "bodyBase64": "SUQzBAAQAAAABQAAAAAAAAAAAAAAAAAAAP/7kGQ="
+          },
+          {
+            "httpStatus": 200,
+            "bodyBase64": "//uQZA=="
+          }
+        ]
+      },
+      "expectedFinalStage": "primary",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 3,
+      "expectedPcmSamplesQueued": 48,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 2,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "2. Gemini multi-chunk WAV 44-byte header stripping and continuous PCM queueing into one stream",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-gemini-wav",
+        "speaker": {
+          "source": "claudeCode",
+          "sessionId": "__platform__"
+        },
+        "text": "First chunk of the Gemini synthesis verification message is padded with enough descriptive words so that the sentence splitter produces two separate synthesis requests under the one hundred eighty character limit. Second chunk of the Gemini synthesis message verifies that each forty-four byte WAV header is stripped cleanly before appending samples.",
+        "generation": 2
+      },
+      "context": {
+        "provider": "gemini",
+        "voiceId": "Kore",
+        "apiKey": "gk-gemini",
+        "targetLanguage": "en-US",
+        "speakerTitle": "Claude",
+        "allowsFallback": false
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 200,
+            "bodyText": "{\"status\":\"completed\",\"outputs\":[{\"content\":[{\"mime_type\":\"audio/wav\",\"data\":\"UklGRiwAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQgAAACwBFD7SA248g==\"}]}]}"
+          },
+          {
+            "httpStatus": 200,
+            "bodyText": "{\"status\":\"completed\",\"outputs\":[{\"content\":[{\"mime_type\":\"audio/wav\",\"data\":\"UklGRiwAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQgAAACwBFD7SA248g==\"}]}]}"
+          }
+        ]
+      },
+      "expectedFinalStage": "primary",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 2,
+      "expectedPcmSamplesQueued": 8,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 2,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "3. GenerationId preemption mid-synthesis (cancelled_at_chunk: 1) flushes queued PCM samples from superseded generation and emits no bogus failure transition",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-preempted",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "第一段语音用于启动连续播放队列并验证播放器初始化次数在整个多块播报周期内始终严格保持为一，同时通过补充足够丰富的上下文描述使当前句子的字符长度稳定保持在一百二十字以上，从而让分词器在句号边界处将其切分为独立的第一块合成请求并且绝不与后续句子合并。第二段语音带有内嵌的同步安全标签头与可选的十字节页脚，音频解码器需要在把采样帧追加进同一个连续单声道缓冲区之前自动剥离这些元数据字节，从而彻底消除多块拼接交界处的爆音与重新初始化停顿现象，并且保证此句同样超过一百一十字以维持独立分块。",
+        "generation": 3
+      },
+      "context": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "apiKey": "sk-openai",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": true,
+        "cancelledAtChunk": 1
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 200,
+            "bodyBase64": "//uQZA=="
+          }
+        ]
+      },
+      "expectedFinalStage": "primary",
+      "expectedErrorCode": "cancelled",
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 16,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 2,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": false,
+      "expectedTransitionKinds": []
+    },
+    {
+      "description": "4. #114 natural drain (Idle) followed by pause/unpause does NOT latch needs_resume, whereas active Playing pause latches needs_resume",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-drain-114",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "测试自然播完后的暂停门控状态。",
+        "generation": 4
+      },
+      "context": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "apiKey": "sk-openai",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": false
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 200,
+            "bodyBase64": "//uQZA=="
+          }
+        ]
+      },
+      "verifyDrainAndGate": true,
+      "expectedFinalStage": "primary",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 16,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "5. Primary RateLimited (HTTP 429) retries Primary once serially (max_concurrency_used == 1) and succeeds on PrimaryRetry",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-retry-429",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "主服务商遇到四二九限流后串行重试一次并成功。",
+        "generation": 5
+      },
+      "context": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "apiKey": "sk-openai",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": true
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 429
+          }
+        ],
+        "primaryRetry": [
+          {
+            "httpStatus": 200,
+            "bodyBase64": "//uQZA=="
+          }
+        ]
+      },
+      "expectedFinalStage": "primaryRetry",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 16,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "6. Serial fallback cascade Primary -> EdgeFallback when allowsFallback is true (selects ja-JP-NanamiNeural for Japanese)",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-edge-fallback",
+        "speaker": {
+          "source": "claudeCode",
+          "sessionId": "__platform__"
+        },
+        "text": "プライマリが失敗したためエッジ音声へフォールバックします。",
+        "generation": 6
+      },
+      "context": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "apiKey": "sk-openai",
+        "targetLanguage": "ja-JP",
+        "speakerTitle": "Claude",
+        "allowsFallback": true
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 502
+          }
+        ],
+        "edgeFallback": [
+          {
+            "httpStatus": 101,
+            "wsTextEvents": [
+              "Path:turn.end"
+            ],
+            "wsBinaryFramesBase64": [
+              "ACVDb250ZW50LVR5cGU6YXVkaW8vbXBlZw0KUGF0aDphdWRpbw0K//uQZBEiM0Q="
+            ]
+          }
+        ]
+      },
+      "expectedFinalStage": "edgeFallback",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 16,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": true,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "7. Serial fallback cascade Primary -> EdgeFallback -> SystemVoice when both Primary and Edge fail and allowsFallback is true",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-sys-fallback",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "主服务与免费云端均不可用时回退到系统语音。",
+        "generation": 7
+      },
+      "context": {
+        "provider": "minimax",
+        "voiceId": "male-qn-qingse",
+        "apiKey": "mm-key",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": true
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 200,
+            "bodyText": "{\"base_resp\":{\"status_code\":1008}}"
+          }
+        ],
+        "edgeFallback": [
+          {
+            "httpStatus": 503
+          }
+        ]
+      },
+      "expectedFinalStage": "systemVoice",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 32,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": true,
+      "expectedUsedSystemVoiceFallback": true,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "8. Keyless EdgeTTS primary automatically falls back to SystemVoice even when allowsFallback is false",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-edge-to-sys",
+        "speaker": {
+          "source": "geminiCli",
+          "sessionId": "__platform__"
+        },
+        "text": "Edge primary failure falls back to macOS system speech.",
+        "generation": 8
+      },
+      "context": {
+        "provider": "edgeTTS",
+        "voiceId": "en-US-JennyNeural",
+        "apiKey": null,
+        "targetLanguage": "en-US",
+        "speakerTitle": "Gemini",
+        "allowsFallback": false
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 503
+          }
+        ]
+      },
+      "expectedFinalStage": "systemVoice",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 32,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": true,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "9. Non-Edge primary with allowsFallback == false fails directly without cascading to Edge or SystemVoice and hides capsule",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-no-fallback",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "关闭兜底开关时遇到凭据失败直接报错。",
+        "generation": 9
+      },
+      "context": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "apiKey": "sk-bad",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": false
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 401
+          }
+        ]
+      },
+      "expectedFinalStage": "primary",
+      "expectedErrorCode": "credentials",
+      "expectedChunksSynthesized": 0,
+      "expectedPcmSamplesQueued": 0,
+      "expectedPlayerInitCount": 0,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": false,
+      "expectedTransitionKinds": [
+        "failed"
+      ]
+    },
+    {
+      "description": "10. StreamInterrupted mid-stream lock: when chunk 0 already emitted PCM samples and chunk 1 fails, aborts immediately without triggering Edge or SystemVoice fallback",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-stream-interrupted",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "第一段语音用于启动连续播放队列并验证播放器初始化次数在整个多块播报周期内始终严格保持为一，同时通过补充足够丰富的上下文描述使当前句子的字符长度稳定保持在一百二十字以上，从而让分词器在句号边界处将其切分为独立的第一块合成请求并且绝不与后续句子合并。第二段语音带有内嵌的同步安全标签头与可选的十字节页脚，音频解码器需要在把采样帧追加进同一个连续单声道缓冲区之前自动剥离这些元数据字节，从而彻底消除多块拼接交界处的爆音与重新初始化停顿现象，并且保证此句同样超过一百一十字以维持独立分块。",
+        "generation": 10
+      },
+      "context": {
+        "provider": "openai",
+        "voiceId": "alloy",
+        "apiKey": "sk-openai",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": true,
+        "pullFirstChunkImmediately": true
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 200,
+            "bodyBase64": "//uQZA=="
+          },
+          {
+            "httpStatus": 502
+          }
+        ]
+      },
+      "expectedFinalStage": "primary",
+      "expectedErrorCode": "streamInterrupted",
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 16,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 2,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "failed"
+      ]
+    },
+    {
+      "description": "11. EdgeTTS HTTP 403 with Date header recalibrates EdgeSecMsGecClock skew and succeeds on serial PrimaryRetry",
+      "effect": {
+        "effect": "synthesizeAndSpeak",
+        "report_id": "rep-edge-403-skew",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "text": "Edge 时钟偏移四零三自动校准重试。",
+        "generation": 11
+      },
+      "context": {
+        "provider": "edgeTTS",
+        "voiceId": "zh-CN-XiaoxiaoNeural",
+        "apiKey": null,
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "allowsFallback": false
+      },
+      "scriptedResponses": {
+        "primary": [
+          {
+            "httpStatus": 403,
+            "dateHeader": "Sun, 08 Nov 2026 02:10:00 GMT"
+          }
+        ],
+        "primaryRetry": [
+          {
+            "httpStatus": 101,
+            "wsTextEvents": [
+              "Path:turn.end"
+            ],
+            "wsBinaryFramesBase64": [
+              "ACVDb250ZW50LVR5cGU6YXVkaW8vbXBlZw0KUGF0aDphdWRpbw0K//uQZBEiM0Q="
+            ]
+          }
+        ]
+      },
+      "expectedFinalStage": "primaryRetry",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 16,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": true,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": true,
+      "expectedTransitionKinds": [
+        "started",
+        "finished"
+      ]
+    },
+    {
+      "description": "12. SpeakFailureNotice synthesizes localized refusal sentence once in speaker's own voice (max_concurrency == 1, no retry, no fallback, showed_capsule == false, transition == Failed)",
+      "effect": {
+        "effect": "speakFailureNotice",
+        "report_id": "rep-failure-notice",
+        "speaker": {
+          "source": "codex",
+          "sessionId": "__platform__"
+        },
+        "reason": "languageOrVoice"
+      },
+      "context": {
+        "provider": "qwen",
+        "voiceId": "longxiaochun_v2",
+        "apiKey": "qw-key",
+        "targetLanguage": "zh-CN",
+        "speakerTitle": "Codex",
+        "isOpening": false,
+        "allowsFallback": true
+      },
+      "scriptedResponses": {
+        "failureNotice": [
+          {
+            "httpStatus": 101,
+            "wsTextEvents": [
+              "{\"header\":{\"event\":\"task-finished\"}}"
+            ],
+            "wsBinaryFramesBase64": [
+              "//uQZA=="
+            ]
+          }
+        ]
+      },
+      "expectedFinalStage": "failureNotice",
+      "expectedErrorCode": null,
+      "expectedChunksSynthesized": 1,
+      "expectedPcmSamplesQueued": 16,
+      "expectedPlayerInitCount": 1,
+      "expectedMaxConcurrencyUsed": 1,
+      "expectedEdgeClockRecalibrated": false,
+      "expectedUsedEdgeFallback": false,
+      "expectedUsedSystemVoiceFallback": false,
+      "expectedShowedCapsule": false,
+      "expectedTransitionKinds": [
+        "failed"
+      ]
+    }
+  ]
+}

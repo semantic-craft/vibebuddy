@@ -2,9 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    FailureNoticeReason, GenerationId, SpeechErrorCode, SummaryForm, SummaryProvider, VoiceProvider,
+    DomainEffect, FailureNoticeReason, GenerationId, PlaybackTransition, SpeechErrorCode,
+    SummaryForm, SummaryProvider, VoiceProvider,
 };
-use sonori_macos_sys::{TextLanguageCheck, sha256_hex_upper, split_text_into_bounded_chunks};
+use sonori_macos_sys::{
+    SystemSpeechBackend, SystemVoiceParams, TextLanguageCheck, sha256_hex_lower, sha256_hex_upper,
+    split_text_into_bounded_chunks,
+};
 use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1143,7 +1147,10 @@ pub fn extract_edge_ws_audio_payload(
             "edge binary frame header is not valid UTF-8",
         )
     })?;
-    if header_str.contains("Path:audio") {
+    let is_audio_path = header_str
+        .lines()
+        .any(|line| line.trim().eq_ignore_ascii_case("Path:audio"));
+    if is_audio_path {
         Ok(Some(&frame[2 + header_len..]))
     } else {
         Ok(None)
@@ -1270,7 +1277,7 @@ pub fn build_provider_request(
                 }
             }
             if (cfg.speed - 1.0).abs() > 1e-4 {
-                body["speed"] = serde_json::json!((cfg.speed * 100.0).round() / 100.0);
+                body["speed"] = serde_json::json!(((cfg.speed as f64) * 100.0).round() / 100.0);
             }
             Ok(ProviderWireSpec {
                 provider: cfg.provider,
@@ -1499,7 +1506,7 @@ pub fn build_provider_request(
                 "language": resolved_lang
             });
             if (cfg.speed - 1.0).abs() > 1e-4 {
-                let clamped = (cfg.speed.clamp(0.7, 1.5) * 100.0).round() / 100.0;
+                let clamped = ((cfg.speed.clamp(0.7, 1.5) as f64) * 100.0).round() / 100.0;
                 body["speed"] = serde_json::json!(clamped);
             }
             Ok(ProviderWireSpec {
@@ -1939,6 +1946,904 @@ pub fn parse_provider_response(
             Ok(out)
         }
         VoiceProvider::Deepseek => unreachable!(),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackGateState {
+    pub paused: bool,
+    pub dnd_blocked: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum QueuePlaybackState {
+    Idle,
+    Buffering,
+    Playing,
+    Paused { needs_resume: bool },
+    DndBlocked { needs_resume: bool },
+}
+
+/// Single continuous 24kHz 16-bit mono PCM buffer bound to [`GenerationId`].
+/// Appending synthesized chunks directly into one stream avoids `#188` inter-chunk player
+/// tear-down/re-init pauses, while `update_gate` enforces `#114` so natural drain (`Idle`)
+/// never latches `needs_resume`.
+#[derive(Debug, Clone)]
+pub struct ContinuousPcmQueue {
+    pub current_generation: GenerationId,
+    pub state: QueuePlaybackState,
+    pub gate: PlaybackGateState,
+    pub samples: VecDeque<i16>,
+    pub chunks_appended_in_current_job: usize,
+    pub emitted_any_frame_in_current_job: bool,
+    pub player_init_count: usize,
+}
+
+impl Default for ContinuousPcmQueue {
+    fn default() -> Self {
+        Self::new(GenerationId(1))
+    }
+}
+
+impl ContinuousPcmQueue {
+    pub fn new(initial_generation: GenerationId) -> Self {
+        Self {
+            current_generation: initial_generation,
+            state: QueuePlaybackState::Idle,
+            gate: PlaybackGateState::default(),
+            samples: VecDeque::new(),
+            chunks_appended_in_current_job: 0,
+            emitted_any_frame_in_current_job: false,
+            player_init_count: 0,
+        }
+    }
+
+    pub fn append_pcm_chunk(
+        &mut self,
+        generation: GenerationId,
+        chunk_samples: &[i16],
+    ) -> bool {
+        if generation != self.current_generation || chunk_samples.is_empty() {
+            return false;
+        }
+        if self.player_init_count == 0 {
+            self.player_init_count = 1;
+        }
+        self.samples.extend(chunk_samples.iter().copied());
+        self.chunks_appended_in_current_job += 1;
+        if self.gate.dnd_blocked {
+            self.state = QueuePlaybackState::DndBlocked { needs_resume: true };
+        } else if self.gate.paused {
+            self.state = QueuePlaybackState::Paused { needs_resume: true };
+        } else {
+            self.state = QueuePlaybackState::Playing;
+        }
+        true
+    }
+
+    pub fn pull_samples(&mut self, out: &mut [i16]) -> usize {
+        if self.state != QueuePlaybackState::Playing
+            || self.gate.paused
+            || self.gate.dnd_blocked
+            || out.is_empty()
+        {
+            return 0;
+        }
+        let count = out.len().min(self.samples.len());
+        for slot in out.iter_mut().take(count) {
+            *slot = self.samples.pop_front().unwrap();
+        }
+        if count > 0 {
+            self.emitted_any_frame_in_current_job = true;
+        }
+        if self.samples.is_empty() {
+            self.state = QueuePlaybackState::Idle;
+        }
+        count
+    }
+
+    pub fn advance_generation(&mut self, next_gen: GenerationId) {
+        self.current_generation = next_gen;
+        self.samples.clear();
+        self.chunks_appended_in_current_job = 0;
+        self.emitted_any_frame_in_current_job = false;
+        self.state = QueuePlaybackState::Idle;
+    }
+
+    pub fn update_gate(&mut self, gate: PlaybackGateState) -> bool {
+        let was_active_or_latched = match self.state {
+            QueuePlaybackState::Playing => !self.samples.is_empty(),
+            QueuePlaybackState::Paused { needs_resume }
+            | QueuePlaybackState::DndBlocked { needs_resume } => {
+                needs_resume && !self.samples.is_empty()
+            }
+            QueuePlaybackState::Idle | QueuePlaybackState::Buffering => false,
+        };
+        self.gate = gate;
+
+        if gate.dnd_blocked {
+            self.state = if was_active_or_latched {
+                QueuePlaybackState::DndBlocked { needs_resume: true }
+            } else {
+                QueuePlaybackState::Idle
+            };
+            false
+        } else if gate.paused {
+            self.state = if was_active_or_latched {
+                QueuePlaybackState::Paused { needs_resume: true }
+            } else {
+                QueuePlaybackState::Idle
+            };
+            false
+        } else if was_active_or_latched && !self.samples.is_empty() {
+            self.state = QueuePlaybackState::Playing;
+            true
+        } else {
+            self.state = QueuePlaybackState::Idle;
+            false
+        }
+    }
+
+    pub fn needs_resume(&self) -> bool {
+        matches!(
+            self.state,
+            QueuePlaybackState::Paused { needs_resume: true }
+                | QueuePlaybackState::DndBlocked { needs_resume: true }
+        )
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ProviderSessionPool {
+    active_fingerprints: BTreeMap<(VoiceProvider, String), String>,
+    retired_fingerprints: Vec<(VoiceProvider, String, String)>,
+}
+
+impl ProviderSessionPool {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn origin_for(
+        provider: VoiceProvider,
+        qwen_endpoint: Option<&QwenEndpointMode>,
+    ) -> String {
+        match provider {
+            VoiceProvider::Openai => "https://api.openai.com".into(),
+            VoiceProvider::Gemini => "https://generativelanguage.googleapis.com".into(),
+            VoiceProvider::Minimax => "https://api.minimax.cn".into(),
+            VoiceProvider::Qwen => {
+                let host = match qwen_endpoint.unwrap_or(&QwenEndpointMode::Domestic) {
+                    QwenEndpointMode::Domestic => "dashscope.aliyuncs.com".to_string(),
+                    QwenEndpointMode::International => "dashscope-intl.aliyuncs.com".to_string(),
+                    QwenEndpointMode::Workspace {
+                        workspace_id,
+                        region,
+                    } => format!("{workspace_id}.{region}.maas.aliyuncs.com"),
+                };
+                format!("wss://{host}")
+            }
+            VoiceProvider::Doubao => "https://openspeech.bytedance.com".into(),
+            VoiceProvider::Grok => "https://api.x.ai".into(),
+            VoiceProvider::Mimo => "https://api.xiaomimimo.com".into(),
+            VoiceProvider::Deepseek => "https://api.deepseek.com".into(),
+            VoiceProvider::EdgeTTS => "wss://speech.platform.bing.com".into(),
+        }
+    }
+
+    pub fn compute_fingerprint(origin: &str, api_key: &str) -> String {
+        sha256_hex_lower(format!("{}|{}", origin.trim(), api_key.trim()).as_bytes())
+    }
+
+    pub fn ensure_session(
+        &mut self,
+        provider: VoiceProvider,
+        origin: &str,
+        api_key: Option<&str>,
+    ) -> String {
+        let key_token = api_key.map(str::trim).unwrap_or("keyless");
+        let fp = Self::compute_fingerprint(origin, key_token);
+        let slot = (provider, origin.to_string());
+        if let Some(prev) = self.active_fingerprints.get(&slot) {
+            if prev != &fp {
+                self.retired_fingerprints
+                    .push((provider, origin.to_string(), prev.clone()));
+            }
+        }
+        self.active_fingerprints.insert(slot, fp.clone());
+        fp
+    }
+
+    pub fn set_credential(
+        &mut self,
+        provider: VoiceProvider,
+        origin: &str,
+        new_api_key: &str,
+    ) -> String {
+        self.ensure_session(provider, origin, Some(new_api_key))
+    }
+
+    pub fn active_fingerprint(&self, provider: VoiceProvider, origin: &str) -> Option<&str> {
+        self.active_fingerprints
+            .get(&(provider, origin.to_string()))
+            .map(String::as_str)
+    }
+
+    pub fn retired_fingerprints(&self) -> &[(VoiceProvider, String, String)] {
+        &self.retired_fingerprints
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FallbackStage {
+    Primary,
+    PrimaryRetry,
+    EdgeFallback,
+    SystemVoice,
+    FailureNotice,
+}
+
+pub fn edge_fallback_voice_for_language(target_lang: &str) -> &'static str {
+    let primary = TextLanguageCheck::normalize_primary_subtag(target_lang)
+        .unwrap_or_else(|| "en".to_string());
+    match primary.as_str() {
+        "zh" => "zh-CN-XiaoxiaoNeural",
+        "ja" => "ja-JP-NanamiNeural",
+        "ko" => "ko-KR-SunHiNeural",
+        _ => "en-US-JennyNeural",
+    }
+}
+
+pub trait SpeechTransport {
+    fn synthesize_chunk(
+        &mut self,
+        stage: FallbackStage,
+        chunk_index: usize,
+        concurrency_limit: usize,
+        spec: &ProviderWireSpec,
+    ) -> Result<ProviderWireResponse, SpeechSynthesisError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerVoiceContext {
+    pub provider: VoiceProvider,
+    pub voice_id: String,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    pub target_language: String,
+    #[serde(default)]
+    pub catalog_voice_language: Option<String>,
+    pub speaker_title: String,
+    #[serde(default)]
+    pub is_opening: bool,
+    #[serde(default)]
+    pub allows_fallback: bool,
+    #[serde(default = "default_speed")]
+    pub speed: f32,
+    #[serde(default)]
+    pub pitch_steps: i32,
+    #[serde(default = "default_volume")]
+    pub volume_percent: u8,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub instructions: Option<String>,
+    #[serde(default)]
+    pub qwen_endpoint: Option<QwenEndpointMode>,
+    #[serde(default)]
+    pub cancelled_at_chunk: Option<usize>,
+    #[serde(default)]
+    pub pull_first_chunk_immediately: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackSessionOutcome {
+    pub transitions: Vec<PlaybackTransition>,
+    pub final_stage: Option<FallbackStage>,
+    pub error_code: Option<SpeechErrorCode>,
+    pub chunks_synthesized: usize,
+    pub pcm_samples_queued: usize,
+    pub max_concurrency_used: usize,
+    pub edge_clock_recalibrated: bool,
+    pub used_edge_fallback: bool,
+    pub used_system_voice_fallback: bool,
+    pub showed_capsule: bool,
+}
+
+pub struct PlaybackSessionMachine<B: SystemSpeechBackend> {
+    pub queue: ContinuousPcmQueue,
+    pub session_pool: ProviderSessionPool,
+    pub edge_clock: EdgeSecMsGecClock,
+    pub system_backend: B,
+    pub client_now_unix_secs: f64,
+}
+
+impl<B: SystemSpeechBackend> PlaybackSessionMachine<B> {
+    pub fn new(initial_generation: GenerationId, system_backend: B) -> Self {
+        Self {
+            queue: ContinuousPcmQueue::new(initial_generation),
+            session_pool: ProviderSessionPool::new(),
+            edge_clock: EdgeSecMsGecClock::new(),
+            system_backend,
+            client_now_unix_secs: 1_794_103_200.0,
+        }
+    }
+
+    fn run_candidate_chunks(
+        &mut self,
+        generation: GenerationId,
+        chunks: &[String],
+        provider: VoiceProvider,
+        voice_id: &str,
+        api_key: Option<&str>,
+        ctx: &SpeakerVoiceContext,
+        stage: FallbackStage,
+        concurrency_limit: usize,
+        transport: &mut dyn SpeechTransport,
+        chunks_synthesized: &mut usize,
+        pcm_samples_queued: &mut usize,
+    ) -> Result<(), SpeechSynthesisError> {
+        let origin = ProviderSessionPool::origin_for(provider, ctx.qwen_endpoint.as_ref());
+        self.session_pool.ensure_session(provider, &origin, api_key);
+
+        let mut total_joined_bytes = 0usize;
+        for (chunk_idx, chunk_text) in chunks.iter().enumerate() {
+            if ctx.cancelled_at_chunk == Some(chunk_idx) {
+                self.queue.advance_generation(GenerationId(generation.0 + 1));
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::Cancelled,
+                    "utterance superseded mid-synthesis",
+                ));
+            }
+            if self.queue.current_generation != generation {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::Cancelled,
+                    "generation superseded",
+                ));
+            }
+
+            let cfg = ProviderSynthesisConfig {
+                provider,
+                voice_id: voice_id.to_string(),
+                text: chunk_text.clone(),
+                api_key: api_key.map(str::to_string),
+                target_language: ctx.target_language.clone(),
+                catalog_voice_language: ctx.catalog_voice_language.clone(),
+                model: ctx.model.clone(),
+                instructions: ctx.instructions.clone(),
+                speed: ctx.speed,
+                pitch_steps: ctx.pitch_steps,
+                volume_percent: ctx.volume_percent,
+                qwen_endpoint: ctx.qwen_endpoint.clone(),
+                request_id: Some(format!("gen-{}-chunk-{chunk_idx}", generation.0)),
+                edge_now_unix_secs: Some(self.client_now_unix_secs),
+                edge_clock_skew_secs: Some(self.edge_clock.skew_secs),
+            };
+            let spec = build_provider_request(&cfg)?;
+            let wire_resp =
+                transport.synthesize_chunk(stage, chunk_idx, concurrency_limit, &spec)?;
+            let raw_audio = parse_provider_response(provider, &wire_resp)?;
+
+            let normalized_audio: &[u8] = if chunk_idx > 0 && provider != VoiceProvider::Gemini {
+                drop_id3v2(&raw_audio)
+            } else {
+                &raw_audio
+            };
+            total_joined_bytes = total_joined_bytes.saturating_add(normalized_audio.len());
+            if total_joined_bytes > JOINED_MAX_AUDIO_BYTES {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::ExcessiveAudio,
+                    "joined audio exceeds 32MB utterance limit",
+                ));
+            }
+
+            let pcm_samples = decode_audio_to_pcm24k_mono(provider, normalized_audio)?;
+            if !self.queue.append_pcm_chunk(generation, &pcm_samples) {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::Cancelled,
+                    "generation changed before chunk append",
+                ));
+            }
+            *chunks_synthesized += 1;
+            *pcm_samples_queued += pcm_samples.len();
+
+            if chunk_idx == 0
+                && (ctx.pull_first_chunk_immediately || chunks.len() > 1)
+                && self.queue.state == QueuePlaybackState::Playing
+            {
+                let mut first_frame = [0i16; 8];
+                let _ = self.queue.pull_samples(&mut first_frame);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn execute_effect(
+        &mut self,
+        effect: &DomainEffect,
+        ctx: &SpeakerVoiceContext,
+        transport: &mut dyn SpeechTransport,
+    ) -> PlaybackSessionOutcome {
+        match effect {
+            DomainEffect::PersistSettingsOnly => PlaybackSessionOutcome {
+                transitions: Vec::new(),
+                final_stage: None,
+                error_code: None,
+                chunks_synthesized: 0,
+                pcm_samples_queued: 0,
+                max_concurrency_used: 0,
+                edge_clock_recalibrated: false,
+                used_edge_fallback: false,
+                used_system_voice_fallback: false,
+                showed_capsule: false,
+            },
+            DomainEffect::SpeakFailureNotice {
+                report_id,
+                speaker: _,
+                reason,
+            } => {
+                let gen = self.queue.current_generation;
+                let reason_code = match reason {
+                    FailureNoticeReason::SummaryOrTranslation => "summaryOrTranslation",
+                    FailureNoticeReason::LanguageOrVoice => "languageOrVoice",
+                    FailureNoticeReason::TooLong => "tooLong",
+                };
+                let Some(notice_text) = spoken_failure_notice(
+                    *reason,
+                    &ctx.speaker_title,
+                    Some(&ctx.target_language),
+                    ctx.is_opening,
+                ) else {
+                    return PlaybackSessionOutcome {
+                        transitions: vec![PlaybackTransition::Failed {
+                            report_id: report_id.clone(),
+                            generation: gen,
+                            reason_code: reason_code.into(),
+                        }],
+                        final_stage: None,
+                        error_code: None,
+                        chunks_synthesized: 0,
+                        pcm_samples_queued: 0,
+                        max_concurrency_used: 0,
+                        edge_clock_recalibrated: false,
+                        used_edge_fallback: false,
+                        used_system_voice_fallback: false,
+                        showed_capsule: false,
+                    };
+                };
+
+                let mut chunks_synthesized = 0;
+                let mut pcm_samples_queued = 0;
+                let notice_chunks = vec![notice_text];
+                let res = self.run_candidate_chunks(
+                    gen,
+                    &notice_chunks,
+                    ctx.provider,
+                    &ctx.voice_id,
+                    ctx.api_key.as_deref(),
+                    ctx,
+                    FallbackStage::FailureNotice,
+                    1,
+                    transport,
+                    &mut chunks_synthesized,
+                    &mut pcm_samples_queued,
+                );
+                let error_code = res.err().map(|e| e.code);
+                PlaybackSessionOutcome {
+                    transitions: vec![PlaybackTransition::Failed {
+                        report_id: report_id.clone(),
+                        generation: gen,
+                        reason_code: reason_code.into(),
+                    }],
+                    final_stage: Some(FallbackStage::FailureNotice),
+                    error_code,
+                    chunks_synthesized,
+                    pcm_samples_queued,
+                    max_concurrency_used: 1,
+                    edge_clock_recalibrated: false,
+                    used_edge_fallback: false,
+                    used_system_voice_fallback: false,
+                    showed_capsule: false,
+                }
+            }
+            DomainEffect::SynthesizeAndSpeak {
+                report_id,
+                speaker: _,
+                text,
+                generation,
+            } => {
+                if *generation < self.queue.current_generation {
+                    return PlaybackSessionOutcome {
+                        transitions: Vec::new(),
+                        final_stage: None,
+                        error_code: Some(SpeechErrorCode::Cancelled),
+                        chunks_synthesized: 0,
+                        pcm_samples_queued: 0,
+                        max_concurrency_used: 0,
+                        edge_clock_recalibrated: false,
+                        used_edge_fallback: false,
+                        used_system_voice_fallback: false,
+                        showed_capsule: false,
+                    };
+                }
+                if *generation > self.queue.current_generation
+                    || self.queue.chunks_appended_in_current_job > 0
+                {
+                    self.queue.advance_generation(*generation);
+                    self.system_backend.stop_immediately();
+                }
+
+                let chunks = match split_speech_chunks(text) {
+                    Ok(c) => c,
+                    Err(err) => {
+                        return PlaybackSessionOutcome {
+                            transitions: vec![PlaybackTransition::Failed {
+                                report_id: report_id.clone(),
+                                generation: *generation,
+                                reason_code: err.code.as_str().into(),
+                            }],
+                            final_stage: None,
+                            error_code: Some(err.code),
+                            chunks_synthesized: 0,
+                            pcm_samples_queued: 0,
+                            max_concurrency_used: 0,
+                            edge_clock_recalibrated: false,
+                            used_edge_fallback: false,
+                            used_system_voice_fallback: false,
+                            showed_capsule: false,
+                        };
+                    }
+                };
+
+                let mut chunks_synthesized = 0usize;
+                let mut pcm_samples_queued = 0usize;
+                let primary_concurrency = if chunks.len() > 1 {
+                    NORMAL_SYNTHESIS_MAX_CONCURRENCY
+                } else {
+                    1
+                };
+                let mut max_concurrency_used = primary_concurrency;
+                let mut edge_clock_recalibrated = false;
+                let mut used_edge_fallback = false;
+                let used_system_voice_fallback = false;
+
+                let primary_res = self.run_candidate_chunks(
+                    *generation,
+                    &chunks,
+                    ctx.provider,
+                    &ctx.voice_id,
+                    ctx.api_key.as_deref(),
+                    ctx,
+                    FallbackStage::Primary,
+                    primary_concurrency,
+                    transport,
+                    &mut chunks_synthesized,
+                    &mut pcm_samples_queued,
+                );
+
+                let mut current_err = match primary_res {
+                    Ok(()) => {
+                        return PlaybackSessionOutcome {
+                            transitions: vec![
+                                PlaybackTransition::Started {
+                                    report_id: report_id.clone(),
+                                    generation: *generation,
+                                },
+                                PlaybackTransition::Finished {
+                                    report_id: report_id.clone(),
+                                    generation: *generation,
+                                },
+                            ],
+                            final_stage: Some(FallbackStage::Primary),
+                            error_code: None,
+                            chunks_synthesized,
+                            pcm_samples_queued,
+                            max_concurrency_used,
+                            edge_clock_recalibrated,
+                            used_edge_fallback,
+                            used_system_voice_fallback,
+                            showed_capsule: !self.queue.gate.dnd_blocked,
+                        };
+                    }
+                    Err(err) => err,
+                };
+
+                if current_err.code == SpeechErrorCode::Cancelled {
+                    return PlaybackSessionOutcome {
+                        transitions: Vec::new(),
+                        final_stage: Some(FallbackStage::Primary),
+                        error_code: Some(SpeechErrorCode::Cancelled),
+                        chunks_synthesized,
+                        pcm_samples_queued,
+                        max_concurrency_used,
+                        edge_clock_recalibrated,
+                        used_edge_fallback,
+                        used_system_voice_fallback,
+                        showed_capsule: false,
+                    };
+                }
+
+                if self.queue.emitted_any_frame_in_current_job {
+                    return PlaybackSessionOutcome {
+                        transitions: vec![
+                            PlaybackTransition::Started {
+                                report_id: report_id.clone(),
+                                generation: *generation,
+                            },
+                            PlaybackTransition::Failed {
+                                report_id: report_id.clone(),
+                                generation: *generation,
+                                reason_code: SpeechErrorCode::StreamInterrupted.as_str().into(),
+                            },
+                        ],
+                        final_stage: Some(FallbackStage::Primary),
+                        error_code: Some(SpeechErrorCode::StreamInterrupted),
+                        chunks_synthesized,
+                        pcm_samples_queued,
+                        max_concurrency_used,
+                        edge_clock_recalibrated,
+                        used_edge_fallback: false,
+                        used_system_voice_fallback: false,
+                        showed_capsule: !self.queue.gate.dnd_blocked,
+                    };
+                }
+
+                let should_retry_primary = if ctx.provider == VoiceProvider::EdgeTTS
+                    && current_err.http_status == Some(403)
+                {
+                    if let Some(date_hdr) = current_err.response_date_header.as_deref() {
+                        if self
+                            .edge_clock
+                            .apply_server_date_header(date_hdr, self.client_now_unix_secs)
+                        {
+                            edge_clock_recalibrated = true;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                } else {
+                    current_err.code == SpeechErrorCode::RateLimited
+                };
+
+                if should_retry_primary {
+                    max_concurrency_used = 1;
+                    match self.run_candidate_chunks(
+                        *generation,
+                        &chunks,
+                        ctx.provider,
+                        &ctx.voice_id,
+                        ctx.api_key.as_deref(),
+                        ctx,
+                        FallbackStage::PrimaryRetry,
+                        1,
+                        transport,
+                        &mut chunks_synthesized,
+                        &mut pcm_samples_queued,
+                    ) {
+                        Ok(()) => {
+                            return PlaybackSessionOutcome {
+                                transitions: vec![
+                                    PlaybackTransition::Started {
+                                        report_id: report_id.clone(),
+                                        generation: *generation,
+                                    },
+                                    PlaybackTransition::Finished {
+                                        report_id: report_id.clone(),
+                                        generation: *generation,
+                                    },
+                                ],
+                                final_stage: Some(FallbackStage::PrimaryRetry),
+                                error_code: None,
+                                chunks_synthesized,
+                                pcm_samples_queued,
+                                max_concurrency_used,
+                                edge_clock_recalibrated,
+                                used_edge_fallback: false,
+                                used_system_voice_fallback: false,
+                                showed_capsule: !self.queue.gate.dnd_blocked,
+                            };
+                        }
+                        Err(retry_err) => {
+                            current_err = retry_err;
+                            if current_err.code == SpeechErrorCode::Cancelled {
+                                return PlaybackSessionOutcome {
+                                    transitions: Vec::new(),
+                                    final_stage: Some(FallbackStage::PrimaryRetry),
+                                    error_code: Some(SpeechErrorCode::Cancelled),
+                                    chunks_synthesized,
+                                    pcm_samples_queued,
+                                    max_concurrency_used,
+                                    edge_clock_recalibrated,
+                                    used_edge_fallback: false,
+                                    used_system_voice_fallback: false,
+                                    showed_capsule: false,
+                                };
+                            }
+                            if self.queue.emitted_any_frame_in_current_job {
+                                return PlaybackSessionOutcome {
+                                    transitions: vec![
+                                        PlaybackTransition::Started {
+                                            report_id: report_id.clone(),
+                                            generation: *generation,
+                                        },
+                                        PlaybackTransition::Failed {
+                                            report_id: report_id.clone(),
+                                            generation: *generation,
+                                            reason_code: SpeechErrorCode::StreamInterrupted
+                                                .as_str()
+                                                .into(),
+                                        },
+                                    ],
+                                    final_stage: Some(FallbackStage::PrimaryRetry),
+                                    error_code: Some(SpeechErrorCode::StreamInterrupted),
+                                    chunks_synthesized,
+                                    pcm_samples_queued,
+                                    max_concurrency_used,
+                                    edge_clock_recalibrated,
+                                    used_edge_fallback: false,
+                                    used_system_voice_fallback: false,
+                                    showed_capsule: !self.queue.gate.dnd_blocked,
+                                };
+                            }
+                        }
+                    }
+                }
+
+                if ctx.allows_fallback && ctx.provider != VoiceProvider::EdgeTTS {
+                    used_edge_fallback = true;
+                    max_concurrency_used = 1;
+                    let edge_voice = edge_fallback_voice_for_language(&ctx.target_language);
+                    match self.run_candidate_chunks(
+                        *generation,
+                        &chunks,
+                        VoiceProvider::EdgeTTS,
+                        edge_voice,
+                        None,
+                        ctx,
+                        FallbackStage::EdgeFallback,
+                        1,
+                        transport,
+                        &mut chunks_synthesized,
+                        &mut pcm_samples_queued,
+                    ) {
+                        Ok(()) => {
+                            return PlaybackSessionOutcome {
+                                transitions: vec![
+                                    PlaybackTransition::Started {
+                                        report_id: report_id.clone(),
+                                        generation: *generation,
+                                    },
+                                    PlaybackTransition::Finished {
+                                        report_id: report_id.clone(),
+                                        generation: *generation,
+                                    },
+                                ],
+                                final_stage: Some(FallbackStage::EdgeFallback),
+                                error_code: None,
+                                chunks_synthesized,
+                                pcm_samples_queued,
+                                max_concurrency_used,
+                                edge_clock_recalibrated,
+                                used_edge_fallback: true,
+                                used_system_voice_fallback: false,
+                                showed_capsule: !self.queue.gate.dnd_blocked,
+                            };
+                        }
+                        Err(edge_err) => {
+                            current_err = edge_err;
+                            if current_err.code == SpeechErrorCode::Cancelled {
+                                return PlaybackSessionOutcome {
+                                    transitions: Vec::new(),
+                                    final_stage: Some(FallbackStage::EdgeFallback),
+                                    error_code: Some(SpeechErrorCode::Cancelled),
+                                    chunks_synthesized,
+                                    pcm_samples_queued,
+                                    max_concurrency_used,
+                                    edge_clock_recalibrated,
+                                    used_edge_fallback: true,
+                                    used_system_voice_fallback: false,
+                                    showed_capsule: false,
+                                };
+                            }
+                            if self.queue.emitted_any_frame_in_current_job {
+                                return PlaybackSessionOutcome {
+                                    transitions: vec![
+                                        PlaybackTransition::Started {
+                                            report_id: report_id.clone(),
+                                            generation: *generation,
+                                        },
+                                        PlaybackTransition::Failed {
+                                            report_id: report_id.clone(),
+                                            generation: *generation,
+                                            reason_code: SpeechErrorCode::StreamInterrupted
+                                                .as_str()
+                                                .into(),
+                                        },
+                                    ],
+                                    final_stage: Some(FallbackStage::EdgeFallback),
+                                    error_code: Some(SpeechErrorCode::StreamInterrupted),
+                                    chunks_synthesized,
+                                    pcm_samples_queued,
+                                    max_concurrency_used,
+                                    edge_clock_recalibrated,
+                                    used_edge_fallback: true,
+                                    used_system_voice_fallback: false,
+                                    showed_capsule: !self.queue.gate.dnd_blocked,
+                                };
+                            }
+                        }
+                    }
+                }
+
+                if ctx.allows_fallback || ctx.provider == VoiceProvider::EdgeTTS {
+                    max_concurrency_used = 1;
+                    if let Ok(sys_params) = SystemVoiceParams::build(
+                        &ctx.target_language,
+                        text,
+                        ctx.speed,
+                        ctx.pitch_steps,
+                        ctx.volume_percent,
+                    ) {
+                        if let Ok(sys_pcm) = self.system_backend.speak(&sys_params, *generation) {
+                            if self.queue.append_pcm_chunk(*generation, &sys_pcm) {
+                                chunks_synthesized += sys_params.chunks.len();
+                                pcm_samples_queued += sys_pcm.len();
+                                return PlaybackSessionOutcome {
+                                    transitions: vec![
+                                        PlaybackTransition::Started {
+                                            report_id: report_id.clone(),
+                                            generation: *generation,
+                                        },
+                                        PlaybackTransition::Finished {
+                                            report_id: report_id.clone(),
+                                            generation: *generation,
+                                        },
+                                    ],
+                                    final_stage: Some(FallbackStage::SystemVoice),
+                                    error_code: None,
+                                    chunks_synthesized,
+                                    pcm_samples_queued,
+                                    max_concurrency_used,
+                                    edge_clock_recalibrated,
+                                    used_edge_fallback,
+                                    used_system_voice_fallback: true,
+                                    showed_capsule: !self.queue.gate.dnd_blocked,
+                                };
+                            }
+                        }
+                    }
+                }
+
+                PlaybackSessionOutcome {
+                    transitions: vec![PlaybackTransition::Failed {
+                        report_id: report_id.clone(),
+                        generation: *generation,
+                        reason_code: current_err.code.as_str().into(),
+                    }],
+                    final_stage: Some(if used_edge_fallback {
+                        FallbackStage::EdgeFallback
+                    } else {
+                        FallbackStage::Primary
+                    }),
+                    error_code: Some(current_err.code),
+                    chunks_synthesized,
+                    pcm_samples_queued,
+                    max_concurrency_used,
+                    edge_clock_recalibrated,
+                    used_edge_fallback,
+                    used_system_voice_fallback,
+                    showed_capsule: false,
+                }
+            }
+        }
     }
 }
 
@@ -2548,5 +3453,580 @@ mod tests {
         let edge_req = build_provider_request(&base_cfg).unwrap();
         assert!(edge_req.url.contains("Sec-MS-GEC="));
         assert_eq!(edge_req.ws_text_frames.len(), 2);
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct GoldenSliceE {
+        provider_wire_cases: Vec<GoldenProviderWireCase>,
+        edge_drm_cases: Vec<GoldenEdgeDrmCase>,
+        chunking_and_framing_cases: Vec<GoldenChunkingCase>,
+        playback_session_cases: Vec<GoldenPlaybackSessionCase>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenProviderWireCase {
+        description: String,
+        config: ProviderSynthesisConfig,
+        expected_request_error: Option<SpeechErrorCode>,
+        expected_transport_protocol: Option<String>,
+        expected_method: Option<String>,
+        expected_url: Option<String>,
+        #[serde(default)]
+        expected_headers_contain: BTreeMap<String, String>,
+        #[serde(default)]
+        expected_headers_absent: Vec<String>,
+        #[serde(default)]
+        expected_body_pointers: BTreeMap<String, serde_json::Value>,
+        #[serde(default)]
+        expected_body_absent_pointers: Vec<String>,
+        #[serde(default)]
+        expected_ws_frame_count: usize,
+        #[serde(default)]
+        expected_ws_substrings: Vec<String>,
+        mock_response: Option<ProviderWireResponse>,
+        expected_response_error: Option<SpeechErrorCode>,
+        expected_audio_bytes_len: Option<usize>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenEdgeDrmCase {
+        description: String,
+        client_now_unix_secs: f64,
+        initial_skew_secs: f64,
+        server_date_header: Option<String>,
+        expected_applied_date_header: bool,
+        expected_skew_secs: f64,
+        expected_sec_ms_gec: String,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenChunkingCase {
+        description: String,
+        kind: String,
+        #[serde(default)]
+        input_text: Option<String>,
+        #[serde(default)]
+        repeat_count: Option<usize>,
+        #[serde(default)]
+        input_base64: Option<String>,
+        #[serde(default)]
+        expected_output_base64: Option<String>,
+        #[serde(default)]
+        expected_samples: Option<Vec<i16>>,
+        #[serde(default)]
+        expected_error: Option<SpeechErrorCode>,
+        #[serde(default)]
+        expected_chunk_count: Option<usize>,
+        #[serde(default)]
+        expected_max_chunk_chars: Option<usize>,
+        #[serde(default)]
+        speed: Option<f32>,
+        #[serde(default)]
+        pitch_steps: Option<i32>,
+        #[serde(default)]
+        volume_percent: Option<u8>,
+        #[serde(default)]
+        expected_rate: Option<f32>,
+        #[serde(default)]
+        expected_pitch_multiplier: Option<f32>,
+        #[serde(default)]
+        expected_volume: Option<f32>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenPlaybackSessionCase {
+        description: String,
+        effect: DomainEffect,
+        context: SpeakerVoiceContext,
+        #[serde(default)]
+        scripted_responses: BTreeMap<FallbackStage, Vec<ProviderWireResponse>>,
+        #[serde(default)]
+        verify_drain_and_gate: bool,
+        expected_final_stage: Option<FallbackStage>,
+        expected_error_code: Option<SpeechErrorCode>,
+        expected_chunks_synthesized: usize,
+        expected_pcm_samples_queued: usize,
+        expected_player_init_count: usize,
+        expected_max_concurrency_used: usize,
+        expected_edge_clock_recalibrated: bool,
+        expected_used_edge_fallback: bool,
+        expected_used_system_voice_fallback: bool,
+        expected_showed_capsule: bool,
+        expected_transition_kinds: Vec<String>,
+    }
+
+    struct ScriptedSpeechTransport {
+        queues: BTreeMap<FallbackStage, VecDeque<ProviderWireResponse>>,
+        recorded_calls: Vec<(FallbackStage, usize, usize, ProviderWireSpec)>,
+    }
+
+    impl ScriptedSpeechTransport {
+        fn new(scripted: BTreeMap<FallbackStage, Vec<ProviderWireResponse>>) -> Self {
+            let queues = scripted
+                .into_iter()
+                .map(|(k, v)| (k, VecDeque::from(v)))
+                .collect();
+            Self {
+                queues,
+                recorded_calls: Vec::new(),
+            }
+        }
+    }
+
+    impl SpeechTransport for ScriptedSpeechTransport {
+        fn synthesize_chunk(
+            &mut self,
+            stage: FallbackStage,
+            chunk_index: usize,
+            concurrency_limit: usize,
+            spec: &ProviderWireSpec,
+        ) -> Result<ProviderWireResponse, SpeechSynthesisError> {
+            self.recorded_calls
+                .push((stage, chunk_index, concurrency_limit, spec.clone()));
+            let resp = self
+                .queues
+                .get_mut(&stage)
+                .and_then(VecDeque::pop_front)
+                .unwrap_or(ProviderWireResponse {
+                    http_status: 500,
+                    date_header: None,
+                    body_text: None,
+                    body_base64: None,
+                    ws_text_events: Vec::new(),
+                    ws_binary_frames_base64: Vec::new(),
+                });
+            Ok(resp)
+        }
+    }
+
+    fn load_golden_slice_e() -> GoldenSliceE {
+        let raw = include_str!("../../../Tests/golden/tts_playback_queue.json");
+        serde_json::from_str(raw).expect("valid tts_playback_queue.json")
+    }
+
+    #[test]
+    fn golden_tts_playback_queue_all_thirty_five_vectors_pass() {
+        use sonori_macos_sys::RecordingSystemSpeechBackend;
+
+        let golden = load_golden_slice_e();
+        let total_vectors = golden.provider_wire_cases.len()
+            + golden.edge_drm_cases.len()
+            + golden.chunking_and_framing_cases.len()
+            + golden.playback_session_cases.len();
+        assert!(
+            total_vectors >= 34,
+            "expected at least 34 golden vectors in tts_playback_queue.json, got {total_vectors}"
+        );
+
+        for case in &golden.provider_wire_cases {
+            let req_res = build_provider_request(&case.config);
+            if let Some(expected_req_err) = case.expected_request_error {
+                let err = req_res.expect_err(&format!(
+                    "expected request error in {}",
+                    case.description
+                ));
+                assert_eq!(err.code, expected_req_err, "{}", case.description);
+                continue;
+            }
+            let spec = req_res.expect(&format!("valid request in {}", case.description));
+            assert!(
+                !spec.allows_redirects,
+                "redirects must be disabled in {}",
+                case.description
+            );
+            if let Some(proto) = &case.expected_transport_protocol {
+                assert_eq!(&spec.transport_protocol, proto, "{}", case.description);
+            }
+            if let Some(method) = &case.expected_method {
+                assert_eq!(&spec.method, method, "{}", case.description);
+            }
+            if let Some(url) = &case.expected_url {
+                assert_eq!(&spec.url, url, "{}", case.description);
+            }
+            for (hk, hv) in &case.expected_headers_contain {
+                assert_eq!(
+                    spec.headers.get(hk).map(String::as_str),
+                    Some(hv.as_str()),
+                    "header {hk} in {}",
+                    case.description
+                );
+            }
+            for absent_h in &case.expected_headers_absent {
+                assert!(
+                    !spec.headers.contains_key(absent_h),
+                    "header {absent_h} must be absent in {}",
+                    case.description
+                );
+            }
+            if !case.expected_body_pointers.is_empty()
+                || !case.expected_body_absent_pointers.is_empty()
+            {
+                let body = spec
+                    .body_json
+                    .as_ref()
+                    .expect(&format!("expected JSON body in {}", case.description));
+                for (ptr, expected_val) in &case.expected_body_pointers {
+                    let actual_val = body.pointer(ptr).unwrap_or(&serde_json::Value::Null);
+                    assert_eq!(
+                        actual_val, expected_val,
+                        "pointer {ptr} mismatch in {}",
+                        case.description
+                    );
+                }
+                for absent_ptr in &case.expected_body_absent_pointers {
+                    assert!(
+                        body.pointer(absent_ptr).is_none(),
+                        "pointer {absent_ptr} must be absent in {}",
+                        case.description
+                    );
+                }
+                if case.config.provider == VoiceProvider::Doubao {
+                    let additions_str = body
+                        .pointer("/req_params/additions")
+                        .and_then(|v| v.as_str())
+                        .expect("Doubao additions must be a stringified JSON field");
+                    let parsed_additions: serde_json::Value =
+                        serde_json::from_str(additions_str).expect("valid Doubao additions JSON");
+                    assert_eq!(parsed_additions["explicit_language"], "zh");
+                }
+            }
+            assert_eq!(
+                spec.ws_text_frames.len(),
+                case.expected_ws_frame_count,
+                "ws frame count in {}",
+                case.description
+            );
+            let joined_ws = spec.ws_text_frames.join("\n");
+            for sub in &case.expected_ws_substrings {
+                assert!(
+                    joined_ws.contains(sub),
+                    "expected WS substring {sub:?} in {}",
+                    case.description
+                );
+            }
+
+            if let Some(mock_resp) = &case.mock_response {
+                let parsed = parse_provider_response(case.config.provider, mock_resp);
+                if let Some(expected_resp_err) = case.expected_response_error {
+                    let err = parsed.expect_err(&format!(
+                        "expected response error in {}",
+                        case.description
+                    ));
+                    assert_eq!(err.code, expected_resp_err, "{}", case.description);
+                } else {
+                    let audio =
+                        parsed.expect(&format!("expected valid audio in {}", case.description));
+                    if let Some(expected_len) = case.expected_audio_bytes_len {
+                        assert_eq!(
+                            audio.len(),
+                            expected_len,
+                            "audio byte length in {}",
+                            case.description
+                        );
+                    }
+                }
+            }
+        }
+
+        for case in &golden.edge_drm_cases {
+            let mut clock = EdgeSecMsGecClock {
+                skew_secs: case.initial_skew_secs,
+            };
+            if let Some(hdr) = &case.server_date_header {
+                let applied = clock.apply_server_date_header(hdr, case.client_now_unix_secs);
+                assert_eq!(
+                    applied, case.expected_applied_date_header,
+                    "{}",
+                    case.description
+                );
+            }
+            assert!(
+                (clock.skew_secs - case.expected_skew_secs).abs() < 1e-6,
+                "skew mismatch in {}",
+                case.description
+            );
+            let token = clock.generate_sec_ms_gec(case.client_now_unix_secs);
+            assert_eq!(token.len(), 64, "{}", case.description);
+            assert!(
+                token
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase()),
+                "Sec-MS-GEC must be 64 uppercase hex chars in {}",
+                case.description
+            );
+            assert_eq!(token, case.expected_sec_ms_gec, "{}", case.description);
+        }
+
+        for case in &golden.chunking_and_framing_cases {
+            match case.kind.as_str() {
+                "split_speech_chunks" => {
+                    let base = case.input_text.as_deref().unwrap_or("");
+                    let count = case.repeat_count.unwrap_or(1);
+                    let full_text = base.repeat(count);
+                    let res = split_speech_chunks(&full_text);
+                    if let Some(expected_err) = case.expected_error {
+                        assert_eq!(res.unwrap_err().code, expected_err, "{}", case.description);
+                    } else {
+                        let chunks = res.expect(&case.description);
+                        assert_eq!(
+                            chunks.len(),
+                            case.expected_chunk_count.unwrap(),
+                            "{}",
+                            case.description
+                        );
+                        let max_chars = case.expected_max_chunk_chars.unwrap();
+                        for c in &chunks {
+                            assert!(
+                                c.chars().count() <= max_chars,
+                                "chunk exceeded {max_chars} chars in {}",
+                                case.description
+                            );
+                        }
+                    }
+                }
+                "drop_id3v2" => {
+                    let raw = base64_decode(case.input_base64.as_deref().unwrap()).unwrap();
+                    let expected =
+                        base64_decode(case.expected_output_base64.as_deref().unwrap()).unwrap();
+                    assert_eq!(drop_id3v2(&raw), expected.as_slice(), "{}", case.description);
+                }
+                "wav_to_pcm16" => {
+                    let raw = base64_decode(case.input_base64.as_deref().unwrap()).unwrap();
+                    let samples = pcm16_from_wav(&raw).expect(&case.description);
+                    assert_eq!(
+                        &samples,
+                        case.expected_samples.as_ref().unwrap(),
+                        "{}",
+                        case.description
+                    );
+                }
+                "system_voice_params" => {
+                    let base = case.input_text.as_deref().unwrap_or("");
+                    let full_text = base.repeat(case.repeat_count.unwrap_or(1));
+                    let params = SystemVoiceParams::build(
+                        "zh-CN",
+                        &full_text,
+                        case.speed.unwrap_or(1.0),
+                        case.pitch_steps.unwrap_or(0),
+                        case.volume_percent.unwrap_or(100),
+                    )
+                    .expect(&case.description);
+                    assert_eq!(
+                        params.chunks.len(),
+                        case.expected_chunk_count.unwrap(),
+                        "{}",
+                        case.description
+                    );
+                    for c in &params.chunks {
+                        assert!(
+                            c.chars().count() <= case.expected_max_chunk_chars.unwrap(),
+                            "{}",
+                            case.description
+                        );
+                    }
+                    assert!(
+                        (params.rate - case.expected_rate.unwrap()).abs() < 1e-5,
+                        "{}",
+                        case.description
+                    );
+                    assert!(
+                        (params.pitch_multiplier - case.expected_pitch_multiplier.unwrap()).abs()
+                            < 1e-5,
+                        "{}",
+                        case.description
+                    );
+                    assert!(
+                        (params.volume - case.expected_volume.unwrap()).abs() < 1e-5,
+                        "{}",
+                        case.description
+                    );
+                }
+                other => panic!("unknown chunking case kind: {other}"),
+            }
+        }
+
+        for case in &golden.playback_session_cases {
+            let sys_backend = RecordingSystemSpeechBackend::new();
+            let mut machine = PlaybackSessionMachine::new(GenerationId(1), sys_backend);
+            let mut transport = ScriptedSpeechTransport::new(case.scripted_responses.clone());
+
+            let outcome = machine.execute_effect(&case.effect, &case.context, &mut transport);
+
+            assert_eq!(
+                outcome.final_stage, case.expected_final_stage,
+                "final_stage mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.error_code, case.expected_error_code,
+                "error_code mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.chunks_synthesized, case.expected_chunks_synthesized,
+                "chunks_synthesized mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.pcm_samples_queued, case.expected_pcm_samples_queued,
+                "pcm_samples_queued mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                machine.queue.player_init_count, case.expected_player_init_count,
+                "player_init_count mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.max_concurrency_used, case.expected_max_concurrency_used,
+                "max_concurrency_used mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.edge_clock_recalibrated, case.expected_edge_clock_recalibrated,
+                "edge_clock_recalibrated mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.used_edge_fallback, case.expected_used_edge_fallback,
+                "used_edge_fallback mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.used_system_voice_fallback, case.expected_used_system_voice_fallback,
+                "used_system_voice_fallback mismatch in {}",
+                case.description
+            );
+            assert_eq!(
+                outcome.showed_capsule, case.expected_showed_capsule,
+                "showed_capsule mismatch in {}",
+                case.description
+            );
+
+            let actual_kinds: Vec<String> = outcome
+                .transitions
+                .iter()
+                .map(|t| match t {
+                    PlaybackTransition::Started { .. } => "started".to_string(),
+                    PlaybackTransition::Finished { .. } => "finished".to_string(),
+                    PlaybackTransition::Failed { .. } => "failed".to_string(),
+                })
+                .collect();
+            assert_eq!(
+                actual_kinds, case.expected_transition_kinds,
+                "transition kinds mismatch in {}",
+                case.description
+            );
+
+            if case.context.cancelled_at_chunk.is_some() {
+                assert!(
+                    machine.queue.samples.is_empty(),
+                    "superseded generation must flush queued PCM samples in {}",
+                    case.description
+                );
+            }
+
+            if case.verify_drain_and_gate {
+                assert_eq!(machine.queue.state, QueuePlaybackState::Playing);
+                assert!(!machine.queue.update_gate(PlaybackGateState {
+                    paused: true,
+                    dnd_blocked: false,
+                }));
+                assert!(machine.queue.needs_resume());
+                assert!(machine.queue.update_gate(PlaybackGateState {
+                    paused: false,
+                    dnd_blocked: false,
+                }));
+                assert_eq!(machine.queue.state, QueuePlaybackState::Playing);
+
+                let mut drain_buf = vec![0i16; 64];
+                let pulled = machine.queue.pull_samples(&mut drain_buf);
+                assert!(pulled > 0);
+                assert_eq!(machine.queue.state, QueuePlaybackState::Idle);
+
+                assert!(!machine.queue.update_gate(PlaybackGateState {
+                    paused: true,
+                    dnd_blocked: false,
+                }));
+                assert!(!machine.queue.needs_resume());
+                assert_eq!(machine.queue.state, QueuePlaybackState::Idle);
+                assert!(!machine.queue.update_gate(PlaybackGateState {
+                    paused: false,
+                    dnd_blocked: false,
+                }));
+                assert_eq!(machine.queue.state, QueuePlaybackState::Idle);
+            }
+        }
+    }
+
+    #[test]
+    fn provider_session_pool_rotates_fingerprints_on_credential_or_origin_change() {
+        let mut pool = ProviderSessionPool::new();
+        let origin = ProviderSessionPool::origin_for(VoiceProvider::Openai, None);
+        let fp1 = pool.ensure_session(VoiceProvider::Openai, &origin, Some("sk-key-1"));
+        let fp1_again = pool.ensure_session(VoiceProvider::Openai, &origin, Some("sk-key-1"));
+        assert_eq!(fp1, fp1_again);
+        assert!(pool.retired_fingerprints().is_empty());
+
+        let fp2 = pool.set_credential(VoiceProvider::Openai, &origin, "sk-key-2");
+        assert_ne!(fp1, fp2);
+        assert_eq!(
+            pool.active_fingerprint(VoiceProvider::Openai, &origin),
+            Some(fp2.as_str())
+        );
+        assert_eq!(pool.retired_fingerprints().len(), 1);
+        assert_eq!(pool.retired_fingerprints()[0].2, fp1);
+    }
+
+    #[test]
+    fn continuous_pcm_queue_enforces_188_single_stream_and_114_natural_drain_gate() {
+        let mut queue = ContinuousPcmQueue::new(GenerationId(10));
+        assert!(queue.append_pcm_chunk(GenerationId(10), &[100, 200, 300, 400]));
+        assert!(queue.append_pcm_chunk(GenerationId(10), &[500, 600, 700, 800]));
+        assert_eq!(queue.player_init_count, 1);
+        assert_eq!(queue.chunks_appended_in_current_job, 2);
+        assert_eq!(queue.state, QueuePlaybackState::Playing);
+
+        assert!(!queue.append_pcm_chunk(GenerationId(9), &[999]));
+        assert_eq!(queue.samples.len(), 8);
+
+        assert!(!queue.update_gate(PlaybackGateState {
+            paused: false,
+            dnd_blocked: true,
+        }));
+        assert_eq!(
+            queue.state,
+            QueuePlaybackState::DndBlocked { needs_resume: true }
+        );
+        assert!(queue.needs_resume());
+
+        let mut out = [0i16; 8];
+        assert_eq!(queue.pull_samples(&mut out), 0);
+
+        assert!(queue.update_gate(PlaybackGateState {
+            paused: false,
+            dnd_blocked: false,
+        }));
+        assert_eq!(queue.state, QueuePlaybackState::Playing);
+        assert_eq!(queue.pull_samples(&mut out), 8);
+        assert_eq!(out, [100, 200, 300, 400, 500, 600, 700, 800]);
+        assert!(queue.emitted_any_frame_in_current_job);
+        assert_eq!(queue.state, QueuePlaybackState::Idle);
+
+        assert!(!queue.update_gate(PlaybackGateState {
+            paused: true,
+            dnd_blocked: false,
+        }));
+        assert!(!queue.needs_resume());
+        assert_eq!(queue.state, QueuePlaybackState::Idle);
+        assert!(!queue.update_gate(PlaybackGateState {
+            paused: false,
+            dnd_blocked: false,
+        }));
+        assert_eq!(queue.state, QueuePlaybackState::Idle);
     }
 }
