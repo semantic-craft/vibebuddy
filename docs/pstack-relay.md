@@ -53,11 +53,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-macos-sys -p sonori-audio` 全部 `PASS`，覆盖专名日语放行、中文误返重写及测试宿主内存凭据断言。
 - **Evidence**: d22c1f3;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-audio/src/lib.rs;Tests/golden/language_keychain_summary.json
 
-### [ ] Slice E: 多供应商 TTS 合成与连续 PCM 播放引擎（`sonori-audio`）
+### [x] Slice E: 多供应商 TTS 合成与连续 PCM 播放引擎（`sonori-audio`）
 - **Playbook**: `Feature`
 - **Outcome**: 在 `crates/sonori-audio` 实现 9 大语音供应商（OpenAI、Gemini、MiniMax、千问、Doubao、Grok、MiMo、DeepSeek、Edge TTS `Sec-MS-GEC`）及 macOS `AVSpeechSynthesizer` 系统声音合成器；建立基于连续 PCM 缓冲区的播放队列与 `GenerationId` 代数取消机制，消除分块合成段间停顿（`#188`）。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-audio` 全部 `PASS`，验证分块连续入队、代数取消抢占、备用声音串行回退与拒播提示句合成。
-- **Evidence**: `PENDING`
+- **Evidence**: c916ffe;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-audio/src/lib.rs;Tests/golden/tts_playback_queue.json
 
 ### [ ] Slice F: 9 大智能体平台摄取边界与 Hook 安装器（`sonori-ingest`）
 - **Playbook**: `Feature`
