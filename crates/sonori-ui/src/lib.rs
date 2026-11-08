@@ -6,6 +6,7 @@ pub mod brand;
 pub mod lineup_wall;
 pub mod menu_panel;
 pub mod theme;
+pub mod voice_drawer;
 
 pub use brand::{
     paths as brand_paths, BrandContent, BrandMark, BrandTile, MenuBarState, RasterMarkId,
@@ -14,6 +15,7 @@ pub use brand::{
 pub use lineup_wall::*;
 pub use menu_panel::*;
 pub use theme::{AppearanceMode, Font, FontToken, Motion, Opacity, Radius, Size, Surface, SurfacePalette, Theme};
+pub use voice_drawer::*;
 
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
@@ -2236,6 +2238,7 @@ pub struct UiShellProjection {
     pub recent_cursor: RecentCursor,
     pub lineup_preview: Option<LineupPreviewFixture>,
     pub voice_drawer: Option<(LineupVoiceDrawerState, VoiceDrawerContext)>,
+    pub voice_drawer_extras: VoiceDrawerExtras,
     pub lineup_extras: LineupWallExtras,
     pub pending_intents: Vec<UserIntent>,
     pub last_snapshot: Option<ViewModelSnapshot>,
@@ -2253,6 +2256,7 @@ impl Default for UiShellProjection {
             recent_cursor: RecentCursor::default(),
             lineup_preview: None,
             voice_drawer: None,
+            voice_drawer_extras: VoiceDrawerExtras::default(),
             lineup_extras: LineupWallExtras::default(),
             pending_intents: Vec::new(),
             last_snapshot: None,

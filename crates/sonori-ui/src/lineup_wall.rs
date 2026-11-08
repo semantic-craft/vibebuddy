@@ -5,7 +5,7 @@ use crate::{
     AccessibilityNode, ComboField, DrawerInteraction, GpuiComponentBinding, LineupCard,
     LineupSpeakerCandidate, LineupVoiceDrawer, LineupVoiceDrawerProjection,
     LineupVoiceDrawerState, LineupWall, MutedSpeakerEntry, PanelStatusInput, PlatformDetailState,
-    SpeakerStanding, UiShellProjection, VoiceDrawerContext,
+    SpeakerStanding, UiShellProjection, VoiceDrawerAction, VoiceDrawerContext, VoiceDrawerSnapshot,
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -29,7 +29,7 @@ use gpui_kit::{
 };
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    canonical_platforms, AxIdentifier, HostTransition, OverriddenField, PlatformLink,
+    canonical_platforms, AxIdentifier, HostTransition, PlatformLink,
     PlaybackPhase, QuickPresetId, SettingsPanelId, ShellShortcut, ShellWindowId, SpeakerIdentity,
     UserIntent, VoiceSource,
 };
@@ -478,6 +478,7 @@ pub struct LineupInspectorModel {
     pub drawer_state: LineupVoiceDrawerState,
     pub drawer_context: VoiceDrawerContext,
     pub projection: LineupVoiceDrawerProjection,
+    pub snapshot: VoiceDrawerSnapshot,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -928,17 +929,26 @@ impl LineupWallSnapshot {
             .voice_drawer
             .as_ref()
             .map(|(drawer_state, drawer_ctx)| {
-                let projection = LineupVoiceDrawer::project(drawer_state, drawer_ctx);
                 let speaker_display_name = candidate_lookup
                     .get(&drawer_state.speaker)
                     .map(|c| c.display_name.clone())
                     .unwrap_or_else(|| drawer_ctx.platform_name.clone());
+                let snapshot = LineupVoiceDrawer::project_snapshot(
+                    drawer_state,
+                    drawer_ctx,
+                    &shell.voice_drawer_extras,
+                    &shell.settings_state.voices,
+                    &shell.settings_state.personas,
+                    &speaker_display_name,
+                );
+                let projection = snapshot.core_projection.clone();
                 LineupInspectorModel {
                     selected_speaker: drawer_state.speaker.clone(),
                     speaker_display_name,
                     drawer_state: drawer_state.clone(),
                     drawer_context: drawer_ctx.clone(),
                     projection,
+                    snapshot,
                 }
             });
 
@@ -1355,7 +1365,7 @@ impl LineupWallSnapshot {
                 "AXGroup",
                 format!("声音抽屉 · {}", insp.speaker_display_name),
                 true,
-                vec![insp.projection.ax_root.clone()],
+                vec![insp.snapshot.ax_root.clone()],
             ));
         }
 
@@ -1407,6 +1417,7 @@ pub enum LineupWallAction {
     ActivateSelectedSpeaker,
     CloseInspector,
     StepInspector(DrawerInteraction),
+    DispatchVoiceDrawer(VoiceDrawerAction),
     ToggleSpeakerMute {
         speaker: SpeakerIdentity,
         muted: bool,
@@ -1611,57 +1622,14 @@ impl UiShellProjection {
                 }
             }
             LineupWallAction::CloseInspector => {
-                self.voice_drawer = None;
+                return self.apply_voice_drawer_action(VoiceDrawerAction::Close);
             }
             LineupWallAction::StepInspector(drawer_action) => {
-                if let Some((drawer_state, drawer_ctx)) = &mut self.voice_drawer {
-                    let speaker_id = drawer_state.speaker.clone();
-                    match &drawer_action {
-                        DrawerInteraction::PickCustomVoice { voice_id } => {
-                            drawer_ctx.voice_source = VoiceSource::Own;
-                            drawer_ctx.voice_display_name = voice_id.clone();
-                            drawer_ctx.overridden_fields.insert(OverriddenField::Voice);
-                            if let Some(fixture) = &mut self.lineup_preview {
-                                if let Some(cand) = fixture
-                                    .candidates
-                                    .iter_mut()
-                                    .find(|c| c.identity == speaker_id)
-                                {
-                                    cand.voice_source = VoiceSource::Own;
-                                    cand.voice_display_name = voice_id.clone();
-                                }
-                            }
-                        }
-                        DrawerInteraction::RestoreDefaultVoice => {
-                            let plat_spk =
-                                SpeakerIdentity::platform_speaker(speaker_id.source.clone());
-                            drawer_ctx.voice_source = VoiceSource::Speaker(plat_spk.clone());
-                            drawer_ctx.overridden_fields.remove(&OverriddenField::Voice);
-                            if let Some(fixture) = &mut self.lineup_preview {
-                                if let Some(cand) = fixture
-                                    .candidates
-                                    .iter_mut()
-                                    .find(|c| c.identity == speaker_id)
-                                {
-                                    cand.voice_source = VoiceSource::Speaker(plat_spk);
-                                }
-                            }
-                        }
-                        DrawerInteraction::SelectQuickPreset(_) => {
-                            drawer_ctx.voice_source = VoiceSource::Own;
-                            drawer_ctx.overridden_fields.insert(OverriddenField::Voice);
-                        }
-                        DrawerInteraction::SetRateMilli(_)
-                        | DrawerInteraction::SetVolumeMilli(_) => {
-                            drawer_ctx
-                                .overridden_fields
-                                .insert(OverriddenField::Delivery);
-                        }
-                        _ => {}
-                    }
-                    let intents = LineupVoiceDrawer::step(drawer_state, drawer_action);
-                    outcome.intents.extend(intents);
-                }
+                return self
+                    .apply_voice_drawer_action(VoiceDrawerAction::Core(drawer_action));
+            }
+            LineupWallAction::DispatchVoiceDrawer(drawer_action) => {
+                return self.apply_voice_drawer_action(drawer_action);
             }
             LineupWallAction::ToggleSpeakerMute { speaker, muted } => {
                 self.apply_speaker_mute_mutation(&speaker, muted);
@@ -1761,7 +1729,7 @@ impl UiShellProjection {
             .and_then(|f| f.candidates.iter().find(|c| c.identity == speaker));
 
         let ctx = VoiceDrawerContext {
-            platform_name,
+            platform_name: platform_name.clone(),
             voice_display_name: candidate
                 .map(|c| c.voice_display_name.clone())
                 .unwrap_or_else(|| "晓晓".to_string()),
@@ -1775,6 +1743,8 @@ impl UiShellProjection {
             overridden_fields: Default::default(),
             language_incompatible: false,
         };
+        self.voice_drawer_extras
+            .sync_for_speaker(&speaker, &platform_name, candidate);
         self.voice_drawer = Some((LineupVoiceDrawerState::new(speaker), ctx));
     }
 
