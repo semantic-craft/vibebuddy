@@ -194,6 +194,16 @@ pub struct SpeakerIdentity {
 }
 
 impl SpeakerIdentity {
+    pub const ONBOARDING_PREVIEW_SOURCE: &'static str = "onboarding-preview";
+    pub const ONBOARDING_PREVIEW_SESSION: &'static str = "preview";
+
+    pub fn onboarding_preview() -> Self {
+        Self {
+            source: Self::ONBOARDING_PREVIEW_SOURCE.into(),
+            session_id: Self::ONBOARDING_PREVIEW_SESSION.into(),
+        }
+    }
+
     pub fn platform_speaker(source: impl Into<String>) -> Self {
         Self {
             source: source.into(),
@@ -209,6 +219,10 @@ impl SpeakerIdentity {
         self.session_id.starts_with("project:")
             || self.session_id.starts_with("bot:")
             || self.session_id.contains('|')
+    }
+
+    pub fn drag_token(&self) -> String {
+        format!("{}.{}", self.source, self.session_id)
     }
 }
 
@@ -544,6 +558,180 @@ impl OverriddenField {
     }
 }
 
+/// Primary button action for a voice or summary provider row (`VoiceProviderSettingsView.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProviderAction {
+    Connect,
+    Test,
+    Retest,
+    RetryRead,
+}
+
+impl ProviderAction {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Connect => "连接…",
+            Self::Test => "测试",
+            Self::Retest => "重新测试",
+            Self::RetryRead => "重新读取",
+        }
+    }
+}
+
+/// Single-source connection state for a voice or summary provider (`#305–#328`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ProviderConnectionState {
+    NotConnected,
+    SavedUntested {
+        #[serde(default)]
+        env_managed: bool,
+    },
+    Testing {
+        #[serde(default)]
+        env_managed: bool,
+    },
+    Verified {
+        #[serde(default)]
+        env_managed: bool,
+    },
+    IsolatedReady {
+        #[serde(default)]
+        env_managed: bool,
+    },
+    KeychainReadDenied,
+    KeychainTimedOut,
+    TestFailed {
+        reason: SpeechErrorCode,
+        #[serde(default)]
+        env_managed: bool,
+    },
+}
+
+impl ProviderConnectionState {
+    pub fn status_text(&self) -> &'static str {
+        match self {
+            Self::NotConnected => "未连接",
+            Self::SavedUntested { .. } => "已保存密钥 · 未测试",
+            Self::Testing { .. } => "测试中…",
+            Self::Verified { .. } => "已连接",
+            Self::IsolatedReady { .. } => "隔离模式（内存凭据）",
+            Self::KeychainReadDenied => "钥匙串读取被拒绝",
+            Self::KeychainTimedOut => "钥匙串读取超时",
+            Self::TestFailed { reason, .. } => match reason {
+                SpeechErrorCode::Credentials => "密钥无效或已过期",
+                SpeechErrorCode::RateLimited => "请求过于频繁",
+                SpeechErrorCode::QuotaExceeded => "额度不足",
+                SpeechErrorCode::TimedOut => "连接超时",
+                _ => "测试失败",
+            },
+        }
+    }
+
+    pub fn primary_action(&self) -> Option<ProviderAction> {
+        match self {
+            Self::NotConnected => Some(ProviderAction::Connect),
+            Self::SavedUntested { .. } => Some(ProviderAction::Test),
+            Self::Testing { .. } => None,
+            Self::Verified { .. } | Self::IsolatedReady { .. } | Self::TestFailed { .. } => {
+                Some(ProviderAction::Retest)
+            }
+            Self::KeychainReadDenied | Self::KeychainTimedOut => Some(ProviderAction::RetryRead),
+        }
+    }
+
+    pub fn has_stored_key(&self) -> bool {
+        !matches!(
+            self,
+            Self::NotConnected | Self::KeychainReadDenied | Self::KeychainTimedOut
+        )
+    }
+
+    pub fn is_environment_managed(&self) -> bool {
+        match self {
+            Self::SavedUntested { env_managed }
+            | Self::Testing { env_managed }
+            | Self::Verified { env_managed }
+            | Self::IsolatedReady { env_managed }
+            | Self::TestFailed { env_managed, .. } => *env_managed,
+            Self::NotConnected | Self::KeychainReadDenied | Self::KeychainTimedOut => false,
+        }
+    }
+
+    pub fn shows_overflow_menu(&self) -> bool {
+        self.has_stored_key() && !self.is_environment_managed()
+    }
+}
+
+/// Announcement prefix mode in General settings (`PrefixMode` in `MenuBarShell.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PrefixMode {
+    SpeakerName,
+    PlatformProject,
+    Custom,
+}
+
+impl PrefixMode {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::SpeakerName => "只念说话者名",
+            Self::PlatformProject => "平台 + 项目名",
+            Self::Custom => "自定义",
+        }
+    }
+}
+
+/// 3-step onboarding flow (`OnboardingStep` in `OnboardingView.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OnboardingStep {
+    Sources,
+    Voice,
+    Report,
+}
+
+impl OnboardingStep {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Sources => "1 · 安装你要听的平台的 Hook",
+            Self::Voice => "2 · 选择并试听播报声音",
+            Self::Report => "3 · 发送一条测试任务",
+        }
+    }
+}
+
+/// Source connection state inside the onboarding wizard (`OnboardingHookState`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OnboardingHookState {
+    Listener,
+    Missing,
+    Installed,
+    PluginWaiting,
+    PluginReceived,
+}
+
+impl OnboardingHookState {
+    pub fn is_ready(self) -> bool {
+        matches!(
+            self,
+            Self::Listener | Self::Installed | Self::PluginReceived
+        )
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Listener => "自动监听",
+            Self::Missing => "未安装 Hook",
+            Self::Installed => "已安装 Hook",
+            Self::PluginWaiting => "等待插件",
+            Self::PluginReceived => "已收到回报",
+        }
+    }
+}
+
 /// Explicit user actions emitted by GPUI views (`sonori-ui`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "intent", rename_all = "camelCase")]
@@ -576,6 +764,50 @@ pub enum UserIntent {
     OpenWindow { window: ShellWindowId },
     CloseWindow { window: ShellWindowId },
     SelectSettingsPanel { panel: SettingsPanelId },
+    SetLaunchAtLogin { enabled: bool },
+    SetShowTopCapsule { enabled: bool },
+    SetShowMenuBar { show: bool },
+    SetAutomaticSpeech { enabled: bool },
+    SetQuietHours {
+        enabled: bool,
+        start_hour: u8,
+        end_hour: u8,
+    },
+    SetAnnouncesTurnStart { enabled: bool },
+    SetAnnouncesTurnFinish { enabled: bool },
+    SetPrefixMode {
+        mode: PrefixMode,
+        custom_prefix: String,
+    },
+    SetIntroducesSessions { enabled: bool },
+    PreviewAnnouncementSample,
+    TriggerVoiceProviderAction {
+        provider: VoiceProvider,
+        action: ProviderAction,
+    },
+    TriggerSummaryAction {
+        action: ProviderAction,
+    },
+    SelectSummaryProvider {
+        provider: SummaryProvider,
+    },
+    SelectSummaryForm {
+        form: SummaryForm,
+    },
+    SetGlobalPersona {
+        persona_id: Option<String>,
+    },
+    PreviewPersona {
+        persona_id: String,
+    },
+    InstallPlatformHook {
+        platform_id: String,
+    },
+    UninstallPlatformHook {
+        platform_id: String,
+    },
+    CompleteOnboarding,
+    DeferOnboarding,
 }
 
 /// macOS `NSApplicationActivationPolicy` mirror (`Regular = 0`, `Accessory = 1`).
@@ -683,6 +915,37 @@ impl AxIdentifier {
     pub const LANGUAGE_WARNING: &'static str = "languageWarning";
     pub const INHERITANCE_RESET: &'static str = "inheritance";
     pub const PREVIEW_BUTTON: &'static str = "preview";
+    pub const LOGIN_ITEM_TOGGLE: &'static str = "sonori.settings.itemToggle";
+    pub const OPEN_ONBOARDING: &'static str = "sonori.settings.onboarding";
+    pub const TOP_CAPSULE_TOGGLE: &'static str = "sonori.settings.capsule";
+    pub const HIDE_MENU_BAR_TOGGLE: &'static str = "sonori.settings.hideMenuBar";
+    pub const AUTOMATIC_SPEECH_TOGGLE: &'static str = "sonori.settings.automatic";
+    pub const QUIET_HOURS_TOGGLE: &'static str = "sonori.settings.quietHours";
+    pub const ANNOUNCE_TURN_START: &'static str = "sonori.settings.announce.turnStart";
+    pub const ANNOUNCE_TURN_FINISH: &'static str = "sonori.settings.announce.turnFinish";
+    pub const ANNOUNCE_PREFIX_MODE: &'static str = "sonori.settings.announce.prefixMode";
+    pub const ANNOUNCE_CUSTOM_PREFIX: &'static str = "sonori.settings.announce.customPrefix";
+    pub const ANNOUNCE_INTRODUCE: &'static str = "sonori.settings.announce.introduce";
+    pub const ANNOUNCE_SAMPLE: &'static str = "sonori.settings.announce.sample";
+    pub const ANNOUNCE_NONE_MUTED: &'static str = "sonori.settings.announce.noneMuted";
+    pub const SUMMARY_STATUS: &'static str = "sonori.summary.status";
+    pub const SUMMARY_PROVIDER: &'static str = "sonori.summary.provider";
+    pub const SUMMARY_STYLE: &'static str = "sonori.summary.style";
+    pub const PERSONA_SETTINGS: &'static str = "sonori.persona.settings";
+    pub const PERSONA_GLOBAL: &'static str = "sonori.persona.global";
+    pub const PERSONA_REVEAL: &'static str = "sonori.persona.reveal";
+    pub const PERSONA_CREATE: &'static str = "sonori.persona.create";
+    pub const PERSONA_ROW_NONE: &'static str = "sonori.persona.row.none";
+    pub const SOURCES_SETTINGS: &'static str = "sonori.sources.settings";
+    pub const PLATFORMS_BACK: &'static str = "sonori.settings.platforms.back";
+    pub const ONBOARDING_CAUTION_BANNER: &'static str = "sonori.onboarding.cautionBanner";
+    pub const ONBOARDING_NEXT_VOICE: &'static str = "sonori.onboarding.nextVoice";
+    pub const ONBOARDING_NO_SOURCES: &'static str = "sonori.onboarding.noSources";
+    pub const ONBOARDING_PREVIEW_VOICE: &'static str = "sonori.onboarding.previewVoice";
+    pub const ONBOARDING_WAIT_REPORT: &'static str = "sonori.onboarding.waitReport";
+    pub const ONBOARDING_DEFER_SOURCES: &'static str = "sonori.onboarding.deferSources";
+    pub const ONBOARDING_FINISH: &'static str = "sonori.onboarding.finish";
+    pub const ONBOARDING_LATER: &'static str = "sonori.onboarding.later";
 }
 
 /// Deterministic host transition input stepped by `sonori-macos-sys::HostShellMachine`.

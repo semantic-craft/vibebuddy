@@ -4,9 +4,10 @@
 
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    canonical_platforms, AxIdentifier, OverriddenField, PlatformLink, PlaybackPhase, QuickPresetId,
-    QuietMode, SettingsPanelId, ShellWindowId, SpeakerIdentity, UserIntent, ViewModelSnapshot,
-    VoiceSource,
+    canonical_platforms, AxIdentifier, OnboardingHookState, OnboardingStep, OverriddenField,
+    PlatformLink, PlaybackPhase, PrefixMode, ProviderAction, ProviderConnectionState,
+    QuickPresetId, QuietMode, ReportPlaybackState, SettingsPanelId, ShellWindowId, SpeakerIdentity,
+    SummaryForm, SummaryProvider, UserIntent, ViewModelSnapshot, VoiceProvider, VoiceSource,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1460,10 +1461,764 @@ pub struct WindowChrome {
     pub ax_root: AccessibilityNode,
 }
 
-/// GPUI shell projection over `ViewModelSnapshot` for `MenuBarPanel`, `LineupWall`, and `SettingsWindow`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MutedSpeakerEntry {
+    pub identity: SpeakerIdentity,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneralPanelState {
+    pub launch_at_login: bool,
+    pub show_top_capsule: bool,
+    pub hide_menu_bar: bool,
+    pub automatic_speech: bool,
+    pub quiet_hours_enabled: bool,
+    pub quiet_start_hour: u8,
+    pub quiet_end_hour: u8,
+    pub announces_turn_start: bool,
+    pub announces_turn_finish: bool,
+    pub prefix_mode: PrefixMode,
+    pub custom_prefix: String,
+    pub introduces_sessions: bool,
+    #[serde(default)]
+    pub muted_projects: Vec<MutedSpeakerEntry>,
+}
+
+impl Default for GeneralPanelState {
+    fn default() -> Self {
+        Self {
+            launch_at_login: false,
+            show_top_capsule: true,
+            hide_menu_bar: false,
+            automatic_speech: true,
+            quiet_hours_enabled: false,
+            quiet_start_hour: 23,
+            quiet_end_hour: 7,
+            announces_turn_start: true,
+            announces_turn_finish: true,
+            prefix_mode: PrefixMode::PlatformProject,
+            custom_prefix: String::new(),
+            introduces_sessions: true,
+            muted_projects: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoicesPanelState {
+    pub provider_states: BTreeMap<VoiceProvider, ProviderConnectionState>,
+    pub summary_state: ProviderConnectionState,
+    pub summary_provider: SummaryProvider,
+    pub summary_form: SummaryForm,
+}
+
+impl Default for VoicesPanelState {
+    fn default() -> Self {
+        let mut provider_states = BTreeMap::new();
+        for provider in [
+            VoiceProvider::Grok,
+            VoiceProvider::Qwen,
+            VoiceProvider::Openai,
+            VoiceProvider::Doubao,
+            VoiceProvider::Minimax,
+            VoiceProvider::Gemini,
+            VoiceProvider::Mimo,
+            VoiceProvider::Deepseek,
+        ] {
+            provider_states.insert(provider, ProviderConnectionState::NotConnected);
+        }
+        provider_states.insert(
+            VoiceProvider::EdgeTTS,
+            ProviderConnectionState::Verified { env_managed: false },
+        );
+        Self {
+            provider_states,
+            summary_state: ProviderConnectionState::NotConnected,
+            summary_provider: SummaryProvider::Gemini,
+            summary_form: SummaryForm::Standard,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonaCardSpec {
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    pub is_bundled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonasPanelState {
+    pub global_persona_id: Option<String>,
+    pub personas: Vec<PersonaCardSpec>,
+}
+
+impl Default for PersonasPanelState {
+    fn default() -> Self {
+        Self {
+            global_persona_id: None,
+            personas: vec![
+                PersonaCardSpec {
+                    id: "serious".to_string(),
+                    name: "严肃播报".to_string(),
+                    summary: "新闻播音员：正式、克制、吐字清晰".to_string(),
+                    is_bundled: true,
+                },
+                PersonaCardSpec {
+                    id: "sajiao".to_string(),
+                    name: "撒娇少女".to_string(),
+                    summary: "软糯黏人，爱撒娇求夸，带一点小得意".to_string(),
+                    is_bundled: true,
+                },
+                PersonaCardSpec {
+                    id: "coquettish".to_string(),
+                    name: "清甜".to_string(),
+                    summary: "清甜轻快，带一点小俏皮".to_string(),
+                    is_bundled: true,
+                },
+                PersonaCardSpec {
+                    id: "sultry".to_string(),
+                    name: "微醺".to_string(),
+                    summary: "慵懒温柔，略带俏皮暧昧".to_string(),
+                    is_bundled: true,
+                },
+                PersonaCardSpec {
+                    id: "huola".to_string(),
+                    name: "火辣少妇".to_string(),
+                    summary: "热情直接，火辣泼辣，带一点调情".to_string(),
+                    is_bundled: true,
+                },
+            ],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformSpeakerRowSpec {
+    pub identity: SpeakerIdentity,
+    pub display_name: String,
+    pub voice_display_name: String,
+    pub voice_source: VoiceSource,
+    #[serde(default)]
+    pub followed_speaker_display_name: Option<String>,
+    #[serde(default)]
+    pub overridden_fields: BTreeSet<OverriddenField>,
+    #[serde(default)]
+    pub is_muted: bool,
+    #[serde(default)]
+    pub is_manual: bool,
+    #[serde(default)]
+    pub is_speaking: bool,
+    #[serde(default)]
+    pub is_paused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformDetailState {
+    pub platform_id: String,
+    pub default_voice_id: String,
+    pub default_voice_display_name: String,
+    pub choosing_default_voice: bool,
+    #[serde(default)]
+    pub language_incompatible: bool,
+    #[serde(default)]
+    pub speakers: Vec<PlatformSpeakerRowSpec>,
+}
+
+impl PlatformDetailState {
+    pub fn new(platform_id: impl Into<String>) -> Self {
+        Self {
+            platform_id: platform_id.into(),
+            default_voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
+            default_voice_display_name: "晓晓".to_string(),
+            choosing_default_voice: true,
+            language_incompatible: false,
+            speakers: Vec::new(),
+        }
+    }
+
+    pub fn detail_section_titles(has_hook_section: bool) -> Vec<&'static str> {
+        if has_hook_section {
+            vec!["接收", "Hook", "默认音色与朗读", "说话者"]
+        } else {
+            vec!["接收", "默认音色与朗读", "说话者"]
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcesPanelState {
+    pub platform_links: BTreeMap<String, PlatformLink>,
+    pub selected_detail: Option<PlatformDetailState>,
+}
+
+impl Default for SourcesPanelState {
+    fn default() -> Self {
+        let mut platform_links = BTreeMap::new();
+        for p in canonical_platforms() {
+            let link = if p.id == "codex" {
+                PlatformLink::Watching
+            } else {
+                PlatformLink::AwaitingOptIn
+            };
+            platform_links.insert(p.id, link);
+        }
+        Self {
+            platform_links,
+            selected_detail: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsWindowState {
+    pub general: GeneralPanelState,
+    pub voices: VoicesPanelState,
+    pub personas: PersonasPanelState,
+    pub sources: SourcesPanelState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "action",
+    content = "payload",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SettingsInteraction {
+    SelectPanel(SettingsPanelId),
+    ToggleLaunchAtLogin(bool),
+    OpenOnboarding,
+    ToggleTopCapsule(bool),
+    ToggleHideMenuBar(bool),
+    ToggleAutomaticSpeech(bool),
+    SetQuietHours {
+        enabled: bool,
+        start_hour: u8,
+        end_hour: u8,
+    },
+    ToggleAnnounceTurnStart(bool),
+    ToggleAnnounceTurnFinish(bool),
+    SetPrefixMode {
+        mode: PrefixMode,
+        custom_prefix: String,
+    },
+    ToggleIntroduceSessions(bool),
+    PlayAnnouncementSample,
+    UnmuteProjectSpeaker(SpeakerIdentity),
+    ClickVoiceProviderPrimaryAction(VoiceProvider),
+    ClickSummaryPrimaryAction,
+    SelectSummaryProvider(SummaryProvider),
+    SelectSummaryForm(SummaryForm),
+    SelectGlobalPersona(Option<String>),
+    PreviewPersona(String),
+    TogglePlatformEnabled {
+        platform_id: String,
+        enabled: bool,
+    },
+    OpenPlatformDetail(PlatformDetailState),
+    BackToSourcesIndex,
+    TogglePlatformDefaultVoicePicker,
+    SelectPlatformDefaultVoice {
+        voice_id: String,
+        voice_display_name: String,
+        #[serde(default)]
+        language_incompatible: bool,
+    },
+    OpenPlatformSpeakerSheet(SpeakerIdentity),
+    ClosePlatformSpeakerSheet,
+    StepPlatformSpeakerSheet(DrawerInteraction),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OnboardingBannerMode {
+    Hidden,
+    OnboardingPreview,
+    UiSmokeTest,
+}
+
+impl Default for OnboardingBannerMode {
+    fn default() -> Self {
+        Self::Hidden
+    }
+}
+
+impl OnboardingBannerMode {
+    pub fn banner_text(self) -> Option<&'static str> {
+        match self {
+            Self::Hidden => None,
+            Self::OnboardingPreview => {
+                Some("这是首次引导预览，不会改动你现有的平台 Hook 或日常设置。")
+            }
+            Self::UiSmokeTest => {
+                Some("当前为隔离验证环境，Hook 与凭据仅保存在临时内存中。")
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnboardingReportCandidate {
+    pub report_id: String,
+    pub speaker: SpeakerIdentity,
+    pub is_opening: bool,
+    pub is_live_receipt: bool,
+    pub playback_state: ReportPlaybackState,
+    pub body_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnboardingWizardState {
+    pub step: OnboardingStep,
+    pub hook_states: BTreeMap<String, OnboardingHookState>,
+    pub selected_platform_id: Option<String>,
+    pub selected_speaker: Option<SpeakerIdentity>,
+    pub selected_voice_id: String,
+    pub selected_voice_display_name: String,
+    pub auditioned: bool,
+    pub heard: bool,
+    pub language_compatible: bool,
+    #[serde(default)]
+    pub baseline_report_ids: BTreeSet<String>,
+    #[serde(default)]
+    pub verified_report: Option<OnboardingReportCandidate>,
+    #[serde(default)]
+    pub deferred: bool,
+    #[serde(default)]
+    pub completed: bool,
+    #[serde(default)]
+    pub banner_mode: OnboardingBannerMode,
+}
+
+impl Default for OnboardingWizardState {
+    fn default() -> Self {
+        let mut hook_states = BTreeMap::new();
+        for p in canonical_platforms() {
+            let st = match p.id.as_str() {
+                "codex" => OnboardingHookState::Listener,
+                "cindy" => OnboardingHookState::PluginWaiting,
+                _ => OnboardingHookState::Missing,
+            };
+            hook_states.insert(p.id, st);
+        }
+        Self {
+            step: OnboardingStep::Sources,
+            hook_states,
+            selected_platform_id: Some("codex".to_string()),
+            selected_speaker: None,
+            selected_voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
+            selected_voice_display_name: "晓晓".to_string(),
+            auditioned: false,
+            heard: false,
+            language_compatible: true,
+            baseline_report_ids: BTreeSet::new(),
+            verified_report: None,
+            deferred: false,
+            completed: false,
+            banner_mode: OnboardingBannerMode::Hidden,
+        }
+    }
+}
+
+impl OnboardingWizardState {
+    pub fn should_offer(&self, speakers_empty: bool) -> bool {
+        !self.deferred
+            && !self.completed
+            && (!self.baseline_report_ids.is_empty() || self.auditioned || speakers_empty)
+    }
+
+    pub fn any_source_ready(&self) -> bool {
+        self.hook_states.values().any(|st| st.is_ready())
+    }
+
+    pub fn effective_preview_speaker(&self) -> SpeakerIdentity {
+        if let Some(speaker) = &self.selected_speaker {
+            return speaker.clone();
+        }
+        if let Some(pid) = &self.selected_platform_id {
+            if self
+                .hook_states
+                .get(pid)
+                .copied()
+                .is_some_and(OnboardingHookState::is_ready)
+            {
+                return SpeakerIdentity::platform_speaker(pid.clone());
+            }
+        }
+        SpeakerIdentity::onboarding_preview()
+    }
+
+    pub fn can_confirm_voice(&self) -> bool {
+        self.auditioned
+            && self.heard
+            && self.language_compatible
+            && !self.selected_voice_id.trim().is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "action",
+    content = "payload",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum OnboardingInteraction {
+    InstallHook {
+        platform_id: String,
+    },
+    UninstallHook {
+        platform_id: String,
+    },
+    SelectSourcePlatform {
+        platform_id: Option<String>,
+        speaker: Option<SpeakerIdentity>,
+    },
+    AdvanceFromSources,
+    SelectVoice {
+        voice_id: String,
+        voice_display_name: String,
+        #[serde(default = "default_true")]
+        language_compatible: bool,
+    },
+    RequestAudition {
+        playback_accepted: bool,
+    },
+    SetHeard(bool),
+    ConfirmVoiceAndWaitReport {
+        existing_report_ids: BTreeSet<String>,
+    },
+    IngestReportCandidate(OnboardingReportCandidate),
+    Finish,
+    DeferSetup,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+pub struct OnboardingWizard;
+
+impl OnboardingWizard {
+    pub const TEST_PROMPT_SNIPPET: &'static str = "请只回复：Sonori 接入测试完成。";
+
+    pub fn step(
+        state: &mut OnboardingWizardState,
+        interaction: OnboardingInteraction,
+    ) -> Vec<UserIntent> {
+        match interaction {
+            OnboardingInteraction::InstallHook { platform_id } => {
+                state
+                    .hook_states
+                    .insert(platform_id.clone(), OnboardingHookState::Installed);
+                if state.selected_platform_id.is_none() {
+                    state.selected_platform_id = Some(platform_id.clone());
+                }
+                vec![
+                    UserIntent::SetPlatformEnabled {
+                        platform_id: platform_id.clone(),
+                        enabled: true,
+                    },
+                    UserIntent::InstallPlatformHook { platform_id },
+                ]
+            }
+            OnboardingInteraction::UninstallHook { platform_id } => {
+                state
+                    .hook_states
+                    .insert(platform_id.clone(), OnboardingHookState::Missing);
+                vec![UserIntent::UninstallPlatformHook { platform_id }]
+            }
+            OnboardingInteraction::SelectSourcePlatform {
+                platform_id,
+                speaker,
+            } => {
+                state.selected_platform_id = platform_id;
+                state.selected_speaker = speaker;
+                state.auditioned = false;
+                state.heard = false;
+                Vec::new()
+            }
+            OnboardingInteraction::AdvanceFromSources => {
+                state.step = OnboardingStep::Voice;
+                Vec::new()
+            }
+            OnboardingInteraction::SelectVoice {
+                voice_id,
+                voice_display_name,
+                language_compatible,
+            } => {
+                if state.selected_voice_id != voice_id {
+                    state.selected_voice_id = voice_id;
+                    state.selected_voice_display_name = voice_display_name;
+                    state.auditioned = false;
+                    state.heard = false;
+                }
+                state.language_compatible = language_compatible;
+                Vec::new()
+            }
+            OnboardingInteraction::RequestAudition { playback_accepted } => {
+                state.auditioned = playback_accepted;
+                if !playback_accepted {
+                    state.heard = false;
+                }
+                Vec::new()
+            }
+            OnboardingInteraction::SetHeard(heard) => {
+                if state.auditioned {
+                    state.heard = heard;
+                }
+                Vec::new()
+            }
+            OnboardingInteraction::ConfirmVoiceAndWaitReport {
+                existing_report_ids,
+            } => {
+                if !state.can_confirm_voice() {
+                    return Vec::new();
+                }
+                state.baseline_report_ids = existing_report_ids;
+                state.verified_report = None;
+                state.step = OnboardingStep::Report;
+                let target_speaker = state
+                    .selected_speaker
+                    .clone()
+                    .or_else(|| {
+                        state
+                            .selected_platform_id
+                            .as_ref()
+                            .map(|p| SpeakerIdentity::platform_speaker(p.clone()))
+                    })
+                    .unwrap_or_else(SpeakerIdentity::onboarding_preview);
+                if target_speaker.source == SpeakerIdentity::ONBOARDING_PREVIEW_SOURCE {
+                    Vec::new()
+                } else {
+                    vec![UserIntent::SetSpeakerVoice {
+                        speaker: target_speaker,
+                        voice_id: state.selected_voice_id.clone(),
+                    }]
+                }
+            }
+            OnboardingInteraction::IngestReportCandidate(candidate) => {
+                if state.step != OnboardingStep::Report {
+                    return Vec::new();
+                }
+                if candidate.is_opening
+                    || !candidate.is_live_receipt
+                    || state.baseline_report_ids.contains(&candidate.report_id)
+                {
+                    return Vec::new();
+                }
+                let matches_target = if let Some(sel_spk) = &state.selected_speaker {
+                    &candidate.speaker == sel_spk || candidate.speaker.source == sel_spk.source
+                } else if let Some(pid) = &state.selected_platform_id {
+                    &candidate.speaker.source == pid
+                } else {
+                    true
+                };
+                if matches_target {
+                    state.verified_report = Some(candidate);
+                }
+                Vec::new()
+            }
+            OnboardingInteraction::Finish => {
+                state.completed = true;
+                vec![
+                    UserIntent::CompleteOnboarding,
+                    UserIntent::CloseWindow {
+                        window: ShellWindowId::Onboarding,
+                    },
+                    UserIntent::OpenWindow {
+                        window: ShellWindowId::Lineup,
+                    },
+                ]
+            }
+            OnboardingInteraction::DeferSetup => {
+                state.deferred = true;
+                vec![
+                    UserIntent::DeferOnboarding,
+                    UserIntent::CloseWindow {
+                        window: ShellWindowId::Onboarding,
+                    },
+                ]
+            }
+        }
+    }
+
+    pub fn project(state: &OnboardingWizardState) -> WindowChrome {
+        let mut children = Vec::new();
+        if let Some(banner) = state.banner_mode.banner_text() {
+            children.push(AccessibilityNode::simple(
+                Some(AxIdentifier::ONBOARDING_CAUTION_BANNER),
+                "AXStaticText",
+                banner,
+                true,
+                Vec::new(),
+            ));
+        }
+
+        match state.step {
+            OnboardingStep::Sources => {
+                for p in canonical_platforms() {
+                    let st = state
+                        .hook_states
+                        .get(&p.id)
+                        .copied()
+                        .unwrap_or(OnboardingHookState::Missing);
+                    children.push(AccessibilityNode {
+                        identifier: Some(format!("sonori.onboarding.sourcePath.{}", p.id)),
+                        role: "AXGroup".to_string(),
+                        label: p.name,
+                        value: Some(st.label().to_string()),
+                        enabled: true,
+                        focusable: false,
+                        focus_effect_disabled: false,
+                        component_binding: None,
+                        children: Vec::new(),
+                    });
+                }
+                let ready = state.any_source_ready();
+                children.push(AccessibilityNode::simple(
+                    Some(AxIdentifier::ONBOARDING_NEXT_VOICE),
+                    "AXButton",
+                    if ready {
+                        "下一步：选择声音"
+                    } else {
+                        "先试听声音"
+                    },
+                    true,
+                    Vec::new(),
+                ));
+            }
+            OnboardingStep::Voice => {
+                let any_ready = state.any_source_ready();
+                let preview_speaker = state.effective_preview_speaker();
+                if !any_ready {
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::ONBOARDING_NO_SOURCES),
+                        "AXStaticText",
+                        "尚未接入平台，你可以先试听声音，稍后接入。",
+                        true,
+                        Vec::new(),
+                    ));
+                }
+                if !state.language_compatible {
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::LANGUAGE_WARNING),
+                        "AXStaticText",
+                        LineupVoiceDrawer::LANGUAGE_WARNING_TEXT,
+                        true,
+                        Vec::new(),
+                    ));
+                }
+                children.push(AccessibilityNode {
+                    identifier: Some(AxIdentifier::ONBOARDING_PREVIEW_VOICE.to_string()),
+                    role: "AXButton".to_string(),
+                    label: "试听".to_string(),
+                    value: Some(preview_speaker.drag_token()),
+                    enabled: true,
+                    focusable: true,
+                    focus_effect_disabled: false,
+                    component_binding: None,
+                    children: Vec::new(),
+                });
+                if any_ready {
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::ONBOARDING_WAIT_REPORT),
+                        "AXButton",
+                        "用这个声音，下一步",
+                        state.can_confirm_voice(),
+                        Vec::new(),
+                    ));
+                } else {
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::ONBOARDING_DEFER_SOURCES),
+                        "AXButton",
+                        "稍后接入平台",
+                        true,
+                        Vec::new(),
+                    ));
+                }
+            }
+            OnboardingStep::Report => {
+                children.push(AccessibilityNode::simple(
+                    Some("sonori.onboarding.testPrompt"),
+                    "AXStaticText",
+                    Self::TEST_PROMPT_SNIPPET,
+                    true,
+                    Vec::new(),
+                ));
+                if let Some(verified) = &state.verified_report {
+                    let playback_note = if verified.playback_state == ReportPlaybackState::Failed {
+                        "（已收到回报；语音合成失败可稍后调整）"
+                    } else {
+                        "（已收到并播报）"
+                    };
+                    children.push(AccessibilityNode {
+                        identifier: Some("sonori.onboarding.verifiedReport".to_string()),
+                        role: "AXStaticText".to_string(),
+                        label: format!("已收到测试回报{playback_note}"),
+                        value: Some(verified.body_text.clone()),
+                        enabled: true,
+                        focusable: false,
+                        focus_effect_disabled: false,
+                        component_binding: None,
+                        children: Vec::new(),
+                    });
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::ONBOARDING_FINISH),
+                        "AXButton",
+                        "完成并打开阵容",
+                        true,
+                        Vec::new(),
+                    ));
+                }
+            }
+        }
+
+        children.push(AccessibilityNode::simple(
+            Some(AxIdentifier::ONBOARDING_LATER),
+            "AXButton",
+            "稍后设置",
+            true,
+            Vec::new(),
+        ));
+
+        WindowChrome {
+            window_id: ShellWindowId::Onboarding,
+            ax_identifier: ShellWindowId::Onboarding.ax_identifier().to_string(),
+            title: state.step.title().to_string(),
+            unified_toolbar: true,
+            zoom_disabled: true,
+            ax_root: AccessibilityNode::simple(
+                Some(ShellWindowId::Onboarding.ax_identifier()),
+                "AXWindow",
+                "欢迎使用 Sonori",
+                true,
+                children,
+            ),
+        }
+    }
+}
+
+/// GPUI shell projection over `ViewModelSnapshot` for `MenuBarPanel`, `LineupWall`, `SettingsWindow`, and `OnboardingWizard`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiShellProjection {
     pub active_settings_panel: SettingsPanelId,
+    pub settings_state: SettingsWindowState,
+    pub onboarding_wizard: OnboardingWizardState,
     pub manual_dnd: bool,
     pub search_query: String,
     pub show_ended_speakers: bool,
@@ -1478,6 +2233,8 @@ impl Default for UiShellProjection {
     fn default() -> Self {
         Self {
             active_settings_panel: SettingsPanelId::General,
+            settings_state: SettingsWindowState::default(),
+            onboarding_wizard: OnboardingWizardState::default(),
             manual_dnd: false,
             search_query: String::new(),
             show_ended_speakers: false,
@@ -1493,6 +2250,226 @@ impl Default for UiShellProjection {
 impl UiShellProjection {
     pub fn queue_intent(&mut self, intent: UserIntent) {
         self.pending_intents.push(intent);
+    }
+
+    pub fn step_onboarding(&mut self, interaction: OnboardingInteraction) -> Vec<UserIntent> {
+        let intents = OnboardingWizard::step(&mut self.onboarding_wizard, interaction);
+        self.pending_intents.extend(intents.clone());
+        intents
+    }
+
+    pub fn project_onboarding_window(&self) -> WindowChrome {
+        OnboardingWizard::project(&self.onboarding_wizard)
+    }
+
+    pub fn step_settings(&mut self, interaction: SettingsInteraction) -> Vec<UserIntent> {
+        let intents = match interaction {
+            SettingsInteraction::SelectPanel(panel) => {
+                self.active_settings_panel = panel;
+                if panel != SettingsPanelId::Sources {
+                    self.voice_drawer = None;
+                }
+                vec![UserIntent::SelectSettingsPanel { panel }]
+            }
+            SettingsInteraction::ToggleLaunchAtLogin(enabled) => {
+                self.settings_state.general.launch_at_login = enabled;
+                vec![UserIntent::SetLaunchAtLogin { enabled }]
+            }
+            SettingsInteraction::OpenOnboarding => {
+                self.onboarding_wizard.deferred = false;
+                self.onboarding_wizard.completed = false;
+                vec![UserIntent::OpenWindow {
+                    window: ShellWindowId::Onboarding,
+                }]
+            }
+            SettingsInteraction::ToggleTopCapsule(enabled) => {
+                self.settings_state.general.show_top_capsule = enabled;
+                vec![UserIntent::SetShowTopCapsule { enabled }]
+            }
+            SettingsInteraction::ToggleHideMenuBar(hide) => {
+                self.settings_state.general.hide_menu_bar = hide;
+                vec![UserIntent::SetShowMenuBar { show: !hide }]
+            }
+            SettingsInteraction::ToggleAutomaticSpeech(enabled) => {
+                self.settings_state.general.automatic_speech = enabled;
+                vec![UserIntent::SetAutomaticSpeech { enabled }]
+            }
+            SettingsInteraction::SetQuietHours {
+                enabled,
+                start_hour,
+                end_hour,
+            } => {
+                self.settings_state.general.quiet_hours_enabled = enabled;
+                self.settings_state.general.quiet_start_hour = start_hour;
+                self.settings_state.general.quiet_end_hour = end_hour;
+                vec![UserIntent::SetQuietHours {
+                    enabled,
+                    start_hour,
+                    end_hour,
+                }]
+            }
+            SettingsInteraction::ToggleAnnounceTurnStart(enabled) => {
+                self.settings_state.general.announces_turn_start = enabled;
+                vec![UserIntent::SetAnnouncesTurnStart { enabled }]
+            }
+            SettingsInteraction::ToggleAnnounceTurnFinish(enabled) => {
+                self.settings_state.general.announces_turn_finish = enabled;
+                vec![UserIntent::SetAnnouncesTurnFinish { enabled }]
+            }
+            SettingsInteraction::SetPrefixMode {
+                mode,
+                custom_prefix,
+            } => {
+                self.settings_state.general.prefix_mode = mode;
+                self.settings_state.general.custom_prefix = custom_prefix.clone();
+                vec![UserIntent::SetPrefixMode {
+                    mode,
+                    custom_prefix,
+                }]
+            }
+            SettingsInteraction::ToggleIntroduceSessions(enabled) => {
+                self.settings_state.general.introduces_sessions = enabled;
+                vec![UserIntent::SetIntroducesSessions { enabled }]
+            }
+            SettingsInteraction::PlayAnnouncementSample => {
+                vec![UserIntent::PreviewAnnouncementSample]
+            }
+            SettingsInteraction::UnmuteProjectSpeaker(speaker) => {
+                self.settings_state
+                    .general
+                    .muted_projects
+                    .retain(|entry| entry.identity != speaker);
+                vec![UserIntent::SetSpeakerMuted {
+                    speaker,
+                    muted: false,
+                }]
+            }
+            SettingsInteraction::ClickVoiceProviderPrimaryAction(provider) => {
+                let Some(state) = self.settings_state.voices.provider_states.get(&provider) else {
+                    return Vec::new();
+                };
+                match state.primary_action() {
+                    Some(action) => vec![UserIntent::TriggerVoiceProviderAction { provider, action }],
+                    None => Vec::new(),
+                }
+            }
+            SettingsInteraction::ClickSummaryPrimaryAction => {
+                match self.settings_state.voices.summary_state.primary_action() {
+                    Some(action) => vec![UserIntent::TriggerSummaryAction { action }],
+                    None => Vec::new(),
+                }
+            }
+            SettingsInteraction::SelectSummaryProvider(provider) => {
+                self.settings_state.voices.summary_provider = provider;
+                vec![UserIntent::SelectSummaryProvider { provider }]
+            }
+            SettingsInteraction::SelectSummaryForm(form) => {
+                self.settings_state.voices.summary_form = form;
+                vec![UserIntent::SelectSummaryForm { form }]
+            }
+            SettingsInteraction::SelectGlobalPersona(persona_id) => {
+                self.settings_state.personas.global_persona_id = persona_id.clone();
+                vec![UserIntent::SetGlobalPersona { persona_id }]
+            }
+            SettingsInteraction::PreviewPersona(persona_id) => {
+                vec![UserIntent::PreviewPersona { persona_id }]
+            }
+            SettingsInteraction::TogglePlatformEnabled {
+                platform_id,
+                enabled,
+            } => {
+                let link = if enabled {
+                    PlatformLink::HookInstalled
+                } else {
+                    PlatformLink::TurnedOff
+                };
+                self.settings_state
+                    .sources
+                    .platform_links
+                    .insert(platform_id.clone(), link);
+                vec![UserIntent::SetPlatformEnabled {
+                    platform_id,
+                    enabled,
+                }]
+            }
+            SettingsInteraction::OpenPlatformDetail(detail) => {
+                self.active_settings_panel = SettingsPanelId::Sources;
+                self.voice_drawer = None;
+                self.settings_state.sources.selected_detail = Some(detail);
+                Vec::new()
+            }
+            SettingsInteraction::BackToSourcesIndex => {
+                self.voice_drawer = None;
+                self.settings_state.sources.selected_detail = None;
+                Vec::new()
+            }
+            SettingsInteraction::TogglePlatformDefaultVoicePicker => {
+                if let Some(detail) = &mut self.settings_state.sources.selected_detail {
+                    detail.choosing_default_voice = !detail.choosing_default_voice;
+                }
+                Vec::new()
+            }
+            SettingsInteraction::SelectPlatformDefaultVoice {
+                voice_id,
+                voice_display_name,
+                language_incompatible,
+            } => {
+                let Some(detail) = &mut self.settings_state.sources.selected_detail else {
+                    return Vec::new();
+                };
+                detail.default_voice_id = voice_id.clone();
+                detail.default_voice_display_name = voice_display_name;
+                detail.language_incompatible = language_incompatible;
+                vec![UserIntent::SetSpeakerVoice {
+                    speaker: SpeakerIdentity::platform_speaker(detail.platform_id.clone()),
+                    voice_id,
+                }]
+            }
+            SettingsInteraction::OpenPlatformSpeakerSheet(speaker) => {
+                let Some(detail) = &self.settings_state.sources.selected_detail else {
+                    return Vec::new();
+                };
+                let platform_name = canonical_platforms()
+                    .into_iter()
+                    .find(|p| p.id == detail.platform_id)
+                    .map(|p| p.name)
+                    .unwrap_or_else(|| detail.platform_id.clone());
+                let row = detail.speakers.iter().find(|r| r.identity == speaker);
+                let ctx = VoiceDrawerContext {
+                    platform_name,
+                    voice_display_name: row
+                        .map(|r| r.voice_display_name.clone())
+                        .unwrap_or_else(|| detail.default_voice_display_name.clone()),
+                    voice_source: row
+                        .map(|r| r.voice_source.clone())
+                        .unwrap_or_else(|| {
+                            VoiceSource::Speaker(SpeakerIdentity::platform_speaker(
+                                detail.platform_id.clone(),
+                            ))
+                        }),
+                    followed_speaker_display_name: row
+                        .and_then(|r| r.followed_speaker_display_name.clone()),
+                    overridden_fields: row
+                        .map(|r| r.overridden_fields.clone())
+                        .unwrap_or_default(),
+                    language_incompatible: detail.language_incompatible,
+                };
+                self.voice_drawer = Some((LineupVoiceDrawerState::new(speaker), ctx));
+                Vec::new()
+            }
+            SettingsInteraction::ClosePlatformSpeakerSheet => {
+                self.voice_drawer = None;
+                Vec::new()
+            }
+            SettingsInteraction::StepPlatformSpeakerSheet(drawer_action) => {
+                let Some((drawer_state, _)) = &mut self.voice_drawer else {
+                    return Vec::new();
+                };
+                LineupVoiceDrawer::step(drawer_state, drawer_action)
+            }
+        };
+        self.pending_intents.extend(intents.clone());
+        intents
     }
 
     pub fn project_lineup_window(&self, snapshot: &ViewModelSnapshot) -> WindowChrome {
@@ -1587,32 +2564,527 @@ impl UiShellProjection {
     }
 
     pub fn project_settings_window(&self, snapshot: &ViewModelSnapshot) -> WindowChrome {
-        let mut children = vec![AccessibilityNode::simple(
+        let sidebar = AccessibilityNode::simple(
             Some("settingsSidebar"),
             "AXList",
             "设置分类",
             true,
-            Vec::new(),
-        )];
+            vec![
+                AccessibilityNode::simple(
+                    Some("sonori.settings.general"),
+                    "AXButton",
+                    SettingsPanelId::General.title(),
+                    true,
+                    Vec::new(),
+                ),
+                AccessibilityNode::simple(
+                    Some("sonori.settings.voices"),
+                    "AXButton",
+                    SettingsPanelId::Voices.title(),
+                    true,
+                    Vec::new(),
+                ),
+                AccessibilityNode::simple(
+                    Some("sonori.settings.personas"),
+                    "AXButton",
+                    SettingsPanelId::Personas.title(),
+                    true,
+                    Vec::new(),
+                ),
+                AccessibilityNode::simple(
+                    Some("sonori.settings.platforms"),
+                    "AXButton",
+                    SettingsPanelId::Sources.title(),
+                    true,
+                    Vec::new(),
+                ),
+            ],
+        );
 
-        if self.active_settings_panel == SettingsPanelId::Voices {
-            children.push(AccessibilityNode::simple(
-                Some(AxIdentifier::SUMMARY_CONNECT),
-                "AXButton",
-                "连接摘要服务",
-                true,
-                Vec::new(),
-            ));
-        }
+        let mut children = vec![sidebar];
 
-        if self.active_settings_panel == SettingsPanelId::Sources {
-            children.push(AccessibilityNode::simple(
-                Some("sourcesEnabledCount"),
-                "AXStaticText",
-                format!("已启用来源 ({})", snapshot.enabled_platforms.len()),
-                true,
-                Vec::new(),
-            ));
+        match self.active_settings_panel {
+            SettingsPanelId::General => {
+                let g = &self.settings_state.general;
+                children.extend([
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::LOGIN_ITEM_TOGGLE),
+                        "AXCheckBox",
+                        "登录时启动",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::OPEN_ONBOARDING),
+                        "AXButton",
+                        "重新运行首次设置引导…",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::TOP_CAPSULE_TOGGLE),
+                        "AXCheckBox",
+                        "播报时显示顶部字幕胶囊",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::HIDE_MENU_BAR_TOGGLE),
+                        "AXCheckBox",
+                        "隐藏菜单栏图标（仅在 Dock 显示）",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::AUTOMATIC_SPEECH_TOGGLE),
+                        "AXCheckBox",
+                        "自动播报新回报",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::QUIET_HOURS_TOGGLE),
+                        "AXCheckBox",
+                        "定时勿扰",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::ANNOUNCE_TURN_START),
+                        "AXCheckBox",
+                        "任务开始时提示",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::ANNOUNCE_TURN_FINISH),
+                        "AXCheckBox",
+                        "任务完成时播报",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode {
+                        identifier: Some(AxIdentifier::ANNOUNCE_PREFIX_MODE.to_string()),
+                        role: "AXPopUpButton".to_string(),
+                        label: "开场白前缀".to_string(),
+                        value: Some(g.prefix_mode.title().to_string()),
+                        enabled: true,
+                        focusable: true,
+                        focus_effect_disabled: false,
+                        component_binding: None,
+                        children: Vec::new(),
+                    },
+                ]);
+
+                if g.prefix_mode == PrefixMode::Custom {
+                    children.push(AccessibilityNode {
+                        identifier: Some(AxIdentifier::ANNOUNCE_CUSTOM_PREFIX.to_string()),
+                        role: "AXTextField".to_string(),
+                        label: "自定义前缀".to_string(),
+                        value: Some(g.custom_prefix.clone()),
+                        enabled: true,
+                        focusable: true,
+                        focus_effect_disabled: false,
+                        component_binding: None,
+                        children: Vec::new(),
+                    });
+                }
+
+                children.push(AccessibilityNode::simple(
+                    Some(AxIdentifier::ANNOUNCE_INTRODUCE),
+                    "AXCheckBox",
+                    "新会话首次发言先自我介绍",
+                    true,
+                    Vec::new(),
+                ));
+                children.push(AccessibilityNode::simple(
+                    Some(AxIdentifier::ANNOUNCE_SAMPLE),
+                    "AXButton",
+                    "试听播报样例",
+                    true,
+                    Vec::new(),
+                ));
+
+                if g.muted_projects.is_empty() {
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::ANNOUNCE_NONE_MUTED),
+                        "AXStaticText",
+                        "当前没有已静音的项目。",
+                        true,
+                        Vec::new(),
+                    ));
+                } else {
+                    for entry in &g.muted_projects {
+                        let token = entry.identity.drag_token();
+                        children.push(AccessibilityNode::simple(
+                            Some(format!("sonori.settings.announce.muted.{token}")),
+                            "AXGroup",
+                            entry.display_name.clone(),
+                            true,
+                            vec![AccessibilityNode::simple(
+                                Some(format!("sonori.settings.announce.unmute.{token}")),
+                                "AXButton",
+                                "取消静音",
+                                true,
+                                Vec::new(),
+                            )],
+                        ));
+                    }
+                }
+            }
+            SettingsPanelId::Voices => {
+                let v = &self.settings_state.voices;
+                children.push(AccessibilityNode {
+                    identifier: Some(AxIdentifier::SUMMARY_STATUS.to_string()),
+                    role: "AXStaticText".to_string(),
+                    label: "摘要服务状态".to_string(),
+                    value: Some(v.summary_state.status_text().to_string()),
+                    enabled: true,
+                    focusable: false,
+                    focus_effect_disabled: false,
+                    component_binding: None,
+                    children: Vec::new(),
+                });
+                let summary_btn_title = v
+                    .summary_state
+                    .primary_action()
+                    .map(ProviderAction::title)
+                    .unwrap_or("测试中…");
+                children.push(AccessibilityNode::simple(
+                    Some(AxIdentifier::SUMMARY_CONNECT),
+                    "AXButton",
+                    summary_btn_title,
+                    v.summary_state.primary_action().is_some(),
+                    Vec::new(),
+                ));
+                children.push(AccessibilityNode::simple(
+                    Some(AxIdentifier::SUMMARY_PROVIDER),
+                    "AXPopUpButton",
+                    "摘要服务商",
+                    true,
+                    Vec::new(),
+                ));
+                children.push(AccessibilityNode::simple(
+                    Some(AxIdentifier::SUMMARY_STYLE),
+                    "AXPopUpButton",
+                    "摘要详略",
+                    true,
+                    Vec::new(),
+                ));
+
+                for provider in [
+                    VoiceProvider::Grok,
+                    VoiceProvider::Qwen,
+                    VoiceProvider::Openai,
+                    VoiceProvider::Doubao,
+                    VoiceProvider::Minimax,
+                    VoiceProvider::Gemini,
+                    VoiceProvider::Mimo,
+                    VoiceProvider::Deepseek,
+                    VoiceProvider::EdgeTTS,
+                ] {
+                    let slug = provider.slug();
+                    let st = v
+                        .provider_states
+                        .get(&provider)
+                        .cloned()
+                        .unwrap_or(ProviderConnectionState::NotConnected);
+                    let mut row_children = vec![AccessibilityNode {
+                        identifier: Some(format!("sonori.voiceProvider.{slug}.status")),
+                        role: "AXStaticText".to_string(),
+                        label: st.status_text().to_string(),
+                        value: Some(st.status_text().to_string()),
+                        enabled: true,
+                        focusable: false,
+                        focus_effect_disabled: false,
+                        component_binding: None,
+                        children: Vec::new(),
+                    }];
+                    if let Some(act) = st.primary_action() {
+                        row_children.push(AccessibilityNode::simple(
+                            Some(format!("sonori.voiceProvider.{slug}.connect")),
+                            "AXButton",
+                            act.title(),
+                            true,
+                            Vec::new(),
+                        ));
+                    }
+                    if st.shows_overflow_menu() {
+                        row_children.push(AccessibilityNode::simple(
+                            Some(format!("sonori.voiceProvider.{slug}.menu")),
+                            "AXMenuButton",
+                            "更多操作",
+                            true,
+                            Vec::new(),
+                        ));
+                    }
+                    children.push(AccessibilityNode::simple(
+                        Some(format!("sonori.voiceProvider.{slug}")),
+                        "AXGroup",
+                        slug,
+                        true,
+                        row_children,
+                    ));
+                }
+            }
+            SettingsPanelId::Personas => {
+                let p = &self.settings_state.personas;
+                let mut persona_children = vec![
+                    AccessibilityNode {
+                        identifier: Some(AxIdentifier::PERSONA_GLOBAL.to_string()),
+                        role: "AXPopUpButton".to_string(),
+                        label: "全局人设".to_string(),
+                        value: Some(
+                            p.global_persona_id
+                                .clone()
+                                .unwrap_or_else(|| "none".to_string()),
+                        ),
+                        enabled: true,
+                        focusable: true,
+                        focus_effect_disabled: false,
+                        component_binding: None,
+                        children: Vec::new(),
+                    },
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::PERSONA_REVEAL),
+                        "AXButton",
+                        "在访达中显示人设目录",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::PERSONA_CREATE),
+                        "AXButton",
+                        "新建人设…",
+                        true,
+                        Vec::new(),
+                    ),
+                    AccessibilityNode::simple(
+                        Some(AxIdentifier::PERSONA_ROW_NONE),
+                        "AXButton",
+                        "无人设（直接播报）",
+                        true,
+                        Vec::new(),
+                    ),
+                ];
+
+                for card in &p.personas {
+                    persona_children.push(AccessibilityNode::simple(
+                        Some(format!("sonori.persona.row.{}", card.id)),
+                        "AXGroup",
+                        card.name.clone(),
+                        true,
+                        vec![AccessibilityNode::simple(
+                            Some(format!("sonori.persona.preview.{}", card.id)),
+                            "AXButton",
+                            "试听",
+                            true,
+                            Vec::new(),
+                        )],
+                    ));
+                }
+
+                children.push(AccessibilityNode::simple(
+                    Some(AxIdentifier::PERSONA_SETTINGS),
+                    "AXGroup",
+                    "人设设置",
+                    true,
+                    persona_children,
+                ));
+            }
+            SettingsPanelId::Sources => {
+                children.push(AccessibilityNode::simple(
+                    Some("sourcesEnabledCount"),
+                    "AXStaticText",
+                    format!("已启用来源 ({})", snapshot.enabled_platforms.len()),
+                    true,
+                    Vec::new(),
+                ));
+
+                if let Some(detail) = &self.settings_state.sources.selected_detail {
+                    let pid = &detail.platform_id;
+                    let link = self
+                        .settings_state
+                        .sources
+                        .platform_links
+                        .get(pid)
+                        .copied()
+                        .unwrap_or(PlatformLink::AwaitingOptIn);
+
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::PLATFORMS_BACK),
+                        "AXButton",
+                        "所有平台",
+                        true,
+                        Vec::new(),
+                    ));
+
+                    let receive_section = AccessibilityNode::simple(
+                        Some(format!("sonori.settings.platform.{pid}.section.receive")),
+                        "AXGroup",
+                        "接收",
+                        true,
+                        vec![AccessibilityNode {
+                            identifier: Some(format!("sonori.settings.platform.{pid}.toggle")),
+                            role: "AXCheckBox".to_string(),
+                            label: "接收回报".to_string(),
+                            value: Some(link.label()),
+                            enabled: true,
+                            focusable: true,
+                            focus_effect_disabled: false,
+                            component_binding: None,
+                            children: Vec::new(),
+                        }],
+                    );
+
+                    let mut default_voice_children = vec![AccessibilityNode {
+                        identifier: Some(format!("sonori.settings.platform.{pid}.defaultVoice")),
+                        role: "AXButton".to_string(),
+                        label: format!("平台默认 · {}", detail.default_voice_display_name),
+                        value: Some(detail.default_voice_id.clone()),
+                        enabled: true,
+                        focusable: true,
+                        focus_effect_disabled: false,
+                        component_binding: Some(GpuiComponentBinding::InnerDisclosureButton {
+                            expanded: detail.choosing_default_voice,
+                        }),
+                        children: Vec::new(),
+                    }];
+                    if detail.choosing_default_voice {
+                        default_voice_children.push(AccessibilityNode::simple(
+                            Some(format!(
+                                "sonori.settings.platform.{pid}.defaultVoicePicker"
+                            )),
+                            "AXGroup",
+                            "默认音色选择器",
+                            true,
+                            Vec::new(),
+                        ));
+                    }
+                    if detail.language_incompatible {
+                        default_voice_children.push(AccessibilityNode::simple(
+                            Some(AxIdentifier::LANGUAGE_WARNING),
+                            "AXStaticText",
+                            LineupVoiceDrawer::LANGUAGE_WARNING_TEXT,
+                            true,
+                            Vec::new(),
+                        ));
+                    }
+                    let default_voice_section = AccessibilityNode::simple(
+                        Some(format!(
+                            "sonori.settings.platform.{pid}.section.defaultVoice"
+                        )),
+                        "AXGroup",
+                        "默认音色与朗读",
+                        true,
+                        default_voice_children,
+                    );
+
+                    let speaker_rows: Vec<AccessibilityNode> = detail
+                        .speakers
+                        .iter()
+                        .map(|spk| {
+                            let inheritance = InheritanceCopy::resolve(
+                                &spk.identity,
+                                &spk.voice_display_name,
+                                &spk.voice_source,
+                                spk.followed_speaker_display_name.as_deref(),
+                            );
+                            let standing = SpeakerStanding::compute(
+                                spk.is_muted,
+                                spk.is_manual,
+                                spk.is_speaking,
+                                spk.is_paused,
+                            );
+                            let token = spk.identity.drag_token();
+                            AccessibilityNode {
+                                identifier: Some(format!(
+                                    "sonori.settings.platform.{pid}.speaker.{token}"
+                                )),
+                                role: "AXButton".to_string(),
+                                label: spk.display_name.clone(),
+                                value: Some(format!(
+                                    "{} · {}",
+                                    inheritance.chip,
+                                    standing.spoken()
+                                )),
+                                enabled: true,
+                                focusable: true,
+                                focus_effect_disabled: false,
+                                component_binding: None,
+                                children: Vec::new(),
+                            }
+                        })
+                        .collect();
+                    let speakers_section = AccessibilityNode::simple(
+                        Some(format!("sonori.settings.platform.{pid}.section.speakers")),
+                        "AXGroup",
+                        "说话者",
+                        true,
+                        speaker_rows,
+                    );
+
+                    children.push(AccessibilityNode::simple(
+                        Some(format!("sonori.settings.platform.{pid}.detail")),
+                        "AXGroup",
+                        pid.clone(),
+                        true,
+                        vec![receive_section, default_voice_section, speakers_section],
+                    ));
+
+                    if let Some((drawer_state, drawer_ctx)) = &self.voice_drawer {
+                        let projected_drawer = LineupVoiceDrawer::project(drawer_state, drawer_ctx);
+                        children.push(projected_drawer.ax_root);
+                    }
+                } else {
+                    let mut platform_rows = Vec::new();
+                    for p in canonical_platforms() {
+                        let link = self
+                            .settings_state
+                            .sources
+                            .platform_links
+                            .get(&p.id)
+                            .copied()
+                            .unwrap_or(PlatformLink::AwaitingOptIn);
+                        platform_rows.push(AccessibilityNode::simple(
+                            Some(format!("sonori.settings.platform.{}", p.id)),
+                            "AXGroup",
+                            p.name.clone(),
+                            true,
+                            vec![
+                                AccessibilityNode {
+                                    identifier: Some(format!(
+                                        "sonori.settings.platform.{}.toggle",
+                                        p.id
+                                    )),
+                                    role: "AXCheckBox".to_string(),
+                                    label: p.name.clone(),
+                                    value: Some(link.label()),
+                                    enabled: true,
+                                    focusable: true,
+                                    focus_effect_disabled: false,
+                                    component_binding: None,
+                                    children: Vec::new(),
+                                },
+                                AccessibilityNode::simple(
+                                    Some(format!("sonori.settings.platform.{}.open", p.id)),
+                                    "AXButton",
+                                    "平台设置…",
+                                    true,
+                                    Vec::new(),
+                                ),
+                            ],
+                        ));
+                    }
+                    children.push(AccessibilityNode::simple(
+                        Some(AxIdentifier::SOURCES_SETTINGS),
+                        "AXGroup",
+                        "来源设置",
+                        true,
+                        platform_rows,
+                    ));
+                }
+            }
         }
 
         WindowChrome {
@@ -2192,5 +3664,319 @@ mod tests {
         assert_eq!(LineupVoiceDrawer::format_volume(0), "0%");
         assert_eq!(LineupVoiceDrawer::format_volume(500), "50%");
         assert_eq!(LineupVoiceDrawer::format_volume(1000), "100%");
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    struct GoldenSettingsOnboardingFile {
+        provider_connection_cases: Vec<GoldenProviderConnectionCase>,
+        settings_panel_cases: Vec<GoldenSettingsPanelCase>,
+        platform_detail_cases: Vec<GoldenPlatformDetailCase>,
+        onboarding_wizard_cases: Vec<GoldenOnboardingWizardCase>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenProviderConnectionCase {
+        description: String,
+        state: ProviderConnectionState,
+        expected_status_text: String,
+        expected_primary_action: Option<ProviderAction>,
+        expected_primary_title: Option<String>,
+        expected_has_stored_key: bool,
+        expected_is_environment_managed: bool,
+        expected_shows_overflow_menu: bool,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenSettingsPanelCase {
+        description: String,
+        initial_panel: SettingsPanelId,
+        initial_settings: Option<SettingsWindowState>,
+        interactions: Vec<SettingsInteraction>,
+        expected_window_title: String,
+        expected_zoom_disabled: bool,
+        expected_unified_toolbar: bool,
+        expected_present_ax_ids: Vec<String>,
+        expected_absent_ax_ids: Vec<String>,
+        expected_intents: Vec<UserIntent>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenPlatformDetailCase {
+        description: String,
+        detail: PlatformDetailState,
+        interactions: Vec<SettingsInteraction>,
+        expected_section_labels: Vec<String>,
+        expected_choosing_default_voice: bool,
+        expected_drawer_present: bool,
+        expected_present_ax_ids: Vec<String>,
+        expected_absent_ax_ids: Vec<String>,
+        expected_intents: Vec<UserIntent>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenOnboardingWizardCase {
+        description: String,
+        initial_state: OnboardingWizardState,
+        speakers_empty: bool,
+        interactions: Vec<OnboardingInteraction>,
+        expected_step: OnboardingStep,
+        expected_should_offer: bool,
+        expected_can_confirm_voice: bool,
+        expected_preview_speaker: SpeakerIdentity,
+        expected_verified_report_id: Option<String>,
+        expected_present_ax_ids: Vec<String>,
+        expected_absent_ax_ids: Vec<String>,
+        expected_intents: Vec<UserIntent>,
+    }
+
+    fn load_golden_settings_onboarding_file() -> GoldenSettingsOnboardingFile {
+        let raw = include_str!("../../../Tests/golden/ui_settings_onboarding.json");
+        serde_json::from_str(raw).expect("valid Tests/golden/ui_settings_onboarding.json")
+    }
+
+    #[test]
+    fn golden_provider_connection_and_settings_panel_vectors_pass() {
+        let golden = load_golden_settings_onboarding_file();
+        let total = golden.provider_connection_cases.len()
+            + golden.settings_panel_cases.len()
+            + golden.platform_detail_cases.len()
+            + golden.onboarding_wizard_cases.len();
+        assert!(
+            total >= 30,
+            "expected at least 30 golden vectors in ui_settings_onboarding.json, got {total}"
+        );
+
+        for case in &golden.provider_connection_cases {
+            assert_eq!(
+                case.state.status_text(),
+                case.expected_status_text,
+                "status_text mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                case.state.primary_action(),
+                case.expected_primary_action,
+                "primary_action mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                case.state
+                    .primary_action()
+                    .map(|a| a.title().to_string()),
+                case.expected_primary_title,
+                "primary_title mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                case.state.has_stored_key(),
+                case.expected_has_stored_key,
+                "has_stored_key mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                case.state.is_environment_managed(),
+                case.expected_is_environment_managed,
+                "is_environment_managed mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                case.state.shows_overflow_menu(),
+                case.expected_shows_overflow_menu,
+                "shows_overflow_menu mismatch: {}",
+                case.description
+            );
+        }
+
+        let snap = sample_snapshot();
+        for case in &golden.settings_panel_cases {
+            let mut ui = UiShellProjection {
+                active_settings_panel: case.initial_panel,
+                settings_state: case.initial_settings.clone().unwrap_or_default(),
+                ..UiShellProjection::default()
+            };
+            let mut all_intents = Vec::new();
+            for interaction in &case.interactions {
+                all_intents.extend(ui.step_settings(interaction.clone()));
+            }
+            let chrome = ui.project_settings_window(&snap);
+            assert_eq!(
+                chrome.title, case.expected_window_title,
+                "settings title mismatch: {}",
+                case.description
+            );
+            assert_eq!(chrome.zoom_disabled, case.expected_zoom_disabled);
+            assert_eq!(chrome.unified_toolbar, case.expected_unified_toolbar);
+            let ids = chrome.ax_root.collect_identifiers();
+            for req in &case.expected_present_ax_ids {
+                assert!(
+                    ids.contains(req),
+                    "missing required AX id {req} in {}",
+                    case.description
+                );
+            }
+            for absent in &case.expected_absent_ax_ids {
+                assert!(
+                    !ids.contains(absent),
+                    "unexpected AX id {absent} in {}",
+                    case.description
+                );
+            }
+            assert_eq!(
+                all_intents, case.expected_intents,
+                "intents mismatch in {}",
+                case.description
+            );
+        }
+    }
+
+    #[test]
+    fn golden_platform_detail_shared_drawer_and_onboarding_wizard_vectors_pass() {
+        let golden = load_golden_settings_onboarding_file();
+        let snap = sample_snapshot();
+
+        assert_eq!(
+            PlatformDetailState::detail_section_titles(false),
+            vec!["接收", "默认音色与朗读", "说话者"]
+        );
+        assert_eq!(
+            PlatformDetailState::detail_section_titles(true),
+            vec!["接收", "Hook", "默认音色与朗读", "说话者"]
+        );
+        assert!(PlatformDetailState::new("codex").choosing_default_voice);
+
+        for case in &golden.platform_detail_cases {
+            let mut ui = UiShellProjection::default();
+            ui.step_settings(SettingsInteraction::OpenPlatformDetail(case.detail.clone()));
+            let mut all_intents = Vec::new();
+            for interaction in &case.interactions {
+                all_intents.extend(ui.step_settings(interaction.clone()));
+            }
+            let chrome = ui.project_settings_window(&snap);
+            let detail_state = ui
+                .settings_state
+                .sources
+                .selected_detail
+                .as_ref()
+                .expect("detail state must remain selected");
+            assert_eq!(
+                detail_state.choosing_default_voice, case.expected_choosing_default_voice,
+                "choosing_default_voice mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                ui.voice_drawer.is_some(),
+                case.expected_drawer_present,
+                "drawer_present mismatch: {}",
+                case.description
+            );
+
+            let detail_node = chrome
+                .ax_root
+                .find_by_identifier(&format!(
+                    "sonori.settings.platform.{}.detail",
+                    detail_state.platform_id
+                ))
+                .expect("platform detail AX group must exist");
+            let section_labels: Vec<String> = detail_node
+                .children
+                .iter()
+                .map(|c| c.label.clone())
+                .collect();
+            assert_eq!(
+                section_labels, case.expected_section_labels,
+                "section order mismatch: {}",
+                case.description
+            );
+
+            let ids = chrome.ax_root.collect_identifiers();
+            for req in &case.expected_present_ax_ids {
+                assert!(
+                    ids.contains(req),
+                    "missing required AX id {req} in {}",
+                    case.description
+                );
+            }
+            for absent in &case.expected_absent_ax_ids {
+                assert!(
+                    !ids.contains(absent),
+                    "unexpected AX id {absent} in {}",
+                    case.description
+                );
+            }
+            assert_eq!(
+                all_intents, case.expected_intents,
+                "intents mismatch in {}",
+                case.description
+            );
+        }
+
+        for case in &golden.onboarding_wizard_cases {
+            let mut state = case.initial_state.clone();
+            let mut all_intents = Vec::new();
+            for interaction in &case.interactions {
+                all_intents.extend(OnboardingWizard::step(&mut state, interaction.clone()));
+            }
+            assert_eq!(
+                state.step, case.expected_step,
+                "onboarding step mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                state.should_offer(case.speakers_empty),
+                case.expected_should_offer,
+                "should_offer mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                state.can_confirm_voice(),
+                case.expected_can_confirm_voice,
+                "can_confirm_voice mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                state.effective_preview_speaker(),
+                case.expected_preview_speaker,
+                "preview_speaker mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                state.verified_report.as_ref().map(|r| r.report_id.clone()),
+                case.expected_verified_report_id,
+                "verified_report_id mismatch: {}",
+                case.description
+            );
+
+            let chrome = OnboardingWizard::project(&state);
+            assert_eq!(chrome.window_id, ShellWindowId::Onboarding);
+            assert_eq!(chrome.title, state.step.title());
+            assert!(chrome.unified_toolbar);
+            assert!(chrome.zoom_disabled);
+
+            let ids = chrome.ax_root.collect_identifiers();
+            for req in &case.expected_present_ax_ids {
+                assert!(
+                    ids.contains(req),
+                    "missing onboarding AX id {req} in {}",
+                    case.description
+                );
+            }
+            for absent in &case.expected_absent_ax_ids {
+                assert!(
+                    !ids.contains(absent),
+                    "unexpected onboarding AX id {absent} in {}",
+                    case.description
+                );
+            }
+            assert_eq!(
+                all_intents, case.expected_intents,
+                "onboarding intents mismatch in {}",
+                case.description
+            );
+        }
     }
 }

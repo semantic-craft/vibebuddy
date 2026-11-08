@@ -691,7 +691,29 @@ impl CoreReducer for CoreState {
                 | UserIntent::RetryReport { .. }
                 | UserIntent::OpenWindow { .. }
                 | UserIntent::CloseWindow { .. }
-                | UserIntent::SelectSettingsPanel { .. } => {}
+                | UserIntent::SelectSettingsPanel { .. }
+                | UserIntent::PreviewAnnouncementSample
+                | UserIntent::TriggerVoiceProviderAction { .. }
+                | UserIntent::TriggerSummaryAction { .. }
+                | UserIntent::PreviewPersona { .. } => {}
+                UserIntent::SetLaunchAtLogin { .. }
+                | UserIntent::SetShowTopCapsule { .. }
+                | UserIntent::SetShowMenuBar { .. }
+                | UserIntent::SetAutomaticSpeech { .. }
+                | UserIntent::SetQuietHours { .. }
+                | UserIntent::SetAnnouncesTurnStart { .. }
+                | UserIntent::SetAnnouncesTurnFinish { .. }
+                | UserIntent::SetPrefixMode { .. }
+                | UserIntent::SetIntroducesSessions { .. }
+                | UserIntent::SelectSummaryProvider { .. }
+                | UserIntent::SelectSummaryForm { .. }
+                | UserIntent::SetGlobalPersona { .. }
+                | UserIntent::InstallPlatformHook { .. }
+                | UserIntent::UninstallPlatformHook { .. }
+                | UserIntent::CompleteOnboarding
+                | UserIntent::DeferOnboarding => {
+                    effects.push(DomainEffect::PersistSettingsOnly);
+                }
                 UserIntent::ApplyQuickPreset { speaker, .. }
                 | UserIntent::SetSpeakerRate { speaker, .. }
                 | UserIntent::SetSpeakerVolume { speaker, .. }
