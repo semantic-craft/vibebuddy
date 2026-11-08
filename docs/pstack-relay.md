@@ -40,11 +40,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，且 `SuzuGlyph` 五态与 18 个 `BrandMark` 渲染测试通过。
 - **Evidence**: a871dd3;Cargo.toml;crates/sonori-ui/Cargo.toml;crates/sonori-ui/src/theme.rs;crates/sonori-ui/src/brand.rs;scripts/check-rust-migration.py
 
-### [ ] Slice C: 原版 300pt 菜单栏面板 `MenuBarPanel`、托盘铃铛挂载与顶部悬浮胶囊 `CapsulePanel`
+### [x] Slice C: 原版 300pt 菜单栏面板 `MenuBarPanel`、托盘铃铛挂载与顶部悬浮胶囊 `CapsulePanel`
 - **Playbook**: `Feature`
 - **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.1、`crates/sonori-ui/src/theme.rs`、`crates/sonori-ui/src/brand.rs`、按需查 `git show 52c4997~1:Sources/SonoriApp/MenuBarShell.swift`】新建 `crates/sonori-ui/src/menu_panel.rs`，使用 `gpui-kit` 组件 1:1 还原 300pt 宽的 `MenuBarPanel`（顶栏 `PhaseDot` + `朗读状态` + `待播 N 条`、`NowPlayingStack` 卡片与 `暂停`/`跳过`/`静音 15 分钟` 三键、`全局人设` 胶囊区、`最近播报` 3 行列表或 `EmptyState`、底部 `阵容 ⌘L` 与 `设置 ⌘,` 双键、`勿扰` 与 `退出` 菜单行）以及 520×48 不抢焦点的顶部 `CapsulePanel`；接通菜单栏点击弹出与收起。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui -p sonori-macos-sys` 全部 `PASS`，菜单栏面板状态投影与快捷键动作全覆盖。
-- **Evidence**: `PENDING`
+- **Evidence**: 6024b06;crates/sonori-macos-sys/src/lib.rs;crates/sonori-ui/src/menu_panel.rs;crates/sonori-ui/src/lib.rs;scripts/check-rust-migration.py
 
 ### [ ] Slice D: 原版三栏阵容墙窗口 `LineupWall`（1180×740：左栏平台导航 + 中栏说话者列表）
 - **Playbook**: `Feature`
