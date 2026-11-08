@@ -71,11 +71,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，且隔离预览模式下阵容与声音抽屉状态投影检查全部通过。
 - **Evidence**: ea9f42d;crates/sonori-contract/src/lib.rs;crates/sonori-ui/src/lib.rs;Tests/golden/ui_lineup_panel.json
 
-### [ ] Slice H: GPUI 设置窗口、首次引导、打包切流与收尾审计（`sonori-ui` 后半 + `sonori-app`）
+### [x] Slice H: GPUI 设置窗口、首次引导、打包切流与收尾审计（`sonori-ui` 后半 + `sonori-app`）
 - **Playbook**: `Feature` + `Shipping`
 - **Outcome**: 完成 GPUI 设置窗口（`⌘,`：通用、声音与摘要、人设、平台详情置顶默认音色并直达同一 `LineupVoiceDrawer`）与首次引导 `Onboarding`；将 `sonori-macos-sys` 原生窗口事件循环与 `scripts/build-app.sh` 切换为打包 Rust + GPUI 产出的 `Sonori` 二进制，确保 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 原生全绿通过，执行对抗审查与最终审计。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup && scripts/check && scripts/pstack-relay status --require-all-done` 全部 `PASS`。
-- **Evidence**: `PENDING`
+- **Evidence**: 419ae8c;crates/sonori-contract/src/lib.rs;crates/sonori-ui/src/lib.rs;crates/sonori-app/src/lib.rs;scripts/build-app.sh;Tests/golden/ui_settings_onboarding.json
 
 ---
 
