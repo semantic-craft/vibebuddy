@@ -737,24 +737,23 @@ pub fn decompress_zstd_frame(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
 
 #[cfg(unix)]
 fn decompress_zstd_via_dylib(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
-    use std::ffi::c_void;
+    use std::ffi::{CStr, c_char, c_void};
     const RTLD_LAZY: i32 = 1;
     unsafe extern "C" {
-        fn dlopen(filename: *const u8, flag: i32) -> *mut c_void;
-        fn dlsym(handle: *mut c_void, symbol: *const u8) -> *mut c_void;
+        fn dlopen(filename: *const c_char, flag: i32) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     }
     type ZstdDecompressFn = unsafe extern "C" fn(*mut c_void, usize, *const c_void, usize) -> usize;
     type ZstdIsErrorFn = unsafe extern "C" fn(usize) -> u32;
 
-    let candidates: [&[u8]; 4] = [
-        b"/opt/homebrew/lib/libzstd.dylib\0",
-        b"/opt/homebrew/lib/libzstd.1.dylib\0",
-        b"/usr/local/lib/libzstd.dylib\0",
-        b"libzstd.dylib\0",
+    const CANDIDATES: [&CStr; 4] = [
+        c"/opt/homebrew/lib/libzstd.dylib",
+        c"/opt/homebrew/lib/libzstd.1.dylib",
+        c"/usr/local/lib/libzstd.dylib",
+        c"libzstd.dylib",
     ];
     let mut handle: *mut c_void = std::ptr::null_mut();
-    for path in candidates {
-        // SAFETY: `path` is a NUL-terminated static byte slice and `RTLD_LAZY` is valid on macOS/Unix.
+    for path in CANDIDATES {
         let h = unsafe { dlopen(path.as_ptr(), RTLD_LAZY) };
         if !h.is_null() {
             handle = h;
@@ -764,20 +763,17 @@ fn decompress_zstd_via_dylib(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
     if handle.is_null() {
         return Err(IngestError::ZstdUnsupportedFrame("libzstd_unavailable"));
     }
-    // SAFETY: `handle` is non-null from `dlopen` and symbol names are NUL-terminated.
-    let decomp_ptr = unsafe { dlsym(handle, b"ZSTD_decompress\0".as_ptr()) };
-    let is_err_ptr = unsafe { dlsym(handle, b"ZSTD_isError\0".as_ptr()) };
+    let decomp_ptr = unsafe { dlsym(handle, c"ZSTD_decompress".as_ptr()) };
+    let is_err_ptr = unsafe { dlsym(handle, c"ZSTD_isError".as_ptr()) };
     if decomp_ptr.is_null() || is_err_ptr.is_null() {
         return Err(IngestError::ZstdUnsupportedFrame("zstd_symbols_missing"));
     }
-    // SAFETY: Function pointers match the C ABI of `ZSTD_decompress` and `ZSTD_isError`.
     let zstd_decompress: ZstdDecompressFn = unsafe { std::mem::transmute(decomp_ptr) };
     let zstd_is_error: ZstdIsErrorFn = unsafe { std::mem::transmute(is_err_ptr) };
 
     let mut cap = (frame.len() * 8).clamp(64 * 1024, MAX_DSH_FRAME_BYTES);
     loop {
         let mut buf = vec![0u8; cap];
-        // SAFETY: `buf` and `frame` are valid slices for their respective lengths.
         let written = unsafe {
             zstd_decompress(
                 buf.as_mut_ptr() as *mut c_void,
@@ -786,7 +782,6 @@ fn decompress_zstd_via_dylib(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
                 frame.len(),
             )
         };
-        // SAFETY: `written` is the return code from `ZSTD_decompress`.
         if unsafe { zstd_is_error(written) } == 0 {
             buf.truncate(written);
             return Ok(buf);
