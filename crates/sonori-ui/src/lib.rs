@@ -3,6 +3,7 @@
 //! Never imports `sonori-ingest` or network clients directly.
 
 pub mod brand;
+pub mod lineup_wall;
 pub mod menu_panel;
 pub mod theme;
 
@@ -10,6 +11,7 @@ pub use brand::{
     paths as brand_paths, BrandContent, BrandMark, BrandTile, MenuBarState, RasterMarkId,
     SuzuCrescent, SuzuGeometry, SuzuGlyph, SuzuRippleArc, SuzuState, TileSize,
 };
+pub use lineup_wall::*;
 pub use menu_panel::*;
 pub use theme::{AppearanceMode, Font, FontToken, Motion, Opacity, Radius, Size, Surface, SurfacePalette, Theme};
 
@@ -2234,6 +2236,7 @@ pub struct UiShellProjection {
     pub recent_cursor: RecentCursor,
     pub lineup_preview: Option<LineupPreviewFixture>,
     pub voice_drawer: Option<(LineupVoiceDrawerState, VoiceDrawerContext)>,
+    pub lineup_extras: LineupWallExtras,
     pub pending_intents: Vec<UserIntent>,
     pub last_snapshot: Option<ViewModelSnapshot>,
 }
@@ -2250,6 +2253,7 @@ impl Default for UiShellProjection {
             recent_cursor: RecentCursor::default(),
             lineup_preview: None,
             voice_drawer: None,
+            lineup_extras: LineupWallExtras::default(),
             pending_intents: Vec::new(),
             last_snapshot: None,
         }
