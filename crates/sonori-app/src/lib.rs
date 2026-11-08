@@ -1,13 +1,20 @@
 //! Sonori Rust + GPUI application library (`CliArgs`, `SmokeRunner`, `LifecycleManager`).
 
 use serde::{Deserialize, Serialize};
+use sonori_audio::{
+    ProviderSynthesisConfig, ProviderWireResponse, base64_encode, build_provider_request,
+    parse_provider_response,
+};
 use sonori_contract::{
-    ActivationPolicy, AxIdentifier, CoreReducer, HostTransition, SettingsPanelId, ShellShortcut,
-    ShellWindowId, SpeakerIdentity, VoiceSource,
+    ActivationPolicy, AxIdentifier, CoreReducer, CredentialReadStatus, HostTransition,
+    SettingsPanelId, ShellShortcut, ShellWindowId, SourcePreferences, SpeakerIdentity,
+    VoiceProvider, VoiceSource, canonical_platforms,
 };
 use sonori_domain::CoreState;
+use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{
-    HostShellMachine, MacosRuntimeProbe, NativeEventLoopBridge, VerificationSession,
+    CredentialSlot, CredentialVault, HostShellMachine, MacosRuntimeProbe, NativeEventLoopBridge,
+    VerificationSession,
 };
 use sonori_ui::{
     OnboardingBannerMode, OnboardingInteraction, PlatformDetailState, PlatformSpeakerRowSpec,
@@ -657,16 +664,230 @@ impl LifecycleManager {
                 signal(SIGTERM, handle_termination_signal);
                 signal(SIGINT, handle_termination_signal);
             }
-            while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
-                let _ = NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(50));
-                std::thread::sleep(Duration::from_millis(50));
-            }
+            Self::run_resident_daemon(args);
         }
 
         if let Some(mut s) = session.take() {
             s.cleanup()?;
         }
         Ok(())
+    }
+
+    fn run_resident_daemon(args: &CliArgs) {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/tmp"));
+        let app_support = args
+            .data_directory
+            .clone()
+            .unwrap_or_else(|| home.join("Library/Application Support/Sonori"));
+        let _ = fs::create_dir_all(&app_support);
+
+        let token_path = args
+            .hook_token_file
+            .clone()
+            .unwrap_or_else(|| app_support.join("hook-token"));
+        let token = fs::read_to_string(&token_path)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.len() >= 32)
+            .unwrap_or_else(|| {
+                let fallback = "sonori-resident-token-0123456789abcdef0123456789abcdef".to_string();
+                let _ = fs::write(&token_path, &fallback);
+                fallback
+            });
+
+        let port = args
+            .hook_port
+            .or_else(|| {
+                std::env::var("SONORI_HOOK_PORT")
+                    .ok()
+                    .and_then(|s| s.parse::<u16>().ok())
+            })
+            .unwrap_or(9876);
+
+        let listener = HookEndpoint::bind_loopback(port).ok();
+        if let Some(ref l) = listener {
+            let _ = l.set_nonblocking(true);
+        }
+
+        let mut endpoint = HookEndpoint {
+            tokens: vec![token],
+            ..HookEndpoint::default()
+        };
+        endpoint.context.home_dir = home;
+        let mut prefs = SourcePreferences::default();
+        for p in canonical_platforms() {
+            prefs.hook_enabled_sources.insert(p.id);
+        }
+        let mut known_report_ids = BTreeSet::new();
+        let vault = CredentialVault::new_for_current_process();
+
+        while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
+            if let Some(ref l) = listener {
+                while let Ok((mut stream, _)) = l.accept() {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                    let now_secs = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs() as i64)
+                        .unwrap_or(0);
+                    let res = endpoint.handle_stream(
+                        &mut stream,
+                        &prefs,
+                        &mut known_report_ids,
+                        now_secs,
+                    );
+                    drop(stream);
+                    if let Ok((_, events)) = res {
+                        for ev in events {
+                            Self::speak_resident_event(&vault, &ev.agent.source, &ev.body_text);
+                        }
+                    }
+                }
+            }
+            let _ = NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn speak_resident_event(vault: &CredentialVault, source: &str, body_text: &str) {
+        let trimmed = body_text.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let (provider, voice_id, lang) = match source {
+            "claude-code" | "deepseek-harness" | "grok-build" | "grok-bot" => {
+                (VoiceProvider::Minimax, "female-shaonv", "zh-CN")
+            }
+            _ => (VoiceProvider::Openai, "marin", "zh-CN"),
+        };
+
+        if let CredentialReadStatus::Loaded(api_key) =
+            vault.read(&CredentialSlot::Voice(provider))
+        {
+            if Self::synthesize_and_play_cloud(provider, voice_id, lang, trimmed, &api_key) {
+                return;
+            }
+        }
+
+        let _ = std::process::Command::new("/usr/bin/say")
+            .arg(trimmed)
+            .status();
+    }
+
+    fn synthesize_and_play_cloud(
+        provider: VoiceProvider,
+        voice_id: &str,
+        target_language: &str,
+        text: &str,
+        api_key: &str,
+    ) -> bool {
+        let cfg = ProviderSynthesisConfig {
+            provider,
+            voice_id: voice_id.to_string(),
+            text: text.to_string(),
+            api_key: Some(api_key.to_string()),
+            target_language: target_language.to_string(),
+            catalog_voice_language: None,
+            model: None,
+            instructions: None,
+            speed: 1.0,
+            pitch_steps: 0,
+            volume_percent: 100,
+            qwen_endpoint: None,
+            request_id: Some("00000000-0000-4000-8000-000000000001".to_string()),
+            edge_now_unix_secs: None,
+            edge_clock_skew_secs: None,
+        };
+        let Ok(spec) = build_provider_request(&cfg) else {
+            return false;
+        };
+        let Some(body_json) = spec.body_json else {
+            return false;
+        };
+        let Ok(body_bytes) = serde_json::to_vec(&body_json) else {
+            return false;
+        };
+
+        let tmp_dir = std::env::temp_dir();
+        let pid = std::process::id();
+        let req_path = tmp_dir.join(format!("sonori-tts-req-{pid}.json"));
+        let resp_path = tmp_dir.join(format!("sonori-tts-resp-{pid}.bin"));
+        let mp3_path = tmp_dir.join(format!("sonori-tts-play-{pid}.mp3"));
+
+        if fs::write(&req_path, &body_bytes).is_err() {
+            return false;
+        }
+
+        let mut cmd = std::process::Command::new("/usr/bin/curl");
+        cmd.args([
+            "-sS",
+            "--max-time",
+            "15",
+            "-X",
+            "POST",
+            "-o",
+            resp_path.to_str().unwrap_or("/tmp/sonori-tts-resp.bin"),
+            "-w",
+            "%{http_code}",
+        ]);
+        for (k, v) in &spec.headers {
+            cmd.arg("-H").arg(format!("{k}: {v}"));
+        }
+        cmd.arg("--data-binary")
+            .arg(format!("@{}", req_path.display()))
+            .arg(&spec.url);
+
+        let output = cmd.output();
+        let _ = fs::remove_file(&req_path);
+        let Ok(out) = output else {
+            let _ = fs::remove_file(&resp_path);
+            return false;
+        };
+        let status_code = String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<u16>()
+            .unwrap_or(0);
+        let Ok(raw_resp) = fs::read(&resp_path) else {
+            return false;
+        };
+        let _ = fs::remove_file(&resp_path);
+
+        let wire_resp = if provider == VoiceProvider::Openai {
+            ProviderWireResponse {
+                http_status: status_code,
+                date_header: None,
+                body_text: None,
+                body_base64: Some(base64_encode(&raw_resp)),
+                ws_text_events: Vec::new(),
+                ws_binary_frames_base64: Vec::new(),
+            }
+        } else {
+            ProviderWireResponse {
+                http_status: status_code,
+                date_header: None,
+                body_text: Some(String::from_utf8_lossy(&raw_resp).into_owned()),
+                body_base64: None,
+                ws_text_events: Vec::new(),
+                ws_binary_frames_base64: Vec::new(),
+            }
+        };
+
+        let Ok(mp3_bytes) = parse_provider_response(provider, &wire_resp) else {
+            return false;
+        };
+        if fs::write(&mp3_path, &mp3_bytes).is_err() {
+            return false;
+        }
+        let ok = std::process::Command::new("/usr/bin/afplay")
+            .arg(&mp3_path)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        let _ = fs::remove_file(&mp3_path);
+        ok
     }
 }
 

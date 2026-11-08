@@ -2887,7 +2887,7 @@ impl HookEndpoint {
         Ok(status_and_events)
     }
 
-    fn handle_stream(
+    pub fn handle_stream(
         &self,
         stream: &mut TcpStream,
         prefs: &SourcePreferences,
