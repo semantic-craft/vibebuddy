@@ -136,7 +136,9 @@ impl SpeakerIdentity {
     }
 
     pub fn is_project_speaker(&self) -> bool {
-        self.session_id.starts_with("project:") || self.session_id.starts_with("bot:")
+        self.session_id.starts_with("project:")
+            || self.session_id.starts_with("bot:")
+            || self.session_id.contains('|')
     }
 }
 
@@ -147,6 +149,72 @@ pub enum VoiceSource {
     Own,
     Speaker(SpeakerIdentity),
     PlatformDefault,
+}
+
+/// Resolved voice and provenance for a speaker (`VoiceInheritance.swift`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceResolution {
+    pub speaker: SpeakerIdentity,
+    pub voice_id: String,
+    pub source: VoiceSource,
+}
+
+/// Persistent speaker configuration (`AgentProfile` settings subset).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerProfile {
+    pub identity: SpeakerIdentity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_speaker: Option<SpeakerIdentity>,
+    #[serde(default)]
+    pub overrides_defaults: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_voice: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub automatic_voice: bool,
+}
+
+impl SpeakerProfile {
+    pub fn new(identity: SpeakerIdentity) -> Self {
+        Self {
+            identity,
+            project_speaker: None,
+            overrides_defaults: false,
+            custom_voice: None,
+            automatic_voice: false,
+        }
+    }
+}
+
+/// Per-report playback lifecycle state (`InboxStore` in Swift).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReportPlaybackState {
+    Queued,
+    Playing,
+    Played,
+    Skipped,
+    Failed,
+}
+
+/// Playback lifecycle transition reported by `sonori-audio` back into `sonori-domain`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "transition", rename_all = "camelCase")]
+pub enum PlaybackTransition {
+    Started {
+        report_id: String,
+        generation: GenerationId,
+    },
+    Finished {
+        report_id: String,
+        generation: GenerationId,
+    },
+    Failed {
+        report_id: String,
+        generation: GenerationId,
+        reason_code: String,
+    },
 }
 
 /// Bounded in-memory retention limits (`LiveRetention.Limits`).
@@ -217,6 +285,7 @@ pub enum UserIntent {
     SkipPlayback,
     ToggleQuiet { enabled: bool },
     PinSpeaker { speaker: SpeakerIdentity, pinned: bool },
+    SetSpeakerVoice { speaker: SpeakerIdentity, voice_id: String },
     FollowPlatformVoice { speaker: SpeakerIdentity },
     OpenWindow { window: ShellWindowId },
     CloseWindow { window: ShellWindowId },
@@ -335,6 +404,7 @@ pub enum HostTransition {
 #[serde(tag = "cmd", rename_all = "camelCase")]
 pub enum DomainCommand {
     Ingest(IngestEvent),
+    Playback(PlaybackTransition),
     Intent(UserIntent),
     TickRetention { now_secs: i64 },
 }
@@ -418,5 +488,32 @@ mod tests {
             ShellWindowId::Settings.ax_identifier(),
             AxIdentifier::SETTINGS_WINDOW
         );
+    }
+
+    #[test]
+    fn speaker_identity_and_profile_serialization_honor_contract_rules() {
+        let herdr_proj = SpeakerIdentity {
+            source: "herdr".to_string(),
+            session_id: "codex|sonori".to_string(),
+        };
+        assert!(herdr_proj.is_project_speaker());
+        assert!(!herdr_proj.is_platform_speaker());
+
+        let profile = SpeakerProfile {
+            identity: herdr_proj.clone(),
+            project_speaker: None,
+            overrides_defaults: true,
+            custom_voice: Some("voice-1".to_string()),
+            automatic_voice: true,
+        };
+        let serialized = serde_json::to_string(&profile).expect("serialize profile");
+        assert!(
+            !serialized.contains("automaticVoice"),
+            "automatic_voice must never be serialized"
+        );
+        let roundtrip: SpeakerProfile =
+            serde_json::from_str(&serialized).expect("deserialize profile");
+        assert!(!roundtrip.automatic_voice);
+        assert_eq!(roundtrip.custom_voice.as_deref(), Some("voice-1"));
     }
 }
