@@ -34,11 +34,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && scripts/pstack-relay selftest && scripts/check` 全部 `PASS`，且 `lsof -nP -iTCP:9876 -sTCP:LISTEN` 无监听进程。
 - **Evidence**: docs/ORIGINAL-UI-SPEC.md;docs/pstack-relay.md;scripts/check-rust-migration.py;Resources/cindy-mark-28@2x.png
 
-### [ ] Slice B: 接入 `gpui-kit` 与 `gpui-tray`、暖色纸墨主题 `Theme`、`BrandTile` 与五态铃铛 `SuzuGlyph`
+### [x] Slice B: 接入 `gpui-kit` 与 `gpui-tray`、暖色纸墨主题 `Theme`、`BrandTile` 与五态铃铛 `SuzuGlyph`
 - **Playbook**: `Feature`
 - **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §1–§2、`Cargo.toml`、`crates/sonori-ui/src/lib.rs` 前 120 行】在 Workspace 引入 `gpui-kit = "0.9.0"` 与 `gpui-tray = "0.3.0"`；新建 `crates/sonori-ui/src/theme.rs`（实现 Dark `#1C1B19`/`#262421`、Light `#FAF8F5`/`#F3F0EA`、秋香色 `#C9A86A`/`#8C6D3F` 及原版间距/圆角/字号 Token）与 `crates/sonori-ui/src/brand.rs`（实现 9 大平台与 9 家语音服务商的 28pt/20pt `BrandTile` 24×24 SVG 渲染 + Cindy 位图加载，以及 18×18pt 五态神社铃铛 `SuzuGlyph` 渲染器）；在 `scripts/check-rust-migration.py` 锁定 `sonori-ui` 对 `gpui-kit` 的依赖检查。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，且 `SuzuGlyph` 五态与 18 个 `BrandMark` 渲染测试通过。
-- **Evidence**: `PENDING`
+- **Evidence**: a871dd3;Cargo.toml;crates/sonori-ui/Cargo.toml;crates/sonori-ui/src/theme.rs;crates/sonori-ui/src/brand.rs;scripts/check-rust-migration.py
 
 ### [ ] Slice C: 原版 300pt 菜单栏面板 `MenuBarPanel`、托盘铃铛挂载与顶部悬浮胶囊 `CapsulePanel`
 - **Playbook**: `Feature`
