@@ -58,8 +58,8 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，四段切换、单行互斥手风琴展开、快捷预设与试听状态测试全部通过。
 - **Evidence**: 4589817;crates/sonori-ui/src/voice_drawer.rs;crates/sonori-ui/src/lineup_wall.rs;crates/sonori-ui/src/lib.rs;scripts/check-rust-migration.py
 
-### [ ] Slice F: 原版六栏设置窗 `ShellSettingsView`、首次引导 `OnboardingView` 与异步常驻收口
+### [x] Slice F: 原版六栏设置窗 `ShellSettingsView`、首次引导 `OnboardingView` 与异步常驻收口
 - **Playbook**: `Feature` + `Shipping`
 - **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.4、`crates/sonori-ui/src/voice_drawer.rs`、`crates/sonori-app/src/lib.rs`】新建 `crates/sonori-ui/src/settings_view.rs`（820×620，左栏 170pt 固定六项：`通用`、`平台` 置顶默认音色直达 `LineupVoiceDrawer`、`声音与摘要` 9 家供应商钥匙串配置、`人设`、`播报`、`状态` 筛选胶囊与 24h 指标）与 `onboarding_view.rs`（720×620 三步首次引导）；在 `sonori-app` 接入非阻塞异步运行时（严禁主线程同步阻塞调用外部进程），打通 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 真窗渲染验收，最后重装 `~/Applications/Sonori.app` 并恢复 OpenAI + MiniMax 实时播报。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup && python3 scripts/app-lifecycle.py run --preview onboarding && scripts/check && scripts/pstack-relay status --require-all-done` 全部 `PASS`。
-- **Evidence**: `PENDING`
+- **Evidence**: 57626ca;crates/sonori-ui/src/settings_view.rs;crates/sonori-ui/src/onboarding_view.rs;crates/sonori-app/src/lib.rs;scripts/check-rust-migration.py
