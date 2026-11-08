@@ -528,7 +528,12 @@ impl CoreState {
         }
         let trimmed = event.body_text.trim();
         self.ephemeral.reports.iter().any(|r| {
-            r.agent == event.agent
+            let active_in_flight = matches!(
+                self.ephemeral.report_states.get(&r.report_id),
+                Some(ReportPlaybackState::Queued | ReportPlaybackState::Playing)
+            );
+            active_in_flight
+                && r.agent == event.agent
                 && r.is_opening == event.is_opening
                 && r.body_text.trim() == trimmed
         })
@@ -1149,6 +1154,34 @@ mod tests {
                 "done-a1".to_string(),
                 "done-b1".to_string()
             ]
+        );
+
+        state.apply(
+            DomainCommand::Playback(PlaybackTransition::Finished {
+                report_id: "done-b1".to_string(),
+                generation: GenerationId(4),
+            }),
+            108,
+        );
+        let repeat_effects = state.apply(
+            DomainCommand::Ingest(IngestEvent {
+                report_id: "done-b2".to_string(),
+                agent: SpeakerIdentity {
+                    source: "codex".to_string(),
+                    session_id: "sess-b".to_string(),
+                },
+                is_opening: false,
+                body_text: "会话 B 完成。".to_string(),
+                occurred_at_secs: 109,
+                received_at_secs: 109,
+                source_time_unknown: false,
+            }),
+            109,
+        );
+        assert_eq!(
+            repeat_effects.len(),
+            1,
+            "new turn with new report_id after previous report finished must not be suppressed as duplicate"
         );
     }
 
