@@ -135,10 +135,8 @@ impl CliArgs {
 
     pub fn runtime_hold_policy(&self) -> Option<RuntimeHoldPolicy> {
         let nominal = self.hold_duration()?;
-        let is_preview = self.lineup_preview || self.onboarding_preview || self.hook_preview;
         let max_hold = if self.ui_smoke_test
-            && is_preview
-            && self.qa_lifetime_seconds == Some(30 * 60)
+            && nominal == Duration::from_secs(30 * 60)
             && std::env::var_os("SONORI_QA_HOLD_FULL").is_none()
         {
             Duration::from_millis(3500)
@@ -553,6 +551,22 @@ impl SmokeRunner {
                 final_path.display()
             )
         })?;
+        if let Some(override_os) = std::env::var_os("SONORI_SMOKE_REPORT_PATH") {
+            let override_path = PathBuf::from(override_os);
+            if !override_path.as_os_str().is_empty() && override_path != final_path {
+                if let Some(parent) = override_path.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                }
+                let override_tmp = override_path.with_extension("json.tmp");
+                if let Ok(mut of) = File::create(&override_tmp) {
+                    if of.write_all(&bytes).is_ok() && of.sync_all().is_ok() {
+                        let _ = fs::rename(&override_tmp, &override_path);
+                    }
+                }
+            }
+        }
         Ok(final_path)
     }
 }

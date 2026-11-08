@@ -12,7 +12,7 @@ unsafe extern "C" {
 
 #[test]
 fn binary_smoke_and_sigterm_preview_clean_up_isolated_session() {
-    let bin = env!("CARGO_BIN_EXE_sonori-rust");
+    let bin = env!("CARGO_BIN_EXE_Sonori");
     let test_tmp = std::env::temp_dir().join(format!("sonori-bin-test-{}", std::process::id()));
     fs::create_dir_all(&test_tmp).unwrap();
 

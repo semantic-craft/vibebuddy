@@ -1940,6 +1940,12 @@ impl OnboardingWizard {
                 state
                     .hook_states
                     .insert(platform_id.clone(), OnboardingHookState::Missing);
+                if state.selected_platform_id.as_deref() == Some(platform_id.as_str()) {
+                    state.selected_platform_id = None;
+                    state.selected_speaker = None;
+                    state.auditioned = false;
+                    state.heard = false;
+                }
                 vec![UserIntent::UninstallPlatformHook { platform_id }]
             }
             OnboardingInteraction::SelectSourcePlatform {
@@ -1986,30 +1992,20 @@ impl OnboardingWizard {
             OnboardingInteraction::ConfirmVoiceAndWaitReport {
                 existing_report_ids,
             } => {
-                if !state.can_confirm_voice() {
+                let target_speaker = state.effective_preview_speaker();
+                if !state.can_confirm_voice()
+                    || !state.any_source_ready()
+                    || target_speaker.source == SpeakerIdentity::ONBOARDING_PREVIEW_SOURCE
+                {
                     return Vec::new();
                 }
                 state.baseline_report_ids = existing_report_ids;
                 state.verified_report = None;
                 state.step = OnboardingStep::Report;
-                let target_speaker = state
-                    .selected_speaker
-                    .clone()
-                    .or_else(|| {
-                        state
-                            .selected_platform_id
-                            .as_ref()
-                            .map(|p| SpeakerIdentity::platform_speaker(p.clone()))
-                    })
-                    .unwrap_or_else(SpeakerIdentity::onboarding_preview);
-                if target_speaker.source == SpeakerIdentity::ONBOARDING_PREVIEW_SOURCE {
-                    Vec::new()
-                } else {
-                    vec![UserIntent::SetSpeakerVoice {
-                        speaker: target_speaker,
-                        voice_id: state.selected_voice_id.clone(),
-                    }]
-                }
+                vec![UserIntent::SetSpeakerVoice {
+                    speaker: target_speaker,
+                    voice_id: state.selected_voice_id.clone(),
+                }]
             }
             OnboardingInteraction::IngestReportCandidate(candidate) => {
                 if state.step != OnboardingStep::Report {
@@ -2034,6 +2030,9 @@ impl OnboardingWizard {
                 Vec::new()
             }
             OnboardingInteraction::Finish => {
+                if state.step != OnboardingStep::Report || state.verified_report.is_none() {
+                    return Vec::new();
+                }
                 state.completed = true;
                 vec![
                     UserIntent::CompleteOnboarding,
@@ -2213,7 +2212,6 @@ impl OnboardingWizard {
     }
 }
 
-/// GPUI shell projection over `ViewModelSnapshot` for `MenuBarPanel`, `LineupWall`, `SettingsWindow`, and `OnboardingWizard`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiShellProjection {
     pub active_settings_panel: SettingsPanelId,
@@ -2418,8 +2416,14 @@ impl UiShellProjection {
                     return Vec::new();
                 };
                 detail.default_voice_id = voice_id.clone();
-                detail.default_voice_display_name = voice_display_name;
+                detail.default_voice_display_name = voice_display_name.clone();
                 detail.language_incompatible = language_incompatible;
+                if let Some((_, drawer_ctx)) = &mut self.voice_drawer {
+                    drawer_ctx.language_incompatible = language_incompatible;
+                    if matches!(drawer_ctx.voice_source, VoiceSource::Speaker(_)) {
+                        drawer_ctx.voice_display_name = voice_display_name;
+                    }
+                }
                 vec![UserIntent::SetSpeakerVoice {
                     speaker: SpeakerIdentity::platform_speaker(detail.platform_id.clone()),
                     voice_id,
@@ -2462,9 +2466,46 @@ impl UiShellProjection {
                 Vec::new()
             }
             SettingsInteraction::StepPlatformSpeakerSheet(drawer_action) => {
-                let Some((drawer_state, _)) = &mut self.voice_drawer else {
+                let Some((drawer_state, drawer_ctx)) = &mut self.voice_drawer else {
                     return Vec::new();
                 };
+                let spk_id = drawer_state.speaker.clone();
+                let platform_fallback = self
+                    .settings_state
+                    .sources
+                    .selected_detail
+                    .as_ref()
+                    .map(|d| (d.platform_id.clone(), d.default_voice_display_name.clone()));
+                match &drawer_action {
+                    DrawerInteraction::PickCustomVoice { voice_id } => {
+                        drawer_ctx.voice_source = VoiceSource::Own;
+                        drawer_ctx.voice_display_name = voice_id.clone();
+                        drawer_ctx.overridden_fields.insert(OverriddenField::Voice);
+                    }
+                    DrawerInteraction::RestoreDefaultVoice => {
+                        if let Some((pid, def_name)) = &platform_fallback {
+                            drawer_ctx.voice_source =
+                                VoiceSource::Speaker(SpeakerIdentity::platform_speaker(pid.clone()));
+                            drawer_ctx.voice_display_name = def_name.clone();
+                        }
+                        drawer_ctx.overridden_fields.remove(&OverriddenField::Voice);
+                    }
+                    DrawerInteraction::SelectQuickPreset(_) => {
+                        drawer_ctx.voice_source = VoiceSource::Own;
+                        drawer_ctx.overridden_fields.insert(OverriddenField::Voice);
+                    }
+                    DrawerInteraction::SetRateMilli(_) | DrawerInteraction::SetVolumeMilli(_) => {
+                        drawer_ctx.overridden_fields.insert(OverriddenField::Delivery);
+                    }
+                    _ => {}
+                }
+                if let Some(detail) = &mut self.settings_state.sources.selected_detail {
+                    if let Some(row) = detail.speakers.iter_mut().find(|r| r.identity == spk_id) {
+                        row.voice_source = drawer_ctx.voice_source.clone();
+                        row.voice_display_name = drawer_ctx.voice_display_name.clone();
+                        row.overridden_fields = drawer_ctx.overridden_fields.clone();
+                    }
+                }
                 LineupVoiceDrawer::step(drawer_state, drawer_action)
             }
         };
@@ -2606,14 +2647,28 @@ impl UiShellProjection {
         match self.active_settings_panel {
             SettingsPanelId::General => {
                 let g = &self.settings_state.general;
+                let checkbox_node = |id: &str, label: &str, checked: bool, extra_val: Option<String>| {
+                    AccessibilityNode {
+                        identifier: Some(id.to_string()),
+                        role: "AXCheckBox".to_string(),
+                        label: label.to_string(),
+                        value: Some(extra_val.unwrap_or_else(|| {
+                            if checked { "1" } else { "0" }.to_string()
+                        })),
+                        enabled: true,
+                        focusable: true,
+                        focus_effect_disabled: false,
+                        component_binding: None,
+                        children: Vec::new(),
+                    }
+                };
+                let quiet_val = if g.quiet_hours_enabled {
+                    format!("1 ({:02}:00-{:02}:00)", g.quiet_start_hour, g.quiet_end_hour)
+                } else {
+                    "0".to_string()
+                };
                 children.extend([
-                    AccessibilityNode::simple(
-                        Some(AxIdentifier::LOGIN_ITEM_TOGGLE),
-                        "AXCheckBox",
-                        "登录时启动",
-                        true,
-                        Vec::new(),
-                    ),
+                    checkbox_node(AxIdentifier::LOGIN_ITEM_TOGGLE, "登录时启动", g.launch_at_login, None),
                     AccessibilityNode::simple(
                         Some(AxIdentifier::OPEN_ONBOARDING),
                         "AXButton",
@@ -2621,47 +2676,41 @@ impl UiShellProjection {
                         true,
                         Vec::new(),
                     ),
-                    AccessibilityNode::simple(
-                        Some(AxIdentifier::TOP_CAPSULE_TOGGLE),
-                        "AXCheckBox",
+                    checkbox_node(
+                        AxIdentifier::TOP_CAPSULE_TOGGLE,
                         "播报时显示顶部字幕胶囊",
-                        true,
-                        Vec::new(),
+                        g.show_top_capsule,
+                        None,
                     ),
-                    AccessibilityNode::simple(
-                        Some(AxIdentifier::HIDE_MENU_BAR_TOGGLE),
-                        "AXCheckBox",
+                    checkbox_node(
+                        AxIdentifier::HIDE_MENU_BAR_TOGGLE,
                         "隐藏菜单栏图标（仅在 Dock 显示）",
-                        true,
-                        Vec::new(),
+                        g.hide_menu_bar,
+                        None,
                     ),
-                    AccessibilityNode::simple(
-                        Some(AxIdentifier::AUTOMATIC_SPEECH_TOGGLE),
-                        "AXCheckBox",
+                    checkbox_node(
+                        AxIdentifier::AUTOMATIC_SPEECH_TOGGLE,
                         "自动播报新回报",
-                        true,
-                        Vec::new(),
+                        g.automatic_speech,
+                        None,
                     ),
-                    AccessibilityNode::simple(
-                        Some(AxIdentifier::QUIET_HOURS_TOGGLE),
-                        "AXCheckBox",
+                    checkbox_node(
+                        AxIdentifier::QUIET_HOURS_TOGGLE,
                         "定时勿扰",
-                        true,
-                        Vec::new(),
+                        g.quiet_hours_enabled,
+                        Some(quiet_val),
                     ),
-                    AccessibilityNode::simple(
-                        Some(AxIdentifier::ANNOUNCE_TURN_START),
-                        "AXCheckBox",
+                    checkbox_node(
+                        AxIdentifier::ANNOUNCE_TURN_START,
                         "任务开始时提示",
-                        true,
-                        Vec::new(),
+                        g.announces_turn_start,
+                        None,
                     ),
-                    AccessibilityNode::simple(
-                        Some(AxIdentifier::ANNOUNCE_TURN_FINISH),
-                        "AXCheckBox",
+                    checkbox_node(
+                        AxIdentifier::ANNOUNCE_TURN_FINISH,
                         "任务完成时播报",
-                        true,
-                        Vec::new(),
+                        g.announces_turn_finish,
+                        None,
                     ),
                     AccessibilityNode {
                         identifier: Some(AxIdentifier::ANNOUNCE_PREFIX_MODE.to_string()),
@@ -2690,12 +2739,11 @@ impl UiShellProjection {
                     });
                 }
 
-                children.push(AccessibilityNode::simple(
-                    Some(AxIdentifier::ANNOUNCE_INTRODUCE),
-                    "AXCheckBox",
+                children.push(checkbox_node(
+                    AxIdentifier::ANNOUNCE_INTRODUCE,
                     "新会话首次发言先自我介绍",
-                    true,
-                    Vec::new(),
+                    g.introduces_sessions,
+                    None,
                 ));
                 children.push(AccessibilityNode::simple(
                     Some(AxIdentifier::ANNOUNCE_SAMPLE),
@@ -2757,20 +2805,28 @@ impl UiShellProjection {
                     v.summary_state.primary_action().is_some(),
                     Vec::new(),
                 ));
-                children.push(AccessibilityNode::simple(
-                    Some(AxIdentifier::SUMMARY_PROVIDER),
-                    "AXPopUpButton",
-                    "摘要服务商",
-                    true,
-                    Vec::new(),
-                ));
-                children.push(AccessibilityNode::simple(
-                    Some(AxIdentifier::SUMMARY_STYLE),
-                    "AXPopUpButton",
-                    "摘要详略",
-                    true,
-                    Vec::new(),
-                ));
+                children.push(AccessibilityNode {
+                    identifier: Some(AxIdentifier::SUMMARY_PROVIDER.to_string()),
+                    role: "AXPopUpButton".to_string(),
+                    label: "摘要服务商".to_string(),
+                    value: Some(format!("{:?}", v.summary_provider).to_lowercase()),
+                    enabled: true,
+                    focusable: true,
+                    focus_effect_disabled: false,
+                    component_binding: None,
+                    children: Vec::new(),
+                });
+                children.push(AccessibilityNode {
+                    identifier: Some(AxIdentifier::SUMMARY_STYLE.to_string()),
+                    role: "AXPopUpButton".to_string(),
+                    label: "摘要详略".to_string(),
+                    value: Some(format!("{:?}", v.summary_form).to_lowercase()),
+                    enabled: true,
+                    focusable: true,
+                    focus_effect_disabled: false,
+                    component_binding: None,
+                    children: Vec::new(),
+                });
 
                 for provider in [
                     VoiceProvider::Grok,
@@ -2962,8 +3018,13 @@ impl UiShellProjection {
                         ));
                     }
                     if detail.language_incompatible {
+                        let warn_id = if self.voice_drawer.is_some() {
+                            format!("sonori.settings.platform.{pid}.languageWarning")
+                        } else {
+                            AxIdentifier::LANGUAGE_WARNING.to_string()
+                        };
                         default_voice_children.push(AccessibilityNode::simple(
-                            Some(AxIdentifier::LANGUAGE_WARNING),
+                            Some(warn_id),
                             "AXStaticText",
                             LineupVoiceDrawer::LANGUAGE_WARNING_TEXT,
                             true,
@@ -3978,5 +4039,92 @@ mod tests {
                 case.description
             );
         }
+    }
+
+    #[test]
+    fn adversarial_settings_and_onboarding_guards_and_ax_values_hold() {
+        let mut wiz = OnboardingWizardState::default();
+        assert!(OnboardingWizard::step(&mut wiz, OnboardingInteraction::Finish).is_empty());
+        assert!(!wiz.completed);
+
+        OnboardingWizard::step(
+            &mut wiz,
+            OnboardingInteraction::UninstallHook {
+                platform_id: "codex".to_string(),
+            },
+        );
+        assert!(!wiz.any_source_ready());
+        OnboardingWizard::step(&mut wiz, OnboardingInteraction::AdvanceFromSources);
+        OnboardingWizard::step(
+            &mut wiz,
+            OnboardingInteraction::RequestAudition {
+                playback_accepted: true,
+            },
+        );
+        OnboardingWizard::step(&mut wiz, OnboardingInteraction::SetHeard(true));
+        assert!(
+            OnboardingWizard::step(
+                &mut wiz,
+                OnboardingInteraction::ConfirmVoiceAndWaitReport {
+                    existing_report_ids: BTreeSet::new(),
+                },
+            )
+            .is_empty(),
+            "cannot advance to Report step without any ready source"
+        );
+        assert_eq!(wiz.step, OnboardingStep::Voice);
+
+        let mut ui = UiShellProjection::default();
+        let snap = sample_snapshot();
+        ui.step_settings(SettingsInteraction::SetQuietHours {
+            enabled: true,
+            start_hour: 23,
+            end_hour: 7,
+        });
+        let general_chrome = ui.project_settings_window(&snap);
+        let quiet_node = general_chrome
+            .ax_root
+            .find_by_identifier(AxIdentifier::QUIET_HOURS_TOGGLE)
+            .expect("quiet hours toggle present");
+        assert!(quiet_node.focusable);
+        assert_eq!(quiet_node.value.as_deref(), Some("1 (23:00-07:00)"));
+
+        let spk = SpeakerIdentity {
+            source: "codex".to_string(),
+            session_id: "project:/fixture/sonori".to_string(),
+        };
+        let mut detail = PlatformDetailState::new("codex");
+        detail.language_incompatible = true;
+        detail.speakers.push(PlatformSpeakerRowSpec {
+            identity: spk.clone(),
+            display_name: "sonori".to_string(),
+            voice_display_name: "晓晓".to_string(),
+            voice_source: VoiceSource::Speaker(SpeakerIdentity::platform_speaker("codex")),
+            followed_speaker_display_name: Some("Codex".to_string()),
+            overridden_fields: BTreeSet::new(),
+            is_muted: false,
+            is_manual: false,
+            is_speaking: false,
+            is_paused: false,
+        });
+        ui.step_settings(SettingsInteraction::OpenPlatformDetail(detail));
+        ui.step_settings(SettingsInteraction::OpenPlatformSpeakerSheet(spk));
+        ui.step_settings(SettingsInteraction::StepPlatformSpeakerSheet(
+            DrawerInteraction::PickCustomVoice {
+                voice_id: "zh-CN-YunxiNeural".to_string(),
+            },
+        ));
+        let detail_chrome = ui.project_settings_window(&snap);
+        let follow_btn = detail_chrome
+            .ax_root
+            .find_by_identifier(AxIdentifier::FOLLOW_VOICE)
+            .expect("follow default voice button present in sheet");
+        assert!(
+            follow_btn.enabled,
+            "picking custom voice inside platform sheet must sync VoiceDrawerContext so FOLLOW_VOICE is enabled"
+        );
+        let detail_ids = detail_chrome.ax_root.collect_identifiers();
+        assert!(detail_ids.contains("sonori.settings.platform.codex.languageWarning"));
+        assert!(detail_ids.contains(AxIdentifier::LANGUAGE_WARNING));
     }
 }

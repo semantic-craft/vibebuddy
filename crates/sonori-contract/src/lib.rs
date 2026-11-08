@@ -558,7 +558,6 @@ impl OverriddenField {
     }
 }
 
-/// Primary button action for a voice or summary provider row (`VoiceProviderSettingsView.swift`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ProviderAction {
@@ -664,7 +663,6 @@ impl ProviderConnectionState {
     }
 }
 
-/// Announcement prefix mode in General settings (`PrefixMode` in `MenuBarShell.swift`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PrefixMode {
@@ -683,7 +681,6 @@ impl PrefixMode {
     }
 }
 
-/// 3-step onboarding flow (`OnboardingStep` in `OnboardingView.swift`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OnboardingStep {
@@ -702,7 +699,6 @@ impl OnboardingStep {
     }
 }
 
-/// Source connection state inside the onboarding wizard (`OnboardingHookState`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OnboardingHookState {
@@ -854,7 +850,6 @@ impl ShellWindowId {
     }
 }
 
-/// Settings sidebar panels (`SettingsPanel` in `MenuBarShell.swift`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SettingsPanelId {
