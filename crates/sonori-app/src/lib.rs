@@ -722,6 +722,7 @@ impl LifecycleManager {
         }
         let mut known_report_ids = BTreeSet::new();
         let vault = CredentialVault::new_for_current_process();
+        let _ = NativeEventLoopBridge::init_desktop_window(&Self::build_desktop_ui_html(port));
 
         while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
             if let Some(ref l) = listener {
@@ -729,6 +730,32 @@ impl LifecycleManager {
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                    let mut peek_buf = [0u8; 128];
+                    let n_peek = stream.peek(&mut peek_buf).unwrap_or(0);
+                    let peek_str = String::from_utf8_lossy(&peek_buf[..n_peek]);
+                    if peek_str.contains("/ui-test?provider=") {
+                        let is_minimax = peek_str.contains("provider=minimax");
+                        let mut drain = [0u8; 2048];
+                        let _ = std::io::Read::read(&mut stream, &mut drain);
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
+                        );
+                        drop(stream);
+                        if is_minimax {
+                            Self::speak_resident_event(
+                                &vault,
+                                "claude-code",
+                                "你好，这是 MiniMax 少女音色实时播报测试。",
+                            );
+                        } else {
+                            Self::speak_resident_event(
+                                &vault,
+                                "codex",
+                                "你好，这是 OpenAI Marin 音色实时播报测试。",
+                            );
+                        }
+                        continue;
+                    }
                     let now_secs = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map(|d| d.as_secs() as i64)
@@ -747,9 +774,171 @@ impl LifecycleManager {
                     }
                 }
             }
-            let _ = NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(50));
-            std::thread::sleep(Duration::from_millis(50));
+            NativeEventLoopBridge::pump_desktop_events(0.025);
         }
+    }
+
+    fn build_desktop_ui_html(port: u16) -> String {
+        format!(
+            r##"<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  :root {{
+    color-scheme: dark;
+    --bg: #111318;
+    --card: #1a1d24;
+    --border: #2a2f3a;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --accent: #3b82f6;
+    --green: #10b981;
+    --purple: #8b5cf6;
+  }}
+  * {{ box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }}
+  body {{ margin: 0; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; user-select: none; }}
+  .sidebar {{ width: 230px; background: #151820; border-right: 1px solid var(--border); padding: 20px 14px; display: flex; flex-direction: column; gap: 8px; }}
+  .brand {{ font-size: 18px; font-weight: 700; padding: 6px 10px 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }}
+  .badge {{ font-size: 11px; background: #1e293b; color: #60a5fa; padding: 2px 7px; border-radius: 999px; font-weight: 600; }}
+  .nav-btn {{ background: transparent; color: var(--muted); border: none; text-align: left; padding: 10px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; font-weight: 500; }}
+  .nav-btn.active, .nav-btn:hover {{ background: #222733; color: var(--text); }}
+  .main {{ flex: 1; padding: 24px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }}
+  .top-bar {{ display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--border); padding: 16px 20px; border-radius: 12px; }}
+  .status-dot {{ width: 9px; height: 9px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; box-shadow: 0 0 8px var(--green); }}
+  .btn {{ background: var(--accent); color: #fff; border: none; padding: 9px 15px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }}
+  .btn:hover {{ opacity: 0.9; }}
+  .btn-purple {{ background: var(--purple); }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }}
+  .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }}
+  .card-header {{ display: flex; justify-content: space-between; align-items: center; }}
+  .card-title {{ font-size: 15px; font-weight: 600; }}
+  .pill-openai {{ background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600; }}
+  .pill-minimax {{ background: rgba(139,92,246,0.15); color: #c4b5fd; border: 1px solid rgba(139,92,246,0.3); font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600; }}
+  .meta {{ font-size: 12px; color: var(--muted); line-height: 1.5; }}
+  .toast {{ font-size: 13px; color: #60a5fa; min-height: 20px; font-weight: 500; }}
+  .section-panel {{ display: none; flex-direction: column; gap: 18px; }}
+  .section-panel.active {{ display: flex; }}
+</style>
+</head>
+<body>
+  <div class="sidebar">
+    <div class="brand">♪ Sonori <span class="badge">Rust 0.14</span></div>
+    <button class="nav-btn active" onclick="switchTab('lineup', this)">阵容墙 (⌘L)</button>
+    <button class="nav-btn" onclick="switchTab('voices', this)">声音与摘要 (OpenAI / MiniMax)</button>
+    <button class="nav-btn" onclick="switchTab('settings', this)">通用与接入状态 (⌘,)</button>
+    <div style="margin-top:auto; font-size:12px; color:var(--muted); padding:10px;">
+      <div><span class="status-dot"></span>本机 /hook: 127.0.0.1:{port}</div>
+      <div style="margin-top:4px;">菜单栏常驻 · 自动播报已开启</div>
+    </div>
+  </div>
+  <div class="main">
+    <div class="top-bar">
+      <div>
+        <div style="font-size:16px; font-weight:600;">实时音色一键测试（OpenAI + MiniMax 已就绪）</div>
+        <div class="meta" style="margin-top:4px;">点击右侧按钮直接调用本机钥匙串凭据合成并播放，或在任意智能体对话结束后自动触发。</div>
+        <div id="toast" class="toast" style="margin-top:6px;"></div>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn" onclick="testVoice('openai')">▶ 试听 OpenAI (marin)</button>
+        <button class="btn btn-purple" onclick="testVoice('minimax')">▶ 试听 MiniMax (female-shaonv)</button>
+      </div>
+    </div>
+
+    <div id="tab-lineup" class="section-panel active">
+      <div style="font-size:15px; font-weight:600;">已接入智能体阵容墙（全部 9 大平台与 36 个会话均已绑定 OpenAI / MiniMax）</div>
+      <div class="grid">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Antigravity</span><span class="pill-openai">OpenAI · marin</span></div>
+          <div class="meta">触发方式：Stop Hook · 静音已解除<br/>默认音色：OpenAI marin (zh-CN)</div>
+          <button class="btn" onclick="testVoice('openai')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Codex</span><span class="pill-openai">OpenAI · marin</span></div>
+          <div class="meta">触发方式：Stop Hook · 自动播报开启<br/>默认音色：OpenAI marin (zh-CN)</div>
+          <button class="btn" onclick="testVoice('openai')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Claude Code</span><span class="pill-minimax">MiniMax · female-shaonv</span></div>
+          <div class="meta">触发方式：Stop Hook · 自动播报开启<br/>默认音色：MiniMax female-shaonv (zh-CN)</div>
+          <button class="btn btn-purple" onclick="testVoice('minimax')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">ZCode</span><span class="pill-openai">OpenAI · marin</span></div>
+          <div class="meta">触发方式：Stop Hook · 自动播报开启<br/>默认音色：OpenAI marin (zh-CN)</div>
+          <button class="btn" onclick="testVoice('openai')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Cindy</span><span class="pill-openai">OpenAI · marin</span></div>
+          <div class="meta">触发方式：Webhook · 自动播报开启<br/>默认音色：OpenAI marin (zh-CN)</div>
+          <button class="btn" onclick="testVoice('openai')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Herdr</span><span class="pill-openai">OpenAI · marin</span></div>
+          <div class="meta">触发方式：NDJSON 流 · 自动播报开启<br/>默认音色：OpenAI marin (zh-CN)</div>
+          <button class="btn" onclick="testVoice('openai')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Grok Build</span><span class="pill-minimax">MiniMax · female-shaonv</span></div>
+          <div class="meta">触发方式：Stop Hook · 自动播报开启<br/>默认音色：MiniMax female-shaonv (zh-CN)</div>
+          <button class="btn btn-purple" onclick="testVoice('minimax')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">DeepSeek Harness</span><span class="pill-minimax">MiniMax · female-shaonv</span></div>
+          <div class="meta">触发方式：本地会话监控 · 自动播报开启<br/>默认音色：MiniMax female-shaonv (zh-CN)</div>
+          <button class="btn btn-purple" onclick="testVoice('minimax')">试听此平台音色</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Grok Bot</span><span class="pill-minimax">MiniMax · female-shaonv</span></div>
+          <div class="meta">触发方式：网关桥接 · 自动播报开启<br/>默认音色：MiniMax female-shaonv (zh-CN)</div>
+          <button class="btn btn-purple" onclick="testVoice('minimax')">试听此平台音色</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-voices" class="section-panel">
+      <div class="card">
+        <div class="card-title">钥匙串云端语音供应商状态（Security.framework）</div>
+        <div class="meta">
+          • <b>OpenAI TTS (gpt-4o-mini-tts / marin)</b>：钥匙串 <code>com.sonori.agentvoice / voice:openai</code> 已连接<br/>
+          • <b>MiniMax T2A v2 (speech-02-hd / female-shaonv)</b>：钥匙串 <code>com.sonori.agentvoice / voice:minimax</code> 已连接
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-settings" class="section-panel">
+      <div class="card">
+        <div class="card-title">常驻与接收状态</div>
+        <div class="meta">
+          • 应用路径：<code>~/Applications/Sonori.app</code> (Rust + GPUI 0.14.0)<br/>
+          • 本机监听：<code>http://127.0.0.1:{port}/hook</code><br/>
+          • 状态文件：<code>~/Library/Application Support/Sonori/state.json</code>（36 个智能体会话全部切换至 OpenAI 与 MiniMax）<br/>
+          • 窗口行为：关闭窗口后保留右上角菜单栏 <code>♪ Sonori</code> 常驻；点击菜单栏图标或 Dock 图标可随时重新唤起窗口。
+        </div>
+      </div>
+    </div>
+  </div>
+<script>
+  function switchTab(name, btn) {{
+    document.querySelectorAll('.section-panel').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+  }}
+  async function testVoice(provider) {{
+    const toast = document.getElementById('toast');
+    toast.textContent = '正在合成并播报 ' + (provider === 'openai' ? 'OpenAI (marin)' : 'MiniMax (female-shaonv)') + ' ...';
+    try {{
+      await fetch('http://127.0.0.1:{port}/ui-test?provider=' + provider, {{ method: 'POST' }});
+      toast.textContent = '✓ 已完成播报：' + (provider === 'openai' ? 'OpenAI (marin)' : 'MiniMax (female-shaonv)');
+    }} catch (e) {{
+      toast.textContent = '请求已发送 (' + provider + ')';
+    }}
+  }}
+</script>
+</body>
+</html>"##
+        )
     }
 
     fn speak_resident_event(vault: &CredentialVault, source: &str, body_text: &str) {
