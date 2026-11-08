@@ -1,16 +1,37 @@
+use crate::brand::{BrandMark, BrandTile};
+use crate::lineup_wall::StatusDot;
+use crate::theme::{AppearanceMode, Font, Radius, Size, Space, Theme};
 use crate::{
     AccessibilityNode, ComboField, DrawerInteraction, GpuiComponentBinding,
     LineupSpeakerCandidate, LineupVoiceDrawer, LineupVoiceDrawerProjection, LineupVoiceDrawerState,
     LineupWallActionOutcome, MutedSpeakerEntry, PersonaCardSpec, PersonasPanelState,
     UiShellProjection, VoiceDrawerContext, VoiceDrawerTab, VoicesPanelState,
 };
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::collapsible::Collapsible;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
+use gpui_kit::component::separator::Separator;
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tag::Tag;
+use gpui_kit::component::{
+    h_flex, v_flex, ActiveTheme as _, Disableable as _, IndexPath, Sizable as _,
+};
+use gpui_kit::{
+    div, prelude::FluentBuilder as _, px, App, AppContext as _, Context, Entity, FocusHandle,
+    Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render, RenderOnce,
+    SharedString, Styled, Subscription, Window,
+};
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    HostTransition, OverriddenField, PrefixMode, ProviderAction, ProviderConnectionState,
-    QuickPresetId, SettingsPanelId, ShellShortcut, ShellWindowId, SpeakerIdentity, SummaryForm,
-    UserIntent, VoiceProvider, VoiceSource,
+    HostTransition, OverriddenField, PrefixMode, ProviderAction,
+    ProviderConnectionState, QuickPresetId, SettingsPanelId, ShellShortcut, ShellWindowId,
+    SpeakerIdentity, SummaryForm, UserIntent, VoiceProvider, VoiceSource,
 };
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 pub mod drawer_ax_id {
     use crate::{ComboField, ContentStyleId, DeliveryPresetId};
@@ -2415,6 +2436,2334 @@ impl UiShellProjection {
     }
 }
 
+pub type VoiceDrawerActionCallback = Rc<dyn Fn(VoiceDrawerAction, &mut Window, &mut App)>;
+
+#[derive(Clone, Default)]
+pub struct VoiceDrawerWidgets {
+    pub speaker_name_input: Option<Entity<InputState>>,
+    pub voice_search_input: Option<Entity<InputState>>,
+    pub delivery_cue_input: Option<Entity<InputState>>,
+    pub prefix_input: Option<Entity<InputState>>,
+    pub keywords_input: Option<Entity<InputState>>,
+    pub rate_slider: Option<Entity<SliderState>>,
+    pub volume_slider: Option<Entity<SliderState>>,
+    pub rule_select: Option<Entity<SelectState<SearchableVec<SharedString>>>>,
+    pub reading_mode_select: Option<Entity<SelectState<SearchableVec<SharedString>>>>,
+    pub reading_language_select: Option<Entity<SelectState<SearchableVec<SharedString>>>>,
+}
+
+impl VoiceDrawerWidgets {
+    pub fn new_with_subscriptions<V: 'static>(
+        initial: Option<&VoiceDrawerSnapshot>,
+        window: &mut Window,
+        cx: &mut Context<V>,
+        dispatch: impl Fn(&mut V, VoiceDrawerAction, &mut Window, &mut Context<V>) + Clone + 'static,
+    ) -> (Self, Vec<Subscription>) {
+        let initial_name = initial
+            .map(|s| s.header.display_name_draft.clone())
+            .unwrap_or_default();
+        let speaker_name_input = cx.new(|cx| {
+            let mut st = InputState::new(window, cx).placeholder("说话者名称");
+            if !initial_name.is_empty() {
+                st.set_value(initial_name, window, cx);
+            }
+            st
+        });
+
+        let initial_search = initial
+            .and_then(|s| match &s.combo_rows[0].body {
+                ComboRowBodySnapshot::Voice { picker, .. } => Some(picker.search_query.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let voice_search_input = cx.new(|cx| {
+            let mut st = InputState::new(window, cx).placeholder("搜索音色名称或标签…");
+            if !initial_search.is_empty() {
+                st.set_value(initial_search, window, cx);
+            }
+            st
+        });
+
+        let initial_cue = initial
+            .and_then(|s| match &s.combo_rows[2].body {
+                ComboRowBodySnapshot::Delivery { custom_cue, .. } => Some(custom_cue.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let delivery_cue_input = cx.new(|cx| {
+            let mut st = InputState::new(window, cx).placeholder("50 字内描述语气（例如：像深夜电台主持人）");
+            if !initial_cue.is_empty() {
+                st.set_value(initial_cue, window, cx);
+            }
+            st
+        });
+
+        let (initial_prefix, prefix_placeholder, initial_keywords) = initial
+            .map(|s| {
+                (
+                    s.announcement.prefix_draft.clone(),
+                    s.announcement.prefix_placeholder.clone(),
+                    s.announcement.keywords_draft.clone(),
+                )
+            })
+            .unwrap_or_else(|| {
+                (
+                    String::new(),
+                    "例如：Codex 报告".to_string(),
+                    "完成, 失败, 阻塞".to_string(),
+                )
+            });
+
+        let prefix_input = cx.new(|cx| {
+            let mut st = InputState::new(window, cx).placeholder(prefix_placeholder);
+            if !initial_prefix.is_empty() {
+                st.set_value(initial_prefix, window, cx);
+            }
+            st
+        });
+
+        let keywords_input = cx.new(|cx| {
+            let mut st = InputState::new(window, cx).placeholder("逗号分隔，例如：完成, 失败, 阻塞");
+            if !initial_keywords.is_empty() {
+                st.set_value(initial_keywords, window, cx);
+            }
+            st
+        });
+
+        let initial_rate = initial.map(|s| s.rate_milli as f32).unwrap_or(500.0);
+        let rate_slider = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(1000.0)
+                .step(10.0)
+                .default_value(initial_rate)
+        });
+
+        let initial_volume = initial.map(|s| s.volume_milli as f32).unwrap_or(800.0);
+        let volume_slider = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(1000.0)
+                .step(10.0)
+                .default_value(initial_volume)
+        });
+
+        let rule_items: Vec<SharedString> = AnnouncementRuleKind::ALL
+            .into_iter()
+            .map(|r| SharedString::from(r.label()))
+            .collect();
+        let rule_idx = initial
+            .and_then(|s| {
+                AnnouncementRuleKind::ALL
+                    .iter()
+                    .position(|r| *r == s.announcement.rule)
+            })
+            .unwrap_or(0);
+        let rule_select = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(rule_items),
+                Some(IndexPath::default().row(rule_idx)),
+                window,
+                cx,
+            )
+        });
+
+        let mode_items: Vec<SharedString> = ReadingModeKind::ALL
+            .into_iter()
+            .map(|m| SharedString::from(m.label()))
+            .collect();
+        let mode_idx = initial
+            .and_then(|s| {
+                ReadingModeKind::ALL
+                    .iter()
+                    .position(|m| *m == s.announcement.reading_mode)
+            })
+            .unwrap_or(0);
+        let reading_mode_select = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(mode_items),
+                Some(IndexPath::default().row(mode_idx)),
+                window,
+                cx,
+            )
+        });
+
+        let lang_items: Vec<SharedString> = ReadingLanguageKind::ALL
+            .into_iter()
+            .map(|l| SharedString::from(l.label()))
+            .collect();
+        let lang_idx = initial
+            .and_then(|s| {
+                ReadingLanguageKind::ALL
+                    .iter()
+                    .position(|l| *l == s.announcement.reading_language)
+            })
+            .unwrap_or(0);
+        let reading_language_select = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(lang_items),
+                Some(IndexPath::default().row(lang_idx)),
+                window,
+                cx,
+            )
+        });
+
+        let d_name = dispatch.clone();
+        let sub_name = cx.subscribe_in(&speaker_name_input, window, move |this, state, ev, window, cx| {
+            if matches!(
+                ev,
+                InputEvent::Change | InputEvent::Blur | InputEvent::PressEnter { .. }
+            ) {
+                let display_name = state.read(cx).value().to_string();
+                d_name(
+                    this,
+                    VoiceDrawerAction::EditSpeakerName { display_name },
+                    window,
+                    cx,
+                );
+            }
+        });
+
+        let d_search = dispatch.clone();
+        let sub_search =
+            cx.subscribe_in(&voice_search_input, window, move |this, state, ev, window, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    let query = state.read(cx).value().to_string();
+                    d_search(
+                        this,
+                        VoiceDrawerAction::SetVoiceSearchQuery { query },
+                        window,
+                        cx,
+                    );
+                }
+            });
+
+        let d_cue = dispatch.clone();
+        let sub_cue =
+            cx.subscribe_in(&delivery_cue_input, window, move |this, state, ev, window, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    let raw = state.read(cx).value().to_string();
+                    let truncated = DeliveryPresetId::truncate_custom_cue(&raw);
+                    if truncated != raw {
+                        state.update(cx, |st, cx| {
+                            st.set_value(truncated.clone(), window, cx);
+                        });
+                    }
+                    d_cue(
+                        this,
+                        VoiceDrawerAction::EditCustomDeliveryCue { cue: truncated },
+                        window,
+                        cx,
+                    );
+                }
+            });
+
+        let d_prefix = dispatch.clone();
+        let sub_prefix = cx.subscribe_in(&prefix_input, window, move |this, state, ev, window, cx| {
+            if matches!(ev, InputEvent::Change) {
+                let prefix = state.read(cx).value().to_string();
+                d_prefix(
+                    this,
+                    VoiceDrawerAction::EditOpeningPrefix { prefix },
+                    window,
+                    cx,
+                );
+            }
+        });
+
+        let d_keywords = dispatch.clone();
+        let sub_keywords =
+            cx.subscribe_in(&keywords_input, window, move |this, state, ev, window, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    let keywords = state.read(cx).value().to_string();
+                    d_keywords(
+                        this,
+                        VoiceDrawerAction::EditMilestoneKeywords { keywords },
+                        window,
+                        cx,
+                    );
+                }
+            });
+
+        let d_rate = dispatch.clone();
+        let sub_rate = cx.subscribe_in(&rate_slider, window, move |this, _, ev, window, cx| {
+            match ev {
+                SliderEvent::Change(val) | SliderEvent::Release(val) => {
+                    let milli = val.start().round().clamp(0.0, 1000.0) as u16;
+                    d_rate(
+                        this,
+                        VoiceDrawerAction::Core(DrawerInteraction::SetRateMilli(milli)),
+                        window,
+                        cx,
+                    );
+                }
+            }
+        });
+
+        let d_vol = dispatch.clone();
+        let sub_vol = cx.subscribe_in(&volume_slider, window, move |this, _, ev, window, cx| {
+            match ev {
+                SliderEvent::Change(val) | SliderEvent::Release(val) => {
+                    let milli = val.start().round().clamp(0.0, 1000.0) as u16;
+                    d_vol(
+                        this,
+                        VoiceDrawerAction::Core(DrawerInteraction::SetVolumeMilli(milli)),
+                        window,
+                        cx,
+                    );
+                }
+            }
+        });
+
+        let d_rule = dispatch.clone();
+        let sub_rule = cx.subscribe_in(&rule_select, window, move |this, _, ev, window, cx| {
+            if let SelectEvent::Confirm(Some(val)) = ev {
+                if let Some(kind) = AnnouncementRuleKind::from_label(val.as_ref()) {
+                    d_rule(
+                        this,
+                        VoiceDrawerAction::SelectAnnouncementRule(kind),
+                        window,
+                        cx,
+                    );
+                }
+            }
+        });
+
+        let d_mode = dispatch.clone();
+        let sub_mode =
+            cx.subscribe_in(&reading_mode_select, window, move |this, _, ev, window, cx| {
+                if let SelectEvent::Confirm(Some(val)) = ev {
+                    if let Some(mode) = ReadingModeKind::from_label(val.as_ref()) {
+                        d_mode(
+                            this,
+                            VoiceDrawerAction::SelectReadingMode(mode),
+                            window,
+                            cx,
+                        );
+                    }
+                }
+            });
+
+        let d_lang = dispatch;
+        let sub_lang = cx.subscribe_in(
+            &reading_language_select,
+            window,
+            move |this, _, ev, window, cx| {
+                if let SelectEvent::Confirm(Some(val)) = ev {
+                    if let Some(lang) = ReadingLanguageKind::from_label(val.as_ref()) {
+                        d_lang(
+                            this,
+                            VoiceDrawerAction::SelectReadingLanguage(lang),
+                            window,
+                            cx,
+                        );
+                    }
+                }
+            },
+        );
+
+        (
+            Self {
+                speaker_name_input: Some(speaker_name_input),
+                voice_search_input: Some(voice_search_input),
+                delivery_cue_input: Some(delivery_cue_input),
+                prefix_input: Some(prefix_input),
+                keywords_input: Some(keywords_input),
+                rate_slider: Some(rate_slider),
+                volume_slider: Some(volume_slider),
+                rule_select: Some(rule_select),
+                reading_mode_select: Some(reading_mode_select),
+                reading_language_select: Some(reading_language_select),
+            },
+            vec![
+                sub_name,
+                sub_search,
+                sub_cue,
+                sub_prefix,
+                sub_keywords,
+                sub_rate,
+                sub_vol,
+                sub_rule,
+                sub_mode,
+                sub_lang,
+            ],
+        )
+    }
+
+    pub fn sync_from_snapshot(
+        &self,
+        snapshot: &VoiceDrawerSnapshot,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(input) = &self.speaker_name_input {
+            if input.read(cx).value().as_ref() != snapshot.header.display_name_draft {
+                let v = snapshot.header.display_name_draft.clone();
+                input.update(cx, |st, cx| st.set_value(v, window, cx));
+            }
+        }
+        if let Some(input) = &self.voice_search_input {
+            if let ComboRowBodySnapshot::Voice { picker, .. } = &snapshot.combo_rows[0].body {
+                if input.read(cx).value().as_ref() != picker.search_query {
+                    let v = picker.search_query.clone();
+                    input.update(cx, |st, cx| st.set_value(v, window, cx));
+                }
+            }
+        }
+        if let Some(input) = &self.delivery_cue_input {
+            if let ComboRowBodySnapshot::Delivery { custom_cue, .. } = &snapshot.combo_rows[2].body
+            {
+                if input.read(cx).value().as_ref() != custom_cue {
+                    let v = custom_cue.clone();
+                    input.update(cx, |st, cx| st.set_value(v, window, cx));
+                }
+            }
+        }
+        if let Some(input) = &self.prefix_input {
+            if input.read(cx).value().as_ref() != snapshot.announcement.prefix_draft {
+                let v = snapshot.announcement.prefix_draft.clone();
+                input.update(cx, |st, cx| st.set_value(v, window, cx));
+            }
+        }
+        if let Some(input) = &self.keywords_input {
+            if input.read(cx).value().as_ref() != snapshot.announcement.keywords_draft {
+                let v = snapshot.announcement.keywords_draft.clone();
+                input.update(cx, |st, cx| st.set_value(v, window, cx));
+            }
+        }
+        if let Some(slider) = &self.rate_slider {
+            let target = snapshot.rate_milli as f32;
+            if (slider.read(cx).value().start() - target).abs() > 0.5 {
+                slider.update(cx, |st, cx| st.set_value(target, window, cx));
+            }
+        }
+        if let Some(slider) = &self.volume_slider {
+            let target = snapshot.volume_milli as f32;
+            if (slider.read(cx).value().start() - target).abs() > 0.5 {
+                slider.update(cx, |st, cx| st.set_value(target, window, cx));
+            }
+        }
+        if let Some(sel) = &self.rule_select {
+            let target = SharedString::from(snapshot.announcement.rule.label());
+            if sel.read(cx).selected_value() != Some(&target) {
+                sel.update(cx, |st, cx| st.set_selected_value(&target, window, cx));
+            }
+        }
+        if let Some(sel) = &self.reading_mode_select {
+            let target = SharedString::from(snapshot.announcement.reading_mode.label());
+            if sel.read(cx).selected_value() != Some(&target) {
+                sel.update(cx, |st, cx| st.set_selected_value(&target, window, cx));
+            }
+        }
+        if let Some(sel) = &self.reading_language_select {
+            let target = SharedString::from(snapshot.announcement.reading_language.label());
+            if sel.read(cx).selected_value() != Some(&target) {
+                sel.update(cx, |st, cx| st.set_selected_value(&target, window, cx));
+            }
+        }
+    }
+}
+
+#[derive(IntoElement)]
+pub struct LineupVoiceDrawerElement {
+    snapshot: VoiceDrawerSnapshot,
+    theme: Theme,
+    reduce_motion: bool,
+    widgets: VoiceDrawerWidgets,
+    on_action: Option<VoiceDrawerActionCallback>,
+}
+
+impl LineupVoiceDrawerElement {
+    pub fn new(snapshot: VoiceDrawerSnapshot) -> Self {
+        Self {
+            snapshot,
+            theme: Theme::default(),
+            reduce_motion: false,
+            widgets: VoiceDrawerWidgets::default(),
+            on_action: None,
+        }
+    }
+
+    pub fn theme(mut self, theme: Theme) -> Self {
+        self.theme = theme;
+        self
+    }
+
+    pub fn reduce_motion(mut self, reduce_motion: bool) -> Self {
+        self.reduce_motion = reduce_motion;
+        self
+    }
+
+    pub fn widgets(mut self, widgets: VoiceDrawerWidgets) -> Self {
+        self.widgets = widgets;
+        self
+    }
+
+    pub fn on_action(mut self, callback: VoiceDrawerActionCallback) -> Self {
+        self.on_action = Some(callback);
+        self
+    }
+
+    pub fn with_action_callback(mut self, callback: Option<VoiceDrawerActionCallback>) -> Self {
+        self.on_action = callback;
+        self
+    }
+
+    fn render_source_badge_tag(badge: &crate::SourceBadge) -> Option<Tag> {
+        let label = badge.label()?;
+        match badge {
+            crate::SourceBadge::Edited => Some(Tag::primary().small().child(label)),
+            crate::SourceBadge::Preset(_)
+            | crate::SourceBadge::Custom
+            | crate::SourceBadge::Inherited => {
+                Some(Tag::secondary().outline().small().child(label))
+            }
+        }
+    }
+
+    fn render_header(
+        snapshot: &VoiceDrawerSnapshot,
+        widgets: &VoiceDrawerWidgets,
+        on_action: Option<VoiceDrawerActionCallback>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let mark = BrandMark::platform(&snapshot.header.platform_id);
+        let cb_close = on_action.clone();
+        let cb_tabs = on_action;
+        let visible_tabs = snapshot.header.visible_tabs.clone();
+        let draft_name = snapshot.header.display_name_draft.clone();
+
+        let mut tab_bar = TabBar::new(drawer_ax_id::TABS)
+            .segmented()
+            .small()
+            .selected_index(snapshot.header.selected_tab_index);
+        for tab in &snapshot.header.visible_tabs {
+            tab_bar = tab_bar.child(Tab::new().label(tab.title()));
+        }
+        tab_bar = tab_bar.on_click(move |&idx, window, cx| {
+            if let Some(&tab) = visible_tabs.get(idx) {
+                if let Some(cb) = &cb_tabs {
+                    cb(
+                        VoiceDrawerAction::Core(DrawerInteraction::SelectTab(tab)),
+                        window,
+                        cx,
+                    );
+                }
+            }
+        });
+
+        v_flex()
+            .w_full()
+            .p(Space::md())
+            .gap(Space::xs())
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap(Space::xs())
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .items_center()
+                            .gap(Space::xs())
+                            .child(BrandTile::sidebar(mark))
+                            .child(
+                                div()
+                                    .id(drawer_ax_id::NAME_INPUT)
+                                    .flex_1()
+                                    .map(|d| match &widgets.speaker_name_input {
+                                        Some(entity) => d.child(
+                                            Input::new(entity)
+                                                .small()
+                                                .cleanable(true)
+                                                .accessibility_id(drawer_ax_id::NAME_INPUT)
+                                                .aria_label("说话者名称"),
+                                        ),
+                                        None => d.child(
+                                            div()
+                                                .text_size(Font::HEADLINE.size())
+                                                .font_weight(Font::HEADLINE.weight)
+                                                .text_color(cx.theme().foreground)
+                                                .child(draft_name),
+                                        ),
+                                    }),
+                            ),
+                    )
+                    .child(
+                        Button::new(drawer_ax_id::CLOSE_BUTTON)
+                            .ghost()
+                            .xsmall()
+                            .label("完成")
+                            .on_click(move |_, window, cx| {
+                                if let Some(cb) = &cb_close {
+                                    cb(VoiceDrawerAction::Close, window, cx);
+                                }
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .id(drawer_ax_id::SCOPE_LABEL)
+                    .text_size(Font::META.size())
+                    .text_color(cx.theme().muted_foreground)
+                    .child(snapshot.header.scope_copy.clone()),
+            )
+            .child(tab_bar)
+    }
+
+    fn render_voice_picker(
+        picker: &VoicePickerModel,
+        widgets: &VoiceDrawerWidgets,
+        on_action: Option<VoiceDrawerActionCallback>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let cb_disclosure = on_action.clone();
+        let cb_lang = on_action.clone();
+        let cb_tiles = on_action.clone();
+        let cb_connect_callout = on_action.clone();
+        let cb_clear_search = on_action.clone();
+        let cb_cards = on_action;
+
+        let lang_idx = VoiceLanguageTab::ALL
+            .iter()
+            .position(|l| *l == picker.selected_language)
+            .unwrap_or(0);
+        let mut lang_tabs = TabBar::new(drawer_ax_id::VOICE_LANGUAGE)
+            .segmented()
+            .xsmall()
+            .selected_index(lang_idx);
+        for lang in VoiceLanguageTab::ALL {
+            lang_tabs = lang_tabs.child(Tab::new().label(lang.label()));
+        }
+        lang_tabs = lang_tabs.on_click(move |&idx, window, cx| {
+            if let Some(&lang) = VoiceLanguageTab::ALL.get(idx) {
+                if let Some(cb) = &cb_lang {
+                    cb(VoiceDrawerAction::SelectVoiceLanguage(lang), window, cx);
+                }
+            }
+        });
+
+        let mut tile_strip = h_flex().w_full().flex_wrap().gap(Space::xxs());
+        for tile in &picker.provider_tiles {
+            let filter = tile.filter;
+            let is_selected = tile.is_selected;
+            let is_connected = tile.is_connected;
+            let label = tile.label.clone();
+            let count = tile.voice_count;
+            let connect_ax_id = tile.connect_ax_id.clone();
+            let backing_provider = filter.backing_provider();
+            let cb_tile = cb_tiles.clone();
+            let cb_conn = cb_tiles.clone();
+
+            tile_strip = tile_strip.child(
+                h_flex()
+                    .id(SharedString::from(format!(
+                        "inspector.providerTile.{}",
+                        filter.slug()
+                    )))
+                    .px(Space::xs())
+                    .py(px(3.0))
+                    .rounded(Radius::sm())
+                    .border_1()
+                    .border_color(if is_selected {
+                        cx.theme().accent
+                    } else {
+                        cx.theme().border
+                    })
+                    .bg(if is_selected {
+                        cx.theme().background
+                    } else {
+                        cx.theme().secondary
+                    })
+                    .items_center()
+                    .gap(px(4.0))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        if let Some(cb) = &cb_tile {
+                            let next = if is_selected { None } else { Some(filter) };
+                            cb(
+                                VoiceDrawerAction::SelectVoiceProviderFilter(next),
+                                window,
+                                cx,
+                            );
+                        }
+                    })
+                    .when_some(backing_provider, |row, p| {
+                        row.child(BrandTile::inline(BrandMark::provider(p.slug())))
+                            .child(StatusDot::from_bool(is_connected))
+                    })
+                    .child(
+                        div()
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().foreground)
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .text_size(Font::META.size())
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(count.to_string()),
+                    )
+                    .when_some(
+                        connect_ax_id.zip(backing_provider),
+                        |row, (conn_id, provider)| {
+                            row.child(
+                                Button::new(SharedString::from(conn_id))
+                                    .ghost()
+                                    .xsmall()
+                                    .label("连接…")
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_conn {
+                                            cb(
+                                                VoiceDrawerAction::ConnectVoiceProvider(provider),
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            )
+                        },
+                    ),
+            );
+        }
+
+        let mut voice_cards = v_flex().w_full().gap(Space::xxs());
+        for voice in &picker.filtered_voices {
+            let vid_pick = voice.voice_id.clone();
+            let vid_prev = voice.voice_id.clone();
+            let vid_fav = voice.voice_id.clone();
+            let card_ax_id = voice.card_ax_id.clone();
+            let prev_ax_id = voice.preview_ax_id.clone();
+            let fav_ax_id = voice.favorite_ax_id.clone();
+            let is_selected = voice.is_selected;
+            let is_favorite = voice.is_favorite;
+            let is_previewing = voice.is_previewing;
+            let cb_pick = cb_cards.clone();
+            let cb_prev = cb_cards.clone();
+            let cb_fav = cb_cards.clone();
+
+            voice_cards = voice_cards.child(
+                h_flex()
+                    .id(SharedString::from(card_ax_id))
+                    .w_full()
+                    .p(Space::xs())
+                    .rounded(Radius::sm())
+                    .border_1()
+                    .border_color(if is_selected {
+                        cx.theme().accent
+                    } else {
+                        cx.theme().border
+                    })
+                    .bg(cx.theme().background)
+                    .items_center()
+                    .justify_between()
+                    .gap(Space::xs())
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        if let Some(cb) = &cb_pick {
+                            cb(
+                                VoiceDrawerAction::Core(DrawerInteraction::PickCustomVoice {
+                                    voice_id: vid_pick.clone(),
+                                }),
+                                window,
+                                cx,
+                            );
+                        }
+                    })
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap(px(1.0))
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap(Space::xs())
+                                    .child(
+                                        div()
+                                            .text_size(Font::BODY.size())
+                                            .font_weight(Font::HEADLINE.weight)
+                                            .text_color(cx.theme().foreground)
+                                            .child(voice.display_name.clone()),
+                                    )
+                                    .child(
+                                        Tag::secondary()
+                                            .outline()
+                                            .small()
+                                            .child(voice.provider_label.clone()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(Font::META.size())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(voice.subtitle.clone()),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap(Space::xxs())
+                            .child(
+                                Button::new(SharedString::from(prev_ax_id))
+                                    .ghost()
+                                    .xsmall()
+                                    .label(if is_previewing { "停止" } else { "试听" })
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_prev {
+                                            cb(
+                                                VoiceDrawerAction::PreviewVoiceCandidate {
+                                                    voice_id: vid_prev.clone(),
+                                                },
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            )
+                            .child(
+                                Button::new(SharedString::from(fav_ax_id))
+                                    .ghost()
+                                    .xsmall()
+                                    .label(if is_favorite { "★" } else { "☆" })
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_fav {
+                                            cb(
+                                                VoiceDrawerAction::ToggleFavoriteVoice {
+                                                    voice_id: vid_fav.clone(),
+                                                },
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    ),
+            );
+        }
+
+        let search_query = picker.search_query.clone();
+        let picker_content = v_flex()
+            .w_full()
+            .pt(Space::xs())
+            .gap(Space::xs())
+            .child(
+                div()
+                    .id(drawer_ax_id::VOICE_SEARCH)
+                    .w_full()
+                    .map(|d| match &widgets.voice_search_input {
+                        Some(entity) => d.child(
+                            Input::new(entity)
+                                .small()
+                                .cleanable(true)
+                                .accessibility_id(drawer_ax_id::VOICE_SEARCH)
+                                .aria_label("搜索音色"),
+                        ),
+                        None => d.child(
+                            div()
+                                .px(Space::sm())
+                                .py(px(4.0))
+                                .rounded(Radius::sm())
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .bg(cx.theme().background)
+                                .text_size(Font::META.size())
+                                .text_color(if search_query.is_empty() {
+                                    cx.theme().muted_foreground
+                                } else {
+                                    cx.theme().foreground
+                                })
+                                .child(if search_query.is_empty() {
+                                    "搜索音色名称或标签…".to_string()
+                                } else {
+                                    search_query
+                                }),
+                        ),
+                    }),
+            )
+            .child(lang_tabs)
+            .child(tile_strip)
+            .when_some(
+                picker
+                    .unconfigured_provider_notice
+                    .clone()
+                    .zip(picker.unconfigured_provider_connect_ax_id.clone())
+                    .zip(picker.unconfigured_provider),
+                |col, ((notice, conn_id), provider)| {
+                    col.child(
+                        h_flex()
+                            .w_full()
+                            .p(Space::xs())
+                            .rounded(Radius::sm())
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .bg(cx.theme().background)
+                            .items_center()
+                            .justify_between()
+                            .gap(Space::xs())
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(Font::META.size())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(notice),
+                            )
+                            .child(
+                                Button::new(SharedString::from(conn_id))
+                                    .primary()
+                                    .xsmall()
+                                    .label("去连接服务商…")
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_connect_callout {
+                                            cb(
+                                                VoiceDrawerAction::ConnectVoiceProvider(provider),
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    )
+                },
+            )
+            .when(picker.is_empty_search_result, |col| {
+                col.child(
+                    h_flex()
+                        .w_full()
+                        .p(Space::xs())
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(Font::META.size())
+                                .text_color(cx.theme().muted_foreground)
+                                .child("未找到匹配的音色"),
+                        )
+                        .child(
+                            Button::new(drawer_ax_id::RESET_VOICES)
+                                .outline()
+                                .xsmall()
+                                .label("清除搜索")
+                                .on_click(move |_, window, cx| {
+                                    if let Some(cb) = &cb_clear_search {
+                                        cb(VoiceDrawerAction::ClearVoiceSearchQuery, window, cx);
+                                    }
+                                }),
+                        ),
+                )
+            })
+            .child(voice_cards);
+
+        Collapsible::new()
+            .open(picker.is_open)
+            .motion_id(drawer_ax_id::VOICE_DISCLOSURE)
+            .w_full()
+            .child(
+                Button::new(drawer_ax_id::VOICE_DISCLOSURE)
+                    .outline()
+                    .xsmall()
+                    .label(picker.disclosure_label.clone())
+                    .on_click(move |_, window, cx| {
+                        if let Some(cb) = &cb_disclosure {
+                            cb(
+                                VoiceDrawerAction::Core(DrawerInteraction::ToggleInnerVoicePicker),
+                                window,
+                                cx,
+                            );
+                        }
+                    }),
+            )
+            .content(picker_content)
+    }
+
+    fn render_combo_row(
+        row: &ComboRowSnapshot,
+        widgets: &VoiceDrawerWidgets,
+        on_action: Option<VoiceDrawerActionCallback>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let field = row.field;
+        let cb_toggle = on_action.clone();
+        let badge_tag = Self::render_source_badge_tag(&row.badge);
+
+        let trigger = h_flex()
+            .id(SharedString::from(row.toggle_ax_id.clone()))
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap(Space::xs())
+            .cursor_pointer()
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                if let Some(cb) = &cb_toggle {
+                    cb(
+                        VoiceDrawerAction::Core(DrawerInteraction::ToggleComboField(field)),
+                        window,
+                        cx,
+                    );
+                }
+            })
+            .child(
+                v_flex()
+                    .flex_1()
+                    .gap(px(1.0))
+                    .child(
+                        div()
+                            .text_size(Font::HEADLINE.size())
+                            .font_weight(Font::HEADLINE.weight)
+                            .text_color(cx.theme().foreground)
+                            .child(row.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(row.collapsed_summary.clone()),
+                    ),
+            )
+            .when_some(badge_tag, |hdr, tag| hdr.child(tag));
+
+        let body_element = match &row.body {
+            ComboRowBodySnapshot::Voice {
+                current_voice_summary,
+                can_restore_default,
+                picker,
+            } => {
+                let cb_follow = on_action.clone();
+                v_flex()
+                    .w_full()
+                    .pt(Space::xs())
+                    .gap(Space::xs())
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .gap(Space::xs())
+                            .child(
+                                div()
+                                    .id(drawer_ax_id::CURRENT_VOICE)
+                                    .text_size(Font::BODY.size())
+                                    .text_color(cx.theme().foreground)
+                                    .child(current_voice_summary.clone()),
+                            )
+                            .child(
+                                Button::new(drawer_ax_id::FOLLOW_VOICE)
+                                    .ghost()
+                                    .xsmall()
+                                    .disabled(!can_restore_default)
+                                    .label("恢复默认")
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_follow {
+                                            cb(
+                                                VoiceDrawerAction::Core(
+                                                    DrawerInteraction::RestoreDefaultVoice,
+                                                ),
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    )
+                    .child(Self::render_voice_picker(picker, widgets, on_action, cx))
+                    .into_any_element()
+            }
+            ComboRowBodySnapshot::Persona {
+                selected_summary,
+                chips,
+                ..
+            } => {
+                let mut chip_row = h_flex()
+                    .id(drawer_ax_id::STYLE_CHIPS)
+                    .w_full()
+                    .flex_wrap()
+                    .gap(Space::xxs());
+                for chip in chips {
+                    let pid = chip.id.clone();
+                    let ax_id = chip.ax_id.clone();
+                    let label = chip.name.clone();
+                    let is_selected = chip.is_selected;
+                    let cb_chip = on_action.clone();
+                    chip_row = chip_row.child(
+                        div()
+                            .id(SharedString::from(ax_id))
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                if let Some(cb) = &cb_chip {
+                                    cb(VoiceDrawerAction::SelectPersona(pid.clone()), window, cx);
+                                }
+                            })
+                            .child(if is_selected {
+                                Tag::primary().small().child(label)
+                            } else {
+                                Tag::secondary().outline().small().child(label)
+                            }),
+                    );
+                }
+                v_flex()
+                    .w_full()
+                    .pt(Space::xs())
+                    .gap(Space::xs())
+                    .child(chip_row)
+                    .child(
+                        div()
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(selected_summary.clone()),
+                    )
+                    .into_any_element()
+            }
+            ComboRowBodySnapshot::Delivery {
+                selected_preset,
+                selected_description,
+                custom_cue,
+                custom_cue_limit_label,
+                comparing_preset,
+                compare_current_label,
+                chips,
+                compare_chips,
+                ..
+            } => {
+                let mut delivery_strip = h_flex()
+                    .id(drawer_ax_id::DELIVERY_CHIPS)
+                    .w_full()
+                    .flex_wrap()
+                    .gap(Space::xxs());
+                for chip in chips {
+                    let preset = chip.preset;
+                    let ax_id = chip.chip_ax_id.clone();
+                    let label = chip.label.clone();
+                    let is_selected = chip.is_selected;
+                    let cb_d = on_action.clone();
+                    delivery_strip = delivery_strip.child(
+                        div()
+                            .id(SharedString::from(ax_id))
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                if let Some(cb) = &cb_d {
+                                    cb(VoiceDrawerAction::SelectDeliveryPreset(preset), window, cx);
+                                }
+                            })
+                            .child(if is_selected {
+                                Tag::primary().small().child(label)
+                            } else {
+                                Tag::secondary().outline().small().child(label)
+                            }),
+                    );
+                }
+
+                let mut compare_strip = h_flex()
+                    .id(drawer_ax_id::COMPARE_CHIPS)
+                    .w_full()
+                    .flex_wrap()
+                    .gap(Space::xxs());
+                for chip in compare_chips {
+                    let preset = chip.preset;
+                    let ax_id = chip.compare_ax_id.clone();
+                    let label = chip.label.clone();
+                    let is_comparing = chip.is_comparing;
+                    let cb_c = on_action.clone();
+                    compare_strip = compare_strip.child(
+                        div()
+                            .id(SharedString::from(ax_id))
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                if let Some(cb) = &cb_c {
+                                    cb(
+                                        VoiceDrawerAction::AuditionDeliveryCompare(preset),
+                                        window,
+                                        cx,
+                                    );
+                                }
+                            })
+                            .child(if is_comparing {
+                                Tag::primary().small().child(format!("▶ {label}"))
+                            } else {
+                                Tag::secondary().outline().small().child(label)
+                            }),
+                    );
+                }
+
+                let cue_text = custom_cue.clone();
+                let limit_label = custom_cue_limit_label.clone();
+                let is_custom = *selected_preset == DeliveryPresetId::Custom;
+                let has_comparing = comparing_preset.is_some();
+                let cb_stop_cmp = on_action;
+
+                v_flex()
+                    .w_full()
+                    .pt(Space::xs())
+                    .gap(Space::xs())
+                    .child(delivery_strip)
+                    .child(
+                        div()
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(selected_description.clone()),
+                    )
+                    .when(is_custom, |col| {
+                        col.child(
+                            v_flex()
+                                .w_full()
+                                .gap(px(2.0))
+                                .child(
+                                    div()
+                                        .id(drawer_ax_id::DELIVERY_CUE)
+                                        .w_full()
+                                        .map(|d| match &widgets.delivery_cue_input {
+                                            Some(entity) => d.child(
+                                                Input::new(entity)
+                                                    .small()
+                                                    .cleanable(true)
+                                                    .accessibility_id(drawer_ax_id::DELIVERY_CUE)
+                                                    .aria_label("自定义语气指令"),
+                                            ),
+                                            None => d.child(
+                                                div()
+                                                    .px(Space::sm())
+                                                    .py(px(4.0))
+                                                    .rounded(Radius::sm())
+                                                    .border_1()
+                                                    .border_color(cx.theme().border)
+                                                    .text_size(Font::META.size())
+                                                    .child(if cue_text.is_empty() {
+                                                        "50 字内描述语气…".to_string()
+                                                    } else {
+                                                        cue_text
+                                                    }),
+                                            ),
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .id(drawer_ax_id::DELIVERY_LIMIT)
+                                        .text_size(Font::META.size())
+                                        .font_family(cx.theme().mono_font_family.clone())
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(limit_label),
+                                ),
+                        )
+                    })
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .p(Space::xs())
+                            .gap(Space::xxs())
+                            .rounded(Radius::sm())
+                            .bg(cx.theme().background)
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .id(drawer_ax_id::COMPARE_CURRENT)
+                                            .text_size(Font::META.size())
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(compare_current_label.clone()),
+                                    )
+                                    .when(has_comparing, |hdr| {
+                                        hdr.child(
+                                            Button::new("inspector.compare.stop")
+                                                .ghost()
+                                                .xsmall()
+                                                .label("停止对比")
+                                                .on_click(move |_, window, cx| {
+                                                    if let Some(cb) = &cb_stop_cmp {
+                                                        cb(
+                                                            VoiceDrawerAction::StopComparisonAudition,
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    }
+                                                }),
+                                        )
+                                    }),
+                            )
+                            .child(compare_strip),
+                    )
+                    .into_any_element()
+            }
+            ComboRowBodySnapshot::Shape {
+                style_note, chips, ..
+            } => {
+                let mut shape_strip = h_flex()
+                    .id(drawer_ax_id::SHAPE_CHIPS)
+                    .w_full()
+                    .flex_wrap()
+                    .gap(Space::xxs());
+                for chip in chips {
+                    let style = chip.style;
+                    let ax_id = chip.ax_id.clone();
+                    let label = chip.label.clone();
+                    let is_selected = chip.is_selected;
+                    let cb_s = on_action.clone();
+                    shape_strip = shape_strip.child(
+                        div()
+                            .id(SharedString::from(ax_id))
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                if let Some(cb) = &cb_s {
+                                    cb(VoiceDrawerAction::SelectContentStyle(style), window, cx);
+                                }
+                            })
+                            .child(if is_selected {
+                                Tag::primary().small().child(label)
+                            } else {
+                                Tag::secondary().outline().small().child(label)
+                            }),
+                    );
+                }
+
+                v_flex()
+                    .w_full()
+                    .pt(Space::xs())
+                    .gap(Space::xs())
+                    .child(shape_strip)
+                    .child(
+                        div()
+                            .id(drawer_ax_id::STYLE_NOTE)
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(style_note.clone()),
+                    )
+                    .into_any_element()
+            }
+        };
+
+        div()
+            .id(SharedString::from(row.row_ax_id.clone()))
+            .w_full()
+            .p(Space::sm())
+            .rounded(Radius::base())
+            .border_1()
+            .border_color(if row.is_expanded {
+                cx.theme().accent
+            } else {
+                cx.theme().border
+            })
+            .bg(cx.theme().secondary)
+            .child(
+                Collapsible::new()
+                    .open(row.is_expanded)
+                    .motion_id(SharedString::from(row.row_ax_id.clone()))
+                    .w_full()
+                    .child(trigger)
+                    .content(body_element),
+            )
+    }
+
+    fn render_voice_tab(
+        snapshot: &VoiceDrawerSnapshot,
+        widgets: &VoiceDrawerWidgets,
+        on_action: Option<VoiceDrawerActionCallback>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let cb_reset_inheritance = on_action.clone();
+        let cb_error = on_action.clone();
+        let cb_presets = on_action.clone();
+        let cb_sample = on_action.clone();
+
+        let mut accordion_list = v_flex().w_full().gap(Space::xs());
+        for row in &snapshot.combo_rows {
+            accordion_list = accordion_list.child(Self::render_combo_row(
+                row,
+                widgets,
+                on_action.clone(),
+                cx,
+            ));
+        }
+
+        let mut preset_grid = v_flex()
+            .id(drawer_ax_id::PRESET_GRID)
+            .w_full()
+            .gap(Space::xs());
+        for pair in snapshot.quick_presets.chunks(2) {
+            let mut row_el = h_flex().w_full().gap(Space::xs());
+            for card in pair {
+                let preset = card.preset;
+                let ax_id = card.ax_id.clone();
+                let title = card.title.clone();
+                let subtitle = card.subtitle.clone();
+                let fill_label = card.fill_button_label.clone();
+                let is_active = card.is_active;
+                let active_badge = card.active_badge_label.clone();
+                let cb_fill = cb_presets.clone();
+
+                row_el = row_el.child(
+                    v_flex()
+                        .id(SharedString::from(ax_id.clone()))
+                        .flex_1()
+                        .p(Space::xs())
+                        .gap(px(3.0))
+                        .rounded(Radius::base())
+                        .border_1()
+                        .border_color(if is_active {
+                            cx.theme().accent
+                        } else {
+                            cx.theme().border
+                        })
+                        .bg(cx.theme().secondary)
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .items_center()
+                                .justify_between()
+                                .gap(Space::xxs())
+                                .child(
+                                    div()
+                                        .text_size(Font::BODY.size())
+                                        .font_weight(Font::HEADLINE.weight)
+                                        .text_color(cx.theme().foreground)
+                                        .child(title),
+                                )
+                                .child(if let Some(badge) = active_badge {
+                                    Tag::primary().small().child(badge).into_any_element()
+                                } else {
+                                    Button::new(SharedString::from(format!("{ax_id}.fill")))
+                                        .ghost()
+                                        .xsmall()
+                                        .label(fill_label)
+                                        .on_click(move |_, window, cx| {
+                                            if let Some(cb) = &cb_fill {
+                                                cb(
+                                                    VoiceDrawerAction::Core(
+                                                        DrawerInteraction::SelectQuickPreset(
+                                                            preset,
+                                                        ),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }
+                                        })
+                                        .into_any_element()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(Font::META.size())
+                                .text_color(cx.theme().muted_foreground)
+                                .child(subtitle),
+                        ),
+                );
+            }
+            preset_grid = preset_grid.child(row_el);
+        }
+
+        let formatted_rate = snapshot.formatted_rate.clone();
+        let formatted_volume = snapshot.formatted_volume.clone();
+
+        v_flex()
+            .w_full()
+            .gap(Space::md())
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap(Space::xs())
+                    .child(
+                        div()
+                            .id(drawer_ax_id::COMBO_TITLE)
+                            .text_size(Font::HEADLINE.size())
+                            .font_weight(Font::HEADLINE.weight)
+                            .text_color(cx.theme().foreground)
+                            .child(snapshot.combo_section_title.clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap(Space::xxs())
+                            .child(
+                                div()
+                                    .id(drawer_ax_id::SETTING_SUMMARY)
+                                    .text_size(Font::META.size())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(snapshot.setting_summary.clone()),
+                            )
+                            .child(
+                                Button::new(drawer_ax_id::INHERITANCE_RESET)
+                                    .ghost()
+                                    .xsmall()
+                                    .disabled(!snapshot.can_reset_inheritance)
+                                    .label("跟随默认")
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_reset_inheritance {
+                                            cb(
+                                                VoiceDrawerAction::Core(
+                                                    DrawerInteraction::RestoreDefaultVoice,
+                                                ),
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    ),
+            )
+            .child(accordion_list)
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(Space::xs())
+                    .child(
+                        h_flex()
+                            .id(drawer_ax_id::RATE_SLIDER)
+                            .w_full()
+                            .items_center()
+                            .gap(Space::sm())
+                            .child(
+                                div()
+                                    .w(px(36.0))
+                                    .text_size(Font::META.size())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("语速"),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .map(|d| match &widgets.rate_slider {
+                                        Some(entity) => d.child(
+                                            Slider::new(entity)
+                                                .horizontal()
+                                                .accessibility_label("语速"),
+                                        ),
+                                        None => d.child(
+                                            div()
+                                                .w_full()
+                                                .h(px(6.0))
+                                                .rounded(px(999.0))
+                                                .bg(cx.theme().secondary),
+                                        ),
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .w(px(44.0))
+                                    .text_size(Font::MONO.size())
+                                    .font_family(cx.theme().mono_font_family.clone())
+                                    .text_color(cx.theme().foreground)
+                                    .child(formatted_rate),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .id(drawer_ax_id::VOLUME_SLIDER)
+                            .w_full()
+                            .items_center()
+                            .gap(Space::sm())
+                            .child(
+                                div()
+                                    .w(px(36.0))
+                                    .text_size(Font::META.size())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("音量"),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .map(|d| match &widgets.volume_slider {
+                                        Some(entity) => d.child(
+                                            Slider::new(entity)
+                                                .horizontal()
+                                                .accessibility_label("音量"),
+                                        ),
+                                        None => d.child(
+                                            div()
+                                                .w_full()
+                                                .h(px(6.0))
+                                                .rounded(px(999.0))
+                                                .bg(cx.theme().secondary),
+                                        ),
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .w(px(44.0))
+                                    .text_size(Font::MONO.size())
+                                    .font_family(cx.theme().mono_font_family.clone())
+                                    .text_color(cx.theme().foreground)
+                                    .child(formatted_volume),
+                            ),
+                    ),
+            )
+            .when_some(snapshot.voice_service_error.clone(), |col, err_msg| {
+                col.child(
+                    h_flex()
+                        .w_full()
+                        .p(Space::xs())
+                        .rounded(Radius::sm())
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(cx.theme().secondary)
+                        .items_center()
+                        .justify_between()
+                        .gap(Space::xs())
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(Font::META.size())
+                                .text_color(cx.theme().foreground)
+                                .child(err_msg),
+                        )
+                        .child(
+                            Button::new(drawer_ax_id::RESOLVE_ERROR)
+                                .outline()
+                                .xsmall()
+                                .label("处理语音服务问题…")
+                                .on_click(move |_, window, cx| {
+                                    if let Some(cb) = &cb_error {
+                                        cb(VoiceDrawerAction::ResolveVoiceServiceError, window, cx);
+                                    }
+                                }),
+                        ),
+                )
+            })
+            .child(Separator::horizontal())
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(Space::xs())
+                    .child(
+                        div()
+                            .text_size(Font::HEADLINE.size())
+                            .font_weight(Font::HEADLINE.weight)
+                            .text_color(cx.theme().foreground)
+                            .child("快捷预设"),
+                    )
+                    .child(preset_grid),
+            )
+            .child(Separator::horizontal())
+            .child(
+                v_flex()
+                    .id(drawer_ax_id::SAMPLE_SECTION)
+                    .w_full()
+                    .p(Space::sm())
+                    .gap(Space::xs())
+                    .rounded(Radius::base())
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().secondary)
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(Font::HEADLINE.size())
+                                    .font_weight(Font::HEADLINE.weight)
+                                    .text_color(cx.theme().foreground)
+                                    .child("试听与示例"),
+                            )
+                            .child(
+                                div()
+                                    .id(drawer_ax_id::SAMPLE_COUNT)
+                                    .text_size(Font::META.size())
+                                    .font_family(cx.theme().mono_font_family.clone())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(snapshot.combo_sample.count_label.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(drawer_ax_id::SAMPLE_TEXT)
+                            .text_size(Font::BODY.size())
+                            .text_color(cx.theme().foreground)
+                            .child(snapshot.combo_sample.sample_text.clone()),
+                    )
+                    .when(!snapshot.combo_sample.instruction_line.is_empty(), |col| {
+                        col.child(
+                            div()
+                                .id(drawer_ax_id::SAMPLE_INSTRUCTION)
+                                .text_size(Font::META.size())
+                                .text_color(cx.theme().muted_foreground)
+                                .child(snapshot.combo_sample.instruction_line.clone()),
+                        )
+                    })
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .justify_end()
+                            .child(
+                                Button::new(drawer_ax_id::PREVIEW_BUTTON)
+                                    .primary()
+                                    .small()
+                                    .label(snapshot.combo_sample.preview_button_label.clone())
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_sample {
+                                            cb(VoiceDrawerAction::ToggleSamplePreview, window, cx);
+                                        }
+                                    }),
+                            ),
+                    ),
+            )
+    }
+
+    fn render_announcement_tab(
+        snapshot: &VoiceDrawerSnapshot,
+        widgets: &VoiceDrawerWidgets,
+        on_action: Option<VoiceDrawerActionCallback>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let ann = &snapshot.announcement;
+        let cb_intro_switch = on_action.clone();
+        let cb_intro_reset = on_action;
+        let prefix_draft = ann.prefix_draft.clone();
+        let prefix_placeholder = ann.prefix_placeholder.clone();
+        let keywords_draft = ann.keywords_draft.clone();
+        let keywords_enabled = ann.keywords_enabled;
+
+        v_flex()
+            .w_full()
+            .gap(Space::md())
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(Space::xs())
+                    .child(
+                        div()
+                            .text_size(Font::HEADLINE.size())
+                            .font_weight(Font::HEADLINE.weight)
+                            .text_color(cx.theme().foreground)
+                            .child("开场白"),
+                    )
+                    .child(
+                        div()
+                            .id(drawer_ax_id::PREFIX_INPUT)
+                            .w_full()
+                            .map(|d| match &widgets.prefix_input {
+                                Some(entity) => d.child(
+                                    Input::new(entity)
+                                        .small()
+                                        .cleanable(true)
+                                        .accessibility_id(drawer_ax_id::PREFIX_INPUT)
+                                        .aria_label("开场白前缀"),
+                                ),
+                                None => d.child(
+                                    div()
+                                        .px(Space::sm())
+                                        .py(px(4.0))
+                                        .rounded(Radius::sm())
+                                        .border_1()
+                                        .border_color(cx.theme().border)
+                                        .text_size(Font::META.size())
+                                        .child(if prefix_draft.is_empty() {
+                                            prefix_placeholder
+                                        } else {
+                                            prefix_draft
+                                        }),
+                                ),
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(ann.prefix_footnote.clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .gap(Space::xs())
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap(Space::xs())
+                                    .child(
+                                        Switch::new(drawer_ax_id::INTRODUCE_SWITCH)
+                                            .small()
+                                            .checked(ann.introduce_new_session)
+                                            .accessibility_label("新会话自我介绍")
+                                            .on_click(move |&checked, window, cx| {
+                                                if let Some(cb) = &cb_intro_switch {
+                                                    cb(
+                                                        VoiceDrawerAction::ToggleIntroduceNewSession(
+                                                            checked,
+                                                        ),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(Font::BODY.size())
+                                            .text_color(cx.theme().foreground)
+                                            .child("新会话自我介绍"),
+                                    )
+                                    .child(
+                                        Tag::secondary()
+                                            .outline()
+                                            .small()
+                                            .child(ann.introduce_value_label.clone()),
+                                    ),
+                            )
+                            .child(
+                                Button::new(drawer_ax_id::INTRODUCE_FOLLOW)
+                                    .ghost()
+                                    .xsmall()
+                                    .disabled(!ann.introduce_overridden)
+                                    .label("恢复默认")
+                                    .on_click(move |_, window, cx| {
+                                        if let Some(cb) = &cb_intro_reset {
+                                            cb(
+                                                VoiceDrawerAction::ResetIntroduceDefault,
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    ),
+            )
+            .child(Separator::horizontal())
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(Space::xs())
+                    .child(
+                        div()
+                            .text_size(Font::HEADLINE.size())
+                            .font_weight(Font::HEADLINE.weight)
+                            .text_color(cx.theme().foreground)
+                            .child("播报时机"),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .gap(Space::sm())
+                            .child(
+                                div()
+                                    .text_size(Font::BODY.size())
+                                    .text_color(cx.theme().foreground)
+                                    .child("提示规则"),
+                            )
+                            .child(
+                                div()
+                                    .id(drawer_ax_id::RULE_SELECT)
+                                    .w(px(180.0))
+                                    .map(|d| match &widgets.rule_select {
+                                        Some(entity) => d.child(
+                                            Select::new(entity)
+                                                .id(drawer_ax_id::RULE_SELECT)
+                                                .small()
+                                                .accessibility_label("提示规则"),
+                                        ),
+                                        None => d.child(
+                                            Tag::secondary()
+                                                .outline()
+                                                .small()
+                                                .child(ann.rule.label()),
+                                        ),
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(drawer_ax_id::KEYWORDS_INPUT)
+                            .w_full()
+                            .map(|d| match &widgets.keywords_input {
+                                Some(entity) => d.child(
+                                    Input::new(entity)
+                                        .small()
+                                        .disabled(!keywords_enabled)
+                                        .accessibility_id(drawer_ax_id::KEYWORDS_INPUT)
+                                        .aria_label("关键节点词"),
+                                ),
+                                None => d.child(
+                                    div()
+                                        .px(Space::sm())
+                                        .py(px(4.0))
+                                        .rounded(Radius::sm())
+                                        .border_1()
+                                        .border_color(cx.theme().border)
+                                        .text_size(Font::META.size())
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(keywords_draft),
+                                ),
+                            }),
+                    ),
+            )
+            .child(Separator::horizontal())
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(Space::xs())
+                    .child(
+                        div()
+                            .text_size(Font::HEADLINE.size())
+                            .font_weight(Font::HEADLINE.weight)
+                            .text_color(cx.theme().foreground)
+                            .child("播报方式"),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .gap(Space::sm())
+                            .child(
+                                div()
+                                    .text_size(Font::BODY.size())
+                                    .text_color(cx.theme().foreground)
+                                    .child("内容"),
+                            )
+                            .child(
+                                div()
+                                    .id(drawer_ax_id::READING_MODE_SELECT)
+                                    .w(px(180.0))
+                                    .map(|d| match &widgets.reading_mode_select {
+                                        Some(entity) => d.child(
+                                            Select::new(entity)
+                                                .id(drawer_ax_id::READING_MODE_SELECT)
+                                                .small()
+                                                .accessibility_label("播报内容"),
+                                        ),
+                                        None => d.child(
+                                            Tag::secondary()
+                                                .outline()
+                                                .small()
+                                                .child(ann.reading_mode.label()),
+                                        ),
+                                    }),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .gap(Space::sm())
+                            .child(
+                                div()
+                                    .text_size(Font::BODY.size())
+                                    .text_color(cx.theme().foreground)
+                                    .child("语言"),
+                            )
+                            .child(
+                                div()
+                                    .id(drawer_ax_id::READING_LANGUAGE_SELECT)
+                                    .w(px(180.0))
+                                    .map(|d| match &widgets.reading_language_select {
+                                        Some(entity) => d.child(
+                                            Select::new(entity)
+                                                .id(drawer_ax_id::READING_LANGUAGE_SELECT)
+                                                .small()
+                                                .accessibility_label("播报语言"),
+                                        ),
+                                        None => d.child(
+                                            Tag::secondary()
+                                                .outline()
+                                                .small()
+                                                .child(ann.reading_language.label()),
+                                        ),
+                                    }),
+                            ),
+                    )
+                    .when_some(ann.language_warning.clone(), |col, warning| {
+                        col.child(
+                            div()
+                                .id(drawer_ax_id::LANGUAGE_WARNING)
+                                .w_full()
+                                .p(Space::xs())
+                                .rounded(Radius::sm())
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .bg(cx.theme().secondary)
+                                .text_size(Font::META.size())
+                                .text_color(cx.theme().foreground)
+                                .child(warning),
+                        )
+                    }),
+            )
+    }
+
+    fn render_session_entry_row(entry: &DrawerSessionEntry, cx: &App) -> impl IntoElement {
+        h_flex()
+            .id(SharedString::from(format!(
+                "inspector.session.{}",
+                entry.session_id
+            )))
+            .w_full()
+            .px(Space::xs())
+            .py(px(4.0))
+            .rounded(Radius::sm())
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().secondary)
+            .items_center()
+            .justify_between()
+            .gap(Space::xs())
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap(Space::xs())
+                    .child(StatusDot::from_bool(entry.is_active))
+                    .child(
+                        div()
+                            .text_size(Font::BODY.size())
+                            .text_color(cx.theme().foreground)
+                            .child(entry.title.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(Font::META.size())
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .text_color(cx.theme().muted_foreground)
+                    .child(entry.relative_time.clone()),
+            )
+    }
+
+    fn render_sessions_tab(
+        snapshot: &VoiceDrawerSnapshot,
+        on_action: Option<VoiceDrawerActionCallback>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let sess = &snapshot.sessions;
+        let cb_overflow = on_action;
+
+        let mut inline_list = v_flex().w_full().gap(Space::xxs());
+        for entry in &sess.inline_sessions {
+            inline_list = inline_list.child(Self::render_session_entry_row(entry, cx));
+        }
+
+        let mut overflow_list = v_flex().w_full().pt(Space::xxs()).gap(Space::xxs());
+        for entry in &sess.overflow_sessions {
+            overflow_list = overflow_list.child(Self::render_session_entry_row(entry, cx));
+        }
+
+        v_flex()
+            .w_full()
+            .gap(Space::sm())
+            .child(
+                div()
+                    .text_size(Font::HEADLINE.size())
+                    .font_weight(Font::HEADLINE.weight)
+                    .text_color(cx.theme().foreground)
+                    .child(sess.section_title.clone()),
+            )
+            .child(
+                div()
+                    .text_size(Font::META.size())
+                    .text_color(cx.theme().muted_foreground)
+                    .child(sess.description_copy.clone()),
+            )
+            .child(inline_list)
+            .when_some(sess.overflow_disclosure_label.clone(), |col, label| {
+                col.child(
+                    Collapsible::new()
+                        .open(sess.is_overflow_expanded)
+                        .motion_id(drawer_ax_id::SESSIONS_DISCLOSURE)
+                        .w_full()
+                        .child(
+                            Button::new(drawer_ax_id::SESSIONS_DISCLOSURE)
+                                .ghost()
+                                .xsmall()
+                                .label(label)
+                                .on_click(move |_, window, cx| {
+                                    if let Some(cb) = &cb_overflow {
+                                        cb(VoiceDrawerAction::ToggleSessionsOverflow, window, cx);
+                                    }
+                                }),
+                        )
+                        .content(overflow_list),
+                )
+            })
+    }
+
+    fn render_advanced_tab(
+        snapshot: &VoiceDrawerSnapshot,
+        on_action: Option<VoiceDrawerActionCallback>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let adv = &snapshot.advanced;
+        let cb_fallback = on_action.clone();
+        let cb_pin = on_action;
+
+        v_flex()
+            .id(drawer_ax_id::ADVANCED_SECTION)
+            .w_full()
+            .gap(Space::md())
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(4.0))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(Font::BODY.size())
+                                    .font_weight(Font::HEADLINE.weight)
+                                    .text_color(cx.theme().foreground)
+                                    .child("允许备用声音"),
+                            )
+                            .child(
+                                Switch::new(drawer_ax_id::FALLBACK_SWITCH)
+                                    .small()
+                                    .checked(adv.allow_fallback_voices)
+                                    .accessibility_label("允许备用声音")
+                                    .on_click(move |&checked, window, cx| {
+                                        if let Some(cb) = &cb_fallback {
+                                            cb(
+                                                VoiceDrawerAction::ToggleAllowFallbackVoices(
+                                                    checked,
+                                                ),
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(drawer_ax_id::FALLBACK_HELP)
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(adv.fallback_help_copy.clone()),
+                    ),
+            )
+            .child(Separator::horizontal())
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(4.0))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(Font::BODY.size())
+                                    .font_weight(Font::HEADLINE.weight)
+                                    .text_color(cx.theme().foreground)
+                                    .child("钉住说话者"),
+                            )
+                            .child(
+                                Switch::new(drawer_ax_id::PIN_SWITCH)
+                                    .small()
+                                    .checked(adv.is_pinned)
+                                    .accessibility_label("钉住说话者")
+                                    .on_click(move |&checked, window, cx| {
+                                        if let Some(cb) = &cb_pin {
+                                            cb(
+                                                VoiceDrawerAction::ToggleSpeakerPin(checked),
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(drawer_ax_id::PIN_HELP)
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(adv.pin_help_copy.clone()),
+                    ),
+            )
+            .child(Separator::horizontal())
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(Font::META.size())
+                            .text_color(cx.theme().muted_foreground)
+                            .child("身份标识（只读）"),
+                    )
+                    .child(
+                        div()
+                            .id(drawer_ax_id::RAW_IDENTITY)
+                            .w_full()
+                            .px(Space::xs())
+                            .py(px(4.0))
+                            .rounded(Radius::sm())
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .bg(cx.theme().secondary)
+                            .text_size(Font::META.size())
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .text_color(cx.theme().foreground)
+                            .child(adv.raw_identity_token.clone()),
+                    ),
+            )
+    }
+}
+
+impl RenderOnce for LineupVoiceDrawerElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let mode = AppearanceMode::from_window_appearance(window.appearance());
+        Theme::apply(mode, cx);
+
+        let header = Self::render_header(
+            &self.snapshot,
+            &self.widgets,
+            self.on_action.clone(),
+            cx,
+        );
+        let tab_body = match self.snapshot.header.selected_tab {
+            VoiceDrawerTab::Voice => Self::render_voice_tab(
+                &self.snapshot,
+                &self.widgets,
+                self.on_action.clone(),
+                cx,
+            )
+            .into_any_element(),
+            VoiceDrawerTab::Announcement => Self::render_announcement_tab(
+                &self.snapshot,
+                &self.widgets,
+                self.on_action.clone(),
+                cx,
+            )
+            .into_any_element(),
+            VoiceDrawerTab::Sessions => {
+                Self::render_sessions_tab(&self.snapshot, self.on_action.clone(), cx)
+                    .into_any_element()
+            }
+            VoiceDrawerTab::Advanced => {
+                Self::render_advanced_tab(&self.snapshot, self.on_action.clone(), cx)
+                    .into_any_element()
+            }
+        };
+
+        v_flex()
+            .id("inspector.drawer")
+            .w(px(Size::INSPECTOR_IDEAL))
+            .min_w(px(Size::INSPECTOR_MIN))
+            .max_w(px(Size::INSPECTOR_MAX))
+            .h_full()
+            .bg(cx.theme().background)
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .child(header)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .p(Space::md())
+                    .child(tab_body),
+            )
+    }
+}
+
+pub struct LineupVoiceDrawerView {
+    pub snapshot: VoiceDrawerSnapshot,
+    pub theme: Theme,
+    pub reduce_motion: bool,
+    focus_handle: FocusHandle,
+    widgets: VoiceDrawerWidgets,
+    on_action: Option<VoiceDrawerActionCallback>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl LineupVoiceDrawerView {
+    pub const KEY_CONTEXT: &'static str = "SonoriVoiceDrawer";
+
+    pub fn new(
+        snapshot: VoiceDrawerSnapshot,
+        on_action: Option<VoiceDrawerActionCallback>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus_handle = cx.focus_handle();
+        let (widgets, subscriptions) = VoiceDrawerWidgets::new_with_subscriptions(
+            Some(&snapshot),
+            window,
+            cx,
+            |this, action, window, cx| {
+                this.dispatch(action, window, cx);
+            },
+        );
+
+        Self {
+            snapshot,
+            theme: Theme::default(),
+            reduce_motion: false,
+            focus_handle,
+            widgets,
+            on_action,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub fn update_snapshot(
+        &mut self,
+        snapshot: VoiceDrawerSnapshot,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.widgets.sync_from_snapshot(&snapshot, window, cx);
+        self.snapshot = snapshot;
+        cx.notify();
+    }
+
+    pub fn widgets(&self) -> &VoiceDrawerWidgets {
+        &self.widgets
+    }
+
+    fn dispatch(&mut self, action: VoiceDrawerAction, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(cb) = &self.on_action {
+            let cb = cb.clone();
+            cb(action, window, cx);
+        }
+        cx.notify();
+    }
+}
+
+impl Focusable for LineupVoiceDrawerView {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for LineupVoiceDrawerView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mode = AppearanceMode::from_window_appearance(window.appearance());
+        Theme::apply(mode, cx);
+
+        let view_entity = cx.entity().clone();
+        let callback: VoiceDrawerActionCallback = Rc::new(move |action, window, cx| {
+            view_entity.update(cx, |this, cx| {
+                this.dispatch(action, window, cx);
+            });
+        });
+
+        div()
+            .key_context(Self::KEY_CONTEXT)
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .child(
+                LineupVoiceDrawerElement::new(self.snapshot.clone())
+                    .theme(self.theme)
+                    .reduce_motion(self.reduce_motion)
+                    .widgets(self.widgets.clone())
+                    .on_action(callback),
+            )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2550,7 +4899,6 @@ mod tests {
             assert!(snap.combo_rows[expected_idx].is_expanded);
         }
 
-        // #371: collapsing inner VoicePicker disclosure must keep outer ComboField::Voice expanded.
         shell.apply_lineup_wall_action(LineupWallAction::DispatchVoiceDrawer(
             VoiceDrawerAction::Core(DrawerInteraction::ToggleInnerVoicePicker),
         ));

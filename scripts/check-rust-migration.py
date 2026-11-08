@@ -131,6 +131,32 @@ def check_architecture_boundaries() -> None:
                 f"[FAIL] crates/sonori-ui/src/lineup_wall.rs missing required symbol {symbol!r}"
             )
 
+    voice_drawer_rs = ROOT / "crates" / "sonori-ui" / "src" / "voice_drawer.rs"
+    if not voice_drawer_rs.is_file():
+        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/voice_drawer.rs")
+    voice_drawer_text = voice_drawer_rs.read_text(encoding="utf-8")
+    for symbol in (
+        "VoiceDrawerSnapshot",
+        "VoiceDrawerAction",
+        "LineupVoiceDrawerElement",
+        "LineupVoiceDrawerView",
+        "VoicePickerModel",
+        "ComboRowSnapshot",
+        "QuickPresetCardSnapshot",
+        "ComboSampleSnapshot",
+        "TabBar",
+        "Collapsible",
+        "Input",
+        "Slider",
+        "Select",
+        "Switch",
+        "Tag",
+    ):
+        if symbol not in voice_drawer_text:
+            raise SystemExit(
+                f"[FAIL] crates/sonori-ui/src/voice_drawer.rs missing required symbol {symbol!r}"
+            )
+
     banned_glue_tokens = (
         "WKWebView",
         "loadHTMLString",

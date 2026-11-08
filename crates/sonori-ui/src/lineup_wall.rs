@@ -1,8 +1,11 @@
 use crate::brand::{BrandMark, BrandTile};
 use crate::menu_panel::{IndicatorMotion, IndicatorTint, PhaseDot, PlaybackIndicator};
 use crate::theme::{AppearanceMode, Font, Opacity, Radius, Size, Space, Surface, Theme};
+use crate::voice_drawer::{
+    LineupVoiceDrawerElement, VoiceDrawerActionCallback, VoiceDrawerWidgets,
+};
 use crate::{
-    AccessibilityNode, ComboField, DrawerInteraction, GpuiComponentBinding, LineupCard,
+    AccessibilityNode, DrawerInteraction, GpuiComponentBinding, LineupCard,
     LineupSpeakerCandidate, LineupVoiceDrawer, LineupVoiceDrawerProjection,
     LineupVoiceDrawerState, LineupWall, MutedSpeakerEntry, PanelStatusInput, PlatformDetailState,
     SpeakerStanding, UiShellProjection, VoiceDrawerAction, VoiceDrawerContext, VoiceDrawerSnapshot,
@@ -11,7 +14,6 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::{List, ListDelegate, ListEvent, ListItem, ListState};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::separator::Separator;
 use gpui_kit::component::sidebar::{
     Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenu, SidebarMenuItem,
 };
@@ -2240,6 +2242,7 @@ pub struct LineupWallElement {
     search_input: Option<Entity<InputState>>,
     new_group_input: Option<Entity<InputState>>,
     list_state: Option<Entity<ListState<LineupListDelegate>>>,
+    drawer_widgets: VoiceDrawerWidgets,
     on_action: Option<LineupActionCallback>,
 }
 
@@ -2252,6 +2255,7 @@ impl LineupWallElement {
             search_input: None,
             new_group_input: None,
             list_state: None,
+            drawer_widgets: VoiceDrawerWidgets::default(),
             on_action: None,
         }
     }
@@ -2281,6 +2285,11 @@ impl LineupWallElement {
         list_state: Option<Entity<ListState<LineupListDelegate>>>,
     ) -> Self {
         self.list_state = list_state;
+        self
+    }
+
+    pub fn with_drawer_widgets(mut self, widgets: VoiceDrawerWidgets) -> Self {
+        self.drawer_widgets = widgets;
         self
     }
 
@@ -3040,191 +3049,33 @@ impl LineupWallElement {
 
     fn render_inspector(
         inspector: &LineupInspectorModel,
+        mode: AppearanceMode,
+        reduce_motion: bool,
+        drawer_widgets: VoiceDrawerWidgets,
         on_action: Option<LineupActionCallback>,
-        cx: &App,
     ) -> impl IntoElement {
-        let proj = &inspector.projection;
-        let selected_tab_idx = proj
-            .visible_tabs
-            .iter()
-            .position(|t| *t == proj.selected_tab)
-            .unwrap_or(0);
-        let tabs_for_click = proj.visible_tabs.clone();
-        let cb_close = on_action.clone();
-        let cb_tabs = on_action.clone();
-        let cb_combos = on_action.clone();
-        let cb_presets = on_action;
-
-        let mut tab_bar = TabBar::new("sonori.lineup.inspector.tabs")
-            .segmented()
-            .small()
-            .selected_index(selected_tab_idx);
-        for tab in &proj.visible_tabs {
-            tab_bar = tab_bar.child(Tab::new().label(tab.title()));
-        }
-        tab_bar = tab_bar.on_click(move |&idx, window, cx| {
-            if let Some(&tab) = tabs_for_click.get(idx) {
-                if let Some(cb) = &cb_tabs {
+        let drawer_cb: Option<VoiceDrawerActionCallback> = on_action.map(|cb| {
+            let wrapped: VoiceDrawerActionCallback =
+                Rc::new(move |drawer_action: VoiceDrawerAction, window: &mut Window, cx: &mut App| {
                     cb(
-                        LineupWallAction::StepInspector(DrawerInteraction::SelectTab(tab)),
+                        LineupWallAction::DispatchVoiceDrawer(drawer_action),
                         window,
                         cx,
                     );
-                }
-            }
+                });
+            wrapped
         });
 
-        let mut combo_list = v_flex().w_full().gap(Space::xs());
-        for field in ComboField::ALL {
-            let is_expanded = proj.expanded_field == Some(field);
-            let badge = proj.field_badges.get(&field).and_then(|b| b.clone());
-            let summary = match field {
-                ComboField::Voice => proj.current_voice_summary.clone(),
-                ComboField::Persona => proj.combo_section_title.clone(),
-                ComboField::Delivery => {
-                    format!("语速 {} · 音量 {}", proj.formatted_rate, proj.formatted_volume)
-                }
-                ComboField::Shape => proj.setting_summary.clone(),
-            };
-            let cb_card_toggle = cb_combos.clone();
-
-            combo_list = combo_list.child(
-                v_flex()
-                    .id(field.container_ax_id())
-                    .w_full()
-                    .p(Space::sm())
-                    .gap(Space::xs())
-                    .rounded(Radius::base())
-                    .border_1()
-                    .border_color(if is_expanded {
-                        cx.theme().accent
-                    } else {
-                        cx.theme().border
-                    })
-                    .bg(cx.theme().secondary)
-                    .child(
-                        h_flex()
-                            .id(field.toggle_ax_id())
-                            .w_full()
-                            .items_center()
-                            .justify_between()
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                                if let Some(cb) = &cb_card_toggle {
-                                    cb(
-                                        LineupWallAction::StepInspector(
-                                            DrawerInteraction::ToggleComboField(field),
-                                        ),
-                                        window,
-                                        cx,
-                                    );
-                                }
-                            })
-                            .child(
-                                v_flex()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .text_size(Font::HEADLINE.size())
-                                            .font_weight(Font::HEADLINE.weight)
-                                            .text_color(cx.theme().foreground)
-                                            .child(field.title()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(Font::META.size())
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(summary),
-                                    ),
-                            )
-                            .when_some(badge, |row, b| {
-                                row.child(Tag::secondary().outline().small().child(b))
-                            }),
-                    ),
-            );
-        }
-
-        let mut preset_row = h_flex().w_full().flex_wrap().gap(Space::xs());
-        for preset in QuickPresetId::ALL {
-            let cb_p = cb_presets.clone();
-            preset_row = preset_row.child(
-                Button::new(SharedString::from(format!(
-                    "sonori.lineup.inspector.preset.{}",
-                    preset.slug()
-                )))
-                .outline()
-                .xsmall()
-                .label(preset.title())
-                .on_click(move |_, window, cx| {
-                    if let Some(cb) = &cb_p {
-                        cb(
-                            LineupWallAction::StepInspector(
-                                DrawerInteraction::SelectQuickPreset(preset),
-                            ),
-                            window,
-                            cx,
-                        );
-                    }
-                }),
-            );
-        }
-
-        v_flex()
+        div()
             .id(ax_id::INSPECTOR_DRAWER)
             .size_full()
-            .p(Space::md())
-            .gap(Space::md())
-            .bg(cx.theme().background)
-            .border_l_1()
-            .border_color(cx.theme().border)
             .child(
-                h_flex()
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        v_flex()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .text_size(Font::HEADLINE.size())
-                                    .font_weight(Font::HEADLINE.weight)
-                                    .text_color(cx.theme().foreground)
-                                    .child(inspector.speaker_display_name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(Font::META.size())
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(proj.setting_summary.clone()),
-                            ),
-                    )
-                    .child(
-                        Button::new("sonori.lineup.inspector.close")
-                            .ghost()
-                            .xsmall()
-                            .label("关闭")
-                            .on_click(move |_, window, cx| {
-                                if let Some(cb) = &cb_close {
-                                    cb(LineupWallAction::CloseInspector, window, cx);
-                                }
-                            }),
-                    ),
+                LineupVoiceDrawerElement::new(inspector.snapshot.clone())
+                    .theme(Theme::new(mode))
+                    .reduce_motion(reduce_motion)
+                    .widgets(drawer_widgets)
+                    .with_action_callback(drawer_cb),
             )
-            .child(tab_bar)
-            .child(combo_list)
-            .child(Separator::horizontal())
-            .child(
-                h_flex()
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .text_size(Font::META.size())
-                    .text_color(cx.theme().muted_foreground)
-                    .child(format!("语速 {}", proj.formatted_rate))
-                    .child(format!("音量 {}", proj.formatted_volume)),
-            )
-            .child(preset_row)
     }
 }
 
@@ -3327,7 +3178,14 @@ impl RenderOnce for LineupWallElement {
 
         let has_inspector = self.snapshot.inspector.is_some();
         let inspector_pane = match &self.snapshot.inspector {
-            Some(insp) => Self::render_inspector(insp, self.on_action.clone(), cx).into_any_element(),
+            Some(insp) => Self::render_inspector(
+                insp,
+                mode,
+                self.reduce_motion,
+                self.drawer_widgets.clone(),
+                self.on_action.clone(),
+            )
+            .into_any_element(),
             None => div().into_any_element(),
         };
 
@@ -3371,6 +3229,7 @@ pub struct LineupWallView {
     search_input: Entity<InputState>,
     new_group_input: Entity<InputState>,
     list_state: Entity<ListState<LineupListDelegate>>,
+    drawer_widgets: VoiceDrawerWidgets,
     on_action: Option<LineupActionCallback>,
     _subscriptions: Vec<Subscription>,
 }
@@ -3407,6 +3266,19 @@ impl LineupWallView {
         let delegate = LineupListDelegate::new(snapshot.sections.clone(), on_action.clone());
         let list_state = cx.new(|cx| ListState::new(delegate, window, cx));
 
+        let (drawer_widgets, mut subscriptions) = VoiceDrawerWidgets::new_with_subscriptions(
+            snapshot.inspector.as_ref().map(|i| &i.snapshot),
+            window,
+            cx,
+            |this, drawer_action, window, cx| {
+                this.dispatch(
+                    LineupWallAction::DispatchVoiceDrawer(drawer_action),
+                    window,
+                    cx,
+                );
+            },
+        );
+
         let search_sub = cx.subscribe_in(&search_input, window, |this, state, ev, window, cx| {
             if matches!(ev, InputEvent::Change) {
                 let query = state.read(cx).value().to_string();
@@ -3440,6 +3312,8 @@ impl LineupWallView {
             }
         });
 
+        subscriptions.extend([search_sub, group_sub, list_sub]);
+
         Self {
             snapshot,
             reduce_motion: false,
@@ -3448,8 +3322,9 @@ impl LineupWallView {
             search_input,
             new_group_input,
             list_state,
+            drawer_widgets,
             on_action,
-            _subscriptions: vec![search_sub, group_sub, list_sub],
+            _subscriptions: subscriptions,
         }
     }
 
@@ -3472,6 +3347,10 @@ impl LineupWallView {
             self.new_group_input.update(cx, |st, cx| {
                 st.set_value(d, window, cx);
             });
+        }
+        if let Some(insp) = &snapshot.inspector {
+            self.drawer_widgets
+                .sync_from_snapshot(&insp.snapshot, window, cx);
         }
         let sections = snapshot.sections.clone();
         self.list_state.update(cx, |ls, cx| {
@@ -3576,6 +3455,7 @@ impl Render for LineupWallView {
                     .with_search_input(Some(self.search_input.clone()))
                     .with_new_group_input(Some(self.new_group_input.clone()))
                     .with_list_state(Some(self.list_state.clone()))
+                    .with_drawer_widgets(self.drawer_widgets.clone())
                     .with_action_callback(Some(callback)),
             )
     }
@@ -3688,7 +3568,7 @@ impl LineupWindowController {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::LineupPreviewFixture;
+    use crate::{ComboField, LineupPreviewFixture};
     use sonori_contract::{GenerationId, QuietMode};
 
     fn idle_status_input() -> PanelStatusInput {
