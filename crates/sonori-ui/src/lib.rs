@@ -1790,4 +1790,413 @@ mod tests {
         assert_eq!(emitted.len(), 2);
         assert!(ui.render_snapshot(&sample_snapshot()).is_empty());
     }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    struct GoldenUiLineupPanelFile {
+        panel_status_cases: Vec<GoldenPanelStatusCase>,
+        mute_control_cases: Vec<GoldenMuteControlCase>,
+        empty_state_cases: Vec<GoldenEmptyStateCase>,
+        recent_cursor_cases: Vec<GoldenRecentCursorCase>,
+        inheritance_copy_cases: Vec<GoldenInheritanceCopyCase>,
+        speaker_standing_cases: Vec<GoldenSpeakerStandingCase>,
+        lineup_wall_cases: Vec<GoldenLineupWallCase>,
+        voice_drawer_cases: Vec<GoldenVoiceDrawerCase>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenPanelStatusCase {
+        description: String,
+        input: PanelStatusInput,
+        expected: PanelStatus,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenMuteControlCase {
+        description: String,
+        quiet: QuietMode,
+        now_secs: i64,
+        expected: MuteControl,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenPlatformEntry {
+        name: String,
+        link: PlatformLink,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenEmptyStateCase {
+        description: String,
+        platforms: Vec<GoldenPlatformEntry>,
+        expected: MenuEmptyState,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenRecentCursorCase {
+        description: String,
+        initial_selected: Option<String>,
+        recent_report_ids: Vec<String>,
+        moves: Vec<i8>,
+        expected_selected: Option<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenInheritanceCopyCase {
+        description: String,
+        speaker: SpeakerIdentity,
+        voice_display_name: String,
+        source: VoiceSource,
+        followed_speaker_display_name: Option<String>,
+        platform_name: String,
+        overridden_fields: BTreeSet<OverriddenField>,
+        expected: InheritanceCopy,
+        expected_setting_summary: String,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenSpeakerStandingCase {
+        description: String,
+        is_muted: bool,
+        is_manual: bool,
+        is_speaking: bool,
+        is_paused: bool,
+        expected_standing: SpeakerStanding,
+        expected_label: Option<String>,
+        expected_spoken: String,
+        expected_symbol: String,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenLineupWallCase {
+        description: String,
+        enabled_platforms: BTreeSet<String>,
+        candidates: Vec<LineupSpeakerCandidate>,
+        show_ended: bool,
+        search_query: String,
+        expected_group_ids: Vec<String>,
+        expected_card_names: Vec<Vec<String>>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenVoiceDrawerCase {
+        description: String,
+        initial_state: LineupVoiceDrawerState,
+        context: VoiceDrawerContext,
+        interactions: Vec<DrawerInteraction>,
+        expected_expanded_field: Option<ComboField>,
+        expected_choosing_voice: bool,
+        expected_combo_title: String,
+        expected_rate: String,
+        expected_volume: String,
+        expected_language_warning: Option<String>,
+        expected_intents: Vec<UserIntent>,
+    }
+
+    fn load_golden_ui_file() -> GoldenUiLineupPanelFile {
+        let raw = include_str!("../../../Tests/golden/ui_lineup_panel.json");
+        serde_json::from_str(raw).expect("valid Tests/golden/ui_lineup_panel.json")
+    }
+
+    #[test]
+    fn golden_panel_status_mute_control_empty_state_and_recent_cursor_vectors_pass() {
+        let golden = load_golden_ui_file();
+        let total = golden.panel_status_cases.len()
+            + golden.mute_control_cases.len()
+            + golden.empty_state_cases.len()
+            + golden.recent_cursor_cases.len()
+            + golden.inheritance_copy_cases.len()
+            + golden.speaker_standing_cases.len()
+            + golden.lineup_wall_cases.len()
+            + golden.voice_drawer_cases.len();
+        assert!(total >= 35, "expected at least 35 golden vectors, got {total}");
+
+        for case in &golden.panel_status_cases {
+            let actual = PanelStatus::resolve(&case.input);
+            assert_eq!(actual, case.expected, "panel_status mismatch: {}", case.description);
+        }
+
+        let mut scheduled_input = golden.panel_status_cases[7].input.clone();
+        scheduled_input.quiet_until_hour = Some(7);
+        assert_eq!(
+            PanelStatus::resolve(&scheduled_input),
+            PanelStatus::resting("勿扰", "勿扰到 07:00")
+        );
+
+        let mut pending_input = golden.panel_status_cases[7].input.clone();
+        pending_input.pending = 2;
+        assert_eq!(
+            PanelStatus::resolve(&pending_input),
+            PanelStatus::resting("等待播放", "2 条等待播放")
+        );
+
+        for case in &golden.mute_control_cases {
+            let actual = MuteControl::resolve(&case.quiet, case.now_secs);
+            assert_eq!(actual, case.expected, "mute_control mismatch: {}", case.description);
+        }
+
+        for case in &golden.empty_state_cases {
+            let pairs: Vec<(String, PlatformLink)> = case
+                .platforms
+                .iter()
+                .map(|p| (p.name.clone(), p.link))
+                .collect();
+            let actual = MenuEmptyState::resolve(&pairs);
+            assert_eq!(actual, case.expected, "empty_state mismatch: {}", case.description);
+        }
+
+        for case in &golden.recent_cursor_cases {
+            let mut cursor = RecentCursor {
+                selected_report_id: case.initial_selected.clone(),
+            };
+            if case.moves.is_empty() {
+                cursor.sync(&case.recent_report_ids);
+            } else {
+                for &delta in &case.moves {
+                    cursor.sync_and_move(&case.recent_report_ids, delta);
+                }
+            }
+            assert_eq!(
+                cursor.selected_report_id, case.expected_selected,
+                "recent_cursor mismatch: {}",
+                case.description
+            );
+        }
+    }
+
+    #[test]
+    fn golden_inheritance_copy_standing_lineup_wall_and_voice_drawer_vectors_pass() {
+        let golden = load_golden_ui_file();
+
+        for case in &golden.inheritance_copy_cases {
+            let actual = InheritanceCopy::resolve(
+                &case.speaker,
+                &case.voice_display_name,
+                &case.source,
+                case.followed_speaker_display_name.as_deref(),
+            );
+            assert_eq!(
+                actual, case.expected,
+                "inheritance_copy mismatch: {}",
+                case.description
+            );
+            let summary =
+                InheritanceCopy::format_setting_summary(&case.platform_name, &case.overridden_fields);
+            assert_eq!(
+                summary, case.expected_setting_summary,
+                "setting_summary mismatch: {}",
+                case.description
+            );
+        }
+
+        for case in &golden.speaker_standing_cases {
+            let standing = SpeakerStanding::compute(
+                case.is_muted,
+                case.is_manual,
+                case.is_speaking,
+                case.is_paused,
+            );
+            assert_eq!(
+                standing, case.expected_standing,
+                "standing mismatch: {}",
+                case.description
+            );
+            assert_eq!(standing.label().map(str::to_string), case.expected_label);
+            assert_eq!(standing.spoken(), case.expected_spoken);
+            assert_eq!(standing.symbol(), case.expected_symbol);
+        }
+
+        for case in &golden.lineup_wall_cases {
+            let wall = LineupWall::project(
+                &case.enabled_platforms,
+                &case.candidates,
+                case.show_ended,
+                &case.search_query,
+            );
+            let group_ids: Vec<String> = wall.groups.iter().map(|g| g.platform_id.clone()).collect();
+            let card_names: Vec<Vec<String>> = wall
+                .groups
+                .iter()
+                .map(|g| g.cards.iter().map(|c| c.display_name.clone()).collect())
+                .collect();
+            assert_eq!(
+                group_ids, case.expected_group_ids,
+                "lineup_wall group_ids mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                card_names, case.expected_card_names,
+                "lineup_wall card_names mismatch: {}",
+                case.description
+            );
+        }
+
+        for case in &golden.voice_drawer_cases {
+            let mut state = case.initial_state.clone();
+            let mut all_intents = Vec::new();
+            for interaction in &case.interactions {
+                let intents = LineupVoiceDrawer::step(&mut state, interaction.clone());
+                all_intents.extend(intents);
+            }
+            let proj = LineupVoiceDrawer::project(&state, &case.context);
+            assert_eq!(
+                proj.expanded_field, case.expected_expanded_field,
+                "drawer expanded_field mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                proj.choosing_voice, case.expected_choosing_voice,
+                "drawer choosing_voice mismatch: {}",
+                case.description
+            );
+            assert_eq!(
+                proj.combo_section_title, case.expected_combo_title,
+                "drawer combo_section_title mismatch: {}",
+                case.description
+            );
+            assert_eq!(proj.formatted_rate, case.expected_rate);
+            assert_eq!(proj.formatted_volume, case.expected_volume);
+            assert_eq!(proj.language_warning, case.expected_language_warning);
+            assert_eq!(
+                all_intents, case.expected_intents,
+                "drawer intents mismatch: {}",
+                case.description
+            );
+        }
+    }
+
+    #[test]
+    fn menu_panel_focus_trap_303_and_recent_cursor_357_prepend_stability() {
+        let status_input = PanelStatusInput {
+            reading: false,
+            phase: PlaybackPhase::Idle,
+            playing_voice_label: None,
+            failure_message: None,
+            failure_report_id: None,
+            is_paused: false,
+            pending: 0,
+            quiet: QuietMode::Off,
+            quiet_until_hour: None,
+            now_secs: 100,
+        };
+        let platforms = vec![("Codex".to_string(), PlatformLink::HookInstalled)];
+        let mut cursor = RecentCursor {
+            selected_report_id: Some("r2".to_string()),
+        };
+        let initial_reports = vec!["r2".to_string(), "r1".to_string()];
+        let panel = MenuBarPanel::resolve(&status_input, &platforms, &initial_reports, &cursor);
+
+        let phase_node = panel
+            .ax_root
+            .find_by_identifier(AxIdentifier::MENU_PHASE)
+            .expect("menu phase node must exist");
+        assert!(phase_node.focusable);
+        assert!(phase_node.focus_effect_disabled);
+        assert_eq!(
+            phase_node.component_binding,
+            Some(GpuiComponentBinding::MenuTopStatusFocusTrap {
+                focusable: true,
+                focus_effect_disabled: true,
+            })
+        );
+
+        let prepended_reports = vec!["r3".to_string(), "r2".to_string(), "r1".to_string()];
+        cursor.sync(&prepended_reports);
+        assert_eq!(
+            cursor.selected_report_id.as_deref(),
+            Some("r2"),
+            "#357: prepending r3 must keep cursor anchored on r2 while r2 remains in top 3"
+        );
+    }
+
+    #[test]
+    fn lineup_preview_fixture_seeds_all_nine_platforms_and_xw_skills_muted_standing() {
+        let fixture = LineupPreviewFixture::seed();
+        assert_eq!(fixture.enabled_platforms.len(), 9);
+        assert_eq!(fixture.global_persona_id, "sajiao");
+
+        let wall = LineupWall::project(
+            &fixture.enabled_platforms,
+            &fixture.candidates,
+            false,
+            "",
+        );
+        assert_eq!(wall.groups.len(), 9);
+
+        let codex_group = wall
+            .groups
+            .iter()
+            .find(|g| g.platform_id == "codex")
+            .expect("codex group present");
+        assert_eq!(codex_group.cards[0].display_name, "sonori");
+        assert!(codex_group.cards[0].is_pinned);
+
+        let xw_card = codex_group
+            .cards
+            .iter()
+            .find(|c| c.display_name == "xw-skills")
+            .expect("xw-skills project card present");
+        assert_eq!(xw_card.standing, SpeakerStanding::Muted);
+        assert_eq!(xw_card.standing_label.as_deref(), Some("已静音 · 只记不播"));
+        assert_eq!(xw_card.opening_prefix.as_deref(), Some("小 X 报告"));
+
+        let mut ui = UiShellProjection {
+            lineup_preview: Some(fixture),
+            voice_drawer: Some((
+                LineupVoiceDrawerState::new(SpeakerIdentity {
+                    source: "codex".to_string(),
+                    session_id: "project:/fixture/sonori".to_string(),
+                }),
+                VoiceDrawerContext {
+                    platform_name: "Codex".to_string(),
+                    voice_display_name: "晓晓".to_string(),
+                    voice_source: VoiceSource::Speaker(SpeakerIdentity::platform_speaker("codex")),
+                    followed_speaker_display_name: Some("Codex".to_string()),
+                    overridden_fields: BTreeSet::new(),
+                    language_incompatible: false,
+                },
+            )),
+            ..UiShellProjection::default()
+        };
+        let chrome = ui.project_lineup_window(&sample_snapshot());
+        let ids = chrome.ax_root.collect_identifiers();
+        assert!(ids.contains("lineup.group.codex"));
+        assert!(ids.contains(AxIdentifier::DRAWER_TABS));
+        assert!(ids.contains(AxIdentifier::COMBO_VOICE));
+        assert!(ids.contains(AxIdentifier::RATE_SLIDER));
+        assert!(ids.contains(AxIdentifier::VOLUME_SLIDER));
+
+        let (drawer_state, drawer_ctx) = ui.voice_drawer.as_mut().unwrap();
+        for preset in QuickPresetId::ALL {
+            let (proj, intents) = LineupVoiceDrawer::step_and_project(
+                drawer_state,
+                DrawerInteraction::SelectQuickPreset(preset),
+                drawer_ctx,
+            );
+            assert_eq!(
+                intents,
+                vec![UserIntent::ApplyQuickPreset {
+                    speaker: drawer_state.speaker.clone(),
+                    preset,
+                }]
+            );
+            assert!(proj.ax_root.collect_identifiers().contains(preset.ax_id()));
+        }
+
+        assert_eq!(LineupVoiceDrawer::format_rate(250), "0.5\u{00d7}");
+        assert_eq!(LineupVoiceDrawer::format_rate(500), "1.0\u{00d7}");
+        assert_eq!(LineupVoiceDrawer::format_rate(750), "1.5\u{00d7}");
+        assert_eq!(LineupVoiceDrawer::format_volume(0), "0%");
+        assert_eq!(LineupVoiceDrawer::format_volume(500), "50%");
+        assert_eq!(LineupVoiceDrawer::format_volume(1000), "100%");
+    }
 }
