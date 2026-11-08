@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sonori-contract",
+    "crates/sonori-domain",
+    "crates/sonori-macos-sys",
+    "crates/sonori-ingest",
+    "crates/sonori-audio",
+    "crates/sonori-ui",
+    "crates/sonori-app",
+]
+
+[workspace.package]
+version = "0.14.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

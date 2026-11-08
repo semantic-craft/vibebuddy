@@ -15,7 +15,7 @@ class CheckTests(unittest.TestCase):
             stubs = Path(temp)
             names = stubs / "names"
             # Stand-ins for every tool check runs; they record variable names only, never values.
-            for tool in ("swift", "python3", "node"):
+            for tool in ("cargo", "python3", "node"):
                 stub = stubs / tool
                 stub.write_text(f"#!/bin/sh\nenv | sed 's/=.*//' >> '{names}'\n")
                 stub.chmod(0o755)

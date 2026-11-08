@@ -1,0 +1,792 @@
+{
+  "webhookVectors": [
+    {
+      "id": "cindy-v1-valid",
+      "agent": "cindy",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "version": 1,
+        "session_id": "cindy-sess-1",
+        "delivery_id": "deliv-101",
+        "text": "Cindy task finished.",
+        "timestamp": "2026-10-19T12:00:00Z"
+      },
+      "expectOutcome": "emitted",
+      "expectedSource": "cindy",
+      "expectedSession": "cindy-sess-1",
+      "expectedNativeId": "delivery:deliv-101",
+      "expectedIsOpening": false,
+      "expectedBody": "Cindy task finished."
+    },
+    {
+      "id": "cindy-invalid-version-rejected",
+      "agent": "cindy",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "version": 2,
+        "session_id": "cindy-sess-1",
+        "delivery_id": "deliv-101",
+        "text": "Cindy task finished.",
+        "timestamp": "2026-10-19T12:00:00Z"
+      },
+      "expectOutcome": "error"
+    },
+    {
+      "id": "claude-code-user-prompt-submit",
+      "agent": "claude-code",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": "cc-sess-1",
+        "prompt_id": "p-1",
+        "prompt": "Fix the build.",
+        "timestamp": "2026-10-19T12:00:00Z"
+      },
+      "expectOutcome": "emitted",
+      "expectedSource": "claude-code",
+      "expectedSession": "cc-sess-1",
+      "expectedNativeIdPrefix": "start:",
+      "expectedIsOpening": true,
+      "expectedBody": "收到，开始处理。"
+    },
+    {
+      "id": "claude-code-stop-completion",
+      "agent": "claude-code",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "Stop",
+        "session_id": "cc-sess-1",
+        "prompt_id": "p-1",
+        "last_assistant_message": "Build fixed and verified.",
+        "timestamp": "2026-10-19T12:00:05Z"
+      },
+      "expectOutcome": "emitted",
+      "expectedSource": "claude-code",
+      "expectedSession": "cc-sess-1",
+      "expectedNativeIdPrefix": "hook:",
+      "expectedIsOpening": false,
+      "expectedBody": "Build fixed and verified."
+    },
+    {
+      "id": "claude-code-subagent-stop-ignored",
+      "agent": "claude-code",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "SubagentStop",
+        "session_id": "cc-sess-1",
+        "last_assistant_message": "Subagent output"
+      },
+      "expectOutcome": "ignored"
+    },
+    {
+      "id": "claude-code-reroutes-native-grok-build",
+      "agent": "claude-code",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hookEventName": "Stop",
+        "sessionId": "grok-sess-compat",
+        "workspaceRoot": "/Users/test/repo",
+        "promptId": "gp-1",
+        "lastAssistantMessage": "Grok completed via compat hook.",
+        "reason": "end_turn"
+      },
+      "expectOutcome": "emitted",
+      "expectedSource": "grok-build",
+      "expectedSession": "grok-sess-compat",
+      "expectedNativeIdPrefix": "hook:",
+      "expectedIsOpening": false,
+      "expectedBody": "Grok completed via compat hook."
+    },
+    {
+      "id": "codex-start-and-stop",
+      "agent": "codex",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "Stop",
+        "session_id": "codex-sess-9",
+        "turn_id": "turn-42",
+        "last_assistant_message": "Codex finished refactoring."
+      },
+      "expectOutcome": "emitted",
+      "expectedSource": "codex",
+      "expectedSession": "codex-sess-9",
+      "expectedNativeId": "turn-42",
+      "expectedIsOpening": false,
+      "expectedBody": "Codex finished refactoring."
+    },
+    {
+      "id": "codex-user-prompt-submit",
+      "agent": "codex",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": "codex-sess-9",
+        "turn_id": "turn-42",
+        "prompt": "Refactor the module."
+      },
+      "expectOutcome": "emitted",
+      "expectedSource": "codex",
+      "expectedSession": "codex-sess-9",
+      "expectedNativeId": "start:turn-42",
+      "expectedIsOpening": true,
+      "expectedBody": "收到，开始处理。"
+    },
+    {
+      "id": "grok-build-subagent-filtered",
+      "agent": "grok-build",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hookEventName": "Stop",
+        "sessionId": "grok-sess-1",
+        "workspaceRoot": "/Users/test/repo",
+        "subagentType": "research",
+        "promptId": "gp-2",
+        "lastAssistantMessage": "Subagent summary"
+      },
+      "expectOutcome": "ignored"
+    },
+    {
+      "id": "grok-build-non-end-turn-filtered",
+      "agent": "grok-build",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hookEventName": "Stop",
+        "sessionId": "grok-sess-1",
+        "workspaceRoot": "/Users/test/repo",
+        "reason": "user_cancelled",
+        "promptId": "gp-3",
+        "lastAssistantMessage": "Partial text"
+      },
+      "expectOutcome": "ignored"
+    },
+    {
+      "id": "zcode-stop-completion-fallback-response-text",
+      "agent": "zcode",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "Stop",
+        "sessionId": "zcode-sess-1",
+        "turnId": "zturn-7",
+        "agentName": "zcode-agent",
+        "responseText": "ZCode final answer."
+      },
+      "expectOutcome": "emitted",
+      "expectedSource": "zcode",
+      "expectedSession": "zcode-sess-1",
+      "expectedNativeId": "hook:zturn-7",
+      "expectedIsOpening": false,
+      "expectedBody": "ZCode final answer."
+    },
+    {
+      "id": "zcode-stop-hook-active-ignored",
+      "agent": "zcode",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "Stop",
+        "session_id": "zcode-sess-1",
+        "turnId": "zturn-7",
+        "stop_hook_active": true,
+        "responseText": "Intermediate gate answer"
+      },
+      "expectOutcome": "ignored"
+    },
+    {
+      "id": "zcode-subagent-ignored",
+      "agent": "zcode",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "Stop",
+        "session_id": "zcode-sess-1",
+        "turnId": "zturn-8",
+        "agentName": "zcode-expert",
+        "responseText": "Subagent answer"
+      },
+      "expectOutcome": "ignored"
+    }
+  ],
+  "antigravityVectors": [
+    {
+      "id": "agy-pre-invocation-start",
+      "event": "PreInvocation",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-123-abc/.system_generated/logs/transcript.jsonl"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>Explain the architecture.</USER_REQUEST>\"}"
+      ],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "emitted",
+      "expectedIsOpening": true,
+      "expectedBody": "收到，开始处理。"
+    },
+    {
+      "id": "agy-stop-dual-track-truncated-content",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-123-abc/.system_generated/logs/transcript.jsonl",
+        "terminationReason": "NO_TOOL_CALL"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>Summarize Slice F.</USER_REQUEST>\"}",
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Calling tool...\",\"tool_calls\":[{\"name\":\"read_file\"}]}",
+        "{\"step_index\":3,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Truncated preview...\",\"truncated_fields\":[\"content\"]}"
+      ],
+      "fullLines": [
+        "{\"step_index\":3,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Full untruncated reply from transcript_full.jsonl.\"}"
+      ],
+      "symlinkPaths": [],
+      "expectOutcome": "emitted",
+      "expectedIsOpening": false,
+      "expectedBody": "Full untruncated reply from transcript_full.jsonl."
+    },
+    {
+      "id": "agy-stop-terminated-by-cancel-ignored",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-123-abc/.system_generated/logs/transcript.jsonl",
+        "terminationReason": "USER_CANCELED"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"Hello\"}",
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Partial\"}"
+      ],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "ignored"
+    },
+    {
+      "id": "agy-stop-outside-gemini-rejected",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/tmp/evil/brain/conv-123-abc/.system_generated/logs/transcript.jsonl"
+      },
+      "compactLines": [],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "error",
+      "expectedRejection": "transcriptOutsideGemini"
+    },
+    {
+      "id": "agy-stop-other-conversation-rejected",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-999-other/.system_generated/logs/transcript.jsonl"
+      },
+      "compactLines": [],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "error",
+      "expectedRejection": "transcriptOtherConversation"
+    },
+    {
+      "id": "agy-stop-full-transcript-symlink-falls-back-to-compact",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-123-abc/.system_generated/logs/transcript.jsonl"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"Hi\"}",
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Compact fallback text\",\"truncated_fields\":[\"content\"]}"
+      ],
+      "fullLines": [
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Symlinked secret\"}"
+      ],
+      "symlinkPaths": [
+        "/Users/test/.gemini/antigravity/brain/conv-123-abc/.system_generated/logs/transcript_full.jsonl"
+      ],
+      "expectOutcome": "emitted",
+      "expectedIsOpening": false,
+      "expectedBody": "Compact fallback text"
+    }
+  ],
+  "dshVectors": [
+    {
+      "id": "dsh-baseline-skipped-incremental-emitted-and-partial-waits",
+      "sinceMs": 1000,
+      "baselineFrameCount": 2,
+      "frames": [
+        [
+          "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-sess-1\",\"cwd\":\"/repo\"}"
+        ],
+        [
+          "{\"type\":\"turn/start\",\"time\":500,\"data\":{\"turn\":1}}",
+          "{\"type\":\"assistant/message\",\"time\":600,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Old history\"}]}}}",
+          "{\"type\":\"turn/end\",\"time\":700,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}"
+        ],
+        [
+          "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":2}}",
+          "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":2,\"message\":{\"content\":[{\"type\":\"reasoning\",\"text\":\"secret chain of thought\"},{\"type\":\"text\",\"text\":\"Live DSH answer.\"}]}}}",
+          "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":2,\"reason\":{\"kind\":\"completed\"}}}"
+        ]
+      ],
+      "expectedEvents": [
+        {
+          "nativeId": "start:turn:2",
+          "isOpening": true,
+          "body": "收到，开始处理。"
+        },
+        {
+          "nativeId": "hook:turn:2",
+          "isOpening": false,
+          "body": "Live DSH answer."
+        }
+      ]
+    },
+    {
+      "id": "dsh-seeded-fork-ignores-until-end-seed",
+      "sinceMs": 1000,
+      "baselineFrameCount": 0,
+      "frames": [
+        [
+          "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-seeded\",\"isSeeded\":true}",
+          "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":1}}",
+          "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Inherited turn\"}]}}}",
+          "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}",
+          "{\"type\":\"session/end-seed\",\"time\":2300,\"data\":{}}",
+          "{\"type\":\"turn/start\",\"time\":2400,\"data\":{\"turn\":2}}",
+          "{\"type\":\"assistant/message\",\"time\":2500,\"data\":{\"turn\":2,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Post-seed own reply.\"}]}}}",
+          "{\"type\":\"turn/end\",\"time\":2600,\"data\":{\"turn\":2,\"reason\":{\"kind\":\"completed\"}}}"
+        ]
+      ],
+      "expectedEvents": [
+        {
+          "nativeId": "start:turn:2",
+          "isOpening": true,
+          "body": "收到，开始处理。"
+        },
+        {
+          "nativeId": "hook:turn:2",
+          "isOpening": false,
+          "body": "Post-seed own reply."
+        }
+      ]
+    },
+    {
+      "id": "dsh-subagent-session-filtered",
+      "sinceMs": 1000,
+      "baselineFrameCount": 0,
+      "frames": [
+        [
+          "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-sub\",\"origin\":\"subagent\",\"delegationDepth\":1}",
+          "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":1}}",
+          "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Child output\"}]}}}",
+          "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}"
+        ]
+      ],
+      "expectedEvents": []
+    },
+    {
+      "id": "dsh-interrupted-turn-emits-only-start",
+      "sinceMs": 1000,
+      "baselineFrameCount": 0,
+      "frames": [
+        [
+          "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-int\"}",
+          "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":1}}",
+          "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":1,\"interrupted\":true,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Cut off\"}]}}}",
+          "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"interrupted\"}}}"
+        ]
+      ],
+      "expectedEvents": [
+        {
+          "nativeId": "start:turn:1",
+          "isOpening": true,
+          "body": "收到，开始处理。"
+        }
+      ]
+    },
+    {
+      "id": "dsh-zstd-dictionary-bit-rejected",
+      "rawFrameHex": "28b52ffd2100010000",
+      "expectScanError": true
+    },
+    {
+      "id": "dsh-zstd-reserved-bit-rejected",
+      "rawFrameHex": "28b52ffd2800010000",
+      "expectScanError": true
+    },
+    {
+      "id": "dsh-zstd-invalid-block-type-3-rejected",
+      "rawFrameHex": "28b52ffd2000070000",
+      "expectScanError": true
+    }
+  ],
+  "grokBotVectors": [
+    {
+      "id": "grok-bot-direct-roster-and-transcript-dedupe",
+      "sinceMs": 5000,
+      "account": "sand.client.slice.account.acct-42",
+      "bot": "bot-alpha",
+      "rosterBlob": {
+        "value": {
+          "rows": [
+            { "id": "bot-alpha", "name": "Alpha", "isGroup": false },
+            { "id": "group-beta", "name": "Group Chat", "isGroup": true }
+          ]
+        }
+      },
+      "transcriptBlob": {
+        "value": {
+          "entries": [
+            {
+              "id": "msg-old",
+              "seq": 1,
+              "timestampMs": 2000,
+              "kind": "message",
+              "role": "user",
+              "content": "Old question"
+            },
+            {
+              "id": "msg-user-2",
+              "seq": 2,
+              "timestampMs": 6000,
+              "kind": "message",
+              "role": "user",
+              "content": "Current question"
+            },
+            {
+              "id": "msg-streaming",
+              "seq": 3,
+              "timestampMs": 6100,
+              "kind": "message",
+              "role": "user",
+              "isStreaming": true,
+              "content": "Typing..."
+            },
+            {
+              "id": "msg-relayed",
+              "seq": 4,
+              "timestampMs": 6200,
+              "kind": "message",
+              "role": "user",
+              "fromAgent": "other-bot",
+              "content": "Relayed"
+            },
+            {
+              "id": "msg-bot-reply",
+              "seq": 5,
+              "timestampMs": 7000,
+              "kind": "send-message",
+              "message": {
+                "type": "text",
+                "content": "Alpha bot finished analysis."
+              }
+            }
+          ]
+        }
+      },
+      "expectedEvents": [
+        {
+          "nativeId": "start:msg-user-2",
+          "speakerSession": "bot:bot-alpha",
+          "isOpening": true,
+          "body": "收到，开始处理。"
+        },
+        {
+          "nativeId": "bot:msg-bot-reply",
+          "speakerSession": "bot:bot-alpha",
+          "isOpening": false,
+          "body": "Alpha bot finished analysis."
+        }
+      ]
+    },
+    {
+      "id": "grok-bot-group-conversation-ignored",
+      "sinceMs": 5000,
+      "account": "sand.client.slice.account.acct-42",
+      "bot": "group-beta",
+      "rosterBlob": {
+        "value": {
+          "rows": [
+            { "id": "group-beta", "name": "Group Chat", "isGroup": true }
+          ]
+        }
+      },
+      "transcriptBlob": {
+        "value": {
+          "entries": [
+            {
+              "id": "msg-1",
+              "seq": 1,
+              "timestampMs": 6000,
+              "kind": "send-message",
+              "message": { "type": "text", "content": "Group message" }
+            }
+          ]
+        }
+      },
+      "expectedEvents": []
+    }
+  ],
+  "herdrVectors": [
+    {
+      "id": "herdr-welcome-seed-and-state-machine-transitions",
+      "ndjsonLines": [
+        "{\"id\":\"list-1\",\"result\":{\"agents\":[{\"pane_id\":\"%1\",\"terminal_id\":\"term-1\",\"agent\":\"opencode\",\"agent_status\":\"working\",\"cwd\":\"/Users/test/sonori\"},{\"pane_id\":\"%2\",\"terminal_id\":\"term-2\",\"agent\":\"kimi\",\"agent_status\":\"idle\",\"cwd\":\"/Users/test/sonori\"},{\"pane_id\":\"%3\",\"terminal_id\":\"term-3\",\"agent\":\"claude-code\",\"agent_status\":\"idle\",\"cwd\":\"/Users/test/sonori\"}]}}",
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%1\",\"agent_status\":\"done\",\"timestamp_ms\":10000}}",
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%1\",\"agent_status\":\"idle\",\"timestamp_ms\":11000}}",
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"working\",\"timestamp_ms\":12000}}",
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"blocked\",\"timestamp_ms\":13000}}",
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"working\",\"timestamp_ms\":14000}}",
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"done\",\"timestamp_ms\":15000}}",
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%3\",\"agent\":\"claude-code\",\"agent_status\":\"working\",\"timestamp_ms\":16000}}"
+      ],
+      "expectedEvents": [
+        {
+          "nativeId": "done:term-1:10000",
+          "speakerSession": "opencode|path:/Users/test/sonori",
+          "isOpening": false,
+          "body": "完成了。"
+        },
+        {
+          "nativeId": "start:term-2:12000",
+          "speakerSession": "kimi|path:/Users/test/sonori",
+          "isOpening": true,
+          "body": "收到，开始处理。"
+        },
+        {
+          "nativeId": "blocked:term-2:13000",
+          "speakerSession": "kimi|path:/Users/test/sonori",
+          "isOpening": false,
+          "body": "在等你确认。"
+        },
+        {
+          "nativeId": "done:term-2:15000",
+          "speakerSession": "kimi|path:/Users/test/sonori",
+          "isOpening": false,
+          "body": "完成了。"
+        }
+      ]
+    }
+  ],
+  "httpWireVectors": [
+    {
+      "id": "http-201-created-valid-codex",
+      "method": "POST",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"],
+        ["Content-Type", "application/json"]
+      ],
+      "body": "{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"turn_id\":\"t1\",\"last_assistant_message\":\"Done\"}",
+      "expectedStatus": 201
+    },
+    {
+      "id": "http-200-duplicate-codex",
+      "method": "POST",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"],
+        ["Content-Type", "application/json"]
+      ],
+      "body": "{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"turn_id\":\"t1\",\"last_assistant_message\":\"Done\"}",
+      "seedDuplicate": true,
+      "expectedStatus": 200
+    },
+    {
+      "id": "http-202-accepted-lifecycle",
+      "method": "POST",
+      "target": "/hook?agent=claude-code",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{\"hook_event_name\":\"SubagentStop\",\"session_id\":\"s1\"}",
+      "expectedStatus": 202
+    },
+    {
+      "id": "http-400-duplicate-header",
+      "method": "POST",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"],
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{}",
+      "expectedStatus": 400
+    },
+    {
+      "id": "http-400-duplicate-agent-query",
+      "method": "POST",
+      "target": "/hook?agent=codex&agent=claude-code",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{}",
+      "expectedStatus": 400
+    },
+    {
+      "id": "http-401-unauthorized-bad-token",
+      "method": "POST",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer wrong-token"]
+      ],
+      "body": "{}",
+      "expectedStatus": 401
+    },
+    {
+      "id": "http-403-origin-header-rejected",
+      "method": "POST",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"],
+        ["Origin", "http://evil.example"]
+      ],
+      "body": "{}",
+      "expectedStatus": 403
+    },
+    {
+      "id": "http-403-transfer-encoding-rejected",
+      "method": "POST",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"],
+        ["Transfer-Encoding", "chunked"]
+      ],
+      "body": "{}",
+      "expectedStatus": 403
+    },
+    {
+      "id": "http-403-platform-disabled",
+      "method": "POST",
+      "target": "/hook?agent=claude-code",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"last_assistant_message\":\"Hi\"}",
+      "disablePlatform": "claude-code",
+      "expectedStatus": 403
+    },
+    {
+      "id": "http-404-wrong-path",
+      "method": "POST",
+      "target": "/other?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{}",
+      "expectedStatus": 404
+    },
+    {
+      "id": "http-405-get-method-rejected",
+      "method": "GET",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{}",
+      "expectedStatus": 405
+    },
+    {
+      "id": "http-410-dsh-retired-over-http",
+      "method": "POST",
+      "target": "/hook?agent=deepseek-harness",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"completion_id\":\"turn:1\",\"last_assistant_message\":\"Done\"}",
+      "expectedStatus": 410
+    },
+    {
+      "id": "http-422-invalid-json-payload",
+      "method": "POST",
+      "target": "/hook?agent=codex",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"]
+      ],
+      "body": "{not-json",
+      "expectedStatus": 422
+    }
+  ],
+  "installerVectors": [
+    {
+      "id": "install-claude-code-preserves-unrelated-keys",
+      "platform": "claude-code",
+      "initialJson": {
+        "theme": "dark",
+        "hooks": {
+          "Stop": [
+            {
+              "hooks": [
+                { "type": "command", "command": "other-tool" }
+              ]
+            }
+          ]
+        }
+      },
+      "expectInstalled": true
+    },
+    {
+      "id": "install-codex-idempotent-and-uninstall",
+      "platform": "codex",
+      "initialJson": {},
+      "expectInstalled": true
+    },
+    {
+      "id": "install-antigravity-named-group-sonori",
+      "platform": "antigravity",
+      "initialJson": {
+        "reminder": {
+          "PreInvocation": [
+            { "type": "command", "command": "./remind.sh" }
+          ]
+        }
+      },
+      "expectInstalled": true
+    },
+    {
+      "id": "install-grok-build-custom-grok-home",
+      "platform": "grok-build",
+      "useCustomGrokHome": true,
+      "initialJson": {},
+      "expectInstalled": true
+    },
+    {
+      "id": "install-zcode-upgrades-legacy-command-to-process",
+      "platform": "zcode",
+      "initialJson": {
+        "hooks": {
+          "timeoutMs": 700
+        }
+      },
+      "seedLegacyZCodeCommand": true,
+      "expectInstalled": true
+    },
+    {
+      "id": "install-zcode-switched-off-fails",
+      "platform": "zcode",
+      "initialJson": {
+        "hooks": {
+          "enabled": false
+        }
+      },
+      "expectError": "switchedOff"
+    }
+  ]
+}

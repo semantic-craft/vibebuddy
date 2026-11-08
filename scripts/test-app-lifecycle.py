@@ -195,8 +195,8 @@ class LifecycleTests(unittest.TestCase):
         app = root / 'dist/Sonori.app'
         (app / 'Contents/MacOS').mkdir(parents=True)
         (app / 'Contents/MacOS/Sonori').write_text('old build')
-        (root / 'Sources/SonoriApp').mkdir(parents=True)
-        source = root / 'Sources/SonoriApp/View.swift'; source.write_text('new code')
+        (root / 'crates/sonori-ui/src').mkdir(parents=True)
+        source = root / 'crates/sonori-ui/src/lib.rs'; source.write_text('new code')
         os.utime(app / 'Contents/MacOS/Sonori', (1_000_000, 1_000_000))
         self.assertEqual(life.stale_build(app, root), source)
         os.utime(source, (999_000, 999_000))

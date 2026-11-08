@@ -152,7 +152,7 @@ class BuildHookTests(unittest.TestCase):
         (products / "Sonori_SonoriApp.bundle").mkdir()
         (products / "Sonori_SonoriCore.bundle").mkdir()
         (products / "Sonori").write_text("fixture executable; never launched")
-        self.tool("swift", '#!/bin/bash\ncase "$*" in *--show-bin-path*) echo "$FIXTURE_PRODUCTS";; *) exit "${FIXTURE_BUILD_EXIT:-0}";; esac\n')
+        self.tool("cargo", '#!/bin/bash\nexit "${FIXTURE_BUILD_EXIT:-0}"\n')
         self.tool("codesign", '#!/bin/bash\nif [[ "$1" == --verify ]]; then exit "${FIXTURE_VERIFY_EXIT:-0}"; fi\nexit "${FIXTURE_SIGN_EXIT:-0}"\n')
         self.tool("direnv", "#!/bin/bash\nexit 0\n")
         self.tool("ditto", '#!/bin/bash\nexec /bin/cp -R "$1" "$2"\n')

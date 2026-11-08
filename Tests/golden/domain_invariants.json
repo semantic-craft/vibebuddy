@@ -1,0 +1,60 @@
+{
+  "platforms": [
+    { "id": "cindy", "name": "Cindy", "requiresOptIn": true, "speakerPolicy": "platform" },
+    { "id": "claude-code", "name": "Claude Code", "requiresOptIn": true, "speakerPolicy": "project" },
+    { "id": "codex", "name": "Codex", "requiresOptIn": false, "speakerPolicy": "project" },
+    { "id": "deepseek-harness", "name": "DeepSeek Harness", "requiresOptIn": true, "speakerPolicy": "platform" },
+    { "id": "antigravity", "name": "Antigravity", "requiresOptIn": true, "speakerPolicy": "project" },
+    { "id": "grok-build", "name": "Grok Build", "requiresOptIn": true, "speakerPolicy": "project" },
+    { "id": "zcode", "name": "ZCode", "requiresOptIn": true, "speakerPolicy": "project" },
+    { "id": "grok-bot", "name": "Grok Bot", "requiresOptIn": true, "speakerPolicy": "project" },
+    { "id": "herdr", "name": "Herdr", "requiresOptIn": true, "speakerPolicy": "project" }
+  ],
+  "retentionLimits": {
+    "sessions": 15,
+    "reportsPerSession": 2,
+    "maxAgeSecs": 2592000
+  },
+  "japaneseShortSummary": {
+    "targetMinChars": 80,
+    "targetMaxChars": 120,
+    "hardMaxChars": 160,
+    "maxSentences": 3,
+    "maxRewrites": 1
+  },
+  "enablementVectors": [
+    {
+      "description": "default empty preferences enables only codex",
+      "enabled": [],
+      "disabled": [],
+      "expectedEnabledIds": ["codex"],
+      "expectedAwaitsOptInIds": ["cindy", "claude-code", "deepseek-harness", "antigravity", "grok-build", "zcode", "grok-bot", "herdr"]
+    },
+    {
+      "description": "explicitly disabling codex and enabling zcode + antigravity",
+      "enabled": ["zcode", "antigravity"],
+      "disabled": ["codex"],
+      "expectedEnabledIds": ["antigravity", "zcode"],
+      "expectedAwaitsOptInIds": ["cindy", "claude-code", "deepseek-harness", "grok-build", "grok-bot", "herdr"]
+    }
+  ],
+  "retentionVectors": [
+    {
+      "description": "keeps newest 2 reports per session and protects queued or pinned",
+      "nowSecs": 100000,
+      "limits": { "sessions": 2, "reportsPerSession": 2, "maxAgeSecs": 2592000 },
+      "pinned": [{ "source": "codex", "sessionId": "pinned-sess" }],
+      "queued": ["r-queued"],
+      "reports": [
+        { "id": "r1", "agent": { "source": "codex", "sessionId": "s1" }, "occurredAtSecs": 99000, "receivedAtSecs": 99003, "sourceTimeUnknown": false },
+        { "id": "r2", "agent": { "source": "codex", "sessionId": "s1" }, "occurredAtSecs": 99000, "receivedAtSecs": 99002, "sourceTimeUnknown": false },
+        { "id": "r3-dropped-third", "agent": { "source": "codex", "sessionId": "s1" }, "occurredAtSecs": 99000, "receivedAtSecs": 99001, "sourceTimeUnknown": false },
+        { "id": "r-queued", "agent": { "source": "codex", "sessionId": "s1" }, "occurredAtSecs": 99000, "receivedAtSecs": 98000, "sourceTimeUnknown": false },
+        { "id": "r-pinned-1", "agent": { "source": "codex", "sessionId": "pinned-sess" }, "occurredAtSecs": 90000, "receivedAtSecs": 90003, "sourceTimeUnknown": false },
+        { "id": "r-pinned-2", "agent": { "source": "codex", "sessionId": "pinned-sess" }, "occurredAtSecs": 90000, "receivedAtSecs": 90002, "sourceTimeUnknown": false },
+        { "id": "r-pinned-3", "agent": { "source": "codex", "sessionId": "pinned-sess" }, "occurredAtSecs": 90000, "receivedAtSecs": 90001, "sourceTimeUnknown": false }
+      ],
+      "expectedDroppedIds": ["r3-dropped-third"]
+    }
+  ]
+}

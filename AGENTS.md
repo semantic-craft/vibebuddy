@@ -1,5 +1,7 @@
 # Sonori 代理指南
 
+- **PStack 自动接力约定（A → B → C 跨对话推进）**：全景切片队列在 [docs/pstack-relay.md](docs/pstack-relay.md)，决策账本在 `.scratch/pstack-relay/decisions.tsv`。每次对话完成一个切片并通过验证后，必须运行 `scripts/pstack-relay advance <SLICE_ID> --evidence "<sha/receipt>" --copy`（若仅查询状态则运行 `scripts/pstack-relay status --copy`），并在回复末尾附上生成的 `## Next Chat Prompt (Copy & Paste)` 代码块，供用户直接粘贴到下一个新对话。
+
 Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
 
 规划里程碑或判断功能是否已合并／待验收时读 [唯一进度与交接入口](docs/HANDOFF.md)；[现行决策](docs/DECISIONS.md) 按主题列出当前约束。局部修复与文档修改按需查阅即可。PR 改变里程碑进度时更新 HANDOFF；做出新的产品或架构取舍时更新 DECISIONS 对应主题，并删除被替代的约束。
@@ -10,26 +12,29 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 
 | 路径 | 职责 |
 |---|---|
-| `Sources/SonoriApp/` | 应用入口、菜单栏、窗口、阵容、设置与播放协调 |
-| `Sources/SonoriCore/` | 身份、内存收件箱与状态文件、Hook 接收与安装器、人设文件（`Personas/`）、摘要与朗读配置 |
-| `Sources/SonoriAudio/` | 音色目录、语音供应商、分块合成与播放队列 |
-| `Sources/CSQLite/` | 系统 SQLite 模块桥接 |
-| `Tests/` | App、Core、Audio 测试及迁移 fixtures |
+| `crates/sonori-contract/` | 跨模块代数类型、不变量与无障碍契约 |
+| `crates/sonori-domain/` | 纯内存收件箱、说话者/音色继承与播报规则状态机 |
+| `crates/sonori-macos-sys/` | AppKit 窗口/Dock/胶囊宿主桥、Security.framework 钥匙串队列与 NLLanguageRecognizer |
+| `crates/sonori-ingest/` | 9 大智能体平台解码器、本机 `/hook` HTTP 接收与 Hook 安装器 |
+| `crates/sonori-audio/` | 9 家语音供应商协议、摘要一次重写管道与连续 PCM 播放引擎 |
+| `crates/sonori-ui/` | GPUI 菜单栏面板、阵容墙、四段折叠声音抽屉、设置四栏与三步首次引导 |
+| `crates/sonori-app/` | `Sonori` 主程序入口、CLI 生命周期与隔离 smoke 探针 |
+| `Tests/golden/` | 8 份跨模块黄金测试向量集（265 条向量） |
 | `docs/` | 现行设计规格、安装说明、决策与交接 |
 | `scripts/` | 本地 App 打包、隔离验收与 hook 脚本 |
 
-界面修改按入口定位：`SonoriApp.swift` 定义场景与启动；`MenuBarShell.swift` 管理菜单栏、设置外壳、窗口生命周期与胶囊；`LineupWall.swift` 与 `LineupVoiceDrawer.swift` 管理阵容和声音侧栏；`VoiceProviderSettingsView.swift` 管理声音服务商页；`PlaybackController.swift` 管理播放状态。
+界面修改按入口定位：`crates/sonori-app/src/lib.rs` 定义启动与生命周期；`crates/sonori-macos-sys/src/lib.rs` 管理菜单栏、窗口生命周期与胶囊宿主；`crates/sonori-ui/src/lib.rs` 管理阵容墙、`LineupVoiceDrawer`、设置窗四栏与首次引导；`crates/sonori-audio/src/lib.rs` 管理播放队列与合成状态。
 
 ## 构建与验证
 
 在当前工作区根目录、非 login shell 中执行，不加载开发凭据：
 
 ```sh
-scripts/check              # swift build、swift test 与离线脚本回归；全局 `check` 会找到它
+scripts/check              # check-rust-migration.py（cargo test + 黄金向量棘轮）与离线脚本回归；全局 `check` 会找到它
 bash scripts/build-app.sh
 ```
 
-需要已有 macOS 14+ 与 Swift 6 工具链。打包产物为当前工作区 `dist/Sonori.app`，使用 ad-hoc 签名，不是公证发行版；不复制到 Applications。
+需要已有 macOS 14+ 与 Rust 工具链（`cargo`）。打包产物为当前工作区 `dist/Sonori.app`，使用 ad-hoc 签名，不是公证发行版；不复制到 Applications。
 
 更新本机日常 App 时，用 `SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh` 构建，再走 `scripts/app-lifecycle.py install`。安装入口会拒绝 ad hoc 签名的包，否则每次安装都会让用户输入钥匙串密码（LESSONS，3 次）。`--apply` 装好后由它按登录启动的环境启动 App 并按变量名核对；不换构建只重启时，先退出 App 再运行 `app-lifecycle.py start`。不要从自己的 shell `open` 日常 App，会话令牌和开发凭据会跟进去（LESSONS，2 次）。
 

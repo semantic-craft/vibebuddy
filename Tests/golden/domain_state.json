@@ -1,0 +1,628 @@
+{
+  "voiceInheritanceVectors": [
+    {
+      "description": "platform speaker uses configured platform default voice",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {
+        "codex": "grok:ara"
+      },
+      "speakers": [
+        {
+          "identity": { "source": "codex", "sessionId": "__platform__" },
+          "overridesDefaults": true,
+          "customVoice": "grok:ignored-own-voice"
+        }
+      ],
+      "target": { "source": "codex", "sessionId": "__platform__" },
+      "expectedResolvedSpeaker": { "source": "codex", "sessionId": "__platform__" },
+      "expectedResolution": {
+        "speaker": { "source": "codex", "sessionId": "__platform__" },
+        "voiceId": "grok:ara",
+        "source": { "kind": "platformDefault" }
+      }
+    },
+    {
+      "description": "platform speaker falls back to system default voice when platform default is unset",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {},
+      "speakers": [
+        {
+          "identity": { "source": "cindy", "sessionId": "__platform__" },
+          "overridesDefaults": false
+        }
+      ],
+      "target": { "source": "cindy", "sessionId": "__platform__" },
+      "expectedResolvedSpeaker": { "source": "cindy", "sessionId": "__platform__" },
+      "expectedResolution": {
+        "speaker": { "source": "cindy", "sessionId": "__platform__" },
+        "voiceId": "edge:xiaoxiao",
+        "source": { "kind": "platformDefault" }
+      }
+    },
+    {
+      "description": "project speaker with overridesDefaults uses own customVoice",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {
+        "codex": "grok:ara"
+      },
+      "speakers": [
+        {
+          "identity": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+          "overridesDefaults": true,
+          "customVoice": "qwen:cherry"
+        }
+      ],
+      "target": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolvedSpeaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolution": {
+        "speaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+        "voiceId": "qwen:cherry",
+        "source": { "kind": "own" }
+      }
+    },
+    {
+      "description": "project speaker without override inherits from platform speaker",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {
+        "claude-code": "openai:alloy"
+      },
+      "speakers": [
+        {
+          "identity": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
+          "overridesDefaults": false
+        }
+      ],
+      "target": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolvedSpeaker": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolution": {
+        "speaker": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
+        "voiceId": "openai:alloy",
+        "source": {
+          "kind": "speaker",
+          "speaker": { "source": "claude-code", "sessionId": "__platform__" }
+        }
+      }
+    },
+    {
+      "description": "project speaker with automaticVoice true ignores customVoice and inherits from platform speaker",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {
+        "zcode": "minimax:female-shaonv"
+      },
+      "speakers": [
+        {
+          "identity": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
+          "overridesDefaults": true,
+          "customVoice": "auto:stale",
+          "automaticVoice": true
+        }
+      ],
+      "target": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
+      "expectedResolvedSpeaker": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
+      "expectedResolution": {
+        "speaker": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
+        "voiceId": "minimax:female-shaonv",
+        "source": {
+          "kind": "speaker",
+          "speaker": { "source": "zcode", "sessionId": "__platform__" }
+        }
+      }
+    },
+    {
+      "description": "herdr pipe-delimited speaker is treated as project speaker",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {
+        "herdr": "grok:rex"
+      },
+      "speakers": [
+        {
+          "identity": { "source": "herdr", "sessionId": "codex|sonori" },
+          "overridesDefaults": true,
+          "customVoice": "gemini:kore"
+        }
+      ],
+      "target": { "source": "herdr", "sessionId": "codex|sonori" },
+      "expectedResolvedSpeaker": { "source": "herdr", "sessionId": "codex|sonori" },
+      "expectedResolution": {
+        "speaker": { "source": "herdr", "sessionId": "codex|sonori" },
+        "voiceId": "gemini:kore",
+        "source": { "kind": "own" }
+      }
+    },
+    {
+      "description": "merged session speaker on project-policy platform resolves to known project speaker",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {
+        "codex": "grok:ara"
+      },
+      "speakers": [
+        {
+          "identity": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+          "overridesDefaults": true,
+          "customVoice": "qwen:cherry"
+        },
+        {
+          "identity": { "source": "codex", "sessionId": "sess-99" },
+          "projectSpeaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+          "overridesDefaults": false
+        }
+      ],
+      "target": { "source": "codex", "sessionId": "sess-99" },
+      "expectedResolvedSpeaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolution": {
+        "speaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+        "voiceId": "qwen:cherry",
+        "source": {
+          "kind": "speaker",
+          "speaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" }
+        }
+      }
+    },
+    {
+      "description": "session speaker on platform-policy platform resolves to platform speaker even with projectSpeaker set",
+      "systemDefaultVoice": "edge:xiaoxiao",
+      "platformDefaults": {
+        "deepseek-harness": "deepseek:default"
+      },
+      "speakers": [
+        {
+          "identity": { "source": "deepseek-harness", "sessionId": "project:/Users/dev/dsh" },
+          "overridesDefaults": true,
+          "customVoice": "qwen:cherry"
+        },
+        {
+          "identity": { "source": "deepseek-harness", "sessionId": "sess-dsh-1" },
+          "projectSpeaker": { "source": "deepseek-harness", "sessionId": "project:/Users/dev/dsh" },
+          "overridesDefaults": false
+        }
+      ],
+      "target": { "source": "deepseek-harness", "sessionId": "sess-dsh-1" },
+      "expectedResolvedSpeaker": { "source": "deepseek-harness", "sessionId": "__platform__" },
+      "expectedResolution": {
+        "speaker": { "source": "deepseek-harness", "sessionId": "__platform__" },
+        "voiceId": "deepseek:default",
+        "source": {
+          "kind": "speaker",
+          "speaker": { "source": "deepseek-harness", "sessionId": "__platform__" }
+        }
+      }
+    }
+  ],
+  "unifyPlatformVoicesVectors": [
+    {
+      "description": "first-time unification promotes legacy platform speaker customVoice when platformDefaults is unset",
+      "input": {
+        "schemaVersion": 4,
+        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
+        "platformDefaults": {},
+        "speakers": [
+          {
+            "identity": { "source": "codex", "sessionId": "__platform__" },
+            "overridesDefaults": true,
+            "customVoice": "grok:eve"
+          }
+        ],
+        "pinnedSpeakers": [],
+        "platformVoicesUnified": false
+      },
+      "expectedPlatformDefaults": {
+        "codex": "grok:eve"
+      },
+      "expectedPlatformVoicesUnified": true,
+      "expectedSpeakerOverrides": {
+        "codex:__platform__": false
+      }
+    },
+    {
+      "description": "first-time unification keeps existing platformDefaults over legacy platform speaker customVoice",
+      "input": {
+        "schemaVersion": 4,
+        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
+        "platformDefaults": {
+          "codex": "openai:nova"
+        },
+        "speakers": [
+          {
+            "identity": { "source": "codex", "sessionId": "__platform__" },
+            "overridesDefaults": true,
+            "customVoice": "grok:stale"
+          }
+        ],
+        "pinnedSpeakers": [],
+        "platformVoicesUnified": false
+      },
+      "expectedPlatformDefaults": {
+        "codex": "openai:nova"
+      },
+      "expectedPlatformVoicesUnified": true,
+      "expectedSpeakerOverrides": {
+        "codex:__platform__": false
+      }
+    },
+    {
+      "description": "already unified state clears stale platform speaker override without re-promoting into empty platformDefaults",
+      "input": {
+        "schemaVersion": 5,
+        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
+        "platformDefaults": {},
+        "speakers": [
+          {
+            "identity": { "source": "codex", "sessionId": "__platform__" },
+            "overridesDefaults": true,
+            "customVoice": "grok:should-not-promote"
+          }
+        ],
+        "pinnedSpeakers": [],
+        "platformVoicesUnified": true
+      },
+      "expectedPlatformDefaults": {},
+      "expectedPlatformVoicesUnified": true,
+      "expectedSpeakerOverrides": {
+        "codex:__platform__": false
+      }
+    },
+    {
+      "description": "unification strips automaticVoice from project speakers while keeping explicit project customVoice",
+      "input": {
+        "schemaVersion": 4,
+        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
+        "platformDefaults": {},
+        "speakers": [
+          {
+            "identity": { "source": "codex", "sessionId": "project:/auto" },
+            "overridesDefaults": true,
+            "customVoice": "grok:auto",
+            "automaticVoice": true
+          },
+          {
+            "identity": { "source": "codex", "sessionId": "project:/manual" },
+            "overridesDefaults": true,
+            "customVoice": "qwen:manual",
+            "automaticVoice": false
+          }
+        ],
+        "pinnedSpeakers": [],
+        "platformVoicesUnified": false
+      },
+      "expectedPlatformDefaults": {},
+      "expectedPlatformVoicesUnified": true,
+      "expectedSpeakerOverrides": {
+        "codex:project:/auto": false,
+        "codex:project:/manual": true
+      }
+    }
+  ],
+  "intakeLifecycleVectors": [
+    {
+      "description": "completion arriving while opening is still Queued skips the opening and hands off introduction",
+      "initialEnabledPlatforms": ["codex"],
+      "steps": [
+        {
+          "cmd": "ingest",
+          "reportId": "open-1",
+          "agent": { "source": "codex", "sessionId": "sess-1" },
+          "isOpening": true,
+          "bodyText": "正在分析问题",
+          "occurredAtSecs": 1000,
+          "receivedAtSecs": 1000,
+          "sourceTimeUnknown": false
+        },
+        {
+          "cmd": "ingest",
+          "reportId": "done-1",
+          "agent": { "source": "codex", "sessionId": "sess-1" },
+          "isOpening": false,
+          "bodyText": "分析完成，修复已提交。",
+          "occurredAtSecs": 1005,
+          "receivedAtSecs": 1005,
+          "sourceTimeUnknown": false
+        }
+      ],
+      "expectedQueuedReportIds": ["done-1"],
+      "expectedReportStates": {
+        "open-1": "skipped",
+        "done-1": "queued"
+      },
+      "expectedEmittedSpeakReportIds": ["open-1", "done-1"]
+    },
+    {
+      "description": "completion arriving after opening started Playing preserves Playing opening and queues completion",
+      "initialEnabledPlatforms": ["codex"],
+      "steps": [
+        {
+          "cmd": "ingest",
+          "reportId": "open-play",
+          "agent": { "source": "codex", "sessionId": "sess-2" },
+          "isOpening": true,
+          "bodyText": "开始构建项目",
+          "occurredAtSecs": 2000,
+          "receivedAtSecs": 2000,
+          "sourceTimeUnknown": false
+        },
+        {
+          "cmd": "playback",
+          "transition": "started",
+          "reportId": "open-play",
+          "generation": 1
+        },
+        {
+          "cmd": "ingest",
+          "reportId": "done-play",
+          "agent": { "source": "codex", "sessionId": "sess-2" },
+          "isOpening": false,
+          "bodyText": "构建成功。",
+          "occurredAtSecs": 2003,
+          "receivedAtSecs": 2003,
+          "sourceTimeUnknown": false
+        }
+      ],
+      "expectedQueuedReportIds": ["open-play", "done-play"],
+      "expectedReportStates": {
+        "open-play": "playing",
+        "done-play": "queued"
+      },
+      "expectedEmittedSpeakReportIds": ["open-play", "done-play"]
+    },
+    {
+      "description": "duplicate reportId and duplicate (agent, isOpening, bodyText) are ignored while opening vs completion with same text both pass",
+      "initialEnabledPlatforms": ["codex"],
+      "steps": [
+        {
+          "cmd": "ingest",
+          "reportId": "r-open",
+          "agent": { "source": "codex", "sessionId": "sess-3" },
+          "isOpening": true,
+          "bodyText": "任务已完成",
+          "occurredAtSecs": 3000,
+          "receivedAtSecs": 3000,
+          "sourceTimeUnknown": false
+        },
+        {
+          "cmd": "ingest",
+          "reportId": "r-open",
+          "agent": { "source": "codex", "sessionId": "sess-3" },
+          "isOpening": true,
+          "bodyText": "不同正文但同 ID",
+          "occurredAtSecs": 3001,
+          "receivedAtSecs": 3001,
+          "sourceTimeUnknown": false
+        },
+        {
+          "cmd": "ingest",
+          "reportId": "r-open-dup-body",
+          "agent": { "source": "codex", "sessionId": "sess-3" },
+          "isOpening": true,
+          "bodyText": "  任务已完成  ",
+          "occurredAtSecs": 3002,
+          "receivedAtSecs": 3002,
+          "sourceTimeUnknown": false
+        },
+        {
+          "cmd": "playback",
+          "transition": "started",
+          "reportId": "r-open",
+          "generation": 1
+        },
+        {
+          "cmd": "ingest",
+          "reportId": "r-done-same-body",
+          "agent": { "source": "codex", "sessionId": "sess-3" },
+          "isOpening": false,
+          "bodyText": "任务已完成",
+          "occurredAtSecs": 3003,
+          "receivedAtSecs": 3003,
+          "sourceTimeUnknown": false
+        }
+      ],
+      "expectedQueuedReportIds": ["r-open", "r-done-same-body"],
+      "expectedReportStates": {
+        "r-open": "playing",
+        "r-done-same-body": "queued"
+      },
+      "expectedEmittedSpeakReportIds": ["r-open", "r-done-same-body"]
+    },
+    {
+      "description": "completion for session A does not skip Queued opening for session B",
+      "initialEnabledPlatforms": ["codex"],
+      "steps": [
+        {
+          "cmd": "ingest",
+          "reportId": "open-b",
+          "agent": { "source": "codex", "sessionId": "sess-b" },
+          "isOpening": true,
+          "bodyText": "会话 B 开场",
+          "occurredAtSecs": 4000,
+          "receivedAtSecs": 4000,
+          "sourceTimeUnknown": false
+        },
+        {
+          "cmd": "ingest",
+          "reportId": "done-a",
+          "agent": { "source": "codex", "sessionId": "sess-a" },
+          "isOpening": false,
+          "bodyText": "会话 A 完成",
+          "occurredAtSecs": 4001,
+          "receivedAtSecs": 4001,
+          "sourceTimeUnknown": false
+        }
+      ],
+      "expectedQueuedReportIds": ["open-b", "done-a"],
+      "expectedReportStates": {
+        "open-b": "queued",
+        "done-a": "queued"
+      },
+      "expectedEmittedSpeakReportIds": ["open-b", "done-a"]
+    },
+    {
+      "description": "disabled opt-in platform events are rejected before queueing or speaking",
+      "initialEnabledPlatforms": [],
+      "steps": [
+        {
+          "cmd": "ingest",
+          "reportId": "zcode-unenabled",
+          "agent": { "source": "zcode", "sessionId": "sess-z" },
+          "isOpening": false,
+          "bodyText": "未启用来源不应入队",
+          "occurredAtSecs": 5000,
+          "receivedAtSecs": 5000,
+          "sourceTimeUnknown": false
+        }
+      ],
+      "expectedQueuedReportIds": [],
+      "expectedReportStates": {},
+      "expectedEmittedSpeakReportIds": []
+    }
+  ],
+  "persistenceSanitizationVectors": [
+    {
+      "description": "strips legacy reports, queue, paused, retired platforms, and session pins while preserving zcode",
+      "rawJson": "{\"schemaVersion\":2,\"paused\":true,\"automaticallySeparateVoices\":true,\"preferences\":{\"hookEnabledSources\":[\"claude_code\",\"zcode\",\"cursor\",\"yobiru\"],\"hookDisabledSources\":[\"opencode\",\"kimi-cli\",\"grok-bot-cache\",\"cindy\"]},\"platformDefaults\":{\"claude\":\"grok:ara\",\"cursor\":\"grok:retired\",\"zcode\":\"qwen:cherry\"},\"speakers\":[{\"identity\":{\"source\":\"claude_code\",\"sessionId\":\"__platform__\"},\"overridesDefaults\":true,\"customVoice\":\"grok:legacy\"},{\"identity\":{\"source\":\"zcode\",\"sessionId\":\"project:/z\"},\"overridesDefaults\":true,\"customVoice\":\"qwen:zproj\"},{\"identity\":{\"source\":\"cursor\",\"sessionId\":\"project:/c\"},\"overridesDefaults\":true,\"customVoice\":\"grok:drop\"}],\"pinnedSpeakers\":[{\"source\":\"claude\",\"sessionId\":\"__platform__\"},{\"source\":\"zcode\",\"sessionId\":\"project:/z\"},{\"source\":\"codex\",\"sessionId\":\"merged-session-pin\"},{\"source\":\"yobiru\",\"sessionId\":\"__platform__\"}],\"reports\":[{\"reportId\":\"r1\",\"bodyText\":\"sensitive report body\"}],\"queue\":[\"r1\"]}",
+      "expectedSchemaVersion": 5,
+      "expectedEnabledSources": ["claude-code", "zcode"],
+      "expectedDisabledSources": ["cindy"],
+      "expectedPlatformDefaults": {
+        "claude-code": "grok:ara",
+        "zcode": "qwen:cherry"
+      },
+      "expectedPinnedSpeakers": [
+        { "source": "claude-code", "sessionId": "__platform__" },
+        { "source": "zcode", "sessionId": "project:/z" }
+      ],
+      "forbiddenSubstringsInSerialized": [
+        "reports",
+        "queue",
+        "paused",
+        "automaticallySeparateVoices",
+        "sensitive report body",
+        "cursor",
+        "yobiru",
+        "opencode",
+        "kimi-cli",
+        "grok-bot-cache",
+        "merged-session-pin"
+      ]
+    },
+    {
+      "description": "normalizes deepseek_cli alias to deepseek-harness and keeps herdr pipe project pin",
+      "rawJson": "{\"schemaVersion\":4,\"preferences\":{\"hookEnabledSources\":[\"deepseek_cli\",\"herdr\"],\"hookDisabledSources\":[]},\"platformDefaults\":{\"deepseek_cli\":\"deepseek:v1\"},\"speakers\":[{\"identity\":{\"source\":\"herdr\",\"sessionId\":\"codex|sonori\"},\"overridesDefaults\":false}],\"pinnedSpeakers\":[{\"source\":\"herdr\",\"sessionId\":\"codex|sonori\"},{\"source\":\"deepseek_cli\",\"sessionId\":\"__platform__\"}]}",
+      "expectedSchemaVersion": 5,
+      "expectedEnabledSources": ["deepseek-harness", "herdr"],
+      "expectedDisabledSources": [],
+      "expectedPlatformDefaults": {
+        "deepseek-harness": "deepseek:v1"
+      },
+      "expectedPinnedSpeakers": [
+        { "source": "deepseek-harness", "sessionId": "__platform__" },
+        { "source": "herdr", "sessionId": "codex|sonori" }
+      ],
+      "forbiddenSubstringsInSerialized": [
+        "deepseek_cli",
+        "reports",
+        "queue"
+      ]
+    }
+  ],
+  "legacySqliteMigrationVectors": [
+    {
+      "description": "when state.json is absent, imports SQLite settings.snapshot and ordered agents while ignoring reports and queue tables",
+      "existingStateJson": null,
+      "legacySqlite": {
+        "settingsSnapshot": {
+          "schemaVersion": 3,
+          "preferences": {
+            "hookEnabledSources": ["claude", "zcode", "cursor"],
+            "hookDisabledSources": ["yobiru"]
+          },
+          "platformDefaults": {},
+          "speakers": [
+            {
+              "identity": { "source": "codex", "sessionId": "__platform__" },
+              "overridesDefaults": true,
+              "customVoice": "stale:snapshot-speaker"
+            }
+          ],
+          "pinnedSpeakers": [
+            { "source": "codex", "sessionId": "__platform__" },
+            { "source": "codex", "sessionId": "ephemeral-sess-pin" }
+          ],
+          "platformVoicesUnified": false
+        },
+        "orderedAgents": [
+          {
+            "identity": { "source": "codex", "sessionId": "__platform__" },
+            "overridesDefaults": true,
+            "customVoice": "grok:from-sqlite-agents"
+          },
+          {
+            "identity": { "source": "zcode", "sessionId": "project:/Users/dev/zcode" },
+            "overridesDefaults": true,
+            "customVoice": "qwen:zcode-project"
+          }
+        ],
+        "ignoredReports": [
+          { "id": "sqlite-r1", "summary": "old report from sqlite" }
+        ],
+        "ignoredQueue": [
+          "sqlite-r1"
+        ]
+      },
+      "expectedPlatformDefaults": {
+        "codex": "grok:from-sqlite-agents"
+      },
+      "expectedEnabledSources": ["claude-code", "zcode"],
+      "expectedPinnedSpeakers": [
+        { "source": "codex", "sessionId": "__platform__" }
+      ],
+      "expectedSpeakerCustomVoices": {
+        "codex:__platform__": null,
+        "zcode:project:/Users/dev/zcode": "qwen:zcode-project"
+      }
+    },
+    {
+      "description": "when state.json already exists, legacy SQLite dump is completely ignored",
+      "existingStateJson": {
+        "schemaVersion": 5,
+        "preferences": {
+          "hookEnabledSources": ["antigravity"],
+          "hookDisabledSources": []
+        },
+        "platformDefaults": {
+          "antigravity": "gemini:aoede"
+        },
+        "speakers": [],
+        "pinnedSpeakers": [],
+        "platformVoicesUnified": true
+      },
+      "legacySqlite": {
+        "settingsSnapshot": {
+          "schemaVersion": 2,
+          "preferences": {
+            "hookEnabledSources": ["codex"],
+            "hookDisabledSources": []
+          },
+          "platformDefaults": {
+            "codex": "grok:should-be-ignored"
+          },
+          "speakers": [],
+          "pinnedSpeakers": [],
+          "platformVoicesUnified": false
+        },
+        "orderedAgents": [
+          {
+            "identity": { "source": "codex", "sessionId": "__platform__" },
+            "overridesDefaults": true,
+            "customVoice": "grok:should-be-ignored"
+          }
+        ],
+        "ignoredReports": [],
+        "ignoredQueue": []
+      },
+      "expectedPlatformDefaults": {
+        "antigravity": "gemini:aoede"
+      },
+      "expectedEnabledSources": ["antigravity"],
+      "expectedPinnedSpeakers": [],
+      "expectedSpeakerCustomVoices": {}
+    }
+  ]
+}
