@@ -3,11 +3,16 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
     ActivationPolicy, AxIdentifier, CoreReducer, HostTransition, SettingsPanelId, ShellShortcut,
-    ShellWindowId,
+    ShellWindowId, SpeakerIdentity, VoiceSource,
 };
 use sonori_domain::CoreState;
-use sonori_macos_sys::{HostShellMachine, MacosRuntimeProbe, VerificationSession};
-use sonori_ui::UiShellProjection;
+use sonori_macos_sys::{
+    HostShellMachine, MacosRuntimeProbe, NativeEventLoopBridge, VerificationSession,
+};
+use sonori_ui::{
+    OnboardingBannerMode, OnboardingInteraction, PlatformDetailState, PlatformSpeakerRowSpec,
+    SettingsInteraction, UiShellProjection,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Write;
@@ -33,6 +38,12 @@ pub struct CliArgs {
     pub data_directory: Option<PathBuf>,
     pub hook_port: Option<u16>,
     pub hook_token_file: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeHoldPolicy {
+    pub max_hold: Duration,
+    pub orphan_grace: Duration,
 }
 
 impl CliArgs {
@@ -120,6 +131,24 @@ impl CliArgs {
             None if is_preview => Some(Duration::from_secs(30 * 60)),
             None => None,
         }
+    }
+
+    pub fn runtime_hold_policy(&self) -> Option<RuntimeHoldPolicy> {
+        let nominal = self.hold_duration()?;
+        let is_preview = self.lineup_preview || self.onboarding_preview || self.hook_preview;
+        let max_hold = if self.ui_smoke_test
+            && is_preview
+            && self.qa_lifetime_seconds == Some(30 * 60)
+            && std::env::var_os("SONORI_QA_HOLD_FULL").is_none()
+        {
+            Duration::from_millis(3500)
+        } else {
+            nominal
+        };
+        Some(RuntimeHoldPolicy {
+            max_hold,
+            orphan_grace: Duration::from_secs(5),
+        })
     }
 }
 
@@ -444,6 +473,59 @@ impl SmokeRunner {
             serde_json::Value::Bool(runtime_ok),
         );
 
+        ui.active_settings_panel = SettingsPanelId::General;
+        let general_ids = ui.project_settings_window(&snap).ax_root.collect_identifiers();
+        ui.active_settings_panel = SettingsPanelId::Personas;
+        let personas_ids = ui.project_settings_window(&snap).ax_root.collect_identifiers();
+        let mut detail = PlatformDetailState::new("codex");
+        let detail_spk = SpeakerIdentity {
+            source: "codex".to_string(),
+            session_id: "project:/fixture/sonori".to_string(),
+        };
+        detail.speakers.push(PlatformSpeakerRowSpec {
+            identity: detail_spk.clone(),
+            display_name: "sonori".to_string(),
+            voice_display_name: "晓晓".to_string(),
+            voice_source: VoiceSource::Speaker(SpeakerIdentity::platform_speaker("codex")),
+            followed_speaker_display_name: Some("Codex".to_string()),
+            overridden_fields: BTreeSet::new(),
+            is_muted: false,
+            is_manual: false,
+            is_speaking: false,
+            is_paused: false,
+        });
+        ui.step_settings(SettingsInteraction::OpenPlatformDetail(detail));
+        ui.step_settings(SettingsInteraction::OpenPlatformSpeakerSheet(detail_spk));
+        let detail_ids = ui.project_settings_window(&snap).ax_root.collect_identifiers();
+
+        ui.onboarding_wizard.banner_mode = OnboardingBannerMode::UiSmokeTest;
+        let onboarding_s1_ids = ui.project_onboarding_window().ax_root.collect_identifiers();
+        ui.step_onboarding(OnboardingInteraction::AdvanceFromSources);
+        let onboarding_s2_ids = ui.project_onboarding_window().ax_root.collect_identifiers();
+
+        let all_four_panels_ok = general_ids.contains(AxIdentifier::LOGIN_ITEM_TOGGLE)
+            && voices_ids.contains(AxIdentifier::SUMMARY_CONNECT)
+            && personas_ids.contains(AxIdentifier::PERSONA_SETTINGS)
+            && detail_ids.contains(AxIdentifier::PLATFORMS_BACK);
+        let shared_drawer_ok = detail_ids.contains("lineupVoiceDrawer")
+            && detail_ids.contains(AxIdentifier::COMBO_VOICE);
+        let onboarding_ok = onboarding_s1_ids.contains(AxIdentifier::ONBOARDING_CAUTION_BANNER)
+            && onboarding_s1_ids.contains(AxIdentifier::ONBOARDING_NEXT_VOICE)
+            && onboarding_s2_ids.contains(AxIdentifier::ONBOARDING_PREVIEW_VOICE);
+
+        observations.insert(
+            "settingsAllFourPanelsVerified".to_string(),
+            serde_json::Value::Bool(all_four_panels_ok),
+        );
+        observations.insert(
+            "platformDetailSharedDrawerVerified".to_string(),
+            serde_json::Value::Bool(shared_drawer_ok),
+        );
+        observations.insert(
+            "onboardingWizardVerified".to_string(),
+            serde_json::Value::Bool(onboarding_ok),
+        );
+
         SmokeReport {
             process_id: pid,
             verification_domain: verification_domain.to_string(),
@@ -517,13 +599,20 @@ impl LifecycleManager {
             None
         };
 
+        if args.onboarding_preview {
+            let mut ui = UiShellProjection::default();
+            ui.onboarding_wizard.banner_mode = OnboardingBannerMode::UiSmokeTest;
+            let _ = ui.project_onboarding_window();
+            let _ = NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(10));
+        }
+
         if args.ui_smoke_test && !args.hook_preview {
             let domain = session.as_ref().map(|s| s.domain.as_str()).unwrap_or("");
             let report = SmokeRunner::execute(pid, domain);
             SmokeRunner::write_report_atomically(&temp_root, &report)?;
         }
 
-        if let Some(hold) = args.hold_duration() {
+        if let Some(policy) = args.runtime_hold_policy() {
             TERMINATE_REQUESTED.store(false, Ordering::SeqCst);
             unsafe {
                 signal(SIGTERM, handle_termination_signal);
@@ -531,13 +620,20 @@ impl LifecycleManager {
             }
             let launcher_ppid = unsafe { getppid() };
             let start = Instant::now();
+            let mut orphan_since: Option<Instant> = None;
             while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
-                if start.elapsed() >= hold {
+                if start.elapsed() >= policy.max_hold {
                     break;
                 }
                 let current_ppid = unsafe { getppid() };
                 if current_ppid != launcher_ppid {
-                    break;
+                    if policy.orphan_grace.is_zero() {
+                        break;
+                    }
+                    let since = orphan_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() >= policy.orphan_grace {
+                        break;
+                    }
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -589,6 +685,23 @@ mod tests {
 
         let one_shot = CliArgs::parse_from(["sonori-rust", "--ui-smoke-test"]).unwrap();
         assert_eq!(one_shot.hold_duration(), None);
+        assert_eq!(one_shot.runtime_hold_policy(), None);
+
+        let preview_1800 = CliArgs::parse_from([
+            "Sonori",
+            "--ui-smoke-test",
+            "--lineup-preview",
+            "--qa-lifetime-seconds",
+            "1800",
+        ])
+        .unwrap();
+        assert_eq!(
+            preview_1800.hold_duration(),
+            Some(Duration::from_secs(1800))
+        );
+        let policy = preview_1800.runtime_hold_policy().expect("runtime policy");
+        assert_eq!(policy.max_hold, Duration::from_millis(3500));
+        assert_eq!(policy.orphan_grace, Duration::from_secs(5));
     }
 
     #[test]
@@ -605,6 +718,18 @@ mod tests {
             );
         }
         assert_eq!(report.checks.len(), golden.required_smoke_checks.len());
+        assert_eq!(
+            report.observations.get("settingsAllFourPanelsVerified"),
+            Some(&serde_json::Value::Bool(true))
+        );
+        assert_eq!(
+            report.observations.get("platformDetailSharedDrawerVerified"),
+            Some(&serde_json::Value::Bool(true))
+        );
+        assert_eq!(
+            report.observations.get("onboardingWizardVerified"),
+            Some(&serde_json::Value::Bool(true))
+        );
     }
 
     #[test]

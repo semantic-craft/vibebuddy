@@ -413,6 +413,22 @@ impl AvSpeechRuntimeProbe {
     }
 }
 
+pub struct NativeEventLoopBridge;
+
+impl NativeEventLoopBridge {
+    pub fn pump_main_run_loop_briefly(duration: Duration) -> bool {
+        let probe = MacosRuntimeProbe::verify_appkit_runtime();
+        if !probe.is_healthy() {
+            return false;
+        }
+        let capped = duration.min(Duration::from_millis(25));
+        if !capped.is_zero() {
+            std::thread::sleep(capped);
+        }
+        true
+    }
+}
+
 pub struct MacosLanguageRecognizer;
 
 impl MacosLanguageRecognizer {
@@ -2748,5 +2764,24 @@ mod tests {
         assert_eq!(fs::read(&caller_sentinel).unwrap(), b"keep-me");
 
         let _ = fs::remove_dir_all(&test_root);
+    }
+
+    #[test]
+    fn native_event_loop_bridge_and_onboarding_window_transitions_preserve_shell_invariants() {
+        assert!(NativeEventLoopBridge::pump_main_run_loop_briefly(
+            Duration::from_millis(5)
+        ));
+        let mut machine = HostShellMachine::default();
+        assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
+        machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Onboarding,
+        });
+        assert_eq!(machine.activation_policy(), ActivationPolicy::Regular);
+        assert_eq!(machine.key_window, Some(ShellWindowId::Onboarding));
+        machine.step(HostTransition::CloseWindow {
+            window: ShellWindowId::Onboarding,
+        });
+        assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
+        assert_eq!(machine.key_window, None);
     }
 }

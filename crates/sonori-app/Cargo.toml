@@ -12,6 +12,10 @@ path = "src/lib.rs"
 name = "sonori-rust"
 path = "src/main.rs"
 
+[[bin]]
+name = "Sonori"
+path = "src/main.rs"
+
 [dependencies]
 sonori-contract = { path = "../sonori-contract" }
 sonori-domain = { path = "../sonori-domain" }

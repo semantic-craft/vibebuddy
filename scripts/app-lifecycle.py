@@ -176,7 +176,7 @@ def qa_bundle(app):
             exclusive.close()
 
 
-SOURCE_INPUTS = ('Sources', 'Package.swift', 'Package.resolved')
+SOURCE_INPUTS = ('Sources', 'Package.swift', 'Package.resolved', 'crates', 'Cargo.toml', 'Cargo.lock')
 
 
 def stale_build(app, root=ROOT):
@@ -186,7 +186,13 @@ def stale_build(app, root=ROOT):
     built = (app / 'Contents/MacOS/Sonori').stat().st_mtime
     for name in SOURCE_INPUTS:
         base = root / name
-        for path in ([base] if base.is_file() else base.rglob('*.swift') if base.is_dir() else []):
+        if base.is_file():
+            paths = [base]
+        elif base.is_dir():
+            paths = [*base.rglob('*.swift'), *base.rglob('*.rs'), *base.rglob('Cargo.toml')]
+        else:
+            paths = []
+        for path in paths:
             if path.stat().st_mtime > built:
                 return path
     return None
