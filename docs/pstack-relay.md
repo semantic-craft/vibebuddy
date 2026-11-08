@@ -47,11 +47,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-domain` 全部 `PASS`，且棘轮计数高于 Slice B。
 - **Evidence**: 5194020;crates/sonori-contract/src/lib.rs;crates/sonori-domain/src/lib.rs;Tests/golden/domain_state.json
 
-### [ ] Slice D: 系统语言检查、钥匙串队列与摘要一次重写管道（`sonori-macos-sys` + `sonori-audio`）
+### [x] Slice D: 系统语言检查、钥匙串队列与摘要一次重写管道（`sonori-macos-sys` + `sonori-audio`）
 - **Playbook**: `Feature`
 - **Outcome**: 用 `objc2` / 原生绑定桥接 macOS `NLLanguageRecognizer`（含平假名去大写专名与版本号复判逻辑）和 `Security.framework` 钥匙串（工作队列限时读取、5 秒超时、测试进程默认内存替身）；在 `sonori-audio` 实现 LLM 摘要与日语简短摘要（80–120 字目标、160 字/三句上限、至多一次纯文本重写）及失败原因语音提示判定。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-macos-sys -p sonori-audio` 全部 `PASS`，覆盖专名日语放行、中文误返重写及测试宿主内存凭据断言。
-- **Evidence**: `PENDING`
+- **Evidence**: d22c1f3;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-audio/src/lib.rs;Tests/golden/language_keychain_summary.json
 
 ### [ ] Slice E: 多供应商 TTS 合成与连续 PCM 播放引擎（`sonori-audio`）
 - **Playbook**: `Feature`
