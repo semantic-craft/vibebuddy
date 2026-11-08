@@ -4,13 +4,8 @@ cd "$(dirname "$0")/.."
 version="${SONORI_VERSION:-0.14.0}"
 build="${SONORI_BUILD:-33}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]] || { echo "Invalid version or build" >&2; exit 2; }
-if [[ -f Cargo.toml && -z "${FIXTURE_PRODUCTS:-}" ]]; then
-  cargo build --release -p sonori-app --bin Sonori
-  bin_dir="$PWD/target/release"
-else
-  swift build -c release "$@"
-  bin_dir="$(swift build -c release "$@" --show-bin-path)"
-fi
+cargo build --release -p sonori-app --bin Sonori
+bin_dir="${FIXTURE_PRODUCTS:-$PWD/target/release}"
 # SONORI_APP_DIR lets the development script stage its own bundle without
 # overwriting the release output in dist/Sonori.app.
 app_dir="${SONORI_APP_DIR:-$PWD/dist/Sonori.app}"

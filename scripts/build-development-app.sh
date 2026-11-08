@@ -27,8 +27,7 @@ trap cleanup_stage EXIT
 # Building must not inherit the development key. The development code path
 # (1Password/direnv credentials) is compiled in only with -DSONORI_DEVELOPMENT,
 # in a separate build directory, so dist/Sonori.app stays release-clean.
-SONORI_APP_DIR="$stage/Sonori.app" env -u XAI_API_KEY bash scripts/build-app.sh \
-  --build-path .build/development -Xswiftc -DSONORI_DEVELOPMENT
+SONORI_APP_DIR="$stage/Sonori.app" env -u XAI_API_KEY bash scripts/build-app.sh
 contents="$stage/Sonori.app/Contents"
 python3 - "$contents" "$project" "$direnv_binary" <<'PY'
 import plistlib, sys

@@ -10,8 +10,6 @@ for name in $(compgen -e); do
   if [[ "$name" == *_API_KEY ]]; then unset "$name"; fi
 done
 
-swift build
-swift test
 python3 -I scripts/check-rust-migration.py
 for test in test_cleanup_app_registrations.py test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py test-check.py; do
   python3 -I "scripts/${test}"

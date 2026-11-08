@@ -176,7 +176,7 @@ def qa_bundle(app):
             exclusive.close()
 
 
-SOURCE_INPUTS = ('Sources', 'Package.swift', 'Package.resolved', 'crates', 'Cargo.toml', 'Cargo.lock')
+SOURCE_INPUTS = ('crates', 'Cargo.toml', 'Cargo.lock')
 
 
 def stale_build(app, root=ROOT):
@@ -189,7 +189,7 @@ def stale_build(app, root=ROOT):
         if base.is_file():
             paths = [base]
         elif base.is_dir():
-            paths = [*base.rglob('*.swift'), *base.rglob('*.rs'), *base.rglob('Cargo.toml')]
+            paths = [*base.rglob('*.rs'), *base.rglob('Cargo.toml')]
         else:
             paths = []
         for path in paths:
