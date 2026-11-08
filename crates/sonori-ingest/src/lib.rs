@@ -3606,6 +3606,168 @@ impl HookInstaller {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::thread;
+
+    static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(1);
+
+    struct TempDirGuard {
+        path: PathBuf,
+    }
+
+    impl TempDirGuard {
+        fn new(label: &str) -> Self {
+            let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let pid = std::process::id();
+            let base = std::env::temp_dir()
+                .canonicalize()
+                .unwrap_or_else(|_| std::env::temp_dir());
+            let dir = base.join(format!("sonori-ingest-{label}-{pid}-{seq}"));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).expect("create temp dir");
+            Self { path: dir }
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GoldenIngestFile {
+        webhook_vectors: Vec<WebhookVector>,
+        antigravity_vectors: Vec<AntigravityVector>,
+        dsh_vectors: Vec<DshVector>,
+        grok_bot_vectors: Vec<GrokBotVector>,
+        herdr_vectors: Vec<HerdrVector>,
+        http_wire_vectors: Vec<HttpWireVector>,
+        installer_vectors: Vec<InstallerVector>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct WebhookVector {
+        id: String,
+        agent: String,
+        event: String,
+        received_at_secs: i64,
+        payload: Value,
+        expect_outcome: String,
+        expected_source: Option<String>,
+        expected_session: Option<String>,
+        expected_native_id: Option<String>,
+        expected_native_id_prefix: Option<String>,
+        expected_is_opening: Option<bool>,
+        expected_body: Option<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct AntigravityVector {
+        id: String,
+        event: String,
+        home: String,
+        payload: Value,
+        compact_lines: Vec<String>,
+        full_lines: Vec<String>,
+        symlink_paths: Vec<String>,
+        expect_outcome: String,
+        expected_is_opening: Option<bool>,
+        expected_body: Option<String>,
+        expected_rejection: Option<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DshExpectedEvent {
+        native_id: String,
+        is_opening: bool,
+        body: String,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DshVector {
+        id: String,
+        since_ms: Option<i64>,
+        baseline_frame_count: Option<usize>,
+        frames: Option<Vec<Vec<String>>>,
+        expected_events: Option<Vec<DshExpectedEvent>>,
+        raw_frame_hex: Option<String>,
+        expect_scan_error: Option<bool>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GrokBotExpectedEvent {
+        native_id: String,
+        speaker_session: String,
+        is_opening: bool,
+        body: String,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GrokBotVector {
+        id: String,
+        since_ms: i64,
+        account: String,
+        bot: String,
+        roster_blob: Value,
+        transcript_blob: Value,
+        expected_events: Vec<GrokBotExpectedEvent>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct HerdrVector {
+        id: String,
+        ndjson_lines: Vec<String>,
+        expected_events: Vec<GrokBotExpectedEvent>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct HttpWireVector {
+        id: String,
+        method: String,
+        target: String,
+        headers: Vec<(String, String)>,
+        body: String,
+        #[serde(default)]
+        seed_duplicate: bool,
+        disable_platform: Option<String>,
+        expected_status: u16,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct InstallerVector {
+        id: String,
+        platform: String,
+        #[serde(default)]
+        use_custom_grok_home: bool,
+        initial_json: Value,
+        #[serde(default)]
+        seed_legacy_z_code_command: bool,
+        expect_installed: Option<bool>,
+        expect_error: Option<String>,
+    }
+
+    fn load_golden() -> GoldenIngestFile {
+        let raw = include_str!("../../../Tests/golden/ingest_payloads.json");
+        serde_json::from_str(raw).expect("parse ingest_payloads.json")
+    }
+
+    fn decode_hex(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("valid hex byte"))
+            .collect()
+    }
 
     #[test]
     fn sha256_and_base32_and_iso8601_primitives_match_rfc_vectors() {
@@ -3642,5 +3804,476 @@ mod tests {
         let rle = encode_zstd_rle_frame(b'A', 64);
         assert_eq!(scan_zstd_frame_end(&rle, 0), Ok(Some(rle.len())));
         assert_eq!(decompress_zstd_frame(&rle), Ok(vec![b'A'; 64]));
+    }
+
+    #[test]
+    fn golden_webhook_vectors_cover_cindy_claude_codex_grok_and_zcode() {
+        let golden = load_golden();
+        assert!(golden.webhook_vectors.len() >= 12);
+        let ctx = HookDecodeContext::default();
+        for vec in golden.webhook_vectors {
+            let raw = serde_json::to_vec(&vec.payload).expect("serialize payload");
+            let res = decode_hook_payload(&raw, &vec.agent, &vec.event, &ctx, vec.received_at_secs);
+            match vec.expect_outcome.as_str() {
+                "emitted" => {
+                    let DecodeDecision::Emitted(events) =
+                        res.unwrap_or_else(|e| panic!("vector {} failed: {:?}", vec.id, e))
+                    else {
+                        panic!("vector {} expected emitted, got ignored", vec.id);
+                    };
+                    assert_eq!(events.len(), 1, "vector {}", vec.id);
+                    let ev = &events[0];
+                    if let Some(src) = &vec.expected_source {
+                        assert_eq!(&ev.agent.source, src, "vector {}", vec.id);
+                    }
+                    if let Some(sess) = &vec.expected_session {
+                        assert_eq!(&ev.agent.session_id, sess, "vector {}", vec.id);
+                    }
+                    if let Some(nid) = &vec.expected_native_id {
+                        let scope = PlatformId::from_slug(&ev.agent.source)
+                            .unwrap()
+                            .account_scope(&ctx.local_scope);
+                        let expected_rid = IngestEvent::canonical_report_id(
+                            &ev.agent.source,
+                            &scope,
+                            &ev.agent.session_id,
+                            nid,
+                        );
+                        assert_eq!(&ev.report_id, &expected_rid, "vector {}", vec.id);
+                    }
+                    if let Some(prefix) = &vec.expected_native_id_prefix {
+                        assert!(
+                            ev.report_id.contains(prefix),
+                            "vector {} report_id {} missing prefix {}",
+                            vec.id,
+                            ev.report_id,
+                            prefix
+                        );
+                    }
+                    if let Some(open) = vec.expected_is_opening {
+                        assert_eq!(ev.is_opening, open, "vector {}", vec.id);
+                    }
+                    if let Some(body) = &vec.expected_body {
+                        assert_eq!(&ev.body_text, body, "vector {}", vec.id);
+                    }
+                }
+                "ignored" => {
+                    assert!(
+                        matches!(res, Ok(DecodeDecision::Ignored(_))),
+                        "vector {} expected ignored, got {:?}",
+                        vec.id,
+                        res
+                    );
+                }
+                "error" => {
+                    assert!(res.is_err(), "vector {} expected error, got {:?}", vec.id, res);
+                }
+                other => panic!("unknown outcome {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn golden_antigravity_dual_track_and_path_jail_vectors() {
+        let golden = load_golden();
+        assert!(golden.antigravity_vectors.len() >= 6);
+        for vec in golden.antigravity_vectors {
+            let mut ctx = HookDecodeContext {
+                local_scope: "local:test".to_string(),
+                home_dir: PathBuf::from(&vec.home),
+                in_memory_transcripts: BTreeMap::new(),
+                symlink_paths: vec.symlink_paths.iter().map(PathBuf::from).collect(),
+            };
+            if let Some(tp) = vec.payload.get("transcriptPath").and_then(Value::as_str) {
+                let p = PathBuf::from(tp);
+                if let Some(parent) = p.parent() {
+                    if !vec.compact_lines.is_empty() {
+                        ctx.in_memory_transcripts.insert(
+                            parent.join("transcript.jsonl"),
+                            (vec.compact_lines.join("\n") + "\n").into_bytes(),
+                        );
+                    }
+                    if !vec.full_lines.is_empty() {
+                        ctx.in_memory_transcripts.insert(
+                            parent.join("transcript_full.jsonl"),
+                            (vec.full_lines.join("\n") + "\n").into_bytes(),
+                        );
+                    }
+                }
+            }
+            let raw = serde_json::to_vec(&vec.payload).expect("serialize payload");
+            let res = decode_hook_payload(&raw, "antigravity", &vec.event, &ctx, 1_792_411_200);
+            match vec.expect_outcome.as_str() {
+                "emitted" => {
+                    let DecodeDecision::Emitted(events) =
+                        res.unwrap_or_else(|e| panic!("vector {} failed: {:?}", vec.id, e))
+                    else {
+                        panic!("vector {} expected emitted", vec.id);
+                    };
+                    assert_eq!(events.len(), 1, "vector {}", vec.id);
+                    assert_eq!(events[0].is_opening, vec.expected_is_opening.unwrap());
+                    assert_eq!(&events[0].body_text, vec.expected_body.as_ref().unwrap());
+                }
+                "ignored" => {
+                    assert!(
+                        matches!(res, Ok(DecodeDecision::Ignored(_))),
+                        "vector {} expected ignored, got {:?}",
+                        vec.id,
+                        res
+                    );
+                }
+                "error" => {
+                    let err = res.expect_err(&format!("vector {} expected error", vec.id));
+                    if let Some(expected_rej) = &vec.expected_rejection {
+                        assert_eq!(
+                            err.as_message(),
+                            format!("antigravity:{expected_rej}"),
+                            "vector {}",
+                            vec.id
+                        );
+                    }
+                }
+                other => panic!("unknown outcome {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn golden_dsh_zstd_incremental_frames_and_corrupt_header_vectors() {
+        let golden = load_golden();
+        assert!(golden.dsh_vectors.len() >= 7);
+        for vec in golden.dsh_vectors {
+            if let Some(hex) = &vec.raw_frame_hex {
+                let raw = decode_hex(hex);
+                let res = scan_zstd_frame_end(&raw, 0);
+                assert_eq!(
+                    res.is_err(),
+                    vec.expect_scan_error.unwrap_or(false),
+                    "vector {}",
+                    vec.id
+                );
+                continue;
+            }
+            let mut feed = DshSessionFeed::new(vec.since_ms.unwrap_or(0), "local:test");
+            let frames = vec.frames.as_ref().expect("frames present");
+            let baseline_count = vec.baseline_frame_count.unwrap_or(0);
+            let mut file_bytes = Vec::new();
+            let mut baseline_offset = 0;
+            for (idx, lines) in frames.iter().enumerate() {
+                let payload = lines.join("\n") + "\n";
+                let encoded = encode_zstd_raw_frame(payload.as_bytes(), true);
+                file_bytes.extend_from_slice(&encoded);
+                if idx + 1 == baseline_count {
+                    baseline_offset = file_bytes.len();
+                }
+            }
+            feed.record_baseline("session.v4.jsonl.zstd", baseline_offset)
+                .expect("record baseline");
+
+            if file_bytes.len() > 4 && baseline_count < frames.len() {
+                let partial = &file_bytes[..file_bytes.len() - 3];
+                let early = feed
+                    .ingest_zstd_bytes("session.v4.jsonl.zstd", partial, 1_792_411_200)
+                    .expect("partial read ok");
+                assert!(early.is_empty(), "partial trailing frame must wait: {}", vec.id);
+            }
+
+            let emitted = feed
+                .ingest_zstd_bytes("session.v4.jsonl.zstd", &file_bytes, 1_792_411_200)
+                .expect("full read ok");
+            let expected = vec.expected_events.as_ref().expect("expectedEvents");
+            assert_eq!(emitted.len(), expected.len(), "vector {}", vec.id);
+            for (ev, exp) in emitted.iter().zip(expected.iter()) {
+                assert!(
+                    ev.report_id.ends_with(&format!(":{}" , exp.native_id)),
+                    "vector {} report_id {} vs {}",
+                    vec.id,
+                    ev.report_id,
+                    exp.native_id
+                );
+                assert_eq!(ev.is_opening, exp.is_opening, "vector {}", vec.id);
+                assert_eq!(ev.body_text, exp.body, "vector {}", vec.id);
+            }
+            let reread = feed
+                .ingest_zstd_bytes("session.v4.jsonl.zstd", &file_bytes, 1_792_411_200)
+                .expect("reread ok");
+            assert!(reread.is_empty(), "unchanged offset must emit nothing");
+        }
+    }
+
+    #[test]
+    fn golden_grok_bot_base32_and_transcript_vectors() {
+        let golden = load_golden();
+        assert!(golden.grok_bot_vectors.len() >= 2);
+        for vec in golden.grok_bot_vectors {
+            let roster_kind = GrokBotBlobKind::Roster {
+                account: vec.account.clone(),
+            };
+            let roster_file = encode_grok_bot_blob_filename(&roster_kind);
+            assert_eq!(classify_grok_bot_blob(&roster_file), Some(roster_kind));
+
+            let transcript_kind = GrokBotBlobKind::Transcript {
+                account: vec.account.clone(),
+                bot: vec.bot.clone(),
+            };
+            let transcript_file = encode_grok_bot_blob_filename(&transcript_kind);
+            assert_eq!(classify_grok_bot_blob(&transcript_file), Some(transcript_kind));
+
+            let mut feed = GrokBotFeed::new(vec.since_ms, "local:test");
+            let roster_bytes = serde_json::to_vec(&vec.roster_blob).unwrap();
+            feed.ingest_roster_blob(&vec.account, &roster_bytes)
+                .expect("ingest roster");
+            let transcript_bytes = serde_json::to_vec(&vec.transcript_blob).unwrap();
+            let emitted = feed
+                .ingest_transcript_blob(&vec.account, &vec.bot, &transcript_bytes, 1_792_411_200)
+                .expect("ingest transcript");
+            assert_eq!(emitted.len(), vec.expected_events.len(), "vector {}", vec.id);
+            for (ev, exp) in emitted.iter().zip(vec.expected_events.iter()) {
+                assert_eq!(ev.agent.session_id, exp.speaker_session, "vector {}", vec.id);
+                assert!(ev.report_id.ends_with(&format!(":{}", exp.native_id)));
+                assert_eq!(ev.is_opening, exp.is_opening);
+                assert_eq!(ev.body_text, exp.body);
+            }
+            let second_pass = feed
+                .ingest_transcript_blob(&vec.account, &vec.bot, &transcript_bytes, 1_792_411_200)
+                .expect("second pass");
+            assert!(second_pass.is_empty(), "last_seq must deduplicate unchanged entries");
+        }
+    }
+
+    #[test]
+    fn golden_herdr_state_machine_vectors() {
+        let golden = load_golden();
+        assert!(!golden.herdr_vectors.is_empty());
+        for vec in golden.herdr_vectors {
+            let mut feed = HerdrFeed::new("local:test");
+            let mut emitted = Vec::new();
+            for line in &vec.ndjson_lines {
+                let evs = feed
+                    .ingest_ndjson_line(line.as_bytes(), 10_000, 1_792_411_200)
+                    .expect("ingest herdr line");
+                emitted.extend(evs);
+            }
+            assert_eq!(emitted.len(), vec.expected_events.len(), "vector {}", vec.id);
+            for (ev, exp) in emitted.iter().zip(vec.expected_events.iter()) {
+                assert_eq!(ev.agent.session_id, exp.speaker_session, "vector {}", vec.id);
+                assert!(ev.report_id.ends_with(&format!(":{}", exp.native_id)));
+                assert_eq!(ev.is_opening, exp.is_opening);
+                assert_eq!(ev.body_text, exp.body);
+            }
+        }
+    }
+
+    #[test]
+    fn golden_http_wire_vectors_and_live_loopback_socket_roundtrip() {
+        let golden = load_golden();
+        assert!(golden.http_wire_vectors.len() >= 13);
+        let token = "test-secret-token-1234567890123456".to_string();
+        let endpoint = HookEndpoint {
+            tokens: vec![token.clone()],
+            context: HookDecodeContext::default(),
+            preview_mode: false,
+            announces_turn_start: true,
+            announces_turn_finish: true,
+        };
+
+        for vec in golden.http_wire_vectors {
+            let mut prefs = SourcePreferences::default();
+            for p in PlatformId::ALL {
+                prefs.hook_enabled_sources.insert(p.as_str().to_string());
+            }
+            if let Some(disabled) = &vec.disable_platform {
+                prefs.hook_enabled_sources.remove(disabled);
+                prefs.hook_disabled_sources.insert(disabled.clone());
+            }
+
+            let mut wire = format!("{} {} HTTP/1.1\r\n", vec.method, vec.target);
+            for (k, v) in &vec.headers {
+                wire.push_str(&format!("{k}: {v}\r\n"));
+            }
+            wire.push_str(&format!("Content-Length: {}\r\n\r\n{}", vec.body.len(), vec.body));
+
+            let mut known = BTreeSet::new();
+            if vec.seed_duplicate {
+                let _ = endpoint.process_wire_request(
+                    wire.as_bytes(),
+                    &prefs,
+                    &mut known,
+                    1_792_411_200,
+                );
+            }
+            let (status, _) = endpoint.process_wire_request(
+                wire.as_bytes(),
+                &prefs,
+                &mut known,
+                1_792_411_200,
+            );
+            assert_eq!(status.code(), vec.expected_status, "vector {}", vec.id);
+        }
+
+        let listener = HookEndpoint::bind_loopback(0).expect("bind 127.0.0.1:0");
+        let addr = listener.local_addr().expect("local addr");
+        let server_ep = endpoint.clone();
+        let handle = thread::spawn(move || {
+            let mut prefs = SourcePreferences::default();
+            prefs.hook_enabled_sources.insert("codex".to_string());
+            let mut known = BTreeSet::new();
+            server_ep
+                .serve_once(&listener, &mut prefs, &mut known, 1_792_411_200)
+                .expect("serve once")
+        });
+
+        let body = "{\"hook_event_name\":\"Stop\",\"session_id\":\"live-s1\",\"turn_id\":\"live-t1\",\"last_assistant_message\":\"Socket hello\"}";
+        let req = format!(
+            "POST /hook?agent=codex HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut client = TcpStream::connect(addr).expect("connect loopback");
+        client.write_all(req.as_bytes()).expect("write request");
+        let mut resp = String::new();
+        client.read_to_string(&mut resp).expect("read response");
+        assert!(resp.starts_with("HTTP/1.1 201 Created\r\n"));
+
+        let (status, events) = handle.join().expect("server thread join");
+        assert_eq!(status, HookStatus::Created);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].body_text, "Socket hello");
+    }
+
+    #[test]
+    fn golden_installer_vectors_and_legacy_cleanup_in_isolated_temp_home() {
+        let golden = load_golden();
+        assert!(golden.installer_vectors.len() >= 6);
+        let forwarder = b"#!/bin/bash\nexit 0\n";
+
+        for vec in golden.installer_vectors {
+            let tmp = TempDirGuard::new(&vec.id);
+            let grok_home = if vec.use_custom_grok_home {
+                Some(tmp.path.join("custom-grok"))
+            } else {
+                None
+            };
+            let installer = HookInstaller::new(&tmp.path, grok_home.clone());
+            let platform = PlatformId::from_slug(&vec.platform).expect("valid platform");
+            let cfg_path = installer.config_path_for_active(platform).expect("config path");
+
+            let mut init_val = vec.initial_json.clone();
+            if vec.seed_legacy_z_code_command {
+                let cmd = installer.quoted_command("zcode");
+                init_val["hooks"]["events"] = serde_json::json!({
+                    "Stop": [
+                        { "hooks": [{ "type": "command", "command": "other" }] },
+                        { "hooks": [{ "type": "command", "command": cmd }] }
+                    ]
+                });
+            }
+            if !init_val.as_object().unwrap().is_empty() {
+                fs::create_dir_all(cfg_path.parent().unwrap()).unwrap();
+                fs::write(&cfg_path, serde_json::to_vec_pretty(&init_val).unwrap()).unwrap();
+            }
+
+            let res = installer.install(platform, forwarder);
+            if let Some(expected_err) = &vec.expect_error {
+                assert_eq!(expected_err, "switchedOff");
+                assert_eq!(res, Err(HookInstallError::SwitchedOff), "vector {}", vec.id);
+                continue;
+            }
+            res.unwrap_or_else(|e| panic!("vector {} install failed: {:?}", vec.id, e));
+            assert_eq!(
+                installer.is_installed(platform),
+                vec.expect_installed.unwrap_or(true),
+                "vector {}",
+                vec.id
+            );
+
+            let bytes_after_first = fs::read(&cfg_path).unwrap();
+            installer
+                .install(platform, forwarder)
+                .expect("idempotent second install");
+            let bytes_after_second = fs::read(&cfg_path).unwrap();
+            assert_eq!(
+                bytes_after_first, bytes_after_second,
+                "idempotent install must not rewrite {}",
+                vec.id
+            );
+
+            installer.uninstall(platform).expect("uninstall");
+            assert!(!installer.is_installed(platform), "vector {}", vec.id);
+            let after_uninstall_text = fs::read_to_string(&cfg_path).unwrap();
+            assert!(
+                !after_uninstall_text.contains("sonori-hook.sh"),
+                "uninstall must remove sonori-hook.sh from {}",
+                vec.id
+            );
+        }
+
+        let tmp = TempDirGuard::new("legacy-and-symlink");
+        let installer = HookInstaller::new(&tmp.path, None);
+        let gemini_path = installer.config_path_for_legacy(LegacyPlatformId::Gemini);
+        fs::create_dir_all(gemini_path.parent().unwrap()).unwrap();
+        let cmd = installer.quoted_command("gemini");
+        let gemini_json = serde_json::json!({
+            "theme": "keep",
+            "hooks": {
+                "AfterAgent": [{
+                    "hooks": [
+                        { "type": "command", "command": cmd },
+                        { "type": "command", "command": "keep-other" }
+                    ]
+                }]
+            }
+        });
+        fs::write(&gemini_path, serde_json::to_vec_pretty(&gemini_json).unwrap()).unwrap();
+        installer
+            .uninstall_legacy(LegacyPlatformId::Gemini)
+            .expect("uninstall legacy gemini");
+        let cleaned_gemini: Value =
+            serde_json::from_slice(&fs::read(&gemini_path).unwrap()).unwrap();
+        assert_eq!(cleaned_gemini["theme"], "keep");
+        assert_eq!(
+            cleaned_gemini["hooks"]["AfterAgent"][0]["hooks"],
+            serde_json::json!([{ "type": "command", "command": "keep-other" }])
+        );
+
+        let opencode_path = installer.config_path_for_legacy(LegacyPlatformId::OpenCode);
+        fs::create_dir_all(opencode_path.parent().unwrap()).unwrap();
+        fs::write(&opencode_path, b"// user edited plugin").unwrap();
+        assert_eq!(
+            installer.uninstall_legacy(LegacyPlatformId::OpenCode),
+            Err(HookInstallError::EditedPluginRetained)
+        );
+        assert!(opencode_path.exists());
+
+        #[cfg(unix)]
+        {
+            let target = tmp.path.join("real-target.json");
+            fs::write(&target, b"{}").unwrap();
+            let codex_path = installer.config_path_for_active(PlatformId::Codex).unwrap();
+            fs::create_dir_all(codex_path.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(&target, &codex_path).unwrap();
+            assert_eq!(
+                installer.install(PlatformId::Codex, forwarder),
+                Err(HookInstallError::Symlink)
+            );
+        }
+    }
+
+    #[test]
+    fn all_nine_source_decoders_implement_trait_uniformly() {
+        let decoders: Vec<Box<dyn SourceDecoder>> = vec![
+            Box::new(CindyDecoder::default()),
+            Box::new(ClaudeCodeDecoder::default()),
+            Box::new(CodexDecoder::default()),
+            Box::new(DeepSeekHarnessDecoder::default()),
+            Box::new(AntigravityDecoder::default()),
+            Box::new(GrokBuildDecoder::default()),
+            Box::new(ZCodeDecoder::default()),
+            Box::new(GrokBotDecoder::default()),
+            Box::new(HerdrDecoder::default()),
+        ];
+        let ids: Vec<&str> = decoders.iter().map(|d| d.platform_id()).collect();
+        let canonical: Vec<String> = canonical_platforms().into_iter().map(|p| p.id).collect();
+        let canonical_refs: Vec<&str> = canonical.iter().map(String::as_str).collect();
+        assert_eq!(ids, canonical_refs);
     }
 }
