@@ -5,6 +5,8 @@
 pub mod brand;
 pub mod lineup_wall;
 pub mod menu_panel;
+pub mod onboarding_view;
+pub mod settings_view;
 pub mod theme;
 pub mod voice_drawer;
 
@@ -14,6 +16,8 @@ pub use brand::{
 };
 pub use lineup_wall::*;
 pub use menu_panel::*;
+pub use onboarding_view::*;
+pub use settings_view::*;
 pub use theme::{AppearanceMode, Font, FontToken, Motion, Opacity, Radius, Size, Surface, SurfacePalette, Theme};
 pub use voice_drawer::*;
 
