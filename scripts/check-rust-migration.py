@@ -81,6 +81,22 @@ def check_architecture_boundaries() -> None:
         raise SystemExit(
             f"[FAIL] sonori-ui must only project ViewModelSnapshot -> UserIntent, found forbidden deps: {sorted(ui_bad)}"
         )
+
+    banned_glue_tokens = (
+        "WKWebView",
+        "loadHTMLString",
+        "#[link(name = \"WebKit\"",
+        "/usr/bin/curl",
+    )
+    for rs_file in sorted((ROOT / "crates").rglob("*.rs")):
+        content = rs_file.read_text(encoding="utf-8")
+        for token in banned_glue_tokens:
+            if token in content:
+                rel = rs_file.relative_to(ROOT)
+                raise SystemExit(
+                    f"[FAIL] Banned glue token {token!r} found in {rel}; use native gpui-kit components and Rust async runtime"
+                )
+
     print("architecture-boundaries: PASS")
 
 
