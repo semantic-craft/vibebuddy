@@ -24,6 +24,8 @@ FORBIDDEN_IN_DOMAIN = {
     "axum",
     "gpui",
     "gpui-component",
+    "gpui-kit",
+    "gpui-tray",
     "objc2",
     "sonori-macos-sys",
     "sonori-ingest",
@@ -80,6 +82,11 @@ def check_architecture_boundaries() -> None:
     if ui_bad:
         raise SystemExit(
             f"[FAIL] sonori-ui must only project ViewModelSnapshot -> UserIntent, found forbidden deps: {sorted(ui_bad)}"
+        )
+
+    if "gpui-kit" not in pkgs["sonori-ui"] or "gpui-tray" not in pkgs["sonori-ui"]:
+        raise SystemExit(
+            f"[FAIL] sonori-ui must depend on gpui-kit and gpui-tray, found: {sorted(pkgs['sonori-ui'])}"
         )
 
     banned_glue_tokens = (

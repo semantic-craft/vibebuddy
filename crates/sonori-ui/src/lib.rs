@@ -2,6 +2,8 @@
 //! Strictly consumes `sonori_contract::ViewModelSnapshot` and emits `sonori_contract::UserIntent`.
 //! Never imports `sonori-ingest` or network clients directly.
 
+pub mod theme;
+
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
     canonical_platforms, AxIdentifier, OnboardingHookState, OnboardingStep, OverriddenField,
