@@ -46,11 +46,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui -p sonori-macos-sys` 全部 `PASS`，菜单栏面板状态投影与快捷键动作全覆盖。
 - **Evidence**: 6024b06;crates/sonori-macos-sys/src/lib.rs;crates/sonori-ui/src/menu_panel.rs;crates/sonori-ui/src/lib.rs;scripts/check-rust-migration.py
 
-### [ ] Slice D: 原版三栏阵容墙窗口 `LineupWall`（1180×740：左栏平台导航 + 中栏说话者列表）
+### [x] Slice D: 原版三栏阵容墙窗口 `LineupWall`（1180×740：左栏平台导航 + 中栏说话者列表）
 - **Playbook**: `Feature`
 - **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md` §3.2、`crates/sonori-ui/src/theme.rs`、`crates/sonori-ui/src/brand.rs`、按需查 `git show 52c4997~1:Sources/SonoriApp/LineupWall.swift`】新建 `crates/sonori-ui/src/lineup_wall.rs`，使用 `gpui_kit::component::resizable::h_resizable`、`Sidebar`、`List`、`TabBar`、`Tag::outline()` 与 `Switch` 1:1 还原 1180×740 的 `"阵容"` 窗口：左栏 280pt（`setupProgress` 进度卡、`"全部"`、9 大平台 28pt `BrandTile` 行与绿点状态、`"我的分组"`）；中栏（统一工具栏含 220pt `"搜索说话者或音色"` 与 `"新建分组…"`，`lifecycleBar` 含 `使用中`/`不活跃` 计数分段与队列状态，按平台分组的说话者行含 20pt `BrandTile`、继承音色芯片、规则图标、64pt 时间列、试听按钮与行尾独立静音 `Switch`）。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-ui` 全部 `PASS`，三栏布局、筛选、分组与行内静音切换测试通过。
-- **Evidence**: `PENDING`
+- **Evidence**: d12af9e;crates/sonori-ui/src/lineup_wall.rs;crates/sonori-ui/src/lib.rs;scripts/check-rust-migration.py
 
 ### [ ] Slice E: 原版右侧四段手风琴声音抽屉 `LineupVoiceDrawer`（380pt 检查器）
 - **Playbook**: `Feature`
