@@ -393,6 +393,157 @@ impl IngestEvent {
     }
 }
 
+/// Quiet / Do-Not-Disturb mode (`PlaybackController.QuietMode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum QuietMode {
+    Off,
+    Manual,
+    Timed {
+        #[serde(rename = "untilSecs")]
+        until_secs: i64,
+    },
+}
+
+impl Default for QuietMode {
+    fn default() -> Self {
+        Self::Off
+    }
+}
+
+/// Platform connection status shown in menu bar and sources settings (`PlatformLink` in `MenuBarShell.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum PlatformLink {
+    AwaitingOptIn,
+    TurnedOff,
+    HookInstalled,
+    HookReceived { count: usize },
+    Unlinked,
+    External,
+    Watching,
+    AwaitingPlugin,
+}
+
+impl PlatformLink {
+    pub fn is_connected(self) -> bool {
+        matches!(
+            self,
+            Self::HookInstalled | Self::HookReceived { .. } | Self::External | Self::Watching
+        )
+    }
+
+    pub fn label(self) -> String {
+        match self {
+            Self::AwaitingOptIn => "未启用".to_string(),
+            Self::TurnedOff => "已停用".to_string(),
+            Self::HookInstalled => "Hook 已安装 · 等待首条回报".to_string(),
+            Self::HookReceived { count } => {
+                if count > 0 {
+                    format!("已收到 {count} 条回报")
+                } else {
+                    "已收到回报".to_string()
+                }
+            }
+            Self::Unlinked => "未安装 Hook".to_string(),
+            Self::External => "等待新任务完成 · 只读监听".to_string(),
+            Self::Watching => "等待首条回报 · 本机监听中".to_string(),
+            Self::AwaitingPlugin => "等待 Cindy 回报".to_string(),
+        }
+    }
+}
+
+/// Bundled quick voice-combo preset identifiers (`LineupVoiceDrawer.QuickPreset`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum QuickPresetId {
+    Serious,
+    Sajiao,
+    Coquettish,
+    Sultry,
+    Huola,
+    #[serde(rename = "shape.action")]
+    ShapeAction,
+}
+
+impl QuickPresetId {
+    pub const ALL: [Self; 6] = [
+        Self::Serious,
+        Self::Sajiao,
+        Self::Coquettish,
+        Self::Sultry,
+        Self::Huola,
+        Self::ShapeAction,
+    ];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Serious => "serious",
+            Self::Sajiao => "sajiao",
+            Self::Coquettish => "coquettish",
+            Self::Sultry => "sultry",
+            Self::Huola => "huola",
+            Self::ShapeAction => "shape.action",
+        }
+    }
+
+    pub fn ax_id(self) -> &'static str {
+        match self {
+            Self::Serious => "preset.serious",
+            Self::Sajiao => "preset.sajiao",
+            Self::Coquettish => "preset.coquettish",
+            Self::Sultry => "preset.sultry",
+            Self::Huola => "preset.huola",
+            Self::ShapeAction => "preset.shape.action",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Serious => "严肃播报",
+            Self::Sajiao => "撒娇少女",
+            Self::Coquettish => "清甜",
+            Self::Sultry => "微醺",
+            Self::Huola => "火辣少妇",
+            Self::ShapeAction => "行动优先",
+        }
+    }
+
+    pub fn subtitle(self) -> &'static str {
+        match self {
+            Self::Serious => "新闻播音员：正式、克制、吐字清晰",
+            Self::Sajiao => "软糯黏人，爱撒娇求夸，带一点小得意",
+            Self::Coquettish => "清甜轻快，带一点小俏皮",
+            Self::Sultry => "慵懒温柔，略带俏皮暧昧",
+            Self::Huola => "热情直接，火辣泼辣，带一点调情",
+            Self::ShapeAction => "只改播报内容：第一句就是你下一步能做的事",
+        }
+    }
+}
+
+/// Overridden speaker configuration dimensions in canonical summary order (`LineupVoiceDrawer.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OverriddenField {
+    Voice,
+    Persona,
+    Delivery,
+    ReadingMode,
+    PromptRule,
+}
+
+impl OverriddenField {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Voice => "音色",
+            Self::Persona => "人设",
+            Self::Delivery => "演绎",
+            Self::ReadingMode => "朗读方式",
+            Self::PromptRule => "提示规则",
+        }
+    }
+}
+
 /// Explicit user actions emitted by GPUI views (`sonori-ui`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "intent", rename_all = "camelCase")]
@@ -405,6 +556,23 @@ pub enum UserIntent {
     PinSpeaker { speaker: SpeakerIdentity, pinned: bool },
     SetSpeakerVoice { speaker: SpeakerIdentity, voice_id: String },
     FollowPlatformVoice { speaker: SpeakerIdentity },
+    ApplyQuickPreset {
+        speaker: SpeakerIdentity,
+        preset: QuickPresetId,
+    },
+    SetSpeakerRate {
+        speaker: SpeakerIdentity,
+        rate_milli: u16,
+    },
+    SetSpeakerVolume {
+        speaker: SpeakerIdentity,
+        volume_milli: u16,
+    },
+    SetSpeakerMuted {
+        speaker: SpeakerIdentity,
+        muted: bool,
+    },
+    RetryReport { report_id: String },
     OpenWindow { window: ShellWindowId },
     CloseWindow { window: ShellWindowId },
     SelectSettingsPanel { panel: SettingsPanelId },
@@ -492,6 +660,7 @@ pub struct AxIdentifier;
 
 impl AxIdentifier {
     pub const MENU_ICON: &'static str = "menuIcon";
+    pub const MENU_PHASE: &'static str = "sonori.menu.phase";
     pub const SETTINGS_WINDOW: &'static str = "settingsWindow";
     pub const SUMMARY_CONNECT: &'static str = "summaryConnect";
     pub const LINEUP_NEW_GROUP: &'static str = "lineup(newGroup)";
@@ -499,6 +668,21 @@ impl AxIdentifier {
     pub const PANEL_SKIP: &'static str = "panelSkip";
     pub const PANEL_QUIET: &'static str = "panelQuiet";
     pub const PANEL_QUIT: &'static str = "panelQuit";
+    pub const DRAWER_TABS: &'static str = "tabs";
+    pub const COMBO_VOICE: &'static str = "combo.voice";
+    pub const COMBO_VOICE_TOGGLE: &'static str = "combo.voice.toggle";
+    pub const COMBO_PERSONA: &'static str = "combo.persona";
+    pub const COMBO_PERSONA_TOGGLE: &'static str = "combo.persona.toggle";
+    pub const COMBO_DELIVERY: &'static str = "combo.delivery";
+    pub const COMBO_DELIVERY_TOGGLE: &'static str = "combo.delivery.toggle";
+    pub const COMBO_SHAPE: &'static str = "combo.shape";
+    pub const COMBO_SHAPE_TOGGLE: &'static str = "combo.shape.toggle";
+    pub const FOLLOW_VOICE: &'static str = "followVoice";
+    pub const RATE_SLIDER: &'static str = "rate";
+    pub const VOLUME_SLIDER: &'static str = "volume";
+    pub const LANGUAGE_WARNING: &'static str = "languageWarning";
+    pub const INHERITANCE_RESET: &'static str = "inheritance";
+    pub const PREVIEW_BUTTON: &'static str = "preview";
 }
 
 /// Deterministic host transition input stepped by `sonori-macos-sys::HostShellMachine`.

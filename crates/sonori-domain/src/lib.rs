@@ -688,9 +688,20 @@ impl CoreReducer for CoreState {
                 }
                 UserIntent::SkipPlayback
                 | UserIntent::ToggleQuiet { .. }
+                | UserIntent::RetryReport { .. }
                 | UserIntent::OpenWindow { .. }
                 | UserIntent::CloseWindow { .. }
                 | UserIntent::SelectSettingsPanel { .. } => {}
+                UserIntent::ApplyQuickPreset { speaker, .. }
+                | UserIntent::SetSpeakerRate { speaker, .. }
+                | UserIntent::SetSpeakerVolume { speaker, .. }
+                | UserIntent::SetSpeakerMuted { speaker, .. } => {
+                    let norm = normalize_speaker_identity(&speaker);
+                    if !is_retired_platform(&norm.source) {
+                        self.ensure_speaker_provisioned(&norm);
+                        effects.push(DomainEffect::PersistSettingsOnly);
+                    }
+                }
                 UserIntent::PinSpeaker { speaker, pinned } => {
                     let norm = normalize_speaker_identity(&speaker);
                     if !is_retired_platform(&norm.source) {
