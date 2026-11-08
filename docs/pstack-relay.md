@@ -41,11 +41,11 @@
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-app -p sonori-macos-sys` 全部 `PASS`，且带 `--ui-smoke-test` 启动 `sonori-rust` 能生成全 `passed` 的 smoke JSON 报告。
 - **Evidence**: 70c116f;crates/sonori-contract/src/lib.rs;crates/sonori-macos-sys/src/lib.rs;crates/sonori-ui/src/lib.rs;crates/sonori-app/src/lib.rs;Tests/golden/host_smoke_invariants.json
 
-### [ ] Slice C: 纯内存领域状态机完整闭环（`sonori-domain`）
+### [x] Slice C: 纯内存领域状态机完整闭环（`sonori-domain`）
 - **Playbook**: `Feature`
 - **Outcome**: 导出说话者继承、平台默认音色单一所有权（`#273`）、开场与完成去重、完成先到跳过未播开场、`state.json` 仅存设置不存正文、以及旧 SQLite 一次性迁移的 Golden 向量（`tests/golden/domain_state.json`），并在 `crates/sonori-domain` 中以 100% 纯函数实现。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && cargo test -p sonori-domain` 全部 `PASS`，且棘轮计数高于 Slice B。
-- **Evidence**: `PENDING`
+- **Evidence**: 5194020;crates/sonori-contract/src/lib.rs;crates/sonori-domain/src/lib.rs;Tests/golden/domain_state.json
 
 ### [ ] Slice D: 系统语言检查、钥匙串队列与摘要一次重写管道（`sonori-macos-sys` + `sonori-audio`）
 - **Playbook**: `Feature`
