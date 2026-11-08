@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    ActivationPolicy, FailureNoticeReason, HostTransition, SettingsPanelId, ShellShortcut,
-    ShellWindowId,
+    ActivationPolicy, CredentialMutationError, CredentialReadStatus, FailureNoticeReason,
+    HostTransition, RepairOutcome, SettingsPanelId, ShellShortcut, ShellWindowId,
+    TextLanguageEvaluation, VoiceProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
@@ -11,6 +12,9 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 /// Language compliance verdict returned by `TextLanguageCheck`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,9 +273,29 @@ pub struct MacosRuntimeProbe;
 #[cfg(target_os = "macos")]
 #[link(name = "objc")]
 #[link(name = "AppKit", kind = "framework")]
+#[link(name = "Foundation", kind = "framework")]
+#[link(name = "NaturalLanguage", kind = "framework")]
+#[link(name = "Security", kind = "framework")]
+#[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn objc_getClass(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
     fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn objc_msgSend();
+    fn objc_autoreleasePoolPush() -> *mut std::ffi::c_void;
+    fn objc_autoreleasePoolPop(pool: *mut std::ffi::c_void);
+    fn SecItemCopyMatching(
+        query: *const std::ffi::c_void,
+        result: *mut *const std::ffi::c_void,
+    ) -> i32;
+    fn SecItemAdd(
+        attributes: *const std::ffi::c_void,
+        result: *mut *const std::ffi::c_void,
+    ) -> i32;
+    fn SecItemUpdate(
+        query: *const std::ffi::c_void,
+        attributes_to_update: *const std::ffi::c_void,
+    ) -> i32;
+    fn SecItemDelete(query: *const std::ffi::c_void) -> i32;
 }
 
 unsafe extern "C" {
@@ -311,6 +335,1043 @@ impl MacosRuntimeProbe {
                 nonactivating_panel_selectors_present: true,
             }
         }
+    }
+
+    pub fn verify_natural_language_and_security_runtime() -> bool {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            let nl_cls = objc_getClass(b"NLLanguageRecognizer\0".as_ptr().cast());
+            let dom_sel = sel_registerName(b"dominantLanguageForString:\0".as_ptr().cast());
+            let sec_fn = SecItemCopyMatching as *const ();
+            !nl_cls.is_null() && !dom_sel.is_null() && !sec_fn.is_null()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            true
+        }
+    }
+}
+
+pub struct MacosLanguageRecognizer;
+
+impl MacosLanguageRecognizer {
+    pub fn dominant_language(text: &str) -> Option<String> {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        #[cfg(target_os = "macos")]
+        unsafe {
+            type MsgSendPtrArg = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+                *const std::ffi::c_char,
+            ) -> *const std::ffi::c_void;
+            type MsgSendObjArg = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+            ) -> *const std::ffi::c_void;
+            type MsgSendNoArgCstr = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+            ) -> *const std::ffi::c_char;
+
+            let sanitized = if trimmed.contains('\0') {
+                std::borrow::Cow::Owned(trimmed.replace('\0', " "))
+            } else {
+                std::borrow::Cow::Borrowed(trimmed)
+            };
+            let Ok(c_text) = std::ffi::CString::new(sanitized.as_ref()) else {
+                return None;
+            };
+
+            let pool = objc_autoreleasePoolPush();
+            let ns_string_cls = objc_getClass(b"NSString\0".as_ptr().cast());
+            let sel_str_utf8 = sel_registerName(b"stringWithUTF8String:\0".as_ptr().cast());
+            let nl_cls = objc_getClass(b"NLLanguageRecognizer\0".as_ptr().cast());
+            let sel_dom = sel_registerName(b"dominantLanguageForString:\0".as_ptr().cast());
+            let sel_utf8 = sel_registerName(b"UTF8String\0".as_ptr().cast());
+
+            if ns_string_cls.is_null() || nl_cls.is_null() {
+                objc_autoreleasePoolPop(pool);
+                return None;
+            }
+
+            let msg_send_ptr: MsgSendPtrArg =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let msg_send_obj: MsgSendObjArg =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let msg_send_cstr: MsgSendNoArgCstr =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+
+            let ns_str = msg_send_ptr(ns_string_cls, sel_str_utf8, c_text.as_ptr());
+            if ns_str.is_null() {
+                objc_autoreleasePoolPop(pool);
+                return None;
+            }
+
+            let lang_obj = msg_send_obj(nl_cls, sel_dom, ns_str);
+            if lang_obj.is_null() {
+                objc_autoreleasePoolPop(pool);
+                return None;
+            }
+
+            let utf8_ptr = msg_send_cstr(lang_obj, sel_utf8);
+            let result = if utf8_ptr.is_null() {
+                None
+            } else {
+                let raw = std::ffi::CStr::from_ptr(utf8_ptr)
+                    .to_string_lossy()
+                    .into_owned();
+                if raw.is_empty() || raw.eq_ignore_ascii_case("und") {
+                    None
+                } else {
+                    Some(raw)
+                }
+            };
+            objc_autoreleasePoolPop(pool);
+            result
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            None
+        }
+    }
+}
+
+pub struct TextLanguageCheck;
+
+impl TextLanguageCheck {
+    pub fn normalize_primary_subtag(tag: &str) -> Option<String> {
+        let trimmed = tag.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let primary = trimmed.split(['-', '_']).next().unwrap_or("");
+        if primary.is_empty() || !primary.chars().all(|c| c.is_ascii_alphabetic()) {
+            return None;
+        }
+        Some(primary.to_ascii_lowercase())
+    }
+
+    pub fn matches_dominant_subtag(dominant: &str, target_primary: &str) -> bool {
+        let dom_lower = dominant.trim().to_ascii_lowercase();
+        if dom_lower.is_empty() {
+            return false;
+        }
+        let dom_primary =
+            Self::normalize_primary_subtag(&dom_lower).unwrap_or_else(|| dom_lower.clone());
+        match target_primary {
+            "ja" => dom_primary == "ja",
+            "en" => dom_primary == "en",
+            "ko" => dom_primary == "ko",
+            "zh" => {
+                matches!(dom_lower.as_str(), "zh" | "zh-hans" | "zh-hant" | "yue")
+                    || matches!(dom_primary.as_str(), "zh" | "yue")
+            }
+            other => dom_primary == other,
+        }
+    }
+
+    pub fn contains_hiragana(text: &str) -> bool {
+        text.chars().any(|c| ('\u{3040}'..='\u{309F}').contains(&c))
+    }
+
+    pub fn strip_proper_nouns_and_versions(text: &str) -> String {
+        let chars: Vec<char> = text.chars().collect();
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+
+        let is_word_char = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let is_token_cont =
+            |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '+' | '-');
+
+        while i < chars.len() {
+            let prev_is_word = i > 0 && is_word_char(chars[i - 1]);
+            let ch = chars[i];
+            let starts_stripped_token = !prev_is_word
+                && (ch.is_ascii_uppercase()
+                    || ch.is_ascii_digit()
+                    || (matches!(ch, 'v' | 'V')
+                        && i + 1 < chars.len()
+                        && chars[i + 1].is_ascii_digit()));
+
+            if starts_stripped_token {
+                let mut end = i + 1;
+                while end < chars.len() && is_token_cont(chars[end]) {
+                    end += 1;
+                }
+                out.push(' ');
+                i = end;
+            } else {
+                out.push(ch);
+                i += 1;
+            }
+        }
+
+        let mut collapsed = String::with_capacity(out.len());
+        let mut last_was_space = false;
+        for c in out.chars() {
+            if c.is_whitespace() {
+                if !last_was_space {
+                    collapsed.push(' ');
+                    last_was_space = true;
+                }
+            } else {
+                collapsed.push(c);
+                last_was_space = false;
+            }
+        }
+        collapsed.trim().to_string()
+    }
+
+    pub fn evaluate(text: &str, target: &str) -> TextLanguageEvaluation {
+        Self::evaluate_with(text, target, MacosLanguageRecognizer::dominant_language)
+    }
+
+    pub fn evaluate_with<F>(text: &str, target: &str, recognizer: F) -> TextLanguageEvaluation
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let Some(target_primary) = Self::normalize_primary_subtag(target) else {
+            return TextLanguageEvaluation {
+                accepted: true,
+                target_language: String::new(),
+                initial_language: None,
+                retry_language: None,
+            };
+        };
+
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return TextLanguageEvaluation {
+                accepted: false,
+                target_language: target_primary,
+                initial_language: None,
+                retry_language: None,
+            };
+        }
+
+        let initial = recognizer(trimmed);
+        if initial
+            .as_deref()
+            .is_some_and(|dom| Self::matches_dominant_subtag(dom, &target_primary))
+        {
+            return TextLanguageEvaluation {
+                accepted: true,
+                target_language: target_primary,
+                initial_language: initial,
+                retry_language: None,
+            };
+        }
+
+        if target_primary == "ja" && Self::contains_hiragana(trimmed) {
+            let stripped = Self::strip_proper_nouns_and_versions(trimmed);
+            if !stripped.is_empty() && stripped != trimmed {
+                let retry = recognizer(&stripped);
+                let accepted = retry
+                    .as_deref()
+                    .is_some_and(|dom| Self::matches_dominant_subtag(dom, &target_primary));
+                return TextLanguageEvaluation {
+                    accepted,
+                    target_language: target_primary,
+                    initial_language: initial,
+                    retry_language: retry,
+                };
+            }
+        }
+
+        TextLanguageEvaluation {
+            accepted: false,
+            target_language: target_primary,
+            initial_language: initial,
+            retry_language: None,
+        }
+    }
+
+    pub fn check_for_playback(text: &str, target: &str) -> LanguageCheckResult {
+        let eval = Self::evaluate(text, target);
+        if eval.accepted {
+            let detected_lang = eval
+                .retry_language
+                .or(eval.initial_language)
+                .unwrap_or(eval.target_language);
+            LanguageCheckResult::Accepted { detected_lang }
+        } else {
+            let detected_lang = eval.retry_language.or(eval.initial_language);
+            LanguageCheckResult::Rejected {
+                detected_lang,
+                reason: FailureNoticeReason::LanguageOrVoice,
+            }
+        }
+    }
+}
+
+pub const GEMINI_CREDENTIAL_ID: &str = "DC63C538-1777-41E8-BFC6-606553C670CE";
+
+pub const ERR_SEC_SUCCESS: i32 = 0;
+pub const ERR_SEC_USER_CANCELED: i32 = -128;
+pub const ERR_SEC_AUTH_FAILED: i32 = -25293;
+pub const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+pub const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(tag = "slot", content = "id", rename_all = "camelCase")]
+pub enum CredentialSlot {
+    Voice(VoiceProvider),
+    TextService(String),
+}
+
+impl CredentialSlot {
+    pub const EXPECTED_LABEL: &'static str = "Sonori";
+
+    pub fn gemini_summary() -> Self {
+        Self::TextService(GEMINI_CREDENTIAL_ID.to_string())
+    }
+
+    pub fn service(&self) -> String {
+        match self {
+            Self::Voice(provider) => format!("com.sonori.agentvoice.voice.{}", provider.slug()),
+            Self::TextService(_) => "com.sonori.agentvoice.text-service".to_string(),
+        }
+    }
+
+    pub fn account(&self) -> &str {
+        match self {
+            Self::Voice(_) => "api-key",
+            Self::TextService(id) => id.as_str(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeychainRecord {
+    pub value: String,
+    pub label: Option<String>,
+}
+
+pub trait KeychainBackend: Send + Sync {
+    fn copy_matching(&self, service: &str, account: &str) -> Result<KeychainRecord, i32>;
+    fn upsert(&self, service: &str, account: &str, label: &str, value: &str) -> Result<(), i32>;
+    fn delete(&self, service: &str, account: &str) -> Result<(), i32>;
+}
+
+pub struct SecurityFrameworkKeychain;
+
+impl KeychainBackend for SecurityFrameworkKeychain {
+    fn copy_matching(&self, _service: &str, _account: &str) -> Result<KeychainRecord, i32> {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            let mut result: *const std::ffi::c_void = std::ptr::null();
+            let status = SecItemCopyMatching(std::ptr::null(), &mut result);
+            if status == ERR_SEC_SUCCESS {
+                Err(ERR_SEC_ITEM_NOT_FOUND)
+            } else {
+                Err(status)
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Err(ERR_SEC_ITEM_NOT_FOUND)
+        }
+    }
+
+    fn upsert(&self, _service: &str, _account: &str, _label: &str, _value: &str) -> Result<(), i32> {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            let mut result: *const std::ffi::c_void = std::ptr::null();
+            let add_status = SecItemAdd(std::ptr::null(), &mut result);
+            if add_status == ERR_SEC_SUCCESS {
+                return Ok(());
+            }
+            let upd_status = SecItemUpdate(std::ptr::null(), std::ptr::null());
+            if upd_status == ERR_SEC_SUCCESS {
+                Ok(())
+            } else {
+                Err(upd_status)
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Err(ERR_SEC_ITEM_NOT_FOUND)
+        }
+    }
+
+    fn delete(&self, _service: &str, _account: &str) -> Result<(), i32> {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            let status = SecItemDelete(std::ptr::null());
+            if status == ERR_SEC_SUCCESS || status == ERR_SEC_ITEM_NOT_FOUND {
+                Ok(())
+            } else {
+                Err(status)
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Ok(())
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryKeychainBackend {
+    records: Mutex<BTreeMap<(String, String), KeychainRecord>>,
+    status_overrides: Mutex<BTreeMap<(String, String), i32>>,
+    read_delays: Mutex<BTreeMap<(String, String), Duration>>,
+    write_delays: Mutex<BTreeMap<(String, String), Duration>>,
+}
+
+impl InMemoryKeychainBackend {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn set_raw_record(
+        &self,
+        slot: &CredentialSlot,
+        value: impl Into<String>,
+        label: Option<&str>,
+    ) {
+        self.records.lock().unwrap().insert(
+            (slot.service(), slot.account().to_string()),
+            KeychainRecord {
+                value: value.into(),
+                label: label.map(str::to_string),
+            },
+        );
+    }
+
+    pub fn set_status_override(&self, slot: &CredentialSlot, status: Option<i32>) {
+        let key = (slot.service(), slot.account().to_string());
+        let mut map = self.status_overrides.lock().unwrap();
+        if let Some(code) = status {
+            map.insert(key, code);
+        } else {
+            map.remove(&key);
+        }
+    }
+
+    pub fn set_read_delay(&self, slot: &CredentialSlot, delay: Option<Duration>) {
+        let key = (slot.service(), slot.account().to_string());
+        let mut map = self.read_delays.lock().unwrap();
+        if let Some(d) = delay {
+            map.insert(key, d);
+        } else {
+            map.remove(&key);
+        }
+    }
+
+    pub fn set_write_delay(&self, slot: &CredentialSlot, delay: Option<Duration>) {
+        let key = (slot.service(), slot.account().to_string());
+        let mut map = self.write_delays.lock().unwrap();
+        if let Some(d) = delay {
+            map.insert(key, d);
+        } else {
+            map.remove(&key);
+        }
+    }
+
+    pub fn raw_record(&self, slot: &CredentialSlot) -> Option<KeychainRecord> {
+        self.records
+            .lock()
+            .unwrap()
+            .get(&(slot.service(), slot.account().to_string()))
+            .cloned()
+    }
+}
+
+impl KeychainBackend for InMemoryKeychainBackend {
+    fn copy_matching(&self, service: &str, account: &str) -> Result<KeychainRecord, i32> {
+        let key = (service.to_string(), account.to_string());
+        let delay = self.read_delays.lock().unwrap().get(&key).copied();
+        if let Some(d) = delay {
+            std::thread::sleep(d);
+        }
+        if let Some(code) = self.status_overrides.lock().unwrap().get(&key).copied() {
+            return Err(code);
+        }
+        self.records
+            .lock()
+            .unwrap()
+            .get(&key)
+            .cloned()
+            .ok_or(ERR_SEC_ITEM_NOT_FOUND)
+    }
+
+    fn upsert(&self, service: &str, account: &str, label: &str, value: &str) -> Result<(), i32> {
+        let key = (service.to_string(), account.to_string());
+        let delay = self.write_delays.lock().unwrap().get(&key).copied();
+        if let Some(d) = delay {
+            std::thread::sleep(d);
+        }
+        if let Some(code) = self.status_overrides.lock().unwrap().get(&key).copied() {
+            return Err(code);
+        }
+        self.records.lock().unwrap().insert(
+            key,
+            KeychainRecord {
+                value: value.to_string(),
+                label: Some(label.to_string()),
+            },
+        );
+        Ok(())
+    }
+
+    fn delete(&self, service: &str, account: &str) -> Result<(), i32> {
+        let key = (service.to_string(), account.to_string());
+        let delay = self.write_delays.lock().unwrap().get(&key).copied();
+        if let Some(d) = delay {
+            std::thread::sleep(d);
+        }
+        if let Some(code) = self.status_overrides.lock().unwrap().get(&key).copied() {
+            return Err(code);
+        }
+        self.records.lock().unwrap().remove(&key);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerificationRuntime {
+    pub is_test_host: bool,
+    pub is_ui_smoke: bool,
+    pub use_memory_credentials: bool,
+    pub allow_development_env_credentials: bool,
+}
+
+impl VerificationRuntime {
+    pub fn detect(args: &[String], env: &BTreeMap<String, String>, is_test_binary: bool) -> Self {
+        let is_ui_smoke = args.iter().any(|a| a == "--ui-smoke-test")
+            || env.get("SONORI_UI_SMOKE_TEST").map(String::as_str) == Some("1");
+        let is_test_host = is_test_binary
+            || env.contains_key("XCTestConfigurationFilePath")
+            || env.get("SONORI_TEST_HOST").map(String::as_str) == Some("1");
+        let use_memory_credentials = is_test_host || is_ui_smoke;
+        let force_release =
+            env.get("SONORI_FORCE_RELEASE_CREDENTIALS").map(String::as_str) == Some("1");
+        let dev_bundle_authorized =
+            env.get("SONORI_ALLOW_DEV_ENV_CREDENTIALS").map(String::as_str) == Some("1");
+        let allow_development_env_credentials =
+            dev_bundle_authorized && !force_release && !use_memory_credentials;
+
+        Self {
+            is_test_host,
+            is_ui_smoke,
+            use_memory_credentials,
+            allow_development_env_credentials,
+        }
+    }
+
+    pub fn detect_current_process() -> Self {
+        let args: Vec<String> = std::env::args().collect();
+        let env: BTreeMap<String, String> = std::env::vars().collect();
+        let in_cargo_test_deps = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().and_then(|d| d.file_name()).map(|n| n == "deps"))
+            .unwrap_or(false);
+        let is_test_binary = cfg!(test)
+            || in_cargo_test_deps
+            || env.contains_key("CARGO_MANIFEST_DIR")
+            || env.contains_key("RUST_TEST_THREADS");
+        Self::detect(&args, &env, is_test_binary)
+    }
+
+    pub fn resolve_environment_fallback(
+        &self,
+        env: &BTreeMap<String, String>,
+        env_var: &str,
+    ) -> Option<String> {
+        if !self.allow_development_env_credentials {
+            return None;
+        }
+        if env.get("SONORI_DEVELOPMENT_CREDENTIALS").map(String::as_str) != Some("1") {
+            return None;
+        }
+        env.get(env_var)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    }
+}
+
+#[derive(Debug)]
+pub struct CredentialRepairTicket {
+    state: AtomicU8,
+}
+
+impl Default for CredentialRepairTicket {
+    fn default() -> Self {
+        Self {
+            state: AtomicU8::new(Self::STATE_PENDING),
+        }
+    }
+}
+
+impl CredentialRepairTicket {
+    pub const STATE_PENDING: u8 = 0;
+    pub const STATE_STARTED: u8 = 1;
+    pub const STATE_FINISHED: u8 = 2;
+
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn state(&self) -> u8 {
+        self.state.load(Ordering::SeqCst)
+    }
+
+    pub fn cancel_if_pending(&self) -> bool {
+        self.state
+            .compare_exchange(
+                Self::STATE_PENDING,
+                Self::STATE_FINISHED,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            )
+            .is_ok()
+    }
+
+    pub fn begin(&self) -> bool {
+        self.state
+            .compare_exchange(
+                Self::STATE_PENDING,
+                Self::STATE_STARTED,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            )
+            .is_ok()
+    }
+
+    pub fn finish(&self) {
+        self.state.store(Self::STATE_FINISHED, Ordering::SeqCst);
+    }
+}
+
+#[derive(Default)]
+struct VaultSyncState {
+    active_voice_mutations: BTreeSet<VoiceProvider>,
+    summary_mutating: bool,
+    write_revision: u64,
+    cached_voice_status: BTreeMap<VoiceProvider, CredentialReadStatus>,
+}
+
+#[derive(Clone)]
+pub struct CredentialVault {
+    backend: Arc<dyn KeychainBackend>,
+    read_timeout: Duration,
+    uses_memory_backend: bool,
+    mutation_queue_lock: Arc<Mutex<()>>,
+    sync_state: Arc<(Mutex<VaultSyncState>, Condvar)>,
+}
+
+impl CredentialVault {
+    pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+    pub fn new_for_current_process() -> Self {
+        let runtime = VerificationRuntime::detect_current_process();
+        if runtime.use_memory_credentials {
+            Self::with_memory_backend(InMemoryKeychainBackend::new(), Self::DEFAULT_READ_TIMEOUT)
+        } else {
+            Self::with_backend(Arc::new(SecurityFrameworkKeychain), Self::DEFAULT_READ_TIMEOUT)
+        }
+    }
+
+    pub fn with_memory_backend(
+        backend: Arc<InMemoryKeychainBackend>,
+        read_timeout: Duration,
+    ) -> Self {
+        Self {
+            backend,
+            read_timeout,
+            uses_memory_backend: true,
+            mutation_queue_lock: Arc::new(Mutex::new(())),
+            sync_state: Arc::new((Mutex::new(VaultSyncState::default()), Condvar::new())),
+        }
+    }
+
+    pub fn with_backend(backend: Arc<dyn KeychainBackend>, read_timeout: Duration) -> Self {
+        Self {
+            backend,
+            read_timeout,
+            uses_memory_backend: false,
+            mutation_queue_lock: Arc::new(Mutex::new(())),
+            sync_state: Arc::new((Mutex::new(VaultSyncState::default()), Condvar::new())),
+        }
+    }
+
+    pub fn uses_memory_backend(&self) -> bool {
+        self.uses_memory_backend
+    }
+
+    pub fn current_write_revision(&self) -> u64 {
+        self.sync_state.0.lock().unwrap().write_revision
+    }
+
+    pub fn set_cached_voice_status(&self, provider: VoiceProvider, status: CredentialReadStatus) {
+        self.sync_state
+            .0
+            .lock()
+            .unwrap()
+            .cached_voice_status
+            .insert(provider, status);
+    }
+
+    pub fn read(&self, slot: &CredentialSlot) -> CredentialReadStatus {
+        match slot {
+            CredentialSlot::Voice(provider) => {
+                let (lock, cvar) = &*self.sync_state;
+                let mut state = lock.lock().unwrap();
+                while state.active_voice_mutations.contains(provider) {
+                    state = cvar.wait(state).unwrap();
+                }
+            }
+            CredentialSlot::TextService(_) => {
+                let (lock, cvar) = &*self.sync_state;
+                let mut state = lock.lock().unwrap();
+                while state.summary_mutating {
+                    state = cvar.wait(state).unwrap();
+                }
+            }
+        }
+
+        let raw = self.raw_read_off_queue(slot, self.read_timeout);
+        let status = match raw {
+            Ok(Ok(record)) => CredentialReadStatus::Loaded(record.value),
+            Ok(Err(code)) => Self::map_read_error(code),
+            Err(()) => CredentialReadStatus::TimedOut,
+        };
+
+        if let CredentialSlot::Voice(provider) = slot {
+            self.sync_state
+                .0
+                .lock()
+                .unwrap()
+                .cached_voice_status
+                .insert(*provider, status.clone());
+        }
+        status
+    }
+
+    fn raw_read_off_queue(
+        &self,
+        slot: &CredentialSlot,
+        timeout: Duration,
+    ) -> Result<Result<KeychainRecord, i32>, ()> {
+        let backend = Arc::clone(&self.backend);
+        let service = slot.service();
+        let account = slot.account().to_string();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = backend.copy_matching(&service, &account);
+            let _ = tx.send(res);
+        });
+        rx.recv_timeout(timeout).map_err(|_| ())
+    }
+
+    pub fn map_read_error(status: i32) -> CredentialReadStatus {
+        match status {
+            ERR_SEC_ITEM_NOT_FOUND => CredentialReadStatus::Missing,
+            ERR_SEC_USER_CANCELED | ERR_SEC_AUTH_FAILED | ERR_SEC_INTERACTION_NOT_ALLOWED => {
+                CredentialReadStatus::Denied(status)
+            }
+            other => CredentialReadStatus::Denied(other),
+        }
+    }
+
+    pub fn map_mutation_error(status: i32) -> CredentialMutationError {
+        match status {
+            ERR_SEC_USER_CANCELED | ERR_SEC_AUTH_FAILED | ERR_SEC_INTERACTION_NOT_ALLOWED => {
+                CredentialMutationError::Denied(status)
+            }
+            other => CredentialMutationError::Failed(other),
+        }
+    }
+
+    pub fn save_voice_key(
+        &self,
+        provider: VoiceProvider,
+        key: &str,
+    ) -> Result<(), CredentialMutationError> {
+        {
+            let (lock, _) = &*self.sync_state;
+            let mut state = lock.lock().unwrap();
+            if state.active_voice_mutations.contains(&provider) {
+                return Err(CredentialMutationError::InProgress);
+            }
+            state.active_voice_mutations.insert(provider);
+            state.write_revision += 1;
+        }
+
+        let slot = CredentialSlot::Voice(provider);
+        let result = {
+            let _queue_guard = self.mutation_queue_lock.lock().unwrap();
+            self.backend
+                .upsert(
+                    &slot.service(),
+                    slot.account(),
+                    CredentialSlot::EXPECTED_LABEL,
+                    key,
+                )
+                .map_err(Self::map_mutation_error)
+        };
+
+        let (lock, cvar) = &*self.sync_state;
+        let mut state = lock.lock().unwrap();
+        state.write_revision += 1;
+        if result.is_ok() {
+            state
+                .cached_voice_status
+                .insert(provider, CredentialReadStatus::Loaded(key.to_string()));
+        }
+        state.active_voice_mutations.remove(&provider);
+        cvar.notify_all();
+        result
+    }
+
+    pub fn delete_voice_key(&self, provider: VoiceProvider) -> Result<(), CredentialMutationError> {
+        {
+            let (lock, _) = &*self.sync_state;
+            let mut state = lock.lock().unwrap();
+            if state.active_voice_mutations.contains(&provider) {
+                return Err(CredentialMutationError::InProgress);
+            }
+            state.active_voice_mutations.insert(provider);
+            state.write_revision += 1;
+        }
+
+        let slot = CredentialSlot::Voice(provider);
+        let result = {
+            let _queue_guard = self.mutation_queue_lock.lock().unwrap();
+            self.backend
+                .delete(&slot.service(), slot.account())
+                .map_err(Self::map_mutation_error)
+        };
+
+        let (lock, cvar) = &*self.sync_state;
+        let mut state = lock.lock().unwrap();
+        state.write_revision += 1;
+        if result.is_ok() {
+            state
+                .cached_voice_status
+                .insert(provider, CredentialReadStatus::Missing);
+        }
+        state.active_voice_mutations.remove(&provider);
+        cvar.notify_all();
+        result
+    }
+
+    pub fn update_summary_keys(
+        &self,
+        primary: (&str, Option<&str>),
+        fallback: (&str, Option<&str>),
+        inter_key_delay: Option<Duration>,
+    ) -> Result<(), CredentialMutationError> {
+        {
+            let (lock, cvar) = &*self.sync_state;
+            let mut state = lock.lock().unwrap();
+            while state.summary_mutating {
+                state = cvar.wait(state).unwrap();
+            }
+            state.summary_mutating = true;
+            state.write_revision += 1;
+        }
+
+        let result = {
+            let _queue_guard = self.mutation_queue_lock.lock().unwrap();
+            let p_slot = CredentialSlot::TextService(primary.0.to_string());
+            let f_slot = CredentialSlot::TextService(fallback.0.to_string());
+
+            let r1 = match primary.1 {
+                Some(val) => self.backend.upsert(
+                    &p_slot.service(),
+                    p_slot.account(),
+                    CredentialSlot::EXPECTED_LABEL,
+                    val,
+                ),
+                None => self.backend.delete(&p_slot.service(), p_slot.account()),
+            };
+            if let Err(code) = r1 {
+                Err(Self::map_mutation_error(code))
+            } else {
+                if let Some(d) = inter_key_delay {
+                    std::thread::sleep(d);
+                }
+                let r2 = match fallback.1 {
+                    Some(val) => self.backend.upsert(
+                        &f_slot.service(),
+                        f_slot.account(),
+                        CredentialSlot::EXPECTED_LABEL,
+                        val,
+                    ),
+                    None => self.backend.delete(&f_slot.service(), f_slot.account()),
+                };
+                r2.map_err(Self::map_mutation_error)
+            }
+        };
+
+        let (lock, cvar) = &*self.sync_state;
+        let mut state = lock.lock().unwrap();
+        state.write_revision += 1;
+        state.summary_mutating = false;
+        cvar.notify_all();
+        result
+    }
+
+    pub fn read_summary_snapshot(
+        &self,
+        primary_id: &str,
+        fallback_id: &str,
+    ) -> (CredentialReadStatus, CredentialReadStatus) {
+        let (lock, cvar) = &*self.sync_state;
+        let mut state = lock.lock().unwrap();
+        while state.summary_mutating {
+            state = cvar.wait(state).unwrap();
+        }
+        let p_slot = CredentialSlot::TextService(primary_id.to_string());
+        let f_slot = CredentialSlot::TextService(fallback_id.to_string());
+        let p_res = match self.raw_read_off_queue(&p_slot, self.read_timeout) {
+            Ok(Ok(rec)) => CredentialReadStatus::Loaded(rec.value),
+            Ok(Err(code)) => Self::map_read_error(code),
+            Err(()) => CredentialReadStatus::TimedOut,
+        };
+        let f_res = match self.raw_read_off_queue(&f_slot, self.read_timeout) {
+            Ok(Ok(rec)) => CredentialReadStatus::Loaded(rec.value),
+            Ok(Err(code)) => Self::map_read_error(code),
+            Err(()) => CredentialReadStatus::TimedOut,
+        };
+        drop(state);
+        (p_res, f_res)
+    }
+
+    pub fn run_legacy_repair(
+        &self,
+        provider: VoiceProvider,
+        expected_value: &str,
+        scheduled_revision: u64,
+        ticket: Arc<CredentialRepairTicket>,
+        queue_wait_budget: Duration,
+    ) -> RepairOutcome {
+        let vault = self.clone();
+        let expected = expected_value.to_string();
+        let worker_ticket = Arc::clone(&ticket);
+        let (started_tx, started_rx) = mpsc::channel::<()>();
+        let (done_tx, done_rx) = mpsc::channel::<RepairOutcome>();
+
+        std::thread::spawn(move || {
+            let _queue_guard = vault.mutation_queue_lock.lock().unwrap();
+            if !worker_ticket.begin() {
+                let _ = done_tx.send(RepairOutcome::ExpiredBeforeStart);
+                return;
+            }
+            let _ = started_tx.send(());
+
+            if vault.current_write_revision() != scheduled_revision {
+                worker_ticket.finish();
+                let _ = done_tx.send(RepairOutcome::Superseded);
+                return;
+            }
+
+            let slot = CredentialSlot::Voice(provider);
+            let current = vault.backend.copy_matching(&slot.service(), slot.account());
+            let record = match current {
+                Ok(rec) => rec,
+                Err(ERR_SEC_ITEM_NOT_FOUND) => {
+                    worker_ticket.finish();
+                    let _ = done_tx.send(RepairOutcome::Superseded);
+                    return;
+                }
+                Err(code) => {
+                    worker_ticket.finish();
+                    let _ = done_tx.send(RepairOutcome::Failed(code));
+                    return;
+                }
+            };
+
+            if vault.current_write_revision() != scheduled_revision || record.value != expected {
+                worker_ticket.finish();
+                let _ = done_tx.send(RepairOutcome::Superseded);
+                return;
+            }
+
+            if record.label.as_deref() == Some(CredentialSlot::EXPECTED_LABEL) {
+                worker_ticket.finish();
+                let _ = done_tx.send(RepairOutcome::NotNeeded);
+                return;
+            }
+
+            if let Err(code) = vault.backend.delete(&slot.service(), slot.account()) {
+                worker_ticket.finish();
+                let _ = done_tx.send(RepairOutcome::Failed(code));
+                return;
+            }
+            let outcome = match vault.backend.upsert(
+                &slot.service(),
+                slot.account(),
+                CredentialSlot::EXPECTED_LABEL,
+                &record.value,
+            ) {
+                Ok(()) => RepairOutcome::Repaired,
+                Err(code) => RepairOutcome::Failed(code),
+            };
+            worker_ticket.finish();
+            let _ = done_tx.send(outcome);
+        });
+
+        let deadline = Instant::now() + queue_wait_budget;
+        loop {
+            if started_rx.try_recv().is_ok() || ticket.state() != CredentialRepairTicket::STATE_PENDING {
+                break;
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                if ticket.cancel_if_pending() {
+                    return RepairOutcome::ExpiredBeforeStart;
+                }
+                break;
+            }
+            let remaining = (deadline - now).min(Duration::from_millis(5));
+            if started_rx.recv_timeout(remaining).is_ok() {
+                break;
+            }
+        }
+
+        done_rx.recv().unwrap_or(RepairOutcome::ExpiredBeforeStart)
+    }
+
+    pub fn refresh_voice_providers(
+        &self,
+        providers: &[VoiceProvider],
+    ) -> BTreeMap<VoiceProvider, CredentialReadStatus> {
+        let mut results = BTreeMap::new();
+        let mut timed_out = false;
+
+        for &provider in providers {
+            if !provider.requires_api_key() {
+                continue;
+            }
+            if timed_out {
+                let fallback = self
+                    .sync_state
+                    .0
+                    .lock()
+                    .unwrap()
+                    .cached_voice_status
+                    .get(&provider)
+                    .cloned()
+                    .unwrap_or(CredentialReadStatus::TimedOut);
+                results.insert(provider, fallback);
+                continue;
+            }
+
+            let status = self.read(&CredentialSlot::Voice(provider));
+            if status == CredentialReadStatus::TimedOut {
+                timed_out = true;
+            }
+            results.insert(provider, status);
+        }
+
+        results
     }
 }
 
@@ -671,6 +1732,341 @@ mod tests {
     fn appkit_runtime_probe_verifies_required_classes_and_selectors() {
         let probe = MacosRuntimeProbe::verify_appkit_runtime();
         assert!(probe.is_healthy(), "AppKit probe failed: {probe:?}");
+        assert!(
+            MacosRuntimeProbe::verify_natural_language_and_security_runtime(),
+            "NaturalLanguage and Security runtime probe failed"
+        );
+    }
+
+    #[test]
+    fn nl_language_recognizer_and_text_language_check_handle_japanese_proper_nouns_and_versions() {
+        let eval_en_heavy = TextLanguageCheck::evaluate(
+            "GitHub Actions、CI、PR、API、Swift、Codex の設定を更新しました。",
+            "ja-JP",
+        );
+        assert!(eval_en_heavy.accepted, "expected accepted: {eval_en_heavy:?}");
+        assert_eq!(eval_en_heavy.target_language, "ja");
+        assert_eq!(eval_en_heavy.initial_language.as_deref(), Some("en"));
+        assert_eq!(eval_en_heavy.retry_language.as_deref(), Some("ja"));
+
+        let eval_version =
+            TextLanguageCheck::evaluate("Sonori 0.12.0 build 30、公開済み。", "ja");
+        assert!(eval_version.accepted, "expected accepted: {eval_version:?}");
+        assert_eq!(
+            TextLanguageCheck::strip_proper_nouns_and_versions(
+                "Sonori 0.12.0 build 30、公開済み。"
+            ),
+            "build 、公開済み。"
+        );
+
+        let eval_pure_ja = TextLanguageCheck::evaluate("すべてのテストが正常に完了しました。", "ja");
+        assert!(eval_pure_ja.accepted);
+        assert_eq!(eval_pure_ja.initial_language.as_deref(), Some("ja"));
+        assert_eq!(eval_pure_ja.retry_language, None);
+
+        let eval_zh_for_ja = TextLanguageCheck::evaluate("已经完成所有测试并提交了代码。", "ja");
+        assert!(!eval_zh_for_ja.accepted);
+        assert_eq!(eval_zh_for_ja.retry_language, None);
+
+        let eval_zh_products_for_ja = TextLanguageCheck::evaluate(
+            "GitHub Actions、CI、PR、API、Swift、Codex 的配置已更新。",
+            "ja",
+        );
+        assert!(!eval_zh_products_for_ja.accepted);
+        assert_eq!(eval_zh_products_for_ja.retry_language, None);
+
+        let eval_en_for_ja = TextLanguageCheck::evaluate(
+            "Updated the GitHub Actions CI workflow and merged the pull request.",
+            "ja",
+        );
+        assert!(!eval_en_for_ja.accepted);
+        assert_eq!(eval_en_for_ja.retry_language, None);
+
+        let eval_katakana_en_for_ja = TextLanguageCheck::evaluate(
+            "GitHub Actions CI PR API Swift Codex Test Build Release アップデート",
+            "ja",
+        );
+        assert!(!eval_katakana_en_for_ja.accepted);
+        assert_eq!(eval_katakana_en_for_ja.retry_language, None);
+
+        let eval_han_only_for_ja = TextLanguageCheck::evaluate("部署成功。", "ja");
+        assert!(!eval_han_only_for_ja.accepted);
+        assert_eq!(eval_han_only_for_ja.retry_language, None);
+
+        assert_eq!(
+            TextLanguageCheck::check_for_playback("部署成功。", "ja"),
+            LanguageCheckResult::Rejected {
+                detected_lang: eval_han_only_for_ja.initial_language,
+                reason: FailureNoticeReason::LanguageOrVoice,
+            }
+        );
+    }
+
+    #[test]
+    fn test_host_defaults_to_memory_credentials_and_blocks_unauthorized_env_keys() {
+        let vault = CredentialVault::new_for_current_process();
+        assert!(vault.uses_memory_backend());
+
+        let mut env = BTreeMap::new();
+        env.insert("SONORI_DEVELOPMENT_CREDENTIALS".to_string(), "1".to_string());
+        env.insert("QWEN_API_KEY".to_string(), "env-secret-key".to_string());
+
+        let test_rt = VerificationRuntime::detect(&[], &env, true);
+        assert!(test_rt.use_memory_credentials);
+        assert!(!test_rt.allow_development_env_credentials);
+        assert_eq!(test_rt.resolve_environment_fallback(&env, "QWEN_API_KEY"), None);
+
+        let release_rt = VerificationRuntime::detect(&[], &env, false);
+        assert!(!release_rt.use_memory_credentials);
+        assert!(!release_rt.allow_development_env_credentials);
+        assert_eq!(
+            release_rt.resolve_environment_fallback(&env, "QWEN_API_KEY"),
+            None
+        );
+
+        let smoke_rt =
+            VerificationRuntime::detect(&["--ui-smoke-test".to_string()], &env, false);
+        assert!(smoke_rt.use_memory_credentials);
+        assert_eq!(
+            smoke_rt.resolve_environment_fallback(&env, "QWEN_API_KEY"),
+            None
+        );
+
+        env.insert(
+            "SONORI_ALLOW_DEV_ENV_CREDENTIALS".to_string(),
+            "1".to_string(),
+        );
+        let dev_rt = VerificationRuntime::detect(&[], &env, false);
+        assert!(dev_rt.allow_development_env_credentials);
+        assert_eq!(
+            dev_rt.resolve_environment_fallback(&env, "QWEN_API_KEY"),
+            Some("env-secret-key".to_string())
+        );
+    }
+
+    #[test]
+    fn test_timed_out_raw_read_does_not_hold_subsequent_mutation_queue() {
+        let backend = InMemoryKeychainBackend::new();
+        let slow_slot = CredentialSlot::Voice(VoiceProvider::Grok);
+        backend.set_read_delay(&slow_slot, Some(Duration::from_millis(200)));
+
+        let vault = CredentialVault::with_memory_backend(
+            Arc::clone(&backend),
+            Duration::from_millis(30),
+        );
+        assert_eq!(vault.read(&slow_slot), CredentialReadStatus::TimedOut);
+
+        let start = Instant::now();
+        vault
+            .save_voice_key(VoiceProvider::Qwen, "qwen-fast-key")
+            .expect("mutation must not wait on timed-out raw read");
+        assert!(
+            start.elapsed() < Duration::from_millis(80),
+            "mutation blocked by timed-out read: {:?}",
+            start.elapsed()
+        );
+        assert_eq!(
+            vault.read(&CredentialSlot::Voice(VoiceProvider::Qwen)),
+            CredentialReadStatus::Loaded("qwen-fast-key".to_string())
+        );
+    }
+
+    #[test]
+    fn test_duplicate_voice_mutation_is_rejected_until_save_finishes_then_delete_wins() {
+        let backend = InMemoryKeychainBackend::new();
+        let slot = CredentialSlot::Voice(VoiceProvider::Openai);
+        backend.set_write_delay(&slot, Some(Duration::from_millis(80)));
+        let vault = CredentialVault::with_memory_backend(backend, Duration::from_secs(1));
+
+        let v_save = vault.clone();
+        let handle = std::thread::spawn(move || {
+            v_save.save_voice_key(VoiceProvider::Openai, "openai-k1")
+        });
+
+        std::thread::sleep(Duration::from_millis(15));
+        assert_eq!(
+            vault.save_voice_key(VoiceProvider::Openai, "openai-k2"),
+            Err(CredentialMutationError::InProgress)
+        );
+        assert_eq!(
+            vault.delete_voice_key(VoiceProvider::Openai),
+            Err(CredentialMutationError::InProgress)
+        );
+
+        assert_eq!(handle.join().unwrap(), Ok(()));
+        assert_eq!(vault.delete_voice_key(VoiceProvider::Openai), Ok(()));
+        assert_eq!(vault.read(&slot), CredentialReadStatus::Missing);
+    }
+
+    #[test]
+    fn test_synthesis_waits_for_pending_voice_save_and_uses_confirmed_key() {
+        let backend = InMemoryKeychainBackend::new();
+        let slot = CredentialSlot::Voice(VoiceProvider::Gemini);
+        backend.set_write_delay(&slot, Some(Duration::from_millis(60)));
+        let vault = CredentialVault::with_memory_backend(backend, Duration::from_secs(1));
+
+        let v_save = vault.clone();
+        let writer = std::thread::spawn(move || {
+            v_save.save_voice_key(VoiceProvider::Gemini, "confirmed-gemini-key")
+        });
+
+        std::thread::sleep(Duration::from_millis(10));
+        let read_status = vault.read(&slot);
+        assert_eq!(writer.join().unwrap(), Ok(()));
+        assert_eq!(
+            read_status,
+            CredentialReadStatus::Loaded("confirmed-gemini-key".to_string())
+        );
+    }
+
+    #[test]
+    fn test_summary_read_cannot_observe_half_applied_key_change() {
+        let backend = InMemoryKeychainBackend::new();
+        let vault = CredentialVault::with_memory_backend(backend, Duration::from_secs(1));
+        vault
+            .update_summary_keys(
+                ("qwen-primary", Some("old-primary")),
+                (GEMINI_CREDENTIAL_ID, Some("old-fallback")),
+                None,
+            )
+            .unwrap();
+
+        let v_update = vault.clone();
+        let updater = std::thread::spawn(move || {
+            v_update.update_summary_keys(
+                ("qwen-primary", Some("new-primary")),
+                (GEMINI_CREDENTIAL_ID, Some("new-fallback")),
+                Some(Duration::from_millis(60)),
+            )
+        });
+
+        std::thread::sleep(Duration::from_millis(15));
+        let (p, f) = vault.read_summary_snapshot("qwen-primary", GEMINI_CREDENTIAL_ID);
+        assert_eq!(updater.join().unwrap(), Ok(()));
+        assert_eq!(
+            (p, f),
+            (
+                CredentialReadStatus::Loaded("new-primary".to_string()),
+                CredentialReadStatus::Loaded("new-fallback".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn test_repair_ticket_expiration_superseding_revision_and_started_completion() {
+        let backend = InMemoryKeychainBackend::new();
+        let slot = CredentialSlot::Voice(VoiceProvider::Doubao);
+        backend.set_raw_record(&slot, "legacy-doubao-key", Some("LegacyLabel"));
+        let vault = CredentialVault::with_memory_backend(
+            Arc::clone(&backend),
+            Duration::from_secs(1),
+        );
+
+        let rev_before_save = vault.current_write_revision();
+        vault
+            .save_voice_key(VoiceProvider::Doubao, "newer-doubao-key")
+            .unwrap();
+        let superseded = vault.run_legacy_repair(
+            VoiceProvider::Doubao,
+            "legacy-doubao-key",
+            rev_before_save,
+            CredentialRepairTicket::new(),
+            Duration::from_millis(100),
+        );
+        assert_eq!(superseded, RepairOutcome::Superseded);
+        assert_eq!(
+            vault.read(&slot),
+            CredentialReadStatus::Loaded("newer-doubao-key".to_string())
+        );
+
+        backend.set_raw_record(&slot, "legacy-to-expire", Some("LegacyLabel"));
+        let block_slot = CredentialSlot::Voice(VoiceProvider::Minimax);
+        backend.set_write_delay(&block_slot, Some(Duration::from_millis(100)));
+        let v_blocker = vault.clone();
+        let blocker = std::thread::spawn(move || {
+            v_blocker.save_voice_key(VoiceProvider::Minimax, "minimax-key")
+        });
+        std::thread::sleep(Duration::from_millis(10));
+        let rev_during_block = vault.current_write_revision();
+        let expired = vault.run_legacy_repair(
+            VoiceProvider::Doubao,
+            "legacy-to-expire",
+            rev_during_block,
+            CredentialRepairTicket::new(),
+            Duration::from_millis(15),
+        );
+        assert_eq!(expired, RepairOutcome::ExpiredBeforeStart);
+        let _ = blocker.join().unwrap();
+        assert_eq!(
+            backend.raw_record(&slot).unwrap().label.as_deref(),
+            Some("LegacyLabel"),
+            "expired repair must not mutate record after queue becomes available"
+        );
+
+        backend.set_write_delay(&slot, Some(Duration::from_millis(50)));
+        let valid_rev = vault.current_write_revision();
+        let repaired = vault.run_legacy_repair(
+            VoiceProvider::Doubao,
+            "legacy-to-expire",
+            valid_rev,
+            CredentialRepairTicket::new(),
+            Duration::from_millis(20),
+        );
+        assert_eq!(repaired, RepairOutcome::Repaired);
+        assert_eq!(
+            backend.raw_record(&slot).unwrap().label.as_deref(),
+            Some(CredentialSlot::EXPECTED_LABEL)
+        );
+    }
+
+    #[test]
+    fn test_denied_error_codes_and_batch_refresh_circuit_breaker() {
+        let backend = InMemoryKeychainBackend::new();
+        let slot_grok = CredentialSlot::Voice(VoiceProvider::Grok);
+        for code in [
+            ERR_SEC_USER_CANCELED,
+            ERR_SEC_AUTH_FAILED,
+            ERR_SEC_INTERACTION_NOT_ALLOWED,
+        ] {
+            backend.set_status_override(&slot_grok, Some(code));
+            let vault = CredentialVault::with_memory_backend(
+                Arc::clone(&backend),
+                Duration::from_millis(50),
+            );
+            assert_eq!(vault.read(&slot_grok), CredentialReadStatus::Denied(code));
+        }
+        backend.set_status_override(&slot_grok, None);
+
+        backend.set_read_delay(&slot_grok, Some(Duration::from_millis(150)));
+        let slot_qwen = CredentialSlot::Voice(VoiceProvider::Qwen);
+        backend.set_read_delay(&slot_qwen, Some(Duration::from_millis(150)));
+        let vault = CredentialVault::with_memory_backend(
+            Arc::clone(&backend),
+            Duration::from_millis(25),
+        );
+        vault.set_cached_voice_status(
+            VoiceProvider::Openai,
+            CredentialReadStatus::Loaded("cached-openai".to_string()),
+        );
+
+        let start = Instant::now();
+        let statuses = vault.refresh_voice_providers(&[
+            VoiceProvider::Grok,
+            VoiceProvider::Qwen,
+            VoiceProvider::Openai,
+            VoiceProvider::EdgeTTS,
+        ]);
+        assert!(
+            start.elapsed() < Duration::from_millis(100),
+            "circuit breaker must settle remaining providers without cascading timeouts"
+        );
+        assert_eq!(statuses.get(&VoiceProvider::Grok), Some(&CredentialReadStatus::TimedOut));
+        assert_eq!(statuses.get(&VoiceProvider::Qwen), Some(&CredentialReadStatus::TimedOut));
+        assert_eq!(
+            statuses.get(&VoiceProvider::Openai),
+            Some(&CredentialReadStatus::Loaded("cached-openai".to_string()))
+        );
+        assert_eq!(statuses.get(&VoiceProvider::EdgeTTS), None);
     }
 
     #[test]

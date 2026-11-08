@@ -95,7 +95,7 @@ pub fn canonical_platforms() -> Vec<PlatformDescriptor> {
 }
 
 /// Speech synthesis provider identity (`VoiceProvider.swift`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum VoiceProvider {
     Grok,
@@ -113,6 +113,76 @@ impl VoiceProvider {
     pub fn requires_api_key(self) -> bool {
         !matches!(self, Self::EdgeTTS)
     }
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Grok => "grok",
+            Self::Qwen => "qwen",
+            Self::Openai => "openai",
+            Self::Doubao => "doubao",
+            Self::Minimax => "minimax",
+            Self::Gemini => "gemini",
+            Self::Mimo => "mimo",
+            Self::Deepseek => "deepseek",
+            Self::EdgeTTS => "edge-tts",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SummaryForm {
+    Short,
+    Standard,
+    Detailed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SummaryProvider {
+    Gemini,
+    Qwen,
+    Openai,
+    Deepseek,
+    Grok,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextLanguageEvaluation {
+    pub accepted: bool,
+    pub target_language: String,
+    pub initial_language: Option<String>,
+    pub retry_language: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", content = "value", rename_all = "camelCase")]
+pub enum CredentialReadStatus {
+    Loaded(String),
+    Missing,
+    Denied(i32),
+    TimedOut,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "error", content = "code", rename_all = "camelCase")]
+pub enum CredentialMutationError {
+    InProgress,
+    Denied(i32),
+    TimedOut,
+    Superseded,
+    Failed(i32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", content = "code", rename_all = "camelCase")]
+pub enum RepairOutcome {
+    Repaired,
+    NotNeeded,
+    ExpiredBeforeStart,
+    Superseded,
+    Failed(i32),
 }
 
 /// Stable speaker identity (`AgentIdentity` in Swift). Nicknames are never keys.
