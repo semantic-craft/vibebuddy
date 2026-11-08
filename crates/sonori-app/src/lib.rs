@@ -1,24 +1,68 @@
-//! Sonori Rust + GPUI application library (`CliArgs`, `SmokeRunner`, `LifecycleManager`).
-
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sonori_audio::{
+    base64_encode, build_provider_request, decode_audio_to_pcm24k_mono, parse_provider_response,
+    wrap_pcm16_as_wav, ContinuousPcmQueue, ProviderSynthesisConfig, ProviderWireResponse,
+};
 use sonori_contract::{
-    ActivationPolicy, AxIdentifier, CoreReducer, HostTransition, SettingsPanelId, ShellShortcut,
-    ShellWindowId, SpeakerIdentity, VoiceSource,
+    ActivationPolicy, AxIdentifier, CoreReducer, CredentialReadStatus, DomainCommand,
+    DomainEffect, GenerationId, HostTransition, IngestEvent, PlaybackPhase, PlaybackTransition,
+    ProviderAction, ProviderConnectionState, QuietMode, SettingsPanelId, ShellShortcut,
+    ShellWindowId, SpeakerIdentity, SpeakerProfile, SpeechErrorCode, UserIntent, VoiceProvider,
+    VoiceSource,
 };
-use sonori_domain::CoreState;
+use sonori_domain::{normalize_source_id, set_platform_enabled, CoreState, DomainSettings};
+use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{
-    HostShellMachine, MacosRuntimeProbe, NativeEventLoopBridge, VerificationSession,
+    AvSpeechEngine, CredentialSlot, CredentialVault, HostShellMachine, InMemoryKeychainBackend,
+    MacosAudioPlayer, MacosHttpClient, MacosRuntimeProbe, NativeEventLoopBridge,
+    SystemSpeechBackend, SystemVoiceParams, VerificationSession,
 };
+use sonori_ui::brand::MenuBarState;
+use sonori_ui::lineup_wall::{
+    bind_lineup_wall_keys, LineupActionCallback, LineupWallAction, LineupWallSnapshot,
+    LineupWindowController,
+};
+use sonori_ui::menu_panel::{
+    bind_menu_panel_keys, CapsulePanelModel, CapsuleWindowController, MenuActionCallback,
+    MenuBarPanelSnapshot, MenuBarPopupController, MenuPanelAction, TrayMount,
+};
+use sonori_ui::onboarding_view::{
+    bind_onboarding_view_keys, OnboardingActionCallback, OnboardingViewAction,
+    OnboardingViewSnapshot, OnboardingWindowController,
+};
+use sonori_ui::settings_view::{
+    bind_settings_view_keys, SettingsActionCallback, SettingsTab, SettingsViewAction,
+    SettingsViewSnapshot, SettingsViewState, SettingsWindowController, StatusFilterPill,
+};
+use sonori_ui::theme::{AppearanceMode, Theme};
 use sonori_ui::{
-    OnboardingBannerMode, OnboardingInteraction, PlatformDetailState, PlatformSpeakerRowSpec,
-    SettingsInteraction, UiShellProjection,
+    LineupPreviewFixture, MutedSpeakerEntry, OnboardingBannerMode, OnboardingInteraction,
+    PanelStatusInput, PlatformDetailState, PlatformSpeakerRowSpec, SettingsInteraction,
+    UiShellProjection,
 };
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const ALL_VOICE_PROVIDERS: [VoiceProvider; 9] = [
+    VoiceProvider::EdgeTTS,
+    VoiceProvider::Openai,
+    VoiceProvider::Qwen,
+    VoiceProvider::Doubao,
+    VoiceProvider::Gemini,
+    VoiceProvider::Grok,
+    VoiceProvider::Minimax,
+    VoiceProvider::Mimo,
+    VoiceProvider::Deepseek,
+];
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CliArgs {
@@ -147,6 +191,890 @@ impl CliArgs {
             max_hold,
             orphan_grace: Duration::from_secs(5),
         })
+    }
+}
+
+pub struct SwiftV5StateBootstrap;
+
+impl SwiftV5StateBootstrap {
+    pub fn default_resident_state_path() -> Option<PathBuf> {
+        let home = std::env::var_os("HOME")?;
+        Some(
+            PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("Sonori")
+                .join("state.json"),
+        )
+    }
+
+    pub fn format_provider_voice_token(provider_raw: Option<&str>, voice_id: &str) -> String {
+        let trimmed_voice = voice_id.trim();
+        if trimmed_voice.contains(':') {
+            return trimmed_voice.to_string();
+        }
+        let Some(p) = provider_raw.map(str::trim).filter(|s| !s.is_empty()) else {
+            return trimmed_voice.to_string();
+        };
+        let p_lower = p.to_ascii_lowercase();
+        if matches!(p_lower.as_str(), "system" | "edge" | "edgetts" | "edge-tts") {
+            trimmed_voice.to_string()
+        } else {
+            format!("{p_lower}:{trimmed_voice}")
+        }
+    }
+
+    pub fn parse_provider_slug(slug: &str) -> Option<VoiceProvider> {
+        match slug.trim().to_ascii_lowercase().as_str() {
+            "edge" | "edgetts" | "edge-tts" => Some(VoiceProvider::EdgeTTS),
+            "openai" => Some(VoiceProvider::Openai),
+            "qwen" | "dashscope" => Some(VoiceProvider::Qwen),
+            "doubao" | "volcengine" => Some(VoiceProvider::Doubao),
+            "gemini" | "google" => Some(VoiceProvider::Gemini),
+            "grok" | "xai" => Some(VoiceProvider::Grok),
+            "minimax" => Some(VoiceProvider::Minimax),
+            "mimo" | "xiaomi" => Some(VoiceProvider::Mimo),
+            "deepseek" => Some(VoiceProvider::Deepseek),
+            _ => None,
+        }
+    }
+
+    pub fn split_voice_token(token: &str) -> (Option<VoiceProvider>, String) {
+        let trimmed = token.trim();
+        if let Some((prefix, rest)) = trimmed.split_once(':') {
+            if prefix.trim().eq_ignore_ascii_case("system") {
+                return (None, rest.trim().to_string());
+            }
+            if let Some(provider) = Self::parse_provider_slug(prefix) {
+                return (Some(provider), rest.trim().to_string());
+            }
+        }
+        if trimmed.contains("Neural") {
+            return (Some(VoiceProvider::EdgeTTS), trimmed.to_string());
+        }
+        if matches!(
+            trimmed,
+            "alloy"
+                | "ash"
+                | "ballad"
+                | "coral"
+                | "echo"
+                | "fable"
+                | "marin"
+                | "nova"
+                | "onyx"
+                | "sage"
+                | "shimmer"
+                | "verse"
+        ) {
+            return (Some(VoiceProvider::Openai), trimmed.to_string());
+        }
+        if trimmed.starts_with("female-") || trimmed.starts_with("male-") {
+            return (Some(VoiceProvider::Minimax), trimmed.to_string());
+        }
+        (None, trimmed.to_string())
+    }
+
+    pub fn apply_json_str(
+        raw_json: &str,
+        core: &mut CoreState,
+        shell: &mut UiShellProjection,
+    ) -> Result<(), String> {
+        let val: Value =
+            serde_json::from_str(raw_json).map_err(|e| format!("invalid state.json: {e}"))?;
+        let Some(obj) = val.as_object() else {
+            return Err("state.json root must be a JSON object".to_string());
+        };
+
+        if let Ok(domain_settings) = serde_json::from_value::<DomainSettings>(val.clone()) {
+            if obj.contains_key("platformDefaults") || obj.contains_key("platformVoicesUnified") {
+                core.settings = domain_settings.sanitized();
+            }
+        }
+
+        if let Some(paused) = obj.get("paused").and_then(Value::as_bool) {
+            core.ephemeral.is_paused = paused;
+        }
+        if let Some(auto) = obj
+            .get("automatic")
+            .or_else(|| obj.get("automaticSpeech"))
+            .and_then(Value::as_bool)
+        {
+            shell.settings_state.general.automatic_speech = auto;
+        }
+        if let Some(capsule) = obj.get("showTopCapsule").and_then(Value::as_bool) {
+            shell.settings_state.general.show_top_capsule = capsule;
+        }
+        if let Some(menu_bar) = obj.get("showMenuBar").and_then(Value::as_bool) {
+            shell.settings_state.general.hide_menu_bar = !menu_bar;
+        }
+        if let Some(hide_mb) = obj.get("hideMenuBar").and_then(Value::as_bool) {
+            shell.settings_state.general.hide_menu_bar = hide_mb;
+        }
+        if let Some(login) = obj.get("launchAtLogin").and_then(Value::as_bool) {
+            shell.settings_state.general.launch_at_login = login;
+        }
+        if let Some(start) = obj.get("announcesTurnStart").and_then(Value::as_bool) {
+            shell.settings_state.general.announces_turn_start = start;
+        }
+        if let Some(finish) = obj.get("announcesTurnFinish").and_then(Value::as_bool) {
+            shell.settings_state.general.announces_turn_finish = finish;
+        }
+        if let Some(intro) = obj.get("introducesSessions").and_then(Value::as_bool) {
+            shell.settings_state.general.introduces_sessions = intro;
+        }
+
+        if let Some(sp) = obj.get("sourcePreferences").and_then(Value::as_object) {
+            if let Some(enabled_arr) = sp.get("hookEnabledSources").and_then(Value::as_array) {
+                for item in enabled_arr.iter().filter_map(Value::as_str) {
+                    set_platform_enabled(item, true, &mut core.settings.preferences);
+                }
+            }
+            if let Some(disabled_arr) = sp.get("hookDisabledSources").and_then(Value::as_array) {
+                for item in disabled_arr.iter().filter_map(Value::as_str) {
+                    set_platform_enabled(item, false, &mut core.settings.preferences);
+                }
+            }
+            if let Some(defaults_map) = sp.get("defaults").and_then(Value::as_object) {
+                for (platform_raw, entry) in defaults_map {
+                    let norm_plat = normalize_source_id(platform_raw);
+                    if let Some(voice_obj) = entry
+                        .as_object()
+                        .and_then(|e| e.get("voice"))
+                        .and_then(Value::as_object)
+                    {
+                        let provider_str = voice_obj.get("provider").and_then(Value::as_str);
+                        let voice_id_str = voice_obj
+                            .get("voiceID")
+                            .or_else(|| voice_obj.get("voiceId"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        if !voice_id_str.trim().is_empty() {
+                            let token =
+                                Self::format_provider_voice_token(provider_str, voice_id_str);
+                            core.settings
+                                .platform_defaults
+                                .insert(norm_plat.clone(), token);
+                        }
+                    } else if let Some(voice_str) = entry.as_str() {
+                        if !voice_str.trim().is_empty() {
+                            core.settings
+                                .platform_defaults
+                                .insert(norm_plat.clone(), voice_str.trim().to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(agents_arr) = obj.get("agents").and_then(Value::as_array) {
+            for agent_val in agents_arr {
+                let Some(aobj) = agent_val.as_object() else {
+                    continue;
+                };
+                let identity = if let Some(id_obj) = aobj.get("id").and_then(Value::as_object) {
+                    let src = id_obj.get("source").and_then(Value::as_str).unwrap_or("");
+                    let sid = id_obj
+                        .get("sessionID")
+                        .or_else(|| id_obj.get("sessionId"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if src.is_empty() || sid.is_empty() {
+                        None
+                    } else {
+                        Some(SpeakerIdentity {
+                            source: normalize_source_id(src),
+                            session_id: sid.to_string(),
+                        })
+                    }
+                } else {
+                    let src = aobj.get("source").and_then(Value::as_str).unwrap_or("");
+                    let sid = aobj
+                        .get("sessionID")
+                        .or_else(|| aobj.get("sessionId"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if src.is_empty() || sid.is_empty() {
+                        None
+                    } else {
+                        Some(SpeakerIdentity {
+                            source: normalize_source_id(src),
+                            session_id: sid.to_string(),
+                        })
+                    }
+                };
+                let Some(spk) = identity else {
+                    continue;
+                };
+
+                let mut profile = SpeakerProfile::new(spk.clone());
+                if let Some(overrides) = aobj.get("overridesDefaults").and_then(Value::as_bool) {
+                    profile.overrides_defaults = overrides;
+                }
+                if let Some(custom_v) = aobj.get("customVoice").and_then(Value::as_str) {
+                    if !custom_v.trim().is_empty() {
+                        profile.custom_voice = Some(custom_v.trim().to_string());
+                        profile.overrides_defaults = true;
+                    }
+                } else if let Some(vobj) = aobj.get("voice").and_then(Value::as_object) {
+                    let p_str = vobj.get("provider").and_then(Value::as_str);
+                    let vid = vobj
+                        .get("voiceID")
+                        .or_else(|| vobj.get("voiceId"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if !vid.trim().is_empty() && profile.overrides_defaults {
+                        profile.custom_voice = Some(Self::format_provider_voice_token(p_str, vid));
+                    }
+                }
+
+                if aobj.get("isPinned").and_then(Value::as_bool) == Some(true) {
+                    core.settings.pinned_speakers.insert(spk.clone());
+                }
+                if aobj.get("isMuted").and_then(Value::as_bool) == Some(true) {
+                    let display_name = aobj
+                        .get("displayName")
+                        .or_else(|| aobj.get("title"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(&spk.session_id)
+                        .to_string();
+                    if !shell
+                        .settings_state
+                        .general
+                        .muted_projects
+                        .iter()
+                        .any(|m| m.identity == spk)
+                    {
+                        shell
+                            .settings_state
+                            .general
+                            .muted_projects
+                            .push(MutedSpeakerEntry {
+                                identity: spk.clone(),
+                                display_name,
+                            });
+                    }
+                }
+
+                core.settings.speakers.insert(spk, profile);
+            }
+        }
+
+        if let Some(verified) = obj.get("verifiedConnections") {
+            let mut mark_connected = |slug: &str| {
+                if let Some(p) = Self::parse_provider_slug(slug) {
+                    shell.settings_state.voices.provider_states.insert(
+                        p,
+                        ProviderConnectionState::Verified {
+                            env_managed: false,
+                        },
+                    );
+                }
+            };
+            if let Some(arr) = verified.as_array() {
+                for item in arr.iter().filter_map(Value::as_str) {
+                    mark_connected(item);
+                }
+            } else if let Some(map) = verified.as_object() {
+                for (k, v) in map {
+                    if v.as_bool().unwrap_or(true) || v.is_object() || v.is_string() {
+                        mark_connected(k);
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn load_from_path_if_exists(
+        path: &Path,
+        core: &mut CoreState,
+        shell: &mut UiShellProjection,
+    ) -> Result<bool, String> {
+        if !path.is_file() {
+            return Ok(false);
+        }
+        let raw = fs::read_to_string(path)
+            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        Self::apply_json_str(&raw, core, shell)?;
+        Ok(true)
+    }
+
+    pub fn save_domain_settings_atomically(
+        path: &Path,
+        settings: &DomainSettings,
+    ) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+            }
+        }
+        let tmp = path.with_extension("json.tmp");
+        let bytes = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
+        let mut f = File::create(&tmp)
+            .map_err(|e| format!("failed to create {}: {e}", tmp.display()))?;
+        f.write_all(&bytes)
+            .map_err(|e| format!("failed to write {}: {e}", tmp.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("failed to sync {}: {e}", tmp.display()))?;
+        fs::rename(&tmp, path)
+            .map_err(|e| format!("failed to rename {} -> {}: {e}", tmp.display(), path.display()))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum RuntimeCommand {
+    SaveProviderSecret {
+        provider: VoiceProvider,
+        secret: String,
+    },
+    DeleteProviderSecret {
+        provider: VoiceProvider,
+    },
+    RefreshCredentials,
+    SynthesizeAndPlay {
+        report_id: String,
+        speaker: SpeakerIdentity,
+        provider: Option<VoiceProvider>,
+        voice_id: String,
+        text: String,
+        rate: f32,
+        volume: f32,
+        generation: GenerationId,
+    },
+    AuditionVoice {
+        speaker: SpeakerIdentity,
+        provider: Option<VoiceProvider>,
+        voice_id: String,
+        text: String,
+    },
+    StopPlayback,
+    Shutdown,
+}
+
+#[derive(Debug, Clone)]
+pub enum RuntimeEvent {
+    HookIngest(Vec<IngestEvent>),
+    CredentialStatusUpdated {
+        provider: VoiceProvider,
+        connected: bool,
+        error: Option<String>,
+    },
+    PlaybackTransition(PlaybackTransition),
+}
+
+pub struct AsyncResidentRuntimeConfig {
+    pub is_isolated: bool,
+    pub hook_port: Option<u16>,
+    pub hook_token_file: Option<PathBuf>,
+    pub data_directory: Option<PathBuf>,
+    pub preview_mode: bool,
+}
+
+pub struct AsyncResidentRuntime {
+    shutdown: Arc<AtomicBool>,
+    cred_tx: mpsc::Sender<RuntimeCommand>,
+    audio_tx: mpsc::Sender<RuntimeCommand>,
+    event_rx: mpsc::Receiver<RuntimeEvent>,
+    bound_hook_port: Option<u16>,
+    workers: Vec<JoinHandle<()>>,
+}
+
+impl AsyncResidentRuntime {
+    pub fn start(config: AsyncResidentRuntimeConfig) -> Self {
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
+        let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
+        let (audio_tx, audio_rx) = mpsc::channel::<RuntimeCommand>();
+        let key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>> =
+            Arc::new(Mutex::new(BTreeMap::new()));
+
+        let mut workers = Vec::new();
+        let mut bound_hook_port = None;
+
+        let target_port = config
+            .hook_port
+            .or_else(|| if !config.is_isolated { Some(9876) } else { None });
+        if let Some(port) = target_port {
+            if let Ok(listener) = HookEndpoint::bind_loopback(port) {
+                bound_hook_port = listener.local_addr().ok().map(|a| a.port());
+                let _ = listener.set_nonblocking(true);
+                let hook_shutdown = Arc::clone(&shutdown);
+                let hook_event_tx = event_tx.clone();
+                let token_path = config.hook_token_file.clone().or_else(|| {
+                    config
+                        .data_directory
+                        .as_ref()
+                        .map(|d| d.join("hook-token"))
+                });
+                let preview_mode = config.preview_mode;
+                if let Ok(handle) = thread::Builder::new()
+                    .name("sonori-hook-worker".to_string())
+                    .spawn(move || {
+                        let mut tokens = Vec::new();
+                        if let Some(tp) = &token_path {
+                            if let Ok(raw) = fs::read_to_string(tp) {
+                                let trimmed = raw.trim();
+                                if !trimmed.is_empty() {
+                                    tokens.push(trimmed.to_string());
+                                }
+                            }
+                        }
+                        if tokens.is_empty() {
+                            tokens.push("sonori-local-token".to_string());
+                        }
+                        let endpoint = HookEndpoint {
+                            tokens,
+                            preview_mode,
+                            ..Default::default()
+                        };
+                        let prefs = sonori_contract::SourcePreferences::default();
+                        let mut known_ids = BTreeSet::new();
+
+                        while !hook_shutdown.load(Ordering::SeqCst) {
+                            match listener.accept() {
+                                Ok((mut stream, _)) => {
+                                    let _ = stream.set_nonblocking(false);
+                                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                                    let now_secs = SystemTime::now()
+                                        .duration_since(UNIX_EPOCH)
+                                        .unwrap_or_default()
+                                        .as_secs() as i64;
+                                    if let Ok((_, events)) = endpoint.handle_stream(
+                                        &mut stream,
+                                        &prefs,
+                                        &mut known_ids,
+                                        now_secs,
+                                    ) {
+                                        if !events.is_empty() {
+                                            let _ =
+                                                hook_event_tx.send(RuntimeEvent::HookIngest(events));
+                                        }
+                                    }
+                                }
+                                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                    thread::sleep(Duration::from_millis(25));
+                                }
+                                Err(_) => {
+                                    thread::sleep(Duration::from_millis(25));
+                                }
+                            }
+                        }
+                    })
+                {
+                    workers.push(handle);
+                }
+            }
+        }
+
+        let cred_shutdown = Arc::clone(&shutdown);
+        let cred_event_tx = event_tx.clone();
+        let cred_cache = Arc::clone(&key_cache);
+        let is_isolated = config.is_isolated;
+        if let Ok(handle) = thread::Builder::new()
+            .name("sonori-credential-worker".to_string())
+            .spawn(move || {
+                let vault = if is_isolated {
+                    CredentialVault::with_memory_backend(
+                        InMemoryKeychainBackend::new(),
+                        Duration::from_millis(250),
+                    )
+                } else {
+                    CredentialVault::new_for_current_process()
+                };
+
+                let refresh_all = |vault: &CredentialVault,
+                                   cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+                                   tx: &mpsc::Sender<RuntimeEvent>| {
+                    for p in ALL_VOICE_PROVIDERS {
+                        if !p.requires_api_key() {
+                            continue;
+                        }
+                        if let CredentialReadStatus::Loaded(secret) =
+                            vault.read(&CredentialSlot::Voice(p))
+                        {
+                            if !secret.trim().is_empty() {
+                                cache.lock().unwrap().insert(p, secret);
+                                let _ = tx.send(RuntimeEvent::CredentialStatusUpdated {
+                                    provider: p,
+                                    connected: true,
+                                    error: None,
+                                });
+                            }
+                        }
+                    }
+                };
+
+                if !is_isolated {
+                    refresh_all(&vault, &cred_cache, &cred_event_tx);
+                }
+
+                while !cred_shutdown.load(Ordering::SeqCst) {
+                    match cred_rx.recv_timeout(Duration::from_millis(50)) {
+                        Ok(RuntimeCommand::SaveProviderSecret { provider, secret }) => {
+                            match vault.save_voice_key(provider, &secret) {
+                                Ok(()) => {
+                                    cred_cache.lock().unwrap().insert(provider, secret);
+                                    let _ = cred_event_tx.send(
+                                        RuntimeEvent::CredentialStatusUpdated {
+                                            provider,
+                                            connected: true,
+                                            error: None,
+                                        },
+                                    );
+                                }
+                                Err(err) => {
+                                    let _ = cred_event_tx.send(
+                                        RuntimeEvent::CredentialStatusUpdated {
+                                            provider,
+                                            connected: false,
+                                            error: Some(format!("{err:?}")),
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                        Ok(RuntimeCommand::DeleteProviderSecret { provider }) => {
+                            let _ = vault.delete_voice_key(provider);
+                            cred_cache.lock().unwrap().remove(&provider);
+                            let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
+                                provider,
+                                connected: false,
+                                error: None,
+                            });
+                        }
+                        Ok(RuntimeCommand::RefreshCredentials) => {
+                            refresh_all(&vault, &cred_cache, &cred_event_tx);
+                        }
+                        Ok(RuntimeCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+            })
+        {
+            workers.push(handle);
+        }
+
+        let audio_shutdown = Arc::clone(&shutdown);
+        let audio_event_tx = event_tx;
+        let audio_cache = Arc::clone(&key_cache);
+        let audio_isolated = config.is_isolated;
+        if let Ok(handle) = thread::Builder::new()
+            .name("sonori-audio-worker".to_string())
+            .spawn(move || {
+                let mut pcm_queue = ContinuousPcmQueue::new(GenerationId(0));
+                let mut av_engine = AvSpeechEngine::new();
+
+                while !audio_shutdown.load(Ordering::SeqCst) {
+                    match audio_rx.recv_timeout(Duration::from_millis(50)) {
+                        Ok(RuntimeCommand::SynthesizeAndPlay {
+                            report_id,
+                            speaker: _,
+                            provider,
+                            voice_id,
+                            text,
+                            rate,
+                            volume,
+                            generation,
+                        }) => {
+                            pcm_queue.advance_generation(generation);
+                            let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
+                                PlaybackTransition::Started {
+                                    report_id: report_id.clone(),
+                                    generation,
+                                },
+                            ));
+
+                            let api_key = provider
+                                .and_then(|p| audio_cache.lock().unwrap().get(&p).cloned());
+                            let synth_res = Self::execute_synthesis_job(
+                                &mut pcm_queue,
+                                &mut av_engine,
+                                provider,
+                                &voice_id,
+                                &text,
+                                rate,
+                                volume,
+                                generation,
+                                api_key.as_deref(),
+                                audio_isolated,
+                            );
+
+                            match synth_res {
+                                Ok(()) => {
+                                    let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
+                                        PlaybackTransition::Finished {
+                                            report_id,
+                                            generation,
+                                        },
+                                    ));
+                                }
+                                Err(reason) => {
+                                    let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
+                                        PlaybackTransition::Failed {
+                                            report_id,
+                                            generation,
+                                            reason_code: reason,
+                                        },
+                                    ));
+                                }
+                            }
+                        }
+                        Ok(RuntimeCommand::AuditionVoice {
+                            speaker: _,
+                            provider,
+                            voice_id,
+                            text,
+                        }) => {
+                            let gen = GenerationId(pcm_queue.current_generation.0.saturating_add(1));
+                            pcm_queue.advance_generation(gen);
+                            let api_key = provider
+                                .and_then(|p| audio_cache.lock().unwrap().get(&p).cloned());
+                            let _ = Self::execute_synthesis_job(
+                                &mut pcm_queue,
+                                &mut av_engine,
+                                provider,
+                                &voice_id,
+                                &text,
+                                1.0,
+                                1.0,
+                                gen,
+                                api_key.as_deref(),
+                                audio_isolated,
+                            );
+                        }
+                        Ok(RuntimeCommand::StopPlayback) => {
+                            let next_gen =
+                                GenerationId(pcm_queue.current_generation.0.saturating_add(1));
+                            pcm_queue.advance_generation(next_gen);
+                            av_engine.stop_immediately();
+                        }
+                        Ok(RuntimeCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+            })
+        {
+            workers.push(handle);
+        }
+
+        Self {
+            shutdown,
+            cred_tx,
+            audio_tx,
+            event_rx,
+            bound_hook_port,
+            workers,
+        }
+    }
+
+    fn execute_synthesis_job(
+        pcm_queue: &mut ContinuousPcmQueue,
+        av_engine: &mut AvSpeechEngine,
+        provider: Option<VoiceProvider>,
+        voice_id: &str,
+        text: &str,
+        rate: f32,
+        volume: f32,
+        generation: GenerationId,
+        api_key: Option<&str>,
+        is_isolated: bool,
+    ) -> Result<(), String> {
+        if let Some(prov) = provider {
+            if !is_isolated && prov.requires_api_key() {
+                if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
+                    let cfg = ProviderSynthesisConfig {
+                        provider: prov,
+                        voice_id: voice_id.to_string(),
+                        text: text.chars().take(180).collect(),
+                        api_key: Some(key.to_string()),
+                        target_language: "zh-CN".to_string(),
+                        catalog_voice_language: Some("zh-CN".to_string()),
+                        model: None,
+                        instructions: None,
+                        speed: rate.clamp(0.5, 2.0),
+                        pitch_steps: 0,
+                        volume_percent: (volume.clamp(0.0, 2.0) * 100.0).round() as u8,
+                        qwen_endpoint: None,
+                        request_id: Some(format!("gen-{}", generation.0)),
+                        edge_now_unix_secs: None,
+                        edge_clock_skew_secs: None,
+                    };
+                    if let Ok(spec) = build_provider_request(&cfg) {
+                        if spec.transport_protocol == "https" {
+                            let headers_vec: Vec<(String, String)> = spec
+                                .headers
+                                .iter()
+                                .map(|(k, v)| (k.clone(), v.clone()))
+                                .collect();
+                            let body_bytes = spec
+                                .body_json
+                                .as_ref()
+                                .and_then(|j| serde_json::to_vec(j).ok())
+                                .unwrap_or_default();
+                            if let Ok((status, resp_headers, raw_body)) = MacosHttpClient::execute(
+                                &spec.url,
+                                &spec.method,
+                                &headers_vec,
+                                &body_bytes,
+                                15.0,
+                            ) {
+                                let wire_resp = ProviderWireResponse {
+                                    http_status: status,
+                                    date_header: resp_headers.get("date").cloned(),
+                                    body_text: String::from_utf8(raw_body.clone()).ok(),
+                                    body_base64: Some(base64_encode(&raw_body)),
+                                    ws_text_events: Vec::new(),
+                                    ws_binary_frames_base64: Vec::new(),
+                                };
+                                if let Ok(audio_bytes) = parse_provider_response(prov, &wire_resp) {
+                                    if let Ok(samples) =
+                                        decode_audio_to_pcm24k_mono(prov, &audio_bytes)
+                                    {
+                                        let _ = pcm_queue.append_pcm_chunk(generation, &samples);
+                                    }
+                                    let playable = if audio_bytes.starts_with(b"RIFF")
+                                        || audio_bytes.starts_with(b"ID3")
+                                        || audio_bytes.starts_with(&[0xFF, 0xFB])
+                                        || audio_bytes.starts_with(&[0xFF, 0xF3])
+                                        || audio_bytes.starts_with(&[0xFF, 0xF2])
+                                    {
+                                        audio_bytes
+                                    } else if let Ok(samples) =
+                                        decode_audio_to_pcm24k_mono(prov, &audio_bytes)
+                                    {
+                                        wrap_pcm16_as_wav(&samples, 24_000)
+                                    } else {
+                                        audio_bytes
+                                    };
+                                    let _ = MacosAudioPlayer::play_audio_bytes(
+                                        &playable,
+                                        volume,
+                                        Duration::from_secs(20),
+                                    );
+                                    return Ok(());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let vol_pct = (volume.clamp(0.0, 2.0) * 100.0).round() as u8;
+        let sys_params = SystemVoiceParams::build(text, voice_id, rate, 0, vol_pct)?;
+        let samples = av_engine.speak(&sys_params, generation)?;
+        let _ = pcm_queue.append_pcm_chunk(generation, &samples);
+        if !is_isolated {
+            let _ = av_engine.speak_live(&sys_params);
+        }
+        Ok(())
+    }
+
+    pub fn bound_hook_port(&self) -> Option<u16> {
+        self.bound_hook_port
+    }
+
+    pub fn dispatch(&self, cmd: RuntimeCommand) {
+        match &cmd {
+            RuntimeCommand::SaveProviderSecret { .. }
+            | RuntimeCommand::DeleteProviderSecret { .. }
+            | RuntimeCommand::RefreshCredentials => {
+                let _ = self.cred_tx.send(cmd);
+            }
+            RuntimeCommand::SynthesizeAndPlay { .. }
+            | RuntimeCommand::AuditionVoice { .. }
+            | RuntimeCommand::StopPlayback => {
+                let _ = self.audio_tx.send(cmd);
+            }
+            RuntimeCommand::Shutdown => {
+                self.shutdown.store(true, Ordering::SeqCst);
+                let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
+                let _ = self.audio_tx.send(RuntimeCommand::Shutdown);
+            }
+        }
+    }
+
+    pub fn drain_events(&self) -> Vec<RuntimeEvent> {
+        let mut out = Vec::new();
+        while let Ok(ev) = self.event_rx.try_recv() {
+            out.push(ev);
+        }
+        out
+    }
+
+    pub fn shutdown(&mut self) {
+        self.shutdown.store(true, Ordering::SeqCst);
+        let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
+        let _ = self.audio_tx.send(RuntimeCommand::Shutdown);
+        for handle in self.workers.drain(..) {
+            let _ = handle.join();
+        }
+    }
+
+    pub fn verify_non_blocking_probe() -> bool {
+        let mut rt = Self::start(AsyncResidentRuntimeConfig {
+            is_isolated: true,
+            hook_port: None,
+            hook_token_file: None,
+            data_directory: None,
+            preview_mode: true,
+        });
+        rt.dispatch(RuntimeCommand::SaveProviderSecret {
+            provider: VoiceProvider::Openai,
+            secret: "sk-smoke-probe".to_string(),
+        });
+        rt.dispatch(RuntimeCommand::SynthesizeAndPlay {
+            report_id: "probe-r1".to_string(),
+            speaker: SpeakerIdentity::platform_speaker("codex"),
+            provider: None,
+            voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
+            text: "异步运行时自检通过。".to_string(),
+            rate: 1.0,
+            volume: 1.0,
+            generation: GenerationId(1),
+        });
+        let start = Instant::now();
+        let mut saw_cred = false;
+        let mut saw_finished = false;
+        while start.elapsed() < Duration::from_millis(500) && (!saw_cred || !saw_finished) {
+            for ev in rt.drain_events() {
+                match ev {
+                    RuntimeEvent::CredentialStatusUpdated {
+                        provider: VoiceProvider::Openai,
+                        connected: true,
+                        ..
+                    } => {
+                        saw_cred = true;
+                    }
+                    RuntimeEvent::PlaybackTransition(PlaybackTransition::Finished {
+                        report_id,
+                        ..
+                    }) if report_id == "probe-r1" => {
+                        saw_finished = true;
+                    }
+                    _ => {}
+                }
+            }
+            if !saw_cred || !saw_finished {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+        rt.shutdown();
+        saw_cred && saw_finished
+    }
+}
+
+impl Drop for AsyncResidentRuntime {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 
@@ -511,6 +1439,44 @@ impl SmokeRunner {
             && onboarding_s1_ids.contains(AxIdentifier::ONBOARDING_NEXT_VOICE)
             && onboarding_s2_ids.contains(AxIdentifier::ONBOARDING_PREVIEW_VOICE);
 
+        let mut settings_state = SettingsViewState::default();
+        let mut six_tabs_ok = SettingsTab::ALL.len() == 6;
+        for tab in SettingsTab::ALL {
+            let _ = ui.apply_settings_view_action(
+                &mut settings_state,
+                SettingsViewAction::SelectTab(tab),
+            );
+            let projected = SettingsViewSnapshot::project_from_shell(
+                &ui,
+                &snap,
+                settings_state.active_tab,
+                settings_state.status_filter,
+                settings_state.secret_modal.clone(),
+            );
+            six_tabs_ok = six_tabs_ok && projected.active_tab == tab;
+        }
+        let _ = ui.apply_settings_view_action(
+            &mut settings_state,
+            SettingsViewAction::OpenPlatformDefaultVoiceDrawer("codex".to_string()),
+        );
+        let plat_snap = SettingsViewSnapshot::project_from_shell(
+            &ui,
+            &snap,
+            settings_state.active_tab,
+            StatusFilterPill::All,
+            None,
+        );
+        six_tabs_ok = six_tabs_ok
+            && plat_snap.shared_voice_drawer.is_some()
+            && plat_snap.status_overview.memory_24h_metrics.len() == 3;
+
+        let ob_snap = OnboardingViewSnapshot::project_from_shell(&ui, false);
+        let onboarding_view_ok = ob_snap.step_index == 1
+            && OnboardingViewSnapshot::WINDOW_WIDTH_PT == 720.0
+            && OnboardingViewSnapshot::WINDOW_HEIGHT_PT == 620.0;
+
+        let async_runtime_ok = AsyncResidentRuntime::verify_non_blocking_probe();
+
         observations.insert(
             "settingsAllFourPanelsVerified".to_string(),
             serde_json::Value::Bool(all_four_panels_ok),
@@ -522,6 +1488,18 @@ impl SmokeRunner {
         observations.insert(
             "onboardingWizardVerified".to_string(),
             serde_json::Value::Bool(onboarding_ok),
+        );
+        observations.insert(
+            "settingsSixTabsVerified".to_string(),
+            serde_json::Value::Bool(six_tabs_ok),
+        );
+        observations.insert(
+            "onboardingViewSnapshotVerified".to_string(),
+            serde_json::Value::Bool(onboarding_view_ok),
+        );
+        observations.insert(
+            "asyncRuntimeNonBlockingVerified".to_string(),
+            serde_json::Value::Bool(async_runtime_ok),
         );
 
         SmokeReport {
@@ -583,10 +1561,376 @@ unsafe extern "C" {
         handler: extern "C" fn(std::ffi::c_int),
     ) -> usize;
     fn getppid() -> i32;
+    fn pthread_main_np() -> std::ffi::c_int;
 }
 
 const SIGINT: std::ffi::c_int = 2;
 const SIGTERM: std::ffi::c_int = 15;
+
+struct LiveHostSession {
+    core: CoreState,
+    shell: UiShellProjection,
+    machine: HostShellMachine,
+    settings_view_state: SettingsViewState,
+    copied_onboarding_prompt: bool,
+    lineup_ctrl: LineupWindowController,
+    settings_ctrl: SettingsWindowController,
+    onboarding_ctrl: OnboardingWindowController,
+    popup_ctrl: MenuBarPopupController,
+    capsule_ctrl: CapsuleWindowController,
+    tray: Option<TrayMount>,
+    runtime: AsyncResidentRuntime,
+    state_json_path: Option<PathBuf>,
+}
+
+impl LiveHostSession {
+    fn resolve_speaker_voice(&self, speaker: &SpeakerIdentity) -> (Option<VoiceProvider>, String) {
+        let resolution = self
+            .core
+            .settings
+            .resolve_voice(speaker, "zh-CN-XiaoxiaoNeural");
+        SwiftV5StateBootstrap::split_voice_token(&resolution.voice_id)
+    }
+
+    fn build_panel_status_input(&self) -> PanelStatusInput {
+        let snap = self.core.snapshot();
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        PanelStatusInput {
+            reading: matches!(snap.playback_phase, PlaybackPhase::Speaking { .. }),
+            phase: snap.playback_phase,
+            playing_voice_label: None,
+            failure_message: None,
+            failure_report_id: None,
+            is_paused: self.core.ephemeral.is_paused,
+            pending: snap.pending_queue_count,
+            quiet: if self.machine.manual_dnd {
+                QuietMode::Manual
+            } else {
+                QuietMode::Off
+            },
+            quiet_until_hour: None,
+            now_secs,
+        }
+    }
+
+    fn apply_domain_effects(&mut self, effects: Vec<DomainEffect>, cx: &mut gpui_kit::App) {
+        for effect in effects {
+            match effect {
+                DomainEffect::SynthesizeAndSpeak {
+                    report_id,
+                    speaker,
+                    text,
+                    generation,
+                } => {
+                    let (provider, voice_id) = self.resolve_speaker_voice(&speaker);
+                    self.runtime.dispatch(RuntimeCommand::SynthesizeAndPlay {
+                        report_id,
+                        speaker: speaker.clone(),
+                        provider,
+                        voice_id,
+                        text: text.clone(),
+                        rate: 1.0,
+                        volume: 1.0,
+                        generation,
+                    });
+                    if self.shell.settings_state.general.show_top_capsule {
+                        let model = CapsulePanelModel::from_state(
+                            true,
+                            speaker.session_id.clone(),
+                            &text,
+                            speaker.source.clone(),
+                            None,
+                            generation,
+                        );
+                        let _ = self.capsule_ctrl.show_for_4_seconds(
+                            model,
+                            self.machine.manual_dnd,
+                            cx,
+                        );
+                    }
+                }
+                DomainEffect::SpeakFailureNotice {
+                    report_id,
+                    speaker,
+                    reason,
+                } => {
+                    self.runtime.dispatch(RuntimeCommand::SynthesizeAndPlay {
+                        report_id,
+                        speaker,
+                        provider: None,
+                        voice_id: "Ting-Ting".to_string(),
+                        text: format!("播报失败：{:?}", reason),
+                        rate: 1.0,
+                        volume: 1.0,
+                        generation: GenerationId(self.core.ephemeral.generation),
+                    });
+                }
+                DomainEffect::PersistSettingsOnly => {
+                    if let Some(path) = &self.state_json_path {
+                        let _ = SwiftV5StateBootstrap::save_domain_settings_atomically(
+                            path,
+                            &self.core.settings,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn apply_user_intents(
+        &mut self,
+        intents: Vec<UserIntent>,
+        host_transitions: Vec<HostTransition>,
+        handle: &Rc<RefCell<Self>>,
+        cx: &mut gpui_kit::App,
+    ) {
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        for intent in intents {
+            match &intent {
+                UserIntent::TriggerVoiceProviderAction {
+                    provider,
+                    action: ProviderAction::Test | ProviderAction::Retest,
+                } => {
+                    self.runtime.dispatch(RuntimeCommand::AuditionVoice {
+                        speaker: SpeakerIdentity::platform_speaker("codex"),
+                        provider: Some(*provider),
+                        voice_id: "marin".to_string(),
+                        text: "你好，这是 Sonori 服务商连接测试。".to_string(),
+                    });
+                }
+                UserIntent::PreviewAnnouncementSample => {
+                    self.runtime.dispatch(RuntimeCommand::AuditionVoice {
+                        speaker: SpeakerIdentity::platform_speaker("codex"),
+                        provider: None,
+                        voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
+                        text: "Codex 已完成当前任务，测试全部通过。".to_string(),
+                    });
+                }
+                UserIntent::SkipPlayback => {
+                    self.runtime.dispatch(RuntimeCommand::StopPlayback);
+                }
+                UserIntent::OpenWindow {
+                    window: ShellWindowId::Onboarding,
+                } => {
+                    self.open_onboarding(handle, cx);
+                }
+                _ => {}
+            }
+            let effects = self.core.apply(DomainCommand::Intent(intent), now_secs);
+            self.apply_domain_effects(effects, cx);
+        }
+
+        for ht in host_transitions {
+            match &ht {
+                HostTransition::OpenWindow {
+                    window: ShellWindowId::Lineup,
+                } => {
+                    self.open_lineup(handle, cx);
+                }
+                HostTransition::OpenWindow {
+                    window: ShellWindowId::Settings,
+                } => {
+                    self.open_settings(handle, cx);
+                }
+                HostTransition::OpenWindow {
+                    window: ShellWindowId::Onboarding,
+                } => {
+                    self.open_onboarding(handle, cx);
+                }
+                HostTransition::CloseWindow {
+                    window: ShellWindowId::Lineup,
+                } => {
+                    self.lineup_ctrl.close(cx);
+                }
+                HostTransition::CloseWindow {
+                    window: ShellWindowId::Settings,
+                } => {
+                    self.settings_ctrl.close(cx);
+                }
+                HostTransition::CloseWindow {
+                    window: ShellWindowId::Onboarding,
+                } => {
+                    self.onboarding_ctrl.close(cx);
+                }
+                HostTransition::CloseWindow {
+                    window: ShellWindowId::MenuPanelPreview,
+                } => {
+                    self.popup_ctrl.dismiss(cx);
+                }
+                _ => {}
+            }
+            self.machine.step(ht);
+        }
+        self.sync_all_views(cx);
+    }
+
+    fn open_lineup(&mut self, handle: &Rc<RefCell<Self>>, cx: &mut gpui_kit::App) {
+        let status_input = self.build_panel_status_input();
+        let wall_snap = LineupWallSnapshot::project_from_shell(&self.shell, &status_input);
+        let h = Rc::clone(handle);
+        let cb: LineupActionCallback = Rc::new(move |action: LineupWallAction, _window, cx| {
+            let mut this = h.borrow_mut();
+            let outcome = this.shell.apply_lineup_wall_action(action);
+            this.apply_user_intents(outcome.intents, outcome.host_transitions, &h, cx);
+        });
+        let _ = self.lineup_ctrl.open_or_focus(wall_snap, Some(cb), cx);
+        self.machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Lineup,
+        });
+    }
+
+    fn open_settings(&mut self, handle: &Rc<RefCell<Self>>, cx: &mut gpui_kit::App) {
+        let snap = self.core.snapshot();
+        let settings_snap = SettingsViewSnapshot::project_from_shell(
+            &self.shell,
+            &snap,
+            self.settings_view_state.active_tab,
+            self.settings_view_state.status_filter,
+            self.settings_view_state.secret_modal.clone(),
+        );
+        let h = Rc::clone(handle);
+        let cb: SettingsActionCallback = Rc::new(move |action: SettingsViewAction, _window, cx| {
+            let mut this = h.borrow_mut();
+            match &action {
+                SettingsViewAction::SubmitProviderSecret { provider, secret } => {
+                    this.runtime.dispatch(RuntimeCommand::SaveProviderSecret {
+                        provider: *provider,
+                        secret: secret.clone(),
+                    });
+                }
+                SettingsViewAction::DeleteProviderSecret(provider) => {
+                    this.runtime
+                        .dispatch(RuntimeCommand::DeleteProviderSecret { provider: *provider });
+                }
+                _ => {}
+            }
+            let mut state = this.settings_view_state.clone();
+            let outcome = this.shell.apply_settings_view_action(&mut state, action);
+            this.settings_view_state = state;
+            this.apply_user_intents(outcome.intents, outcome.host_transitions, &h, cx);
+        });
+        let _ = self.settings_ctrl.open_or_focus(settings_snap, Some(cb), cx);
+        self.machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Settings,
+        });
+    }
+
+    fn open_onboarding(&mut self, handle: &Rc<RefCell<Self>>, cx: &mut gpui_kit::App) {
+        let ob_snap =
+            OnboardingViewSnapshot::project_from_shell(&self.shell, self.copied_onboarding_prompt);
+        let h = Rc::clone(handle);
+        let cb: OnboardingActionCallback =
+            Rc::new(move |action: OnboardingViewAction, _window, cx| {
+                let mut this = h.borrow_mut();
+                if matches!(action, OnboardingViewAction::CopyVerificationPrompt) {
+                    this.copied_onboarding_prompt = true;
+                }
+                let outcome = this.shell.apply_onboarding_view_action(action);
+                this.apply_user_intents(outcome.intents, outcome.host_transitions, &h, cx);
+            });
+        let _ = self.onboarding_ctrl.open_or_focus(ob_snap, Some(cb), cx);
+        self.machine.step(HostTransition::OpenWindow {
+            window: ShellWindowId::Onboarding,
+        });
+    }
+
+    fn toggle_menu_popup(&mut self, handle: &Rc<RefCell<Self>>, cx: &mut gpui_kit::App) {
+        let status_input = self.build_panel_status_input();
+        let panel_snap = MenuBarPanelSnapshot::from_shell(
+            &self.shell,
+            &status_input,
+            None,
+            Vec::new(),
+            false,
+            None,
+        );
+        let h = Rc::clone(handle);
+        let cb: MenuActionCallback = Rc::new(move |action: MenuPanelAction, _window, cx| {
+            let mut this = h.borrow_mut();
+            let toggled_dnd = matches!(action, MenuPanelAction::ToggleManualDoNotDisturb);
+            let outcome = this.shell.apply_menu_panel_action(action, &[]);
+            if toggled_dnd {
+                let next_dnd = !this.machine.manual_dnd;
+                this.machine
+                    .step(HostTransition::SetManualDoNotDisturb { enabled: next_dnd });
+            }
+            if outcome.request_app_quit {
+                TERMINATE_REQUESTED.store(true, Ordering::SeqCst);
+            }
+            this.apply_user_intents(outcome.intents, outcome.host_transitions, &h, cx);
+        });
+        let _ = self.popup_ctrl.toggle(panel_snap, None, Some(cb), cx);
+    }
+
+    fn sync_all_views(&mut self, cx: &mut gpui_kit::App) {
+        let snap = self.core.snapshot();
+        let status_input = self.build_panel_status_input();
+        if self.lineup_ctrl.is_open() {
+            let wall_snap = LineupWallSnapshot::project_from_shell(&self.shell, &status_input);
+            self.lineup_ctrl.sync_snapshot(wall_snap, cx);
+        }
+        if self.settings_ctrl.is_open() {
+            let settings_snap = SettingsViewSnapshot::project_from_shell(
+                &self.shell,
+                &snap,
+                self.settings_view_state.active_tab,
+                self.settings_view_state.status_filter,
+                self.settings_view_state.secret_modal.clone(),
+            );
+            self.settings_ctrl.sync_snapshot(settings_snap, cx);
+        }
+        if self.onboarding_ctrl.is_open() {
+            let ob_snap = OnboardingViewSnapshot::project_from_shell(
+                &self.shell,
+                self.copied_onboarding_prompt,
+            );
+            self.onboarding_ctrl.sync_snapshot(ob_snap, cx);
+        }
+        if self.popup_ctrl.is_open() {
+            let panel_snap = MenuBarPanelSnapshot::from_shell(
+                &self.shell,
+                &status_input,
+                None,
+                Vec::new(),
+                false,
+                None,
+            );
+            self.popup_ctrl.sync_snapshot(panel_snap, cx);
+        }
+        if let Some(tray) = &mut self.tray {
+            let is_speaking = matches!(snap.playback_phase, PlaybackPhase::Speaking { .. });
+            let has_pending = snap.pending_queue_count > 0;
+            let menu_state = MenuBarState::resolve(
+                self.machine.manual_dnd,
+                is_speaking,
+                has_pending,
+                self.core.ephemeral.is_paused,
+            );
+            let _ = tray.sync(
+                menu_state,
+                snap.pending_queue_count,
+                !self.shell.settings_state.general.hide_menu_bar,
+                cx,
+            );
+        }
+    }
+
+    fn close_all(&mut self, cx: &mut gpui_kit::App) {
+        self.lineup_ctrl.close(cx);
+        self.settings_ctrl.close(cx);
+        self.onboarding_ctrl.close(cx);
+        self.popup_ctrl.dismiss(cx);
+        self.capsule_ctrl.hide(cx);
+        self.tray = None;
+        self.runtime.shutdown();
+    }
+}
 
 pub struct LifecycleManager;
 
@@ -626,16 +1970,51 @@ impl LifecycleManager {
             SmokeRunner::write_report_atomically(&temp_root, &report)?;
         }
 
-        if let Some(policy) = args.runtime_hold_policy() {
+        let hold_policy = args.runtime_hold_policy();
+        let wants_resident =
+            !args.is_isolated() && std::env::var_os("SONORI_NO_RESIDENT_LOOP").is_none();
+
+        if hold_policy.is_some() || wants_resident {
             TERMINATE_REQUESTED.store(false, Ordering::SeqCst);
             unsafe {
                 signal(SIGTERM, handle_termination_signal);
                 signal(SIGINT, handle_termination_signal);
             }
-            let launcher_ppid = unsafe { getppid() };
-            let start = Instant::now();
-            let mut orphan_since: Option<Instant> = None;
-            while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
+            let is_main_thread = unsafe { pthread_main_np() == 1 };
+            let headless_hold = std::env::var_os("SONORI_HEADLESS_HOLD").is_some();
+
+            if is_main_thread && !headless_hold {
+                Self::run_gpui_event_loop(args, hold_policy, &mut session)?;
+            } else {
+                Self::run_headless_hold_loop(args, hold_policy)?;
+            }
+        }
+
+        if let Some(mut s) = session.take() {
+            s.cleanup()?;
+        }
+        Ok(())
+    }
+
+    fn run_headless_hold_loop(
+        args: &CliArgs,
+        hold_policy: Option<RuntimeHoldPolicy>,
+    ) -> Result<(), String> {
+        let mut runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+            is_isolated: args.is_isolated(),
+            hook_port: args.hook_port,
+            hook_token_file: args.hook_token_file.clone(),
+            data_directory: args.data_directory.clone(),
+            preview_mode: args.hook_preview || args.lineup_preview || args.onboarding_preview,
+        });
+
+        let launcher_ppid = unsafe { getppid() };
+        let start = Instant::now();
+        let mut orphan_since: Option<Instant> = None;
+
+        while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
+            let _ = runtime.drain_events();
+            if let Some(policy) = hold_policy {
                 if start.elapsed() >= policy.max_hold {
                     break;
                 }
@@ -649,22 +2028,234 @@ impl LifecycleManager {
                         break;
                     }
                 }
-                std::thread::sleep(Duration::from_millis(50));
             }
-        } else if !args.is_isolated() && std::env::var_os("SONORI_NO_RESIDENT_LOOP").is_none() {
-            TERMINATE_REQUESTED.store(false, Ordering::SeqCst);
-            unsafe {
-                signal(SIGTERM, handle_termination_signal);
-                signal(SIGINT, handle_termination_signal);
-            }
-            while !TERMINATE_REQUESTED.load(Ordering::SeqCst) {
-                let _ = NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(50));
-                std::thread::sleep(Duration::from_millis(50));
-            }
+            thread::sleep(Duration::from_millis(50));
         }
+        runtime.shutdown();
+        Ok(())
+    }
 
-        if let Some(mut s) = session.take() {
-            s.cleanup()?;
+    fn run_gpui_event_loop(
+        args: &CliArgs,
+        hold_policy: Option<RuntimeHoldPolicy>,
+        session: &mut Option<VerificationSession>,
+    ) -> Result<(), String> {
+        let args_cloned = args.clone();
+        let shared_session = Arc::new(Mutex::new(session.take()));
+        let shared_session_for_loop = Arc::clone(&shared_session);
+        let launcher_ppid = unsafe { getppid() };
+
+        gpui_kit::application()
+            .with_quit_mode(gpui_kit::QuitMode::Explicit)
+            .run(move |cx: &mut gpui_kit::App| {
+                unsafe {
+                    signal(SIGTERM, handle_termination_signal);
+                    signal(SIGINT, handle_termination_signal);
+                }
+                gpui_kit::init(cx);
+                Theme::apply(AppearanceMode::DarkAqua, cx);
+                bind_menu_panel_keys(cx);
+                bind_lineup_wall_keys(cx);
+                bind_settings_view_keys(cx);
+                bind_onboarding_view_keys(cx);
+
+                let mut core = CoreState::default();
+                let mut shell = UiShellProjection::default();
+                if args_cloned.lineup_preview {
+                    shell.lineup_preview = Some(LineupPreviewFixture::seed());
+                }
+                if args_cloned.onboarding_preview {
+                    shell.onboarding_wizard.banner_mode = OnboardingBannerMode::UiSmokeTest;
+                }
+
+                let state_json_path = if let Some(dir) = &args_cloned.data_directory {
+                    Some(dir.join("state.json"))
+                } else if !args_cloned.is_isolated() {
+                    SwiftV5StateBootstrap::default_resident_state_path()
+                } else {
+                    None
+                };
+                if let Some(path) = &state_json_path {
+                    let _ =
+                        SwiftV5StateBootstrap::load_from_path_if_exists(path, &mut core, &mut shell);
+                }
+
+                let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+                    is_isolated: args_cloned.is_isolated(),
+                    hook_port: args_cloned.hook_port,
+                    hook_token_file: args_cloned.hook_token_file.clone(),
+                    data_directory: args_cloned.data_directory.clone(),
+                    preview_mode: args_cloned.hook_preview
+                        || args_cloned.lineup_preview
+                        || args_cloned.onboarding_preview,
+                });
+
+                let host_rc = Rc::new(RefCell::new(LiveHostSession {
+                    core,
+                    shell,
+                    machine: HostShellMachine::default(),
+                    settings_view_state: SettingsViewState::default(),
+                    copied_onboarding_prompt: false,
+                    lineup_ctrl: LineupWindowController::new(),
+                    settings_ctrl: SettingsWindowController::new(),
+                    onboarding_ctrl: OnboardingWindowController::new(),
+                    popup_ctrl: MenuBarPopupController::new(),
+                    capsule_ctrl: CapsuleWindowController::new(),
+                    tray: None,
+                    runtime,
+                    state_json_path,
+                }));
+
+                let host_for_tray = Rc::clone(&host_rc);
+                if let Ok(tray) = TrayMount::install(
+                    MenuBarState::Quiet,
+                    0,
+                    true,
+                    move |cx| {
+                        let h = Rc::clone(&host_for_tray);
+                        host_for_tray.borrow_mut().toggle_menu_popup(&h, cx);
+                    },
+                    cx,
+                ) {
+                    host_rc.borrow_mut().tray = Some(tray);
+                }
+
+                {
+                    let h = Rc::clone(&host_rc);
+                    let mut guard = host_rc.borrow_mut();
+                    if args_cloned.lineup_preview || args_cloned.open_lineup {
+                        guard.open_lineup(&h, cx);
+                    }
+                    if args_cloned.onboarding_preview {
+                        guard.open_onboarding(&h, cx);
+                    }
+                    if args_cloned.open_settings {
+                        guard.open_settings(&h, cx);
+                    }
+                    if args_cloned.open_menu_panel {
+                        guard.toggle_menu_popup(&h, cx);
+                    }
+                }
+
+                let host_for_timer = Rc::clone(&host_rc);
+                let session_for_timer = Arc::clone(&shared_session_for_loop);
+                let start = Instant::now();
+                let open_lineup_after = args_cloned
+                    .open_lineup_after_secs
+                    .map(|s| Duration::from_secs_f64(s.max(0.0)));
+
+                cx.spawn(async move |cx| {
+                    let mut orphan_since: Option<Instant> = None;
+                    let mut opened_delayed_lineup = false;
+
+                    loop {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(50))
+                            .await;
+
+                        let mut should_exit = TERMINATE_REQUESTED.load(Ordering::SeqCst);
+                        if let Some(policy) = hold_policy {
+                            if start.elapsed() >= policy.max_hold {
+                                should_exit = true;
+                            }
+                            let current_ppid = unsafe { getppid() };
+                            if current_ppid != launcher_ppid {
+                                if policy.orphan_grace.is_zero() {
+                                    should_exit = true;
+                                } else {
+                                    let since = orphan_since.get_or_insert_with(Instant::now);
+                                    if since.elapsed() >= policy.orphan_grace {
+                                        should_exit = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        let open_delayed_now = if let Some(delay) = open_lineup_after {
+                            if !opened_delayed_lineup && start.elapsed() >= delay {
+                                opened_delayed_lineup = true;
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        };
+
+                        let _ = cx.update(|cx| {
+                            if should_exit {
+                                host_for_timer.borrow_mut().close_all(cx);
+                                if let Some(mut s) = session_for_timer.lock().unwrap().take() {
+                                    let _ = s.cleanup();
+                                }
+                                std::process::exit(0);
+                            }
+
+                            if open_delayed_now {
+                                let h = Rc::clone(&host_for_timer);
+                                host_for_timer.borrow_mut().open_lineup(&h, cx);
+                            }
+
+                            let events = host_for_timer.borrow().runtime.drain_events();
+                            if !events.is_empty() {
+                                let mut guard = host_for_timer.borrow_mut();
+                                let now_secs = SystemTime::now()
+                                    .duration_since(UNIX_EPOCH)
+                                    .unwrap_or_default()
+                                    .as_secs() as i64;
+                                for ev in events {
+                                    match ev {
+                                        RuntimeEvent::HookIngest(ingest_events) => {
+                                            for ingest in ingest_events {
+                                                let effects = guard.core.apply(
+                                                    DomainCommand::Ingest(ingest),
+                                                    now_secs,
+                                                );
+                                                guard.apply_domain_effects(effects, cx);
+                                            }
+                                        }
+                                        RuntimeEvent::CredentialStatusUpdated {
+                                            provider,
+                                            connected,
+                                            error,
+                                        } => {
+                                            let st = if connected {
+                                                ProviderConnectionState::Verified {
+                                                    env_managed: false,
+                                                }
+                                            } else if error.is_some() {
+                                                ProviderConnectionState::TestFailed {
+                                                    reason: SpeechErrorCode::Credentials,
+                                                    env_managed: false,
+                                                }
+                                            } else {
+                                                ProviderConnectionState::NotConnected
+                                            };
+                                            guard
+                                                .shell
+                                                .settings_state
+                                                .voices
+                                                .provider_states
+                                                .insert(provider, st);
+                                        }
+                                        RuntimeEvent::PlaybackTransition(tr) => {
+                                            let effects = guard
+                                                .core
+                                                .apply(DomainCommand::Playback(tr), now_secs);
+                                            guard.apply_domain_effects(effects, cx);
+                                        }
+                                    }
+                                }
+                                guard.sync_all_views(cx);
+                            }
+                        });
+                    }
+                })
+                .detach();
+            });
+
+        if let Some(leftover) = shared_session.lock().unwrap().take() {
+            *session = Some(leftover);
         }
         Ok(())
     }
@@ -754,6 +2345,161 @@ mod tests {
             report.observations.get("onboardingWizardVerified"),
             Some(&serde_json::Value::Bool(true))
         );
+        assert_eq!(
+            report.observations.get("settingsSixTabsVerified"),
+            Some(&serde_json::Value::Bool(true))
+        );
+        assert_eq!(
+            report.observations.get("onboardingViewSnapshotVerified"),
+            Some(&serde_json::Value::Bool(true))
+        );
+        assert_eq!(
+            report.observations.get("asyncRuntimeNonBlockingVerified"),
+            Some(&serde_json::Value::Bool(true))
+        );
+    }
+
+    #[test]
+    fn swift_v5_state_bootstrap_parses_defaults_agents_and_verified_connections() {
+        let sample_v5 = r#"{
+            "paused": true,
+            "automatic": false,
+            "showTopCapsule": false,
+            "sourcePreferences": {
+                "hookEnabledSources": ["codex", "claude-code", "zcode"],
+                "hookDisabledSources": ["herdr"],
+                "defaults": {
+                    "codex": {
+                        "voice": {
+                            "provider": "openai",
+                            "voiceID": "marin",
+                            "language": "zh-CN",
+                            "rate": 1.0,
+                            "volume": 1.0
+                        }
+                    },
+                    "claude_code": {
+                        "voice": {
+                            "provider": "minimax",
+                            "voiceID": "female-shaonv"
+                        }
+                    }
+                }
+            },
+            "agents": [
+                {
+                    "source": "codex",
+                    "sessionID": "project:/Users/dev/sonori",
+                    "displayName": "sonori",
+                    "overridesDefaults": true,
+                    "customVoice": "qwen:cherry",
+                    "isPinned": true,
+                    "isMuted": true
+                }
+            ],
+            "verifiedConnections": ["openai", "minimax"]
+        }"#;
+
+        let mut core = CoreState::default();
+        let mut shell = UiShellProjection::default();
+        SwiftV5StateBootstrap::apply_json_str(sample_v5, &mut core, &mut shell)
+            .expect("parse swift v5 state.json");
+
+        assert!(core.ephemeral.is_paused);
+        assert!(!shell.settings_state.general.automatic_speech);
+        assert!(!shell.settings_state.general.show_top_capsule);
+        assert_eq!(
+            core.settings.platform_defaults.get("codex").map(String::as_str),
+            Some("openai:marin")
+        );
+        assert_eq!(
+            core.settings
+                .platform_defaults
+                .get("claude-code")
+                .map(String::as_str),
+            Some("minimax:female-shaonv")
+        );
+
+        let proj_spk = SpeakerIdentity {
+            source: "codex".to_string(),
+            session_id: "project:/Users/dev/sonori".to_string(),
+        };
+        assert!(core.settings.pinned_speakers.contains(&proj_spk));
+        assert_eq!(
+            core.settings.speakers[&proj_spk].custom_voice.as_deref(),
+            Some("qwen:cherry")
+        );
+        assert_eq!(shell.settings_state.general.muted_projects.len(), 1);
+        assert_eq!(
+            shell
+                .settings_state
+                .voices
+                .provider_states
+                .get(&VoiceProvider::Openai),
+            Some(&ProviderConnectionState::Verified {
+                env_managed: false
+            })
+        );
+        assert_eq!(
+            shell
+                .settings_state
+                .voices
+                .provider_states
+                .get(&VoiceProvider::Minimax),
+            Some(&ProviderConnectionState::Verified {
+                env_managed: false
+            })
+        );
+    }
+
+    #[test]
+    fn async_resident_runtime_processes_loopback_hook_and_synthesis_off_thread() {
+        let tmp_dir =
+            std::env::temp_dir().join(format!("sonori-rt-test-{}", std::process::id()));
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let token_path = tmp_dir.join("hook-token");
+        fs::write(&token_path, "test-secret-token\n").unwrap();
+
+        let mut rt = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+            is_isolated: true,
+            hook_port: Some(0),
+            hook_token_file: Some(token_path),
+            data_directory: Some(tmp_dir.clone()),
+            preview_mode: true,
+        });
+        let port = rt.bound_hook_port().expect("ephemeral hook port bound");
+
+        let payload = r#"{"hook_event_name":"Stop","session_id":"sess-rt-1","turn_id":"turn-rt-1","cwd":"/Users/dev/sonori","last_assistant_message":"后台运行时收到回报。"}"#.as_bytes();
+        let url = format!("http://127.0.0.1:{port}/hook?agent=codex&event=Stop");
+        let headers = vec![
+            (
+                "Authorization".to_string(),
+                "Bearer test-secret-token".to_string(),
+            ),
+            ("Content-Type".to_string(), "application/json".to_string()),
+        ];
+        let (status, _, _) =
+            MacosHttpClient::execute(&url, "POST", &headers, payload, 3.0).expect("post hook");
+        assert_eq!(status, 201);
+
+        let start = Instant::now();
+        let mut ingested = Vec::new();
+        while start.elapsed() < Duration::from_millis(500) && ingested.is_empty() {
+            for ev in rt.drain_events() {
+                if let RuntimeEvent::HookIngest(events) = ev {
+                    ingested.extend(events);
+                }
+            }
+            if ingested.is_empty() {
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+        assert_eq!(ingested.len(), 1);
+        assert_eq!(ingested[0].agent.source, "codex");
+        assert_eq!(ingested[0].body_text, "后台运行时收到回报。");
+
+        rt.shutdown();
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 
     #[test]

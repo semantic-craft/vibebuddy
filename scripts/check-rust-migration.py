@@ -157,6 +157,42 @@ def check_architecture_boundaries() -> None:
                 f"[FAIL] crates/sonori-ui/src/voice_drawer.rs missing required symbol {symbol!r}"
             )
 
+    settings_view_rs = ROOT / "crates" / "sonori-ui" / "src" / "settings_view.rs"
+    if not settings_view_rs.is_file():
+        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/settings_view.rs")
+    settings_view_text = settings_view_rs.read_text(encoding="utf-8")
+    for symbol in (
+        "SettingsTab",
+        "StatusFilterPill",
+        "StatusFactRow",
+        "HealthMetricCard",
+        "SettingsViewSnapshot",
+        "SettingsViewAction",
+        "ShellSettingsElement",
+        "ShellSettingsView",
+        "SettingsWindowController",
+    ):
+        if symbol not in settings_view_text:
+            raise SystemExit(
+                f"[FAIL] crates/sonori-ui/src/settings_view.rs missing required symbol {symbol!r}"
+            )
+
+    onboarding_view_rs = ROOT / "crates" / "sonori-ui" / "src" / "onboarding_view.rs"
+    if not onboarding_view_rs.is_file():
+        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/onboarding_view.rs")
+    onboarding_view_text = onboarding_view_rs.read_text(encoding="utf-8")
+    for symbol in (
+        "OnboardingViewSnapshot",
+        "OnboardingViewAction",
+        "OnboardingViewElement",
+        "OnboardingView",
+        "OnboardingWindowController",
+    ):
+        if symbol not in onboarding_view_text:
+            raise SystemExit(
+                f"[FAIL] crates/sonori-ui/src/onboarding_view.rs missing required symbol {symbol!r}"
+            )
+
     banned_glue_tokens = (
         "WKWebView",
         "loadHTMLString",

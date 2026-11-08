@@ -5955,6 +5955,8 @@ dependencies = [
 name = "sonori-app"
 version = "0.14.0"
 dependencies = [
+ "gpui-kit",
+ "gpui-tray",
  "serde",
  "serde_json",
  "sonori-audio",
