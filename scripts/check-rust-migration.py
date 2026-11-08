@@ -107,6 +107,30 @@ def check_architecture_boundaries() -> None:
                 f"[FAIL] crates/sonori-ui/src/menu_panel.rs missing required symbol {symbol!r}"
             )
 
+    lineup_wall_rs = ROOT / "crates" / "sonori-ui" / "src" / "lineup_wall.rs"
+    if not lineup_wall_rs.is_file():
+        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/lineup_wall.rs")
+    lineup_wall_text = lineup_wall_rs.read_text(encoding="utf-8")
+    for symbol in (
+        "LineupWallSnapshot",
+        "LineupWallAction",
+        "LineupWallElement",
+        "LineupWallView",
+        "LineupListDelegate",
+        "SetupProgressCard",
+        "LifecycleBarModel",
+        "LineupRowModel",
+        "h_resizable",
+        "Sidebar",
+        "TabBar",
+        "Tag",
+        "Switch",
+    ):
+        if symbol not in lineup_wall_text:
+            raise SystemExit(
+                f"[FAIL] crates/sonori-ui/src/lineup_wall.rs missing required symbol {symbol!r}"
+            )
+
     banned_glue_tokens = (
         "WKWebView",
         "loadHTMLString",
