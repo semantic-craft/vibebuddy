@@ -3,12 +3,14 @@
 //! Never imports `sonori-ingest` or network clients directly.
 
 pub mod brand;
+pub mod menu_panel;
 pub mod theme;
 
 pub use brand::{
     paths as brand_paths, BrandContent, BrandMark, BrandTile, MenuBarState, RasterMarkId,
     SuzuCrescent, SuzuGeometry, SuzuGlyph, SuzuRippleArc, SuzuState, TileSize,
 };
+pub use menu_panel::*;
 pub use theme::{AppearanceMode, Font, FontToken, Motion, Opacity, Radius, Size, Surface, SurfacePalette, Theme};
 
 use serde::{Deserialize, Serialize};

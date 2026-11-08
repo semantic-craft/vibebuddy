@@ -89,6 +89,24 @@ def check_architecture_boundaries() -> None:
             f"[FAIL] sonori-ui must depend on gpui-kit and gpui-tray, found: {sorted(pkgs['sonori-ui'])}"
         )
 
+    menu_panel_rs = ROOT / "crates" / "sonori-ui" / "src" / "menu_panel.rs"
+    if not menu_panel_rs.is_file():
+        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/menu_panel.rs")
+    menu_panel_text = menu_panel_rs.read_text(encoding="utf-8")
+    for symbol in (
+        "MenuBarPanelElement",
+        "MenuBarPanelView",
+        "NowPlayingStack",
+        "PersonaChips",
+        "RecentReportRow",
+        "CapsulePanelElement",
+        "TrayMount",
+    ):
+        if symbol not in menu_panel_text:
+            raise SystemExit(
+                f"[FAIL] crates/sonori-ui/src/menu_panel.rs missing required symbol {symbol!r}"
+            )
+
     banned_glue_tokens = (
         "WKWebView",
         "loadHTMLString",
