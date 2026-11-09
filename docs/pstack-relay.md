@@ -68,8 +68,8 @@
 - **Done Predicate**: `cargo build --release -p sonori-host-api && swift test --package-path platforms/macos && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`。
 - **Evidence**: cd84beb;platforms/macos/Package.swift;platforms/macos/Sources/SonoriMacOS/SonoriBridge.swift;platforms/macos/Sources/SonoriMacOS/AppDelegate.swift;scripts/check-rust-migration.py
 
-### [ ] Slice H: 建立 `platforms/macos` 原生 SwiftUI 主工作台（阵容墙、四段声音抽屉、六栏设置窗与三步引导）及全链路打包验收
+### [x] Slice H: 建立 `platforms/macos` 原生 SwiftUI 主工作台（阵容墙、四段声音抽屉、六栏设置窗与三步引导）及全链路打包验收
 - **Playbook**: `Feature` + `Verification`
 - **Outcome**: 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md`、`docs/DESIGN-SPEC.md`、`platforms/macos/Package.swift`、`scripts/build-app.sh`、`scripts/app-lifecycle.py`；可参考 Git 历史 `git show 404b57d:Sources/SonoriApp/LineupWall.swift`、`LineupVoiceDrawer.swift`、`SourceSettingsView.swift`、`VoiceProviderSettingsView.swift`、`PersonaSettingsView.swift`、`AnnounceSettingsView.swift`、`OnboardingView.swift`】在 `platforms/macos/Sources/SonoriMacOS/` 中用原生 **SwiftUI**（经 `NSHostingController` 挂载到 AppKit 独立 `NSWindow`）实现 1180×740 阵容墙 `LineupWallView.swift`、380pt 四段折叠声音抽屉 `LineupVoiceDrawerView.swift`、820×620 六栏设置窗 `ShellSettingsView.swift` 与 720×620 三步首次引导 `OnboardingView.swift`；更新 `scripts/build-app.sh` 编译 `libsonori_host_api.a` + `platforms/macos` 原生可执行文件打包 `dist/Sonori.app`，跑通 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 真窗验收，重装日常版 `~/Applications/Sonori.app` 并更新 `docs/HANDOFF.md`。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup && python3 scripts/app-lifecycle.py run --preview onboarding && scripts/check && scripts/pstack-relay status --require-all-done` 全部 `PASS`。
-- **Evidence**: pending
+- **Evidence**: a09d238;platforms/macos/Package.swift;platforms/macos/Sources/SonoriMacOS/LineupWallView.swift;platforms/macos/Sources/SonoriMacOS/LineupVoiceDrawerView.swift;platforms/macos/Sources/SonoriMacOS/ShellSettingsView.swift;platforms/macos/Sources/SonoriMacOS/OnboardingView.swift;scripts/build-app.sh

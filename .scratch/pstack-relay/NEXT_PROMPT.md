@@ -1,11 +1,4 @@
 /poteto-mode
-new task. Take over this repo from `docs/pstack-relay.md` and `.scratch/pstack-relay/decisions.tsv` (treat the prior trail as authoritative; do not redo finished slices).
-- Last completed: Slice G (建立 `platforms/macos` 原生 AppKit 外骨骼（`NSStatusItem` 五态铃铛、`MenuBarPanel`、`CapsulePanel` 与 Dock 显隐策略）) — evidence: cd84beb;platforms/macos/Package.swift;platforms/macos/Sources/SonoriMacOS/SonoriBridge.swift;platforms/macos/Sources/SonoriMacOS/AppDelegate.swift;scripts/check-rust-migration.py
-- Goal (**Slice H: 建立 `platforms/macos` 原生 SwiftUI 主工作台（阵容墙、四段声音抽屉、六栏设置窗与三步引导）及全链路打包验收**): 【Context Pack: 只读 `docs/ORIGINAL-UI-SPEC.md`、`docs/DESIGN-SPEC.md`、`platforms/macos/Package.swift`、`scripts/build-app.sh`、`scripts/app-lifecycle.py`；可参考 Git 历史 `git show 404b57d:Sources/SonoriApp/LineupWall.swift`、`LineupVoiceDrawer.swift`、`SourceSettingsView.swift`、`VoiceProviderSettingsView.swift`、`PersonaSettingsView.swift`、`AnnounceSettingsView.swift`、`OnboardingView.swift`】在 `platforms/macos/Sources/SonoriMacOS/` 中用原生 **SwiftUI**（经 `NSHostingController` 挂载到 AppKit 独立 `NSWindow`）实现 1180×740 阵容墙 `LineupWallView.swift`、380pt 四段折叠声音抽屉 `LineupVoiceDrawerView.swift`、820×620 六栏设置窗 `ShellSettingsView.swift` 与 720×620 三步首次引导 `OnboardingView.swift`；更新 `scripts/build-app.sh` 编译 `libsonori_host_api.a` + `platforms/macos` 原生可执行文件打包 `dist/Sonori.app`，跑通 `python3 scripts/app-lifecycle.py run --preview lineup` 与 `--preview onboarding` 真窗验收，重装日常版 `~/Applications/Sonori.app` 并更新 `docs/HANDOFF.md`。
-- Done means (falsifiable check): `python3 scripts/check-rust-migration.py && bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup && python3 scripts/app-lifecycle.py run --preview onboarding && scripts/check && scripts/pstack-relay status --require-all-done` 全部 `PASS`。
-- Proof to show: real command output and artifact receipt from `scripts/check` (`prove-it-works`, not 'it compiles').
-- Real constraints:
-  1. In your first message, restate my goal and the smallest change in plain words, then proceed immediately without waiting for confirmation (`never-block-on-the-human`).
-  2. I am the product owner and do not make code or architecture choices; settle all technical forks yourself with running code or prototypes instead of asking me.
-  3. Keep a decision trail in `.scratch/pstack-relay/decisions.tsv` (`show-me-your-work`).
-  4. When the done check passes, run `scripts/pstack-relay advance H --evidence "<commit-or-receipt>" --copy` and end your reply with the `## Next Chat Prompt (Copy & Paste)` code block.
+new task. All slices in `docs/pstack-relay.md` are marked `[x]`.
+- Goal: Run the morning audit over `.scratch/pstack-relay/decisions.tsv` (`show-me-your-work`) and present a plain-language catch-up (`ketchup`) of everything shipped and any remaining physical/human-only checks.
+- Done check: `scripts/pstack-relay status --require-all-done` exits 0.
