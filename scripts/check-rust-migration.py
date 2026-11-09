@@ -21,7 +21,10 @@ RATCHET_PATH = ROOT / ".scratch" / "pstack-relay" / "ratchet.json"
 
 MAX_RUST_FILE_LINES = 800
 
-ENFORCED_MAX_LINES_CRATES: set[str] = set()
+ENFORCED_MAX_LINES_CRATES: set[str] = {
+    "sonori-contract",
+    "sonori-domain",
+}
 
 FLOOR_PASSED_TESTS = 50
 FLOOR_GOLDEN_FILES = 6

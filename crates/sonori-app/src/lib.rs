@@ -12,8 +12,7 @@ use sonori_contract::{
     SpeechErrorCode, UserIntent, VoiceProvider, VoiceSource,
 };
 use sonori_domain::{
-    is_platform_enabled, normalize_source_id, platform_awaits_opt_in, set_platform_enabled,
-    CoreState, DomainSettings,
+    is_platform_enabled, platform_awaits_opt_in, set_platform_enabled, CoreState, DomainSettings,
 };
 use sonori_ingest::{HookEndpoint, HookInstaller, PlatformId};
 use sonori_macos_sys::{
@@ -375,7 +374,7 @@ impl SwiftV5StateBootstrap {
                         None
                     } else {
                         Some(SpeakerIdentity {
-                            source: normalize_source_id(src),
+                            source: src.to_string(),
                             session_id: sid.to_string(),
                         })
                     }
@@ -390,7 +389,7 @@ impl SwiftV5StateBootstrap {
                         None
                     } else {
                         Some(SpeakerIdentity {
-                            source: normalize_source_id(src),
+                            source: src.to_string(),
                             session_id: sid.to_string(),
                         })
                     }
@@ -559,7 +558,7 @@ impl SwiftV5StateBootstrap {
             }
             if let Some(defaults_map) = sp.get("defaults").and_then(Value::as_object) {
                 for (platform_raw, entry) in defaults_map {
-                    let norm_plat = normalize_source_id(platform_raw);
+                    let norm_plat = platform_raw.to_string();
                     if let Some(voice_obj) = entry
                         .as_object()
                         .and_then(|e| e.get("voice"))
@@ -605,7 +604,7 @@ impl SwiftV5StateBootstrap {
                         None
                     } else {
                         Some(SpeakerIdentity {
-                            source: normalize_source_id(src),
+                            source: src.to_string(),
                             session_id: sid.to_string(),
                         })
                     }
@@ -620,7 +619,7 @@ impl SwiftV5StateBootstrap {
                         None
                     } else {
                         Some(SpeakerIdentity {
-                            source: normalize_source_id(src),
+                            source: src.to_string(),
                             session_id: sid.to_string(),
                         })
                     }
@@ -2899,7 +2898,7 @@ mod tests {
                             "volume": 1.0
                         }
                     },
-                    "claude_code": {
+                    "claude-code": {
                         "voice": {
                             "provider": "minimax",
                             "voiceID": "female-shaonv"
