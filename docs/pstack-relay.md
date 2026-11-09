@@ -38,11 +38,11 @@
 - **Done Predicate**: `cargo test -p sonori-contract -p sonori-domain && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`，且 `crates/sonori-contract` 与 `crates/sonori-domain` 下无任何文件超过 600 行。
 - **Evidence**: a60ebf1;crates/sonori-contract/src/lib.rs;crates/sonori-domain/src/lib.rs;scripts/check-rust-migration.py
 
-### [ ] Slice C: 摄取层与音频引擎破旧立新（`sonori-ingest` 4.3k 行与 `sonori-audio` 4.0k 行拆解瘦身）
+### [x] Slice C: 摄取层与音频引擎破旧立新（`sonori-ingest` 4.3k 行与 `sonori-audio` 4.0k 行拆解瘦身）
 - **Playbook**: `Refactoring`
 - **Outcome**: 【Context Pack: 只读 `crates/sonori-ingest/src/lib.rs`、`crates/sonori-audio/src/lib.rs`】在 `sonori-ingest` 中彻底删除 `LegacyPlatformId`（`Gemini`/`Cursor`/`OpenCode` 退役钩子清理）、`OPENCODE_RETIRED_PLUGIN_DIGESTS` 与旧版 ZCode 钩子命令迁移分支，将 4,274 行单文件拆分为 `<550` 行的子模块（`types.rs`、`http.rs`、`webhooks/`、`dsh.rs`、`feeds.rs`、`installer.rs`）；在 `sonori-audio` 中将 4,029 行单文件拆分为 `<600` 行的子模块（`codec.rs`、`summary.rs`、`notices.rs`、`providers/{mod,edge,wire}.rs`、`queue.rs`、`session.rs`），统一 SHA-256/Base64/Hex 基础编解码原语，并在 `scripts/check-rust-migration.py` 中对 `sonori-ingest` 与 `sonori-audio` 启用 `<800` 行硬门禁。
 - **Done Predicate**: `cargo test -p sonori-ingest -p sonori-audio && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`，且 `crates/sonori-ingest` 与 `crates/sonori-audio` 下无任何文件超过 800 行。
-- **Evidence**: pending
+- **Evidence**: 5ddbd8c;crates/sonori-ingest/src/lib.rs;crates/sonori-audio/src/lib.rs;scripts/check-rust-migration.py
 
 ### [ ] Slice D: 原生宿主桥与主程序启动收敛（`sonori-macos-sys` 3.6k 行与 `sonori-app` 3.1k 行瘦身）
 - **Playbook**: `Refactoring`
