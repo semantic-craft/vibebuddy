@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Darwin
 import SwiftUI
 
 @MainActor
@@ -11,7 +12,6 @@ public protocol ActivationPolicySink {
 @MainActor
 public final class SystemActivationPolicySink: ActivationPolicySink {
     public init() {}
-
     @discardableResult
     public func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool {
         NSApplication.shared.setActivationPolicy(policy)
@@ -21,17 +21,155 @@ public final class SystemActivationPolicySink: ActivationPolicySink {
 @MainActor
 public final class RecordingActivationPolicySink: ActivationPolicySink {
     public private(set) var appliedPolicies: [NSApplication.ActivationPolicy] = []
-
     public init() {}
-
     @discardableResult
     public func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool {
         appliedPolicies.append(policy)
         return true
     }
+    public var currentPolicy: NSApplication.ActivationPolicy? { appliedPolicies.last }
+}
 
-    public var currentPolicy: NSApplication.ActivationPolicy? {
-        appliedPolicies.last
+public struct SonoriLaunchConfig: Equatable, Sendable {
+    public let rawArgs: [String]
+    public let versionJsonOnly: Bool
+    public let uiSmokeTest: Bool
+    public let isPreview: Bool
+    public let qaLifetimeSeconds: UInt64?
+    public let holdFullQaLifetime: Bool
+
+    public init(
+        arguments: [String] = Array(CommandLine.arguments.dropFirst()),
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
+        self.rawArgs = arguments
+        self.versionJsonOnly = arguments.contains("--version-json")
+        self.uiSmokeTest = arguments.contains("--ui-smoke-test")
+        self.isPreview = arguments.contains("--lineup-preview")
+            || arguments.contains("--onboarding-preview")
+            || arguments.contains("--hook-preview")
+        self.holdFullQaLifetime = environment["SONORI_QA_HOLD_FULL"] != nil
+
+        var parsedLifetime: UInt64?
+        var idx = 0
+        while idx < arguments.count {
+            let arg = arguments[idx]
+            if arg == "--qa-lifetime-seconds", idx + 1 < arguments.count {
+                parsedLifetime = UInt64(arguments[idx + 1])
+                idx += 1
+            } else if let raw = arg.split(separator: "=", maxSplits: 1).last,
+                      arg.hasPrefix("--qa-lifetime-seconds=") {
+                parsedLifetime = UInt64(raw)
+            }
+            idx += 1
+        }
+        self.qaLifetimeSeconds = parsedLifetime
+    }
+
+    public var holdDurationSeconds: UInt64? {
+        if let secs = qaLifetimeSeconds {
+            return secs == 0 ? nil : secs
+        }
+        return isPreview ? 1800 : nil
+    }
+
+    public var shouldRunResidentLoop: Bool {
+        if versionJsonOnly { return false }
+        if uiSmokeTest { return holdDurationSeconds != nil }
+        return true
+    }
+
+    public var effectiveExitDelaySeconds: Double? {
+        guard let nominal = holdDurationSeconds else { return nil }
+        if uiSmokeTest && nominal == 1800 && !holdFullQaLifetime {
+            return 3.5
+        }
+        return Double(nominal)
+    }
+
+    public func toCliJsonString() throws -> String {
+        var effectiveArgs = rawArgs
+        if versionJsonOnly && !effectiveArgs.contains("--hook-preview") && !effectiveArgs.contains("--ui-smoke-test") {
+            effectiveArgs.append("--hook-preview")
+        }
+        let payload: [String: Any] = ["args": effectiveArgs]
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+private nonisolated(unsafe) var sonoriTerminationFlag: sig_atomic_t = 0
+
+private func sonoriSignalTrap(_ signalNumber: Int32) {
+    sonoriTerminationFlag = signalNumber
+}
+
+@MainActor
+public final class SonoriProcessLifecycle {
+    private let config: SonoriLaunchConfig
+    private let bridge: SonoriBridge
+    private let parentPid: pid_t
+    private var signalPollTimer: DispatchSourceTimer?
+    private var qaLifetimeTimer: DispatchSourceTimer?
+    private var orphanWatchdogTimer: DispatchSourceTimer?
+
+    public static nonisolated func installEarlySignalTrap() {
+        sonoriTerminationFlag = 0
+        signal(SIGTERM, sonoriSignalTrap)
+        signal(SIGINT, sonoriSignalTrap)
+    }
+
+    public static nonisolated var isTerminationRequested: Bool {
+        sonoriTerminationFlag != 0
+    }
+
+    public init(config: SonoriLaunchConfig, bridge: SonoriBridge) {
+        self.config = config
+        self.bridge = bridge
+        self.parentPid = getppid()
+    }
+
+    public func start() {
+        ProcessInfo.processInfo.disableSuddenTermination()
+        if Self.isTerminationRequested {
+            shutdownAndExit(code: 0)
+        }
+
+        let sigPoll = DispatchSource.makeTimerSource(queue: .main)
+        sigPoll.schedule(deadline: .now() + 0.02, repeating: 0.02)
+        sigPoll.setEventHandler { [weak self] in
+            if Self.isTerminationRequested { self?.shutdownAndExit(code: 0) }
+        }
+        sigPoll.resume()
+        signalPollTimer = sigPoll
+
+        if let delay = config.effectiveExitDelaySeconds {
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            timer.schedule(deadline: .now() + delay)
+            timer.setEventHandler { [weak self] in self?.shutdownAndExit(code: 0) }
+            timer.resume()
+            qaLifetimeTimer = timer
+        }
+
+        let watchdog = DispatchSource.makeTimerSource(queue: .main)
+        watchdog.schedule(deadline: .now() + 1.0, repeating: 1.0)
+        watchdog.setEventHandler { [weak self] in
+            if let self, self.parentPid > 1, getppid() != self.parentPid { self.shutdownAndExit(code: 0) }
+        }
+        watchdog.resume()
+        orphanWatchdogTimer = watchdog
+    }
+
+    public func stop() {
+        signalPollTimer?.cancel(); signalPollTimer = nil
+        qaLifetimeTimer?.cancel(); qaLifetimeTimer = nil
+        orphanWatchdogTimer?.cancel(); orphanWatchdogTimer = nil
+    }
+
+    public func shutdownAndExit(code: Int32 = 0) {
+        stop()
+        bridge.shutdown()
+        exit(code)
     }
 }
 
@@ -66,12 +204,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             bridge.send(.toggleMenuPanel)
         }
         super.init()
+        registerDefaultWorkbenchViews()
 
         bridge.$snapshot
             .sink { [weak self] snap in
                 self?.reconcile(with: snap)
             }
             .store(in: &cancellables)
+    }
+
+    public func registerDefaultWorkbenchViews() {
+        registerWindowContent(for: .lineup) { NSHostingView(rootView: LineupWallView(bridge: $0)) }
+        registerWindowContent(for: .settings) { NSHostingView(rootView: ShellSettingsView(bridge: $0)) }
+        registerWindowContent(for: .onboarding) { NSHostingView(rootView: OnboardingView(bridge: $0)) }
     }
 
     public func registerWindowContent(
@@ -100,7 +245,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
-        bridge.stopPolling()
+        bridge.shutdown()
     }
 
     public func reconcile(with snapshot: WorkbenchSnapshot) {
@@ -241,12 +386,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         return false
     }
 
-    private func makeShortcutItem(
-        title: String,
-        key: String,
-        modifiers: NSEvent.ModifierFlags,
-        action: Selector
-    ) -> NSMenuItem {
+    private func makeShortcutItem(title: String, key: String, modifiers: NSEvent.ModifierFlags, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
         item.target = self
@@ -263,15 +403,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func positionMenuBarPanel() {
-        if let buttonWindow = statusController.statusItem?.button?.window {
-            let btnFrame = buttonWindow.frame
-            let x = btnFrame.midX - MenuBarPanel.panelWidth * 0.5
-            let y = btnFrame.minY - menuBarPanel.frame.height - 6
-            menuBarPanel.setFrameOrigin(NSPoint(x: x, y: y))
+        if let btnFrame = statusController.statusItem?.button?.window?.frame {
+            menuBarPanel.setFrameOrigin(NSPoint(x: btnFrame.midX - MenuBarPanel.panelWidth * 0.5, y: btnFrame.minY - menuBarPanel.frame.height - 6))
         } else if let screenFrame = NSScreen.main?.visibleFrame {
-            let x = screenFrame.maxX - MenuBarPanel.panelWidth - 16
-            let y = screenFrame.maxY - menuBarPanel.frame.height - 8
-            menuBarPanel.setFrameOrigin(NSPoint(x: x, y: y))
+            menuBarPanel.setFrameOrigin(NSPoint(x: screenFrame.maxX - MenuBarPanel.panelWidth - 16, y: screenFrame.maxY - menuBarPanel.frame.height - 8))
         }
     }
 

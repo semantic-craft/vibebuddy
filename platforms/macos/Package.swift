@@ -15,6 +15,10 @@ let package = Package(
             name: "SonoriMacOS",
             targets: ["SonoriMacOS"]
         ),
+        .executable(
+            name: "Sonori",
+            targets: ["Sonori"]
+        ),
     ],
     targets: [
         .target(
@@ -26,6 +30,20 @@ let package = Package(
             name: "SonoriMacOS",
             dependencies: ["CSonoriHostAPI"],
             path: "Sources/SonoriMacOS",
+            linkerSettings: [
+                .unsafeFlags(["-L\(rustReleaseDir)", "-lsonori_host_api"]),
+                .linkedFramework("AppKit"),
+                .linkedFramework("Foundation"),
+                .linkedFramework("Security"),
+                .linkedFramework("NaturalLanguage"),
+                .linkedFramework("AVFoundation"),
+                .linkedFramework("AudioToolbox"),
+            ]
+        ),
+        .executableTarget(
+            name: "Sonori",
+            dependencies: ["SonoriMacOS"],
+            path: "Sources/Sonori",
             linkerSettings: [
                 .unsafeFlags(["-L\(rustReleaseDir)", "-lsonori_host_api"]),
                 .linkedFramework("AppKit"),

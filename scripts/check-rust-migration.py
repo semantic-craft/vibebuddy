@@ -26,11 +26,19 @@ REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Package.swift",
     "platforms/macos/Sources/CSonoriHostAPI/include/sonori_client.h",
     "platforms/macos/Sources/CSonoriHostAPI/include/module.modulemap",
+    "platforms/macos/Sources/SonoriMacOS/WorkbenchSnapshots.swift",
+    "platforms/macos/Sources/SonoriMacOS/HostIntent.swift",
     "platforms/macos/Sources/SonoriMacOS/SonoriBridge.swift",
+    "platforms/macos/Sources/SonoriMacOS/Theme.swift",
     "platforms/macos/Sources/SonoriMacOS/AppDelegate.swift",
     "platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift",
     "platforms/macos/Sources/SonoriMacOS/MenuBarPanel.swift",
     "platforms/macos/Sources/SonoriMacOS/CapsulePanel.swift",
+    "platforms/macos/Sources/SonoriMacOS/LineupWallView.swift",
+    "platforms/macos/Sources/SonoriMacOS/LineupVoiceDrawerView.swift",
+    "platforms/macos/Sources/SonoriMacOS/ShellSettingsView.swift",
+    "platforms/macos/Sources/SonoriMacOS/OnboardingView.swift",
+    "platforms/macos/Sources/Sonori/main.swift",
 )
 
 FLOOR_PASSED_TESTS = 50

@@ -4,8 +4,13 @@ cd "$(dirname "$0")/.."
 version="${SONORI_VERSION:-0.14.0}"
 build="${SONORI_BUILD:-33}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]] || { echo "Invalid version or build" >&2; exit 2; }
-cargo build --release -p sonori-app --bin Sonori
-bin_dir="${FIXTURE_PRODUCTS:-$PWD/target/release}"
+cargo build --release -p sonori-host-api
+if [[ -n "${FIXTURE_PRODUCTS:-}" ]]; then
+  bin_dir="$FIXTURE_PRODUCTS"
+else
+  swift build -c release --package-path platforms/macos --product Sonori
+  bin_dir="$(swift build -c release --package-path platforms/macos --show-bin-path)"
+fi
 app_dir="${SONORI_APP_DIR:-$PWD/dist/Sonori.app}"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
 cp "$bin_dir/Sonori" "$app_dir/Contents/MacOS/Sonori"

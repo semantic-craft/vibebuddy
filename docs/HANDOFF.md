@@ -2,11 +2,11 @@
 
 当前能力见 [README](../README.md)，实现约束见 [DECISIONS](DECISIONS.md)，安装见 [INSTALL](INSTALL.md)。已完成工作的细节留在 PR 与 GitHub Release。
 
-## 版本与交付（2026-11-08）
+## 版本与交付（2026-11-09）
 
-- 架构迁移：全仓已从旧版 Swift/SwiftUI/AppKit 完整迁移为 7-crate Rust + GPUI 架构（`sonori-contract`、`sonori-domain`、`sonori-macos-sys`、`sonori-ingest`、`sonori-audio`、`sonori-ui`、`sonori-app`），并移除了旧版 Swift 源码与 `Package.swift`；57 项 Rust 测试与 8 份黄金测试集（265 条向量）及隔离预览验收全绿。
+- 架构迁移：全仓已完成 MSIME 式分层架构迁移，由 6-crate 纯 Rust 业务内核（`sonori-contract`、`sonori-domain`、`sonori-ingest`、`sonori-audio`、`sonori-host-api`、`sonori-app`）经版本化 C ABI（`include/sonori_host_api.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主（`NSStatusItem` 五态铃铛、`MenuBarPanel`、`CapsulePanel`、阵容墙、四段折叠声音抽屉、六栏设置窗与三步引导），彻底清空 GPUI 依赖；59 项 Rust 测试、11 项原生 Swift 宿主测试、8 份黄金测试集与隔离真窗预览验收全绿。
 - 公开版：[0.14.0 build 33](https://github.com/semantic-craft/sonori/releases/tag/v0.14.0) 已发布 arm64 安装包与 Cindy 插件包，Developer ID 签名、Apple 公证、staple 和 Gatekeeper 通过；包含 ZCode 原生 Hook 播报（#368）、服务商音色直达与 11 条 UI 原则整改（#371）、Cindy 官方图标与回报播报（#362、#364、#366）及日语短讯修复。
-- 本机：`~/Applications/Sonori.app` 已更新为 Rust + GPUI 新版 0.14.0 build 33（PID 37463），沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。日常包不套用公开包的公证结论。
+- 本机：`~/Applications/Sonori.app` 已更新为原生 AppKit/SwiftUI 宿主 + Rust 内核新版 0.14.0 build 33（PID 90836），沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。日常包不套用公开包的公证结论。
 - 真实听感证据：DSH 桌面任务正文只播一次（0.10.1，[PR #291](https://github.com/semantic-craft/sonori/pull/291)、[PR #296](https://github.com/semantic-craft/sonori/pull/296)）与 Grok Build 中文开场／完成（build 23，[验收](https://github.com/semantic-craft/sonori/pull/276#issuecomment-6294759732)）已由用户确认；都是当时的证据，不代表新发行包重跑。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，其余来源走 Hook。ZCode 已按原生 Hook 接回（#368，上游 v3.17.2）：11-06 经用户授权，代理在本机设置 › 平台装好 Hook；桌面 App 会话与 CLI 回合的开场、完成都送到了日常 App。
 - 本机声音（11-07）：设置 › 声音与摘要里 OpenAI 重新测试通过（显示「已连接」）；Antigravity 与 ZCode 平台默认均已设为 OpenAI marin、读摘要·日文（Antigravity 下 7 个说话者跟随 marin）；系统日志 `Playback` 已确认 `played antigravity openai`（`f8476b6c`、`5ad888e2`、`db9acd5a`、`726a673a`）与 `played zcode openai`（`7250d987`、`2aa2ada0`、`0edf3b94`、`fd434dfa`）真实播完。ZCode 与 Grok Bot 平台保持开启「允许备用声音」。

@@ -86,8 +86,6 @@ public enum CalmNativeTheme {
             return BrandTileSpec(id: "codex", label: "Codex", hexColor: "#23211E", iconKind: "svgPath", iconToken: "Paths.openai")
         case "grok-build":
             return BrandTileSpec(id: "grok-build", label: "Grok Build", hexColor: "#23211E", iconKind: "svgPath", iconToken: "Paths.grok")
-        case "zcode":
-            return BrandTileSpec(id: "zcode", label: "ZCode", hexColor: "#33302C", iconKind: "svgPath", iconToken: "Paths.zcode")
         case "antigravity":
             return BrandTileSpec(id: "antigravity", label: "Antigravity", hexColor: "#3B5B7C", iconKind: "sfSymbol", iconToken: "sparkles")
         case "grok-bot":
@@ -123,7 +121,6 @@ public struct BrandTileView: View {
         case "Paths.deepseek", "deepseek": return "waveform.path.ecg"
         case "Paths.grok", "grok": return "bolt.fill"
         case "Paths.grokBot", "grok-bot": return "antenna.radiowaves.left.and.right"
-        case "Paths.zcode", "zcode": return "chevron.left.forwardslash.chevron.right"
         case "Paths.minimax", "minimax": return "waveform"
         case "Paths.gemini", "gemini": return "sparkle"
         case "Paths.qwen", "qwen": return "cloud.fill"
