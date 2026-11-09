@@ -34,9 +34,9 @@
 
 ## 播报与音色
 
-普通完成按配置响提示音，里程碑正文需 ★、[里程碑]、milestone 或用户关键词；“全部朗读”读每轮正文。开场与完成独立开关；完成先到时跳过尚未播出的旧开场。
+所有智能体平台对齐 Antigravity 原生通知模型（`Show system notifications / Play a sound when your action is needed or the agent finishes`）：**全面取消回合开始与新会话自我介绍播报**，仅在会话／回合完成或需要用户确认时播报。Hook 安装器只注册 `Stop` 事件并自动清理历史遗留的 `UserPromptSubmit` 与 `PreInvocation`；所有解码器（Codex、Antigravity、DeepSeek Harness、Cindy、Grok Bot、Herdr）不再产出 `is_opening` 开场事件。
 
-选音色沿语言 → 服务商 → 音色，已连接的服务商紧随系统声音排在未连接服务商之前，搜索框支持跨全部服务商匹配服务商名与音色；未连接的服务可浏览并原位弹窗连接。人设、声音、演绎与正文形态独立；平台详情和阵容共用编辑器。人设只听得出来、不念出来：新会话自我介绍只报说话者名。摘要是给耳朵听的全文梳理：先结论，再要点、风险和要用户做的事，路径、哈希、命令和报错原文不念；简短形态中文／韩语约 100–200 字、上限 300 字（拼音文字 1200 字符）；日语采用新闻短讯，通常两三句、最多三句，目标 80–120 字、上限 160 字，先结果，再重要影响或限制，必要时交代原文明示的判断事项，原文简单可一句结束。日语简短摘要超长或超过三句时沿用一次重写，仍不合规则拒播；不截断正文。正文形态与语言遵循用户选择，失败不擅自换声；显式允许备用时才使用同语言备用。
+选音色沿语言 → 服务商 → 音色，已连接的服务商紧随系统声音排在未连接服务商之前，搜索框支持跨全部服务商匹配服务商名与音色；未连接的服务可浏览并原位弹窗连接。人设、声音、演绎与正文形态独立；平台详情和阵容共用编辑器。完成回报统一采用**带项目名的两句话内新闻播报摘要**：由所选摘要模型 API（`SummaryProvider`）按新闻快讯体裁概括会话内容，第一句点明项目名（取自 `cwd`／项目说话者）与核心结论，第二句交代关键影响或待确认事项（简单任务可一句话播完），总句数严格不超过 2 句（日语上限 160 字、2 句，超长或超过两句时沿用一次重写，仍不合规则拒播；不截断正文）。正文形态与语言遵循用户选择，失败不擅自换声；显式允许备用时才使用同语言备用。
 
 不能播的完成回报不静默：要求的摘要或翻译失败、正文与朗读语言不符、朗读语言与音色对不上或内容超长时，用该说话者绑定的音色念一句它的语言（中、日、英、韩；其他语言不念）的「〈说话者〉的回报没有播出」和原因类别（摘要或翻译／语言与音色／太长），然后照常标失败并保留原因。这句只试一次，不换声、不重试、不弹胶囊，回报不记为已开始，跳过它仍算失败；勿扰时段里和普通回报一样等到结束再念，开场和音色本身不可用时不念。朗读原文语言时摘要失败照旧回退念原文。新平台的默认朗读语言不被建议音色接受时改为「跟随音色」；平台默认页与声音侧栏在两者不兼容时显示常驻提示。
 
@@ -48,21 +48,9 @@ Edge 分块边合成边播实验保持默认关闭：目前每段独立播放器
 
 依据：用户指出两个平台入口一边千问、一边 MiniMax，并确认“平台声音只保留一份配置，两个入口保持同步；项目默认跟随平台，需要时再单独设置”。
 
-## 2026-10-20 · Grok Build 恢复为原生 Hook 平台
-
-用户要求恢复 Grok Build 并核对最新文档。采用 [官方 Hooks](https://docs.x.ai/build/features/hooks) 的 `~/.grok/hooks/sonori.json`，注册 `UserPromptSubmit` 与 `Stop`；不恢复已删除的会话文件轮询。按 [官方源码 event.rs](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs) 解析原生 camelCase 载荷，以 `promptId` 和回复内容的哈希生成回执身份，旧载荷无 promptId 时用事件时间；保持默认关闭，安装即启用，按平台 × 项目分配声音。Grok 会兼容加载 Claude 的 Hook，所以经 Claude 命令转发的原生 Grok 载荷也归回 Grok，不能绕过 Grok 开关或双播。失败、取消、子任务不当完成回报。`Stop` 是停止检查点，其他 Hook 可以要求继续，无法仅凭这一事件保证最终回复绝不再变；正文变化允许产生新回报。自定义 `GROK_HOME` 由 Sonori 进程环境或安装脚本 `--grok-home` 指定，隔离实例不继承真实目录。
-
-## 2026-11-06 · ZCode 恢复为原生 Hook 平台
-
-用户要求把 ZCode 接回来，按其他智能体的方式播报任务进展。不复用 #107 读 ZCode 本地 SQLite 等最终 anchor 的做法：上游已改用原生 Hook（[zai-org/ZCode](https://github.com/zai-org/ZCode) v3.17.2，`a9fe401`，本机桌面 App 与随附 CLI 同版本）。采用用户配置 `~/.zcode/cli/config.json` 的 `hooks.events`，注册 `UserPromptSubmit` 与 `Stop` 两条 `process` 钩子；ZCode 的配置级钩子默认不运行（`hooks.enabled: false`），安装时开关未设置就打开，用户显式关闭则拒绝安装并提示自行打开。卸载只删 Sonori 自己的条目（含 2026-10 旧 `command` 形式），不动 `enabled`、`timeoutMs` 与其他钩子。默认关闭，安装即启用，按平台 × 项目分配声音；`zcode` 离开下线平台表，历史说话者若仍在会被保留。
-
-解码按上游 contracts 与 `runStopHooks`／`runUserPromptSubmitHooks` 实发载荷：`Stop` 用完整最终回复 `responseText`（缺省用截断的 `responsePreview`）加 `turnId` 作回执身份，同一 `turnId` 重投去重；`stop_hook_active` 为真表示另一条钩子要求继续、非最终回复，不当完成；子代理与工作流子会话带 `agentName`（`zcode-<type>`、`zcode-workflow`、`zcode-expert`），只有不带它的主会话回合才算用户回合。`turnId` 是上游 camelCase 原生字段，兼容别名不含 snake_case 版本，解码以实发字段为准。
-
-依据：#367 用户要求；上游 v3.17.2 源码（`apps/zcode-cli/packages/contracts/src/hooks/index.ts`、`core/src/runtime/methods/hooks.ts`、`core/src/hooks/configured-runner-input.ts`）；本机 ZCode 3.17.2 桌面 App 随附 CLI（`glm/zcode.cjs`，包版本 0.17.1）在隔离 HOME 下实跑核对两事件载荷；真实 CLI → Sonori 隔离实例验收见 PR。
-
 ## 2026-10-21 · Grok Bot 以缓存监视重新接入
 
-用户要求把 Grok Bot（桌面聊天 App，`com.anysphere.sand`，不是 Grok Build）接回来，原话：「每个机器人都有自己的声音设置，实时播报，不存储任何记录」。这部分推翻 2026-10-20 去掉文件轮询的取舍，只对 Grok Bot：它的 Bot 跑在云端，本机没有 Hook 可装，客户端缓存是唯一能拿到回复的地方。
+用户要求把 Grok Bot（桌面聊天 App，`com.anysphere.sand`）接回来，原话：「每个机器人都有自己的声音设置，实时播报，不存储任何记录」。这部分推翻 2026-10-20 去掉文件轮询的取舍，只对 Grok Bot：它的 Bot 跑在云端，本机没有 Hook 可装，客户端缓存是唯一能拿到回复的地方。
 
 做法按现行架构，不复用旧 `BotCacheSource`：平台 id 改为 `grok-bot`（旧 `grok-bot-cache` 仍按已下线平台在加载时删除，声音设置不迁移），默认关闭；开启后 `GrokBotWatcher` 用 FSEvents 只监视 `sand-client-persistence` 一个目录，没有定时轮询；按文件名（base32 键）只读名册与私聊转录，其余缓存切片和登录信息不打开，单文件上限 8 MiB。名册上的私聊 Bot 才播，群聊与 Bot 间转发不播；用户消息作开场（`started`），Bot 的文本回复作完成。只播开启之后时间戳的新条目，各 Bot 已读到的 `seq` 只在内存，关掉再开或重启从那一刻起算，不回放旧对话。条目走与 Hook 相同的 `HookIngest.receive` 与内存收件箱；每个 Bot 复用项目说话者机制（`ReportBatch.speaker` = `bot:<id>`），因此各有声音、默认跟随平台，`state.json` 只多说话者，不存回复。
 
@@ -70,7 +58,7 @@ Edge 分块边合成边播实验保持默认关闭：目前每段独立播放器
 
 ## 2026-10-21 · #283 Herdr 只播状态
 
-Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个窗格里智能体的状态（`idle`／`working`／`blocked`／`done`），不带回复正文。用户选定第一版只播三种状态：开始、完成、等你确认；Claude Code、Codex、Antigravity、Grok Build、DeepSeek Harness 已有原生 Hook，Herdr 里跳过，避免同一轮播两次；说话者按「智能体 × 项目」分（`ReportBatch.speaker` = `<智能体>|<项目键>`）。
+Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个窗格里智能体的状态（`idle`／`working`／`blocked`／`done`），不带回复正文。用户选定第一版只播三种状态：开始、完成、等你确认；Codex、Antigravity、DeepSeek Harness 已有原生接入，Herdr 里跳过，避免同一轮播两次；说话者按「智能体 × 项目」分（`ReportBatch.speaker` = `<智能体>|<项目键>`）。
 
 做法：平台 `herdr` 默认关闭，开启后 `HerdrWatcher` 连 `~/.config/herdr/herdr.sock`。Herdr 的状态订阅必须指定窗格，所以一条连接订阅窗格生命周期事件，每个要播的智能体窗格各一条 `pane.agent_status_changed` 订阅，生命周期事件触发一次 `agent.list` 对齐。只发 `events.subscribe` 与 `agent.list`，不装插件、不写配置、不发按键。Herdr 不在时用 FSEvents 等 socket 出现，不轮询。开启或重连只记录当前状态，不补播；`events_lost` 时重新对齐。完成与等你确认是固定短句，跟朗读语言走，作为准备好的文本直接朗读，不调摘要模型；`blocked → working` 视为同一轮不再开场，`done → idle`（用户看过）不重复。
 
@@ -117,7 +105,8 @@ Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个�
 - `transcriptPath` 收本会话 `brain/<会话>/.system_generated/logs/` 下的 `transcript.jsonl` 或 `transcript_full.jsonl`：App 2.25.0 实际给完整版（`BuildHookArgsCommon` 调 `GetFullTranscriptPath`），官方文档示例写的是精简版。给哪个都读同目录的精简版。
 - 先读精简的 `transcript.jsonl`；回复那几步被截断（`truncated_fields` 含 `content`）时，才按 `step_index` 到 `transcript_full.jsonl` 尾部取完整正文，取不到用精简版。完整版保留全部工具输出，长回合的尾部 1 MiB 可能已不含本轮提示词，所以不再优先读它。
 - 回复是运行结束时模型最后的文字：最后一次工具调用之后的 `PLANNER_RESPONSE`。带工具调用的那句是过程叙述，不当回复。
-- `terminationReason` 为取消、停下（HALT）、出错或达到上限（`MAX_*`），或 `error` 非空时，不当完成回报；不认识的原因照常回报。与 Grok Build「失败、取消、子任务不当完成回报」一致。`fullyIdle` 不过滤：后台进程可能一直不结束，同一回复的第二次 `Stop` 由去重吞掉。
+- `terminationReason` 为取消、停下（HALT）、出错或达到上限（`MAX_*`），或 `error` 非空时，不当完成回报；不认识的原因照常回报。`fullyIdle` 不过滤：后台进程可能一直不结束，同一回复的第二次 `Stop` 由去重吞掉。
+- 子代理与需确认状态（REA 逆向 `/Applications/Antigravity.app` `app.asar` 与 `bin/language_server` 内嵌 Hub UI `extracted_hub_ui/main.js`）：Antigravity 的两项通知与提示音开关（`enableNotificationsForSpecialEvents`、`enableSoundsForSpecialEvents`）在 `oJa()` 中间件里通过 `kJa`（遍历 `summary.waitingSteps` 匹配 `runCommand`、`openBrowserUrl`、`askQuestion`、`requestedInteraction.permission` 并播放 `/antigravityActionRequired.mp3`）与 `lJa`（`notFullyIdle` 归零、过滤 `trajectoryMetadata.parentConversationId` 子代理与 `USER_CANCELED` 后播放 `/antigravityCascadeDone.mp3`）触发。Sonori 的 `AntigravityDecoder` 对齐这两条边界：过滤含 `parentConversationId` 的子代理载荷，并在 `Stop`／`ActionRequired` 时提取 `waitingSteps` 或末尾 `ask_question` 工具调用作为需确认播报；由 `scripts/verify-antigravity.py` 默认加载 `.envrc` 的 `OPENAI_API_KEY`（`gpt-4o-mini-tts` `openai:marin`）全自动验证。
 - 回合身份含提示词的 `step_index`：同一会话再输入同样的话（如「继续」）是新的一轮，会再播开场。
 - 载荷对不上时（缺字段，或 `transcriptPath` 不是本会话在 `~/.gemini/antigravity*/brain/` 下的这两个日志之一），状态栏写明哪一项不符；系统日志（子系统 `Sonori`、类别 `Hook`）记事件、原因代码和载荷顶层字段名，不记字段值。收下却没有回报的事件（运行没以回复结束、精简版里没有本轮、没有回复）也在这里记原因代码。真实载荷只在用户的 Mac 上出现，代理不读，这是对不上时唯一能看到的线索。
 
@@ -131,3 +120,11 @@ Cindy 来源采用出口 hook、随包 Node worker 和现有 `/hook` 接收链�
 每条回报只尝试发送一次；失败仍向 Cindy 返回 allow，不重写原回复、不补送历史。Node worker 按需运行，通信只到本机 Sonori，RPC 参数不能改变端口或令牌路径。测试通过依赖注入使用临时令牌和隔离端口，不读取真实配置。
 
 Cindy 的 hook ID 是投递 ID，不是持久回合 ID。只保证相同投递身份在当前收件状态下去重；宿主重发、账号切换与底层引擎的跨来源重叠需要真实宿主证据，不能用正文相等猜测身份。接收成功、合成播放和人耳听感分别报告。
+
+## 2026-11-09 · 对齐 MSIME 的纯 Rust 内核 + C ABI + 原生 AppKit/SwiftUI 宿主架构
+
+放弃并彻底删除 22,387 行 `gpui-kit` 实验视图层（`crates/sonori-ui`）及全部 GPUI 依赖，不保留兼容代码。架构对齐 [`metasequoiaime/msime`](https://github.com/metasequoiaime/msime) 及舰队同源仓库（`kotone`、`koe`）的三层边界（见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
+
+1. **纯 Rust 业务与音频内核（`crates/`）**：`sonori-contract`、`sonori-domain`、`sonori-ingest`、`sonori-audio`、`sonori-macos-sys`、`sonori-app` 承担 100% 平台摄取、说话者归并、音色继承、摘要重写、钥匙串串行队列与连续 PCM 播放；所有 `.rs` 单文件硬上限 `<= 800` 行，零 UI 框架依赖。
+2. **版本化 C ABI 宿主桥（`crates/sonori-host-api/`）**：导出 `include/sonori_client.h` 与 `libsonori_host_api.a`，宿主与内核只经带单调代次（`revision`）的只读投影快照与 `UserIntent` 交互。
+3. **macOS 原生双轨宿主（`platforms/macos/`）**：**AppKit** 负责常驻菜单栏 `NSStatusItem`（五态矢量铃铛 `SuzuGlyph`）、不抢焦点的顶部胶囊 `CapsulePanel`（`NSPanel` `.nonactivatingPanel`）、300pt 菜单栏弹出面板及 Dock 显隐策略（`NSApp.setActivationPolicy`）；**SwiftUI**（通过 `NSHostingController` 嵌入）负责阵容墙 `LineupWall`、四段折叠声音抽屉 `LineupVoiceDrawer`、设置窗 `ShellSettingsView` 与首次引导 `OnboardingView`。Swift 侧不重复实现任何业务或网络逻辑。

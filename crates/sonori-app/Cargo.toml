@@ -18,6 +18,5 @@ sonori-domain = { path = "../sonori-domain" }
 sonori-macos-sys = { path = "../sonori-macos-sys" }
 sonori-ingest = { path = "../sonori-ingest" }
 sonori-audio = { path = "../sonori-audio" }
-sonori-ui = { path = "../sonori-ui" }
 serde.workspace = true
 serde_json.workspace = true

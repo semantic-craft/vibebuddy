@@ -12,20 +12,17 @@ import secrets
 import shlex
 import tempfile
 
-AGENTS = {"codex": (".codex/hooks.json", ["UserPromptSubmit", "Stop"]),
-          "claude-code": (".claude/settings.json", ["UserPromptSubmit", "Stop"]),
-          "antigravity": (".gemini/config/hooks.json", ["PreInvocation", "Stop"]),
-          "grok-build": (".grok/hooks/sonori.json", ["UserPromptSubmit", "Stop"]),
-          "zcode": (".zcode/cli/config.json", ["UserPromptSubmit", "Stop"])}
+AGENTS = {"codex": (".codex/hooks.json", ["Stop"]),
+          "antigravity": (".gemini/config/hooks.json", ["Stop"])}
+LEGACY_OPENING_EVENTS = ("UserPromptSubmit", "PreInvocation")
 # Antigravity's file maps hook names to events (no top-level "hooks"); Sonori owns this one group.
 # Its payload names no event, so the forwarder gets the event as a second argument.
 ANTIGRAVITY_GROUP = "sonori"
-# ZCode nests its events one level deeper (hooks.events) behind an `enabled` switch the
-# installer turns on unless the user switched it off explicitly.
-ZCODE_EVENTS_KEY = "events"
 
 # Retired targets: uninstall only, so an old installation can be cleaned up.
-LEGACY_AGENTS = {"gemini": (".gemini/settings.json", ["AfterAgent"]),
+LEGACY_AGENTS = {"claude-code": (".claude/settings.json", ["UserPromptSubmit", "Stop"]),
+                 "grok-build": (".grok/hooks/sonori.json", ["UserPromptSubmit", "Stop"]),
+                 "gemini": (".gemini/settings.json", ["AfterAgent"]),
                  "cursor": (".cursor/hooks.json", ["afterAgentResponse", "stop"])}
 # SHA-256 of the two OpenCode plugin files Sonori used to install (v1 and v2), so uninstall
 # recognises its own copies without shipping the retired plugin sources.
@@ -111,25 +108,35 @@ def configure(home, action, agents, grok_home=None):
             if action == "uninstall" and container not in after: continue
             if agent == "cursor" and action == "install": after.setdefault("version", 1)
             hooks = after.setdefault(container, {})
-            if agent == "zcode":
-                # ZCode runs nothing while hooks.enabled is false. Turning the switch on is part
-                # of installing; an explicit off is the user's word and stops the install.
-                if action == "install" and hooks.get("enabled") is False:
-                    raise ValueError("zcode hooks are switched off (hooks.enabled: false); turn them on first")
-                if action == "install" and "enabled" not in hooks: hooks["enabled"] = True
-                if action == "uninstall" and ZCODE_EVENTS_KEY not in hooks: continue
-                hooks = hooks.setdefault(ZCODE_EVENTS_KEY, {})
             command = shlex.quote(str(script)) + " " + agent
             own = {"command": command} if agent == "cursor" else {"type": "command", "command": command}
-            if agent == "zcode": own = {"type": "process", "command": str(script), "args": [agent], "timeoutMs": 10000}
-            legacy = {"type": "command", "command": command} if agent == "zcode" else None
+            for legacy_ev in LEGACY_OPENING_EVENTS:
+                if legacy_ev not in hooks:
+                    continue
+                entries = hooks.get(legacy_ev, [])
+                if agent == "antigravity":
+                    flat_cmd = command + " " + legacy_ev
+                    hooks[legacy_ev] = [e for e in entries if e.get("command") != flat_cmd]
+                    if not hooks[legacy_ev]:
+                        del hooks[legacy_ev]
+                elif agent != "cursor":
+                    kept = []
+                    for entry in entries:
+                        owned = [h for h in entry.get("hooks", []) if h != own]
+                        if len(owned) == len(entry.get("hooks", [])):
+                            kept.append(entry)
+                            continue
+                        value = copy.deepcopy(entry)
+                        value["hooks"] = owned
+                        if value["hooks"] or set(value) - {"hooks", "matcher"}:
+                            kept.append(value)
+                    if kept:
+                        hooks[legacy_ev] = kept
+                    else:
+                        del hooks[legacy_ev]
             for event in events:
                 if action == "uninstall" and event not in hooks: continue
                 entries = hooks.setdefault(event, [])
-                if legacy is not None and action == "install":
-                    # Migrate only our earlier shell entry, preserving unrelated hooks.
-                    for entry in entries:
-                        entry["hooks"] = [own.copy() if h == legacy else h for h in entry.get("hooks", [])]
                 if agent == "antigravity":
                     flat = {"type": "command", "command": command + " " + event, "timeout": 10}
                     if action == "install" and not any(e.get("command") == flat["command"] for e in entries): entries.append(flat)
@@ -145,7 +152,7 @@ def configure(home, action, agents, grok_home=None):
                     if action == "uninstall":
                         kept = []
                         for entry in entries:
-                            owned = [h for h in entry.get("hooks", []) if h != own and h != legacy]
+                            owned = [h for h in entry.get("hooks", []) if h != own]
                             if len(owned) == len(entry.get("hooks", [])):
                                 kept.append(entry)
                                 continue
@@ -153,9 +160,6 @@ def configure(home, action, agents, grok_home=None):
                             value["hooks"] = owned
                             if value["hooks"] or set(value) - {"hooks", "matcher"}: kept.append(value)
                         hooks[event] = kept
-                        if agent == "zcode" and not kept: del hooks[event]
-            if agent == "zcode" and action == "uninstall" and not after[container].get(ZCODE_EVENTS_KEY):
-                after[container].pop(ZCODE_EVENTS_KEY, None)
             if agent == "antigravity" and action == "uninstall" and not after.get(container): after.pop(container, None)
             encoded = (json.dumps(after, ensure_ascii=False, indent=2) + "\n").encode()
             assert json.loads(encoded) == after

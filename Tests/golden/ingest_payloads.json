@@ -34,76 +34,6 @@
       "expectOutcome": "error"
     },
     {
-      "id": "claude-code-user-prompt-submit",
-      "agent": "claude-code",
-      "event": "",
-      "receivedAtSecs": 1792411200,
-      "payload": {
-        "hook_event_name": "UserPromptSubmit",
-        "session_id": "cc-sess-1",
-        "prompt_id": "p-1",
-        "prompt": "Fix the build.",
-        "timestamp": "2026-10-19T12:00:00Z"
-      },
-      "expectOutcome": "emitted",
-      "expectedSource": "claude-code",
-      "expectedSession": "cc-sess-1",
-      "expectedNativeIdPrefix": "start:",
-      "expectedIsOpening": true,
-      "expectedBody": "收到，开始处理。"
-    },
-    {
-      "id": "claude-code-stop-completion",
-      "agent": "claude-code",
-      "event": "",
-      "receivedAtSecs": 1792411200,
-      "payload": {
-        "hook_event_name": "Stop",
-        "session_id": "cc-sess-1",
-        "prompt_id": "p-1",
-        "last_assistant_message": "Build fixed and verified.",
-        "timestamp": "2026-10-19T12:00:05Z"
-      },
-      "expectOutcome": "emitted",
-      "expectedSource": "claude-code",
-      "expectedSession": "cc-sess-1",
-      "expectedNativeIdPrefix": "hook:",
-      "expectedIsOpening": false,
-      "expectedBody": "Build fixed and verified."
-    },
-    {
-      "id": "claude-code-subagent-stop-ignored",
-      "agent": "claude-code",
-      "event": "",
-      "receivedAtSecs": 1792411200,
-      "payload": {
-        "hook_event_name": "SubagentStop",
-        "session_id": "cc-sess-1",
-        "last_assistant_message": "Subagent output"
-      },
-      "expectOutcome": "ignored"
-    },
-    {
-      "id": "claude-code-reroutes-native-grok-build",
-      "agent": "claude-code",
-      "event": "",
-      "receivedAtSecs": 1792411200,
-      "payload": {
-        "hookEventName": "Stop",
-        "sessionId": "grok-sess-compat",
-        "workspaceRoot": "/Users/test/repo",
-        "promptId": "gp-1",
-        "lastAssistantMessage": "Grok completed via compat hook.",
-        "reason": "end_turn"
-      },
-      "expectOutcome": "emitted",
-      "expectedSource": "grok-build",
-      "expectedSession": "grok-sess-compat",
-      "expectedNativeIdPrefix": "hook:",
-      "expectedIsOpening": false,
-      "expectedBody": "Grok completed via compat hook."
-    },
-    {
       "id": "codex-start-and-stop",
       "agent": "codex",
       "event": "",
@@ -132,89 +62,52 @@
         "turn_id": "turn-42",
         "prompt": "Refactor the module."
       },
+      "expectOutcome": "ignored"
+    },
+    {
+      "id": "codex-permission-request-emitted",
+      "agent": "codex",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hook_event_name": "PermissionRequest",
+        "session_id": "codex-sess-9",
+        "turn_id": "turn-42",
+        "cwd": "/Users/dev/sonori",
+        "tool_name": "exec_command"
+      },
       "expectOutcome": "emitted",
       "expectedSource": "codex",
-      "expectedSession": "codex-sess-9",
-      "expectedNativeId": "start:turn-42",
-      "expectedIsOpening": true,
-      "expectedBody": "收到，开始处理。"
-    },
-    {
-      "id": "grok-build-subagent-filtered",
-      "agent": "grok-build",
-      "event": "",
-      "receivedAtSecs": 1792411200,
-      "payload": {
-        "hookEventName": "Stop",
-        "sessionId": "grok-sess-1",
-        "workspaceRoot": "/Users/test/repo",
-        "subagentType": "research",
-        "promptId": "gp-2",
-        "lastAssistantMessage": "Subagent summary"
-      },
-      "expectOutcome": "ignored"
-    },
-    {
-      "id": "grok-build-non-end-turn-filtered",
-      "agent": "grok-build",
-      "event": "",
-      "receivedAtSecs": 1792411200,
-      "payload": {
-        "hookEventName": "Stop",
-        "sessionId": "grok-sess-1",
-        "workspaceRoot": "/Users/test/repo",
-        "reason": "user_cancelled",
-        "promptId": "gp-3",
-        "lastAssistantMessage": "Partial text"
-      },
-      "expectOutcome": "ignored"
-    },
-    {
-      "id": "zcode-stop-completion-fallback-response-text",
-      "agent": "zcode",
-      "event": "",
-      "receivedAtSecs": 1792411200,
-      "payload": {
-        "hook_event_name": "Stop",
-        "sessionId": "zcode-sess-1",
-        "turnId": "zturn-7",
-        "agentName": "zcode-agent",
-        "responseText": "ZCode final answer."
-      },
-      "expectOutcome": "emitted",
-      "expectedSource": "zcode",
-      "expectedSession": "zcode-sess-1",
-      "expectedNativeId": "hook:zturn-7",
+      "expectedSession": "project:/Users/dev/sonori",
+      "expectedNativeId": "perm:turn-42:exec_command",
       "expectedIsOpening": false,
-      "expectedBody": "ZCode final answer."
+      "expectedBody": "需要你确认：exec_command"
     },
     {
-      "id": "zcode-stop-hook-active-ignored",
-      "agent": "zcode",
+      "id": "codex-subagent-stop-filtered",
+      "agent": "codex",
       "event": "",
       "receivedAtSecs": 1792411200,
       "payload": {
-        "hook_event_name": "Stop",
-        "session_id": "zcode-sess-1",
-        "turnId": "zturn-7",
-        "stop_hook_active": true,
-        "responseText": "Intermediate gate answer"
+        "hook_event_name": "SubagentStop",
+        "session_id": "codex-sess-9",
+        "turn_id": "turn-43",
+        "last_assistant_message": "Subagent summary"
       },
       "expectOutcome": "ignored"
     },
     {
-      "id": "zcode-subagent-ignored",
-      "agent": "zcode",
+      "id": "grok-build-retired-platform-rejected",
+      "agent": "grok-build",
       "event": "",
       "receivedAtSecs": 1792411200,
       "payload": {
-        "hook_event_name": "Stop",
-        "session_id": "zcode-sess-1",
-        "turnId": "zturn-8",
-        "agentName": "zcode-expert",
-        "responseText": "Subagent answer"
+        "hookEventName": "Stop",
+        "sessionId": "grok-sess-1",
+        "promptId": "gp-3",
+        "lastAssistantMessage": "Retired platform text"
       },
-      "expectOutcome": "ignored"
+      "expectOutcome": "error"
     }
   ],
   "antigravityVectors": [
@@ -231,9 +124,7 @@
       ],
       "fullLines": [],
       "symlinkPaths": [],
-      "expectOutcome": "emitted",
-      "expectedIsOpening": true,
-      "expectedBody": "收到，开始处理。"
+      "expectOutcome": "ignored"
     },
     {
       "id": "agy-stop-dual-track-truncated-content",
@@ -323,6 +214,87 @@
       "expectOutcome": "emitted",
       "expectedIsOpening": false,
       "expectedBody": "Compact fallback text"
+    },
+    {
+      "id": "agy-subagent-parent-conversation-id-ignored",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-sub-777",
+        "parentConversationId": "conv-parent-001",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-sub-777/.system_generated/logs/transcript.jsonl"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"Subagent task\"}",
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Subagent done\"}"
+      ],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "ignored"
+    },
+    {
+      "id": "agy-action-required-waiting-steps-or-ask-question",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-123-abc/.system_generated/logs/transcript.jsonl"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>Deploy the service.</USER_REQUEST>\"}",
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Asking question\",\"tool_calls\":[{\"name\":\"ask_question\",\"arguments\":{\"questions\":[{\"question\":\"是否立即重装日常版？\"}]}}]}"
+      ],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "emitted",
+      "expectedIsOpening": false,
+      "expectedBody": "需要你确认：是否立即重装日常版？"
+    },
+    {
+      "id": "agy-action-required-waiting-steps-run-command",
+      "event": "ActionRequired",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-123-abc",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-123-abc/.system_generated/logs/transcript.jsonl",
+        "waitingSteps": [
+          {
+            "stepIndex": 2,
+            "step": {
+              "runCommand": {
+                "commandLine": "cargo test --workspace"
+              }
+            }
+          }
+        ]
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>Run tests.</USER_REQUEST>\"}"
+      ],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "emitted",
+      "expectedIsOpening": false,
+      "expectedBody": "请求终端命令授权：cargo test --workspace"
+    },
+    {
+      "id": "agy-subagent-trajectory-metadata-parent-ignored",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-sub-888",
+        "trajectoryMetadata": {
+          "parentConversationId": "conv-parent-001"
+        },
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-sub-888/.system_generated/logs/transcript.jsonl"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"Subagent task\"}",
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Subagent done\"}"
+      ],
+      "fullLines": [],
+      "symlinkPaths": [],
+      "expectOutcome": "ignored"
     }
   ],
   "dshVectors": [
@@ -346,11 +318,6 @@
         ]
       ],
       "expectedEvents": [
-        {
-          "nativeId": "start:turn:2",
-          "isOpening": true,
-          "body": "收到，开始处理。"
-        },
         {
           "nativeId": "hook:turn:2",
           "isOpening": false,
@@ -376,11 +343,6 @@
       ],
       "expectedEvents": [
         {
-          "nativeId": "start:turn:2",
-          "isOpening": true,
-          "body": "收到，开始处理。"
-        },
-        {
           "nativeId": "hook:turn:2",
           "isOpening": false,
           "body": "Post-seed own reply."
@@ -402,22 +364,23 @@
       "expectedEvents": []
     },
     {
-      "id": "dsh-interrupted-turn-emits-only-start",
+      "id": "dsh-interrupted-turn-emits-nothing-and-approval-asked-emits",
       "sinceMs": 1000,
       "baselineFrameCount": 0,
       "frames": [
         [
-          "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-int\"}",
+          "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-int\",\"cwd\":\"/Users/dev/sonori\"}",
           "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":1}}",
+          "{\"type\":\"approval/asked\",\"time\":2050,\"data\":{\"id\":\"ap-1\",\"toolName\":\"bash\",\"reason\":\"执行脚本检查\"}}",
           "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":1,\"interrupted\":true,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Cut off\"}]}}}",
           "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"interrupted\"}}}"
         ]
       ],
       "expectedEvents": [
         {
-          "nativeId": "start:turn:1",
-          "isOpening": true,
-          "body": "收到，开始处理。"
+          "nativeId": "approval:ap-1",
+          "isOpening": false,
+          "body": "需要你确认：执行脚本检查"
         }
       ]
     },
@@ -503,12 +466,6 @@
       },
       "expectedEvents": [
         {
-          "nativeId": "start:msg-user-2",
-          "speakerSession": "bot:bot-alpha",
-          "isOpening": true,
-          "body": "收到，开始处理。"
-        },
-        {
           "nativeId": "bot:msg-bot-reply",
           "speakerSession": "bot:bot-alpha",
           "isOpening": false,
@@ -548,14 +505,14 @@
     {
       "id": "herdr-welcome-seed-and-state-machine-transitions",
       "ndjsonLines": [
-        "{\"id\":\"list-1\",\"result\":{\"agents\":[{\"pane_id\":\"%1\",\"terminal_id\":\"term-1\",\"agent\":\"opencode\",\"agent_status\":\"working\",\"cwd\":\"/Users/test/sonori\"},{\"pane_id\":\"%2\",\"terminal_id\":\"term-2\",\"agent\":\"kimi\",\"agent_status\":\"idle\",\"cwd\":\"/Users/test/sonori\"},{\"pane_id\":\"%3\",\"terminal_id\":\"term-3\",\"agent\":\"claude-code\",\"agent_status\":\"idle\",\"cwd\":\"/Users/test/sonori\"}]}}",
+        "{\"id\":\"list-1\",\"result\":{\"agents\":[{\"pane_id\":\"%1\",\"terminal_id\":\"term-1\",\"agent\":\"opencode\",\"agent_status\":\"working\",\"cwd\":\"/Users/test/sonori\"},{\"pane_id\":\"%2\",\"terminal_id\":\"term-2\",\"agent\":\"kimi\",\"agent_status\":\"idle\",\"cwd\":\"/Users/test/sonori\"},{\"pane_id\":\"%3\",\"terminal_id\":\"term-3\",\"agent\":\"antigravity\",\"agent_status\":\"idle\",\"cwd\":\"/Users/test/sonori\"}]}}",
         "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%1\",\"agent_status\":\"done\",\"timestamp_ms\":10000}}",
         "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%1\",\"agent_status\":\"idle\",\"timestamp_ms\":11000}}",
         "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"working\",\"timestamp_ms\":12000}}",
         "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"blocked\",\"timestamp_ms\":13000}}",
         "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"working\",\"timestamp_ms\":14000}}",
         "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%2\",\"agent_status\":\"done\",\"timestamp_ms\":15000}}",
-        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%3\",\"agent\":\"claude-code\",\"agent_status\":\"working\",\"timestamp_ms\":16000}}"
+        "{\"event\":\"pane.agent_status_changed\",\"data\":{\"pane_id\":\"%3\",\"agent\":\"antigravity\",\"agent_status\":\"working\",\"timestamp_ms\":16000}}"
       ],
       "expectedEvents": [
         {
@@ -563,12 +520,6 @@
           "speakerSession": "opencode|path:/Users/test/sonori",
           "isOpening": false,
           "body": "完成了。"
-        },
-        {
-          "nativeId": "start:term-2:12000",
-          "speakerSession": "kimi|path:/Users/test/sonori",
-          "isOpening": true,
-          "body": "收到，开始处理。"
         },
         {
           "nativeId": "blocked:term-2:13000",
@@ -612,7 +563,7 @@
     {
       "id": "http-202-accepted-lifecycle",
       "method": "POST",
-      "target": "/hook?agent=claude-code",
+      "target": "/hook?agent=codex",
       "headers": [
         ["Authorization", "Bearer test-secret-token-1234567890123456"]
       ],
@@ -633,7 +584,7 @@
     {
       "id": "http-400-duplicate-agent-query",
       "method": "POST",
-      "target": "/hook?agent=codex&agent=claude-code",
+      "target": "/hook?agent=codex&agent=antigravity",
       "headers": [
         ["Authorization", "Bearer test-secret-token-1234567890123456"]
       ],
@@ -675,12 +626,12 @@
     {
       "id": "http-403-platform-disabled",
       "method": "POST",
-      "target": "/hook?agent=claude-code",
+      "target": "/hook?agent=codex",
       "headers": [
         ["Authorization", "Bearer test-secret-token-1234567890123456"]
       ],
-      "body": "{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"last_assistant_message\":\"Hi\"}",
-      "disablePlatform": "claude-code",
+      "body": "{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"turn_id\":\"t1\",\"last_assistant_message\":\"Hi\"}",
+      "disablePlatform": "codex",
       "expectedStatus": 403
     },
     {
@@ -722,26 +673,20 @@
       ],
       "body": "{not-json",
       "expectedStatus": 422
+    },
+    {
+      "id": "http-422-retired-grok-build-rejected",
+      "method": "POST",
+      "target": "/hook?agent=grok-build",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"],
+        ["Content-Type", "application/json"]
+      ],
+      "body": "{\"hookEventName\":\"Stop\",\"sessionId\":\"grok-s1\",\"promptId\":\"gp-1\",\"lastAssistantMessage\":\"Retired\"}",
+      "expectedStatus": 422
     }
   ],
   "installerVectors": [
-    {
-      "id": "install-claude-code-preserves-unrelated-keys",
-      "platform": "claude-code",
-      "initialJson": {
-        "theme": "dark",
-        "hooks": {
-          "Stop": [
-            {
-              "hooks": [
-                { "type": "command", "command": "other-tool" }
-              ]
-            }
-          ]
-        }
-      },
-      "expectInstalled": true
-    },
     {
       "id": "install-codex-idempotent-and-uninstall",
       "platform": "codex",
@@ -761,32 +706,20 @@
       "expectInstalled": true
     },
     {
-      "id": "install-grok-build-custom-grok-home",
-      "platform": "grok-build",
-      "useCustomGrokHome": true,
-      "initialJson": {},
-      "expectInstalled": true
-    },
-    {
-      "id": "install-zcode-upgrades-legacy-command-to-process",
-      "platform": "zcode",
+      "id": "install-codex-preserves-existing-hooks",
+      "platform": "codex",
       "initialJson": {
         "hooks": {
-          "timeoutMs": 700
+          "Stop": [
+            {
+              "hooks": [
+                { "type": "command", "command": "other-tool" }
+              ]
+            }
+          ]
         }
       },
-      "seedLegacyZCodeCommand": true,
       "expectInstalled": true
-    },
-    {
-      "id": "install-zcode-switched-off-fails",
-      "platform": "zcode",
-      "initialJson": {
-        "hooks": {
-          "enabled": false
-        }
-      },
-      "expectError": "switchedOff"
     }
   ]
 }

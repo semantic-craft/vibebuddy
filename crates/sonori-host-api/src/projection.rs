@@ -1,0 +1,231 @@
+use crate::snapshot::{
+    MenuBarSnapshot, NowPlayingSnapshot, PersonaChipSnapshot, RecentDeliverySnapshot,
+    WorkbenchSnapshot,
+};
+use crate::snapshot_lineup::{project_lineup_wall, project_voice_drawer};
+use crate::snapshot_settings::{project_onboarding, project_settings};
+use crate::state::{HostRuntimeCore, SuzuBellState};
+use sonori_contract::{
+    canonical_platforms, AxIdentifier, PlaybackPhase, QuietMode, QuickPresetId,
+    ReportPlaybackState, SpeakerIdentity, VoiceProvider,
+};
+
+pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
+
+pub(crate) const ALL_PROVIDERS: [VoiceProvider; 9] = [
+    VoiceProvider::EdgeTTS,
+    VoiceProvider::Openai,
+    VoiceProvider::Qwen,
+    VoiceProvider::Doubao,
+    VoiceProvider::Gemini,
+    VoiceProvider::Grok,
+    VoiceProvider::Minimax,
+    VoiceProvider::Mimo,
+    VoiceProvider::Deepseek,
+];
+
+pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
+    let store = core.session.core.app_store_snapshot(DEFAULT_SYSTEM_VOICE);
+    let is_dnd =
+        core.session.machine.manual_dnd || !matches!(core.workbench.quiet_mode, QuietMode::Off);
+    let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
+
+    let bell_state = if is_dnd {
+        SuzuBellState::DoNotDisturb
+    } else if is_paused {
+        SuzuBellState::Paused
+    } else if matches!(
+        store.playback_phase,
+        PlaybackPhase::Speaking { .. } | PlaybackPhase::Preparing { .. }
+    ) {
+        SuzuBellState::Speaking
+    } else if store.pending_queue_count > 0 {
+        SuzuBellState::Pending
+    } else {
+        SuzuBellState::Quiet
+    };
+
+    let status_headline = match bell_state {
+        SuzuBellState::Quiet => "安静待命".to_string(),
+        SuzuBellState::Speaking => "正在朗读".to_string(),
+        SuzuBellState::Pending => "等待播报".to_string(),
+        SuzuBellState::Paused => "已暂停".to_string(),
+        SuzuBellState::DoNotDisturb => "勿扰模式".to_string(),
+    };
+
+    let pending_badge_text = if store.pending_queue_count > 0 {
+        format!("待播 {} 条", store.pending_queue_count)
+    } else {
+        "没有待播".to_string()
+    };
+
+    let persona_chips = build_persona_chips(core.workbench.global_persona_id.as_deref());
+
+    let menu_bar = MenuBarSnapshot {
+        bell_state,
+        status_headline,
+        pending_queue_count: store.pending_queue_count,
+        pending_badge_text,
+        is_panel_open: core.session.machine.is_menu_panel_open(),
+        show_menu_bar: core.session.machine.show_menu_bar,
+        manual_dnd: core.session.machine.manual_dnd,
+        quiet_mode: core.workbench.quiet_mode,
+        global_persona_id: core.workbench.global_persona_id.clone(),
+        persona_chips: persona_chips.clone(),
+        ax_menu_icon: AxIdentifier::MENU_ICON.to_string(),
+        ax_menu_phase: AxIdentifier::MENU_PHASE.to_string(),
+    };
+
+    let now_playing = project_now_playing(core, &store.playback_phase, is_paused);
+    let recent_deliveries = project_recent_deliveries(core);
+    let lineup_wall = project_lineup_wall(core, &store);
+    let voice_drawer = project_voice_drawer(core);
+    let settings = project_settings(core, &store, &persona_chips);
+    let onboarding = project_onboarding(core, &store);
+
+    WorkbenchSnapshot {
+        api_version: crate::SONORI_HOST_API_VERSION,
+        revision: core.revision,
+        activation_policy: core.session.machine.activation_policy(),
+        visible_windows: core.session.machine.visible_windows.iter().copied().collect(),
+        key_window: core.session.machine.key_window,
+        menu_bar,
+        now_playing,
+        recent_deliveries,
+        capsule: core.session.machine.capsule.clone(),
+        lineup_wall,
+        voice_drawer,
+        settings,
+        onboarding,
+    }
+}
+
+pub(crate) fn build_persona_chips(selected_id: Option<&str>) -> Vec<PersonaChipSnapshot> {
+    let mut chips = vec![PersonaChipSnapshot {
+        id: "standard".to_string(),
+        title: "标准".to_string(),
+        subtitle: "默认平实播报".to_string(),
+        is_selected: selected_id.is_none() || selected_id == Some("standard"),
+        ax_id: AxIdentifier::PERSONA_ROW_NONE.to_string(),
+    }];
+    for preset in [
+        QuickPresetId::Serious,
+        QuickPresetId::Sajiao,
+        QuickPresetId::Coquettish,
+        QuickPresetId::Sultry,
+        QuickPresetId::Huola,
+    ] {
+        let slug = preset.slug();
+        chips.push(PersonaChipSnapshot {
+            id: slug.to_string(),
+            title: preset.title().to_string(),
+            subtitle: preset.subtitle().to_string(),
+            is_selected: selected_id == Some(slug),
+            ax_id: preset.ax_id().to_string(),
+        });
+    }
+    chips
+}
+
+pub(crate) fn speaker_display_name(speaker: &SpeakerIdentity) -> String {
+    if speaker.is_platform_speaker() {
+        format!("平台 · {}", speaker.source)
+    } else if let Some(rest) = speaker.session_id.strip_prefix("project:") {
+        let tail = rest.rsplit('/').next().unwrap_or(rest);
+        format!("项目 · {tail}")
+    } else {
+        format!("会话 · {}", speaker.session_id)
+    }
+}
+
+fn project_now_playing(
+    core: &HostRuntimeCore,
+    phase: &PlaybackPhase,
+    is_paused: bool,
+) -> NowPlayingSnapshot {
+    let active_id = match phase {
+        PlaybackPhase::Speaking { report_id, .. }
+        | PlaybackPhase::Preparing { report_id, .. }
+        | PlaybackPhase::Failed { report_id, .. } => Some(report_id.clone()),
+        _ => core.session.core.ephemeral.queued_report_ids.first().cloned(),
+    };
+    let report = active_id.as_ref().and_then(|id| {
+        core.session
+            .core
+            .ephemeral
+            .reports
+            .iter()
+            .find(|r| &r.report_id == id)
+    });
+    let speaker = report.map(|r| r.agent.clone());
+    let (speaker_title, voice_summary, body_text) = if let Some(rep) = report {
+        let res = core.session.core.resolve_voice(&rep.agent, DEFAULT_SYSTEM_VOICE);
+        (
+            speaker_display_name(&rep.agent),
+            format!("标准 · {}", res.voice_id),
+            rep.body_text.clone(),
+        )
+    } else {
+        (
+            "当前没有正在朗读的回报".to_string(),
+            "空闲".to_string(),
+            "当智能体完成会话或需要你确认时，这里会显示两句话内的新闻式摘要卡片。".to_string(),
+        )
+    };
+    let is_speaking = matches!(
+        phase,
+        PlaybackPhase::Speaking { .. } | PlaybackPhase::Preparing { .. }
+    );
+    NowPlayingSnapshot {
+        phase: phase.clone(),
+        is_speaking,
+        is_paused,
+        active_report_id: active_id,
+        speaker,
+        speaker_title,
+        voice_summary,
+        body_text,
+        can_pause_or_resume: is_speaking
+            || is_paused
+            || !core.session.core.ephemeral.queued_report_ids.is_empty(),
+        can_skip: is_speaking || !core.session.core.ephemeral.queued_report_ids.is_empty(),
+        ax_pause_id: AxIdentifier::PANEL_PAUSE.to_string(),
+        ax_skip_id: AxIdentifier::PANEL_SKIP.to_string(),
+        ax_quiet_id: AxIdentifier::PANEL_QUIET.to_string(),
+    }
+}
+
+fn project_recent_deliveries(core: &HostRuntimeCore) -> Vec<RecentDeliverySnapshot> {
+    let platforms = canonical_platforms();
+    core.session
+        .core
+        .ephemeral
+        .reports
+        .iter()
+        .rev()
+        .take(3)
+        .map(|rep| {
+            let platform_name = platforms
+                .iter()
+                .find(|p| p.id == rep.agent.source)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| rep.agent.source.clone());
+            let playback_state = core
+                .session
+                .core
+                .report_state(&rep.report_id)
+                .unwrap_or(ReportPlaybackState::Queued);
+            RecentDeliverySnapshot {
+                report_id: rep.report_id.clone(),
+                speaker: rep.agent.clone(),
+                platform_id: rep.agent.source.clone(),
+                platform_name,
+                speaker_label: speaker_display_name(&rep.agent),
+                body_excerpt: rep.body_text.chars().take(120).collect(),
+                is_opening: rep.is_opening,
+                occurred_at_secs: rep.occurred_at_secs,
+                playback_state,
+            }
+        })
+        .collect()
+}

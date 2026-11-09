@@ -143,7 +143,7 @@
   ],
   "summary_pipeline_cases": [
     {
-      "description": "Japanese short summary within 160 chars and 3 sentences passes on first call",
+      "description": "Japanese short summary within 160 chars and 2 sentences passes on first call",
       "target_language": "ja",
       "form": "short",
       "reading_mode_original_language": false,
@@ -154,7 +154,7 @@
           "http_status": 200,
           "finish_reason": "stop",
           "has_tool_calls": false,
-          "text": "ビルドとテストが正常に完了しました。新しい設定ファイルも反映されています。問題はありません。"
+          "text": "ビルドとテストが正常に完了しました。新しい設定ファイルも反映されています。"
         }
       ],
       "fallback_responses": [],

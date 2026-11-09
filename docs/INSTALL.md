@@ -8,27 +8,9 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 
 1. 解压安装包，将 `Sonori.app` 拖入 `/Applications`（或自己的 `~/Applications`），再从该目录打开。安装包附带 `.sha256` 校验文件，可用系统 `shasum -a 256 -c <校验文件>` 核对下载完整性。
 2. 首次打开出现「开始使用 Sonori」。尚未接入时可选择「稍后设置」，以后从「设置 › 通用 › 重新打开安装引导」继续。已有用户升级不强制重新引导。
-3. 在引导的平台详情里安装 Hook：Claude Code 写 `~/.claude/settings.json`，Codex 写 `~/.codex/hooks.json`，Antigravity 写 `~/.gemini/config/hooks.json`（桌面 App 需 2.6.0 及以上），Grok Build 写 `~/.grok/hooks/sonori.json`，ZCode 写 `~/.zcode/cli/config.json`（CLI 与桌面 App 共用；安装同时打开 `hooks.enabled`，已显式关闭时 Sonori 不改动并提示先自行打开），都只增删 Sonori 自己的条目并先备份；DeepSeek Harness 在启用后只读监听 `~/.dsh/sessions` 的新增内容，无需插件。Sonori 借用已安装 Desktop 随附的 Node 解压 V4 JSONL，不启动模型、不加载 DSH 配置或凭据；正文只在内存中处理。启用或重启前的任务不补播，监听期间开始并完成的顶层任务才播报。旧 DSH 插件的 HTTP 请求返回 410，可从 DSH 移除。Antigravity 按钩子路径读一次该轮记录；Claude Code、Codex、Grok Build、ZCode 仍走 Hook。
+3. 在引导的平台详情里安装 Hook：Codex 写 `~/.codex/hooks.json`，Antigravity 写 `~/.gemini/config/hooks.json`（桌面 App 需 2.6.0 及以上），都只增删 Sonori 自己的条目并先备份；DeepSeek Harness 在启用后只读监听 `~/.dsh/sessions` 的新增内容，无需插件。Sonori 借用已安装 Desktop 随附的 Node 解压 V4 JSONL，不启动模型、不加载 DSH 配置或凭据；正文只在内存中处理。启用或重启前的任务不补播，监听期间开始并完成的顶层任务才播报。旧 DSH 插件的 HTTP 请求返回 410，可从 DSH 移除。Antigravity 按钩子路径读一次该轮记录；Codex 仍走 Hook。
 4. 选择一个已确认智能体的系统声音并试听。只有你确认听到后才保存选择。系统声音免 API Key；云端声音以后在阵容与服务商设置中配置自己的凭据。
 5. 新开一个会话并完成一条任务（装 Hook 前已开着的会话不会触发）。引导收到所选智能体的新回报后显示完成按钮。新回报接收与播放状态分别记录；队列暂停时需按继续。
-
-## Grok Build：Hook 接入与中文播报
-
-1. 打开「设置 › 平台 › Grok Build」，点击「安装 Hook」，确认 Hook 显示「已安装」并开启此平台接收。Grok Build 默认不接收，需主动启用。安装只修改 Sonori 自己的 Hook 文件，修改已有文件前先备份。
-2. 默认文件是 `~/.grok/hooks/sonori.json`，包含 `UserPromptSubmit`（开场）和 `Stop`（完成回报）。在 Grok Build 新开会话，用 `grok inspect` 或会话里的 `/hooks` 核对已加载。Sonori 不读取 Grok 的会话文件；若 Grok 同时导入 Claude 的 Sonori Hook，同一轮会去重。
-3. 在同页「平台默认」展开「选择默认音色」，音色选择器先选「中文」，再选已配置的服务商和具体音色。只切换语言筛选不会保存音色；要实际点选音色，例如已配置 Gemini 的用户可选 Aoede。
-4. 把「朗读方式」设为「读摘要」，再把「朗读语言」设为「中文」。这一步决定摘要和开场使用的语言；音色列表的语言筛选与它是两个设置。读摘要需要已配置的摘要服务，云端音色也需要对应语音服务；智能体 Grok Build 与语音服务商 Grok 是独立配置。
-5. 若希望每轮完成都播报，将「提示规则」设为「全部朗读」；保留「里程碑朗读」则只朗读符合里程碑规则的完成回报。在「设置 › 播报」确认任务开始与任务完成均开启，队列未暂停、勿扰和项目静音未开启，再运行一条真实任务。
-
-平台默认与阵容中的平台声音同步。已有项目若单独配过音色或朗读选项，需在阵容中改为跟随平台，或为该项目单独选中文。安装或升级不会强制把其他平台改成中文。
-
-使用自定义 `GROK_HOME` 时，Hook 文件应位于该目录的 `hooks/sonori.json`。App 只读取自身启动环境里的绝对路径 `GROK_HOME`；从 Finder 启动不一定继承终端变量。源码用户也可在仓库根目录运行以下命令，仅安装 Grok Build Hook：
-
-```sh
-python3 scripts/sonori-hooks.py install --agents grok-build --grok-home /absolute/path/to/grok-home
-```
-
-`Stop` 是 Grok 的停止检查点；其他 Hook 可以要求继续，若随后回复改变，Sonori 会再收到回报。短任务的完成回报若先于排队的开场到达，Sonori 会跳过过时开场。
 
 ## 登录时启动
 
@@ -54,18 +36,6 @@ python3 scripts/sonori-hooks.py install --agents grok-build --grok-home /absolut
 
 经用户授权实际安装后，可用 `open -n ~/Applications/Sonori.app --args --installation-check` 检查安装和真实登录项。该模式使用进程独立临时收件箱、示例来源根目录、内存语音与文本凭据，并停止来源监控；登录项仍使用真实 SMAppService。界面会明确提示真实系统状态将被改变。不要同时运行日常 Sonori，也不要把该模式的来源或试听算作真实接入验收。退出后由普通方式启动恢复日常模式；真正退出登录后自动启动的验收由用户择时进行，不由代理强制注销当前桌面。
 
-## Helios 的本机 1Password 版本
-
-用户选择把开发凭据加载放进 App 启动过程时，在已审核且 `direnv allow` 的项目上构建：
-
-```sh
-bash scripts/build-development-app.sh /absolute/approved/project
-```
-
-项目 `.envrc` 使用 `.envrc.example` 的 XAI_API_KEY 白名单。构建不读取密钥，产物为 `dist/development/Sonori.app`；经授权安装此包后，Finder、Dock 可直接启动并从 1Password Environment 取得 Grok key，不需要单独 `.command`。依赖本机 direnv、项目 `.envrc` 和 1Password Environment；启动时若要求解锁，由用户在 1Password 完成。
-
-App 内由 Sonori 自己在启动时运行 `direnv export json` 读取白名单 key（不再用 exec 启动器，否则 macOS 不显示菜单栏图标）。密钥仅进入 Sonori 进程内存；加载失败仍进入开发模式，Grok 设置提示解锁后重开，不使用钥匙串备用凭据。App 内仅保存非机密项目路径与 direnv 路径，不包含密钥。需要保留这一专用开发模式时沿用此构建入口；普通日常包按下方生命周期安装流程更新。普通构建仍生成不依赖这些工具的发行包，打包脚本拒绝分发本机专用包。
-
 ## 安装与验收后的启动入口收尾
 
 构建脚本在完成后仅注销本工作区新产物的 LaunchServices 入口，保留 App 文件、签名及数据。日常启动请使用已安装路径。直接打开测试包可能再次注册；退出验收实例后运行：
@@ -75,7 +45,7 @@ python3 scripts/finish-app-registration.py --installed ~/Applications/Sonori.app
 python3 scripts/finish-app-registration.py --installed ~/Applications/Sonori.app
 ```
 
-此命令只登记指定的日常安装并注销本工作区 `dist/Sonori.app`、`dist/development/Sonori.app`。系统级安装可指定 `/Applications/Sonori.app`。不会扫描其他工作区或清理全库，不改变 TCC、钥匙串或登录项。
+此命令只登记指定的日常安装并注销本工作区 `dist/Sonori.app`。系统级安装可指定 `/Applications/Sonori.app`。不会扫描其他工作区或清理全库，不改变 TCC、钥匙串或登录项。
 
 已经明确退休的回滚包可逐个追加 `--retired-app ~/Applications/.Sonori-backups/<日期>/Sonori.app`；未明确归属的备份不要传入。运行中的验收包保持注册：显式安装收尾返回 2 提示稍后重试；构建钩子只提示，不把成功构建标为失败。进程检查失败则不修改注册。构建脚本中的注册收尾错误仅告警，不改变已成功的编译/签名结果；直接运行收尾命令仍返回非零以便排查。编译、签名或验签本身失败仍会中止构建。此注册收尾命令不负责复制或安装；更新 App 使用下方 `app-lifecycle.py install` 流程。
 
@@ -94,13 +64,12 @@ python3 scripts/app-lifecycle.py run --preview onboarding
 python3 scripts/app-lifecycle.py recover
 ```
 
-`run-development.sh` 也转入同一隔离入口，不再通过 direnv 启动可读真实数据的普通包。
 每次验收复制到用户私有临时目录，显示名为 Sonori QA，bundle ID 固定为 `com.sonori.agentvoice.qa`（便于保留电脑操作授权），数据与偏好按验收进程隔离，移除开发环境加载配置并重新 ad-hoc 签名。
 固定启用 `--ui-smoke-test`，不透传任意 App 参数或 API 环境变量；这不验证日常签名、真实凭据或线上服务。
 正常退出与 TERM/INT 会注销并删除本次包。包装进程被强杀后，App 持有继承锁；下一次 run/recover 只回收已退出且带所有权标记的会话，清理失败保留记录并报错。
 未带标记的历史临时目录、其他工作区、手机模拟器包不自动扫描或删除。只有本流程拥有的 Mac 验收包受此管理。
 
-本机安装分预览与执行，以下操作需要先自行退出日常 App；命令不会代为退出，`--apply` 装好后会自己启动新包。候选包必须用固定证书签名：普通包用 `SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh`（取钥匙串里第一个 Apple Development 身份，也可填具体身份名），1Password 开发包用 `build-development-app.sh`：
+本机安装分预览与执行，以下操作需要先自行退出日常 App；命令不会代为退出，`--apply` 装好后会自己启动新包。候选包必须用固定证书签名，用 `SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh`（取钥匙串里第一个 Apple Development 身份，也可填具体身份名）：
 
 ```sh
 SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh

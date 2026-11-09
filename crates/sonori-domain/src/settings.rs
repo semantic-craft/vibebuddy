@@ -1,0 +1,170 @@
+use serde::{Deserialize, Serialize};
+use sonori_contract::{
+    is_canonical_platform, PlatformDescriptor, SourcePreferences, SpeakerIdentity, SpeakerProfile,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const CURRENT_SCHEMA_VERSION: u32 = 5;
+
+pub fn is_platform_enabled(platform: &PlatformDescriptor, prefs: &SourcePreferences) -> bool {
+    !prefs.hook_disabled_sources.contains(&platform.id)
+        && (!platform.requires_opt_in || prefs.hook_enabled_sources.contains(&platform.id))
+}
+
+pub fn platform_awaits_opt_in(platform: &PlatformDescriptor, prefs: &SourcePreferences) -> bool {
+    platform.requires_opt_in
+        && !prefs.hook_enabled_sources.contains(&platform.id)
+        && !prefs.hook_disabled_sources.contains(&platform.id)
+}
+
+pub fn set_platform_enabled(
+    platform_id: &str,
+    enabled: bool,
+    prefs: &mut SourcePreferences,
+) {
+    if !is_canonical_platform(platform_id) {
+        return;
+    }
+    if enabled {
+        prefs.hook_enabled_sources.insert(platform_id.to_string());
+        prefs.hook_disabled_sources.remove(platform_id);
+    } else {
+        prefs.hook_disabled_sources.insert(platform_id.to_string());
+        prefs.hook_enabled_sources.remove(platform_id);
+    }
+}
+
+fn default_schema_version() -> u32 {
+    CURRENT_SCHEMA_VERSION
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DomainSettings {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub preferences: SourcePreferences,
+    #[serde(default)]
+    pub platform_defaults: BTreeMap<String, String>,
+    #[serde(default, with = "speakers_vec_serde")]
+    pub speakers: BTreeMap<SpeakerIdentity, SpeakerProfile>,
+    #[serde(default)]
+    pub pinned_speakers: BTreeSet<SpeakerIdentity>,
+}
+
+mod speakers_vec_serde {
+    use super::*;
+    use serde::{Deserializer, Serializer};
+
+    pub fn serialize<S>(
+        map: &BTreeMap<SpeakerIdentity, SpeakerProfile>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let values: Vec<&SpeakerProfile> = map.values().collect();
+        values.serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D>(
+        deserializer: D,
+    ) -> Result<BTreeMap<SpeakerIdentity, SpeakerProfile>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let list = Option::<Vec<SpeakerProfile>>::deserialize(deserializer)?.unwrap_or_default();
+        let mut out = BTreeMap::new();
+        for profile in list {
+            out.insert(profile.identity.clone(), profile);
+        }
+        Ok(out)
+    }
+}
+
+impl Default for DomainSettings {
+    fn default() -> Self {
+        Self {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            preferences: SourcePreferences::default(),
+            platform_defaults: BTreeMap::new(),
+            speakers: BTreeMap::new(),
+            pinned_speakers: BTreeSet::new(),
+        }
+    }
+}
+
+impl DomainSettings {
+    pub fn from_raw_state_json(raw: &str) -> Result<Self, serde_json::Error> {
+        let parsed: Self = serde_json::from_str(raw)?;
+        Ok(parsed.sanitized())
+    }
+
+    pub fn sanitized(mut self) -> Self {
+        self.schema_version = CURRENT_SCHEMA_VERSION;
+
+        let enabled: BTreeSet<String> = self
+            .preferences
+            .hook_enabled_sources
+            .into_iter()
+            .filter(|src| is_canonical_platform(src))
+            .collect();
+        let disabled: BTreeSet<String> = self
+            .preferences
+            .hook_disabled_sources
+            .into_iter()
+            .filter(|src| is_canonical_platform(src) && !enabled.contains(src))
+            .collect();
+        self.preferences.hook_enabled_sources = enabled;
+        self.preferences.hook_disabled_sources = disabled;
+
+        self.platform_defaults = self
+            .platform_defaults
+            .into_iter()
+            .filter_map(|(src, voice)| {
+                let trimmed = voice.trim().to_string();
+                if is_canonical_platform(&src) && !trimmed.is_empty() {
+                    Some((src, trimmed))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        let mut clean_speakers: BTreeMap<SpeakerIdentity, SpeakerProfile> = BTreeMap::new();
+        for (_, mut profile) in self.speakers {
+            if !is_canonical_platform(&profile.identity.source) {
+                continue;
+            }
+            profile.project_speaker = profile
+                .project_speaker
+                .filter(|proj| is_canonical_platform(&proj.source));
+            if profile.identity.is_platform_speaker() {
+                profile.overrides_defaults = false;
+                profile.custom_voice = None;
+            } else {
+                profile.custom_voice = profile
+                    .custom_voice
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty());
+                if profile.custom_voice.is_none() {
+                    profile.overrides_defaults = false;
+                }
+            }
+            clean_speakers.insert(profile.identity.clone(), profile);
+        }
+        self.speakers = clean_speakers;
+
+        self.pinned_speakers = self
+            .pinned_speakers
+            .into_iter()
+            .filter(|sp| {
+                is_canonical_platform(&sp.source)
+                    && (sp.is_platform_speaker() || sp.is_project_speaker())
+            })
+            .collect();
+
+        self
+    }
+}

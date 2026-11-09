@@ -1,6 +1,3 @@
-//! Sonori Rust + GPUI binary entrypoint.
-//! Wires `sonori-domain`, `sonori-ingest`, `sonori-audio`, `sonori-macos-sys`, and `sonori-ui`.
-
 use sonori_app::{CliArgs, LifecycleManager};
 
 fn main() {

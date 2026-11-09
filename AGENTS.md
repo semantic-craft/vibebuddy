@@ -14,16 +14,17 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 |---|---|
 | `crates/sonori-contract/` | 跨模块代数类型、不变量与无障碍契约 |
 | `crates/sonori-domain/` | 纯内存收件箱、说话者/音色继承与播报规则状态机 |
-| `crates/sonori-macos-sys/` | AppKit 窗口/Dock/胶囊宿主桥、Security.framework 钥匙串队列与 NLLanguageRecognizer |
-| `crates/sonori-ingest/` | 9 大智能体平台解码器、本机 `/hook` HTTP 接收与 Hook 安装器 |
-| `crates/sonori-audio/` | 9 家语音供应商协议、摘要一次重写管道与连续 PCM 播放引擎 |
-| `crates/sonori-ui/` | GPUI 菜单栏面板、阵容墙、四段折叠声音抽屉、设置四栏与三步首次引导 |
-| `crates/sonori-app/` | `Sonori` 主程序入口、CLI 生命周期与隔离 smoke 探针 |
+| `crates/sonori-macos-sys/` | AppKit／Security／语音识别等系统能力桥（钥匙串队列、NLLanguageRecognizer 等），不含交互 UI |
+| `crates/sonori-ingest/` | 受支持智能体平台解码器、本机 `/hook` HTTP 接收与 Hook 安装器 |
+| `crates/sonori-audio/` | 语音供应商协议、摘要一次重写管道与连续 PCM 播放引擎 |
+| `crates/sonori-host-api/` | 版本化 C ABI（`include/sonori_client.h`）：只读投影快照与 `UserIntent` 入口 |
+| `crates/sonori-app/` | 纯 Rust 主程序入口、CLI 生命周期与隔离 smoke 探针 |
+| `platforms/macos/` | 原生宿主：AppKit 菜单栏／胶囊／Dock；SwiftUI 阵容墙、声音抽屉、设置与首次引导 |
 | `Tests/golden/` | 8 份跨模块黄金测试向量集（265 条向量） |
 | `docs/` | 现行设计规格、安装说明、决策与交接 |
 | `scripts/` | 本地 App 打包、隔离验收与 hook 脚本 |
 
-界面修改按入口定位：`crates/sonori-app/src/lib.rs` 定义启动与生命周期；`crates/sonori-macos-sys/src/lib.rs` 管理菜单栏、窗口生命周期与胶囊宿主；`crates/sonori-ui/src/lib.rs` 管理阵容墙、`LineupVoiceDrawer`、设置窗四栏与首次引导；`crates/sonori-audio/src/lib.rs` 管理播放队列与合成状态。
+界面修改按入口定位：`crates/sonori-app` 定义启动与生命周期；`crates/sonori-host-api` 提供宿主可读快照与意图；`platforms/macos/Sources/SonoriMacOS` 管理菜单栏、胶囊、阵容墙、`LineupVoiceDrawer`、设置与首次引导；`crates/sonori-audio` 管理播放队列与合成状态。不要再向已删除的 `crates/sonori-ui`（GPUI）或 WebView 胶水找入口。
 
 ## 构建与验证
 

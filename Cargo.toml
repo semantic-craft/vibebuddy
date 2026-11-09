@@ -6,8 +6,8 @@ members = [
     "crates/sonori-macos-sys",
     "crates/sonori-ingest",
     "crates/sonori-audio",
-    "crates/sonori-ui",
     "crates/sonori-app",
+    "crates/sonori-host-api",
 ]
 
 [workspace.package]

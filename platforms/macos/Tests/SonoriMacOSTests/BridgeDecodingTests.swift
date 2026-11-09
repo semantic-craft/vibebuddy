@@ -1,0 +1,118 @@
+import AppKit
+import CSonoriHostAPI
+import XCTest
+@testable import SonoriMacOS
+
+@MainActor
+final class BridgeDecodingTests: XCTestCase {
+    func testBridgeBootstrapsDecodesWorkbenchAndGatesRevisionPolling() throws {
+        XCTAssertEqual(sonori_host_api_version(), UInt32(SONORI_HOST_API_VERSION))
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true,"lineupPreview":true}"#)
+        XCTAssertEqual(bridge.snapshot.apiVersion, 1)
+        XCTAssertGreaterThanOrEqual(bridge.snapshot.revision, 1)
+        XCTAssertEqual(bridge.snapshot.visibleWindows, [.lineup])
+        XCTAssertEqual(bridge.snapshot.activationPolicy, .regular)
+        XCTAssertEqual(bridge.snapshot.lineupWall.platforms.count, 6)
+        XCTAssertEqual(bridge.snapshot.settings.voices.providers.count, 9)
+        XCTAssertEqual(bridge.snapshotDecodeCount, 1)
+
+        let changed = try bridge.pollOnce()
+        XCTAssertFalse(changed)
+        XCTAssertEqual(bridge.snapshotDecodeCount, 1)
+    }
+
+    func testAllFiveBellStatesAndMixedCaseIntentsRoundtripAcrossFFI() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true,"lineupPreview":true}"#)
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .quiet)
+        XCTAssertEqual(bridge.snapshot.menuBar.statusHeadline, "安静待命")
+        XCTAssertEqual(bridge.snapshot.nowPlaying.phase, .idle)
+
+        try bridge.dispatch(.setPaused(true))
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .paused)
+        XCTAssertTrue(bridge.snapshot.nowPlaying.isPaused)
+
+        let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/sonori")
+        try bridge.dispatch(
+            .ingestReport(
+                reportId: "rep-1",
+                speaker: speaker,
+                isOpening: false,
+                bodyText: "已完成第一阶段验证。",
+                occurredAtSecs: 1_700_000_100
+            )
+        )
+        try bridge.dispatch(.setPaused(false))
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .pending)
+        XCTAssertEqual(bridge.snapshot.menuBar.pendingQueueCount, 1)
+        XCTAssertEqual(bridge.snapshot.recentDeliveries.first?.reportId, "rep-1")
+
+        try bridge.dispatch(.playbackStarted(reportId: "rep-1", generation: 1))
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .speaking)
+        XCTAssertEqual(bridge.snapshot.nowPlaying.phase, .speaking(reportId: "rep-1", generation: 1))
+        XCTAssertTrue(bridge.snapshot.nowPlaying.isSpeaking)
+
+        try bridge.dispatch(.toggleQuiet(true))
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .doNotDisturb)
+        XCTAssertEqual(bridge.snapshot.menuBar.quietMode, .manual)
+
+        try bridge.dispatch(.toggleQuiet(false))
+        try bridge.dispatch(.playbackFinished(reportId: "rep-1", generation: 1))
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .quiet)
+
+        try bridge.dispatch(.setGlobalPersona("serious"))
+        XCTAssertEqual(bridge.snapshot.menuBar.globalPersonaId, "serious")
+        try bridge.dispatch(.setSpeakerVoice(speaker: speaker, voiceId: "openai:marin"))
+        try bridge.dispatch(.selectLineupSpeaker(speaker))
+        XCTAssertTrue(bridge.snapshot.voiceDrawer.isOpen)
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.voicePicker.currentVoiceId, "openai:marin")
+        try bridge.dispatch(.followPlatformVoice(speaker))
+        try bridge.dispatch(.selectSettingsTab(.personas))
+        XCTAssertEqual(bridge.snapshot.settings.activeTab, .personas)
+
+        try bridge.dispatchCredentialAction(.saveVoiceKey(provider: .gemini, secret: "test-key-123"))
+        let geminiRow = bridge.snapshot.settings.voices.providers.first { $0.provider == .gemini }
+        XCTAssertEqual(geminiRow?.connectionState.state, "verified")
+    }
+
+    func testSuzuGlyphRendersFiveDistinct18PtTemplateImagesAndStatusMetadata() throws {
+        var bitmaps: [[UInt8]] = []
+        for state in SuzuBellState.allCases {
+            let img = SuzuGlyph.image(for: state)
+            XCTAssertTrue(img.isTemplate)
+            XCTAssertEqual(img.size, NSSize(width: 18, height: 18))
+            let alpha = SuzuGlyph.renderAlphaBitmap(for: state)
+            XCTAssertEqual(alpha.count, 36 * 36)
+            XCTAssertTrue(alpha.contains { $0 > 0 }, "Bitmap for \(state) should not be empty")
+            for existing in bitmaps {
+                XCTAssertNotEqual(alpha, existing, "State \(state) must render a distinct glyph bitmap")
+            }
+            bitmaps.append(alpha)
+        }
+
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        let status = SuzuStatusController(installInSystemStatusBar: false, onActivate: {})
+        status.update(with: bridge.snapshot.menuBar)
+        XCTAssertEqual(status.lastAccessibilityIdentifier, "menuIcon")
+        XCTAssertEqual(status.lastAccessibilityLabel, "Sonori")
+        XCTAssertEqual(status.lastAccessibilityValue, "安静待命")
+        XCTAssertEqual(status.lastRenderedTitle, "")
+
+        let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/sonori")
+        try bridge.dispatch(.setPaused(true))
+        try bridge.dispatch(
+            .ingestReport(
+                reportId: "rep-pending",
+                speaker: speaker,
+                isOpening: false,
+                bodyText: "Queue item",
+                occurredAtSecs: 1_700_000_200
+            )
+        )
+        try bridge.dispatch(.setPaused(false))
+        status.update(with: bridge.snapshot.menuBar)
+        XCTAssertEqual(status.lastState, .pending)
+        XCTAssertEqual(status.lastPendingCount, 1)
+        XCTAssertEqual(status.lastRenderedTitle, " 1")
+        XCTAssertEqual(status.lastAccessibilityValue, "等待播报，待播 1 条")
+    }
+}

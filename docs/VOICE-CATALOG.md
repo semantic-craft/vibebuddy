@@ -1,7 +1,7 @@
 # Voice catalog sources
 
-The bundled catalog is maintained in `Sources/SonoriAudio/VoiceCatalogData.swift`.
-Use that file for the current entries and language metadata; this document does not maintain a second copy of vendor counts or past listening results. Provider acceptance belongs in the relevant PR.
+The bundled catalog is maintained in `crates/sonori-ui/src/voice_drawer.rs` and `crates/sonori-audio/src/lib.rs`.
+Use those modules for the current entries and language metadata; this document does not maintain a second copy of vendor counts or past listening results. Provider acceptance belongs in the relevant PR.
 
 | Provider | Reference |
 |---|---|
@@ -16,7 +16,7 @@ These are maintenance references, not a claim that every upstream feature is imp
 
 ## Development credentials
 
-The opt-in local build from `scripts/build-development-app.sh` loads these variables through its approved direnv project. Imported values stay in memory. Ordinary release builds use Sonori’s own Keychain; isolated QA and test hosts use in-memory substitutes. See [INSTALL](INSTALL.md) for the separate build and launch paths.
+Ordinary release builds use Sonori’s own Keychain; isolated QA and test hosts use in-memory substitutes. See [INSTALL](INSTALL.md) for the separate build and launch paths.
 
 | Provider | Variable |
 |---|---|

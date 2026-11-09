@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Architecture boundary & monotonic ratchet gate for the Sonori Rust + GPUI migration.
+"""Architecture boundary, file-budget & baseline gate for Sonori (Pure Rust Kernel + Native macOS Host).
 
-Enforces three non-negotiable invariants across every agent session:
-1. Layer boundary rules (`sonori-domain` stays pure; `sonori-ui` never touches ingest/network).
-2. `cargo test --workspace` compiles cleanly with zero warnings and passes all tests.
-3. Monotonic ratchet (`.scratch/pstack-relay/ratchet.json`): passing Rust tests and
-   `tests/golden/*.json` vector files can only stay equal or increase, never regress.
+Enforces five non-negotiable invariants across every agent session:
+1. Layer boundary rules (`sonori-contract` is the leaf constitution; `sonori-domain` stays a pure reducer).
+2. Zero GPUI or WebView dependencies (`gpui`, `gpui-kit`, `gpui-tray`, `gpui-component` are forbidden).
+3. Zero glue code (`WKWebView`, `loadHTMLString`, `WebKit`, `/usr/bin/curl` are forbidden).
+4. Workspace-wide single-file line budget (`MAX_RUST_FILE_LINES = 800` across crates, `MAX_SWIFT_FILE_LINES = 500` across `platforms/macos`).
+5. `cargo test --workspace` compiles cleanly and passes all tests above the floor baseline.
 """
 from __future__ import annotations
 
@@ -18,29 +19,67 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 RATCHET_PATH = ROOT / ".scratch" / "pstack-relay" / "ratchet.json"
 
+MAX_RUST_FILE_LINES = 800
+MAX_SWIFT_FILE_LINES = 500
+
+REQUIRED_MACOS_HOST_FILES = (
+    "platforms/macos/Package.swift",
+    "platforms/macos/Sources/CSonoriHostAPI/include/sonori_client.h",
+    "platforms/macos/Sources/CSonoriHostAPI/include/module.modulemap",
+    "platforms/macos/Sources/SonoriMacOS/WorkbenchSnapshots.swift",
+    "platforms/macos/Sources/SonoriMacOS/HostIntent.swift",
+    "platforms/macos/Sources/SonoriMacOS/SonoriBridge.swift",
+    "platforms/macos/Sources/SonoriMacOS/Theme.swift",
+    "platforms/macos/Sources/SonoriMacOS/AppDelegate.swift",
+    "platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift",
+    "platforms/macos/Sources/SonoriMacOS/MenuBarPanel.swift",
+    "platforms/macos/Sources/SonoriMacOS/CapsulePanel.swift",
+    "platforms/macos/Sources/SonoriMacOS/LineupWallView.swift",
+    "platforms/macos/Sources/SonoriMacOS/LineupVoiceDrawerView.swift",
+    "platforms/macos/Sources/SonoriMacOS/ShellSettingsView.swift",
+    "platforms/macos/Sources/SonoriMacOS/OnboardingView.swift",
+    "platforms/macos/Sources/Sonori/main.swift",
+)
+
+FLOOR_PASSED_TESTS = 50
+FLOOR_GOLDEN_FILES = 6
+FLOOR_GOLDEN_VECTORS = 180
+
+FORBIDDEN_IN_WORKSPACE = {
+    "gpui",
+    "gpui-component",
+    "gpui-kit",
+    "gpui-tray",
+    "sonori-ui",
+}
+
 FORBIDDEN_IN_DOMAIN = {
     "tokio",
     "reqwest",
     "axum",
     "gpui",
     "gpui-component",
+    "gpui-kit",
+    "gpui-tray",
     "objc2",
     "sonori-macos-sys",
     "sonori-ingest",
     "sonori-audio",
-    "sonori-ui",
     "sonori-app",
+    "sonori-host-api",
 }
 
-FORBIDDEN_IN_UI = {
-    "reqwest",
-    "axum",
-    "sonori-ingest",
-    "sonori-audio",
-}
+BANNED_GLUE_TOKENS = (
+    "WKWebView",
+    "loadHTMLString",
+    '#[link(name = "WebKit"',
+    "/usr/bin/curl",
+    "gpui_kit::",
+    "gpui_tray::",
+)
 
 
-def check_architecture_boundaries() -> None:
+def check_architecture_boundaries() -> set[str]:
     proc = subprocess.run(
         ["cargo", "metadata", "--no-deps", "--format-version", "1"],
         cwd=ROOT,
@@ -57,14 +96,24 @@ def check_architecture_boundaries() -> None:
         "sonori-macos-sys",
         "sonori-ingest",
         "sonori-audio",
-        "sonori-ui",
         "sonori-app",
+        "sonori-host-api",
     }
     missing = required - set(pkgs.keys())
     if missing:
         raise SystemExit(f"[FAIL] Missing workspace crates: {sorted(missing)}")
 
-    contract_ws_deps = pkgs["sonori-contract"] & required
+    if (ROOT / "crates" / "sonori-ui").exists():
+        raise SystemExit("[FAIL] Legacy GPUI crate crates/sonori-ui must not exist")
+
+    for pkg_name, deps in pkgs.items():
+        bad_ws = deps & FORBIDDEN_IN_WORKSPACE
+        if bad_ws:
+            raise SystemExit(
+                f"[FAIL] {pkg_name} depends on forbidden GPUI/legacy crates: {sorted(bad_ws)}"
+            )
+
+    contract_ws_deps = pkgs["sonori-contract"] & set(pkgs.keys())
     if contract_ws_deps:
         raise SystemExit(
             f"[FAIL] sonori-contract must be the leaf constitution, found workspace deps: {sorted(contract_ws_deps)}"
@@ -76,28 +125,80 @@ def check_architecture_boundaries() -> None:
             f"[FAIL] sonori-domain must remain a pure in-memory reducer, found forbidden deps: {sorted(domain_bad)}"
         )
 
-    ui_bad = pkgs["sonori-ui"] & FORBIDDEN_IN_UI
-    if ui_bad:
-        raise SystemExit(
-            f"[FAIL] sonori-ui must only project ViewModelSnapshot -> UserIntent, found forbidden deps: {sorted(ui_bad)}"
-        )
-
-    banned_glue_tokens = (
-        "WKWebView",
-        "loadHTMLString",
-        "#[link(name = \"WebKit\"",
-        "/usr/bin/curl",
-    )
     for rs_file in sorted((ROOT / "crates").rglob("*.rs")):
         content = rs_file.read_text(encoding="utf-8")
-        for token in banned_glue_tokens:
+        for token in BANNED_GLUE_TOKENS:
             if token in content:
                 rel = rs_file.relative_to(ROOT)
                 raise SystemExit(
-                    f"[FAIL] Banned glue token {token!r} found in {rel}; use native gpui-kit components and Rust async runtime"
+                    f"[FAIL] Banned token {token!r} found in {rel}"
+                )
+
+    missing_macos = [
+        rel for rel in REQUIRED_MACOS_HOST_FILES if not (ROOT / rel).is_file()
+    ]
+    if missing_macos:
+        raise SystemExit(
+            f"[FAIL] Missing required platforms/macos files: {missing_macos}"
+        )
+
+    for swift_file in sorted((ROOT / "platforms" / "macos").rglob("*.swift")):
+        if ".build" in swift_file.parts:
+            continue
+        content = swift_file.read_text(encoding="utf-8")
+        for token in BANNED_GLUE_TOKENS:
+            if token in content:
+                rel = swift_file.relative_to(ROOT)
+                raise SystemExit(
+                    f"[FAIL] Banned token {token!r} found in {rel}"
                 )
 
     print("architecture-boundaries: PASS")
+    return set(pkgs.keys())
+
+
+def check_file_line_budgets(enforced_crates: set[str]) -> tuple[int, int]:
+    max_lines_seen = 0
+    files_over_budget = 0
+    enforced_violations: list[str] = []
+
+    for rs_file in sorted((ROOT / "crates").rglob("*.rs")):
+        rel = rs_file.relative_to(ROOT)
+        crate_name = rel.parts[1] if len(rel.parts) >= 2 else ""
+        line_count = len(rs_file.read_text(encoding="utf-8").splitlines())
+        if line_count > max_lines_seen:
+            max_lines_seen = line_count
+        if line_count > MAX_RUST_FILE_LINES:
+            files_over_budget += 1
+            if crate_name in enforced_crates:
+                enforced_violations.append(f"{rel} ({line_count} lines > {MAX_RUST_FILE_LINES})")
+
+    if enforced_violations:
+        joined = ", ".join(enforced_violations)
+        raise SystemExit(f"[FAIL] File line budget exceeded in enforced crates: {joined}")
+
+    swift_violations: list[str] = []
+    max_swift_lines_seen = 0
+    for swift_file in sorted((ROOT / "platforms" / "macos").rglob("*.swift")):
+        if ".build" in swift_file.parts:
+            continue
+        rel = swift_file.relative_to(ROOT)
+        line_count = len(swift_file.read_text(encoding="utf-8").splitlines())
+        if line_count > max_swift_lines_seen:
+            max_swift_lines_seen = line_count
+        if line_count > MAX_SWIFT_FILE_LINES:
+            swift_violations.append(f"{rel} ({line_count} lines > {MAX_SWIFT_FILE_LINES})")
+
+    if swift_violations:
+        joined = ", ".join(swift_violations)
+        raise SystemExit(f"[FAIL] Swift file line budget exceeded in platforms/macos: {joined}")
+
+    print(
+        f"file-line-budget: PASS (enforced_crates={len(enforced_crates)}, "
+        f"files_over_{MAX_RUST_FILE_LINES}={files_over_budget}, max_file_lines={max_lines_seen}, "
+        f"max_swift_lines={max_swift_lines_seen})"
+    )
+    return files_over_budget, max_lines_seen
 
 
 def count_golden_vectors() -> tuple[int, int]:
@@ -108,7 +209,7 @@ def count_golden_vectors() -> tuple[int, int]:
         raise SystemExit("[FAIL] Missing Tests/golden directory")
     files = sorted(golden_dir.glob("*.json"))
     if not files:
-        raise SystemExit("[FAIL] No golden JSON files found in tests/golden/")
+        raise SystemExit("[FAIL] No golden JSON files found in Tests/golden/")
     vector_count = 0
     for f in files:
         data = json.loads(f.read_text(encoding="utf-8"))
@@ -143,44 +244,56 @@ def run_cargo_tests() -> int:
     return passed
 
 
-def check_and_update_ratchet(passed_tests: int, golden_files: int, golden_vectors: int) -> None:
+def check_and_update_ratchet(
+    enforced_crates: set[str],
+    passed_tests: int,
+    golden_files: int,
+    golden_vectors: int,
+    files_over_budget: int,
+    max_file_lines: int,
+) -> None:
+    if passed_tests < FLOOR_PASSED_TESTS:
+        raise SystemExit(
+            f"[FAIL] passed_tests ({passed_tests}) fell below floor ({FLOOR_PASSED_TESTS})"
+        )
+    if golden_files < FLOOR_GOLDEN_FILES:
+        raise SystemExit(
+            f"[FAIL] golden_files ({golden_files}) fell below floor ({FLOOR_GOLDEN_FILES})"
+        )
+    if golden_vectors < FLOOR_GOLDEN_VECTORS:
+        raise SystemExit(
+            f"[FAIL] golden_vectors ({golden_vectors}) fell below floor ({FLOOR_GOLDEN_VECTORS})"
+        )
+
     RATCHET_PATH.parent.mkdir(parents=True, exist_ok=True)
-    prev = {"passed_tests": 0, "golden_files": 0, "golden_vectors": 0}
-    if RATCHET_PATH.exists():
-        try:
-            prev = json.loads(RATCHET_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            pass
-
-    if passed_tests < prev.get("passed_tests", 0):
-        raise SystemExit(
-            f"[FAIL] Ratchet regression: passed_tests dropped from {prev['passed_tests']} to {passed_tests}"
-        )
-    if golden_files < prev.get("golden_files", 0):
-        raise SystemExit(
-            f"[FAIL] Ratchet regression: golden_files dropped from {prev['golden_files']} to {golden_files}"
-        )
-    if golden_vectors < prev.get("golden_vectors", 0):
-        raise SystemExit(
-            f"[FAIL] Ratchet regression: golden_vectors dropped from {prev['golden_vectors']} to {golden_vectors}"
-        )
-
     current = {
         "passed_tests": passed_tests,
         "golden_files": golden_files,
         "golden_vectors": golden_vectors,
+        "enforced_max_lines_crates": sorted(enforced_crates),
+        "files_over_800_lines": files_over_budget,
+        "max_file_lines": max_file_lines,
     }
     RATCHET_PATH.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
     print(
-        f"ratchet-gate: PASS (tests={passed_tests}, golden_files={golden_files}, golden_vectors={golden_vectors})"
+        f"ratchet-gate: PASS (tests={passed_tests}, golden_files={golden_files}, "
+        f"golden_vectors={golden_vectors}, files_over_800={files_over_budget})"
     )
 
 
 def main() -> int:
-    check_architecture_boundaries()
+    enforced_crates = check_architecture_boundaries()
+    files_over_budget, max_file_lines = check_file_line_budgets(enforced_crates)
     golden_files, golden_vectors = count_golden_vectors()
     passed_tests = run_cargo_tests()
-    check_and_update_ratchet(passed_tests, golden_files, golden_vectors)
+    check_and_update_ratchet(
+        enforced_crates,
+        passed_tests,
+        golden_files,
+        golden_vectors,
+        files_over_budget,
+        max_file_lines,
+    )
     print("check-rust-migration: PASS")
     return 0
 

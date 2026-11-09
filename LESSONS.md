@@ -14,6 +14,18 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 完成 native 迁移后，桌面 UI 不得再引入 WKWebView／内联 HTML／curl 胶水
+- 出事：#378（`c4773e0`，2026-11-08 18:21 Asia/Shanghai）在 #376（`52c4997`，17:48）刚完成 7-crate Rust + GPUI 迁移并删除旧 Swift 源之后，于 `sonori-macos-sys` 用 `WKWebView` 挂交互 Lineup Wall／声音与摘要／设置页，并带 `/usr/bin/curl` 胶水。约 24 分钟后该路线被否，常驻服务按用户指示停掉。
+- 修复：#379（`381a4fd`，2026-11-08 18:45）撤回 `WKWebView`／内联 HTML／`/usr/bin/curl` 胶水，抽出 `docs/ORIGINAL-UI-SPEC.md`，并在 `scripts/check-rust-migration.py` 加入静态反胶水门禁（`crates/**/*.rs` 出现 `WKWebView`、`loadHTMLString`、`WebKit` 或 `/usr/bin/curl` 即失败）。
+- Done right: 桌面窗口走舰队正本 MSIME——纯 Rust 内核 + `sonori-host-api` C ABI + `platforms/macos` 原生 AppKit／SwiftUI；「先能点」不能成为再引入 WebView／HTML／curl 胶水的理由。门禁：`python3 scripts/check-rust-migration.py`。
+- Seen 1x (2026-11-08)
+
+### UI 宿主栈未按舰队正本定稿前，不要继续打磨即将清退的实验层
+- 出事：#379 撕掉 WebView 后仍排队 `gpui-kit` A–F；2026-11-09 凌晨完成 panorama 6/6 并修 GPUI window-lease 重入（`58d2e87`、`41bef71`），同日 11:15 才 `24b580d` 启动 first-principles 清退，15:00 `44a11b2` 删除约 22.4k 行 GPUI（`crates/sonori-ui`）。凌晨打磨在几小时后整层作废。
+- 修复：`44a11b2` 及后续 Slice F–H（至 `11570c6`）建立 MSIME：`sonori-host-api` C ABI + `platforms/macos` AppKit／SwiftUI；`docs/DECISIONS.md` 2026-11-09 条写明不保留 GPUI 兼容。
+- Done right: 换 UI 宿主前先对照舰队正本（msime／kotone／koe）做 first-principles 决策并写入 DECISIONS；定稿前停写实验层的视觉／重入修补，避免同日「打磨完再整层清退」。
+- Seen 1x (2026-11-09)
+
 ### 服务商行的「已连接」只是上次测试的结果，选它的音色前先重新测试
 - 出事：2026-11-06 给 ZCode 选 OpenAI marin 时，设置 › 声音与摘要的 OpenAI 行显示「已连接 · 上次测试 10月20日」，代理据此告诉用户不用填密钥。用户授权装 Hook 后，第一条真实回报就报 `synthesis.credentials`，重新测试显示「服务商拒绝请求」。这 17 天日常 App 没调用过 OpenAI；没开备用声音时，这类失败整条无声。
 - 修复：本 PR 只做记录。本机 ZCode 与 Grok Bot 平台打开「允许备用声音」，OpenAI 被拒时改由 Edge Nanami 播出；新密钥由用户自己换。

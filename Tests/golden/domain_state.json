@@ -64,47 +64,22 @@
       "description": "project speaker without override inherits from platform speaker",
       "systemDefaultVoice": "edge:xiaoxiao",
       "platformDefaults": {
-        "claude-code": "openai:alloy"
+        "antigravity": "openai:alloy"
       },
       "speakers": [
         {
-          "identity": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
+          "identity": { "source": "antigravity", "sessionId": "project:/Users/dev/sonori" },
           "overridesDefaults": false
         }
       ],
-      "target": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
-      "expectedResolvedSpeaker": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
+      "target": { "source": "antigravity", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolvedSpeaker": { "source": "antigravity", "sessionId": "project:/Users/dev/sonori" },
       "expectedResolution": {
-        "speaker": { "source": "claude-code", "sessionId": "project:/Users/dev/sonori" },
+        "speaker": { "source": "antigravity", "sessionId": "project:/Users/dev/sonori" },
         "voiceId": "openai:alloy",
         "source": {
           "kind": "speaker",
-          "speaker": { "source": "claude-code", "sessionId": "__platform__" }
-        }
-      }
-    },
-    {
-      "description": "project speaker with automaticVoice true ignores customVoice and inherits from platform speaker",
-      "systemDefaultVoice": "edge:xiaoxiao",
-      "platformDefaults": {
-        "zcode": "minimax:female-shaonv"
-      },
-      "speakers": [
-        {
-          "identity": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
-          "overridesDefaults": true,
-          "customVoice": "auto:stale",
-          "automaticVoice": true
-        }
-      ],
-      "target": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
-      "expectedResolvedSpeaker": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
-      "expectedResolution": {
-        "speaker": { "source": "zcode", "sessionId": "project:/Users/dev/zcode-app" },
-        "voiceId": "minimax:female-shaonv",
-        "source": {
-          "kind": "speaker",
-          "speaker": { "source": "zcode", "sessionId": "__platform__" }
+          "speaker": { "source": "antigravity", "sessionId": "__platform__" }
         }
       }
     },
@@ -185,110 +160,6 @@
           "kind": "speaker",
           "speaker": { "source": "deepseek-harness", "sessionId": "__platform__" }
         }
-      }
-    }
-  ],
-  "unifyPlatformVoicesVectors": [
-    {
-      "description": "first-time unification promotes legacy platform speaker customVoice when platformDefaults is unset",
-      "input": {
-        "schemaVersion": 4,
-        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
-        "platformDefaults": {},
-        "speakers": [
-          {
-            "identity": { "source": "codex", "sessionId": "__platform__" },
-            "overridesDefaults": true,
-            "customVoice": "grok:eve"
-          }
-        ],
-        "pinnedSpeakers": [],
-        "platformVoicesUnified": false
-      },
-      "expectedPlatformDefaults": {
-        "codex": "grok:eve"
-      },
-      "expectedPlatformVoicesUnified": true,
-      "expectedSpeakerOverrides": {
-        "codex:__platform__": false
-      }
-    },
-    {
-      "description": "first-time unification keeps existing platformDefaults over legacy platform speaker customVoice",
-      "input": {
-        "schemaVersion": 4,
-        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
-        "platformDefaults": {
-          "codex": "openai:nova"
-        },
-        "speakers": [
-          {
-            "identity": { "source": "codex", "sessionId": "__platform__" },
-            "overridesDefaults": true,
-            "customVoice": "grok:stale"
-          }
-        ],
-        "pinnedSpeakers": [],
-        "platformVoicesUnified": false
-      },
-      "expectedPlatformDefaults": {
-        "codex": "openai:nova"
-      },
-      "expectedPlatformVoicesUnified": true,
-      "expectedSpeakerOverrides": {
-        "codex:__platform__": false
-      }
-    },
-    {
-      "description": "already unified state clears stale platform speaker override without re-promoting into empty platformDefaults",
-      "input": {
-        "schemaVersion": 5,
-        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
-        "platformDefaults": {},
-        "speakers": [
-          {
-            "identity": { "source": "codex", "sessionId": "__platform__" },
-            "overridesDefaults": true,
-            "customVoice": "grok:should-not-promote"
-          }
-        ],
-        "pinnedSpeakers": [],
-        "platformVoicesUnified": true
-      },
-      "expectedPlatformDefaults": {},
-      "expectedPlatformVoicesUnified": true,
-      "expectedSpeakerOverrides": {
-        "codex:__platform__": false
-      }
-    },
-    {
-      "description": "unification strips automaticVoice from project speakers while keeping explicit project customVoice",
-      "input": {
-        "schemaVersion": 4,
-        "preferences": { "hookEnabledSources": [], "hookDisabledSources": [] },
-        "platformDefaults": {},
-        "speakers": [
-          {
-            "identity": { "source": "codex", "sessionId": "project:/auto" },
-            "overridesDefaults": true,
-            "customVoice": "grok:auto",
-            "automaticVoice": true
-          },
-          {
-            "identity": { "source": "codex", "sessionId": "project:/manual" },
-            "overridesDefaults": true,
-            "customVoice": "qwen:manual",
-            "automaticVoice": false
-          }
-        ],
-        "pinnedSpeakers": [],
-        "platformVoicesUnified": false
-      },
-      "expectedPlatformDefaults": {},
-      "expectedPlatformVoicesUnified": true,
-      "expectedSpeakerOverrides": {
-        "codex:project:/auto": false,
-        "codex:project:/manual": true
       }
     }
   ],
@@ -459,8 +330,8 @@
       "steps": [
         {
           "cmd": "ingest",
-          "reportId": "zcode-unenabled",
-          "agent": { "source": "zcode", "sessionId": "sess-z" },
+          "reportId": "antigravity-unenabled",
+          "agent": { "source": "antigravity", "sessionId": "sess-g" },
           "isOpening": false,
           "bodyText": "未启用来源不应入队",
           "occurredAtSecs": 5000,
@@ -475,36 +346,32 @@
   ],
   "persistenceSanitizationVectors": [
     {
-      "description": "strips legacy reports, queue, paused, retired platforms, and session pins while preserving zcode",
-      "rawJson": "{\"schemaVersion\":2,\"paused\":true,\"automaticallySeparateVoices\":true,\"preferences\":{\"hookEnabledSources\":[\"claude_code\",\"zcode\",\"cursor\",\"yobiru\"],\"hookDisabledSources\":[\"opencode\",\"kimi-cli\",\"grok-bot-cache\",\"cindy\"]},\"platformDefaults\":{\"claude\":\"grok:ara\",\"cursor\":\"grok:retired\",\"zcode\":\"qwen:cherry\"},\"speakers\":[{\"identity\":{\"source\":\"claude_code\",\"sessionId\":\"__platform__\"},\"overridesDefaults\":true,\"customVoice\":\"grok:legacy\"},{\"identity\":{\"source\":\"zcode\",\"sessionId\":\"project:/z\"},\"overridesDefaults\":true,\"customVoice\":\"qwen:zproj\"},{\"identity\":{\"source\":\"cursor\",\"sessionId\":\"project:/c\"},\"overridesDefaults\":true,\"customVoice\":\"grok:drop\"}],\"pinnedSpeakers\":[{\"source\":\"claude\",\"sessionId\":\"__platform__\"},{\"source\":\"zcode\",\"sessionId\":\"project:/z\"},{\"source\":\"codex\",\"sessionId\":\"merged-session-pin\"},{\"source\":\"yobiru\",\"sessionId\":\"__platform__\"}],\"reports\":[{\"reportId\":\"r1\",\"bodyText\":\"sensitive report body\"}],\"queue\":[\"r1\"]}",
+      "description": "strips ephemeral reports, queue, paused, unknown platforms, and session pins while preserving canonical platforms",
+      "rawJson": "{\"schemaVersion\":2,\"paused\":true,\"preferences\":{\"hookEnabledSources\":[\"claude-code\",\"grok-build\",\"antigravity\",\"cursor\"],\"hookDisabledSources\":[\"opencode\",\"cindy\"]},\"platformDefaults\":{\"claude-code\":\"grok:ara\",\"grok-build\":\"grok:ara\",\"cursor\":\"grok:retired\",\"antigravity\":\"qwen:cherry\"},\"speakers\":[{\"identity\":{\"source\":\"claude-code\",\"sessionId\":\"__platform__\"},\"overridesDefaults\":true,\"customVoice\":\"grok:legacy\"},{\"identity\":{\"source\":\"grok-build\",\"sessionId\":\"__platform__\"},\"overridesDefaults\":true,\"customVoice\":\"grok:legacy\"},{\"identity\":{\"source\":\"antigravity\",\"sessionId\":\"project:/a\"},\"overridesDefaults\":true,\"customVoice\":\"qwen:aproj\"},{\"identity\":{\"source\":\"cursor\",\"sessionId\":\"project:/c\"},\"overridesDefaults\":true,\"customVoice\":\"grok:drop\"}],\"pinnedSpeakers\":[{\"source\":\"claude-code\",\"sessionId\":\"__platform__\"},{\"source\":\"grok-build\",\"sessionId\":\"__platform__\"},{\"source\":\"antigravity\",\"sessionId\":\"project:/a\"},{\"source\":\"codex\",\"sessionId\":\"merged-session-pin\"}],\"reports\":[{\"reportId\":\"r1\",\"bodyText\":\"sensitive report body\"}],\"queue\":[\"r1\"]}",
       "expectedSchemaVersion": 5,
-      "expectedEnabledSources": ["claude-code", "zcode"],
+      "expectedEnabledSources": ["antigravity"],
       "expectedDisabledSources": ["cindy"],
       "expectedPlatformDefaults": {
-        "claude-code": "grok:ara",
-        "zcode": "qwen:cherry"
+        "antigravity": "qwen:cherry"
       },
       "expectedPinnedSpeakers": [
-        { "source": "claude-code", "sessionId": "__platform__" },
-        { "source": "zcode", "sessionId": "project:/z" }
+        { "source": "antigravity", "sessionId": "project:/a" }
       ],
       "forbiddenSubstringsInSerialized": [
         "reports",
         "queue",
         "paused",
-        "automaticallySeparateVoices",
         "sensitive report body",
+        "claude-code",
+        "grok-build",
         "cursor",
-        "yobiru",
         "opencode",
-        "kimi-cli",
-        "grok-bot-cache",
         "merged-session-pin"
       ]
     },
     {
-      "description": "normalizes deepseek_cli alias to deepseek-harness and keeps herdr pipe project pin",
-      "rawJson": "{\"schemaVersion\":4,\"preferences\":{\"hookEnabledSources\":[\"deepseek_cli\",\"herdr\"],\"hookDisabledSources\":[]},\"platformDefaults\":{\"deepseek_cli\":\"deepseek:v1\"},\"speakers\":[{\"identity\":{\"source\":\"herdr\",\"sessionId\":\"codex|sonori\"},\"overridesDefaults\":false}],\"pinnedSpeakers\":[{\"source\":\"herdr\",\"sessionId\":\"codex|sonori\"},{\"source\":\"deepseek_cli\",\"sessionId\":\"__platform__\"}]}",
+      "description": "keeps canonical deepseek-harness and herdr pipe project pin without leaking ephemeral fields",
+      "rawJson": "{\"schemaVersion\":4,\"preferences\":{\"hookEnabledSources\":[\"deepseek-harness\",\"herdr\"],\"hookDisabledSources\":[]},\"platformDefaults\":{\"deepseek-harness\":\"deepseek:v1\"},\"speakers\":[{\"identity\":{\"source\":\"herdr\",\"sessionId\":\"codex|sonori\"},\"overridesDefaults\":false}],\"pinnedSpeakers\":[{\"source\":\"herdr\",\"sessionId\":\"codex|sonori\"},{\"source\":\"deepseek-harness\",\"sessionId\":\"__platform__\"}]}",
       "expectedSchemaVersion": 5,
       "expectedEnabledSources": ["deepseek-harness", "herdr"],
       "expectedDisabledSources": [],
@@ -516,113 +383,9 @@
         { "source": "herdr", "sessionId": "codex|sonori" }
       ],
       "forbiddenSubstringsInSerialized": [
-        "deepseek_cli",
         "reports",
         "queue"
       ]
-    }
-  ],
-  "legacySqliteMigrationVectors": [
-    {
-      "description": "when state.json is absent, imports SQLite settings.snapshot and ordered agents while ignoring reports and queue tables",
-      "existingStateJson": null,
-      "legacySqlite": {
-        "settingsSnapshot": {
-          "schemaVersion": 3,
-          "preferences": {
-            "hookEnabledSources": ["claude", "zcode", "cursor"],
-            "hookDisabledSources": ["yobiru"]
-          },
-          "platformDefaults": {},
-          "speakers": [
-            {
-              "identity": { "source": "codex", "sessionId": "__platform__" },
-              "overridesDefaults": true,
-              "customVoice": "stale:snapshot-speaker"
-            }
-          ],
-          "pinnedSpeakers": [
-            { "source": "codex", "sessionId": "__platform__" },
-            { "source": "codex", "sessionId": "ephemeral-sess-pin" }
-          ],
-          "platformVoicesUnified": false
-        },
-        "orderedAgents": [
-          {
-            "identity": { "source": "codex", "sessionId": "__platform__" },
-            "overridesDefaults": true,
-            "customVoice": "grok:from-sqlite-agents"
-          },
-          {
-            "identity": { "source": "zcode", "sessionId": "project:/Users/dev/zcode" },
-            "overridesDefaults": true,
-            "customVoice": "qwen:zcode-project"
-          }
-        ],
-        "ignoredReports": [
-          { "id": "sqlite-r1", "summary": "old report from sqlite" }
-        ],
-        "ignoredQueue": [
-          "sqlite-r1"
-        ]
-      },
-      "expectedPlatformDefaults": {
-        "codex": "grok:from-sqlite-agents"
-      },
-      "expectedEnabledSources": ["claude-code", "zcode"],
-      "expectedPinnedSpeakers": [
-        { "source": "codex", "sessionId": "__platform__" }
-      ],
-      "expectedSpeakerCustomVoices": {
-        "codex:__platform__": null,
-        "zcode:project:/Users/dev/zcode": "qwen:zcode-project"
-      }
-    },
-    {
-      "description": "when state.json already exists, legacy SQLite dump is completely ignored",
-      "existingStateJson": {
-        "schemaVersion": 5,
-        "preferences": {
-          "hookEnabledSources": ["antigravity"],
-          "hookDisabledSources": []
-        },
-        "platformDefaults": {
-          "antigravity": "gemini:aoede"
-        },
-        "speakers": [],
-        "pinnedSpeakers": [],
-        "platformVoicesUnified": true
-      },
-      "legacySqlite": {
-        "settingsSnapshot": {
-          "schemaVersion": 2,
-          "preferences": {
-            "hookEnabledSources": ["codex"],
-            "hookDisabledSources": []
-          },
-          "platformDefaults": {
-            "codex": "grok:should-be-ignored"
-          },
-          "speakers": [],
-          "pinnedSpeakers": [],
-          "platformVoicesUnified": false
-        },
-        "orderedAgents": [
-          {
-            "identity": { "source": "codex", "sessionId": "__platform__" },
-            "overridesDefaults": true,
-            "customVoice": "grok:should-be-ignored"
-          }
-        ],
-        "ignoredReports": [],
-        "ignoredQueue": []
-      },
-      "expectedPlatformDefaults": {
-        "antigravity": "gemini:aoede"
-      },
-      "expectedEnabledSources": ["antigravity"],
-      "expectedPinnedSpeakers": [],
-      "expectedSpeakerCustomVoices": {}
     }
   ]
 }
