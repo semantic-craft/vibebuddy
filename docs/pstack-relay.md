@@ -56,11 +56,11 @@
 - **Done Predicate**: `cargo test --workspace && python3 scripts/check-rust-migration.py && scripts/pstack-relay selftest && scripts/check` 全部 `PASS`，全仓 `files_over_800=0` 且零 GPUI 依赖。
 - **Evidence**: 44a11b2;docs/ARCHITECTURE.md;Cargo.toml;scripts/check-rust-migration.py
 
-### [ ] Slice F: 新建 `crates/sonori-host-api` 版本化 C ABI（`include/sonori_client.h`）与带代次（`revision`）工作台快照投影
+### [x] Slice F: 新建 `crates/sonori-host-api` 版本化 C ABI（`include/sonori_client.h`）与带代次（`revision`）工作台快照投影
 - **Playbook**: `Architect` + `Feature`
 - **Outcome**: 【Context Pack: 只读 `docs/ARCHITECTURE.md`、`crates/sonori-contract/src/lib.rs`、`crates/sonori-app/src/session.rs`、`crates/sonori-app/src/smoke.rs`】参照 `metasequoiaime/msime` 与 `kotone-host-api` 模式新建 `crates/sonori-host-api`（产出 `rlib` + `staticlib` `libsonori_host_api.a` 与头文件 `crates/sonori-host-api/include/sonori_client.h`），导出版本协商（`sonori_host_api_version`）、不透明句柄生命周期（`sonori_runtime_create_with_cli_json` / `sonori_runtime_destroy`）、单调代次轮询（`sonori_runtime_poll_revision`）、全量工作台快照投影（`sonori_runtime_snapshot_json`，一次给出菜单栏五态铃铛、正在播报、最近 3 条回报、阵容墙说话者卡片、四段折叠抽屉状态、设置窗六栏状态与首次引导三步状态）、用户意图派发（`sonori_runtime_dispatch_intent_json`）与密钥保险箱操作（`sonori_runtime_credential_action_json`），并附带 C ABI 往返与代次推进集成测试。
 - **Done Predicate**: `cargo test --workspace && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`，`crates/sonori-host-api/include/sonori_client.h` 存在且 `crates/` 下所有 `.rs` 文件 `<800` 行。
-- **Evidence**: pending
+- **Evidence**: 61acbc8;crates/sonori-host-api/include/sonori_client.h;crates/sonori-host-api/src/lib.rs;scripts/check-rust-migration.py
 
 ### [ ] Slice G: 建立 `platforms/macos` 原生 AppKit 外骨骼（`NSStatusItem` 五态铃铛、`MenuBarPanel`、`CapsulePanel` 与 Dock 显隐策略）
 - **Playbook**: `Feature`

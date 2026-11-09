@@ -108,9 +108,10 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
     assert!(!rt.is_null());
 
     let initial = read_snapshot(rt);
+    let expected_platforms = sonori_contract::canonical_platforms().len();
     assert_eq!(initial.menu_bar.bell_state, SuzuBellState::Quiet);
     assert_eq!(initial.menu_bar.pending_queue_count, 0);
-    assert_eq!(initial.lineup_wall.platforms.len(), 9);
+    assert_eq!(initial.lineup_wall.platforms.len(), expected_platforms);
     assert!(initial.lineup_wall.speakers.len() >= 2);
     assert_eq!(initial.voice_drawer.tabs.len(), 4);
     assert_eq!(initial.voice_drawer.combo_rows.len(), 4);
@@ -127,7 +128,7 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
     assert_eq!(initial.settings.sidebar_items.len(), 6);
     assert_eq!(initial.settings.voices.providers.len(), 9);
     assert_eq!(initial.onboarding.steps.len(), 3);
-    assert_eq!(initial.onboarding.sources.len(), 9);
+    assert_eq!(initial.onboarding.sources.len(), expected_platforms);
 
     assert_eq!(
         dispatch_json(rt, json!({ "intent": "setPaused", "paused": true })),
