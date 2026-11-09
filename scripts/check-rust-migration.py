@@ -77,6 +77,7 @@ def check_architecture_boundaries() -> set[str]:
         "sonori-ingest",
         "sonori-audio",
         "sonori-app",
+        "sonori-host-api",
     }
     missing = required - set(pkgs.keys())
     if missing:
