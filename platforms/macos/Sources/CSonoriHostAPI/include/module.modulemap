@@ -1,0 +1,4 @@
+module CSonoriHostAPI {
+    header "sonori_client.h"
+    export *
+}
