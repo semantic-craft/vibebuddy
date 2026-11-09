@@ -131,3 +131,11 @@ Cindy 来源采用出口 hook、随包 Node worker 和现有 `/hook` 接收链�
 每条回报只尝试发送一次；失败仍向 Cindy 返回 allow，不重写原回复、不补送历史。Node worker 按需运行，通信只到本机 Sonori，RPC 参数不能改变端口或令牌路径。测试通过依赖注入使用临时令牌和隔离端口，不读取真实配置。
 
 Cindy 的 hook ID 是投递 ID，不是持久回合 ID。只保证相同投递身份在当前收件状态下去重；宿主重发、账号切换与底层引擎的跨来源重叠需要真实宿主证据，不能用正文相等猜测身份。接收成功、合成播放和人耳听感分别报告。
+
+## 2026-11-09 · 对齐 MSIME 的纯 Rust 内核 + C ABI + 原生 AppKit/SwiftUI 宿主架构
+
+放弃并彻底删除 22,387 行 `gpui-kit` 实验视图层（`crates/sonori-ui`）及全部 GPUI 依赖，不保留兼容代码。架构对齐 [`metasequoiaime/msime`](https://github.com/metasequoiaime/msime) 及舰队同源仓库（`kotone`、`koe`）的三层边界（见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
+
+1. **纯 Rust 业务与音频内核（`crates/`）**：`sonori-contract`、`sonori-domain`、`sonori-ingest`、`sonori-audio`、`sonori-macos-sys`、`sonori-app` 承担 100% 平台摄取、说话者归并、音色继承、摘要重写、钥匙串串行队列与连续 PCM 播放；所有 `.rs` 单文件硬上限 `<= 800` 行，零 UI 框架依赖。
+2. **版本化 C ABI 宿主桥（`crates/sonori-host-api/`）**：导出 `include/sonori_client.h` 与 `libsonori_host_api.a`，宿主与内核只经带单调代次（`revision`）的只读投影快照与 `UserIntent` 交互。
+3. **macOS 原生双轨宿主（`platforms/macos/`）**：**AppKit** 负责常驻菜单栏 `NSStatusItem`（五态矢量铃铛 `SuzuGlyph`）、不抢焦点的顶部胶囊 `CapsulePanel`（`NSPanel` `.nonactivatingPanel`）、300pt 菜单栏弹出面板及 Dock 显隐策略（`NSApp.setActivationPolicy`）；**SwiftUI**（通过 `NSHostingController` 嵌入）负责阵容墙 `LineupWall`、四段折叠声音抽屉 `LineupVoiceDrawer`、设置窗 `ShellSettingsView` 与首次引导 `OnboardingView`。Swift 侧不重复实现任何业务或网络逻辑。

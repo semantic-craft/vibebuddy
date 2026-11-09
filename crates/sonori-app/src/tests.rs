@@ -8,7 +8,6 @@ use serde::Deserialize;
 use sonori_contract::{SpeakerIdentity, VoiceProvider};
 use sonori_domain::{set_platform_enabled, CoreState, DomainSettings};
 use sonori_macos_sys::MacosHttpClient;
-use sonori_ui::UiShellProjection;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -109,7 +108,7 @@ fn smoke_runner_passes_all_40_required_golden_checks() {
 }
 
 #[test]
-fn state_bootstrap_round_trips_canonical_domain_settings_and_populates_lineup() {
+fn state_bootstrap_round_trips_canonical_domain_settings() {
     let tmp_dir =
         std::env::temp_dir().join(format!("sonori-state-test-{}", std::process::id()));
     fs::create_dir_all(&tmp_dir).unwrap();
@@ -141,8 +140,7 @@ fn state_bootstrap_round_trips_canonical_domain_settings_and_populates_lineup() 
         .expect("save canonical domain settings");
 
     let mut core = CoreState::default();
-    let mut shell = UiShellProjection::default();
-    let loaded = StateBootstrap::load_from_path_if_exists(&tmp_path, &mut core, &mut shell)
+    let loaded = StateBootstrap::load_from_path_if_exists(&tmp_path, &mut core)
         .expect("load domain settings");
     assert!(loaded);
 
@@ -150,37 +148,25 @@ fn state_bootstrap_round_trips_canonical_domain_settings_and_populates_lineup() 
     assert_eq!(core.settings.pinned_speakers, settings.pinned_speakers);
     assert_eq!(core.settings.speakers, settings.speakers);
 
-    let populated = shell
-        .lineup_preview
-        .as_ref()
-        .expect("ensure_lineup_populated populates lineup_preview");
-    assert!(populated.enabled_platforms.contains("codex"));
-    assert!(populated.enabled_platforms.contains("claude-code"));
-    assert!(populated.enabled_platforms.contains("zcode"));
-    assert!(!populated.enabled_platforms.contains("herdr"));
+    let snap = core.app_store_snapshot("zh-CN-XiaoxiaoNeural");
     assert!(
-        populated
-            .candidates
+        snap.platforms
             .iter()
-            .any(|c| c.identity == SpeakerIdentity::platform_speaker("codex")
-                && c.voice_display_name == "Marin"),
-        "codex platform speaker should reflect Marin default voice"
+            .any(|p| p.id == "codex" && p.default_voice_id == "openai:marin"),
+        "codex platform entry should reflect Marin default voice"
     );
     assert!(
-        populated
-            .candidates
+        snap.speakers
             .iter()
-            .any(|c| c.identity == proj_spk
-                && c.display_name == "sonori"
-                && c.is_pinned),
-        "project speaker from state.json should appear in lineup candidates"
+            .any(|s| s.identity == proj_spk && s.is_pinned),
+        "project speaker from state.json should appear in CoreState snapshot"
     );
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
 
 #[test]
-fn provider_default_voices_and_lineup_bootstrap_cover_all_providers() {
+fn provider_default_voices_and_token_splitting_cover_all_providers() {
     assert_eq!(
         LiveHostSession::default_voice_for_provider(VoiceProvider::EdgeTTS),
         "zh-CN-XiaoxiaoNeural"
@@ -217,16 +203,14 @@ fn provider_default_voices_and_lineup_bootstrap_cover_all_providers() {
         LiveHostSession::default_voice_for_provider(VoiceProvider::Deepseek),
         "zh-CN-XiaoxiaoNeural"
     );
-
-    let core = CoreState::default();
-    let mut shell = UiShellProjection::default();
-    assert!(shell.lineup_preview.is_none());
-    StateBootstrap::ensure_lineup_populated(&core, &mut shell);
-    let preview = shell
-        .lineup_preview
-        .as_ref()
-        .expect("populated from default core");
-    assert!(preview.candidates.len() >= 9);
+    assert_eq!(
+        StateBootstrap::voice_display_name_for_token("openai:marin"),
+        "Marin"
+    );
+    assert_eq!(
+        StateBootstrap::voice_display_name_for_token("zh-CN-XiaoxiaoNeural"),
+        "晓晓"
+    );
 }
 
 #[test]

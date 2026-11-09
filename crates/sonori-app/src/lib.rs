@@ -2,7 +2,7 @@ pub mod bootstrap;
 pub mod cli;
 pub mod lifecycle;
 pub mod runtime;
-pub(crate) mod session;
+pub mod session;
 pub mod smoke;
 
 #[cfg(test)]
@@ -14,4 +14,5 @@ pub use lifecycle::LifecycleManager;
 pub use runtime::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, RuntimeCommand, RuntimeEvent,
 };
+pub use session::LiveHostSession;
 pub use smoke::{SmokeReport, SmokeRunner};

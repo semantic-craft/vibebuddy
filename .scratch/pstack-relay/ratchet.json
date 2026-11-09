@@ -1,7 +1,7 @@
 {
-  "passed_tests": 90,
-  "golden_files": 8,
-  "golden_vectors": 258,
+  "passed_tests": 54,
+  "golden_files": 6,
+  "golden_vectors": 188,
   "enforced_max_lines_crates": [
     "sonori-app",
     "sonori-audio",
@@ -10,6 +10,6 @@
     "sonori-ingest",
     "sonori-macos-sys"
   ],
-  "files_over_800_lines": 7,
-  "max_file_lines": 5194
+  "files_over_800_lines": 0,
+  "max_file_lines": 601
 }

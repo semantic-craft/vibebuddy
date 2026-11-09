@@ -1,10 +1,5 @@
-use sonori_contract::{
-    canonical_platforms, PlatformLink, SpeakerIdentity, VoiceProvider, VoiceSource,
-};
-use sonori_domain::{is_platform_enabled, platform_awaits_opt_in, CoreState, DomainSettings};
-use sonori_ui::voice_drawer::VoicePickerModel;
-use sonori_ui::{LineupPreviewFixture, LineupSpeakerCandidate, UiShellProjection};
-use std::collections::BTreeSet;
+use sonori_contract::VoiceProvider;
+use sonori_domain::{CoreState, DomainSettings};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -47,8 +42,18 @@ impl StateBootstrap {
         }
         if matches!(
             trimmed,
-            "alloy" | "ash" | "ballad" | "coral" | "echo" | "fable" | "marin"
-                | "nova" | "onyx" | "sage" | "shimmer" | "verse"
+            "alloy"
+                | "ash"
+                | "ballad"
+                | "coral"
+                | "echo"
+                | "fable"
+                | "marin"
+                | "nova"
+                | "onyx"
+                | "sage"
+                | "shimmer"
+                | "verse"
         ) {
             return (Some(VoiceProvider::Openai), trimmed.to_string());
         }
@@ -60,157 +65,70 @@ impl StateBootstrap {
 
     pub fn voice_display_name_for_token(token: &str) -> String {
         let (_, voice_id) = Self::split_voice_token(token);
-        for (vid, name, _, _, _) in VoicePickerModel::canonical_catalog() {
-            if vid.eq_ignore_ascii_case(&voice_id) || vid.eq_ignore_ascii_case(token.trim()) {
-                return name;
-            }
-        }
         match voice_id.as_str() {
             "zh-CN-XiaoxiaoNeural" => "晓晓".to_string(),
             "zh-CN-YunxiNeural" => "云希".to_string(),
+            "zh-CN-YunjianNeural" => "云健".to_string(),
+            "zh-CN-XiaoyiNeural" => "晓伊".to_string(),
+            "zh-CN-liaoning-XiaobeiNeural" => "晓北（东北）".to_string(),
+            "zh-TW-HsiaoChenNeural" => "曉臻（台灣）".to_string(),
+            "zh-HK-HiuMaanNeural" => "曉曼（粵語）".to_string(),
+            "en-US-AvaMultilingualNeural" => "Ava Multilingual".to_string(),
+            "en-US-AndrewMultilingualNeural" => "Andrew Multilingual".to_string(),
+            "ja-JP-NanamiNeural" => "七海 Nanami".to_string(),
             "marin" => "Marin".to_string(),
             "alloy" | "openai-alloy" => "Alloy".to_string(),
+            "nova" => "Nova".to_string(),
+            "shimmer" => "Shimmer".to_string(),
+            "echo" => "Echo".to_string(),
+            "onyx" => "Onyx".to_string(),
+            "coral" => "Coral".to_string(),
+            "sage" => "Sage".to_string(),
+            "ash" => "Ash".to_string(),
+            "ballad" => "Ballad".to_string(),
+            "fable" => "Fable".to_string(),
+            "verse" => "Verse".to_string(),
             "Cherry" | "cherry" | "qwen-cherry" => "芊悦 Cherry".to_string(),
             "Ethan" | "ethan" | "qwen-ethan" => "晨煦 Ethan".to_string(),
+            "Serena" | "serena" => "苏瑶 Serena".to_string(),
+            "Chelsie" | "chelsie" => "千雪 Chelsie".to_string(),
             "female-shaonv" => "少女".to_string(),
+            "female-yujie" => "御姐".to_string(),
+            "male-qn-qingse" => "青涩青年".to_string(),
+            "male-qn-jingying" => "精英青年".to_string(),
             "Kore" | "kore" => "Kore".to_string(),
+            "Puck" | "puck" => "Puck".to_string(),
+            "Aoede" | "aoede" => "Aoede".to_string(),
+            "Charon" | "charon" => "Charon".to_string(),
+            "Fenrir" | "fenrir" => "Fenrir".to_string(),
             "Eve" | "eve" | "grok-eve" => "Eve".to_string(),
+            "Ara" | "ara" => "Ara".to_string(),
+            "Rex" | "rex" => "Rex".to_string(),
+            "Sal" | "sal" => "Sal".to_string(),
             "zh_female_vv_uranus_bigtts" | "doubao-vv" => "灿灿".to_string(),
+            "zh_female_shuangkuaisisi_moon_bigtts" => "爽快思思".to_string(),
+            "zh_male_wennuanahu_moon_bigtts" => "温暖阿虎".to_string(),
             "Ting-Ting" | "system-tingting" => "婷婷 (macOS)".to_string(),
+            "Meijia" => "美佳 (macOS)".to_string(),
+            "Sin-ji" => "善怡 (macOS)".to_string(),
             other => other.to_string(),
         }
     }
 
-    pub fn ensure_lineup_populated(core: &CoreState, shell: &mut UiShellProjection) {
-        let platforms = canonical_platforms();
-        let mut enabled_platforms = BTreeSet::new();
-        for p in &platforms {
-            let link = if !is_platform_enabled(p, &core.settings.preferences) {
-                if platform_awaits_opt_in(p, &core.settings.preferences) {
-                    PlatformLink::AwaitingOptIn
-                } else {
-                    PlatformLink::TurnedOff
-                }
-            } else {
-                enabled_platforms.insert(p.id.clone());
-                let prev = shell.settings_state.sources.platform_links.get(&p.id).copied();
-                match prev {
-                    Some(
-                        PlatformLink::HookInstalled
-                        | PlatformLink::HookReceived { .. }
-                        | PlatformLink::External
-                        | PlatformLink::Watching
-                        | PlatformLink::AwaitingPlugin,
-                    ) => prev.unwrap(),
-                    _ if matches!(p.id.as_str(), "codex" | "deepseek-harness" | "grok-bot" | "herdr") => {
-                        PlatformLink::Watching
-                    }
-                    _ if p.id == "cindy" => PlatformLink::AwaitingPlugin,
-                    _ => PlatformLink::HookInstalled,
-                }
-            };
-            shell.settings_state.sources.platform_links.insert(p.id.clone(), link);
-        }
-        if enabled_platforms.is_empty() {
-            enabled_platforms.insert("codex".to_string());
-        }
-
-        if shell.lineup_preview.is_some() && core.settings.speakers.is_empty() {
-            return;
-        }
-
-        let make_candidate = |identity: SpeakerIdentity,
-                              display_name: String,
-                              voice_res: sonori_contract::VoiceResolution,
-                              followed: Option<String>| {
-            let is_muted = shell
-                .settings_state
-                .general
-                .muted_projects
-                .iter()
-                .any(|m| m.identity == identity);
-            LineupSpeakerCandidate {
-                voice_display_name: Self::voice_display_name_for_token(&voice_res.voice_id),
-                voice_source: voice_res.source,
-                followed_speaker_display_name: followed,
-                is_pinned: core.settings.pinned_speakers.contains(&identity),
-                is_active_session: true,
-                is_merged_into_project_or_platform: false,
-                is_muted,
-                is_manual: !shell.settings_state.general.automatic_speech,
-                is_speaking: false,
-                is_paused: core.ephemeral.is_paused,
-                opening_prefix: None,
-                identity,
-                display_name,
-            }
-        };
-
-        let mut candidates = Vec::new();
-        for p in &platforms {
-            let spk = SpeakerIdentity::platform_speaker(&p.id);
-            let res = core.settings.resolve_voice(&spk, "zh-CN-XiaoxiaoNeural");
-            candidates.push(make_candidate(spk, p.name.clone(), res, None));
-        }
-
-        for spk in core.settings.speakers.keys() {
-            if spk.is_platform_speaker() {
-                continue;
-            }
-            let res = core.settings.resolve_voice(spk, "zh-CN-XiaoxiaoNeural");
-            let display_name = spk
-                .session_id
-                .strip_prefix("project:")
-                .and_then(|p| Path::new(p).file_name().and_then(|n| n.to_str()))
-                .unwrap_or(&spk.session_id)
-                .to_string();
-            let plat_name = platforms
-                .iter()
-                .find(|p| p.id == spk.source)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| spk.source.clone());
-            let followed = match &res.source {
-                VoiceSource::Own => None,
-                VoiceSource::PlatformDefault | VoiceSource::Speaker(_) => Some(plat_name),
-            };
-            candidates.push(make_candidate(spk.clone(), display_name, res, followed));
-        }
-
-        shell.lineup_preview = Some(LineupPreviewFixture {
-            enabled_platforms,
-            global_persona_id: shell
-                .settings_state
-                .personas
-                .global_persona_id
-                .clone()
-                .unwrap_or_else(|| "sajiao".to_string()),
-            candidates,
-        });
-    }
-
-    pub fn apply_json_str(
-        raw_json: &str,
-        core: &mut CoreState,
-        shell: &mut UiShellProjection,
-    ) -> Result<(), String> {
+    pub fn apply_json_str(raw_json: &str, core: &mut CoreState) -> Result<(), String> {
         let settings: DomainSettings =
             serde_json::from_str(raw_json).map_err(|e| format!("invalid state.json: {e}"))?;
         core.settings = settings.sanitized();
-        Self::ensure_lineup_populated(core, shell);
         Ok(())
     }
 
-    pub fn load_from_path_if_exists(
-        path: &Path,
-        core: &mut CoreState,
-        shell: &mut UiShellProjection,
-    ) -> Result<bool, String> {
+    pub fn load_from_path_if_exists(path: &Path, core: &mut CoreState) -> Result<bool, String> {
         if !path.is_file() {
             return Ok(false);
         }
         let raw = fs::read_to_string(path)
             .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-        Self::apply_json_str(&raw, core, shell)?;
+        Self::apply_json_str(&raw, core)?;
         Ok(true)
     }
 
