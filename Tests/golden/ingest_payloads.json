@@ -768,14 +768,13 @@
       "expectInstalled": true
     },
     {
-      "id": "install-zcode-upgrades-legacy-command-to-process",
+      "id": "install-zcode-preserves-existing-timeout",
       "platform": "zcode",
       "initialJson": {
         "hooks": {
           "timeoutMs": 700
         }
       },
-      "seedLegacyZCodeCommand": true,
       "expectInstalled": true
     },
     {

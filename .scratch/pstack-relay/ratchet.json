@@ -3,9 +3,11 @@
   "golden_files": 8,
   "golden_vectors": 258,
   "enforced_max_lines_crates": [
+    "sonori-audio",
     "sonori-contract",
-    "sonori-domain"
+    "sonori-domain",
+    "sonori-ingest"
   ],
-  "files_over_800_lines": 11,
+  "files_over_800_lines": 9,
   "max_file_lines": 5194
 }
