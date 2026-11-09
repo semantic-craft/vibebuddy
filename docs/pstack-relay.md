@@ -44,11 +44,11 @@
 - **Done Predicate**: `cargo test -p sonori-ingest -p sonori-audio && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`，且 `crates/sonori-ingest` 与 `crates/sonori-audio` 下无任何文件超过 800 行。
 - **Evidence**: 5ddbd8c;crates/sonori-ingest/src/lib.rs;crates/sonori-audio/src/lib.rs;scripts/check-rust-migration.py
 
-### [ ] Slice D: 原生宿主桥与主程序启动收敛（`sonori-macos-sys` 3.6k 行与 `sonori-app` 3.1k 行瘦身）
+### [x] Slice D: 原生宿主桥与主程序启动收敛（`sonori-macos-sys` 3.6k 行与 `sonori-app` 3.1k 行瘦身）
 - **Playbook**: `Refactoring`
 - **Outcome**: 【Context Pack: 只读 `crates/sonori-macos-sys/src/lib.rs`、`crates/sonori-app/src/lib.rs`、`Tests/golden/host_smoke_invariants.json`】将 `sonori-macos-sys` 的 3,606 行单文件按原生职责拆分为 `<650` 行的子模块（`appkit.rs`、`keychain.rs`、`speech.rs`、`language.rs`、`http.rs`、`capsule.rs`、`isolation.rs`），精简无头模拟桩；在 `sonori-app` 中将本机 `~/Library/Application Support/Sonori/state.json` 一次性迁移落盘为规范 Rust `DomainSettings` JSON 后，彻底删除 548 行 `SwiftV5StateBootstrap` 多态兼容解析器，并将 `sonori-app` 拆分为 `<700` 行的子模块（`bootstrap.rs`、`runtime.rs`、`session.rs`、`smoke.rs`、`cli.rs`），在 `scripts/check-rust-migration.py` 中对 `sonori-macos-sys` 与 `sonori-app` 启用 `<800` 行硬门禁。
 - **Done Predicate**: `cargo test -p sonori-macos-sys -p sonori-app && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`，且 `crates/sonori-macos-sys` 与 `crates/sonori-app` 下无任何文件超过 800 行。
-- **Evidence**: pending
+- **Evidence**: 87b3a0b;crates/sonori-macos-sys/src/lib.rs;crates/sonori-app/src/lib.rs;scripts/check-rust-migration.py
 
 ### [ ] Slice E: 拔除 12,000 行无头 UI 阴影层与 `sonori-ui` 全模块 `<800` 行模块化
 - **Playbook**: `Refactoring` + `Feature`
