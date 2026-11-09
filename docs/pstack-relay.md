@@ -26,11 +26,11 @@
 
 ## 全景切片队列（A → F）
 
-### [ ] Slice A: 门禁棘轮解绑、死脚本清理与单文件行数硬门禁就位
+### [x] Slice A: 门禁棘轮解绑、死脚本清理与单文件行数硬门禁就位
 - **Playbook**: `Refactoring`
 - **Outcome**: 【Context Pack: 只读 `scripts/check-rust-migration.py`、`scripts/check`、`scripts/build-app.sh`】升级 `scripts/check-rust-migration.py`（解除对 `LineupWallSnapshot`、`VoiceDrawerSnapshot`、`h_resizable` 等过渡符号的死锁以及禁止删除冗余测试的死棘轮，保留架构依赖边界与反 WebView/curl 静态扫描，并新增 per-crate 单文件 `<800` 行预算检查门禁）；清理仓库残存的旧 Swift/过渡脚本（删除 `scripts/generate-app-icon.swift`、`scripts/check-design.sh`、`scripts/build-development-app.sh`、`scripts/run-development.sh`、`scripts/inbox_snapshot.py` 及 `scripts/build-app.sh` 中第 32–37 行的旧 Swift SPM `.bundle` 复制循环）。
 - **Done Predicate**: `python3 scripts/check-rust-migration.py && scripts/pstack-relay selftest && scripts/check` 全部 `PASS`。
-- **Evidence**: pending
+- **Evidence**: f734928;scripts/check-rust-migration.py;scripts/check;scripts/build-app.sh
 
 ### [ ] Slice B: 契约与领域层破旧立新（`sonori-contract` + `sonori-domain` 纯净化与子模块拆分）
 - **Playbook**: `Refactoring`
