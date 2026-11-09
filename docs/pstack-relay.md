@@ -50,11 +50,11 @@
 - **Done Predicate**: `cargo test -p sonori-macos-sys -p sonori-app && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`，且 `crates/sonori-macos-sys` 与 `crates/sonori-app` 下无任何文件超过 800 行。
 - **Evidence**: 87b3a0b;crates/sonori-macos-sys/src/lib.rs;crates/sonori-app/src/lib.rs;scripts/check-rust-migration.py
 
-### [ ] Slice E: 拔除 2.2 万行 GPUI 实验层 `crates/sonori-ui`、确立 MSIME 式纯 Rust 内核 + AppKit/SwiftUI 架构底座
+### [x] Slice E: 拔除 2.2 万行 GPUI 实验层 `crates/sonori-ui`、确立 MSIME 式纯 Rust 内核 + AppKit/SwiftUI 架构底座
 - **Playbook**: `Refactoring` + `Architecture`
 - **Outcome**: 【Context Pack: 只读 `Cargo.toml`、`crates/sonori-app/src/lib.rs`、`scripts/check-rust-migration.py`、`docs/ARCHITECTURE.md`】彻底删除 22,387 行 `crates/sonori-ui/` 及 2 份 GPUI 黄金测试集（`Tests/golden/ui_lineup_panel.json`、`Tests/golden/ui_settings_onboarding.json`），从根 `Cargo.toml` 与 `crates/sonori-app` 中移除 `gpui-kit` 和 `gpui-tray` 依赖；编写 `docs/ARCHITECTURE.md` 确立 MSIME 式「纯 Rust 内核 + 版本化 C ABI + macOS 原生 AppKit/SwiftUI 宿主」三层边界，并在 `scripts/check-rust-migration.py` 中对全仓所有 Crate 强制启用 `<800` 行硬门禁与反 GPUI 依赖门禁。
 - **Done Predicate**: `cargo test --workspace && python3 scripts/check-rust-migration.py && scripts/pstack-relay selftest && scripts/check` 全部 `PASS`，全仓 `files_over_800=0` 且零 GPUI 依赖。
-- **Evidence**: pending
+- **Evidence**: 44a11b2;docs/ARCHITECTURE.md;Cargo.toml;scripts/check-rust-migration.py
 
 ### [ ] Slice F: 新建 `crates/sonori-host-api` 版本化 C ABI（`include/sonori_client.h`）与带代次（`revision`）工作台快照投影
 - **Playbook**: `Architect` + `Feature`

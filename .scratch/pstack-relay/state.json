@@ -1,0 +1,12 @@
+{
+  "updated_at": "2026-11-09T07:00:07Z",
+  "verify_entry": "scripts/check",
+  "next_slice": "F",
+  "next_title": "新建 `crates/sonori-host-api` 版本化 C ABI（`include/sonori_client.h`）与带代次（`revision`）工作台快照投影",
+  "last_completed_slice": "E",
+  "completed_count": 5,
+  "total_count": 8,
+  "next_prompt_path": "/Users/xianweizhang/Projects/sonori/.scratch/pstack-relay/NEXT_PROMPT.md",
+  "decisions_path": "/Users/xianweizhang/Projects/sonori/.scratch/pstack-relay/decisions.tsv",
+  "copied_to_clipboard": true
+}
