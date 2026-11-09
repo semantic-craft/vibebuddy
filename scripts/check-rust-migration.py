@@ -24,8 +24,10 @@ MAX_RUST_FILE_LINES = 800
 ENFORCED_MAX_LINES_CRATES: set[str] = {
     "sonori-contract",
     "sonori-domain",
+    "sonori-macos-sys",
     "sonori-ingest",
     "sonori-audio",
+    "sonori-app",
 }
 
 FLOOR_PASSED_TESTS = 50
