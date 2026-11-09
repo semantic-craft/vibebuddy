@@ -116,6 +116,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sonori-host-api"
+version = "0.14.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sonori-app",
+ "sonori-audio",
+ "sonori-contract",
+ "sonori-domain",
+ "sonori-ingest",
+ "sonori-macos-sys",
+]
+
+[[package]]
 name = "sonori-ingest"
 version = "0.14.0"
 dependencies = [

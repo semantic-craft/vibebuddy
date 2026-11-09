@@ -1,0 +1,18 @@
+[package]
+name = "sonori-host-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sonori-contract = { path = "../sonori-contract" }
+sonori-domain = { path = "../sonori-domain" }
+sonori-ingest = { path = "../sonori-ingest" }
+sonori-audio = { path = "../sonori-audio" }
+sonori-macos-sys = { path = "../sonori-macos-sys" }
+sonori-app = { path = "../sonori-app" }

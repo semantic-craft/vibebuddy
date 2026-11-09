@@ -7,6 +7,7 @@ members = [
     "crates/sonori-ingest",
     "crates/sonori-audio",
     "crates/sonori-app",
+    "crates/sonori-host-api",
 ]
 
 [workspace.package]
