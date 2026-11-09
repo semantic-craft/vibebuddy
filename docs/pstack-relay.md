@@ -62,11 +62,11 @@
 - **Done Predicate**: `cargo test --workspace && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`，`crates/sonori-host-api/include/sonori_client.h` 存在且 `crates/` 下所有 `.rs` 文件 `<800` 行。
 - **Evidence**: 61acbc8;crates/sonori-host-api/include/sonori_client.h;crates/sonori-host-api/src/lib.rs;scripts/check-rust-migration.py
 
-### [ ] Slice G: 建立 `platforms/macos` 原生 AppKit 外骨骼（`NSStatusItem` 五态铃铛、`MenuBarPanel`、`CapsulePanel` 与 Dock 显隐策略）
+### [x] Slice G: 建立 `platforms/macos` 原生 AppKit 外骨骼（`NSStatusItem` 五态铃铛、`MenuBarPanel`、`CapsulePanel` 与 Dock 显隐策略）
 - **Playbook**: `Feature`
 - **Outcome**: 【Context Pack: 只读 `docs/ARCHITECTURE.md`、`docs/ORIGINAL-UI-SPEC.md`、`crates/sonori-host-api/include/sonori_client.h`；可参考 Git 历史 `git show 404b57d:Sources/SonoriApp/MenuBarShell.swift`、`StatusPanel.swift`、`SuzuGlyph.swift`、`Theme.swift`】新建 `platforms/macos/Package.swift` 与 `platforms/macos/Sources/SonoriMacOS/`，建立链接 `libsonori_host_api.a` 的 Swift C 桥接层 `SonoriBridge.swift`（按 50ms 轻量轮询 `sonori_runtime_poll_revision` 并在代次变化时拉取 `WorkbenchSnapshot`）；用原生 **AppKit** 实现 `AppDelegate.swift`（管理 `NSApp.setActivationPolicy(.accessory / .regular)`、主菜单全局快捷键 `⌘L` / `⌘,` / `⌘F` / `⇧⌘Space` / `⇧⌘→` / `⇧⌘D`）、`NSStatusItem` 五态矢量铃铛 `SuzuGlyph.swift`、300pt 菜单栏弹出面板 `MenuBarPanel.swift` 及 520×48 顶部不抢焦点胶囊 `CapsulePanel.swift`（`NSPanel` `.nonactivatingPanel` + `canBecomeKey == false`）。
 - **Done Predicate**: `cargo build --release -p sonori-host-api && swift test --package-path platforms/macos && python3 scripts/check-rust-migration.py && scripts/check` 全部 `PASS`。
-- **Evidence**: pending
+- **Evidence**: cd84beb;platforms/macos/Package.swift;platforms/macos/Sources/SonoriMacOS/SonoriBridge.swift;platforms/macos/Sources/SonoriMacOS/AppDelegate.swift;scripts/check-rust-migration.py
 
 ### [ ] Slice H: 建立 `platforms/macos` 原生 SwiftUI 主工作台（阵容墙、四段声音抽屉、六栏设置窗与三步引导）及全链路打包验收
 - **Playbook**: `Feature` + `Verification`
