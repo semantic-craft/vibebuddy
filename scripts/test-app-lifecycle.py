@@ -48,8 +48,6 @@ class LifecycleTests(unittest.TestCase):
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister')
     def test_ad_hoc_candidate_is_refused_before_mutation(self, unregister, stopped):
-        # #156 / 2026-10-19: `build-app.sh` output (ad hoc) installed as the daily App
-        # made Keychain ask for the login password after every install.
         self.requirements[self.source.absolute()] = 'cdhash H"0123456789abcdef0123456789abcdef01234567"'
         with patch.object(life, 'command', side_effect=self.command), self.assertRaisesRegex(ValueError, 'ad hoc.*SONORI_SIGN_IDENTITY=auto'):
             life.install(self.source, self.daily, True)
@@ -101,7 +99,6 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual([a for a in self.commands if a[0] == life.LS], [(life.LS, '-f', self.daily)])
         self.assertFalse(list(self.daily.parent.glob('.sonori-install-*')))
         self.assertTrue(self.source.exists())
-        # The installer starts it, so nobody opens it from a shell full of tokens and keys.
         self.launch.assert_called_once_with(self.daily)
 
     @patch.object(life, 'stopped')
@@ -134,13 +131,11 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
 
     def test_start_launches_the_installed_daily_app(self):
-        # Restarting without a new build used to mean `open` from the agent's own shell.
         with patch.object(life, 'SYSTEM_APP', self.root / 'System/Sonori.app'), patch.object(life, 'processes', return_value=[]):
             self.assertEqual(life.start(), 4242)
         self.launch.assert_called_once_with(self.daily)
 
     def test_start_refuses_a_running_daily_app(self):
-        # `open` would only bring it forward, and the report would claim a start that never happened.
         with patch.object(life, 'SYSTEM_APP', self.root / 'System/Sonori.app'), patch.object(life, 'processes', return_value=[51058]):
             with self.assertRaisesRegex(ValueError, 'already running.*51058'):
                 life.start()
@@ -217,7 +212,6 @@ class LifecycleTests(unittest.TestCase):
             captured.update(argv=argv, **kwargs)
             target = Path(argv[0]).parents[2]
             metadata = plistlib.loads((target / 'Contents/Info.plist').read_bytes())
-            # Fixed across runs so computer-use grants survive restarts (2026-10-19).
             self.assertEqual(metadata['CFBundleIdentifier'], 'com.sonori.agentvoice.qa')
             self.assertEqual(metadata['CFBundleDisplayName'], 'Sonori QA')
             self.assertNotIn('XAI_API_KEY', kwargs['env'])
@@ -237,7 +231,6 @@ class LifecycleTests(unittest.TestCase):
     @patch.object(life, 'session_root')
     @patch.object(life, 'command')
     def test_second_qa_instance_is_refused_while_first_runs(self, command, session_root):
-        # With one fixed QA bundle ID, two live copies would be ambiguous targets.
         sessions = self.root / 'sessions'; sessions.mkdir()
         session_root.return_value = sessions
         command.side_effect = self.command
@@ -346,7 +339,6 @@ class ReviewRegressions(unittest.TestCase):
 
 
 class LaunchTests(unittest.TestCase):
-    """2026-10-21 and 10-22: the daily App, opened from an agent's shell, held its session tokens and keys."""
     def setUp(self):
         self.daily = Path('/fixture/Applications/Sonori.app')
         self.opened = []
@@ -413,9 +405,6 @@ class EntryContractTests(unittest.TestCase):
             self.assertNotIn('open dist/Sonori.app', text, name)
             self.assertNotIn('open -n dist/Sonori.app', text, name)
             self.assertIn('app-lifecycle.py run', text, name)
-        script = (root / 'scripts/run-development.sh').read_text()
-        self.assertIn('app-lifecycle.py run', script)
-        self.assertNotIn('direnv exec', script)
         verification = (root / 'scripts/test-verification-lifecycle.py').read_text()
         self.assertNotIn("ROOT / 'dist/Sonori.app/Contents/MacOS/Sonori'", verification)
         self.assertIn('lifecycle.qa_bundle', verification)

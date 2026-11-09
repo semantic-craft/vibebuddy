@@ -22,10 +22,10 @@ LS = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchService
 IDENTITY = 'com.sonori.agentvoice'
 OWNER = 'sonori-app-lifecycle-v1'
 # Fixed so computer-use grants (bound to the bundle ID) survive QA restarts.
-# Data isolation does not depend on it: each process makes its own
-# SonoriUISmoke-<UUID> defaults domain and inbox (VerificationSession).
 QA_IDENTITY = IDENTITY + '.qa'
 SYSTEM_APP = Path('/Applications/Sonori.app')
+LS_APPLICATION_NOT_FOUND_ERR = '-10814'
+_CS_DARWIN_USER_TEMP_DIR = 65537
 
 
 def command(*args, env=None):
@@ -42,7 +42,6 @@ def info(app):
 
 
 def processes(app):
-    """PIDs of the processes running an executable inside this App."""
     contents = (app / 'Contents').resolve()
     found = []
     for line in subprocess.check_output(['/bin/ps', '-axo', 'pid=,comm='], text=True).splitlines():
@@ -59,7 +58,6 @@ def stopped(app):
 
 
 def requirement(app):
-    """The designated requirement Keychain items and privacy grants trust."""
     result = subprocess.run(['/usr/bin/codesign', '-d', '-r-', str(app)], capture_output=True, text=True, check=True)
     text = result.stdout + result.stderr
     # Ad hoc signatures print an implicit requirement: `# designated => cdhash H"…"`.
@@ -67,7 +65,7 @@ def requirement(app):
     return next((line.split('=>', 1)[1].strip() for line in lines if line.startswith('designated =>')), '')
 
 
-STABLE_BUILD = 'SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh (or bash scripts/build-development-app.sh <project>)'
+STABLE_BUILD = 'SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh'
 
 
 def require_stable_signature(source, destination):
@@ -84,9 +82,8 @@ def require_stable_signature(source, destination):
 
 
 def unregister(app):
-    # Not-registered is already the desired state. Other errors keep recovery evidence.
     result = subprocess.run([LS, '-u', str(app)], capture_output=True, text=True)
-    if result.returncode and '-10814' not in result.stdout + result.stderr:
+    if result.returncode and LS_APPLICATION_NOT_FOUND_ERR not in result.stdout + result.stderr:
         raise RuntimeError(f'Unregister failed for {app}: {result.returncode}')
 
 
@@ -162,7 +159,6 @@ def qa_bundle(app):
         metadata.update(CFBundleIdentifier=QA_IDENTITY,
                         CFBundleName='Sonori QA', CFBundleDisplayName='Sonori QA')
         (target / 'Contents/Info.plist').write_bytes(plistlib.dumps(metadata))
-        # QA never loads the development environment, even if its source was a dev bundle.
         (target / 'Contents/Resources/DevelopmentEnvironment.plist').unlink(missing_ok=True)
         command('/usr/bin/codesign', '--force', '--sign', '-', target)
         command('/usr/bin/codesign', '--verify', '--strict', target)
@@ -180,7 +176,6 @@ SOURCE_INPUTS = ('crates', 'Cargo.toml', 'Cargo.lock')
 
 
 def stale_build(app, root=ROOT):
-    """A source file newer than the built executable, or None. Only for this checkout's dist/."""
     if not app.resolve().is_relative_to((root / 'dist').resolve()):
         return None
     built = (app / 'Contents/MacOS/Sonori').stat().st_mtime
@@ -215,20 +210,15 @@ def hook_arguments(preview, data_directory, port, token_file, pipeline):
 
 def run(app, preview, minutes=30, open_windows=(), data_directory=None, hook_port=None, hook_token_file=None, pipeline_fixture=False):
     hook = hook_arguments(preview, data_directory, hook_port, hook_token_file, pipeline_fixture)
-    # A failed build leaves the previous App in dist/; running it would test old code (2026-10-19).
     newer = stale_build(app)
     if newer is not None:
         raise ValueError(f'{app} is older than {newer}; run bash scripts/build-app.sh first')
     with qa_bundle(app) as (target, locks, directory):
         environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
-        # The App quits itself after this many seconds, so a forgotten QA copy never lingers.
         arguments = ['--ui-smoke-test', '--qa-lifetime-seconds', str(int(minutes * 60)), *hook]
         if preview != 'smoke':
             arguments.append('--' + preview + '-preview')
-        # QA-only windows to open at launch (settings, a hosted copy of the menu bar panel).
         arguments.extend('--open-' + name for name in open_windows)
-        # Restart-recovery checks (#264): keep the isolated state between two QA launches. The
-        # directory is the caller's; the credentials and preferences stay in memory as always.
         if data_directory is not None:
             arguments.extend(['--data-directory', str(data_directory)])
         # The child inherits both locks: killing only the wrapper cannot reclaim a live App
@@ -277,11 +267,9 @@ LAUNCHD_NAMES = {'COMMAND_MODE', 'OSLogRateLimit', 'XPC_FLAGS', 'XPC_SERVICE_NAM
 
 
 def login_environment():
-    """What a login launch gives an App, taken from the system rather than the caller."""
     user = pwd.getpwuid(os.getuid())
-    # 65537 is _CS_DARWIN_USER_TEMP_DIR, the per-user TMPDIR launchd hands to Apps.
     environment = {'HOME': user.pw_dir, 'USER': user.pw_name, 'LOGNAME': user.pw_name, 'SHELL': user.pw_shell,
-                   'TMPDIR': os.confstr(65537), 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'}
+                   'TMPDIR': os.confstr(_CS_DARWIN_USER_TEMP_DIR), 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'}
     agent = subprocess.run(['/bin/launchctl', 'getenv', 'SSH_AUTH_SOCK'], capture_output=True, text=True).stdout.strip()
     if agent:
         environment['SSH_AUTH_SOCK'] = agent
@@ -289,14 +277,11 @@ def login_environment():
 
 
 def environment_names(pid):
-    """The variable names, never the values, a process started with."""
     listing = subprocess.check_output(['/bin/ps', '-E', '-ww', '-o', 'command=', '-p', str(pid)], text=True, errors='replace')
     return set(re.findall(r'(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=', listing))
 
 
 def launch(app):
-    # LaunchServices hands the opener's environment to the App: opened from an agent's
-    # shell, the daily App held its session tokens and development keys (2026-10-21, 10-22).
     environment = login_environment()
     command('/usr/bin/open', app, env=environment)
     deadline = time.monotonic() + 10
@@ -317,7 +302,6 @@ BACKUPS_KEPT = 3
 
 
 def prune_backups(backups):
-    # Keep the newest few install backups; older ones only take space (33 had piled up).
     zips = sorted((p for p in backups.glob('*.zip') if p.is_file() and not p.is_symlink()),
                   key=lambda p: p.stat().st_mtime, reverse=True)
     for old in zips[BACKUPS_KEPT:]:
@@ -348,7 +332,6 @@ def install(source, destination, apply=False):
     if not apply:
         return
     destination.parent.mkdir(parents=True, exist_ok=True)
-    # Serialize installers; never store locks or staging in application data.
     with (destination.parent / '.sonori-install.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         stopped(destination)
@@ -388,7 +371,6 @@ def install(source, destination, apply=False):
                 command(LS, '-f', destination)
             raise
         finally:
-            # Preserve rollback failures and their retained previous installation.
             pending = sys.exc_info()[1]
             try:
                 finish_install(stage, source, committed or not previous.exists())
@@ -400,7 +382,6 @@ def install(source, destination, apply=False):
 
 
 def start():
-    """Start the installed daily App the way a login does, never a copy of the caller's shell."""
     home, system = daily_locations()
     installed = [app for app in (home, system) if app.exists() or app.is_symlink()]
     if len(installed) != 1:

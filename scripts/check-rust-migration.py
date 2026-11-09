@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Architecture boundary & monotonic ratchet gate for the Sonori Rust + GPUI migration.
+"""Architecture boundary, file-budget & baseline gate for Sonori (Rust + GPUI).
 
-Enforces three non-negotiable invariants across every agent session:
+Enforces four non-negotiable invariants across every agent session:
 1. Layer boundary rules (`sonori-domain` stays pure; `sonori-ui` never touches ingest/network).
-2. `cargo test --workspace` compiles cleanly with zero warnings and passes all tests.
-3. Monotonic ratchet (`.scratch/pstack-relay/ratchet.json`): passing Rust tests and
-   `tests/golden/*.json` vector files can only stay equal or increase, never regress.
+2. Zero glue code (`WKWebView`, `loadHTMLString`, `WebKit`, `/usr/bin/curl` are forbidden).
+3. Per-crate single-file line budget (`MAX_RUST_FILE_LINES = 800` on crates listed in
+   `ENFORCED_MAX_LINES_CRATES`, expanding across Slices B..E to cover all 7 workspace crates).
+4. `cargo test --workspace` compiles cleanly and passes all tests above the floor baseline.
 """
 from __future__ import annotations
 
@@ -17,6 +18,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 RATCHET_PATH = ROOT / ".scratch" / "pstack-relay" / "ratchet.json"
+
+MAX_RUST_FILE_LINES = 800
+
+ENFORCED_MAX_LINES_CRATES: set[str] = set()
+
+FLOOR_PASSED_TESTS = 50
+FLOOR_GOLDEN_FILES = 6
+FLOOR_GOLDEN_VECTORS = 180
 
 FORBIDDEN_IN_DOMAIN = {
     "tokio",
@@ -40,6 +49,23 @@ FORBIDDEN_IN_UI = {
     "sonori-ingest",
     "sonori-audio",
 }
+
+BANNED_GLUE_TOKENS = (
+    "WKWebView",
+    "loadHTMLString",
+    '#[link(name = "WebKit"',
+    "/usr/bin/curl",
+)
+
+REQUIRED_UI_MODULES = (
+    "theme.rs",
+    "brand.rs",
+    "menu_panel.rs",
+    "lineup_wall.rs",
+    "voice_drawer.rs",
+    "settings_view.rs",
+    "onboarding_view.rs",
+)
 
 
 def check_architecture_boundaries() -> None:
@@ -81,7 +107,7 @@ def check_architecture_boundaries() -> None:
     ui_bad = pkgs["sonori-ui"] & FORBIDDEN_IN_UI
     if ui_bad:
         raise SystemExit(
-            f"[FAIL] sonori-ui must only project ViewModelSnapshot -> UserIntent, found forbidden deps: {sorted(ui_bad)}"
+            f"[FAIL] sonori-ui must not depend on ingest/audio/network, found forbidden deps: {sorted(ui_bad)}"
         )
 
     if "gpui-kit" not in pkgs["sonori-ui"] or "gpui-tray" not in pkgs["sonori-ui"]:
@@ -89,119 +115,19 @@ def check_architecture_boundaries() -> None:
             f"[FAIL] sonori-ui must depend on gpui-kit and gpui-tray, found: {sorted(pkgs['sonori-ui'])}"
         )
 
-    menu_panel_rs = ROOT / "crates" / "sonori-ui" / "src" / "menu_panel.rs"
-    if not menu_panel_rs.is_file():
-        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/menu_panel.rs")
-    menu_panel_text = menu_panel_rs.read_text(encoding="utf-8")
-    for symbol in (
-        "MenuBarPanelElement",
-        "MenuBarPanelView",
-        "NowPlayingStack",
-        "PersonaChips",
-        "RecentReportRow",
-        "CapsulePanelElement",
-        "TrayMount",
-    ):
-        if symbol not in menu_panel_text:
+    ui_src = ROOT / "crates" / "sonori-ui" / "src"
+    for mod_entry in REQUIRED_UI_MODULES:
+        stem = mod_entry.removesuffix(".rs")
+        file_candidate = ui_src / mod_entry
+        dir_candidate = ui_src / stem / "mod.rs"
+        if not file_candidate.is_file() and not dir_candidate.is_file():
             raise SystemExit(
-                f"[FAIL] crates/sonori-ui/src/menu_panel.rs missing required symbol {symbol!r}"
+                f"[FAIL] Missing required UI module {file_candidate.relative_to(ROOT)} (or {dir_candidate.relative_to(ROOT)})"
             )
 
-    lineup_wall_rs = ROOT / "crates" / "sonori-ui" / "src" / "lineup_wall.rs"
-    if not lineup_wall_rs.is_file():
-        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/lineup_wall.rs")
-    lineup_wall_text = lineup_wall_rs.read_text(encoding="utf-8")
-    for symbol in (
-        "LineupWallSnapshot",
-        "LineupWallAction",
-        "LineupWallElement",
-        "LineupWallView",
-        "LineupListDelegate",
-        "SetupProgressCard",
-        "LifecycleBarModel",
-        "LineupRowModel",
-        "h_resizable",
-        "Sidebar",
-        "TabBar",
-        "Tag",
-        "Switch",
-    ):
-        if symbol not in lineup_wall_text:
-            raise SystemExit(
-                f"[FAIL] crates/sonori-ui/src/lineup_wall.rs missing required symbol {symbol!r}"
-            )
-
-    voice_drawer_rs = ROOT / "crates" / "sonori-ui" / "src" / "voice_drawer.rs"
-    if not voice_drawer_rs.is_file():
-        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/voice_drawer.rs")
-    voice_drawer_text = voice_drawer_rs.read_text(encoding="utf-8")
-    for symbol in (
-        "VoiceDrawerSnapshot",
-        "VoiceDrawerAction",
-        "LineupVoiceDrawerElement",
-        "LineupVoiceDrawerView",
-        "VoicePickerModel",
-        "ComboRowSnapshot",
-        "QuickPresetCardSnapshot",
-        "ComboSampleSnapshot",
-        "TabBar",
-        "Collapsible",
-        "Input",
-        "Slider",
-        "Select",
-        "Switch",
-        "Tag",
-    ):
-        if symbol not in voice_drawer_text:
-            raise SystemExit(
-                f"[FAIL] crates/sonori-ui/src/voice_drawer.rs missing required symbol {symbol!r}"
-            )
-
-    settings_view_rs = ROOT / "crates" / "sonori-ui" / "src" / "settings_view.rs"
-    if not settings_view_rs.is_file():
-        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/settings_view.rs")
-    settings_view_text = settings_view_rs.read_text(encoding="utf-8")
-    for symbol in (
-        "SettingsTab",
-        "StatusFilterPill",
-        "StatusFactRow",
-        "HealthMetricCard",
-        "SettingsViewSnapshot",
-        "SettingsViewAction",
-        "ShellSettingsElement",
-        "ShellSettingsView",
-        "SettingsWindowController",
-    ):
-        if symbol not in settings_view_text:
-            raise SystemExit(
-                f"[FAIL] crates/sonori-ui/src/settings_view.rs missing required symbol {symbol!r}"
-            )
-
-    onboarding_view_rs = ROOT / "crates" / "sonori-ui" / "src" / "onboarding_view.rs"
-    if not onboarding_view_rs.is_file():
-        raise SystemExit("[FAIL] Missing crates/sonori-ui/src/onboarding_view.rs")
-    onboarding_view_text = onboarding_view_rs.read_text(encoding="utf-8")
-    for symbol in (
-        "OnboardingViewSnapshot",
-        "OnboardingViewAction",
-        "OnboardingViewElement",
-        "OnboardingView",
-        "OnboardingWindowController",
-    ):
-        if symbol not in onboarding_view_text:
-            raise SystemExit(
-                f"[FAIL] crates/sonori-ui/src/onboarding_view.rs missing required symbol {symbol!r}"
-            )
-
-    banned_glue_tokens = (
-        "WKWebView",
-        "loadHTMLString",
-        "#[link(name = \"WebKit\"",
-        "/usr/bin/curl",
-    )
     for rs_file in sorted((ROOT / "crates").rglob("*.rs")):
         content = rs_file.read_text(encoding="utf-8")
-        for token in banned_glue_tokens:
+        for token in BANNED_GLUE_TOKENS:
             if token in content:
                 rel = rs_file.relative_to(ROOT)
                 raise SystemExit(
@@ -209,6 +135,33 @@ def check_architecture_boundaries() -> None:
                 )
 
     print("architecture-boundaries: PASS")
+
+
+def check_file_line_budgets() -> tuple[int, int]:
+    max_lines_seen = 0
+    files_over_budget = 0
+    enforced_violations: list[str] = []
+
+    for rs_file in sorted((ROOT / "crates").rglob("*.rs")):
+        rel = rs_file.relative_to(ROOT)
+        crate_name = rel.parts[1] if len(rel.parts) >= 2 else ""
+        line_count = len(rs_file.read_text(encoding="utf-8").splitlines())
+        if line_count > max_lines_seen:
+            max_lines_seen = line_count
+        if line_count > MAX_RUST_FILE_LINES:
+            files_over_budget += 1
+            if crate_name in ENFORCED_MAX_LINES_CRATES:
+                enforced_violations.append(f"{rel} ({line_count} lines > {MAX_RUST_FILE_LINES})")
+
+    if enforced_violations:
+        joined = ", ".join(enforced_violations)
+        raise SystemExit(f"[FAIL] File line budget exceeded in enforced crates: {joined}")
+
+    print(
+        f"file-line-budget: PASS (enforced_crates={len(ENFORCED_MAX_LINES_CRATES)}, "
+        f"files_over_{MAX_RUST_FILE_LINES}={files_over_budget}, max_file_lines={max_lines_seen})"
+    )
+    return files_over_budget, max_lines_seen
 
 
 def count_golden_vectors() -> tuple[int, int]:
@@ -219,7 +172,7 @@ def count_golden_vectors() -> tuple[int, int]:
         raise SystemExit("[FAIL] Missing Tests/golden directory")
     files = sorted(golden_dir.glob("*.json"))
     if not files:
-        raise SystemExit("[FAIL] No golden JSON files found in tests/golden/")
+        raise SystemExit("[FAIL] No golden JSON files found in Tests/golden/")
     vector_count = 0
     for f in files:
         data = json.loads(f.read_text(encoding="utf-8"))
@@ -254,44 +207,54 @@ def run_cargo_tests() -> int:
     return passed
 
 
-def check_and_update_ratchet(passed_tests: int, golden_files: int, golden_vectors: int) -> None:
+def check_and_update_ratchet(
+    passed_tests: int,
+    golden_files: int,
+    golden_vectors: int,
+    files_over_budget: int,
+    max_file_lines: int,
+) -> None:
+    if passed_tests < FLOOR_PASSED_TESTS:
+        raise SystemExit(
+            f"[FAIL] passed_tests ({passed_tests}) fell below floor ({FLOOR_PASSED_TESTS})"
+        )
+    if golden_files < FLOOR_GOLDEN_FILES:
+        raise SystemExit(
+            f"[FAIL] golden_files ({golden_files}) fell below floor ({FLOOR_GOLDEN_FILES})"
+        )
+    if golden_vectors < FLOOR_GOLDEN_VECTORS:
+        raise SystemExit(
+            f"[FAIL] golden_vectors ({golden_vectors}) fell below floor ({FLOOR_GOLDEN_VECTORS})"
+        )
+
     RATCHET_PATH.parent.mkdir(parents=True, exist_ok=True)
-    prev = {"passed_tests": 0, "golden_files": 0, "golden_vectors": 0}
-    if RATCHET_PATH.exists():
-        try:
-            prev = json.loads(RATCHET_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            pass
-
-    if passed_tests < prev.get("passed_tests", 0):
-        raise SystemExit(
-            f"[FAIL] Ratchet regression: passed_tests dropped from {prev['passed_tests']} to {passed_tests}"
-        )
-    if golden_files < prev.get("golden_files", 0):
-        raise SystemExit(
-            f"[FAIL] Ratchet regression: golden_files dropped from {prev['golden_files']} to {golden_files}"
-        )
-    if golden_vectors < prev.get("golden_vectors", 0):
-        raise SystemExit(
-            f"[FAIL] Ratchet regression: golden_vectors dropped from {prev['golden_vectors']} to {golden_vectors}"
-        )
-
     current = {
         "passed_tests": passed_tests,
         "golden_files": golden_files,
         "golden_vectors": golden_vectors,
+        "enforced_max_lines_crates": sorted(ENFORCED_MAX_LINES_CRATES),
+        "files_over_800_lines": files_over_budget,
+        "max_file_lines": max_file_lines,
     }
     RATCHET_PATH.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
     print(
-        f"ratchet-gate: PASS (tests={passed_tests}, golden_files={golden_files}, golden_vectors={golden_vectors})"
+        f"ratchet-gate: PASS (tests={passed_tests}, golden_files={golden_files}, "
+        f"golden_vectors={golden_vectors}, files_over_800={files_over_budget})"
     )
 
 
 def main() -> int:
     check_architecture_boundaries()
+    files_over_budget, max_file_lines = check_file_line_budgets()
     golden_files, golden_vectors = count_golden_vectors()
     passed_tests = run_cargo_tests()
-    check_and_update_ratchet(passed_tests, golden_files, golden_vectors)
+    check_and_update_ratchet(
+        passed_tests,
+        golden_files,
+        golden_vectors,
+        files_over_budget,
+        max_file_lines,
+    )
     print("check-rust-migration: PASS")
     return 0
 

@@ -133,7 +133,7 @@ class RegistrationTests(unittest.TestCase):
 
 
 class BuildHookTests(unittest.TestCase):
-    """Run the real shell scripts against disposable compiler/signing stubs."""
+    """Run the real shell script against disposable compiler/signing stubs."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -141,20 +141,15 @@ class BuildHookTests(unittest.TestCase):
         self.root = Path(self.temp.name).resolve()
         (self.root / "scripts").mkdir()
         scripts = Path(__file__).resolve().parent
-        for name in ("build-app.sh", "build-development-app.sh"):
-            shutil.copyfile(scripts / name, self.root / "scripts" / name)
+        shutil.copyfile(scripts / "build-app.sh", self.root / "scripts" / "build-app.sh")
         (self.root / "LICENSE").write_text("fixture")
-        (self.root / ".envrc").write_text("# fixture; never executed\n")
         self.bin = self.root / "fake-tools"
         self.bin.mkdir()
         products = self.root / "products"
         products.mkdir()
-        (products / "Sonori_SonoriApp.bundle").mkdir()
-        (products / "Sonori_SonoriCore.bundle").mkdir()
         (products / "Sonori").write_text("fixture executable; never launched")
         self.tool("cargo", '#!/bin/bash\nexit "${FIXTURE_BUILD_EXIT:-0}"\n')
         self.tool("codesign", '#!/bin/bash\nif [[ "$1" == --verify ]]; then exit "${FIXTURE_VERIFY_EXIT:-0}"; fi\nexit "${FIXTURE_SIGN_EXIT:-0}"\n')
-        self.tool("direnv", "#!/bin/bash\nexit 0\n")
         self.tool("ditto", '#!/bin/bash\nexec /bin/cp -R "$1" "$2"\n')
         self.tool("python3", "#!" + sys.executable + '''
 import os, sys
@@ -179,33 +174,25 @@ os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
         path.write_text(source)
         path.chmod(0o755)
 
-    def build(self, development=False, **environment):
-        command = ["/bin/bash", "scripts/build-development-app.sh", str(self.root)] if development else ["/bin/bash", "scripts/build-app.sh"]
+    def build(self, **environment):
+        command = ["/bin/bash", "scripts/build-app.sh"]
         return subprocess.run(command, cwd=self.root, env=dict(self.environment, **environment), capture_output=True, text=True)
 
-    def test_cleanup_error_warns_but_both_builds_succeed(self):
-        for development in (False, True):
-            with self.subTest(development=development):
-                (self.root / "hooks").unlink(missing_ok=True)
-                result = self.build(development)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("launch-entry cleanup incomplete", result.stderr)
-                # The development bundle is staged on its own and never rebuilds dist/Sonori.app.
-                expected = ["development"] if development else ["standard"]
-                self.assertEqual((self.root / "hooks").read_text().splitlines(), expected)
-                self.assertTrue(result.stdout.rstrip().endswith("/Sonori.app"))
-                if development:
-                    self.assertTrue((self.root / "dist/development/Sonori.app/Contents/Resources/DevelopmentEnvironment.plist").exists())
-                    self.assertFalse((self.root / "dist/Sonori.app/Contents/Resources/DevelopmentEnvironment.plist").exists())
+    def test_cleanup_error_warns_but_build_succeeds(self):
+        (self.root / "hooks").unlink(missing_ok=True)
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("launch-entry cleanup incomplete", result.stderr)
+        self.assertEqual((self.root / "hooks").read_text().splitlines(), ["standard"])
+        self.assertTrue(result.stdout.rstrip().endswith("/Sonori.app"))
 
     def test_real_build_sign_and_verify_failures_remain_fatal(self):
-        for development in (False, True):
-            for variable, status in (("FIXTURE_BUILD_EXIT", 42), ("FIXTURE_SIGN_EXIT", 43), ("FIXTURE_VERIFY_EXIT", 44)):
-                with self.subTest(development=development, failure=variable):
-                    (self.root / "hooks").unlink(missing_ok=True)
-                    result = self.build(development, **{variable: str(status)})
-                    self.assertEqual(result.returncode, status, result.stderr)
-                    self.assertFalse((self.root / "hooks").exists())
+        for variable, status in (("FIXTURE_BUILD_EXIT", 42), ("FIXTURE_SIGN_EXIT", 43), ("FIXTURE_VERIFY_EXIT", 44)):
+            with self.subTest(failure=variable):
+                (self.root / "hooks").unlink(missing_ok=True)
+                result = self.build(**{variable: str(status)})
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertFalse((self.root / "hooks").exists())
 
 
 if __name__ == "__main__":

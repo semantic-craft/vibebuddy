@@ -37,9 +37,9 @@
 
 ## 实现入口
 
-Tokens 原件为 `Sources/SonoriApp/Design/Theme.swift`；AX 标识为同目录 `AXID.swift`，通用组件在 `Design/Components/`。使用系统语义色、共享间距与点击区，不在文档复制一份 Swift 常量。
+Tokens 原件为 `crates/sonori-ui/src/theme.rs`；品牌标识与五态铃铛在 `crates/sonori-ui/src/brand.rs`。使用共享间距与点击区，不在文档复制一份常量。
 
-样式规则最初参考 Grok Bot／Cursor 的密度，最终以 Apple HIG、系统字体和本仓库 Theme 为准。检查入口为 `scripts/check-design.sh`；构建与行为验证见 AGENTS。
+样式规则参考 Apple HIG、系统字体和本仓库 Theme。架构与构建验证入口为 `python3 scripts/check-rust-migration.py` 与 `scripts/check`；行为验证见 AGENTS。
 
 ## AX：标识符、标签、给其他 agent 的约定
 - **identifier 命名：** `sonori.<区域>.<元素>[.<id>]`，例如：
