@@ -1,5 +1,5 @@
 use crate::types::{
-    default_opening_line, DecodeDecision, IngestError,
+    DecodeDecision, IngestError,
     PlatformId, SourceDecoder, MAX_DSH_FRAME_BYTES, MAX_TEXT_BYTES,
 };
 use crate::webhooks::{build_ingest_event, decode_hook_payload, HookDecodeContext};
@@ -194,13 +194,52 @@ impl DshSessionFeed {
             let Some(data) = obj.get("data").and_then(Value::as_object) else {
                 continue;
             };
-            let Some(turn) = data.get("turn").and_then(Value::as_i64) else {
-                continue;
-            };
             let occurred_secs = Some(time_ms.div_euclid(1000));
+            let speaker_session = st
+                .cwd
+                .as_deref()
+                .map(str::trim)
+                .filter(|c| c.starts_with('/'))
+                .map(|c| format!("project:{c}"))
+                .unwrap_or_else(|| session_id.clone());
             let speaker = SpeakerIdentity {
                 source: PlatformId::DeepSeekHarness.as_str().to_string(),
-                session_id: session_id.clone(),
+                session_id: speaker_session,
+            };
+
+            if record_type == "approval/asked" {
+                let approval_id = data
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("approval");
+                let label = data
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| {
+                        data.get("toolName")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.trim().is_empty())
+                    })
+                    .unwrap_or("操作授权");
+                let native_id = format!("approval:{approval_id}");
+                emitted.push(build_ingest_event(
+                    PlatformId::DeepSeekHarness,
+                    speaker,
+                    &session_id,
+                    native_id,
+                    false,
+                    format!("需要你确认：{label}"),
+                    occurred_secs,
+                    received_at_secs,
+                    &ctx,
+                ));
+                continue;
+            }
+
+            let Some(turn) = data.get("turn").and_then(Value::as_i64) else {
+                continue;
             };
 
             if record_type == "turn/start" {
@@ -222,19 +261,6 @@ impl DshSessionFeed {
                         turn,
                         text: String::new(),
                     },
-                ));
-                let native_id = format!("start:turn:{turn}");
-                let body = default_opening_line(&native_id);
-                emitted.push(build_ingest_event(
-                    PlatformId::DeepSeekHarness,
-                    speaker,
-                    &session_id,
-                    native_id,
-                    true,
-                    body,
-                    occurred_secs,
-                    received_at_secs,
-                    &ctx,
                 ));
                 continue;
             }

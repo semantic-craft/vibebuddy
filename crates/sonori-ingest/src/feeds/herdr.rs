@@ -1,5 +1,5 @@
 use crate::types::{
-    default_opening_line, IngestError, PlatformId, SourceDecoder,
+    IngestError, PlatformId, SourceDecoder,
     MAX_HERDR_LINE_BYTES,
 };
 use crate::webhooks::{build_ingest_event, HookDecodeContext};
@@ -46,15 +46,12 @@ pub struct HerdrFeed {
 }
 
 impl HerdrFeed {
-    pub const NATIVE_HOOKED_AGENTS: [&'static str; 8] = [
-        "claude",
+    pub const NATIVE_HOOKED_AGENTS: [&'static str; 5] = [
         "codex",
         "agy",
         "antigravity",
-        "grok",
         "dsh",
         "deepseek",
-        "zcode",
     ];
 
     pub fn new(local_scope: impl Into<String>) -> Self {
@@ -136,12 +133,8 @@ impl HerdrFeed {
         pane.status = status;
         let (is_opening, kind, body_text) = match status {
             HerdrPaneStatus::Working => {
-                if pane.in_turn {
-                    return None;
-                }
                 pane.in_turn = true;
-                let native_id = format!("start:{}:{occurred_at_ms}", pane.terminal);
-                (true, "start", default_opening_line(&native_id))
+                return None;
             }
             HerdrPaneStatus::Blocked => {
                 if previous == HerdrPaneStatus::Blocked {

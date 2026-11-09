@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-09T11:18:32Z",
+  "updated_at": "2026-11-09T18:23:39Z",
   "verify_entry": "scripts/check",
   "next_slice": null,
   "next_title": null,
@@ -8,5 +8,5 @@
   "total_count": 8,
   "next_prompt_path": "/Users/xianweizhang/Projects/sonori/.scratch/pstack-relay/NEXT_PROMPT.md",
   "decisions_path": "/Users/xianweizhang/Projects/sonori/.scratch/pstack-relay/decisions.tsv",
-  "copied_to_clipboard": false
+  "copied_to_clipboard": true
 }

@@ -1,13 +1,14 @@
 use crate::bootstrap::StateBootstrap;
 use crate::runtime::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
+use sonori_audio::{format_news_broadcast, resolve_project_name};
 use sonori_contract::{
     CoreReducer, DomainCommand, DomainEffect, GenerationId, HostTransition, ProviderAction,
-    ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeechErrorCode, UserIntent,
-    VoiceProvider,
+    ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeechErrorCode, SummaryForm,
+    SummaryProvider, UserIntent, VoiceProvider,
 };
 use sonori_domain::CoreState;
 use sonori_ingest::{HookInstaller, PlatformId};
-use sonori_macos_sys::{AppKitHostBridge, HostShellMachine};
+use sonori_macos_sys::HostShellMachine;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,6 +19,8 @@ pub struct LiveHostSession {
     pub provider_states: BTreeMap<VoiceProvider, ProviderConnectionState>,
     pub runtime: AsyncResidentRuntime,
     pub state_json_path: Option<PathBuf>,
+    pub summary_provider: SummaryProvider,
+    pub summary_form: SummaryForm,
 }
 
 impl LiveHostSession {
@@ -32,6 +35,8 @@ impl LiveHostSession {
             provider_states: BTreeMap::new(),
             runtime,
             state_json_path,
+            summary_provider: SummaryProvider::Gemini,
+            summary_form: SummaryForm::Short,
         }
     }
 
@@ -72,8 +77,7 @@ impl LiveHostSession {
     }
 
     pub fn sync_activation_policy(&self) {
-        let target = self.machine.activation_policy();
-        let _ = AppKitHostBridge::apply_activation_policy(target);
+        let _ = self.machine.activation_policy();
     }
 
     pub fn apply_domain_effects(&mut self, effects: Vec<DomainEffect>) {
@@ -86,6 +90,8 @@ impl LiveHostSession {
                     generation,
                 } => {
                     let (provider, voice_id) = self.resolve_speaker_voice(&speaker);
+                    let project_name = resolve_project_name(&speaker);
+                    let news_text = format_news_broadcast(&project_name, &text);
                     self.runtime.dispatch(RuntimeCommand::SynthesizeAndPlay {
                         report_id,
                         speaker: speaker.clone(),
@@ -95,11 +101,13 @@ impl LiveHostSession {
                         rate: 1.0,
                         volume: 1.0,
                         generation,
+                        summary_provider: self.summary_provider,
+                        summary_form: self.summary_form,
                     });
                     if !self.machine.manual_dnd {
                         self.machine.step(HostTransition::ShowCapsule {
-                            speaker_title: speaker.session_id,
-                            text,
+                            speaker_title: project_name,
+                            text: news_text,
                         });
                     }
                 }
@@ -117,6 +125,8 @@ impl LiveHostSession {
                         rate: 1.0,
                         volume: 1.0,
                         generation: GenerationId(self.core.ephemeral.generation),
+                        summary_provider: self.summary_provider,
+                        summary_form: self.summary_form,
                     });
                 }
                 DomainEffect::PersistSettingsOnly => {
@@ -179,7 +189,7 @@ impl LiveHostSession {
             UserIntent::InstallPlatformHook { platform_id } => {
                 if let Some(pid) = PlatformId::from_slug(platform_id) {
                     if let Some(safe_home) = self.safe_hook_home_dir() {
-                        let installer = HookInstaller::new(safe_home, None);
+                        let installer = HookInstaller::new(safe_home);
                         let _ = installer.install(pid, b"#!/bin/sh\nexit 0\n");
                     }
                 }
@@ -187,7 +197,7 @@ impl LiveHostSession {
             UserIntent::UninstallPlatformHook { platform_id } => {
                 if let Some(pid) = PlatformId::from_slug(platform_id) {
                     if let Some(safe_home) = self.safe_hook_home_dir() {
-                        let installer = HookInstaller::new(safe_home, None);
+                        let installer = HookInstaller::new(safe_home);
                         let _ = installer.uninstall(pid);
                     }
                 }
@@ -231,6 +241,9 @@ impl LiveHostSession {
             match ev {
                 RuntimeEvent::HookIngest(ingest_events) => {
                     for ingest in ingest_events {
+                        if ingest.is_opening {
+                            continue;
+                        }
                         let effects = self.core.apply(DomainCommand::Ingest(ingest), now_secs);
                         self.apply_domain_effects(effects);
                     }

@@ -330,9 +330,10 @@ public struct ShellSettingsView: View {
     private func announcePane(vm: ShellSettingsViewModel) -> some View {
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.sm) {
             Text("播报规则与时段").font(.system(size: 16, weight: .semibold))
-            Toggle("播报回合开始", isOn: Binding(get: { vm.announce.announcesTurnStart }, set: { bridge.send(.setAnnouncesTurnStart($0)) }))
-            Toggle("播报回合完成", isOn: Binding(get: { vm.announce.announcesTurnFinish }, set: { bridge.send(.setAnnouncesTurnFinish($0)) }))
-            Toggle("首次进入新会话时介绍说话者", isOn: Binding(get: { vm.announce.introducesSessions }, set: { bridge.send(.setIntroducesSessions($0)) }))
+            Text("与 Antigravity 原生体验一致：所有智能体均不播放回合开始音，仅在会话结束或等待你确认时播报项目名与两句话内的新闻式摘要。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Toggle("会话结束或需确认时播报", isOn: Binding(get: { vm.announce.announcesTurnFinish }, set: { bridge.send(.setAnnouncesTurnFinish($0)) }))
             Toggle(
                 "启用免打扰时段（\(vm.announce.quietHoursStart):00 - \(vm.announce.quietHoursEnd):00）",
                 isOn: Binding(

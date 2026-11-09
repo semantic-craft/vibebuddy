@@ -8,7 +8,6 @@ BODY=$(head -c 532480)
 # hook's stdout would be injected into the agent's context, so that one stays silent.
 # Antigravity's Stop expects a decision; anything but "continue" lets the agent stop.
 case "${1:-}:${2:-}:$BODY" in
-  grok-build:*) ;; # Grok passive hooks ignore stdout.
   antigravity:Stop:*) trap 'printf "{\"decision\":\"stop\"}\n"' EXIT ;;
   *'"UserPromptSubmit"'*) ;;
   *) trap 'printf "{}\n"' EXIT ;;

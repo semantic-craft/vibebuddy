@@ -512,3 +512,28 @@ fn reading_original_language_falls_back_to_validated_raw_body_when_summary_fails
         other => panic!("expected raw body fallback Ready, got {other:?}"),
     }
 }
+
+#[test]
+fn news_broadcast_includes_project_name_and_caps_at_two_sentences() {
+    use crate::summary::{format_news_broadcast, resolve_project_name, SummaryLengthValidator};
+    use sonori_contract::SpeakerIdentity;
+
+    let codex_proj = SpeakerIdentity {
+        source: "codex".into(),
+        session_id: "project:/Users/dev/sonori".into(),
+    };
+    let dsh_proj = SpeakerIdentity {
+        source: "deepseek-harness".into(),
+        session_id: "project:/Users/dev/agent-fleet".into(),
+    };
+    assert_eq!(resolve_project_name(&codex_proj), "sonori");
+    assert_eq!(resolve_project_name(&dsh_proj), "agent-fleet");
+
+    let broadcast = format_news_broadcast(
+        "sonori",
+        "第一句已完成所有改动。第二句全部回归测试通过。第三句多余细节不应被播报。",
+    );
+    assert!(broadcast.starts_with("sonori 快讯，"));
+    assert!(!broadcast.contains("第三句"));
+    assert!(SummaryLengthValidator::japanese_sentence_count(&broadcast) <= 2);
+}

@@ -361,7 +361,7 @@ public struct LineupVoiceDrawerView: View {
                     set: { bridge.send(.setSpeakerMuted(speaker: vm.targetSpeaker, muted: $0)) }
                 )
             )
-            Text("当前说话者的回合起止与前缀语遵循全局播报设置。")
+            Text("所有智能体仅在会话完成或等待你确认时播报，附带项目名并以两句话内的新闻摘要呈现。")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }

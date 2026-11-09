@@ -1,5 +1,5 @@
 use crate::types::{
-    base32_decode_utf8, base32_encode_lower, default_opening_line, IngestError,
+    base32_decode_utf8, base32_encode_lower, IngestError,
     PlatformId, SourceDecoder, MAX_GROK_BOT_BLOB_BYTES, MAX_TEXT_BYTES,
 };
 use crate::webhooks::{build_ingest_event, HookDecodeContext};
@@ -54,45 +54,6 @@ pub fn encode_grok_bot_blob_filename(blob: &GrokBotBlobKind) -> String {
         }
     };
     format!("{}.blob", base32_encode_lower(&key))
-}
-
-fn extract_grok_bot_prompt_text(content: &Value) -> Option<String> {
-    if let Some(s) = content.as_str() {
-        let trimmed = s.trim();
-        if !trimmed.is_empty() && trimmed.len() <= MAX_TEXT_BYTES {
-            return Some(trimmed.to_string());
-        }
-        return None;
-    }
-    if let Some(arr) = content.as_array() {
-        let mut parts = Vec::new();
-        for item in arr {
-            if let Some(s) = item.as_str() {
-                if !s.trim().is_empty() {
-                    parts.push(s.trim().to_string());
-                }
-            } else if let Some(obj) = item.as_object() {
-                if let Some(t) = obj.get("text").and_then(Value::as_str) {
-                    if !t.trim().is_empty() {
-                        parts.push(t.trim().to_string());
-                    }
-                }
-            }
-        }
-        let joined = parts.join("\n");
-        if !joined.is_empty() && joined.len() <= MAX_TEXT_BYTES {
-            return Some(joined);
-        }
-    }
-    if let Some(obj) = content.as_object() {
-        if let Some(t) = obj.get("text").and_then(Value::as_str) {
-            let trimmed = t.trim();
-            if !trimmed.is_empty() && trimmed.len() <= MAX_TEXT_BYTES {
-                return Some(trimmed.to_string());
-            }
-        }
-    }
-    None
 }
 
 #[derive(Debug, Clone)]
@@ -210,22 +171,6 @@ impl GrokBotFeed {
 
             let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
             let extracted: Option<(bool, String)> = match kind {
-                "message" => {
-                    let is_user = obj.get("role").and_then(Value::as_str) == Some("user");
-                    let no_from_agent =
-                        obj.get("fromAgent").map(Value::is_null).unwrap_or(true);
-                    let not_streaming =
-                        obj.get("isStreaming").and_then(Value::as_bool) != Some(true);
-                    let text = obj
-                        .get("content")
-                        .and_then(extract_grok_bot_prompt_text);
-                    if is_user && no_from_agent && not_streaming && text.is_some() {
-                        let native_id = format!("start:{id}");
-                        Some((true, default_opening_line(&native_id)))
-                    } else {
-                        None
-                    }
-                }
                 "send-message" => {
                     let no_deliver_to =
                         obj.get("deliverTo").map(Value::is_null).unwrap_or(true);

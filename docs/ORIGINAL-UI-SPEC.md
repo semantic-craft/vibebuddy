@@ -55,13 +55,10 @@
   5. `doNotDisturb`（勿扰）：三珠 + 实心铃身（擦除横缝） + 右上角新月 `(15, 3.2, r = 2.6)` 擦除 `(16.4, 2.2, r = 2.1)`
 
 ### 2.2 平台与语音服务商 `BrandTile`（28pt 侧栏 / 20pt 行内）
-- **9 大平台色值与图标**：
+- **6 大平台色值与图标**：
   - `cindy`：`#F70121`，位图 `Resources/cindy-mark-{20,28}{,@2x}.png`
-  - `claude-code`：`#6E5544`，符号 `asterisk`
   - `deepseek-harness`：`#3B5384`，24×24 SVG `Paths.deepseek`
   - `codex`：`#23211E`，24×24 SVG `Paths.openai`
-  - `grok-build`：`#23211E`，24×24 SVG `Paths.grok`
-  - `zcode`：`#33302C`，24×24 SVG `Paths.zcode`
   - `antigravity`：`#3B5B7C`，符号 `sparkles`
   - `grok-bot`：`#397B84`，24×24 SVG `Paths.grokBot`
   - `herdr`：`#2E7D6B`，符号 `rectangle.split.3x1`
@@ -111,7 +108,7 @@
 ### 3.4 六栏设置窗口（`ShellSettingsView`，820×620）与首次引导（`OnboardingView`，720×620）
 - **设置窗口左栏（170pt）固定 6 项**：
   1. `通用`（`gearshape`）：朗读开关、顶部胶囊开关、登录启动开关、高级（隐藏菜单栏图标）。
-  2. `平台`（`tray.and.arrow.down`）：9 大平台列表与详情页（顶部置顶平台默认声音卡片，点击直达共享 `LineupVoiceDrawer`；下方为 Hook 一键配置开关）。
+  2. `平台`（`tray.and.arrow.down`）：6 大平台列表与详情页（顶部置顶平台默认声音卡片，点击直达共享 `LineupVoiceDrawer`；下方为 Hook 一键配置开关）。
   3. `声音与摘要`（`waveform`）：9 家语音服务商状态与钥匙串密钥配置弹窗 + 摘要文本服务编辑器。
   4. `人设`（`theatermasks`）：全局默认人设与自定义人设增删改。
   5. `播报`（`megaphone`）：前缀语规则、新会话自我介绍、定时勿扰时段。

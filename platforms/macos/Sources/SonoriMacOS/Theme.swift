@@ -78,14 +78,10 @@ public enum CalmNativeTheme {
         switch platformId {
         case "cindy":
             return BrandTileSpec(id: "cindy", label: "Cindy", hexColor: "#F70121", iconKind: "bitmap", iconToken: "cindy-mark")
-        case "claude-code":
-            return BrandTileSpec(id: "claude-code", label: "Claude Code", hexColor: "#6E5544", iconKind: "sfSymbol", iconToken: "asterisk")
         case "deepseek-harness":
             return BrandTileSpec(id: "deepseek-harness", label: "DeepSeek Harness", hexColor: "#3B5384", iconKind: "svgPath", iconToken: "Paths.deepseek")
         case "codex":
             return BrandTileSpec(id: "codex", label: "Codex", hexColor: "#23211E", iconKind: "svgPath", iconToken: "Paths.openai")
-        case "grok-build":
-            return BrandTileSpec(id: "grok-build", label: "Grok Build", hexColor: "#23211E", iconKind: "svgPath", iconToken: "Paths.grok")
         case "antigravity":
             return BrandTileSpec(id: "antigravity", label: "Antigravity", hexColor: "#3B5B7C", iconKind: "sfSymbol", iconToken: "sparkles")
         case "grok-bot":

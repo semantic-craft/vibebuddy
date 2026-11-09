@@ -172,7 +172,7 @@ impl Default for HookEndpoint {
             tokens: Vec::new(),
             context: HookDecodeContext::default(),
             preview_mode: false,
-            announces_turn_start: true,
+            announces_turn_start: false,
             announces_turn_finish: true,
         }
     }
@@ -229,7 +229,7 @@ impl HookEndpoint {
             if !is_platform_enabled_in_prefs(&ev.agent.source, prefs) {
                 return (HookStatus::Forbidden, Vec::new());
             }
-            if ev.is_opening && !self.announces_turn_start {
+            if ev.is_opening {
                 return (HookStatus::Accepted, Vec::new());
             }
             if !ev.is_opening && !self.announces_turn_finish {

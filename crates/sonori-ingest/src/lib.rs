@@ -1,4 +1,4 @@
-//! Boundary adapters for 9 agent platforms (`/hook` HTTP, DSH V4 zstd, Grok Bot cache, Herdr socket).
+//! Boundary adapters for 6 agent platforms (`/hook` HTTP, DSH V4 zstd, Grok Bot cache, Herdr socket).
 //! Parses untrusted bytes into `sonori_contract::IngestEvent`.
 
 pub mod dsh;
@@ -25,8 +25,7 @@ pub use http::{
 pub use installer::{HookInstallError, HookInstaller};
 pub use types::*;
 pub use webhooks::{
-    decode_hook_payload, AntigravityDecoder, CindyDecoder, ClaudeCodeDecoder, CodexDecoder,
-    GrokBuildDecoder, HookDecodeContext, ZCodeDecoder,
+    decode_hook_payload, AntigravityDecoder, CindyDecoder, CodexDecoder, HookDecodeContext,
 };
 pub use zstd::{
     decompress_zstd_frame, encode_zstd_raw_frame, encode_zstd_rle_frame, scan_zstd_frame_end,

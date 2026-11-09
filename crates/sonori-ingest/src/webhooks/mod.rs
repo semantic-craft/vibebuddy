@@ -5,10 +5,7 @@ use crate::types::{
     DecodeDecision, IngestError, PlatformId, SourceDecoder, MAX_HOOK_PAYLOAD_BYTES,
     };
 use antigravity::decode_antigravity_object;
-use hooks::{
-    decode_cindy_object, decode_claude_or_codex_object, decode_grok_build_object,
-    decode_zcode_object, is_native_grok_build_payload,
-};
+use hooks::{decode_cindy_object, decode_codex_object};
 use serde_json::Value;
 use sonori_contract::{IngestEvent, SpeakerIdentity};
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,31 +44,16 @@ pub fn decode_hook_payload(
     let val: Value = serde_json::from_slice(raw_json).map_err(|_| IngestError::InvalidJson)?;
     let obj = val.as_object().ok_or(IngestError::InvalidJson)?;
 
-    let effective_agent = if agent_query == PlatformId::ClaudeCode.as_str()
-        && is_native_grok_build_payload(obj)
-    {
-        PlatformId::GrokBuild.as_str()
-    } else {
-        agent_query
-    };
-
-    let platform = PlatformId::from_slug(effective_agent).ok_or(IngestError::UnsupportedPlatform)?;
+    let platform = PlatformId::from_slug(agent_query).ok_or(IngestError::UnsupportedPlatform)?;
     match platform {
         PlatformId::Cindy => decode_cindy_object(obj, ctx, received_at_secs),
-        PlatformId::ClaudeCode => {
-            decode_claude_or_codex_object(PlatformId::ClaudeCode, obj, ctx, received_at_secs)
-        }
-        PlatformId::Codex => {
-            decode_claude_or_codex_object(PlatformId::Codex, obj, ctx, received_at_secs)
-        }
+        PlatformId::Codex => decode_codex_object(PlatformId::Codex, obj, ctx, received_at_secs),
         PlatformId::DeepSeekHarness => {
-            decode_claude_or_codex_object(PlatformId::DeepSeekHarness, obj, ctx, received_at_secs)
+            decode_codex_object(PlatformId::DeepSeekHarness, obj, ctx, received_at_secs)
         }
         PlatformId::Antigravity => {
             decode_antigravity_object(obj, event_query, ctx, received_at_secs)
         }
-        PlatformId::GrokBuild => decode_grok_build_object(obj, ctx, received_at_secs),
-        PlatformId::ZCode => decode_zcode_object(obj, ctx, received_at_secs),
         PlatformId::GrokBot | PlatformId::Herdr => Err(IngestError::UnsupportedPlatform),
     }
 }
@@ -141,8 +123,5 @@ macro_rules! impl_webhook_decoder {
 }
 
 impl_webhook_decoder!(CindyDecoder, PlatformId::Cindy, "");
-impl_webhook_decoder!(ClaudeCodeDecoder, PlatformId::ClaudeCode, "");
 impl_webhook_decoder!(CodexDecoder, PlatformId::Codex, "");
 impl_webhook_decoder!(AntigravityDecoder, PlatformId::Antigravity, "Stop");
-impl_webhook_decoder!(GrokBuildDecoder, PlatformId::GrokBuild, "");
-impl_webhook_decoder!(ZCodeDecoder, PlatformId::ZCode, "");

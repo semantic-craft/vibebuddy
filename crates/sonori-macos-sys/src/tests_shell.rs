@@ -401,9 +401,9 @@ fn capsule_auto_dismiss_enforces_4s_timer_generation_superseding_and_manual_dnd(
     assert!(machine.capsule.is_visible);
 
     let gen2 = machine.show_capsule_with_auto_dismiss(
-        "Claude Code · sonori",
+        "Antigravity · sonori",
         "第二条回报取代旧定时器",
-        Some("claude-code".to_string()),
+        Some("antigravity".to_string()),
         102,
     );
     assert_ne!(gen1, gen2);
@@ -411,7 +411,7 @@ fn capsule_auto_dismiss_enforces_4s_timer_generation_superseding_and_manual_dnd(
     assert!(machine.capsule.is_visible);
     assert_eq!(
         machine.capsule.speaker_title,
-        "Claude Code · sonori".to_string()
+        "Antigravity · sonori".to_string()
     );
 
     assert!(!machine.expire_capsule_if_due(gen2, 105));

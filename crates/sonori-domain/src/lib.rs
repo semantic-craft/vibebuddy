@@ -173,7 +173,7 @@ mod tests {
 
         let core = CoreState::from_settings(settings);
         let rich = core.app_store_snapshot("edge:xiaoxiao");
-        assert_eq!(rich.platforms.len(), 9);
+        assert_eq!(rich.platforms.len(), 6);
         assert_eq!(rich.speakers.len(), 3);
     }
 

@@ -27,25 +27,19 @@ pub trait SourceDecoder {
 #[serde(rename_all = "kebab-case")]
 pub enum PlatformId {
     Cindy,
-    ClaudeCode,
     Codex,
     DeepSeekHarness,
     Antigravity,
-    GrokBuild,
-    ZCode,
     GrokBot,
     Herdr,
 }
 
 impl PlatformId {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 6] = [
         Self::Cindy,
-        Self::ClaudeCode,
         Self::Codex,
         Self::DeepSeekHarness,
         Self::Antigravity,
-        Self::GrokBuild,
-        Self::ZCode,
         Self::GrokBot,
         Self::Herdr,
     ];
@@ -53,12 +47,9 @@ impl PlatformId {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Cindy => "cindy",
-            Self::ClaudeCode => "claude-code",
             Self::Codex => "codex",
             Self::DeepSeekHarness => "deepseek-harness",
             Self::Antigravity => "antigravity",
-            Self::GrokBuild => "grok-build",
-            Self::ZCode => "zcode",
             Self::GrokBot => "grok-bot",
             Self::Herdr => "herdr",
         }
@@ -67,12 +58,9 @@ impl PlatformId {
     pub fn from_slug(slug: &str) -> Option<Self> {
         match slug {
             "cindy" => Some(Self::Cindy),
-            "claude-code" => Some(Self::ClaudeCode),
             "codex" => Some(Self::Codex),
             "deepseek-harness" => Some(Self::DeepSeekHarness),
             "antigravity" => Some(Self::Antigravity),
-            "grok-build" => Some(Self::GrokBuild),
-            "zcode" => Some(Self::ZCode),
             "grok-bot" => Some(Self::GrokBot),
             "herdr" => Some(Self::Herdr),
             _ => None,
@@ -496,11 +484,6 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
 }
-
-pub fn default_opening_line(_native_id: &str) -> String {
-    "收到，开始处理。".to_string()
-}
-
 
 pub fn has_symlink_component(home: &Path, target: &Path) -> bool {
     if !target.starts_with(home) {

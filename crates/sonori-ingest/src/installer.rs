@@ -20,21 +20,16 @@ pub enum HookInstallError {
 #[derive(Debug, Clone)]
 pub struct HookInstaller {
     pub home: PathBuf,
-    pub grok_home: PathBuf,
 }
 
 impl HookInstaller {
-    pub const STANDARD_EVENTS: [&'static str; 2] = ["UserPromptSubmit", "Stop"];
-    pub const ANTIGRAVITY_EVENTS: [&'static str; 2] = ["PreInvocation", "Stop"];
+    pub const STANDARD_EVENTS: [&'static str; 1] = ["Stop"];
+    pub const ANTIGRAVITY_EVENTS: [&'static str; 1] = ["Stop"];
+    pub const LEGACY_OPENING_EVENTS: [&'static str; 2] = ["UserPromptSubmit", "PreInvocation"];
     pub const ANTIGRAVITY_GROUP: &'static str = "sonori";
 
-    pub fn new(home: impl Into<PathBuf>, grok_home: Option<PathBuf>) -> Self {
-        let home_path = home.into();
-        let grok = grok_home.unwrap_or_else(|| home_path.join(".grok"));
-        Self {
-            home: home_path,
-            grok_home: grok,
-        }
+    pub fn new(home: impl Into<PathBuf>) -> Self {
+        Self { home: home.into() }
     }
 
     pub fn script_path(&self) -> PathBuf {
@@ -49,11 +44,8 @@ impl HookInstaller {
 
     pub fn config_path_for_active(&self, platform: PlatformId) -> Option<PathBuf> {
         match platform {
-            PlatformId::ClaudeCode => Some(self.home.join(".claude/settings.json")),
             PlatformId::Codex => Some(self.home.join(".codex/hooks.json")),
             PlatformId::Antigravity => Some(self.home.join(".gemini/config/hooks.json")),
-            PlatformId::GrokBuild => Some(self.grok_home.join("hooks/sonori.json")),
-            PlatformId::ZCode => Some(self.home.join(".zcode/cli/config.json")),
             _ => None,
         }
     }
@@ -83,13 +75,6 @@ impl HookInstaller {
                 "command": self.command_for_event(platform, event),
                 "timeout": 10
             })
-        } else if platform == PlatformId::ZCode {
-            serde_json::json!({
-                "type": "process",
-                "command": self.script_path().to_string_lossy(),
-                "args": [platform.as_str()],
-                "timeoutMs": 10000
-            })
         } else {
             serde_json::json!({
                 "type": "command",
@@ -110,21 +95,9 @@ impl HookInstaller {
         let Some(obj) = val.as_object() else {
             return false;
         };
-        if platform == PlatformId::ZCode {
-            let is_proc = obj.get("type").and_then(Value::as_str) == Some("process");
-            let cmd_ok = obj.get("command").and_then(Value::as_str)
-                == Some(self.script_path().to_string_lossy().as_ref());
-            let args_ok = obj
-                .get("args")
-                .and_then(Value::as_array)
-                .map(|a| a.len() == 1 && a[0].as_str() == Some(platform.as_str()))
-                .unwrap_or(false);
-            is_proc && cmd_ok && args_ok
-        } else {
-            obj.get("type").and_then(Value::as_str) == Some("command")
-                && obj.get("command").and_then(Value::as_str)
-                    == Some(&self.command_for_event(platform, event))
-        }
+        obj.get("type").and_then(Value::as_str) == Some("command")
+            && obj.get("command").and_then(Value::as_str)
+                == Some(&self.command_for_event(platform, event))
     }
 
 
@@ -155,16 +128,8 @@ impl HookInstaller {
         } else {
             "hooks"
         };
-        let Some(hooks_obj) = obj.get(container_key).and_then(Value::as_object) else {
+        let Some(events_obj) = obj.get(container_key).and_then(Value::as_object) else {
             return Vec::new();
-        };
-        let events_obj = if platform == PlatformId::ZCode {
-            let Some(ev) = hooks_obj.get("events").and_then(Value::as_object) else {
-                return Vec::new();
-            };
-            ev
-        } else {
-            hooks_obj
         };
         Self::events_for_platform(platform)
             .iter()
@@ -207,32 +172,26 @@ impl HookInstaller {
         } else {
             "hooks"
         };
-        let mut hooks_map = root_obj
+        let mut events_map = root_obj
             .get(container_key)
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
         let mut changed = false;
 
-        if platform == PlatformId::ZCode {
-            if hooks_map.get("enabled").and_then(Value::as_bool) == Some(false) {
-                return Err(HookInstallError::SwitchedOff);
-            }
-            if !hooks_map.contains_key("enabled") {
-                hooks_map.insert("enabled".to_string(), Value::Bool(true));
-                changed = true;
+        for &legacy_event in &Self::LEGACY_OPENING_EVENTS {
+            if let Some(groups) = events_map.get(legacy_event).and_then(Value::as_array) {
+                if groups.iter().any(|g| self.owns_group(platform, g, legacy_event)) {
+                    let kept = self.remove_owned_from_groups(platform, groups, legacy_event);
+                    if kept.is_empty() {
+                        events_map.remove(legacy_event);
+                    } else {
+                        events_map.insert(legacy_event.to_string(), Value::Array(kept));
+                    }
+                    changed = true;
+                }
             }
         }
-
-        let mut events_map = if platform == PlatformId::ZCode {
-            hooks_map
-                .get("events")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default()
-        } else {
-            hooks_map.clone()
-        };
 
         for &event in Self::events_for_platform(platform) {
             let groups = events_map
@@ -267,12 +226,7 @@ impl HookInstaller {
             return Ok(());
         }
 
-        if platform == PlatformId::ZCode {
-            hooks_map.insert("events".to_string(), Value::Object(events_map));
-            root_obj.insert(container_key.to_string(), Value::Object(hooks_map));
-        } else {
-            root_obj.insert(container_key.to_string(), Value::Object(events_map));
-        }
+        root_obj.insert(container_key.to_string(), Value::Object(events_map));
 
         self.write_json_checked(&path, &root_obj, original_bytes.as_deref())
     }
@@ -291,65 +245,23 @@ impl HookInstaller {
         } else {
             "hooks"
         };
-        let Some(mut hooks_map) = root_obj.get(container_key).and_then(Value::as_object).cloned()
+        let Some(mut events_map) = root_obj.get(container_key).and_then(Value::as_object).cloned()
         else {
             return Ok(());
         };
-        let mut events_map = if platform == PlatformId::ZCode {
-            hooks_map
-                .get("events")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default()
-        } else {
-            hooks_map.clone()
-        };
 
         let mut changed = false;
-        for &event in Self::events_for_platform(platform) {
+        for &event in Self::events_for_platform(platform)
+            .iter()
+            .chain(Self::LEGACY_OPENING_EVENTS.iter())
+        {
             let Some(groups) = events_map.get(event).and_then(Value::as_array) else {
                 continue;
             };
             if !groups.iter().any(|g| self.owns_group(platform, g, event)) {
                 continue;
             }
-            let kept: Vec<Value> = if platform == PlatformId::Antigravity {
-                groups
-                    .iter()
-                    .filter(|g| !self.is_entry(platform, g, event))
-                    .cloned()
-                    .collect()
-            } else {
-                groups
-                    .iter()
-                    .filter_map(|group| {
-                        let Some(mut gobj) = group.as_object().cloned() else {
-                            return Some(group.clone());
-                        };
-                        if !self.owns_group(platform, group, event) {
-                            return Some(group.clone());
-                        }
-                        let rest: Vec<Value> = gobj
-                            .get("hooks")
-                            .and_then(Value::as_array)
-                            .map(|arr| {
-                                arr.iter()
-                                    .filter(|h| !self.is_entry(platform, h, event))
-                                    .cloned()
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        gobj.insert("hooks".to_string(), Value::Array(rest.clone()));
-                        let only_hooks_or_matcher =
-                            gobj.keys().all(|k| k == "hooks" || k == "matcher");
-                        if rest.is_empty() && only_hooks_or_matcher {
-                            None
-                        } else {
-                            Some(Value::Object(gobj))
-                        }
-                    })
-                    .collect()
-            };
+            let kept = self.remove_owned_from_groups(platform, groups, event);
             if kept.is_empty() {
                 events_map.remove(event);
             } else {
@@ -362,18 +274,7 @@ impl HookInstaller {
             return Ok(());
         }
 
-        if platform == PlatformId::ZCode {
-            if events_map.is_empty() {
-                hooks_map.remove("events");
-            } else {
-                hooks_map.insert("events".to_string(), Value::Object(events_map));
-            }
-            if hooks_map.is_empty() {
-                root_obj.remove(container_key);
-            } else {
-                root_obj.insert(container_key.to_string(), Value::Object(hooks_map));
-            }
-        } else if events_map.is_empty()
+        if events_map.is_empty()
             || (platform == PlatformId::Antigravity
                 && events_map.keys().all(|k| k == "enabled"))
         {
@@ -385,14 +286,54 @@ impl HookInstaller {
         self.write_json_checked(&path, &root_obj, Some(&orig))
     }
 
+    fn remove_owned_from_groups(
+        &self,
+        platform: PlatformId,
+        groups: &[Value],
+        event: &str,
+    ) -> Vec<Value> {
+        if platform == PlatformId::Antigravity {
+            groups
+                .iter()
+                .filter(|g| !self.is_entry(platform, g, event))
+                .cloned()
+                .collect()
+        } else {
+            groups
+                .iter()
+                .filter_map(|group| {
+                    let Some(mut gobj) = group.as_object().cloned() else {
+                        return Some(group.clone());
+                    };
+                    if !self.owns_group(platform, group, event) {
+                        return Some(group.clone());
+                    }
+                    let rest: Vec<Value> = gobj
+                        .get("hooks")
+                        .and_then(Value::as_array)
+                        .map(|arr| {
+                            arr.iter()
+                                .filter(|h| !self.is_entry(platform, h, event))
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    gobj.insert("hooks".to_string(), Value::Array(rest.clone()));
+                    let only_hooks_or_matcher =
+                        gobj.keys().all(|k| k == "hooks" || k == "matcher");
+                    if rest.is_empty() && only_hooks_or_matcher {
+                        None
+                    } else {
+                        Some(Value::Object(gobj))
+                    }
+                })
+                .collect()
+        }
+    }
+
 
     fn check_no_symlinks(&self, target: &Path) -> Result<(), HookInstallError> {
-        let base = if target.starts_with(&self.grok_home) && !target.starts_with(&self.home) {
-            &self.grok_home
-        } else {
-            &self.home
-        };
-        if has_symlink_component(base, target)
+        if has_symlink_component(&self.home, target)
             || has_symlink_component(&self.home, &self.script_path())
         {
             return Err(HookInstallError::Symlink);

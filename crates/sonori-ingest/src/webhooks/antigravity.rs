@@ -1,5 +1,5 @@
 use crate::types::{
-    default_opening_line, has_symlink_component, sha256_hex, AntigravityRejection, DecodeDecision,
+    has_symlink_component, sha256_hex, AntigravityRejection, DecodeDecision,
     IngestError, PlatformId, MAX_ANTIGRAVITY_TAIL_BYTES, MAX_TEXT_BYTES,
 };
 use crate::webhooks::{build_ingest_event, HookDecodeContext};
@@ -53,6 +53,15 @@ fn validate_antigravity_transcript_path(
     let gemini_dir = ctx.home_dir.join(".gemini");
     let rel = path
         .strip_prefix(&gemini_dir)
+        .or_else(|_| {
+            ctx.home_dir
+                .canonicalize()
+                .map_err(|_| AntigravityRejection::TranscriptOutsideGemini)
+                .and_then(|canon| {
+                    path.strip_prefix(canon.join(".gemini"))
+                        .map_err(|_| AntigravityRejection::TranscriptOutsideGemini)
+                })
+        })
         .map_err(|_| AntigravityRejection::TranscriptOutsideGemini)?;
     let parts: Vec<&str> = rel
         .components()
@@ -142,6 +151,118 @@ struct AgyRecord {
     step_index: Option<i64>,
     truncated_content: bool,
     called_tools: bool,
+    action_needed_prompt: Option<String>,
+}
+
+fn extract_ask_question_from_tool_calls(tool_calls: Option<&Value>) -> Option<String> {
+    let arr = tool_calls?.as_array()?;
+    for call in arr {
+        let obj = call.as_object()?;
+        let name = obj
+            .get("name")
+            .or_else(|| obj.get("tool_name"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if name == "ask_question" || name.ends_with(":ask_question") {
+            let args = obj.get("arguments").or_else(|| obj.get("args"));
+            let parsed_args: Option<Value> = match args {
+                Some(Value::Object(_)) => args.cloned(),
+                Some(Value::String(s)) => serde_json::from_str(s).ok(),
+                _ => None,
+            };
+            if let Some(q) = parsed_args
+                .as_ref()
+                .and_then(|a| a.get("questions"))
+                .and_then(Value::as_array)
+                .and_then(|qs| qs.first())
+                .and_then(|q0| q0.get("question"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(format!("需要你确认：{q}"));
+            }
+            return Some("需要你确认问题。".to_string());
+        }
+    }
+    None
+}
+
+fn extract_waiting_step_prompt(obj: &Map<String, Value>) -> Option<String> {
+    let steps = obj.get("waitingSteps").and_then(Value::as_array)?;
+    for item in steps {
+        let step_obj = item
+            .get("step")
+            .and_then(Value::as_object)
+            .or_else(|| item.as_object())?;
+        if let Some(q) = step_obj
+            .get("askQuestion")
+            .and_then(|aq| aq.get("questions"))
+            .and_then(Value::as_array)
+            .and_then(|qs| qs.first())
+            .and_then(|q0| q0.get("question"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(format!("需要你确认：{q}"));
+        }
+        if let Some(cmd) = step_obj
+            .get("runCommand")
+            .and_then(|rc| rc.get("commandLine").or_else(|| rc.get("proposedCommandLine")))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(format!("请求终端命令授权：{cmd}"));
+        }
+        if let Some(url) = step_obj
+            .get("openBrowserUrl")
+            .and_then(|ob| ob.get("url"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(format!("请求打开网页授权：{url}"));
+        }
+        if let Some(target) = step_obj
+            .get("requestedInteraction")
+            .and_then(|ri| ri.get("permission"))
+            .and_then(|p| p.get("resource"))
+            .and_then(|r| r.get("target"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(format!("请求资源权限：{target}"));
+        }
+    }
+    if !steps.is_empty() {
+        return Some("智能体正在等待你的输入确认。".to_string());
+    }
+    None
+}
+
+fn has_parent_conversation_id(obj: &Map<String, Value>) -> bool {
+    let direct = obj
+        .get("parentConversationId")
+        .or_else(|| obj.get("parent_conversation_id"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_some();
+    let nested = obj
+        .get("trajectoryMetadata")
+        .and_then(Value::as_object)
+        .and_then(|m| {
+            m.get("parentConversationId")
+                .or_else(|| m.get("parent_conversation_id"))
+        })
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_some();
+    direct || nested
 }
 
 fn parse_agy_records(data: &[u8], partial_first_line: bool) -> Vec<AgyRecord> {
@@ -191,6 +312,7 @@ fn parse_agy_records(data: &[u8], partial_first_line: bool) -> Vec<AgyRecord> {
                         || tc.as_str().map(|s| !s.is_empty()).unwrap_or(false)
                 })
                 .unwrap_or(false);
+        let action_needed_prompt = extract_ask_question_from_tool_calls(obj.get("tool_calls"));
         out.push(AgyRecord {
             record_type: record_type.to_string(),
             source,
@@ -198,6 +320,7 @@ fn parse_agy_records(data: &[u8], partial_first_line: bool) -> Vec<AgyRecord> {
             step_index,
             truncated_content,
             called_tools: has_tool_calls,
+            action_needed_prompt,
         });
     }
     out
@@ -232,7 +355,10 @@ pub(crate) fn decode_antigravity_object(
     } else {
         obj.get("event").and_then(Value::as_str).unwrap_or("")
     };
-    if event != "PreInvocation" && event != "Stop" {
+    if event != "Stop" && event != "ActionRequired" {
+        return Ok(DecodeDecision::Ignored("subagent_or_lifecycle"));
+    }
+    if has_parent_conversation_id(obj) {
         return Ok(DecodeDecision::Ignored("subagent_or_lifecycle"));
     }
     let conversation_id = obj
@@ -283,25 +409,6 @@ pub(crate) fn decode_antigravity_object(
         session_id: conversation_id.to_string(),
     };
 
-    if event == "PreInvocation" {
-        if prompt.is_none() {
-            return Ok(DecodeDecision::Ignored("no_prompt"));
-        }
-        let native_id = format!("start:{}", sha256_hex(turn_key.as_bytes()));
-        let body = default_opening_line(&native_id);
-        return Ok(DecodeDecision::Emitted(vec![build_ingest_event(
-            PlatformId::Antigravity,
-            speaker,
-            conversation_id,
-            native_id,
-            true,
-            body,
-            None,
-            received_at_secs,
-            ctx,
-        )]));
-    }
-
     let mut reply_records: Vec<&AgyRecord> = Vec::new();
     for rec in records[start_idx + 1..].iter().rev() {
         if rec.record_type != "PLANNER_RESPONSE" {
@@ -340,7 +447,7 @@ pub(crate) fn decode_antigravity_object(
         }
     }
 
-    let joined = reply_records
+    let mut joined = reply_records
         .iter()
         .map(|rec| {
             rec.step_index
@@ -353,6 +460,17 @@ pub(crate) fn decode_antigravity_object(
         .join("\n")
         .trim()
         .to_string();
+
+    if joined.is_empty() || event == "ActionRequired" {
+        if let Some(waiting_text) = extract_waiting_step_prompt(obj).or_else(|| {
+            records[start_idx + 1..]
+                .iter()
+                .rev()
+                .find_map(|r| r.action_needed_prompt.clone())
+        }) {
+            joined = waiting_text;
+        }
+    }
 
     if joined.is_empty() || joined.len() > MAX_TEXT_BYTES {
         return Ok(DecodeDecision::Ignored("empty_or_oversized_reply"));

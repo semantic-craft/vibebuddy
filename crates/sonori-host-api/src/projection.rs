@@ -169,7 +169,7 @@ fn project_now_playing(
         (
             "当前没有正在朗读的回报".to_string(),
             "空闲".to_string(),
-            "当智能体完成任务或发来开场提示时，这里会显示实时朗读卡片。".to_string(),
+            "当智能体完成会话或需要你确认时，这里会显示两句话内的新闻式摘要卡片。".to_string(),
         )
     };
     let is_speaking = matches!(

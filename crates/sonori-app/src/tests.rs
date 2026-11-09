@@ -116,15 +116,14 @@ fn state_bootstrap_round_trips_canonical_domain_settings() {
 
     let mut settings = DomainSettings::default();
     set_platform_enabled("codex", true, &mut settings.preferences);
-    set_platform_enabled("claude-code", true, &mut settings.preferences);
-    set_platform_enabled("zcode", true, &mut settings.preferences);
+    set_platform_enabled("antigravity", true, &mut settings.preferences);
     set_platform_enabled("herdr", false, &mut settings.preferences);
     settings
         .platform_defaults
         .insert("codex".to_string(), "openai:marin".to_string());
     settings
         .platform_defaults
-        .insert("claude-code".to_string(), "minimax:female-shaonv".to_string());
+        .insert("antigravity".to_string(), "minimax:female-shaonv".to_string());
 
     let proj_spk = SpeakerIdentity {
         source: "codex".into(),

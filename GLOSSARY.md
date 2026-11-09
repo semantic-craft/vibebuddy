@@ -5,7 +5,7 @@ Sonori 收下各智能体的完成回报，按为它们配置的声音播报。�
 ## 回报与收件
 
 **平台（Platform）**：
-产生回报的一种智能体工具，如 Claude Code、Codex、DeepSeek Harness、Antigravity、ZCode。用户可逐个启用或停用。
+产生回报的一种智能体工具，如 Codex、DeepSeek Harness、Antigravity、Cindy。用户可逐个启用或停用。
 _Avoid_：来源（指平台时）、provider
 
 **会话（Session）**：

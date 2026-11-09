@@ -26,12 +26,6 @@ pub fn canonical_platforms() -> Vec<PlatformDescriptor> {
             speaker_policy: SpeakerPolicy::Platform,
         },
         PlatformDescriptor {
-            id: "claude-code".into(),
-            name: "Claude Code".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Project,
-        },
-        PlatformDescriptor {
             id: "codex".into(),
             name: "Codex".into(),
             requires_opt_in: false,
@@ -46,18 +40,6 @@ pub fn canonical_platforms() -> Vec<PlatformDescriptor> {
         PlatformDescriptor {
             id: "antigravity".into(),
             name: "Antigravity".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Project,
-        },
-        PlatformDescriptor {
-            id: "grok-build".into(),
-            name: "Grok Build".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Project,
-        },
-        PlatformDescriptor {
-            id: "zcode".into(),
-            name: "ZCode".into(),
             requires_opt_in: true,
             speaker_policy: SpeakerPolicy::Project,
         },
@@ -80,12 +62,9 @@ pub fn is_canonical_platform(id: &str) -> bool {
     matches!(
         id,
         "cindy"
-            | "claude-code"
             | "codex"
             | "deepseek-harness"
             | "antigravity"
-            | "grok-build"
-            | "zcode"
             | "grok-bot"
             | "herdr"
     )

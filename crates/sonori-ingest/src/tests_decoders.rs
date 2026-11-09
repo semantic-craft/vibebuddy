@@ -8,8 +8,7 @@ use crate::types::{
     SourceDecoder,
 };
 use crate::webhooks::{
-    decode_hook_payload, AntigravityDecoder, CindyDecoder, ClaudeCodeDecoder, CodexDecoder,
-    GrokBuildDecoder, HookDecodeContext, ZCodeDecoder,
+    decode_hook_payload, AntigravityDecoder, CindyDecoder, CodexDecoder, HookDecodeContext,
 };
 use crate::zstd::{
     decompress_zstd_frame, encode_zstd_raw_frame, encode_zstd_rle_frame, scan_zstd_frame_end,
@@ -181,9 +180,9 @@ use std::thread;
     }
 
     #[test]
-    fn golden_webhook_vectors_cover_cindy_claude_codex_grok_and_zcode() {
+    fn golden_webhook_vectors_cover_cindy_codex_and_grok() {
         let golden = load_golden();
-        assert!(golden.webhook_vectors.len() >= 12);
+        assert!(golden.webhook_vectors.len() >= 6);
         let ctx = HookDecodeContext::default();
         for vec in golden.webhook_vectors {
             let raw = serde_json::to_vec(&vec.payload).expect("serialize payload");
@@ -207,10 +206,15 @@ use std::thread;
                         let scope = PlatformId::from_slug(&ev.agent.source)
                             .unwrap()
                             .account_scope(&ctx.local_scope);
+                        let raw_sess = vec
+                            .payload
+                            .get("session_id")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&ev.agent.session_id);
                         let expected_rid = IngestEvent::canonical_report_id(
                             &ev.agent.source,
                             &scope,
-                            &ev.agent.session_id,
+                            raw_sess,
                             nid,
                         );
                         assert_eq!(&ev.report_id, &expected_rid, "vector {}", vec.id);
@@ -447,7 +451,7 @@ use std::thread;
             tokens: vec![token.clone()],
             context: HookDecodeContext::default(),
             preview_mode: false,
-            announces_turn_start: true,
+            announces_turn_start: false,
             announces_turn_finish: true,
         };
 
@@ -515,15 +519,12 @@ use std::thread;
     }
 
     #[test]
-    fn all_nine_source_decoders_implement_trait_uniformly() {
+    fn all_six_source_decoders_implement_trait_uniformly() {
         let decoders: Vec<Box<dyn SourceDecoder>> = vec![
             Box::new(CindyDecoder::default()),
-            Box::new(ClaudeCodeDecoder::default()),
             Box::new(CodexDecoder::default()),
             Box::new(DeepSeekHarnessDecoder::default()),
             Box::new(AntigravityDecoder::default()),
-            Box::new(GrokBuildDecoder::default()),
-            Box::new(ZCodeDecoder::default()),
             Box::new(GrokBotDecoder::default()),
             Box::new(HerdrDecoder::default()),
         ];
@@ -531,4 +532,7 @@ use std::thread;
         let canonical: Vec<String> = canonical_platforms().into_iter().map(|p| p.id).collect();
         let canonical_refs: Vec<&str> = canonical.iter().map(String::as_str).collect();
         assert_eq!(ids, canonical_refs);
+        assert!(PlatformId::from_slug("claude-code").is_none());
+        assert!(PlatformId::from_slug("zcode").is_none());
+        assert!(PlatformId::from_slug("grok-build").is_none());
     }

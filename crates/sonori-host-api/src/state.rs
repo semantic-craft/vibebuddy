@@ -177,11 +177,8 @@ impl BrandTileSpec {
     pub fn for_platform(platform_id: &str) -> Self {
         let (label, hex_color, icon_kind, icon_token) = match platform_id {
             "cindy" => ("Cindy", "#F70121", "bitmap", "cindy-mark"),
-            "claude-code" => ("Claude Code", "#6E5544", "sfSymbol", "asterisk"),
             "deepseek-harness" => ("DeepSeek Harness", "#3B5384", "svgPath", "Paths.deepseek"),
             "codex" => ("Codex", "#23211E", "svgPath", "Paths.openai"),
-            "grok-build" => ("Grok Build", "#23211E", "svgPath", "Paths.grok"),
-            "zcode" => ("ZCode", "#33302C", "svgPath", "Paths.zcode"),
             "antigravity" => ("Antigravity", "#3B5B7C", "sfSymbol", "sparkles"),
             "grok-bot" => ("Grok Bot", "#397B84", "svgPath", "Paths.grokBot"),
             "herdr" => ("Herdr", "#2E7D6B", "sfSymbol", "rectangle.split.3x1"),
@@ -303,13 +300,13 @@ impl Default for WorkbenchState {
             quiet_hours_enabled: false,
             quiet_hours_start: 23,
             quiet_hours_end: 8,
-            announces_turn_start: true,
+            announces_turn_start: false,
             announces_turn_finish: true,
-            prefix_mode: PrefixMode::SpeakerName,
+            prefix_mode: PrefixMode::PlatformProject,
             custom_prefix: String::new(),
-            introduces_sessions: true,
+            introduces_sessions: false,
             summary_provider: SummaryProvider::Gemini,
-            summary_form: SummaryForm::Standard,
+            summary_form: SummaryForm::Short,
             summary_connected: false,
             global_persona_id: None,
             quiet_mode: QuietMode::Off,
@@ -323,6 +320,8 @@ pub struct HostRuntimeCore {
     pub workbench: WorkbenchState,
     pub verification_session: Option<VerificationSession>,
     pub revision: u64,
+    pub hook_preview: bool,
+    pub data_directory: Option<PathBuf>,
 }
 
 impl HostRuntimeCore {
@@ -354,6 +353,18 @@ impl HostRuntimeCore {
         };
         if let Some(path) = &state_json_path {
             let _ = StateBootstrap::load_from_path_if_exists(path, &mut core);
+        }
+        if args.hook_pipeline_fixture {
+            let _ = sonori_domain::set_platform_enabled(
+                "cindy",
+                true,
+                &mut core.settings.preferences,
+            );
+            let _ = sonori_domain::set_platform_enabled(
+                "antigravity",
+                true,
+                &mut core.settings.preferences,
+            );
         }
 
         let mut workbench = WorkbenchState::default();
@@ -391,19 +402,78 @@ impl HostRuntimeCore {
         if args.open_settings { session.open_window(ShellWindowId::Settings); }
         if args.open_menu_panel { session.open_window(ShellWindowId::MenuPanelPreview); }
 
-        Ok(Self {
+        let host_core = Self {
             session,
             workbench,
             verification_session,
             revision: 1,
-        })
+            hook_preview: args.hook_preview,
+            data_directory: args.data_directory,
+        };
+        host_core.write_hook_preview_status();
+        Ok(host_core)
     }
 
     pub fn poll_and_advance(&mut self) -> u64 {
         if self.session.drain_runtime_events() {
             self.revision = self.revision.saturating_add(1);
+            self.write_hook_preview_status();
         }
         self.revision
+    }
+
+    pub fn write_hook_preview_status(&self) {
+        if !self.hook_preview {
+            return;
+        }
+        let Some(ref dir) = self.data_directory else {
+            return;
+        };
+        let Some(port) = self.session.runtime.bound_hook_port() else {
+            return;
+        };
+        let report_list: Vec<serde_json::Value> = self
+            .session
+            .core
+            .ephemeral
+            .reports
+            .iter()
+            .map(|r| {
+                let playback = match self.session.core.ephemeral.report_states.get(&r.report_id) {
+                    Some(sonori_contract::ReportPlaybackState::Played) => "played",
+                    Some(sonori_contract::ReportPlaybackState::Playing { .. }) => "playing",
+                    Some(sonori_contract::ReportPlaybackState::Queued) => "queued",
+                    Some(sonori_contract::ReportPlaybackState::Skipped) => "skipped",
+                    Some(sonori_contract::ReportPlaybackState::Failed { .. }) => "failed",
+                    None => "queued",
+                };
+                serde_json::json!({
+                    "id": r.report_id,
+                    "source": r.agent.source,
+                    "session": r.agent.session_id,
+                    "isOpening": r.is_opening,
+                    "text": r.body_text,
+                    "playback": playback,
+                })
+            })
+            .collect();
+        let status_json = serde_json::json!({
+            "processID": std::process::id(),
+            "status": format!("listening on 127.0.0.1:{port}"),
+            "result": "listener",
+            "reports": self.session.core.ephemeral.reports.len(),
+            "queue": self.session.core.ephemeral.queued_report_ids.len(),
+            "reportList": report_list,
+            "sourceMonitoring": false,
+            "automaticPlayback": self.workbench.automatic_speech,
+        });
+        if let Ok(bytes) = serde_json::to_vec_pretty(&status_json) {
+            let target = dir.join("hook-preview-status.json");
+            let tmp = dir.join("hook-preview-status.json.tmp");
+            if std::fs::write(&tmp, &bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, &target);
+            }
+        }
     }
 }
 

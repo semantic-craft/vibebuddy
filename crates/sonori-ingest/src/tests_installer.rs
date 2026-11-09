@@ -39,8 +39,6 @@ struct InstallerVector {
     id: String,
     platform: String,
     #[serde(default)]
-    use_custom_grok_home: bool,
-    #[serde(default)]
     initial_json: serde_json::Value,
     expect_installed: Option<bool>,
     expect_error: Option<String>,
@@ -50,17 +48,12 @@ struct InstallerVector {
 fn golden_installer_vectors_in_isolated_temp_home() {
     let raw = include_str!("../../../Tests/golden/ingest_payloads.json");
     let golden: GoldenIngestFile = serde_json::from_str(raw).expect("parse ingest_payloads.json");
-    assert!(golden.installer_vectors.len() >= 6);
+    assert!(golden.installer_vectors.len() >= 3);
     let forwarder = b"#!/bin/bash\nexit 0\n";
 
     for vec in golden.installer_vectors {
         let tmp = TempDirGuard::new(&vec.id);
-        let grok_home = if vec.use_custom_grok_home {
-            Some(tmp.path.join("custom-grok"))
-        } else {
-            None
-        };
-        let installer = HookInstaller::new(&tmp.path, grok_home);
+        let installer = HookInstaller::new(&tmp.path);
         let platform = PlatformId::from_slug(&vec.platform).expect("valid platform");
         let cfg_path = installer.config_path_for_active(platform).expect("config path");
 
@@ -108,7 +101,7 @@ fn golden_installer_vectors_in_isolated_temp_home() {
     #[cfg(unix)]
     {
         let tmp = TempDirGuard::new("installer-symlink-rejection");
-        let installer = HookInstaller::new(&tmp.path, None);
+        let installer = HookInstaller::new(&tmp.path);
         let target = tmp.path.join("real-target.json");
         fs::write(&target, b"{}").unwrap();
         let codex_path = installer.config_path_for_active(PlatformId::Codex).unwrap();

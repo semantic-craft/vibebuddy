@@ -1,11 +1,14 @@
 use crate::cli::ALL_VOICE_PROVIDERS;
 use sonori_audio::{
-    base64_encode, build_provider_request, decode_audio_to_pcm24k_mono, parse_provider_response,
-    wrap_pcm16_as_wav, ContinuousPcmQueue, ProviderSynthesisConfig, ProviderWireResponse,
+    base64_encode, build_provider_request, build_summary_http_request, decode_audio_to_pcm24k_mono,
+    format_news_broadcast, parse_provider_response, parse_summary_http_response,
+    resolve_project_name, summary_provider_voice_slot, wrap_pcm16_as_wav, ContinuousPcmQueue,
+    ProviderSynthesisConfig, ProviderWireResponse, SummaryCompletionEnvelope, SummaryJob,
+    SummaryOutcome, SummaryPipeline, SummaryTransport,
 };
 use sonori_contract::{
     CredentialReadStatus, GenerationId, IngestEvent, PlaybackTransition, SpeakerIdentity,
-    VoiceProvider,
+    SummaryForm, SummaryProvider, VoiceProvider,
 };
 use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{
@@ -39,6 +42,8 @@ pub enum RuntimeCommand {
         rate: f32,
         volume: f32,
         generation: GenerationId,
+        summary_provider: SummaryProvider,
+        summary_form: SummaryForm,
     },
     AuditionVoice {
         speaker: SpeakerIdentity,
@@ -121,6 +126,8 @@ impl AsyncResidentRuntime {
                     });
                 let preview_mode = config.preview_mode;
                 let prefs = config.source_preferences.clone();
+                let hook_is_isolated = config.is_isolated;
+                let hook_data_dir = config.data_directory.clone();
                 if let Ok(handle) = thread::Builder::new()
                     .name("sonori-hook-worker".to_string())
                     .spawn(move || {
@@ -136,8 +143,22 @@ impl AsyncResidentRuntime {
                         if tokens.is_empty() {
                             tokens.push("sonori-local-token".to_string());
                         }
+                        let home_dir = if hook_is_isolated {
+                            hook_data_dir
+                                .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+                                .unwrap_or_else(|| PathBuf::from("/Users/test"))
+                        } else {
+                            std::env::var_os("HOME")
+                                .map(PathBuf::from)
+                                .or_else(|| hook_data_dir)
+                                .unwrap_or_else(|| PathBuf::from("/Users/test"))
+                        };
                         let endpoint = HookEndpoint {
                             tokens,
+                            context: sonori_ingest::HookDecodeContext {
+                                home_dir,
+                                ..Default::default()
+                            },
                             preview_mode,
                             ..Default::default()
                         };
@@ -279,18 +300,21 @@ impl AsyncResidentRuntime {
             .spawn(move || {
                 let mut pcm_queue = ContinuousPcmQueue::new(GenerationId(0));
                 let mut av_engine = AvSpeechEngine::new();
+                let mut summary_pipeline = SummaryPipeline::new();
 
                 while !audio_shutdown.load(Ordering::SeqCst) {
                     match audio_rx.recv_timeout(Duration::from_millis(50)) {
                         Ok(RuntimeCommand::SynthesizeAndPlay {
                             report_id,
-                            speaker: _,
+                            speaker,
                             provider,
                             voice_id,
                             text,
                             rate,
                             volume,
                             generation,
+                            summary_provider,
+                            summary_form,
                         }) => {
                             pcm_queue.advance_generation(generation);
                             let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
@@ -300,6 +324,20 @@ impl AsyncResidentRuntime {
                                 },
                             ));
 
+                            let project_name = resolve_project_name(&speaker);
+                            let summary_slot = summary_provider_voice_slot(summary_provider);
+                            let summary_key = audio_cache.lock().unwrap().get(&summary_slot).cloned();
+                            let spoken_text = Self::prepare_news_broadcast_text(
+                                &mut summary_pipeline,
+                                &report_id,
+                                &project_name,
+                                &text,
+                                summary_provider,
+                                summary_form,
+                                summary_key.as_deref(),
+                                audio_isolated,
+                            );
+
                             let api_key = provider
                                 .and_then(|p| audio_cache.lock().unwrap().get(&p).cloned());
                             let synth_res = Self::execute_synthesis_job(
@@ -307,7 +345,7 @@ impl AsyncResidentRuntime {
                                 &mut av_engine,
                                 provider,
                                 &voice_id,
-                                &text,
+                                &spoken_text,
                                 rate,
                                 volume,
                                 generation,
@@ -393,6 +431,46 @@ impl AsyncResidentRuntime {
 
     pub fn data_directory(&self) -> Option<&Path> {
         self.data_directory.as_deref()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_news_broadcast_text(
+        pipeline: &mut SummaryPipeline,
+        report_id: &str,
+        project_name: &str,
+        raw_text: &str,
+        summary_provider: SummaryProvider,
+        summary_form: SummaryForm,
+        summary_key: Option<&str>,
+        is_isolated: bool,
+    ) -> String {
+        if !is_isolated {
+            if let Some(key) = summary_key.filter(|k| !k.trim().is_empty()) {
+                let job = SummaryJob {
+                    report_id: report_id.to_string(),
+                    speaker_title: project_name.to_string(),
+                    is_opening: false,
+                    manual_retry: false,
+                    raw_body: raw_text.to_string(),
+                    task_context: format!("project:{project_name}"),
+                    persona_prompt: "news_broadcast".to_string(),
+                    reading_mode_original_language: false,
+                    target_lang: "zh-CN".to_string(),
+                    voice_locale: Some("zh-CN".to_string()),
+                    form: summary_form,
+                    primary_provider: summary_provider,
+                    fallback_provider: None,
+                    cancelled: false,
+                };
+                let mut transport = LiveHttpSummaryTransport {
+                    api_key: key.to_string(),
+                };
+                if let SummaryOutcome::Ready { text, .. } = pipeline.execute(&job, &mut transport) {
+                    return format_news_broadcast(project_name, &text);
+                }
+            }
+        }
+        format_news_broadcast(project_name, raw_text)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -562,6 +640,8 @@ impl AsyncResidentRuntime {
             rate: 1.0,
             volume: 1.0,
             generation: GenerationId(1),
+            summary_provider: SummaryProvider::Gemini,
+            summary_form: SummaryForm::Short,
         });
         let start = Instant::now();
         let mut saw_cred = false;
@@ -597,5 +677,29 @@ impl AsyncResidentRuntime {
 impl Drop for AsyncResidentRuntime {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+struct LiveHttpSummaryTransport {
+    api_key: String,
+}
+
+impl SummaryTransport for LiveHttpSummaryTransport {
+    fn complete(
+        &mut self,
+        provider: SummaryProvider,
+        prompt: &str,
+        _is_rewrite: bool,
+    ) -> SummaryCompletionEnvelope {
+        let (url, headers, body) = build_summary_http_request(provider, &self.api_key, prompt);
+        match MacosHttpClient::execute(&url, "POST", &headers, &body, 10.0) {
+            Ok((status, _, raw_body)) => parse_summary_http_response(provider, status, &raw_body),
+            Err(_) => SummaryCompletionEnvelope {
+                http_status: 500,
+                finish_reason: None,
+                has_tool_calls: false,
+                text: None,
+            },
+        }
     }
 }

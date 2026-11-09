@@ -117,6 +117,7 @@ pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelop
     }
     let _ = core.session.drain_runtime_events();
     core.revision = core.revision.saturating_add(1);
+    core.write_hook_preview_status();
 }
 
 fn sync_user_intent_to_workbench(core: &mut HostRuntimeCore, intent: &UserIntent) {
@@ -176,8 +177,8 @@ fn sync_user_intent_to_workbench(core: &mut HostRuntimeCore, intent: &UserIntent
             core.workbench.quiet_hours_start = *start_hour;
             core.workbench.quiet_hours_end = *end_hour;
         }
-        UserIntent::SetAnnouncesTurnStart { enabled } => {
-            core.workbench.announces_turn_start = *enabled;
+        UserIntent::SetAnnouncesTurnStart { .. } => {
+            core.workbench.announces_turn_start = false;
         }
         UserIntent::SetAnnouncesTurnFinish { enabled } => {
             core.workbench.announces_turn_finish = *enabled;
@@ -189,14 +190,16 @@ fn sync_user_intent_to_workbench(core: &mut HostRuntimeCore, intent: &UserIntent
             core.workbench.prefix_mode = *mode;
             core.workbench.custom_prefix = custom_prefix.clone();
         }
-        UserIntent::SetIntroducesSessions { enabled } => {
-            core.workbench.introduces_sessions = *enabled;
+        UserIntent::SetIntroducesSessions { .. } => {
+            core.workbench.introduces_sessions = false;
         }
         UserIntent::SelectSummaryProvider { provider } => {
             core.workbench.summary_provider = *provider;
+            core.session.summary_provider = *provider;
         }
         UserIntent::SelectSummaryForm { form } => {
             core.workbench.summary_form = *form;
+            core.session.summary_form = *form;
         }
         UserIntent::SetGlobalPersona { persona_id } => {
             core.workbench.global_persona_id = persona_id.clone();
@@ -329,6 +332,9 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
             core.session.sync_activation_policy();
         }
         WorkbenchUiIntent::IngestReport { event } => {
+            if event.is_opening {
+                return;
+            }
             let now_secs = if event.received_at_secs > 0 {
                 event.received_at_secs
             } else {
@@ -384,16 +390,45 @@ pub fn apply_credential_action(
             wait_for_worker = true;
         }
         CredentialAction::SaveSummaryKey { provider, secret } => {
-            if secret.trim().is_empty() {
+            let trimmed = secret.trim().to_string();
+            if trimmed.is_empty() {
                 return Err("summary key cannot be empty".to_string());
             }
             core.workbench.summary_provider = provider;
+            core.session.summary_provider = provider;
             core.workbench.summary_connected = true;
+            let voice_slot = match provider {
+                SummaryProvider::Gemini => VoiceProvider::Gemini,
+                SummaryProvider::Qwen => VoiceProvider::Qwen,
+                SummaryProvider::Openai => VoiceProvider::Openai,
+                SummaryProvider::Deepseek => VoiceProvider::Deepseek,
+                SummaryProvider::Grok => VoiceProvider::Grok,
+            };
+            core.session
+                .runtime
+                .dispatch(RuntimeCommand::SaveProviderSecret {
+                    provider: voice_slot,
+                    secret: trimmed,
+                });
+            wait_for_worker = true;
         }
         CredentialAction::DeleteSummaryKey { provider } => {
             if core.workbench.summary_provider == provider {
                 core.workbench.summary_connected = false;
             }
+            let voice_slot = match provider {
+                SummaryProvider::Gemini => VoiceProvider::Gemini,
+                SummaryProvider::Qwen => VoiceProvider::Qwen,
+                SummaryProvider::Openai => VoiceProvider::Openai,
+                SummaryProvider::Deepseek => VoiceProvider::Deepseek,
+                SummaryProvider::Grok => VoiceProvider::Grok,
+            };
+            core.session
+                .runtime
+                .dispatch(RuntimeCommand::DeleteProviderSecret {
+                    provider: voice_slot,
+                });
+            wait_for_worker = true;
         }
         CredentialAction::RefreshCredentials => {
             core.session

@@ -5,6 +5,7 @@ import XCTest
 @MainActor
 final class ExoskeletonLifecycleTests: XCTestCase {
     func testAppDelegateDockPolicyTransitionsAndSingletonShellWindows() throws {
+        let hostProcessPolicy = NSApplication.shared.activationPolicy()
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         let sink = RecordingActivationPolicySink()
         let delegate = AppDelegate(
@@ -16,9 +17,11 @@ final class ExoskeletonLifecycleTests: XCTestCase {
 
         XCTAssertEqual(sink.currentPolicy, .accessory)
         XCTAssertEqual(delegate.lastAppliedPolicy, .accessory)
+        XCTAssertEqual(NSApplication.shared.activationPolicy(), hostProcessPolicy)
 
         try bridge.dispatch(.openWindow(.lineup))
         XCTAssertEqual(sink.currentPolicy, .regular)
+        XCTAssertEqual(NSApplication.shared.activationPolicy(), hostProcessPolicy)
         let lineupWin1 = try XCTUnwrap(delegate.shellWindows[.lineup])
         let lineupWin2 = delegate.ensureShellWindow(for: .lineup)
         XCTAssertTrue(lineupWin1 === lineupWin2)
@@ -126,10 +129,10 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         XCTAssertTrue(bridge.snapshot.visibleWindows.contains(.lineup))
         XCTAssertEqual(bridge.snapshot.lineupWall.selectedSpeaker, speaker)
 
-        panel.triggerInspectPlatformDefault("claude-code")
+        panel.triggerInspectPlatformDefault("antigravity")
         XCTAssertEqual(
             bridge.snapshot.lineupWall.selectedSpeaker,
-            SpeakerIdentity.platformSpeaker("claude-code")
+            SpeakerIdentity.platformSpeaker("antigravity")
         )
 
         panel.triggerQuit()

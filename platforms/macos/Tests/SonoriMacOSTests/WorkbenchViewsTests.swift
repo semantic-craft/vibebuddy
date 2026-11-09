@@ -11,15 +11,15 @@ final class WorkbenchViewsTests: XCTestCase {
 
         let initialWall = LineupWallViewModel(snapshot: bridge.snapshot)
         XCTAssertEqual(initialWall.platforms.count, bridge.snapshot.settings.platforms.items.count)
-        XCTAssertGreaterThanOrEqual(initialWall.platforms.count, 8)
+        XCTAssertEqual(initialWall.platforms.count, 6)
         XCTAssertEqual(initialWall.selectedPlatformId, nil)
         XCTAssertEqual(initialWall.lifecycleFilter, .active)
         XCTAssertEqual(initialWall.windowSize, CGSize(width: 1180, height: 740))
 
-        bridge.send(.selectLineupPlatform("claude-code"))
+        bridge.send(.selectLineupPlatform("antigravity"))
         bridge.send(.setLineupSearchQuery("重构"))
         let filteredWall = LineupWallViewModel(snapshot: bridge.snapshot)
-        XCTAssertEqual(filteredWall.selectedPlatformId, "claude-code")
+        XCTAssertEqual(filteredWall.selectedPlatformId, "antigravity")
         XCTAssertEqual(filteredWall.searchQuery, "重构")
 
         bridge.send(.selectLineupPlatform(nil))
@@ -88,14 +88,14 @@ final class WorkbenchViewsTests: XCTestCase {
         XCTAssertEqual(drilldown.activeTab, .platforms)
         XCTAssertEqual(drilldown.inspectedPlatform?.id, "codex")
 
-        bridge.send(.setPlatformEnabled(platformId: "claude-code", enabled: true))
-        bridge.send(.installPlatformHook(platformId: "claude-code"))
+        bridge.send(.setPlatformEnabled(platformId: "antigravity", enabled: true))
+        bridge.send(.installPlatformHook(platformId: "antigravity"))
         let afterHook = ShellSettingsViewModel(snapshot: bridge.snapshot.settings)
         XCTAssertEqual(
-            afterHook.platforms.items.first(where: { $0.id == "claude-code" })?.link.state,
+            afterHook.platforms.items.first(where: { $0.id == "antigravity" })?.link.state,
             "watching"
         )
-        bridge.send(.uninstallPlatformHook(platformId: "claude-code"))
+        bridge.send(.uninstallPlatformHook(platformId: "antigravity"))
         bridge.send(.inspectSettingsPlatform(nil))
         XCTAssertNil(bridge.snapshot.settings.platforms.inspectedPlatformId)
 
@@ -138,9 +138,9 @@ final class WorkbenchViewsTests: XCTestCase {
         XCTAssertEqual(initial.steps.count, 3)
         XCTAssertTrue(initial.showsCautionBanner)
 
-        bridge.send(.setPlatformEnabled(platformId: "claude-code", enabled: true))
+        bridge.send(.setPlatformEnabled(platformId: "antigravity", enabled: true))
         XCTAssertEqual(
-            bridge.snapshot.onboarding.sources.first(where: { $0.platformId == "claude-code" })?.enabled,
+            bridge.snapshot.onboarding.sources.first(where: { $0.platformId == "antigravity" })?.enabled,
             true
         )
 

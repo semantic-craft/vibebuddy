@@ -8,8 +8,9 @@ cargo build --release -p sonori-host-api
 if [[ -n "${FIXTURE_PRODUCTS:-}" ]]; then
   bin_dir="$FIXTURE_PRODUCTS"
 else
-  swift build -c release --package-path platforms/macos --product Sonori
   bin_dir="$(swift build -c release --package-path platforms/macos --show-bin-path)"
+  rm -f "$bin_dir/Sonori"
+  swift build -c release --package-path platforms/macos --product Sonori
 fi
 app_dir="${SONORI_APP_DIR:-$PWD/dist/Sonori.app}"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
