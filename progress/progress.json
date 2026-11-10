@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "e045e9430053d9843f5a4499a3be1d063a018671",
+    "main": "a949b959a9ff11803973bb6f76a3cbc3a3326a47",
     "open_pulls": [],
     "pulls": [
       {
@@ -621,6 +621,30 @@
         "merged": true,
         "number": 387,
         "state": "closed"
+      },
+      {
+        "base": "e2f4fa6a83375aac59daa43e7f865e8d8a7a1345",
+        "head": "6b10b5a028aa9e068285690431cda0e33e67d65c",
+        "merge_commit": "02a8ad288ad23c0ce677584e79e5a97e761923e1",
+        "merged": true,
+        "number": 392,
+        "state": "closed"
+      },
+      {
+        "base": "02a8ad288ad23c0ce677584e79e5a97e761923e1",
+        "head": "481f39effb677e10ff9c438d6fd0c15a8bd1f5eb",
+        "merge_commit": "a8b99adf5a761b7f78d8ae1bce376c8abfbeff6a",
+        "merged": true,
+        "number": 393,
+        "state": "closed"
+      },
+      {
+        "base": "a8b99adf5a761b7f78d8ae1bce376c8abfbeff6a",
+        "head": "dfda423587c3b3a9ecabc36bcf8cc534665b4c69",
+        "merge_commit": "800d944417af164852547176d4d557e175a7f7c6",
+        "merged": true,
+        "number": 394,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -697,7 +721,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-10T11:29:12.114534Z",
+  "observed_at": "2026-11-10T19:36:14.265320Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1244,28 +1268,28 @@
           "title": "Cindy 本机回报播报"
         },
         {
-          "id": "silent-bulletin",
-          "title": "静音新闻简报与会话便签跳回",
-          "status": "done",
-          "summary": "已合并静音文本播报模式、单会话便签归并、三栏电报加自定义文风撰稿线程、SessionLocator 会话跳回与原生灵动岛微章及可拖拽角落便签栈。离线与隔离打包全链路检查通过；日常安装与物理刘海观感留作可选核验。",
           "evidence": [
             {
               "kind": "pull",
-              "ref": 392,
-              "note": "契约、Hook 定位请求头与 BulletinBoard 纯内存状态机。"
+              "note": "契约、Hook 定位请求头与 BulletinBoard 纯内存状态机。",
+              "ref": 392
             },
             {
               "kind": "pull",
-              "ref": 393,
-              "note": "独立新闻撰稿线程与 macOS 会话聚焦执行器。"
+              "note": "独立新闻撰稿线程与 macOS 会话聚焦执行器。",
+              "ref": 393
             },
             {
               "kind": "pull",
-              "ref": 394,
-              "note": "C ABI 快照投影、灵动岛微章与角落便签栈、菜单栏静音图形与文档。"
+              "note": "C ABI 快照投影、灵动岛微章与角落便签栈、菜单栏静音图形与文档。",
+              "ref": 394
             }
           ],
-          "next": "日常更新安装后按需核对真实摘要模型文风与多显示器拖拽停靠。"
+          "id": "silent-bulletin",
+          "next": "日常更新安装后按需核对真实摘要模型文风与多显示器拖拽停靠。",
+          "status": "done",
+          "summary": "已合并静音文本播报模式、单会话便签归并、三栏电报加自定义文风撰稿线程、SessionLocator 会话跳回与原生灵动岛微章及可拖拽角落便签栈。离线与隔离打包全链路检查通过；日常安装与物理刘海观感留作可选核验。",
+          "title": "静音新闻简报与会话便签跳回"
         }
       ],
       "title": "下一步与覆盖范围"
