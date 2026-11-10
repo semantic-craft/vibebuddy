@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 菜单栏可见性要看实际像素，状态栏项存在和 isVisible 都不够
+- 出事：2026-11-10 日常安装验收中，Sonori 状态栏项、模板图和 `isVisible` 均正常，Dimble 仍将实际铃铛收起；只查原生对象会漏掉这一层。Apple 的 [NSStatusItem.isVisible 文档](https://developer.apple.com/documentation/appkit/nsstatusitem/isvisible)也明确空间不足时仍可返回 true。
+- 修复：本次用真实日常 App 的系统截图与辅助功能入口验证显示、隐藏、同位置恢复和点击面板；临时退出 Dimble 排除其影响后恢复运行，按用户选择保留其设置并将互操作限制写入 HANDOFF。
+- Done right: 单元测试、原生对象、系统像素与日常安装分别记录证据。菜单栏管理程序造成的隐藏单独核实，不把对象存在或其他图标的替代启动器当作原铃铛显示通过。
+- Seen 1x (2026-11-10)
+
 ### 原生状态栏项必须随显示设置双向收敛，宿主回归必须进入统一检查
 - 出事：#380 将 SwiftUI 的 `MenuBarExtra(isInserted:)` 改成手工管理 `NSStatusItem`，隐藏后未重建；#384 的真实 AppKit 回归和隔离 App 设置操作均复现重新开启后状态项仍为空。原 `scripts/check` 漏跑 Swift 测试，使宿主回归与已取消回合开始音的旧断言一起漏检。
 - 修复：`SuzuStatusController.update` 在显示时先幂等创建再配置，保留禁用系统安装的测试策略；`scripts/check` 构建 Rust ABI 库并运行原生 Swift 测试。
