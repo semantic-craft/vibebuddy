@@ -132,6 +132,7 @@ impl LiveHostSession {
                         summary_form: self.summary_form,
                     });
                 }
+                DomainEffect::PrepareEditorial(_) | DomainEffect::FocusSession { .. } => {}
                 DomainEffect::PersistSettingsOnly => {
                     if let Some(path) = &self.state_json_path {
                         let _ = StateBootstrap::save_domain_settings_atomically(

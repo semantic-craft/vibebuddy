@@ -15,9 +15,29 @@ esac
 TOKEN_FILE="${SONORI_HOOK_TOKEN_FILE:-$HOME/Library/Application Support/Sonori/hook-token}"
 TOKEN=$(head -c 257 "$TOKEN_FILE" 2>/dev/null) || exit 0
 [ "${#TOKEN}" -ge 32 ] && [ "${#TOKEN}" -le 256 ] || exit 0
+clean_hdr() { printf '%s' "${1:-}" | tr -d '\r\n\000-\037' | cut -c1-160; }
+RAW_TTY=$(ps -o tty= -p "${PPID:-0}" 2>/dev/null | tr -d ' \t\r\n' || true)
+case "$RAW_TTY" in
+  ""|"??"|"-") PARENT_TTY="" ;;
+  /dev/*) PARENT_TTY=$(clean_hdr "$RAW_TTY") ;;
+  *) PARENT_TTY=$(clean_hdr "/dev/$RAW_TTY") ;;
+esac
+CLIENT_PID=$(clean_hdr "${PPID:-}")
+TERM_PROG=$(clean_hdr "${TERM_PROGRAM:-}")
+BUNDLE_ID=$(clean_hdr "${__CFBundleIdentifier:-}")
+HERDR_PANE=$(clean_hdr "${HERDR_PANE_ID:-}")
+HERDR_SOCK=$(clean_hdr "${HERDR_SOCKET_PATH:-}")
+TMUX_PANE_VAL=$(clean_hdr "${TMUX_PANE:-}")
 printf '%s' "$BODY" | curl --silent --connect-timeout 0.25 --max-time 2 -o /dev/null \
   -H @/dev/fd/3 -X POST --data-binary @- \
   "http://127.0.0.1:${SONORI_HOOK_PORT:-9876}/hook?agent=${1:-}&event=${2:-}" 3<<AUTH || true
 Authorization: Bearer $TOKEN
+X-Sonori-Client-Pid: $CLIENT_PID
+X-Sonori-Tty: $PARENT_TTY
+X-Sonori-Term-Program: $TERM_PROG
+X-Sonori-Bundle-Id: $BUNDLE_ID
+X-Sonori-Herdr-Pane: $HERDR_PANE
+X-Sonori-Herdr-Socket: $HERDR_SOCK
+X-Sonori-Tmux-Pane: $TMUX_PANE_VAL
 AUTH
 exit 0

@@ -1,12 +1,14 @@
+use crate::bulletin::BulletinBoard;
 use crate::settings::{
     is_platform_enabled, platform_awaits_opt_in, set_platform_enabled, DomainSettings,
 };
 use crate::speaker::{dropped_report_ids, RetainedReport};
 use sonori_contract::{
-    canonical_platforms, is_canonical_platform, AppStoreSnapshot, CoreReducer, DomainCommand,
-    DomainEffect, GenerationId, IngestEvent, PlatformLink, PlatformSnapshotEntry, PlaybackPhase,
-    PlaybackTransition, ReportPlaybackState, RetentionLimits, SpeakerIdentity, SpeakerPolicy,
-    SpeakerProfile, SpeakerSnapshotEntry, UserIntent, ViewModelSnapshot, VoiceResolution,
+    canonical_platforms, is_canonical_platform, AppStoreSnapshot, BroadcastMode, CoreReducer,
+    DomainCommand, DomainEffect, EditorialRequest, GenerationId, IngestEvent, PlatformLink,
+    PlatformSnapshotEntry, PlaybackPhase, PlaybackTransition, ReportPlaybackState, RetentionLimits,
+    SpeakerIdentity, SpeakerPolicy, SpeakerProfile, SpeakerSnapshotEntry, UserIntent,
+    ViewModelSnapshot, VoiceResolution,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,6 +19,7 @@ pub struct EphemeralInbox {
     pub queued_report_ids: Vec<String>,
     pub seen_report_ids: BTreeSet<String>,
     pub introduced_sessions: BTreeSet<SpeakerIdentity>,
+    pub bulletin_board: BulletinBoard,
     pub is_paused: bool,
     pub generation: u64,
 }
@@ -245,25 +248,56 @@ impl CoreReducer for CoreState {
 
                 self.ephemeral.generation += 1;
                 let gen = GenerationId(self.ephemeral.generation);
-                self.ephemeral
-                    .queued_report_ids
-                    .push(event.report_id.clone());
-                self.ephemeral
-                    .report_states
-                    .insert(event.report_id.clone(), ReportPlaybackState::Queued);
-                self.ephemeral
-                    .introduced_sessions
-                    .insert(event.agent.clone());
-
                 let resolved_speaker = self.resolve_speaker(&event.agent);
+                let mode = self.settings.bulletin.mode;
+
+                if mode.speaks_audio() {
+                    self.ephemeral.queued_report_ids.push(event.report_id.clone());
+                    self.ephemeral
+                        .report_states
+                        .insert(event.report_id.clone(), ReportPlaybackState::Queued);
+                    self.ephemeral.introduced_sessions.insert(event.agent.clone());
+                } else {
+                    self.ephemeral
+                        .report_states
+                        .insert(event.report_id.clone(), ReportPlaybackState::Skipped);
+                }
+
+                let admitted_locator = (!event.is_opening && mode.shows_bulletin()).then(|| {
+                    self.ephemeral.bulletin_board.admit_or_supersede(
+                        &event,
+                        resolved_speaker.clone(),
+                        self.settings.bulletin.capacity,
+                        gen,
+                    )
+                });
+
                 if !self.ephemeral.is_paused {
-                    effects.push(DomainEffect::SynthesizeAndSpeak {
-                        report_id: event.report_id.clone(),
-                        speaker: resolved_speaker,
-                        text: event.body_text.clone(),
-                        task_context: event.task_context.clone(),
-                        generation: gen,
-                    });
+                    if mode == BroadcastMode::Voice {
+                        effects.push(DomainEffect::SynthesizeAndSpeak {
+                            report_id: event.report_id.clone(),
+                            speaker: resolved_speaker,
+                            text: event.body_text.clone(),
+                            task_context: event.task_context.clone(),
+                            generation: gen,
+                        });
+                    } else if mode.speaks_audio() || admitted_locator.is_some() {
+                        let conversation_key = admitted_locator
+                            .map(|l| l.conversation_key)
+                            .unwrap_or_else(|| BulletinBoard::effective_locator(&event).conversation_key);
+                        effects.push(DomainEffect::PrepareEditorial(EditorialRequest {
+                            report_id: event.report_id.clone(),
+                            conversation_key,
+                            speaker: resolved_speaker,
+                            raw_text: event.body_text.clone(),
+                            task_context: event.task_context.clone(),
+                            style_preset: self.settings.bulletin.style_preset,
+                            style_prompt: self.settings.bulletin.style_prompt.clone(),
+                            generation: gen,
+                            refine_bulletin: !event.is_opening,
+                            speak_audio: mode.speaks_audio(),
+                        }));
+                    }
                 }
                 self.ephemeral.reports.push(event);
                 self.trim_retention(now_secs);
@@ -295,6 +329,12 @@ impl CoreReducer for CoreState {
                         .retain(|id| id != &report_id);
                 }
             },
+            DomainCommand::BulletinRefined { conversation_key, report_id, generation, content } => {
+                self.ephemeral.bulletin_board.apply_refinement(&conversation_key, &report_id, generation, content);
+            }
+            DomainCommand::SessionFocusFinished { conversation_key, failure } => {
+                self.ephemeral.bulletin_board.record_jump_failure(&conversation_key, failure);
+            }
             DomainCommand::Intent(intent) => match intent {
                 UserIntent::SetPlatformEnabled {
                     platform_id,
@@ -410,6 +450,43 @@ impl CoreReducer for CoreState {
                     }
                     effects.push(DomainEffect::PersistSettingsOnly);
                 }
+                UserIntent::SetBroadcastMode { mode } => {
+                    self.settings.bulletin.mode = mode;
+                    if mode == BroadcastMode::SilentBulletin {
+                        for id in self.ephemeral.queued_report_ids.drain(..) {
+                            self.ephemeral
+                                .report_states
+                                .insert(id, ReportPlaybackState::Skipped);
+                        }
+                    }
+                    effects.push(DomainEffect::PersistSettingsOnly);
+                }
+                UserIntent::SetBulletinSurface { surface } => { self.settings.bulletin.surface = surface; effects.push(DomainEffect::PersistSettingsOnly); }
+                UserIntent::SetBulletinCapacity { capacity } => { self.settings.bulletin.capacity = capacity; effects.push(DomainEffect::PersistSettingsOnly); }
+                UserIntent::SetBulletinAnchor { anchor } => { self.settings.bulletin.anchor = anchor.sanitized(); effects.push(DomainEffect::PersistSettingsOnly); }
+                UserIntent::SetBulletinStyle { preset, prompt } => {
+                    self.settings.bulletin.style_preset = preset;
+                    self.settings.bulletin.style_prompt = prompt;
+                    self.settings.bulletin = self.settings.bulletin.clone().sanitized();
+                    effects.push(DomainEffect::PersistSettingsOnly);
+                }
+                UserIntent::ActivateBulletinSlip { conversation_key } => {
+                    if let Some(locator) = self
+                        .ephemeral
+                        .bulletin_board
+                        .mark_visited(&conversation_key)
+                    {
+                        effects.push(DomainEffect::FocusSession {
+                            conversation_key,
+                            locator,
+                        });
+                    }
+                }
+                UserIntent::DismissBulletinSlip { conversation_key } => { self.ephemeral.bulletin_board.dismiss(&conversation_key); }
+                UserIntent::ClearVisitedBulletins => { self.ephemeral.bulletin_board.clear_visited(); }
+                UserIntent::ClearAllBulletins => { self.ephemeral.bulletin_board.clear_all(); }
+                UserIntent::SetBulletinOverflowExpanded { expanded } => { self.ephemeral.bulletin_board.overflow_expanded = expanded; }
+                UserIntent::SetNotchTrayExpanded { expanded } => { self.ephemeral.bulletin_board.notch_expanded = expanded; }
             },
             DomainCommand::TickRetention { now_secs } => {
                 self.trim_retention(now_secs);

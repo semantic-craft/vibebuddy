@@ -131,7 +131,9 @@ impl<B: SystemSpeechBackend> PlaybackSessionMachine<B> {
         transport: &mut dyn SpeechTransport,
     ) -> PlaybackSessionOutcome {
         match effect {
-            DomainEffect::PersistSettingsOnly => PlaybackSessionOutcome::empty(),
+            DomainEffect::PersistSettingsOnly
+            | DomainEffect::PrepareEditorial(_)
+            | DomainEffect::FocusSession { .. } => PlaybackSessionOutcome::empty(),
             DomainEffect::SpeakFailureNotice {
                 report_id,
                 speaker: _,
