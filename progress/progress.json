@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "333d5dc7f8e553638e42b860d734dc61b301f0bd",
+    "main": "25cf392b42109d3cddb842d05b88eedf0e060ab9",
     "open_pulls": [],
     "pulls": [
       {
@@ -613,6 +613,14 @@
         "merged": true,
         "number": 385,
         "state": "closed"
+      },
+      {
+        "base": "abb5beb68b9c80baf1a874d175c7c070760e538c",
+        "head": "2543c4e5da0e23fb0716a32a610146f8a387fa80",
+        "merge_commit": "25cf392b42109d3cddb842d05b88eedf0e060ab9",
+        "merged": true,
+        "number": 387,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -689,7 +697,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-10T06:53:33.661516Z",
+  "observed_at": "2026-11-10T10:02:59.154309Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1008,6 +1016,11 @@
               "kind": "file",
               "note": "统一门禁运行原生宿主回归。",
               "ref": "scripts/check"
+            },
+            {
+              "kind": "pull",
+              "note": "日常安装、真实菜单栏显示与隐藏恢复、恢复后面板点击，以及用户保留 Dimble 现状的验收边界。",
+              "ref": 387
             }
           ],
           "id": "menu-icon-lifecycle",
@@ -1110,6 +1123,11 @@
               "kind": "release",
               "note": "0.14.0 build 33 arm64 公开包与 Cindy 插件包发布，Developer ID 签名、公证、staple 和 Gatekeeper 通过。",
               "ref": "v0.14.0"
+            },
+            {
+              "kind": "pull",
+              "note": "日常安装、真实菜单栏显示与隐藏恢复、恢复后面板点击，以及用户保留 Dimble 现状的验收边界。",
+              "ref": 387
             }
           ],
           "id": "installation-record",
@@ -1319,7 +1337,8 @@
       379,
       380,
       382,
-      385
+      385,
+      387
     ]
   }
 }
