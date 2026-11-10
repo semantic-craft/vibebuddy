@@ -1,8 +1,8 @@
 use crate::types::{
     has_symlink_component, sha256_hex, AntigravityRejection, DecodeDecision,
-    IngestError, PlatformId, MAX_ANTIGRAVITY_TAIL_BYTES, MAX_TEXT_BYTES,
+    IngestError, PlatformId, MAX_ANTIGRAVITY_TAIL_BYTES, MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, format_turn_task_context, HookDecodeContext};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,7 +151,24 @@ struct AgyRecord {
     step_index: Option<i64>,
     truncated_content: bool,
     called_tools: bool,
+    tool_names: Vec<String>,
     action_needed_prompt: Option<String>,
+}
+
+fn extract_tool_names_from_tool_calls(tool_calls: Option<&Value>) -> Vec<String> {
+    let Some(arr) = tool_calls.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|call| {
+            call.as_object()
+                .and_then(|o| o.get("name").or_else(|| o.get("tool_name")))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+        })
+        .collect()
 }
 
 fn extract_ask_question_from_tool_calls(tool_calls: Option<&Value>) -> Option<String> {
@@ -312,6 +329,7 @@ fn parse_agy_records(data: &[u8], partial_first_line: bool) -> Vec<AgyRecord> {
                         || tc.as_str().map(|s| !s.is_empty()).unwrap_or(false)
                 })
                 .unwrap_or(false);
+        let tool_names = extract_tool_names_from_tool_calls(obj.get("tool_calls"));
         let action_needed_prompt = extract_ask_question_from_tool_calls(obj.get("tool_calls"));
         out.push(AgyRecord {
             record_type: record_type.to_string(),
@@ -320,6 +338,7 @@ fn parse_agy_records(data: &[u8], partial_first_line: bool) -> Vec<AgyRecord> {
             step_index,
             truncated_content,
             called_tools: has_tool_calls,
+            tool_names,
             action_needed_prompt,
         });
     }
@@ -404,10 +423,27 @@ pub(crate) fn decode_antigravity_object(
         (None, None) => String::new(),
     };
 
+    let cwd_project = obj
+        .get("cwd")
+        .or_else(|| obj.get("workspace"))
+        .or_else(|| obj.get("workspacePath"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|c| c.starts_with('/') && c.len() <= MAX_SESSION_ID_BYTES);
+    let speaker_session = match cwd_project {
+        Some(cwd) => format!("project:{cwd}"),
+        None => conversation_id.to_string(),
+    };
     let speaker = SpeakerIdentity {
         source: PlatformId::Antigravity.as_str().to_string(),
-        session_id: conversation_id.to_string(),
+        session_id: speaker_session,
     };
+
+    let turn_tools: Vec<String> = records[start_idx + 1..]
+        .iter()
+        .flat_map(|r| r.tool_names.iter().cloned())
+        .collect();
+    let task_context = format_turn_task_context(prompt.as_deref(), &turn_tools);
 
     let mut reply_records: Vec<&AgyRecord> = Vec::new();
     for rec in records[start_idx + 1..].iter().rev() {
@@ -487,6 +523,7 @@ pub(crate) fn decode_antigravity_object(
         native_id,
         false,
         joined,
+        task_context,
         None,
         received_at_secs,
         ctx,

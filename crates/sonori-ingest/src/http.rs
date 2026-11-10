@@ -201,7 +201,18 @@ impl HookEndpoint {
         };
 
         if req.agent == PlatformId::DeepSeekHarness.as_str() && !self.preview_mode {
-            return (HookStatus::Gone, Vec::new());
+            let has_transcript_path = serde_json::from_slice::<serde_json::Value>(&req.body)
+                .ok()
+                .and_then(|v| {
+                    v.get("transcript_path")
+                        .or_else(|| v.get("transcriptPath"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(|s| !s.trim().is_empty())
+                })
+                .unwrap_or(false);
+            if !has_transcript_path {
+                return (HookStatus::Gone, Vec::new());
+            }
         }
 
         let decision = match decode_hook_payload(

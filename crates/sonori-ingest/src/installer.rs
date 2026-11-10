@@ -45,6 +45,7 @@ impl HookInstaller {
     pub fn config_path_for_active(&self, platform: PlatformId) -> Option<PathBuf> {
         match platform {
             PlatformId::Codex => Some(self.home.join(".codex/hooks.json")),
+            PlatformId::DeepSeekHarness => Some(self.home.join(".dsh/hooks.json")),
             PlatformId::Antigravity => Some(self.home.join(".gemini/config/hooks.json")),
             _ => None,
         }

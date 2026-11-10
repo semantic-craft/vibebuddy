@@ -86,6 +86,8 @@ pub struct IngestEvent {
     pub agent: SpeakerIdentity,
     pub is_opening: bool,
     pub body_text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_context: Option<String>,
     pub occurred_at_secs: i64,
     pub received_at_secs: i64,
     pub source_time_unknown: bool,
@@ -365,6 +367,8 @@ pub enum DomainEffect {
         report_id: String,
         speaker: SpeakerIdentity,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task_context: Option<String>,
         generation: GenerationId,
     },
     SpeakFailureNotice {

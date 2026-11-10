@@ -9,7 +9,7 @@
 - 本机：`~/Applications/Sonori.app` 已更新为最新 6 平台原生宿主 + Rust 内核版本（0.14.0 build 33），沿用 Apple Development 固定签名，安装器按登录环境启动并核对环境变量名；保留原设置，Cindy 插件保持启用。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置，加载时自动清理已下线平台（`claude-code`、`zcode`、`grok-build`、`cursor`、`opencode`）。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，Codex／Antigravity／Cindy 走 Hook。
 - 本机声音：设置 › 声音与摘要里 OpenAI 已连接；Antigravity 平台默认设为 OpenAI marin，系统日志 `Playback` 与 `scripts/verify-antigravity.py` 已确认 `openai:marin` 在线合成与播报闭环。
-- 播报与摘要：全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 仅在「会话完成或需要确认」时播报（Codex `Stop`／`PermissionRequest`、DSH `turn/end`+`assistant/message`／`approval/asked`、Antigravity `Stop`／`waitingSteps`+`ask_question`）；完成播报统一带项目名，由指定摘要模型 API 生成两句话内的新闻播报式摘要（最多 2 句）。
+- 播报与摘要：全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 仅在「会话完成或需要确认」时播报（Codex `Stop`／`PermissionRequest`、官方 DSH `Stop`／`turn/end`／`approval/asked`、Antigravity `Stop`／`waitingSteps`+`ask_question`）；平时 0 后台轮询开销，仅在 `Stop` 钩子触发瞬间单次读取对应会话记录尾部（Codex `rollout-*.jsonl`、官方 DSH `~/.dsh/sessions/*.v4.jsonl.zstd`、Antigravity `transcript.jsonl`），提取回合三要素（项目名、用户指令、执行动作与最终结果），由指定摘要模型 API 生成两句话内的新闻播报式摘要（最多 2 句）。
 
 ### 全自动验收入口（替代常规人工点按）
 

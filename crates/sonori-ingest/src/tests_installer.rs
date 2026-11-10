@@ -112,4 +112,15 @@ fn golden_installer_vectors_in_isolated_temp_home() {
             Err(HookInstallError::Symlink)
         );
     }
+
+    let tmp_dsh = TempDirGuard::new("installer-dsh-hooks");
+    let dsh_installer = HookInstaller::new(&tmp_dsh.path);
+    dsh_installer
+        .install(PlatformId::DeepSeekHarness, forwarder)
+        .expect("install dsh stop hook");
+    assert!(dsh_installer.is_installed(PlatformId::DeepSeekHarness));
+    dsh_installer
+        .uninstall(PlatformId::DeepSeekHarness)
+        .expect("uninstall dsh stop hook");
+    assert!(!dsh_installer.is_installed(PlatformId::DeepSeekHarness));
 }
