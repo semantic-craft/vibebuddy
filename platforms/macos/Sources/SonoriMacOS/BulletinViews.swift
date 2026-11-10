@@ -90,6 +90,9 @@ public struct BulletinRootView: View {
                     .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary).frame(minHeight: 28)
                     .accessibilityIdentifier("sonori.bulletin.clearVisited")
             }
+            Button("清空") { bridge.send(.clearAllBulletins) }
+                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary).frame(minHeight: 28)
+                .accessibilityIdentifier("sonori.bulletin.clearAll")
             Button {
                 bridge.send(.setBulletinSurface(snapshot.surface == .notchBadge ? .cornerStack : .notchBadge))
             } label: {

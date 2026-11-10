@@ -155,11 +155,14 @@ fn run_bounded(mut cmd: Command, timeout: Duration) -> bool {
     }
 }
 
-fn find_herdr_binary() -> Option<String> {
+fn find_cli_binary(name: &str) -> Option<String> {
     let home_bin = std::env::var_os("HOME")
-        .map(|h| format!("{}/.local/bin/herdr", h.to_string_lossy()))
+        .map(|h| format!("{}/.local/bin/{name}", h.to_string_lossy()))
         .unwrap_or_default();
-    let found = ["/opt/homebrew/bin/herdr", "/usr/local/bin/herdr", home_bin.as_str(), "/usr/bin/herdr"]
+    let brew = format!("/opt/homebrew/bin/{name}");
+    let local = format!("/usr/local/bin/{name}");
+    let sys = format!("/usr/bin/{name}");
+    let found = [brew.as_str(), local.as_str(), home_bin.as_str(), sys.as_str()]
         .into_iter()
         .find(|cand| !cand.is_empty() && Path::new(cand).is_file())
         .map(str::to_string);
@@ -190,7 +193,7 @@ impl SessionFocusBackend for MacosSessionFocusBackend {
         for step in &plan.steps {
             match step {
                 FocusStep::HerdrPane { pane_id, socket_path } => {
-                    if let Some(bin) = find_herdr_binary() {
+                    if let Some(bin) = find_cli_binary("herdr") {
                         let mut cmd = Command::new(bin);
                         cmd.args(["agent", "focus", "--", pane_id]);
                         if let Some(sock) = socket_path {
@@ -204,10 +207,12 @@ impl SessionFocusBackend for MacosSessionFocusBackend {
                     }
                 }
                 FocusStep::TmuxPane { pane_id } => {
-                    let mut cmd = Command::new("tmux");
-                    cmd.args(["select-window", "-t", pane_id, ";", "select-pane", "-t", pane_id]);
-                    if run_bounded(cmd, Duration::from_millis(900)) {
-                        any_succeeded = true;
+                    if let Some(bin) = find_cli_binary("tmux") {
+                        let mut cmd = Command::new(bin);
+                        cmd.args(["select-window", "-t", pane_id, ";", "select-pane", "-t", pane_id]);
+                        if run_bounded(cmd, Duration::from_millis(900)) {
+                            any_succeeded = true;
+                        }
                     }
                 }
                 FocusStep::OpenDeepLink { url, .. } => {

@@ -174,7 +174,8 @@ pub(crate) fn project_bulletin_overlay(core: &HostRuntimeCore) -> BulletinOverla
         },
         collapsed_badge_headline: board
             .entries
-            .first()
+            .iter()
+            .max_by_key(|s| (s.updated_at_secs, s.generation.0))
             .map(|s| s.content.headline.clone())
             .unwrap_or_else(|| "静音简报待命".to_string()),
         visible_slips,
