@@ -237,7 +237,7 @@
         "updated_at": "2026-11-06T03:23:28Z"
       }
     ],
-    "main": "f4b2c783a47bcf43ddb754d28e3967c60ac05784",
+    "main": "63295e05080b7ea4e44d392a75b30465a3628855",
     "open_pulls": [],
     "pulls": [
       {
@@ -591,6 +591,14 @@
         "merged": true,
         "number": 380,
         "state": "closed"
+      },
+      {
+        "base": "c925e741e1a58fb868a713ded12fbe80c9e5c824",
+        "head": "9b35ec852a6924aa47056d34358141da5320e010",
+        "merge_commit": "63295e05080b7ea4e44d392a75b30465a3628855",
+        "merged": true,
+        "number": 382,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -667,7 +675,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-09T18:45:54.024218Z",
+  "observed_at": "2026-11-10T00:11:20.828892Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -691,6 +699,11 @@
               "kind": "pull",
               "note": "完成 MSIME 式 6-crate 纯 Rust 业务内核 + C ABI + 原生 macOS AppKit/SwiftUI 宿主迁移，下线已退役平台，统一 6 个受支持平台仅在完成或需确认时播报，并接入带项目名的两句话新闻播报摘要。",
               "ref": 380
+            },
+            {
+              "kind": "pull",
+              "note": "平时 0 后台开销，仅在 Stop 触发瞬间单次读取 Codex、官方 DeepSeek Harness 与 Antigravity 会话记录尾部，提取回合三要素（项目名、用户指令、执行动作与最终结果）送入两句话新闻播报摘要。",
+              "ref": 382
             },
             {
               "kind": "file",
@@ -1260,7 +1273,8 @@
       372,
       373,
       379,
-      380
+      380,
+      382
     ]
   }
 }
