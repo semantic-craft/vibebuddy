@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-10T19:36:14.265320Z</p>
-<p>Main: <code>main: a949b959a9ff11803973bb6f76a3cbc3a3326a47</code></p>
+<p>Observed: 2026-11-10T19:55:08.865978Z</p>
+<p>Main: <code>main: 2da4ccd3cac2b894b96d7d5547f650c0b0f60f98</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="msime-host-completion-news"><h3>MSIME 原生宿主架构、六平台收敛与两句话完成新闻播报</h3><span class="badge">done</span><p>全仓完成 MSIME 式三层架构迁移（7-crate Rust 内核与系统桥 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），下线 ZCode、Claude Code 与 Grok Build，保留 cindy、codex、deepseek-harness、antigravity、grok-bot、herdr 六个平台；全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 原生通知模型仅在任务完成或需用户确认时播报，并由 SummaryProvider 生成带项目名、两句话以内的新闻快讯摘要。60 项 Rust 测试、11 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 全绿。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/379">pull 379: 剥离实验性 WebView 胶水并建立分层重构切片队列。</a></li>
@@ -123,6 +123,7 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/392">pull 392: 契约、Hook 定位请求头与 BulletinBoard 纯内存状态机。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/393">pull 393: 独立新闻撰稿线程与 macOS 会话聚焦执行器。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/394">pull 394: C ABI 快照投影、灵动岛微章与角落便签栈、菜单栏静音图形与文档。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/397">pull 397: 交叉审查加固：刘海标题刷新、复用宿主视图、短拖保护与清空按钮。</a></li>
 </ul><p>Next: 日常更新安装后按需核对真实摘要模型文风与多显示器拖拽停靠。</p></article>
 </section>
 <section><h2>Open pull requests</h2><ul>
