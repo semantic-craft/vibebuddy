@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "a949b959a9ff11803973bb6f76a3cbc3a3326a47",
+    "main": "2da4ccd3cac2b894b96d7d5547f650c0b0f60f98",
     "open_pulls": [],
     "pulls": [
       {
@@ -645,6 +645,14 @@
         "merged": true,
         "number": 394,
         "state": "closed"
+      },
+      {
+        "base": "603b9b0fc0c90133345ab72c652f3cffd2959ec8",
+        "head": "fd34a2d3726286b55c58b5f9466c44d0524c3f95",
+        "merge_commit": "2da4ccd3cac2b894b96d7d5547f650c0b0f60f98",
+        "merged": true,
+        "number": 397,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -721,7 +729,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-10T19:36:14.265320Z",
+  "observed_at": "2026-11-10T19:55:08.865978Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1283,6 +1291,11 @@
               "kind": "pull",
               "note": "C ABI 快照投影、灵动岛微章与角落便签栈、菜单栏静音图形与文档。",
               "ref": 394
+            },
+            {
+              "kind": "pull",
+              "note": "交叉审查加固：刘海标题刷新、复用宿主视图、短拖保护与清空按钮。",
+              "ref": 397
             }
           ],
           "id": "silent-bulletin",
@@ -1389,7 +1402,8 @@
       387,
       392,
       393,
-      394
+      394,
+      397
     ]
   }
 }
