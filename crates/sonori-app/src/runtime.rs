@@ -1,19 +1,22 @@
 use crate::cli::ALL_VOICE_PROVIDERS;
+use crate::editorial::{
+    spawn_editorial_worker, AudioWorkerCommand, EditorialCommand, VoiceDispatchTarget,
+};
 use sonori_audio::{
-    base64_encode, build_provider_request, build_summary_http_request, decode_audio_to_pcm24k_mono,
-    format_news_broadcast, parse_provider_response, parse_summary_http_response,
-    resolve_project_name, summary_provider_voice_slot, wrap_pcm16_as_wav, ContinuousPcmQueue,
-    ProviderSynthesisConfig, ProviderWireResponse, SummaryCompletionEnvelope, SummaryJob,
-    SummaryOutcome, SummaryPipeline, SummaryTransport,
+    base64_encode, build_provider_request, decode_audio_to_pcm24k_mono, parse_provider_response,
+    wrap_pcm16_as_wav, ContinuousPcmQueue, ProviderSynthesisConfig, ProviderWireResponse,
 };
 use sonori_contract::{
-    CredentialReadStatus, GenerationId, IngestEvent, PlaybackTransition, SpeakerIdentity,
+    BulletinContent, ConversationKey, CredentialReadStatus, EditorialRequest, GenerationId,
+    IngestEvent, JumpFailureReason, PlaybackTransition, SessionLocator, SpeakerIdentity,
     SummaryForm, SummaryProvider, VoiceProvider,
 };
 use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{
-    AvSpeechEngine, CredentialSlot, CredentialVault, InMemoryKeychainBackend, MacosAudioPlayer,
-    MacosHttpClient, SystemSpeechBackend, SystemVoiceParams,
+    AvSpeechEngine, CredentialSlot, CredentialVault, FocusPlan, InMemoryKeychainBackend,
+    IsolatedSessionFocusBackend, MacosAudioPlayer, MacosHttpClient, MacosSessionFocusBackend,
+    SessionFocusBackend,
+    SystemSpeechBackend, SystemVoiceParams,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -46,6 +49,16 @@ pub enum RuntimeCommand {
         summary_provider: SummaryProvider,
         summary_form: SummaryForm,
     },
+    RunEditorial {
+        request: EditorialRequest,
+        summary_provider: SummaryProvider,
+        summary_form: SummaryForm,
+        voice_target: Option<VoiceDispatchTarget>,
+    },
+    FocusSession {
+        conversation_key: ConversationKey,
+        locator: SessionLocator,
+    },
     AuditionVoice {
         speaker: SpeakerIdentity,
         provider: Option<VoiceProvider>,
@@ -64,6 +77,16 @@ pub enum RuntimeEvent {
         connected: bool,
         error: Option<String>,
     },
+    BulletinRefined {
+        conversation_key: ConversationKey,
+        report_id: String,
+        generation: GenerationId,
+        content: BulletinContent,
+    },
+    SessionFocusFinished {
+        conversation_key: ConversationKey,
+        failure: Option<JumpFailureReason>,
+    },
     PlaybackTransition(PlaybackTransition),
 }
 
@@ -79,7 +102,9 @@ pub struct AsyncResidentRuntimeConfig {
 pub struct AsyncResidentRuntime {
     shutdown: Arc<AtomicBool>,
     cred_tx: mpsc::Sender<RuntimeCommand>,
-    audio_tx: mpsc::Sender<RuntimeCommand>,
+    editorial_tx: mpsc::Sender<EditorialCommand>,
+    audio_tx: mpsc::Sender<AudioWorkerCommand>,
+    event_tx: mpsc::Sender<RuntimeEvent>,
     event_rx: mpsc::Receiver<RuntimeEvent>,
     bound_hook_port: Option<u16>,
     is_isolated: bool,
@@ -92,7 +117,8 @@ impl AsyncResidentRuntime {
         let shutdown = Arc::new(AtomicBool::new(false));
         let (event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
-        let (audio_tx, audio_rx) = mpsc::channel::<RuntimeCommand>();
+        let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
+        let (audio_tx, audio_rx) = mpsc::channel::<AudioWorkerCommand>();
         let key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
 
@@ -292,8 +318,19 @@ impl AsyncResidentRuntime {
             workers.push(handle);
         }
 
+        if let Ok(ed_handle) = spawn_editorial_worker(
+            Arc::clone(&shutdown),
+            editorial_rx,
+            audio_tx.clone(),
+            event_tx.clone(),
+            Arc::clone(&key_cache),
+            config.is_isolated,
+        ) {
+            workers.push(ed_handle);
+        }
+
         let audio_shutdown = Arc::clone(&shutdown);
-        let audio_event_tx = event_tx;
+        let audio_event_tx = event_tx.clone();
         let audio_cache = Arc::clone(&key_cache);
         let audio_isolated = config.is_isolated;
         if let Ok(handle) = thread::Builder::new()
@@ -301,22 +338,18 @@ impl AsyncResidentRuntime {
             .spawn(move || {
                 let mut pcm_queue = ContinuousPcmQueue::new(GenerationId(0));
                 let mut av_engine = AvSpeechEngine::new();
-                let mut summary_pipeline = SummaryPipeline::new();
 
                 while !audio_shutdown.load(Ordering::SeqCst) {
                     match audio_rx.recv_timeout(Duration::from_millis(50)) {
-                        Ok(RuntimeCommand::SynthesizeAndPlay {
+                        Ok(AudioWorkerCommand::PlayPrepared {
                             report_id,
-                            speaker,
+                            speaker: _,
                             provider,
                             voice_id,
-                            text,
-                            task_context,
+                            spoken_text,
                             rate,
                             volume,
                             generation,
-                            summary_provider,
-                            summary_form,
                         }) => {
                             pcm_queue.advance_generation(generation);
                             let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
@@ -325,21 +358,6 @@ impl AsyncResidentRuntime {
                                     generation,
                                 },
                             ));
-
-                            let project_name = resolve_project_name(&speaker);
-                            let summary_slot = summary_provider_voice_slot(summary_provider);
-                            let summary_key = audio_cache.lock().unwrap().get(&summary_slot).cloned();
-                            let spoken_text = Self::prepare_news_broadcast_text(
-                                &mut summary_pipeline,
-                                &report_id,
-                                &project_name,
-                                &text,
-                                task_context.as_deref(),
-                                summary_provider,
-                                summary_form,
-                                summary_key.as_deref(),
-                                audio_isolated,
-                            );
 
                             let api_key = provider
                                 .and_then(|p| audio_cache.lock().unwrap().get(&p).cloned());
@@ -376,7 +394,7 @@ impl AsyncResidentRuntime {
                                 }
                             }
                         }
-                        Ok(RuntimeCommand::AuditionVoice {
+                        Ok(AudioWorkerCommand::AuditionVoice {
                             speaker: _,
                             provider,
                             voice_id,
@@ -399,16 +417,17 @@ impl AsyncResidentRuntime {
                                 audio_isolated,
                             );
                         }
-                        Ok(RuntimeCommand::StopPlayback) => {
+                        Ok(AudioWorkerCommand::StopPlayback) => {
                             let next_gen =
                                 GenerationId(pcm_queue.current_generation.0.saturating_add(1));
                             pcm_queue.advance_generation(next_gen);
                             av_engine.stop_immediately();
                         }
-                        Ok(RuntimeCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        Ok(AudioWorkerCommand::Shutdown)
+                        | Err(mpsc::RecvTimeoutError::Disconnected) => {
                             break;
                         }
-                        _ => {}
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
                     }
                 }
             })
@@ -419,7 +438,9 @@ impl AsyncResidentRuntime {
         Self {
             shutdown,
             cred_tx,
+            editorial_tx,
             audio_tx,
+            event_tx,
             event_rx,
             bound_hook_port,
             is_isolated: config.is_isolated,
@@ -436,50 +457,7 @@ impl AsyncResidentRuntime {
         self.data_directory.as_deref()
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn prepare_news_broadcast_text(
-        pipeline: &mut SummaryPipeline,
-        report_id: &str,
-        project_name: &str,
-        raw_text: &str,
-        turn_context: Option<&str>,
-        summary_provider: SummaryProvider,
-        summary_form: SummaryForm,
-        summary_key: Option<&str>,
-        is_isolated: bool,
-    ) -> String {
-        if !is_isolated {
-            if let Some(key) = summary_key.filter(|k| !k.trim().is_empty()) {
-                let task_context = match turn_context.map(str::trim).filter(|s| !s.is_empty()) {
-                    Some(ctx) => format!("project:{project_name} | {ctx}"),
-                    None => format!("project:{project_name}"),
-                };
-                let job = SummaryJob {
-                    report_id: report_id.to_string(),
-                    speaker_title: project_name.to_string(),
-                    is_opening: false,
-                    manual_retry: false,
-                    raw_body: raw_text.to_string(),
-                    task_context,
-                    persona_prompt: "news_broadcast".to_string(),
-                    reading_mode_original_language: false,
-                    target_lang: "zh-CN".to_string(),
-                    voice_locale: Some("zh-CN".to_string()),
-                    form: summary_form,
-                    primary_provider: summary_provider,
-                    fallback_provider: None,
-                    cancelled: false,
-                };
-                let mut transport = LiveHttpSummaryTransport {
-                    api_key: key.to_string(),
-                };
-                if let SummaryOutcome::Ready { text, .. } = pipeline.execute(&job, &mut transport) {
-                    return format_news_broadcast(project_name, &text);
-                }
-            }
-        }
-        format_news_broadcast(project_name, raw_text)
-    }
+
 
     #[allow(clippy::too_many_arguments)]
     fn execute_synthesis_job(
@@ -590,21 +568,101 @@ impl AsyncResidentRuntime {
     }
 
     pub fn dispatch(&self, cmd: RuntimeCommand) {
-        match &cmd {
+        match cmd {
             RuntimeCommand::SaveProviderSecret { .. }
             | RuntimeCommand::DeleteProviderSecret { .. }
             | RuntimeCommand::RefreshCredentials => {
                 let _ = self.cred_tx.send(cmd);
             }
-            RuntimeCommand::SynthesizeAndPlay { .. }
-            | RuntimeCommand::AuditionVoice { .. }
-            | RuntimeCommand::StopPlayback => {
-                let _ = self.audio_tx.send(cmd);
+            RuntimeCommand::SynthesizeAndPlay {
+                report_id,
+                speaker,
+                provider,
+                voice_id,
+                text,
+                task_context,
+                rate,
+                volume,
+                generation,
+                summary_provider,
+                summary_form,
+            } => {
+                let request = EditorialRequest {
+                    conversation_key: ConversationKey::new(speaker.source.clone(), speaker.session_id.clone()),
+                    report_id,
+                    speaker,
+                    raw_text: text,
+                    task_context,
+                    style_preset: sonori_contract::BulletinStylePreset::Wire,
+                    style_prompt: String::new(),
+                    generation,
+                    refine_bulletin: false,
+                    speak_audio: true,
+                };
+                let _ = self.editorial_tx.send(EditorialCommand::Process {
+                    request,
+                    summary_provider,
+                    summary_form,
+                    voice_target: Some(VoiceDispatchTarget { provider, voice_id, rate, volume }),
+                });
+            }
+            RuntimeCommand::RunEditorial {
+                request,
+                summary_provider,
+                summary_form,
+                voice_target,
+            } => {
+                let _ = self.editorial_tx.send(EditorialCommand::Process {
+                    request,
+                    summary_provider,
+                    summary_form,
+                    voice_target,
+                });
+            }
+            RuntimeCommand::FocusSession {
+                conversation_key,
+                locator,
+            } => {
+                let tx = self.event_tx.clone();
+                let isolated = self.is_isolated;
+                let _ = thread::Builder::new()
+                    .name("sonori-focus-task".to_string())
+                    .spawn(move || {
+                        let plan = FocusPlan::resolve(&locator);
+                        let failure = if isolated {
+                            let mut backend = IsolatedSessionFocusBackend::default();
+                            backend.execute(&plan)
+                        } else {
+                            let mut backend = MacosSessionFocusBackend;
+                            backend.execute(&plan)
+                        };
+                        let _ = tx.send(RuntimeEvent::SessionFocusFinished {
+                            conversation_key,
+                            failure,
+                        });
+                    });
+            }
+            RuntimeCommand::AuditionVoice {
+                speaker,
+                provider,
+                voice_id,
+                text,
+            } => {
+                let _ = self.audio_tx.send(AudioWorkerCommand::AuditionVoice {
+                    speaker,
+                    provider,
+                    voice_id,
+                    text,
+                });
+            }
+            RuntimeCommand::StopPlayback => {
+                let _ = self.audio_tx.send(AudioWorkerCommand::StopPlayback);
             }
             RuntimeCommand::Shutdown => {
                 self.shutdown.store(true, Ordering::SeqCst);
                 let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
-                let _ = self.audio_tx.send(RuntimeCommand::Shutdown);
+                let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
+                let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
             }
         }
     }
@@ -620,7 +678,8 @@ impl AsyncResidentRuntime {
     pub fn shutdown(&mut self) {
         self.shutdown.store(true, Ordering::SeqCst);
         let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
-        let _ = self.audio_tx.send(RuntimeCommand::Shutdown);
+        let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
+        let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
         for handle in self.workers.drain(..) {
             let _ = handle.join();
         }
@@ -689,26 +748,4 @@ impl Drop for AsyncResidentRuntime {
     }
 }
 
-struct LiveHttpSummaryTransport {
-    api_key: String,
-}
 
-impl SummaryTransport for LiveHttpSummaryTransport {
-    fn complete(
-        &mut self,
-        provider: SummaryProvider,
-        prompt: &str,
-        _is_rewrite: bool,
-    ) -> SummaryCompletionEnvelope {
-        let (url, headers, body) = build_summary_http_request(provider, &self.api_key, prompt);
-        match MacosHttpClient::execute(&url, "POST", &headers, &body, 10.0) {
-            Ok((status, _, raw_body)) => parse_summary_http_response(provider, status, &raw_body),
-            Err(_) => SummaryCompletionEnvelope {
-                http_status: 500,
-                finish_reason: None,
-                has_tool_calls: false,
-                text: None,
-            },
-        }
-    }
-}

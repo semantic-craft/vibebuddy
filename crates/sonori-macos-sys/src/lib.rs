@@ -1,5 +1,6 @@
 pub mod appkit;
 pub mod capsule;
+pub mod focus;
 pub mod http;
 pub mod isolation;
 pub mod keychain;
@@ -17,6 +18,10 @@ pub use appkit::{
     NativeEventLoopBridge,
 };
 pub use capsule::{CapsulePanelState, HostShellMachine, ScreenRect};
+pub use focus::{
+    FocusPlan, FocusStep, IsolatedSessionFocusBackend, MacosSessionFocusBackend,
+    SessionFocusBackend,
+};
 pub use http::MacosHttpClient;
 pub use isolation::{
     VerificationSession, sha256_digest, sha256_hex_lower, sha256_hex_upper,

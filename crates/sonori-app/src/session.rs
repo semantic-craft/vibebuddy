@@ -1,10 +1,11 @@
 use crate::bootstrap::StateBootstrap;
+use crate::editorial::VoiceDispatchTarget;
 use crate::runtime::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
 use sonori_audio::{format_news_broadcast, resolve_project_name};
 use sonori_contract::{
-    CoreReducer, DomainCommand, DomainEffect, GenerationId, HostTransition, ProviderAction,
-    ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeechErrorCode, SummaryForm,
-    SummaryProvider, UserIntent, VoiceProvider,
+    BroadcastMode, CoreReducer, DomainCommand, DomainEffect, GenerationId, HostTransition,
+    ProviderAction, ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeechErrorCode,
+    SummaryForm, SummaryProvider, UserIntent, VoiceProvider,
 };
 use sonori_domain::CoreState;
 use sonori_ingest::{HookInstaller, PlatformId};
@@ -132,7 +133,34 @@ impl LiveHostSession {
                         summary_form: self.summary_form,
                     });
                 }
-                DomainEffect::PrepareEditorial(_) | DomainEffect::FocusSession { .. } => {}
+                DomainEffect::PrepareEditorial(request) => {
+                    let voice_target = if request.speak_audio {
+                        let (provider, voice_id) = self.resolve_speaker_voice(&request.speaker);
+                        Some(VoiceDispatchTarget {
+                            provider,
+                            voice_id,
+                            rate: 1.0,
+                            volume: 1.0,
+                        })
+                    } else {
+                        None
+                    };
+                    self.runtime.dispatch(RuntimeCommand::RunEditorial {
+                        request,
+                        summary_provider: self.summary_provider,
+                        summary_form: self.summary_form,
+                        voice_target,
+                    });
+                }
+                DomainEffect::FocusSession {
+                    conversation_key,
+                    locator,
+                } => {
+                    self.runtime.dispatch(RuntimeCommand::FocusSession {
+                        conversation_key,
+                        locator,
+                    });
+                }
                 DomainEffect::PersistSettingsOnly => {
                     if let Some(path) = &self.state_json_path {
                         let _ = StateBootstrap::save_domain_settings_atomically(
@@ -209,6 +237,12 @@ impl LiveHostSession {
             UserIntent::SkipPlayback => {
                 self.runtime.dispatch(RuntimeCommand::StopPlayback);
             }
+            UserIntent::SetBroadcastMode {
+                mode: BroadcastMode::SilentBulletin,
+            } => {
+                self.runtime.dispatch(RuntimeCommand::StopPlayback);
+                self.machine.step(HostTransition::HideCapsule);
+            }
             UserIntent::OpenWindow { window } => {
                 self.machine.step(HostTransition::OpenWindow {
                     window: *window,
@@ -268,6 +302,36 @@ impl LiveHostSession {
                         ProviderConnectionState::NotConnected
                     };
                     self.provider_states.insert(provider, st);
+                }
+                RuntimeEvent::BulletinRefined {
+                    conversation_key,
+                    report_id,
+                    generation,
+                    content,
+                } => {
+                    let effects = self.core.apply(
+                        DomainCommand::BulletinRefined {
+                            conversation_key,
+                            report_id,
+                            generation,
+                            content,
+                        },
+                        now_secs,
+                    );
+                    self.apply_domain_effects(effects);
+                }
+                RuntimeEvent::SessionFocusFinished {
+                    conversation_key,
+                    failure,
+                } => {
+                    let effects = self.core.apply(
+                        DomainCommand::SessionFocusFinished {
+                            conversation_key,
+                            failure,
+                        },
+                        now_secs,
+                    );
+                    self.apply_domain_effects(effects);
                 }
                 RuntimeEvent::PlaybackTransition(tr) => {
                     let effects = self.core.apply(DomainCommand::Playback(tr), now_secs);

@@ -317,3 +317,69 @@ fn one_shot_and_bounded_hold_lifecycle_clean_up_isolated_session() {
     }
     let _ = fs::remove_dir_all(&test_tmp);
 }
+
+#[test]
+fn live_host_session_silent_bulletin_bypasses_tts_and_runs_isolated_focus() {
+    use sonori_contract::CoreReducer;
+    let mut core = sonori_domain::CoreState::default();
+    sonori_domain::set_platform_enabled("codex", true, &mut core.settings.preferences);
+    let rt = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: None,
+        hook_token_file: None,
+        data_directory: None,
+        preview_mode: true,
+        source_preferences: core.settings.preferences.clone(),
+    });
+    let mut session = LiveHostSession::new(core, rt, None);
+    session.apply_user_intent(sonori_contract::UserIntent::SetBroadcastMode {
+        mode: sonori_contract::BroadcastMode::SilentBulletin,
+    });
+
+    let key = sonori_contract::ConversationKey::new("codex", "sess-live-1");
+    let effects = session.core.apply(
+        sonori_contract::DomainCommand::Ingest(sonori_contract::IngestEvent {
+            report_id: "rep-live-1".to_string(),
+            agent: sonori_contract::SpeakerIdentity {
+                source: "codex".to_string(),
+                session_id: "project:/Users/dev/sonori".to_string(),
+            },
+            is_opening: false,
+            body_text: "完成静默运行闭环验证。".to_string(),
+            task_context: None,
+            locator: Some(sonori_contract::SessionLocator {
+                conversation_key: key.clone(),
+                thread_id: Some("sess-live-1".to_string()),
+                ..Default::default()
+            }),
+            occurred_at_secs: 1_700_001_000,
+            received_at_secs: 1_700_001_000,
+            source_time_unknown: false,
+        }),
+        1_700_001_000,
+    );
+    session.apply_domain_effects(effects);
+    assert!(!session.machine.capsule.is_visible);
+    assert!(session.core.ephemeral.queued_report_ids.is_empty());
+
+    session.apply_user_intent(sonori_contract::UserIntent::ActivateBulletinSlip {
+        conversation_key: key,
+    });
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_millis(250) {
+        if session.drain_runtime_events() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(session.core.ephemeral.bulletin_board.entries.len(), 1);
+    assert_eq!(
+        session.core.ephemeral.bulletin_board.entries[0].read_state,
+        sonori_contract::SlipReadState::Visited
+    );
+    assert_eq!(
+        session.core.ephemeral.bulletin_board.entries[0].last_jump_failure,
+        None
+    );
+    session.shutdown();
+}

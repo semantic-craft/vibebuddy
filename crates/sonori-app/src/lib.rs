@@ -1,5 +1,6 @@
 pub mod bootstrap;
 pub mod cli;
+pub mod editorial;
 pub mod lifecycle;
 pub mod runtime;
 pub mod session;
@@ -9,6 +10,7 @@ pub mod smoke;
 mod tests;
 
 pub use bootstrap::StateBootstrap;
+pub use editorial::{AudioWorkerCommand, EditorialCommand, VoiceDispatchTarget};
 pub use cli::{CliArgs, RuntimeHoldPolicy};
 pub use lifecycle::LifecycleManager;
 pub use runtime::{
