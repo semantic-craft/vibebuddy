@@ -96,6 +96,7 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertEqual(status.lastAccessibilityLabel, "Sonori")
         XCTAssertEqual(status.lastAccessibilityValue, "安静待命")
         XCTAssertEqual(status.lastRenderedTitle, "")
+        XCTAssertNil(status.statusItem)
 
         let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/sonori")
         try bridge.dispatch(.setPaused(true))
@@ -114,6 +115,11 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertEqual(status.lastPendingCount, 1)
         XCTAssertEqual(status.lastRenderedTitle, " 1")
         XCTAssertEqual(status.lastAccessibilityValue, "等待播报，待播 1 条")
+        try bridge.dispatch(.setShowMenuBar(false))
+        status.update(with: bridge.snapshot.menuBar)
+        try bridge.dispatch(.setShowMenuBar(true))
+        status.update(with: bridge.snapshot.menuBar)
+        XCTAssertNil(status.statusItem)
     }
 
     func testMenuBarIconReturnsAfterHidingAndStillOpensThePanel() throws {

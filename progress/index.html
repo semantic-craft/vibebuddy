@@ -3,8 +3,8 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-10T00:11:20.828892Z</p>
-<p>Main: <code>main: 63295e05080b7ea4e44d392a75b30465a3628855</code></p>
+<p>Observed: 2026-11-10T06:49:01.154547Z</p>
+<p>Main: <code>main: 68c6b182b64f97a45a1e0c91e09c00b7fe4232d7</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="msime-host-completion-news"><h3>MSIME 原生宿主架构、六平台收敛与两句话完成新闻播报</h3><span class="badge">done</span><p>全仓完成 MSIME 式三层架构迁移（6-crate 纯 Rust 内核 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），下线 ZCode、Claude Code 与 Grok Build，保留 cindy、codex、deepseek-harness、antigravity、grok-bot、herdr 六个平台；全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 原生通知模型仅在任务完成或需用户确认时播报，并由 SummaryProvider 生成带项目名、两句话以内的新闻快讯摘要。60 项 Rust 测试、11 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 全绿。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/379">pull 379: 剥离实验性 WebView 胶水并建立分层重构切片队列。</a></li>
@@ -65,6 +65,11 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/351">pull 351: 清理脚本改动、复审与验证记录；不代表安装或用户体验验收。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/352">pull 352: 补齐缩进 dump 和大量重复记录回归；真实隔离样例复验通过。</a></li>
 </ul><p>Next: 后续打包和验收沿用清理入口；运行副本或注销失败时保留目录并报告。</p></article>
+<article id="menu-icon-lifecycle"><h3>菜单栏铃铛隐藏后恢复</h3><span class="badge">done</span><p>原生状态栏项随显示快照幂等创建、配置和删除，恢复后保留神社铃铛与菜单点击入口。真实 AppKit 回归已先失败后通过；隔离 App 设置开关与原生对象诊断确认恢复可见项及图形。统一 scripts/check 已纳入 Rust ABI 构建和 12 项 Swift 宿主测试，61 项 Rust 测试与离线脚本回归通过。此项记录实现与隔离验收，不代表日常 App 已安装。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/issues/384">issue 384: Rust 重构后菜单栏图标恢复缺陷与本次修复。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift">file platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift: 按显示快照保证状态栏项存在并配置模板图与点击入口。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/check">file scripts/check: 统一门禁运行原生宿主回归。</a></li>
+</ul><p>Next: 合并状态以关联工单及后续 PR 快照为准；本次未更新日常 App。</p></article>
 </section>
 <section id="releases"><h2>发布</h2>
 <article id="release-0120"><h3>0.12.0 发布</h3><span class="badge">done</span><p>0.12.0 build 30 已发布：Developer ID 签名、公证与 stapling、Gatekeeper 评估、回下载 SHA256 与逐字节比对通过；隔离原生烟测 38 项通过。发布证据不代表用户安装或试听。</p><ul>

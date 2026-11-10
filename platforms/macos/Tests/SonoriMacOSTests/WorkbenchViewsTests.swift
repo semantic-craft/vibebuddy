@@ -114,10 +114,8 @@ final class WorkbenchViewsTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.settings.voices.summaryForm, .detailed)
 
         bridge.send(.selectSettingsTab(.announce))
-        bridge.send(.setAnnouncesTurnStart(true))
         bridge.send(.setQuietHours(enabled: true, startHour: 22, endHour: 7))
         bridge.send(.setPrefixMode(mode: .custom, customPrefix: "注意："))
-        XCTAssertTrue(bridge.snapshot.settings.announce.announcesTurnStart)
         XCTAssertTrue(bridge.snapshot.settings.announce.quietHoursEnabled)
         XCTAssertEqual(bridge.snapshot.settings.announce.prefixMode, .custom)
         XCTAssertEqual(bridge.snapshot.settings.announce.customPrefix, "注意：")

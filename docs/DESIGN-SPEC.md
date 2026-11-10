@@ -37,7 +37,7 @@
 
 ## 实现入口
 
-Tokens 原件为 `crates/sonori-ui/src/theme.rs`；品牌标识与五态铃铛在 `crates/sonori-ui/src/brand.rs`。使用共享间距与点击区，不在文档复制一份常量。
+Tokens 与平台品牌标识在 [Theme.swift](../platforms/macos/Sources/SonoriMacOS/Theme.swift)；五态菜单栏铃铛与状态栏项管理在 [SuzuGlyph.swift](../platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift)。使用共享间距与点击区，不在文档复制一份常量。
 
 样式规则参考 Apple HIG、系统字体和本仓库 Theme。架构与构建验证入口为 `python3 scripts/check-rust-migration.py` 与 `scripts/check`；行为验证见 AGENTS。
 

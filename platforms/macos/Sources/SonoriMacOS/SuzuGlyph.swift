@@ -180,9 +180,11 @@ public final class SuzuStatusController: NSObject {
     public private(set) var lastAccessibilityValue: String = "安静待命"
     public private(set) var lastRenderedTitle: String = ""
 
+    private let installInSystemStatusBar: Bool
     private let onActivate: @MainActor () -> Void
 
     public init(installInSystemStatusBar: Bool = true, onActivate: @escaping @MainActor () -> Void) {
+        self.installInSystemStatusBar = installInSystemStatusBar
         self.onActivate = onActivate
         super.init()
         if installInSystemStatusBar {
@@ -210,7 +212,10 @@ public final class SuzuStatusController: NSObject {
             return
         }
 
-        if statusItem != nil, let button = statusItem?.button {
+        if installInSystemStatusBar {
+            ensureStatusItem()
+        }
+        if let button = statusItem?.button {
             configureButton(button, snapshot: snapshot)
         }
     }
