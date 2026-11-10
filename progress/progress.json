@@ -235,9 +235,15 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-11-06T03:23:28Z"
+      },
+      {
+        "number": 384,
+        "reason": null,
+        "state": "open",
+        "updated_at": "2026-11-10T06:37:31Z"
       }
     ],
-    "main": "63295e05080b7ea4e44d392a75b30465a3628855",
+    "main": "68c6b182b64f97a45a1e0c91e09c00b7fe4232d7",
     "open_pulls": [],
     "pulls": [
       {
@@ -675,7 +681,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-10T00:11:20.828892Z",
+  "observed_at": "2026-11-10T06:49:01.154547Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -972,6 +978,30 @@
           "status": "done",
           "summary": "构建清理入口已实现；10 项保护回归、真实 macOS 隔离样例与项目 scripts/check 通过。代码合并状态见关联 PR；未发布安装。",
           "title": "构建与打包暂存注册清理"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "issue",
+              "note": "Rust 重构后菜单栏图标恢复缺陷与本次修复。",
+              "ref": 384
+            },
+            {
+              "kind": "file",
+              "note": "按显示快照保证状态栏项存在并配置模板图与点击入口。",
+              "ref": "platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift"
+            },
+            {
+              "kind": "file",
+              "note": "统一门禁运行原生宿主回归。",
+              "ref": "scripts/check"
+            }
+          ],
+          "id": "menu-icon-lifecycle",
+          "next": "合并状态以关联工单及后续 PR 快照为准；本次未更新日常 App。",
+          "status": "done",
+          "summary": "原生状态栏项随显示快照幂等创建、配置和删除，恢复后保留神社铃铛与菜单点击入口。真实 AppKit 回归已先失败后通过；隔离 App 设置开关与原生对象诊断确认恢复可见项及图形。统一 scripts/check 已纳入 Rust ABI 构建和 12 项 Swift 宿主测试，61 项 Rust 测试与离线脚本回归通过。此项记录实现与隔离验收，不代表日常 App 已安装。",
+          "title": "菜单栏铃铛隐藏后恢复"
         }
       ],
       "title": "来源、设置与交付维护"
@@ -1227,7 +1257,8 @@
       353,
       356,
       361,
-      367
+      367,
+      384
     ],
     "pulls": [
       282,

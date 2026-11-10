@@ -96,6 +96,7 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertEqual(status.lastAccessibilityLabel, "Sonori")
         XCTAssertEqual(status.lastAccessibilityValue, "安静待命")
         XCTAssertEqual(status.lastRenderedTitle, "")
+        XCTAssertNil(status.statusItem)
 
         let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/sonori")
         try bridge.dispatch(.setPaused(true))
@@ -114,5 +115,51 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertEqual(status.lastPendingCount, 1)
         XCTAssertEqual(status.lastRenderedTitle, " 1")
         XCTAssertEqual(status.lastAccessibilityValue, "等待播报，待播 1 条")
+        try bridge.dispatch(.setShowMenuBar(false))
+        status.update(with: bridge.snapshot.menuBar)
+        try bridge.dispatch(.setShowMenuBar(true))
+        status.update(with: bridge.snapshot.menuBar)
+        XCTAssertNil(status.statusItem)
+    }
+
+    func testMenuBarIconReturnsAfterHidingAndStillOpensThePanel() throws {
+        _ = NSApplication.shared
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let status = SuzuStatusController {
+            bridge.send(.toggleMenuPanel)
+        }
+        defer {
+            if let item = status.statusItem {
+                NSStatusBar.system.removeStatusItem(item)
+            }
+        }
+
+        status.update(with: bridge.snapshot.menuBar)
+        let initialItem = try XCTUnwrap(status.statusItem)
+        let initialButton = try XCTUnwrap(initialItem.button)
+        XCTAssertTrue(initialItem.isVisible)
+        XCTAssertEqual(initialButton.image?.size, NSSize(width: 18, height: 18))
+        XCTAssertTrue(initialButton.image?.isTemplate == true)
+
+        try bridge.dispatch(.setShowMenuBar(false))
+        status.update(with: bridge.snapshot.menuBar)
+        XCTAssertNil(status.statusItem)
+
+        try bridge.dispatch(.setShowMenuBar(true))
+        status.update(with: bridge.snapshot.menuBar)
+        let restoredItem = try XCTUnwrap(status.statusItem, "Showing the menu bar must restore the removed status item")
+        let restoredButton = try XCTUnwrap(restoredItem.button)
+        XCTAssertTrue(restoredItem.isVisible)
+        XCTAssertEqual(restoredButton.image?.size, NSSize(width: 18, height: 18))
+        XCTAssertTrue(restoredButton.image?.isTemplate == true)
+        XCTAssertEqual(restoredButton.accessibilityIdentifier(), "menuIcon")
+        XCTAssertEqual(restoredButton.accessibilityValue() as? String, "安静待命")
+
+        status.update(with: bridge.snapshot.menuBar)
+        XCTAssertTrue(status.statusItem === restoredItem)
+        XCTAssertFalse(bridge.snapshot.menuBar.isPanelOpen)
+        restoredButton.performClick(nil)
+        XCTAssertTrue(bridge.snapshot.menuBar.isPanelOpen)
     }
 }

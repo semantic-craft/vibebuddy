@@ -14,6 +14,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 原生状态栏项必须随显示设置双向收敛，宿主回归必须进入统一检查
+- 出事：#380 将 SwiftUI 的 `MenuBarExtra(isInserted:)` 改成手工管理 `NSStatusItem`，隐藏后未重建；#384 的真实 AppKit 回归和隔离 App 设置操作均复现重新开启后状态项仍为空。原 `scripts/check` 漏跑 Swift 测试，使宿主回归与已取消回合开始音的旧断言一起漏检。
+- 修复：`SuzuStatusController.update` 在显示时先幂等创建再配置，保留禁用系统安装的测试策略；`scripts/check` 构建 Rust ABI 库并运行原生 Swift 测试。
+- Done right: 用真实状态栏项验证隐藏、恢复、图形、重复更新复用与点击打开面板；`scripts/test-check.py` 验证统一入口实际调度原生测试并清除开发凭据，运行 `scripts/check` 复验。
+- Seen 1x (2026-11-10)
+
 ### 完成 native 迁移后，桌面 UI 不得再引入 WKWebView／内联 HTML／curl 胶水
 - 出事：#378（`c4773e0`，2026-11-08 18:21 Asia/Shanghai）在 #376（`52c4997`，17:48）刚完成 7-crate Rust + GPUI 迁移并删除旧 Swift 源之后，于 `sonori-macos-sys` 用 `WKWebView` 挂交互 Lineup Wall／声音与摘要／设置页，并带 `/usr/bin/curl` 胶水。约 24 分钟后该路线被否，常驻服务按用户指示停掉。
 - 修复：#379（`381a4fd`，2026-11-08 18:45）撤回 `WKWebView`／内联 HTML／`/usr/bin/curl` 胶水，抽出 `docs/ORIGINAL-UI-SPEC.md`，并在 `scripts/check-rust-migration.py` 加入静态反胶水门禁（`crates/**/*.rs` 出现 `WKWebView`、`loadHTMLString`、`WebKit` 或 `/usr/bin/curl` 即失败）。
