@@ -7,10 +7,12 @@
 //! 3. `sonori-audio` and `sonori-macos-sys` execute [`DomainEffect`]s with [`GenerationId`].
 //! 4. `sonori-ui` renders snapshots and emits [`UserIntent`].
 
+pub mod bulletin;
 pub mod intents;
 pub mod platforms;
 pub mod providers;
 
+pub use bulletin::*;
 pub use intents::*;
 pub use platforms::*;
 pub use providers::*;

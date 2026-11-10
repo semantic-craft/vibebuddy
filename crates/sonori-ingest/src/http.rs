@@ -3,7 +3,7 @@ use crate::types::{
     MAX_HOOK_HEADER_BYTES, MAX_HOOK_PAYLOAD_BYTES, MAX_HOOK_WIRE_BYTES,
 };
 use crate::webhooks::{decode_hook_payload, HookDecodeContext};
-use sonori_contract::{canonical_platforms, IngestEvent, SourcePreferences};
+use sonori_contract::{canonical_platforms, HookClientEnv, IngestEvent, SourcePreferences};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -14,7 +14,39 @@ pub struct ParsedHttpRequest {
     pub agent: String,
     pub event: String,
     pub path: String,
+    pub client_env: HookClientEnv,
     pub body: Vec<u8>,
+}
+
+fn clean_header_token(headers: &BTreeMap<String, String>, key: &str, max_len: usize) -> Option<String> {
+    let raw = headers.get(key)?.trim();
+    if raw.is_empty()
+        || raw.len() > max_len
+        || raw.starts_with('-')
+        || raw.chars().any(|c| c.is_control())
+    {
+        return None;
+    }
+    Some(raw.to_string())
+}
+
+fn parse_hook_client_env(headers: &BTreeMap<String, String>) -> HookClientEnv {
+    let client_pid = clean_header_token(headers, "x-sonori-client-pid", 16)
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|&pid| pid > 1);
+    let tty_device = clean_header_token(headers, "x-sonori-tty", 64)
+        .filter(|p| p.starts_with("/dev/tty") && !p.contains(".."));
+    let herdr_socket_path = clean_header_token(headers, "x-sonori-herdr-socket", 256)
+        .filter(|p| p.starts_with('/') && !p.contains(".."));
+    HookClientEnv {
+        client_pid,
+        tty_device,
+        term_program: clean_header_token(headers, "x-sonori-term-program", 128),
+        host_bundle_id: clean_header_token(headers, "x-sonori-bundle-id", 128),
+        herdr_pane_id: clean_header_token(headers, "x-sonori-herdr-pane", 128),
+        herdr_socket_path,
+        tmux_pane_id: clean_header_token(headers, "x-sonori-tmux-pane", 64),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +185,7 @@ pub fn parse_and_authenticate_http_request(
         agent: agent_val.unwrap_or_default(),
         event: event_val.unwrap_or_default(),
         path: path.to_string(),
+        client_env: parse_hook_client_env(&headers),
         body: raw_wire[body_start..].to_vec(),
     })
 }
@@ -215,11 +248,13 @@ impl HookEndpoint {
             }
         }
 
+        let mut ctx_with_env = self.context.clone();
+        ctx_with_env.client_env = req.client_env;
         let decision = match decode_hook_payload(
             &req.body,
             &req.agent,
             &req.event,
-            &self.context,
+            &ctx_with_env,
             received_at_secs,
         ) {
             Ok(d) => d,

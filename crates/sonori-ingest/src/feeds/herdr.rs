@@ -163,10 +163,13 @@ impl HerdrFeed {
         } else {
             &self.local_scope
         };
-        let ctx = HookDecodeContext {
+        let mut ctx = HookDecodeContext {
             local_scope: scope.to_string(),
             ..Default::default()
         };
+        if !pane_id.is_empty() && !pane_id.starts_with('-') && !pane_id.chars().any(|c| c.is_control()) {
+            ctx.client_env.herdr_pane_id = Some(pane_id.to_string());
+        }
         Some(build_ingest_event(
             PlatformId::Herdr,
             speaker,

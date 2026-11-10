@@ -261,6 +261,7 @@ use std::thread;
                 home_dir: PathBuf::from(&vec.home),
                 in_memory_transcripts: BTreeMap::new(),
                 symlink_paths: vec.symlink_paths.iter().map(PathBuf::from).collect(),
+                ..Default::default()
             };
             if let Some(tp) = vec.payload.get("transcriptPath").and_then(Value::as_str) {
                 let p = PathBuf::from(tp);
@@ -670,4 +671,51 @@ use std::thread;
             agy_events[0].task_context.as_deref(),
             Some("本轮指令=去除开场音并保留结束新闻播报 | 执行动作=edit_file,run_command")
         );
+        let agy_loc = agy_events[0].locator.as_ref().expect("antigravity locator");
+        assert_eq!(agy_loc.conversation_key.platform, "antigravity");
+        assert_eq!(agy_loc.conversation_key.session_key, "conv-333-xyz");
+        assert_eq!(agy_loc.cwd.as_deref(), Some("/Users/dev/sonori"));
+        assert_eq!(agy_loc.host_bundle_id.as_deref(), Some("com.google.antigravity"));
+    }
+
+    #[test]
+    fn hook_wire_parses_client_locator_headers_and_rejects_flag_injection() {
+        let body = serde_json::to_vec(&serde_json::json!({
+            "hook_event_name": "Stop",
+            "session_id": "sess-wire-42",
+            "turn_id": "turn-1",
+            "cwd": "/Users/dev/sonori",
+            "last_assistant_message": "完成线缆定位解析。"
+        }))
+        .unwrap();
+        let raw = format!(
+            "POST /hook?agent=codex&event=Stop HTTP/1.1\r\n\
+             Authorization: Bearer tok-secret-123456789012345678901234\r\n\
+             Content-Length: {}\r\n\
+             X-Sonori-Client-Pid: 48210\r\n\
+             X-Sonori-Tty: /dev/ttys012\r\n\
+             X-Sonori-Term-Program: ghostty\r\n\
+             X-Sonori-Herdr-Pane: -injected-flag\r\n\
+             X-Sonori-Tmux-Pane: %7\r\n\r\n",
+            body.len()
+        );
+        let mut wire = raw.into_bytes();
+        wire.extend_from_slice(&body);
+        let ep = crate::http::HookEndpoint {
+            tokens: vec!["tok-secret-123456789012345678901234".to_string()],
+            ..Default::default()
+        };
+        let mut prefs = sonori_contract::SourcePreferences::default();
+        prefs.hook_enabled_sources.insert("codex".to_string());
+        let mut seen = std::collections::BTreeSet::new();
+        let (status, events) = ep.process_wire_request(&wire, &prefs, &mut seen, 1_792_500_000);
+        assert_eq!(status, crate::types::HookStatus::Created);
+        assert_eq!(events.len(), 1);
+        let loc = events[0].locator.as_ref().expect("codex locator");
+        assert_eq!(loc.conversation_key.session_key, "sess-wire-42");
+        assert_eq!(loc.client_pid, Some(48210));
+        assert_eq!(loc.tty_device.as_deref(), Some("/dev/ttys012"));
+        assert_eq!(loc.term_program.as_deref(), Some("ghostty"));
+        assert_eq!(loc.herdr_pane_id, None);
+        assert_eq!(loc.tmux_pane_id.as_deref(), Some("%7"));
     }

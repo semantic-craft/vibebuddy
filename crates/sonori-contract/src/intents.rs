@@ -1,3 +1,7 @@
+use crate::bulletin::{
+    BroadcastMode, BulletinCapacity, BulletinContent, BulletinStylePreset, BulletinSurface,
+    ConversationKey, CornerAnchor, EditorialRequest, JumpFailureReason, SessionLocator,
+};
 use crate::platforms::{PlatformLink, QuickPresetId, SpeakerIdentity, VoiceResolution};
 use crate::providers::{PrefixMode, ProviderAction, SummaryForm, SummaryProvider, VoiceProvider};
 use serde::{Deserialize, Serialize};
@@ -88,6 +92,8 @@ pub struct IngestEvent {
     pub body_text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_context: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locator: Option<SessionLocator>,
     pub occurred_at_secs: i64,
     pub received_at_secs: i64,
     pub source_time_unknown: bool,
@@ -201,6 +207,17 @@ pub enum UserIntent {
     },
     CompleteOnboarding,
     DeferOnboarding,
+    SetBroadcastMode { mode: BroadcastMode },
+    SetBulletinSurface { surface: BulletinSurface },
+    SetBulletinCapacity { capacity: BulletinCapacity },
+    SetBulletinAnchor { anchor: CornerAnchor },
+    SetBulletinStyle { preset: BulletinStylePreset, prompt: String },
+    ActivateBulletinSlip { conversation_key: ConversationKey },
+    DismissBulletinSlip { conversation_key: ConversationKey },
+    ClearVisitedBulletins,
+    ClearAllBulletins,
+    SetBulletinOverflowExpanded { expanded: bool },
+    SetNotchTrayExpanded { expanded: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -334,6 +351,15 @@ impl AxIdentifier {
     pub const ONBOARDING_DEFER_SOURCES: &'static str = "sonori.onboarding.deferSources";
     pub const ONBOARDING_FINISH: &'static str = "sonori.onboarding.finish";
     pub const ONBOARDING_LATER: &'static str = "sonori.onboarding.later";
+    pub const BULLETIN_PANEL: &'static str = "sonori.bulletin.panel";
+    pub const BULLETIN_NOTCH_BADGE: &'static str = "sonori.bulletin.notchBadge";
+    pub const BULLETIN_OVERFLOW_TOGGLE: &'static str = "sonori.bulletin.overflow";
+    pub const BULLETIN_CLEAR_VISITED: &'static str = "sonori.bulletin.clearVisited";
+    pub const SETTINGS_BROADCAST_MODE: &'static str = "sonori.settings.announce.broadcastMode";
+    pub const SETTINGS_BULLETIN_SURFACE: &'static str = "sonori.settings.announce.bulletinSurface";
+    pub const SETTINGS_BULLETIN_CAPACITY: &'static str = "sonori.settings.announce.bulletinCapacity";
+    pub const SETTINGS_BULLETIN_STYLE: &'static str = "sonori.settings.announce.bulletinStyle";
+    pub const SETTINGS_BULLETIN_PROMPT: &'static str = "sonori.settings.announce.bulletinPrompt";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -356,6 +382,8 @@ pub enum HostTransition {
 pub enum DomainCommand {
     Ingest(IngestEvent),
     Playback(PlaybackTransition),
+    BulletinRefined { conversation_key: ConversationKey, report_id: String, generation: GenerationId, content: BulletinContent },
+    SessionFocusFinished { conversation_key: ConversationKey, failure: Option<JumpFailureReason> },
     Intent(UserIntent),
     TickRetention { now_secs: i64 },
 }
@@ -371,6 +399,8 @@ pub enum DomainEffect {
         task_context: Option<String>,
         generation: GenerationId,
     },
+    PrepareEditorial(EditorialRequest),
+    FocusSession { conversation_key: ConversationKey, locator: SessionLocator },
     SpeakFailureNotice {
         report_id: String,
         speaker: SpeakerIdentity,

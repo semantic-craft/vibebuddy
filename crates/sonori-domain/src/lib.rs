@@ -3,10 +3,15 @@
 //! Zero I/O, zero network, zero UI dependencies. All transitions are deterministic
 //! pure functions over value types defined in `sonori-contract`.
 
+pub mod bulletin;
 pub mod reducer;
 pub mod settings;
 pub mod speaker;
 
+#[cfg(test)]
+mod tests_bulletin;
+
+pub use bulletin::*;
 pub use reducer::*;
 pub use settings::*;
 pub use speaker::*;
@@ -196,6 +201,7 @@ mod tests {
                 is_opening: true,
                 body_text: "开始检查代码".to_string(),
                 task_context: None,
+                locator: None,
                 occurred_at_secs: 100,
                 received_at_secs: 100,
                 source_time_unknown: false,
@@ -209,6 +215,7 @@ mod tests {
                 is_opening: true,
                 body_text: "另一个会话的开场".to_string(),
                 task_context: None,
+                locator: None,
                 occurred_at_secs: 101,
                 received_at_secs: 101,
                 source_time_unknown: false,
@@ -226,6 +233,7 @@ mod tests {
                 is_opening: false,
                 body_text: "检查完成，测试全部通过。".to_string(),
                 task_context: None,
+                locator: None,
                 occurred_at_secs: 105,
                 received_at_secs: 105,
                 source_time_unknown: false,
@@ -253,6 +261,7 @@ mod tests {
                 is_opening: false,
                 body_text: "会话 B 完成。".to_string(),
                 task_context: None,
+                locator: None,
                 occurred_at_secs: 107,
                 received_at_secs: 107,
                 source_time_unknown: false,
@@ -275,6 +284,7 @@ mod tests {
                 is_opening: false,
                 body_text: "会话 B 完成。".to_string(),
                 task_context: None,
+                locator: None,
                 occurred_at_secs: 109,
                 received_at_secs: 109,
                 source_time_unknown: false,
@@ -399,6 +409,7 @@ mod tests {
                             is_opening,
                             body_text,
                             task_context: None,
+                locator: None,
                             occurred_at_secs,
                             received_at_secs,
                             source_time_unknown,
