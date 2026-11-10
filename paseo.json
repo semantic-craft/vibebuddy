@@ -1,0 +1,19 @@
+{
+  "worktree": {
+    "setup": "cargo build --release -p sonori-host-api"
+  },
+  "scripts": {
+    "check": {
+      "command": "scripts/check"
+    },
+    "build-app": {
+      "command": "bash scripts/build-app.sh"
+    },
+    "preview-lineup": {
+      "command": "bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview lineup"
+    },
+    "preview-onboarding": {
+      "command": "bash scripts/build-app.sh && python3 scripts/app-lifecycle.py run --preview onboarding"
+    }
+  }
+}
