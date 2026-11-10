@@ -65,12 +65,12 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/351">pull 351: 清理脚本改动、复审与验证记录；不代表安装或用户体验验收。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/352">pull 352: 补齐缩进 dump 和大量重复记录回归；真实隔离样例复验通过。</a></li>
 </ul><p>Next: 后续打包和验收沿用清理入口；运行副本或注销失败时保留目录并报告。</p></article>
-<article id="menu-icon-lifecycle"><h3>菜单栏铃铛隐藏后恢复</h3><span class="badge">done</span><p>原生状态栏项随显示快照幂等创建、配置和删除，恢复后保留神社铃铛与菜单点击入口。真实 AppKit 回归已先失败后通过；隔离 App 设置开关与原生对象诊断确认恢复可见项及图形。统一 scripts/check 已纳入 Rust ABI 构建和 12 项 Swift 宿主测试，61 项 Rust 测试与离线脚本回归通过。此项记录实现与隔离验收，不代表日常 App 已安装。</p><ul>
+<article id="menu-icon-lifecycle"><h3>菜单栏铃铛隐藏后恢复</h3><span class="badge">done</span><p>原生状态栏项随显示快照幂等创建、配置和删除，恢复后保留神社铃铛与菜单点击入口。修复已合并，并于 2026-11-10 以 Apple Development 稳定签名更新到日常 App；程序与构建逐字节一致，登录环境检查通过。暂停 Dimble 时，日常 App 的实际系统菜单栏截图确认开启时显示、关闭时消失、重新开启后同位置恢复，恢复后的系统入口可打开真实播报面板。图标开关保持开启。Dimble 运行时会将铃铛收起，用户已选择保留其现状。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/385">pull 385: 状态栏项恢复修复、原生门禁与本次先红后绿及隔离 App 验收证据。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/issues/384">issue 384: Rust 重构后菜单栏图标恢复缺陷与本次修复。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift">file platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift: 按显示快照保证状态栏项存在并配置模板图与点击入口。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/check">file scripts/check: 统一门禁运行原生宿主回归。</a></li>
-</ul><p>Next: 修复已合并；本次未更新日常 App，安装与公开发布不在本次验收范围。</p></article>
+</ul><p>Next: 按用户选择保留 Dimble 当前设置；其运行时收起铃铛的互操作限制见 HANDOFF，不增加人工验收项。</p></article>
 </section>
 <section id="releases"><h2>发布</h2>
 <article id="release-0120"><h3>0.12.0 发布</h3><span class="badge">done</span><p>0.12.0 build 30 已发布：Developer ID 签名、公证与 stapling、Gatekeeper 评估、回下载 SHA256 与逐字节比对通过；隔离原生烟测 38 项通过。发布证据不代表用户安装或试听。</p><ul>
@@ -85,14 +85,14 @@
 <article id="release-0101"><h3>0.10.1 发布依据</h3><span class="badge">done</span><p>以 GitHub Release 快照中的发布时间与发布标记判断发布状态；发布证据不代表用户安装或设备验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">release v0.10.1: GitHub Release 的发布时间与发布标记。</a></li>
 </ul><p>Next: 安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。</p></article>
-<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>本机已更新为 0.14.0 build 33（PID 20515），沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过。公开 arm64 包源自同一提交（39a803c），另以 Developer ID 签名，经公证、staple、Gatekeeper 与回下载逐字节核验后发布。Cindy 的真实收件与 Gemini 播放完成已有证据，人耳听感未确认；日语短讯体验仍按 HANDOFF。</p><ul>
+<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>2026-11-10 本机日常 Sonori 已更新为含菜单栏恢复修复的 0.14.0 build 33，来源为已合并的 #385。沿用 Apple Development 稳定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过；安装后的程序与本次构建逐字节一致。日常图标显示、隐藏、同位置恢复及恢复后的菜单面板点击已有实际截图与系统辅助功能证据，验收时暂时退出 Dimble 后已恢复运行。Dimble 当前收起铃铛的限制按用户选择保留。本次未主动测试真实语音服务，未发布新的公开安装包。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/issues/353">issue 353: 内存核对确认实际中文输出；修复后真实两家 TTS 完成正文播放，最终安装包另验 MiniMax，听感未确认。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.1">release v0.12.1: arm64 公开包及 SHA256 发布，公证和 Gatekeeper 通过；日常安装使用原开发签名。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/369">pull 369: 2026-11-06 本机换装含 ZCode 的 main 构建，安装器备份与登录环境核对通过。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/370">pull 370: 2026-11-06 本机 ZCode Hook 实测送达与备用音色播报记录。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/371">pull 371: 2026-11-06 本机换装含音色直达与 11 条 UI 原则修复的 main 构建。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.14.0">release v0.14.0: 0.14.0 build 33 arm64 公开包与 Cindy 插件包发布，Developer ID 签名、公证、staple 和 Gatekeeper 通过。</a></li>
-</ul><p>Next: 确认本轮日语短讯的真实播报和听感；其他体验仍按 HANDOFF。</p></article>
+</ul><p>Next: 本机安装及铃铛验收已完成；Dimble 互操作限制与日语短讯听感边界见 HANDOFF。</p></article>
 </section>
 <section id="acceptance"><h2>验收边界</h2>
 <article id="human-acceptance"><h3>真实 Hook 与听感验收</h3><span class="badge">unverified</span><p>覆盖 Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感；具体人工检查范围以 HANDOFF 用户验收清单为准。</p><ul>
