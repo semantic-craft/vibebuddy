@@ -4,7 +4,7 @@
 
 ## 正文只在内存
 
-用户要求办公时实时听进展，不保存回报历史。`InboxPersistence.stored` 在保存前清空 reports 和 queue；`state.json` 只保存说话者与设置。收件箱按会话保留最新 2 条、最多 15 个会话，待播与置顶不裁；重启清空回报、队列和去重游标。旧 SQLite 仅用于一次性设置迁移，不继续作历史库。读取来源文件与保存正文是两件事：允许必要的只读增量读取，不复制会话。
+用户要求办公时实时听进展，不保存回报历史。`InboxPersistence.stored` 在保存前清空 reports 和 queue；`state.json` 只保存说话者与设置。收件箱按会话保留最新 2 条、最多 15 个会话，待播与置顶不裁；重启清空回报、队列和去重游标。当前版本不再导入旧 SQLite；只加载 Rust 设置格式。读取来源文件与保存正文是两件事：允许必要的只读增量读取，不复制会话。
 
 系统日志（子系统 `Sonori`）同样不记正文：只记原因代码、平台、服务商和报告键（来源、会话与原生 ID 的 SHA-256 前 4 字节），不记提示词、字段值或原始 ID。类别 `Hook` 记每个钩子的结果（`received`、`duplicate`、`disabled`、`ignored`、`lifecycle`、`conflict`、`missingCompletion`、`retired`）和监听端拒收的 HTTP 状态码；类别 `Playback` 记每条回报的终态、失败原因代码和提示句结果（`notice=spoken|failed|skipped|cancelled`）。
 
@@ -100,7 +100,7 @@ Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个�
 
 ## 2026-10-22 · Antigravity 桌面 App 2.x 的回合边界
 
-用户要求支持最新的 Antigravity 桌面 App（`com.google.antigravity`，不是 IDE）。App、IDE 与 `agy` 共用一个 harness 和 `~/.gemini/config/hooks.json`，沿用名为 `sonori` 的一组 `PreInvocation`／`Stop`，不另装一套；App 自 2.6.0 起才在回合结束时运行自定义 Hook。命令 Hook 的载荷不带正文（`lastUserInput`、`finalModelOutput` 是内部字段，交给命令前被剥掉），仍按钩子给的路径读本轮 transcript：
+用户要求支持最新的 Antigravity 桌面 App（`com.google.antigravity`，不是 IDE）。App、IDE 与 `agy` 共用一个 harness 和 `~/.gemini/config/hooks.json`，使用名为 `sonori` 的 `Stop`，不另装一套；App 自 2.6.0 起才在回合结束时运行自定义 Hook。命令 Hook 的载荷不带正文（`lastUserInput`、`finalModelOutput` 是内部字段，交给命令前被剥掉），仍按钩子给的路径读本轮 transcript：
 
 - `transcriptPath` 收本会话 `brain/<会话>/.system_generated/logs/` 下的 `transcript.jsonl` 或 `transcript_full.jsonl`：App 2.25.0 实际给完整版（`BuildHookArgsCommon` 调 `GetFullTranscriptPath`），官方文档示例写的是精简版。给哪个都读同目录的精简版。
 - 先读精简的 `transcript.jsonl`；回复那几步被截断（`truncated_fields` 含 `content`）时，才按 `step_index` 到 `transcript_full.jsonl` 尾部取完整正文，取不到用精简版。完整版保留全部工具输出，长回合的尾部 1 MiB 可能已不含本轮提示词，所以不再优先读它。

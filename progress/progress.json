@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "25cf392b42109d3cddb842d05b88eedf0e060ab9",
+    "main": "76920b61a4e9afaab29ba6cdb559b3bf81d4fc7e",
     "open_pulls": [],
     "pulls": [
       {
@@ -697,7 +697,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-10T10:02:59.154309Z",
+  "observed_at": "2026-11-10T11:26:02.958823Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -741,7 +741,7 @@
           "id": "msime-host-completion-news",
           "next": "按 HANDOFF 用户验收清单在长会话中按需确认物理扬声器听感。",
           "status": "done",
-          "summary": "全仓完成 MSIME 式三层架构迁移（6-crate 纯 Rust 内核 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），下线 ZCode、Claude Code 与 Grok Build，保留 cindy、codex、deepseek-harness、antigravity、grok-bot、herdr 六个平台；全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 原生通知模型仅在任务完成或需用户确认时播报，并由 SummaryProvider 生成带项目名、两句话以内的新闻快讯摘要。60 项 Rust 测试、11 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 全绿。",
+          "summary": "全仓完成 MSIME 式三层架构迁移（7-crate Rust 内核与系统桥 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），下线 ZCode、Claude Code 与 Grok Build，保留 cindy、codex、deepseek-harness、antigravity、grok-bot、herdr 六个平台；全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 原生通知模型仅在任务完成或需用户确认时播报，并由 SummaryProvider 生成带项目名、两句话以内的新闻快讯摘要。60 项 Rust 测试、11 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 全绿。",
           "title": "MSIME 原生宿主架构、六平台收敛与两句话完成新闻播报"
         },
         {

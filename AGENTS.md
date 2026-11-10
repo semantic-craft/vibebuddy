@@ -1,6 +1,5 @@
 # Sonori 代理指南
 
-- **PStack 自动接力约定（A → B → C 跨对话推进）**：全景切片队列在 [docs/pstack-relay.md](docs/pstack-relay.md)，决策账本在 `.scratch/pstack-relay/decisions.tsv`。每次对话完成一个切片并通过验证后，必须运行 `scripts/pstack-relay advance <SLICE_ID> --evidence "<sha/receipt>" --copy`（若仅查询状态则运行 `scripts/pstack-relay status --copy`），并在回复末尾附上生成的 `## Next Chat Prompt (Copy & Paste)` 代码块，供用户直接粘贴到下一个新对话。
 
 Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。
 
@@ -20,7 +19,7 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | `crates/sonori-host-api/` | 版本化 C ABI（`include/sonori_client.h`）：只读投影快照与 `UserIntent` 入口 |
 | `crates/sonori-app/` | 纯 Rust 主程序入口、CLI 生命周期与隔离 smoke 探针 |
 | `platforms/macos/` | 原生宿主：AppKit 菜单栏／胶囊／Dock；SwiftUI 阵容墙、声音抽屉、设置与首次引导 |
-| `Tests/golden/` | 8 份跨模块黄金测试向量集（265 条向量） |
+| `Tests/golden/` | 跨模块黄金测试向量集（数量由检查入口输出） |
 | `docs/` | 现行设计规格、安装说明、决策与交接 |
 | `scripts/` | 本地 App 打包、隔离验收与 hook 脚本 |
 

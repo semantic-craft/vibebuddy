@@ -15,7 +15,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = ROOT / 'plugins/cindy/node/delivery.cjs'
-FIXTURE = ROOT / 'Tests/SonoriCoreTests/Fixtures/cindy/completions.json'
+FIXTURE = ROOT / 'Tests/fixtures/cindy/completions.json'
 
 
 def wait_for(read, predicate, process, seconds=15):

@@ -17,7 +17,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-RATCHET_PATH = ROOT / ".scratch" / "pstack-relay" / "ratchet.json"
 
 MAX_RUST_FILE_LINES = 800
 MAX_SWIFT_FILE_LINES = 500
@@ -244,13 +243,11 @@ def run_cargo_tests() -> int:
     return passed
 
 
-def check_and_update_ratchet(
-    enforced_crates: set[str],
+def check_baseline(
     passed_tests: int,
     golden_files: int,
     golden_vectors: int,
     files_over_budget: int,
-    max_file_lines: int,
 ) -> None:
     if passed_tests < FLOOR_PASSED_TESTS:
         raise SystemExit(
@@ -265,16 +262,6 @@ def check_and_update_ratchet(
             f"[FAIL] golden_vectors ({golden_vectors}) fell below floor ({FLOOR_GOLDEN_VECTORS})"
         )
 
-    RATCHET_PATH.parent.mkdir(parents=True, exist_ok=True)
-    current = {
-        "passed_tests": passed_tests,
-        "golden_files": golden_files,
-        "golden_vectors": golden_vectors,
-        "enforced_max_lines_crates": sorted(enforced_crates),
-        "files_over_800_lines": files_over_budget,
-        "max_file_lines": max_file_lines,
-    }
-    RATCHET_PATH.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
     print(
         f"ratchet-gate: PASS (tests={passed_tests}, golden_files={golden_files}, "
         f"golden_vectors={golden_vectors}, files_over_800={files_over_budget})"
@@ -283,16 +270,14 @@ def check_and_update_ratchet(
 
 def main() -> int:
     enforced_crates = check_architecture_boundaries()
-    files_over_budget, max_file_lines = check_file_line_budgets(enforced_crates)
+    files_over_budget, _ = check_file_line_budgets(enforced_crates)
     golden_files, golden_vectors = count_golden_vectors()
     passed_tests = run_cargo_tests()
-    check_and_update_ratchet(
-        enforced_crates,
+    check_baseline(
         passed_tests,
         golden_files,
         golden_vectors,
         files_over_budget,
-        max_file_lines,
     )
     print("check-rust-migration: PASS")
     return 0

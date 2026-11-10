@@ -1,6 +1,6 @@
 # Sonori 现行设计规范
 
-菜单栏常驻的小工具：任务开始／完成时按说话者规则提示或朗读。产品进度见 [HANDOFF](HANDOFF.md)，实现入口见 [AGENTS](../AGENTS.md)。本页替代早期 UI v1 方案与原型快照。
+菜单栏常驻的小工具：任务完成或需要确认时按说话者规则提示或朗读。产品进度见 [HANDOFF](HANDOFF.md)，实现入口见 [AGENTS](../AGENTS.md)。本页替代早期 UI v1 方案与原型快照。
 
 ## 界面与行为
 
@@ -49,7 +49,7 @@ Tokens 与平台品牌标识在 [Theme.swift](../platforms/macos/Sources/SonoriM
   - `sonori.settings.platform.<platform>`
   - `sonori.capsule.open`
   
-  identifier 用常量集中写在 `Design/AXID.swift` 里，测试和 agent 都引用这个文件。（这和 GB 用 `data-component=` / `data-*` 做语义钩子的思路一致。）
+  identifier 在 `platforms/macos/Sources/SonoriMacOS/` 对应原生视图定义，测试与自动化使用同一标识。
 - **label：** 每个纯图标按钮必须有 `.accessibilityLabel`，写成「动作 + 对象」，比如「静音 Alice」。状态用 `.accessibilityValue` 表达（「已开启」「正在说话」）。整行用 `.accessibilityElement(children: .combine)`。
 - **不只靠颜色：** 说话中、错误这类状态，除了颜色还要有图标或文字。
 - **键盘：** 所有可点元素都能用 Tab 聚焦，并支持 `.keyboardShortcut` / `.onKeyPress`（↑↓ 选行，空格切换）。
