@@ -83,6 +83,7 @@ pub enum SuzuBellState {
     Pending,
     Paused,
     DoNotDisturb,
+    SilentBulletin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

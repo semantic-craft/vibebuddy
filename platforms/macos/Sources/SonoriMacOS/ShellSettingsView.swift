@@ -361,6 +361,7 @@ public struct ShellSettingsView: View {
                 )
             )
             .textFieldStyle(.roundedBorder)
+            BulletinSettingsSection(bridge: bridge, settings: vm.announce.bulletin)
         }
     }
 

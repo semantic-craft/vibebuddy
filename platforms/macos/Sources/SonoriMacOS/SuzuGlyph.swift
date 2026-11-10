@@ -28,6 +28,7 @@ public enum SuzuGlyph {
         case .pending: return "等待播报"
         case .paused: return "已暂停"
         case .doNotDisturb: return "勿扰模式"
+        case .silentBulletin: return "静音简报"
         }
     }
 
@@ -107,6 +108,15 @@ public enum SuzuGlyph {
             ctx.setBlendMode(.clear)
             fillCircle(in: ctx, center: CGPoint(x: 16.4, y: 2.2), radius: 2.1)
             ctx.restoreGState()
+        case .silentBulletin:
+            drawCordBeads(in: ctx)
+            drawStrokedBell(in: ctx)
+            let noteRect = CGRect(x: 11.8, y: 1.4, width: 5.2, height: 4.2)
+            let notePath = CGPath(roundedRect: noteRect, cornerWidth: 1.1, cornerHeight: 1.1, transform: nil)
+            ctx.addPath(notePath)
+            ctx.strokePath()
+            strokeSegment(in: ctx, from: CGPoint(x: 13.0, y: 2.9), to: CGPoint(x: 15.8, y: 2.9))
+            strokeSegment(in: ctx, from: CGPoint(x: 13.0, y: 4.3), to: CGPoint(x: 15.0, y: 4.3))
         }
         ctx.restoreGState()
     }

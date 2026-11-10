@@ -11,7 +11,7 @@
 - 本机：2026-11-10 已将含菜单栏铃铛恢复修复的版本更新到 `~/Applications/Sonori.app`（0.14.0 build 33），沿用 Apple Development 固定签名；安装后程序与本次构建逐字节一致，安装器按登录环境启动并核对环境变量名。日常 App 的实际菜单栏截图、隐藏后恢复及点击面板均通过，图标开关保持开启；本次未主动测试语音服务。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置，加载时自动清理已下线平台（`claude-code`、`zcode`、`grok-build`、`cursor`、`opencode`）。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，Codex／Antigravity／Cindy 走 Hook。
 - 本机声音：设置 › 声音与摘要里 OpenAI 已连接；Antigravity 平台默认设为 OpenAI marin，系统日志 `Playback` 与 `scripts/verify-antigravity.py` 已确认 `openai:marin` 在线合成与播报闭环。
-- 播报与摘要：全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 仅在「会话完成或需要确认」时播报（Codex `Stop`／`PermissionRequest`、官方 DSH `Stop`／`turn/end`／`approval/asked`、Antigravity `Stop`／`waitingSteps`+`ask_question`）；平时 0 后台轮询开销，仅在 `Stop` 钩子触发瞬间单次读取对应会话记录尾部（Codex `rollout-*.jsonl`、官方 DSH `~/.dsh/sessions/*.v4.jsonl.zstd`、Antigravity `transcript.jsonl`），提取回合三要素（项目名、用户指令、执行动作与最终结果），由指定摘要模型 API 生成两句话内的新闻播报式摘要（最多 2 句）。
+- 播报与静音简报：全平台仅在「会话完成或需要确认」时触发；新闻撰稿独立于音频线程，支持「语音／静音简报／语音+简报」三态切换、固定电报版式加自定义文风提示词。静音简报零 TTS 调用，提供灵动岛微章与可拖拽屏幕角落便签栈（同屏 3 至 4 张 + 溢出折叠角标，按会话原地翻新），点击便签经 `SessionLocator` 跳回原对话并转为「已跳转」留存不消失。
 
 ### 全自动验收入口（替代常规人工点按）
 

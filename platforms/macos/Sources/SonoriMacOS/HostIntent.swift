@@ -37,6 +37,17 @@ public enum HostIntent: Equatable, Sendable {
     case uninstallPlatformHook(platformId: String)
     case completeOnboarding
     case deferOnboarding
+    case setBroadcastMode(BroadcastMode)
+    case setBulletinSurface(BulletinSurface)
+    case setBulletinCapacity(BulletinCapacity)
+    case setBulletinAnchor(CornerAnchor)
+    case setBulletinStyle(preset: BulletinStylePreset, prompt: String)
+    case activateBulletinSlip(ConversationKey)
+    case dismissBulletinSlip(ConversationKey)
+    case clearVisitedBulletins
+    case clearAllBulletins
+    case setBulletinOverflowExpanded(Bool)
+    case setNotchTrayExpanded(Bool)
 
     case selectLineupPlatform(String?)
     case setLineupLifecycleFilter(LineupLifecycleFilter)
@@ -61,6 +72,16 @@ public enum HostIntent: Equatable, Sendable {
 
     private static func speakerDict(_ s: SpeakerIdentity) -> [String: String] {
         ["source": s.source, "sessionId": s.sessionId]
+    }
+    private static func convDict(_ k: ConversationKey) -> [String: String] {
+        ["platform": k.platform, "sessionKey": k.sessionKey]
+    }
+    private static func anchorDict(_ a: CornerAnchor) -> [String: Any] {
+        switch a {
+        case .preset(let corner): return ["kind": "preset", "corner": corner.rawValue]
+        case .customNormalized(let x, let y, let down):
+            return ["kind": "customNormalized", "xMilli": x, "yMilli": y, "growDownward": down]
+        }
     }
 
     public func jsonObject() -> [String: Any] {
@@ -137,6 +158,28 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "completeOnboarding"]
         case .deferOnboarding:
             return ["intent": "deferOnboarding"]
+        case .setBroadcastMode(let m):
+            return ["intent": "setBroadcastMode", "mode": m.rawValue]
+        case .setBulletinSurface(let s):
+            return ["intent": "setBulletinSurface", "surface": s.rawValue]
+        case .setBulletinCapacity(let c):
+            return ["intent": "setBulletinCapacity", "capacity": c.rawValue]
+        case .setBulletinAnchor(let a):
+            return ["intent": "setBulletinAnchor", "anchor": Self.anchorDict(a)]
+        case .setBulletinStyle(let preset, let prompt):
+            return ["intent": "setBulletinStyle", "preset": preset.rawValue, "prompt": prompt]
+        case .activateBulletinSlip(let k):
+            return ["intent": "activateBulletinSlip", "conversation_key": Self.convDict(k)]
+        case .dismissBulletinSlip(let k):
+            return ["intent": "dismissBulletinSlip", "conversation_key": Self.convDict(k)]
+        case .clearVisitedBulletins:
+            return ["intent": "clearVisitedBulletins"]
+        case .clearAllBulletins:
+            return ["intent": "clearAllBulletins"]
+        case .setBulletinOverflowExpanded(let e):
+            return ["intent": "setBulletinOverflowExpanded", "expanded": e]
+        case .setNotchTrayExpanded(let e):
+            return ["intent": "setNotchTrayExpanded", "expanded": e]
         case .selectLineupPlatform(let id):
             return ["intent": "selectLineupPlatform", "platformId": id ?? NSNull()]
         case .setLineupLifecycleFilter(let f):

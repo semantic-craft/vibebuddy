@@ -1,5 +1,6 @@
 use crate::projection::{ALL_PROVIDERS, DEFAULT_SYSTEM_VOICE};
 use crate::snapshot::PersonaChipSnapshot;
+use crate::snapshot_bulletin::{project_bulletin_settings, BulletinSettingsSnapshot};
 use crate::state::{BrandTileSpec, HostRuntimeCore, SettingsTabId, StatusFilterId};
 use serde::{Deserialize, Serialize};
 use sonori_app::LiveHostSession;
@@ -93,6 +94,7 @@ pub struct AnnounceSettingsSnapshot {
     pub quiet_hours_enabled: bool,
     pub quiet_hours_start: u8,
     pub quiet_hours_end: u8,
+    pub bulletin: BulletinSettingsSnapshot,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,6 +288,7 @@ pub(crate) fn project_settings(
             quiet_hours_enabled: core.workbench.quiet_hours_enabled,
             quiet_hours_start: core.workbench.quiet_hours_start,
             quiet_hours_end: core.workbench.quiet_hours_end,
+            bulletin: project_bulletin_settings(core),
         },
         status: StatusSettingsSnapshot {
             active_filter: core.workbench.status_filter,
