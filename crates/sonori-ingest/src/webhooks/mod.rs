@@ -59,6 +59,7 @@ pub fn decode_hook_payload(
 }
 
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_ingest_event(
     platform: PlatformId,
     speaker: SpeakerIdentity,
@@ -66,6 +67,7 @@ pub(crate) fn build_ingest_event(
     native_id: String,
     is_opening: bool,
     body_text: String,
+    task_context: Option<String>,
     occurred_at_secs: Option<i64>,
     received_at_secs: i64,
     ctx: &HookDecodeContext,
@@ -78,9 +80,39 @@ pub(crate) fn build_ingest_event(
         agent: speaker,
         is_opening,
         body_text,
+        task_context,
         occurred_at_secs: occurred_at_secs.unwrap_or(received_at_secs),
         received_at_secs,
         source_time_unknown: occurred_at_secs.is_none(),
+    }
+}
+
+pub(crate) fn format_turn_task_context(prompt: Option<&str>, tools: &[String]) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(p) = prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        let single_line = p.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+        let bounded: String = single_line.chars().take(180).collect();
+        parts.push(format!("本轮指令={bounded}"));
+    }
+    if !tools.is_empty() {
+        let mut unique = Vec::new();
+        for t in tools {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() && !unique.iter().any(|u: &String| u == trimmed) {
+                unique.push(trimmed.to_string());
+                if unique.len() >= 8 {
+                    break;
+                }
+            }
+        }
+        if !unique.is_empty() {
+            parts.push(format!("执行动作={}", unique.join(",")));
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" | "))
     }
 }
 

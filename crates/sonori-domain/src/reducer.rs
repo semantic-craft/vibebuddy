@@ -261,6 +261,7 @@ impl CoreReducer for CoreState {
                         report_id: event.report_id.clone(),
                         speaker: resolved_speaker,
                         text: event.body_text.clone(),
+                        task_context: event.task_context.clone(),
                         generation: gen,
                     });
                 }

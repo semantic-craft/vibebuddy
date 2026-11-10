@@ -174,6 +174,7 @@ impl HerdrFeed {
             native_id,
             is_opening,
             body_text,
+            None,
             Some(occurred_at_ms.div_euclid(1000)),
             received_at_secs,
             &ctx,

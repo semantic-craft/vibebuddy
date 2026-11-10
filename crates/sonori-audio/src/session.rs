@@ -205,6 +205,7 @@ impl<B: SystemSpeechBackend> PlaybackSessionMachine<B> {
                 report_id,
                 speaker: _,
                 text,
+                task_context: _,
                 generation,
             } => {
                 if *generation < self.queue.current_generation {

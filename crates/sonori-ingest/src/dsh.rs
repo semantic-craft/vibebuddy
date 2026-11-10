@@ -2,7 +2,7 @@ use crate::types::{
     DecodeDecision, IngestError,
     PlatformId, SourceDecoder, MAX_DSH_FRAME_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, decode_hook_payload, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, decode_hook_payload, format_turn_task_context, HookDecodeContext};
 use crate::zstd::{decompress_zstd_frame, scan_zstd_frame_end};
 use serde_json::Value;
 use sonori_contract::{IngestEvent, SpeakerIdentity};
@@ -21,7 +21,30 @@ struct DshFileState {
 #[derive(Debug, Clone)]
 struct DshActiveTurn {
     turn: i64,
+    prompt: Option<String>,
+    tools: Vec<String>,
     text: String,
+}
+
+fn extract_dsh_message_text(data: &serde_json::Map<String, Value>) -> String {
+    data.get("message")
+        .and_then(Value::as_object)
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|b| {
+                    let bobj = b.as_object()?;
+                    if bobj.get("type").and_then(Value::as_str) == Some("text") {
+                        bobj.get("text").and_then(Value::as_str)
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Clone)]
@@ -231,6 +254,7 @@ impl DshSessionFeed {
                     native_id,
                     false,
                     format!("需要你确认：{label}"),
+                    None,
                     occurred_secs,
                     received_at_secs,
                     &ctx,
@@ -259,6 +283,8 @@ impl DshSessionFeed {
                     session_id.clone(),
                     DshActiveTurn {
                         turn,
+                        prompt: None,
+                        tools: Vec::new(),
                         text: String::new(),
                     },
                 ));
@@ -273,31 +299,56 @@ impl DshSessionFeed {
                 continue;
             };
 
+            if record_type == "user/message" {
+                let user_text = extract_dsh_message_text(data);
+                if !user_text.trim().is_empty() {
+                    self.active_turns[pos].1.prompt = Some(user_text);
+                }
+                continue;
+            }
+
+            if record_type == "tool/call" {
+                if let Some(call_obj) = data.get("call").and_then(Value::as_object) {
+                    if let Some(name) = call_obj
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        self.active_turns[pos].1.tools.push(name.to_string());
+                        if name == "ask_user_question" || name.ends_with(":ask_user_question") {
+                            if let Some(q) = call_obj
+                                .get("input")
+                                .or_else(|| call_obj.get("arguments"))
+                                .and_then(Value::as_object)
+                                .and_then(|inp| {
+                                    inp.get("question")
+                                        .and_then(Value::as_str)
+                                        .or_else(|| {
+                                            inp.get("questions")
+                                                .and_then(Value::as_array)
+                                                .and_then(|qs| qs.first())
+                                                .and_then(|q0| q0.get("question"))
+                                                .and_then(Value::as_str)
+                                        })
+                                })
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                            {
+                                self.active_turns[pos].1.text = format!("需要你确认：{q}");
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+
             if record_type == "assistant/message" {
                 let interrupted = data
                     .get("interrupted")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
-                let blocks = data
-                    .get("message")
-                    .and_then(Value::as_object)
-                    .and_then(|m| m.get("content"))
-                    .and_then(Value::as_array);
-                let joined = blocks
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|b| {
-                                let bobj = b.as_object()?;
-                                if bobj.get("type").and_then(Value::as_str) == Some("text") {
-                                    bobj.get("text").and_then(Value::as_str)
-                                } else {
-                                    None
-                                }
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    })
-                    .unwrap_or_default();
+                let joined = extract_dsh_message_text(data);
                 self.active_turns[pos].1.text =
                     if interrupted || joined.len() > MAX_TEXT_BYTES {
                         String::new()
@@ -321,6 +372,10 @@ impl DshSessionFeed {
                     == Some("completed");
                 if completed && !finished.text.trim().is_empty() {
                     let native_id = format!("hook:turn:{turn}");
+                    let task_context = format_turn_task_context(
+                        finished.prompt.as_deref(),
+                        &finished.tools,
+                    );
                     emitted.push(build_ingest_event(
                         PlatformId::DeepSeekHarness,
                         speaker,
@@ -328,6 +383,7 @@ impl DshSessionFeed {
                         native_id,
                         false,
                         finished.text,
+                        task_context,
                         occurred_secs,
                         received_at_secs,
                         &ctx,
@@ -375,4 +431,59 @@ impl SourceDecoder for DeepSeekHarnessDecoder {
             Err(err) => Err(err.as_message()),
         }
     }
+}
+
+pub(crate) struct DshTranscriptTurnDigest {
+    pub cwd: Option<String>,
+    pub turn_id: Option<String>,
+    pub body_text: Option<String>,
+    pub task_context: Option<String>,
+}
+
+pub(crate) fn extract_dsh_transcript_turn_digest(
+    file_bytes: &[u8],
+    received_at_secs: i64,
+    local_scope: &str,
+) -> Option<DshTranscriptTurnDigest> {
+    let mut feed = DshSessionFeed::new(0, local_scope.to_string());
+    let is_zstd = file_bytes.len() >= 4
+        && u32::from_le_bytes([file_bytes[0], file_bytes[1], file_bytes[2], file_bytes[3]])
+            == 0xFD2F_B528;
+    let events = if is_zstd {
+        feed.ingest_zstd_bytes("stop-transcript", file_bytes, received_at_secs)
+            .ok()?
+    } else {
+        feed.ingest_raw_jsonl_bytes("stop-transcript", file_bytes, received_at_secs)
+            .ok()?
+    };
+    let st = feed.files.get("stop-transcript");
+    let cwd = st.and_then(|s| s.cwd.clone());
+    if let Some(last_ev) = events.last() {
+        let turn_id = feed
+            .high_water
+            .values()
+            .next()
+            .map(|t| t.to_string());
+        return Some(DshTranscriptTurnDigest {
+            cwd,
+            turn_id,
+            body_text: Some(last_ev.body_text.clone()),
+            task_context: last_ev.task_context.clone(),
+        });
+    }
+    if let Some((_, active)) = feed.active_turns.back() {
+        let task_context = format_turn_task_context(active.prompt.as_deref(), &active.tools);
+        let body_text = if active.text.trim().is_empty() {
+            None
+        } else {
+            Some(active.text.clone())
+        };
+        return Some(DshTranscriptTurnDigest {
+            cwd,
+            turn_id: Some(active.turn.to_string()),
+            body_text,
+            task_context,
+        });
+    }
+    None
 }

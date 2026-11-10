@@ -536,3 +536,138 @@ use std::thread;
         assert!(PlatformId::from_slug("zcode").is_none());
         assert!(PlatformId::from_slug("grok-build").is_none());
     }
+
+    #[test]
+    fn on_stop_tail_digest_extracts_three_elements_across_dsh_codex_and_antigravity() {
+        let dsh_lines = [
+            "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-live-1\",\"cwd\":\"/Users/dev/sonori\"}",
+            "{\"type\":\"turn/start\",\"time\":1000,\"data\":{\"turn\":7}}",
+            "{\"type\":\"user/message\",\"time\":1100,\"data\":{\"turn\":7,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"修复 DSH Stop 钩子播报\"}]}}}",
+            "{\"type\":\"tool/call\",\"time\":1200,\"data\":{\"turn\":7,\"call\":{\"name\":\"edit_file\"}}}",
+            "{\"type\":\"tool/call\",\"time\":1300,\"data\":{\"turn\":7,\"call\":{\"name\":\"bash\"}}}",
+            "{\"type\":\"assistant/message\",\"time\":1400,\"data\":{\"turn\":7,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"已完成 DSH Stop 尾部摘要提取并通过测试。\"}]}}}",
+            "{\"type\":\"turn/end\",\"time\":1500,\"data\":{\"turn\":7,\"reason\":{\"kind\":\"completed\"}}}",
+        ];
+        let dsh_zstd = encode_zstd_raw_frame((dsh_lines.join("\n") + "\n").as_bytes(), true);
+        let dsh_tp = PathBuf::from("/Users/test/.dsh/sessions/dsh-live-1/session.v4.jsonl.zstd");
+        let mut ctx = HookDecodeContext::default();
+        ctx.in_memory_transcripts.insert(dsh_tp.clone(), dsh_zstd);
+
+        let dsh_stop_payload = serde_json::json!({
+            "hook_event_name": "Stop",
+            "session_id": "dsh-live-1",
+            "turn_id": "7",
+            "cwd": "/Users/dev/sonori",
+            "transcript_path": dsh_tp.to_str().unwrap(),
+            "stop_hook_active": false,
+            "last_assistant_message": null
+        });
+        let raw_dsh = serde_json::to_vec(&dsh_stop_payload).unwrap();
+        let DecodeDecision::Emitted(dsh_events) =
+            decode_hook_payload(&raw_dsh, "deepseek-harness", "Stop", &ctx, 1_792_411_200)
+                .expect("dsh stop hook")
+        else {
+            panic!("expected dsh stop hook to emit");
+        };
+        assert_eq!(dsh_events.len(), 1);
+        assert_eq!(dsh_events[0].agent.session_id, "project:/Users/dev/sonori");
+        assert_eq!(
+            dsh_events[0].body_text,
+            "已完成 DSH Stop 尾部摘要提取并通过测试。"
+        );
+        assert_eq!(
+            dsh_events[0].task_context.as_deref(),
+            Some("本轮指令=修复 DSH Stop 钩子播报 | 执行动作=edit_file,bash")
+        );
+
+        let token = "test-secret-token-1234567890123456".to_string();
+        let ep = HookEndpoint {
+            tokens: vec![token.clone()],
+            context: ctx.clone(),
+            preview_mode: false,
+            announces_turn_start: false,
+            announces_turn_finish: true,
+        };
+        let mut prefs = SourcePreferences::default();
+        prefs
+            .hook_enabled_sources
+            .insert("deepseek-harness".to_string());
+        let wire_dsh = format!(
+            "POST /hook?agent=deepseek-harness HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{}",
+            raw_dsh.len(),
+            String::from_utf8_lossy(&raw_dsh)
+        );
+        let mut known = BTreeSet::new();
+        let (status, wire_events) =
+            ep.process_wire_request(wire_dsh.as_bytes(), &prefs, &mut known, 1_792_411_200);
+        assert_eq!(status, HookStatus::Created);
+        assert_eq!(wire_events.len(), 1);
+
+        let codex_lines = [
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"统一三平台回合三要素提取\"}}",
+            "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\",\"name\":\"exec_command\"}}",
+            "{\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call\",\"name\":\"apply_patch\"}}",
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\",\"message\":\"Codex 已完成三要素提取。\"}}",
+        ];
+        let codex_tp =
+            PathBuf::from("/Users/test/.codex/sessions/2026/11/10/rollout-codex-1.jsonl");
+        ctx.in_memory_transcripts.insert(
+            codex_tp.clone(),
+            (codex_lines.join("\n") + "\n").into_bytes(),
+        );
+        let codex_stop_payload = serde_json::json!({
+            "hook_event_name": "Stop",
+            "session_id": "codex-1",
+            "turn_id": "turn-99",
+            "cwd": "/Users/dev/sonori",
+            "transcript_path": codex_tp.to_str().unwrap(),
+            "last_assistant_message": "Codex 已完成三要素提取。"
+        });
+        let raw_codex = serde_json::to_vec(&codex_stop_payload).unwrap();
+        let DecodeDecision::Emitted(codex_events) =
+            decode_hook_payload(&raw_codex, "codex", "Stop", &ctx, 1_792_411_200)
+                .expect("codex stop hook")
+        else {
+            panic!("expected codex stop hook to emit");
+        };
+        assert_eq!(codex_events.len(), 1);
+        assert_eq!(
+            codex_events[0].agent.session_id,
+            "project:/Users/dev/sonori"
+        );
+        assert_eq!(
+            codex_events[0].task_context.as_deref(),
+            Some("本轮指令=统一三平台回合三要素提取 | 执行动作=exec_command,apply_patch")
+        );
+
+        let agy_tp = PathBuf::from(
+            "/Users/test/.gemini/antigravity/brain/conv-333-xyz/.system_generated/logs/transcript.jsonl",
+        );
+        let agy_lines = [
+            "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>去除开场音并保留结束新闻播报</USER_REQUEST>\"}",
+            "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Editing...\",\"tool_calls\":[{\"name\":\"edit_file\"},{\"name\":\"run_command\"}]}",
+            "{\"step_index\":3,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Antigravity 改动已验证完成。\"}",
+        ];
+        ctx.in_memory_transcripts
+            .insert(agy_tp.clone(), (agy_lines.join("\n") + "\n").into_bytes());
+        let agy_stop_payload = serde_json::json!({
+            "conversationId": "conv-333-xyz",
+            "cwd": "/Users/dev/sonori",
+            "transcriptPath": agy_tp.to_str().unwrap(),
+            "terminationReason": "NO_TOOL_CALL"
+        });
+        let raw_agy = serde_json::to_vec(&agy_stop_payload).unwrap();
+        let DecodeDecision::Emitted(agy_events) =
+            decode_hook_payload(&raw_agy, "antigravity", "Stop", &ctx, 1_792_411_200)
+                .expect("agy stop hook")
+        else {
+            panic!("expected agy stop hook to emit");
+        };
+        assert_eq!(agy_events.len(), 1);
+        assert_eq!(agy_events[0].agent.session_id, "project:/Users/dev/sonori");
+        assert_eq!(agy_events[0].body_text, "Antigravity 改动已验证完成。");
+        assert_eq!(
+            agy_events[0].task_context.as_deref(),
+            Some("本轮指令=去除开场音并保留结束新闻播报 | 执行动作=edit_file,run_command")
+        );
+    }

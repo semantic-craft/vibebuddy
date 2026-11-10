@@ -216,6 +216,7 @@ impl GrokBotFeed {
                 native_id,
                 is_opening,
                 body,
+                None,
                 Some(ts_ms.div_euclid(1000)),
                 received_at_secs,
                 &ctx,

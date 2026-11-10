@@ -87,6 +87,7 @@ impl LiveHostSession {
                     report_id,
                     speaker,
                     text,
+                    task_context,
                     generation,
                 } => {
                     let (provider, voice_id) = self.resolve_speaker_voice(&speaker);
@@ -98,6 +99,7 @@ impl LiveHostSession {
                         provider,
                         voice_id,
                         text: text.clone(),
+                        task_context,
                         rate: 1.0,
                         volume: 1.0,
                         generation,
@@ -122,6 +124,7 @@ impl LiveHostSession {
                         provider: None,
                         voice_id: "Ting-Ting".to_string(),
                         text: format!("播报失败：{:?}", reason),
+                        task_context: None,
                         rate: 1.0,
                         volume: 1.0,
                         generation: GenerationId(self.core.ephemeral.generation),

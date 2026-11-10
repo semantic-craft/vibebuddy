@@ -39,6 +39,7 @@ pub enum RuntimeCommand {
         provider: Option<VoiceProvider>,
         voice_id: String,
         text: String,
+        task_context: Option<String>,
         rate: f32,
         volume: f32,
         generation: GenerationId,
@@ -310,6 +311,7 @@ impl AsyncResidentRuntime {
                             provider,
                             voice_id,
                             text,
+                            task_context,
                             rate,
                             volume,
                             generation,
@@ -332,6 +334,7 @@ impl AsyncResidentRuntime {
                                 &report_id,
                                 &project_name,
                                 &text,
+                                task_context.as_deref(),
                                 summary_provider,
                                 summary_form,
                                 summary_key.as_deref(),
@@ -439,6 +442,7 @@ impl AsyncResidentRuntime {
         report_id: &str,
         project_name: &str,
         raw_text: &str,
+        turn_context: Option<&str>,
         summary_provider: SummaryProvider,
         summary_form: SummaryForm,
         summary_key: Option<&str>,
@@ -446,13 +450,17 @@ impl AsyncResidentRuntime {
     ) -> String {
         if !is_isolated {
             if let Some(key) = summary_key.filter(|k| !k.trim().is_empty()) {
+                let task_context = match turn_context.map(str::trim).filter(|s| !s.is_empty()) {
+                    Some(ctx) => format!("project:{project_name} | {ctx}"),
+                    None => format!("project:{project_name}"),
+                };
                 let job = SummaryJob {
                     report_id: report_id.to_string(),
                     speaker_title: project_name.to_string(),
                     is_opening: false,
                     manual_retry: false,
                     raw_body: raw_text.to_string(),
-                    task_context: format!("project:{project_name}"),
+                    task_context,
                     persona_prompt: "news_broadcast".to_string(),
                     reading_mode_original_language: false,
                     target_lang: "zh-CN".to_string(),
@@ -637,6 +645,7 @@ impl AsyncResidentRuntime {
             provider: None,
             voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
             text: "异步运行时自检通过。".to_string(),
+            task_context: None,
             rate: 1.0,
             volume: 1.0,
             generation: GenerationId(1),
