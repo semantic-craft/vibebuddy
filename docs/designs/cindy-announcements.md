@@ -38,7 +38,7 @@ bash scripts/build-app.sh
 python3 scripts/verify-cindy.py --app dist/Sonori.app
 ```
 
-`check` 包含 Swift 接收与身份行为、Node 插件行为和生命周期脚本回归。共享合成 fixture 位于 `Tests/SonoriCoreTests/Fixtures/cindy/`。插件测试使用真实临时 HTTP socket，Cindy API 使用替身；测试配置仅经本地模块调用注入，RPC 不能修改目标地址或令牌路径。
+`check` 包含 Rust 接收与身份行为、Node 插件行为和生命周期脚本回归。共享合成 fixture 位于 `Tests/fixtures/cindy/`。插件测试使用真实临时 HTTP socket，Cindy API 使用替身；测试配置仅经本地模块调用注入，RPC 不能修改目标地址或令牌路径。
 
 `verify-cindy.py` 通过统一生命周期入口顺序运行两个有限 QA 场景：默认关闭拒收，以及启用后真实 worker 投递到真实 Sonori HTTP 接收器、相同 ID 去重、同文不同 ID 分别入箱并静默播放。它核对本轮 PID、关闭真实来源监听、使用临时令牌和合成模型／音频，退出时关闭 QA 并释放端口、删除临时数据。无需另跑它已覆盖的步骤。
 

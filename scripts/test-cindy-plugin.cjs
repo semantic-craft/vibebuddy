@@ -8,7 +8,7 @@ const http = require('node:http');
 const vm = require('node:vm');
 const {spawnSync} = require('node:child_process');
 const {deliver} = require('../plugins/cindy/node/delivery.cjs');
-const fixture = require('../Tests/SonoriCoreTests/Fixtures/cindy/completions.json');
+const fixture = require('../Tests/fixtures/cindy/completions.json');
 const source = fs.readFileSync(path.join(__dirname, '../plugins/cindy/main.js'), 'utf8');
 
 test('Cindy bootstrap requiring the worker serves JSONL without reading a token for invalid input', () => {

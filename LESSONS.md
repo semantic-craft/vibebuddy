@@ -480,3 +480,10 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：将可导入的投递函数与无条件启动的 stdio 入口分开。
 - Done right：用模拟宿主 `require` 的真实子进程发送 JSONL，核对请求 ID 和响应；协议回归与宿主安装证据分别记录。
 - Seen 1x (2026-11-04)。
+
+### 删除旧目录前核对软链消费者
+
+- 出事：本次清理旧 Swift 资源时，文本检索遗漏 `scripts/hooks/sonori-hook.sh` 的软链，离线安装器测试因目标缺失失败。
+- 修复：将原脚本原样迁到 `scripts/hooks/`，替换软链；完整 `scripts/check` 修后通过。
+- Done right：目录删除前同时核对构建输入、文本引用与 Git 记录的软链；仍在使用的资源迁到现行消费者入口。
+- Seen 1x (2026-11-10)。
