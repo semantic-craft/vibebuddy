@@ -2,11 +2,12 @@ use crate::snapshot::{
     MenuBarSnapshot, NowPlayingSnapshot, PersonaChipSnapshot, RecentDeliverySnapshot,
     WorkbenchSnapshot,
 };
+use crate::snapshot_bulletin::project_bulletin_overlay;
 use crate::snapshot_lineup::{project_lineup_wall, project_voice_drawer};
 use crate::snapshot_settings::{project_onboarding, project_settings};
 use crate::state::{HostRuntimeCore, SuzuBellState};
 use sonori_contract::{
-    canonical_platforms, AxIdentifier, PlaybackPhase, QuietMode, QuickPresetId,
+    canonical_platforms, AxIdentifier, BroadcastMode, PlaybackPhase, QuietMode, QuickPresetId,
     ReportPlaybackState, SpeakerIdentity, VoiceProvider,
 };
 
@@ -30,10 +31,16 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         core.session.machine.manual_dnd || !matches!(core.workbench.quiet_mode, QuietMode::Off);
     let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
 
+    let broadcast_mode = core.session.core.settings.bulletin.mode;
+    let bulletin = project_bulletin_overlay(core);
+    let unread_bulletin_count = bulletin.unread_count;
+
     let bell_state = if is_dnd {
         SuzuBellState::DoNotDisturb
     } else if is_paused {
         SuzuBellState::Paused
+    } else if broadcast_mode == BroadcastMode::SilentBulletin {
+        SuzuBellState::SilentBulletin
     } else if matches!(
         store.playback_phase,
         PlaybackPhase::Speaking { .. } | PlaybackPhase::Preparing { .. }
@@ -51,9 +58,27 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         SuzuBellState::Pending => "等待播报".to_string(),
         SuzuBellState::Paused => "已暂停".to_string(),
         SuzuBellState::DoNotDisturb => "勿扰模式".to_string(),
+        SuzuBellState::SilentBulletin => {
+            if unread_bulletin_count > 0 {
+                format!("静音简报 · {} 待阅", unread_bulletin_count)
+            } else {
+                "静音简报".to_string()
+            }
+        }
     };
 
-    let pending_badge_text = if store.pending_queue_count > 0 {
+    let badge_count = if broadcast_mode == BroadcastMode::SilentBulletin {
+        unread_bulletin_count
+    } else {
+        store.pending_queue_count
+    };
+    let pending_badge_text = if broadcast_mode == BroadcastMode::SilentBulletin {
+        if unread_bulletin_count > 0 {
+            format!("待阅 {} 条", unread_bulletin_count)
+        } else {
+            "没有待阅".to_string()
+        }
+    } else if store.pending_queue_count > 0 {
         format!("待播 {} 条", store.pending_queue_count)
     } else {
         "没有待播".to_string()
@@ -64,12 +89,14 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let menu_bar = MenuBarSnapshot {
         bell_state,
         status_headline,
-        pending_queue_count: store.pending_queue_count,
+        pending_queue_count: badge_count,
         pending_badge_text,
         is_panel_open: core.session.machine.is_menu_panel_open(),
         show_menu_bar: core.session.machine.show_menu_bar,
         manual_dnd: core.session.machine.manual_dnd,
         quiet_mode: core.workbench.quiet_mode,
+        broadcast_mode,
+        unread_bulletin_count,
         global_persona_id: core.workbench.global_persona_id.clone(),
         persona_chips: persona_chips.clone(),
         ax_menu_icon: AxIdentifier::MENU_ICON.to_string(),
@@ -93,6 +120,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         now_playing,
         recent_deliveries,
         capsule: core.session.machine.capsule.clone(),
+        bulletin,
         lineup_wall,
         voice_drawer,
         settings,

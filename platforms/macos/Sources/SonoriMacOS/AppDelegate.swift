@@ -179,6 +179,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     public let statusController: SuzuStatusController
     public let menuBarPanel: MenuBarPanel
     public let capsulePanel: CapsulePanel
+    public let bulletinPanel: BulletinPanel
     public let activationPolicySink: ActivationPolicySink
     public let showWindowsOnScreen: Bool
 
@@ -200,6 +201,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         self.showWindowsOnScreen = showWindowsOnScreen
         self.menuBarPanel = MenuBarPanel(bridge: bridge)
         self.capsulePanel = CapsulePanel()
+        self.bulletinPanel = BulletinPanel(bridge: bridge)
         self.statusController = SuzuStatusController(installInSystemStatusBar: installStatusItem) {
             bridge.send(.toggleMenuPanel)
         }
@@ -291,6 +293,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         capsulePanel.apply(
             state: snapshot.capsule,
             visibleFrame: NSScreen.main?.visibleFrame,
+            showOnScreen: showWindowsOnScreen
+        )
+        bulletinPanel.apply(
+            snapshot: snapshot.bulletin,
             showOnScreen: showWindowsOnScreen
         )
     }

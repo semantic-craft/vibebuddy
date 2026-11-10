@@ -172,6 +172,7 @@ public struct MenuBarPanelView: View {
         let vm = MenuBarPanelViewModel(snapshot: bridge.snapshot)
         VStack(alignment: .leading, spacing: 10) {
             statusHeader(vm: vm)
+            broadcastModeBar
             nowPlayingCard(vm: vm)
             globalPersonaSection
             recentDeliveriesSection(vm: vm)
@@ -196,6 +197,25 @@ public struct MenuBarPanelView: View {
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier(vm.pendingIdentifier)
+        }
+    }
+
+    private var broadcastModeBar: some View {
+        HStack(spacing: 6) {
+            ForEach(BroadcastMode.allCases, id: \.self) { mode in
+                let selected = bridge.snapshot.menuBar.broadcastMode == mode
+                Button(mode.title) { bridge.send(.setBroadcastMode(mode)) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.primary.opacity(selected ? 0.15 : 0.05))
+                    )
+                    .accessibilityIdentifier("sonori.menu.mode.\(mode.rawValue)")
+            }
         }
     }
 
@@ -368,6 +388,7 @@ public struct MenuBarPanelView: View {
         case .pending: return .orange
         case .paused: return .yellow
         case .doNotDisturb: return .purple
+        case .silentBulletin: return .teal
         }
     }
 }

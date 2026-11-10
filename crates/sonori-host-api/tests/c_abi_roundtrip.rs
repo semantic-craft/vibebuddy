@@ -387,3 +387,82 @@ fn c_abi_credential_vault_actions_and_error_codes() {
 
     unsafe { sonori_runtime_destroy(rt) };
 }
+
+#[test]
+fn c_abi_silent_bulletin_projects_bell_state_overflow_and_non_dismissing_jump() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true, "lineupPreview": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setBroadcastMode", "mode": "silentBulletin" })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setPlatformEnabled", "platform_id": "codex", "enabled": true })),
+        SONORI_STATUS_OK
+    );
+
+    let snap_silent = read_snapshot(rt);
+    assert_eq!(snap_silent.menu_bar.bell_state, SuzuBellState::SilentBulletin);
+    assert_eq!(snap_silent.menu_bar.status_headline, "静音简报");
+    assert!(!snap_silent.bulletin.is_visible);
+
+    let agent = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/sonori".to_string(),
+    };
+    for idx in 1..=4 {
+        let sid = format!("sess-000{idx}");
+        let ev = IngestEvent {
+            report_id: format!("sb-rep-{idx}"),
+            agent: agent.clone(),
+            is_opening: false,
+            body_text: format!("会话 {idx} 已完成重构与测试。"),
+            task_context: Some("本轮指令=重构模块 | 执行动作=edit,check".to_string()),
+            locator: Some(sonori_contract::SessionLocator {
+                conversation_key: sonori_contract::ConversationKey::new("codex", &sid),
+                cwd: Some("/Users/dev/sonori".to_string()),
+                thread_id: Some(sid),
+                ..Default::default()
+            }),
+            occurred_at_secs: 1_700_000_500 + idx,
+            received_at_secs: 1_700_000_500 + idx,
+            source_time_unknown: false,
+        };
+        assert_eq!(
+            dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
+            SONORI_STATUS_OK
+        );
+    }
+
+    let snap_loaded = read_snapshot(rt);
+    assert!(snap_loaded.bulletin.is_visible);
+    assert_eq!(snap_loaded.bulletin.visible_slips.len(), 3);
+    assert_eq!(snap_loaded.bulletin.overflow_total, 1);
+    assert_eq!(snap_loaded.bulletin.unread_count, 4);
+    assert_eq!(snap_loaded.bulletin.overflow_badge_label.as_deref(), Some("+1 待阅"));
+    assert_eq!(snap_loaded.menu_bar.status_headline, "静音简报 · 4 待阅");
+    assert_eq!(snap_loaded.bulletin.visible_slips[0].session_disambiguator.as_deref(), Some("#0004"));
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "activateBulletinSlip",
+                "conversation_key": { "platform": "codex", "sessionKey": "sess-0004" }
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_jumped = read_snapshot(rt);
+    assert_eq!(snap_jumped.bulletin.visible_slips.len(), 3);
+    assert_eq!(
+        snap_jumped.bulletin.visible_slips[0].read_state,
+        sonori_contract::SlipReadState::Visited
+    );
+    assert_eq!(snap_jumped.bulletin.unread_count, 3);
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+

@@ -25,7 +25,83 @@ public enum ShellWindowId: String, Codable, CaseIterable, Hashable, Sendable {
 }
 
 public enum SuzuBellState: String, Codable, CaseIterable, Equatable, Sendable {
-    case quiet, speaking, pending, paused, doNotDisturb
+    case quiet, speaking, pending, paused, doNotDisturb, silentBulletin
+}
+
+public enum BroadcastMode: String, Codable, CaseIterable, Equatable, Sendable {
+    case voice, silentBulletin, voiceAndBulletin
+    public var title: String {
+        switch self {
+        case .voice: return "语音"
+        case .silentBulletin: return "静音简报"
+        case .voiceAndBulletin: return "语音+简报"
+        }
+    }
+}
+
+public enum BulletinSurface: String, Codable, CaseIterable, Equatable, Sendable {
+    case notchBadge, cornerStack
+    public var title: String { self == .notchBadge ? "灵动岛微章" : "屏幕角落便签栈" }
+}
+
+public enum BulletinCapacity: String, Codable, CaseIterable, Equatable, Sendable {
+    case three, four
+    public var title: String { self == .three ? "3 张" : "4 张" }
+}
+
+public enum ScreenCorner: String, Codable, CaseIterable, Equatable, Sendable {
+    case topRight, bottomRight, bottomLeft, topLeft
+    public var title: String {
+        switch self {
+        case .topRight: return "右上"
+        case .bottomRight: return "右下"
+        case .bottomLeft: return "左下"
+        case .topLeft: return "左上"
+        }
+    }
+    public var growsDownward: Bool { self == .topRight || self == .topLeft }
+}
+
+public enum CornerAnchor: Codable, Equatable, Sendable {
+    case preset(corner: ScreenCorner)
+    case customNormalized(xMilli: UInt16, yMilli: UInt16, growDownward: Bool)
+    private enum CodingKeys: String, CodingKey { case kind, corner, xMilli, yMilli, growDownward }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        switch try c.decode(String.self, forKey: .kind) {
+        case "preset": self = .preset(corner: try c.decode(ScreenCorner.self, forKey: .corner))
+        case "customNormalized":
+            self = .customNormalized(
+                xMilli: try c.decode(UInt16.self, forKey: .xMilli),
+                yMilli: try c.decode(UInt16.self, forKey: .yMilli),
+                growDownward: try c.decode(Bool.self, forKey: .growDownward)
+            )
+        case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: other)
+        }
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .preset(let corner):
+            try c.encode("preset", forKey: .kind); try c.encode(corner, forKey: .corner)
+        case .customNormalized(let x, let y, let down):
+            try c.encode("customNormalized", forKey: .kind)
+            try c.encode(x, forKey: .xMilli); try c.encode(y, forKey: .yMilli); try c.encode(down, forKey: .growDownward)
+        }
+    }
+}
+
+public enum BulletinStylePreset: String, Codable, CaseIterable, Equatable, Sendable {
+    case wire, actionBrief, warmDesk, custom
+}
+public enum BulletinStage: String, Codable, Equatable, Sendable { case instant, refined }
+public enum SlipReadState: String, Codable, Equatable, Sendable { case unread, visited }
+public enum JumpFailureReason: String, Codable, Equatable, Sendable {
+    case sessionClosed, appNotRunning, accessibilityUnavailable
+}
+public struct ConversationKey: Codable, Hashable, Sendable {
+    public let platform: String; public let sessionKey: String
+    public init(platform: String, sessionKey: String) { self.platform = platform; self.sessionKey = sessionKey }
 }
 
 public struct SpeakerIdentity: Codable, Hashable, Sendable {
@@ -184,7 +260,9 @@ public struct PersonaChipSnapshot: Codable, Equatable, Identifiable, Sendable {
 public struct MenuBarSnapshot: Codable, Equatable, Sendable {
     public let bellState: SuzuBellState; public let statusHeadline: String; public let pendingQueueCount: Int
     public let pendingBadgeText: String; public let isPanelOpen: Bool; public let showMenuBar: Bool
-    public let manualDnd: Bool; public let quietMode: QuietMode; public let globalPersonaId: String?
+    public let manualDnd: Bool; public let quietMode: QuietMode
+    public let broadcastMode: BroadcastMode; public let unreadBulletinCount: Int
+    public let globalPersonaId: String?
     public let personaChips: [PersonaChipSnapshot]; public let axMenuIcon: String; public let axMenuPhase: String
 }
 public struct NowPlayingSnapshot: Codable, Equatable, Sendable {
@@ -299,6 +377,7 @@ public struct AnnounceSettingsSnapshot: Codable, Equatable, Sendable {
     public let announcesTurnStart: Bool; public let announcesTurnFinish: Bool; public let prefixMode: PrefixMode
     public let customPrefix: String; public let introducesSessions: Bool; public let quietHoursEnabled: Bool
     public let quietHoursStart: UInt8; public let quietHoursEnd: UInt8
+    public let bulletin: BulletinSettingsSnapshot
 }
 public struct PlatformEvidenceRowSnapshot: Codable, Equatable, Sendable {
     public let platformId: String; public let platformName: String; public let enabled: Bool
@@ -328,6 +407,35 @@ public struct WorkbenchSnapshot: Codable, Equatable, Sendable {
     public let apiVersion: UInt32; public let revision: UInt64; public let activationPolicy: ActivationPolicy
     public let visibleWindows: [ShellWindowId]; public let keyWindow: ShellWindowId?; public let menuBar: MenuBarSnapshot
     public let nowPlaying: NowPlayingSnapshot; public let recentDeliveries: [RecentDeliverySnapshot]
-    public let capsule: CapsulePanelState; public let lineupWall: LineupWallSnapshot
+    public let capsule: CapsulePanelState; public let bulletin: BulletinOverlaySnapshot; public let lineupWall: LineupWallSnapshot
     public let voiceDrawer: VoiceDrawerSnapshot; public let settings: ShellSettingsSnapshot; public let onboarding: OnboardingSnapshot
+}
+
+public struct BulletinStyleChipSnapshot: Codable, Equatable, Identifiable, Sendable {
+    public let preset: BulletinStylePreset; public let title: String; public let directiveHint: String; public let isSelected: Bool
+    public var id: String { preset.rawValue }
+}
+public struct BulletinSettingsSnapshot: Codable, Equatable, Sendable {
+    public let mode: BroadcastMode; public let surface: BulletinSurface; public let capacity: BulletinCapacity
+    public let anchor: CornerAnchor; public let stylePreset: BulletinStylePreset
+    public let stylePrompt: String; public let styleChips: [BulletinStyleChipSnapshot]
+}
+public struct BulletinSlipSnapshot: Codable, Equatable, Identifiable, Sendable {
+    public let conversationKey: ConversationKey; public let reportId: String; public let speaker: SpeakerIdentity
+    public let brandTile: BrandTileSpec; public let projectTitle: String; public let sessionDisambiguator: String?
+    public let headline: String; public let lead: String; public let highlights: [String]
+    public let stage: BulletinStage; public let readState: SlipReadState; public let statusBadgeLabel: String
+    public let turnCount: UInt32; public let updatedAtSecs: Int64; public let jumpLabel: String
+    public let jumpFailure: JumpFailureReason?; public let jumpFailureText: String?
+    public let axSlipId: String; public let axDismissId: String
+    public var id: String { "\(conversationKey.platform):\(conversationKey.sessionKey)" }
+}
+public struct BulletinOverlaySnapshot: Codable, Equatable, Sendable {
+    public let isVisible: Bool; public let mode: BroadcastMode; public let surface: BulletinSurface
+    public let capacity: BulletinCapacity; public let anchor: CornerAnchor
+    public let notchExpanded: Bool; public let overflowExpanded: Bool
+    public let unreadCount: Int; public let visitedCount: Int
+    public let overflowTotal: Int; public let overflowUnread: Int
+    public let overflowBadgeLabel: String?; public let collapsedBadgeTitle: String
+    public let collapsedBadgeHeadline: String; public let visibleSlips: [BulletinSlipSnapshot]
 }

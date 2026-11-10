@@ -121,6 +121,14 @@ Cindy 来源采用出口 hook、随包 Node worker 和现有 `/hook` 接收链�
 
 Cindy 的 hook ID 是投递 ID，不是持久回合 ID。只保证相同投递身份在当前收件状态下去重；宿主重发、账号切换与底层引擎的跨来源重叠需要真实宿主证据，不能用正文相等猜测身份。接收成功、合成播放和人耳听感分别报告。
 
+## 2026-11-11 · 静音新闻简报模式与单会话便签跳回
+
+新增静音文本播报模式（`BroadcastMode::SilentBulletin` 及组合模式 `VoiceAndBulletin`），解决不便出声场景下瞬时胶囊易错过且无法定位原对话的问题：
+
+1. **撰稿与合成正交解耦**：新闻撰稿独立为 `sonori-editorial-worker`（`BulletinPipeline`），采用固定三栏纯文本电报版式（标题／导语／要点）加用户自定义文风提示词，带无密钥确定性提炼兜底；`SilentBulletin` 完全旁路 TTS 与音频队列（零语音请求、零配额消耗），并在菜单栏铃铛（`SuzuBellState::SilentBulletin`）与面板显式标示。
+2. **按会话归并、点按跳回不消失**：`EphemeralInbox.bulletin_board` 以 `ConversationKey`（平台 + 会话 ID）而非项目说话者去重，同仓库并发会话各自成笺，同会话新回合原地替换；同屏上限 3 或 4 张，满额来新未读时优先把已跳转便签退入 `+N 待阅` 折叠栏。点击便签触发 `MacosSessionFocusBackend`（Herdr 窗格聚焦、tmux 窗格、Codex 桌面深链、IDE 工作区路径唤醒、终端 TTY 定位）并将便签标为 `Visited` 留存不消失；`SessionLocator` 与简报正文仅驻留内存，绝不写入 `state.json` 或跨 C ABI 泄漏本地路径。
+3. **双锚点不抢焦点面板**：`BulletinPanel` 保持 `.nonactivatingPanel` 与 `canBecomeKey == false`，配合 `FirstMouseHostingView` 首击直达与 `constrainFrameRect` 刘海贴合，支持「灵动岛微章」与可拖拽「屏幕角落便签栈」切换。
+
 ## 2026-11-09 · 对齐 MSIME 的纯 Rust 内核 + C ABI + 原生 AppKit/SwiftUI 宿主架构
 
 放弃并彻底删除 22,387 行 `gpui-kit` 实验视图层（`crates/sonori-ui`）及全部 GPUI 依赖，不保留兼容代码。架构对齐 [`metasequoiaime/msime`](https://github.com/metasequoiaime/msime) 及舰队同源仓库（`kotone`、`koe`）的三层边界（见 [ARCHITECTURE.md](ARCHITECTURE.md)）：

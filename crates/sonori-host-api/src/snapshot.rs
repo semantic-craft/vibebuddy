@@ -1,9 +1,11 @@
+use crate::snapshot_bulletin::BulletinOverlaySnapshot;
 use crate::snapshot_lineup::{LineupWallSnapshot, VoiceDrawerSnapshot};
 use crate::snapshot_settings::{OnboardingSnapshot, ShellSettingsSnapshot};
 use crate::state::SuzuBellState;
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    ActivationPolicy, PlaybackPhase, QuietMode, ReportPlaybackState, ShellWindowId, SpeakerIdentity,
+    ActivationPolicy, BroadcastMode, PlaybackPhase, QuietMode, ReportPlaybackState, ShellWindowId,
+    SpeakerIdentity,
 };
 use sonori_macos_sys::CapsulePanelState;
 
@@ -28,6 +30,8 @@ pub struct MenuBarSnapshot {
     pub show_menu_bar: bool,
     pub manual_dnd: bool,
     pub quiet_mode: QuietMode,
+    pub broadcast_mode: BroadcastMode,
+    pub unread_bulletin_count: usize,
     pub global_persona_id: Option<String>,
     pub persona_chips: Vec<PersonaChipSnapshot>,
     pub ax_menu_icon: String,
@@ -78,6 +82,7 @@ pub struct WorkbenchSnapshot {
     pub now_playing: NowPlayingSnapshot,
     pub recent_deliveries: Vec<RecentDeliverySnapshot>,
     pub capsule: CapsulePanelState,
+    pub bulletin: BulletinOverlaySnapshot,
     pub lineup_wall: LineupWallSnapshot,
     pub voice_drawer: VoiceDrawerSnapshot,
     pub settings: ShellSettingsSnapshot,

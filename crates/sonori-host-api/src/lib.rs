@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod projection;
 pub mod snapshot;
+pub mod snapshot_bulletin;
 pub mod snapshot_lineup;
 pub mod snapshot_settings;
 pub mod state;
@@ -11,6 +12,7 @@ pub use actions::{
 };
 pub use projection::{project_workbench, DEFAULT_SYSTEM_VOICE};
 pub use snapshot::*;
+pub use snapshot_bulletin::*;
 pub use snapshot_lineup::*;
 pub use snapshot_settings::*;
 pub use state::*;
