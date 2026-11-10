@@ -212,9 +212,17 @@ final class ExoskeletonLifecycleTests: XCTestCase {
             auxRightMinX: 852
         )
         panel.apply(snapshot: bridge.snapshot.bulletin, metrics: notchedMetrics, showOnScreen: false)
+        let firstHosting = try XCTUnwrap(panel.contentView)
         XCTAssertEqual(panel.frame.maxY, 982, accuracy: 0.5)
         XCTAssertEqual(panel.frame.midX, 756, accuracy: 0.5)
         XCTAssertEqual(panel.frame.width, BulletinPanel.collapsedBadgeWidth, accuracy: 0.5)
+
+        panel.handleDragEnded(translation: CGSize(width: 12, height: 12))
+        XCTAssertEqual(bridge.snapshot.bulletin.surface, .notchBadge)
+        XCTAssertEqual(bridge.snapshot.bulletin.anchor, .preset(corner: .topRight))
+
+        panel.apply(snapshot: bridge.snapshot.bulletin, metrics: notchedMetrics, showOnScreen: false)
+        XCTAssertTrue(panel.contentView === firstHosting)
 
         try bridge.dispatch(.setBulletinSurface(.cornerStack))
         try bridge.dispatch(.setBulletinAnchor(.preset(corner: .bottomRight)))
@@ -246,5 +254,9 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         try bridge.dispatch(.dismissBulletinSlip(topKey))
         XCTAssertEqual(bridge.snapshot.bulletin.visibleSlips.count, 3)
         XCTAssertEqual(bridge.snapshot.bulletin.overflowTotal, 0)
+
+        try bridge.dispatch(.clearAllBulletins)
+        XCTAssertTrue(bridge.snapshot.bulletin.visibleSlips.isEmpty)
+        XCTAssertFalse(bridge.snapshot.bulletin.isVisible)
     }
 }

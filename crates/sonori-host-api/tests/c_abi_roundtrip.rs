@@ -463,6 +463,28 @@ fn c_abi_silent_bulletin_projects_bell_state_overflow_and_non_dismissing_jump() 
     );
     assert_eq!(snap_jumped.bulletin.unread_count, 3);
 
+    let supersede_slot2 = IngestEvent {
+        report_id: "sb-rep-2-turn2".to_string(),
+        agent,
+        is_opening: false,
+        body_text: "第二槽位新进展已送达。".to_string(),
+        task_context: None,
+        locator: Some(sonori_contract::SessionLocator {
+            conversation_key: sonori_contract::ConversationKey::new("codex", "sess-0002"),
+            thread_id: Some("sess-0002".to_string()),
+            ..Default::default()
+        }),
+        occurred_at_secs: 1_700_000_999,
+        received_at_secs: 1_700_000_999,
+        source_time_unknown: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": supersede_slot2 })),
+        SONORI_STATUS_OK
+    );
+    let snap_superseded = read_snapshot(rt);
+    assert!(snap_superseded.bulletin.collapsed_badge_headline.contains("第二槽位新进展已送达"));
+
     unsafe { sonori_runtime_destroy(rt) };
 }
 

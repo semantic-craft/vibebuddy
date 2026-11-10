@@ -16,12 +16,19 @@ TOKEN_FILE="${SONORI_HOOK_TOKEN_FILE:-$HOME/Library/Application Support/Sonori/h
 TOKEN=$(head -c 257 "$TOKEN_FILE" 2>/dev/null) || exit 0
 [ "${#TOKEN}" -ge 32 ] && [ "${#TOKEN}" -le 256 ] || exit 0
 clean_hdr() { printf '%s' "${1:-}" | tr -d '\r\n\000-\037' | cut -c1-160; }
-RAW_TTY=$(ps -o tty= -p "${PPID:-0}" 2>/dev/null | tr -d ' \t\r\n' || true)
-case "$RAW_TTY" in
-  ""|"??"|"-") PARENT_TTY="" ;;
-  /dev/*) PARENT_TTY=$(clean_hdr "$RAW_TTY") ;;
-  *) PARENT_TTY=$(clean_hdr "/dev/$RAW_TTY") ;;
-esac
+PARENT_TTY=""
+WALK_PID="${PPID:-0}"
+for _ in 1 2 3 4 5 6; do
+  [ "$WALK_PID" -gt 1 ] 2>/dev/null || break
+  PS_ROW=$(ps -o ppid=,tty= -p "$WALK_PID" 2>/dev/null || true)
+  NEXT_PID=$(printf '%s' "$PS_ROW" | awk '{print $1}')
+  RAW_TTY=$(printf '%s' "$PS_ROW" | awk '{print $2}')
+  case "$RAW_TTY" in
+    ""|"??"|"-") WALK_PID="${NEXT_PID:-0}" ;;
+    /dev/*) PARENT_TTY=$(clean_hdr "$RAW_TTY"); break ;;
+    *) PARENT_TTY=$(clean_hdr "/dev/$RAW_TTY"); break ;;
+  esac
+done
 CLIENT_PID=$(clean_hdr "${PPID:-}")
 TERM_PROG=$(clean_hdr "${TERM_PROGRAM:-}")
 BUNDLE_ID=$(clean_hdr "${__CFBundleIdentifier:-}")

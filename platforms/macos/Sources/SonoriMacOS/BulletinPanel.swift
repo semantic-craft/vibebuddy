@@ -45,6 +45,7 @@ public final class BulletinPanel: NSPanel {
 
     public let bridge: SonoriBridge
     public private(set) var currentSnapshot: BulletinOverlaySnapshot?
+    private var hostingView: FirstMouseHostingView<BulletinRootView>?
     private var dragOriginBeforeMove: NSPoint?
 
     public init(bridge: SonoriBridge) {
@@ -135,24 +136,44 @@ public final class BulletinPanel: NSPanel {
         dragOriginBeforeMove = nil
         guard let targetScreen = screen ?? self.screen ?? NSScreen.main else { return }
         let dist = hypot(translation.width, translation.height)
-        guard dist >= 8 else { return }
-        if currentSnapshot?.surface == .notchBadge && dist >= 32 { bridge.send(.setBulletinSurface(.cornerStack)) }
+        if currentSnapshot?.surface == .notchBadge {
+            guard dist >= 32 else {
+                if let snap = currentSnapshot {
+                    apply(snapshot: snap, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
+                }
+                return
+            }
+            bridge.send(.setBulletinSurface(.cornerStack))
+        } else {
+            guard dist >= 8 else { return }
+        }
         bridge.send(.setBulletinAnchor(Self.resolveDraggedAnchor(frame: frame, visibleFrame: targetScreen.visibleFrame)))
     }
 
     public func apply(snapshot: BulletinOverlaySnapshot, metrics: ScreenDisplayMetrics? = nil, showOnScreen: Bool = true) {
         currentSnapshot = snapshot
-        guard snapshot.isVisible else { orderOut(nil); return }
+        guard snapshot.isVisible else {
+            dragOriginBeforeMove = nil
+            orderOut(nil)
+            return
+        }
         let resolvedMetrics = metrics ?? NSScreen.main.map(ScreenDisplayMetrics.init(screen:))
         let collar = (snapshot.surface == .notchBadge && (resolvedMetrics?.hasHardwareNotch == true)) ? (resolvedMetrics?.safeTopInset ?? 0) : 0
-        let hosting = FirstMouseHostingView(
-            rootView: BulletinRootView(
-                bridge: bridge, snapshot: snapshot, topCollarHeight: collar,
-                onDragChanged: { [weak self] t in self?.handleDragChanged(translation: t) },
-                onDragEnded: { [weak self] t in self?.handleDragEnded(translation: t) }
-            )
+        let root = BulletinRootView(
+            bridge: bridge, snapshot: snapshot, topCollarHeight: collar,
+            onDragChanged: { [weak self] t in self?.handleDragChanged(translation: t) },
+            onDragEnded: { [weak self] t in self?.handleDragEnded(translation: t) }
         )
-        contentView = hosting
+        let hosting: FirstMouseHostingView<BulletinRootView>
+        if let existing = hostingView {
+            existing.rootView = root
+            hosting = existing
+        } else {
+            let created = FirstMouseHostingView(rootView: root)
+            hostingView = created
+            contentView = created
+            hosting = created
+        }
         hosting.layoutSubtreeIfNeeded()
         let fittingH = max(hosting.fittingSize.height - collar, Self.collapsedBadgeHeight)
         if dragOriginBeforeMove == nil, let m = resolvedMetrics {
