@@ -487,3 +487,34 @@ fn macos_http_client_executes_loopback_request_via_foundation_nsurl() {
     );
     assert_eq!(resp_body, b"OK_AUDIO_BYTES");
 }
+
+#[test]
+fn capsule_dismiss_for_generation_and_hiding_menu_bar_closes_menu_panel() {
+    let mut state = CapsulePanelState::default();
+    state.show("Codex", "Done", false);
+    let gen1 = state.dismissal_generation;
+    assert!(state.is_visible);
+    assert_eq!(gen1, 1);
+
+    state.show("Codex", "Done 2", false);
+    let gen2 = state.dismissal_generation;
+    assert_eq!(gen2, 2);
+
+    assert!(!state.dismiss_for_generation(Some(gen1)));
+    assert!(state.is_visible);
+
+    assert!(state.dismiss_for_generation(Some(gen2)));
+    assert!(!state.is_visible);
+    assert!(!state.dismiss_for_generation(Some(gen2)));
+
+    state.show("Codex", "Done 3", false);
+    assert!(state.is_visible);
+    assert!(state.dismiss_for_generation(None));
+    assert!(!state.is_visible);
+
+    let mut machine = HostShellMachine::default();
+    machine.toggle_menu_panel();
+    assert!(machine.is_menu_panel_open());
+    machine.step(HostTransition::SetShowMenuBar { show: false });
+    assert!(!machine.is_menu_panel_open());
+}

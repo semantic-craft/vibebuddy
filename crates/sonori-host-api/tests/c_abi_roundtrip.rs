@@ -541,6 +541,90 @@ fn c_abi_hiding_menu_bar_closes_open_menu_panel_and_close_window_is_idempotent()
     let snap_closed2 = read_snapshot(rt);
     assert!(!snap_closed2.menu_bar.is_panel_open);
 
+    let agent = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/p1".to_string(),
+    };
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setPlatformEnabled",
+                "platform_id": "codex",
+                "enabled": true
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+    let ev1 = IngestEvent {
+        report_id: "rep-cap-1".to_string(),
+        agent: agent.clone(),
+        is_opening: false,
+        body_text: "第一条胶囊测试。".to_string(),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 1_700_000_100,
+        received_at_secs: 1_700_000_100,
+        source_time_unknown: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev1 })),
+        SONORI_STATUS_OK
+    );
+    let snap_c1 = read_snapshot(rt);
+    assert!(snap_c1.capsule.is_visible);
+    let gen1 = snap_c1.capsule.dismissal_generation;
+
+    let ev2 = IngestEvent {
+        report_id: "rep-cap-2".to_string(),
+        agent,
+        is_opening: false,
+        body_text: "第二条胶囊测试。".to_string(),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 1_700_000_101,
+        received_at_secs: 1_700_000_101,
+        source_time_unknown: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev2 })),
+        SONORI_STATUS_OK
+    );
+    let snap_c2 = read_snapshot(rt);
+    assert!(snap_c2.capsule.is_visible);
+    let gen2 = snap_c2.capsule.dismissal_generation;
+    assert_ne!(gen1, gen2);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "dismissCapsule", "generation": gen1 })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_stale = read_snapshot(rt);
+    assert!(snap_stale.capsule.is_visible);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "dismissCapsule", "generation": gen2 })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_dismissed = read_snapshot(rt);
+    assert!(!snap_dismissed.capsule.is_visible);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "dismissCapsule", "generation": gen2 })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_dismissed_again = read_snapshot(rt);
+    assert!(!snap_dismissed_again.capsule.is_visible);
+
     unsafe { sonori_runtime_destroy(rt) };
 }
 

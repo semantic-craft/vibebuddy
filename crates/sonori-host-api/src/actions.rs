@@ -69,6 +69,10 @@ pub enum WorkbenchUiIntent {
     PlaybackTransition {
         transition: PlaybackTransition,
     },
+    DismissCapsule {
+        #[serde(default)]
+        generation: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -353,6 +357,9 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
                 .core
                 .apply(DomainCommand::Playback(transition), now_secs);
             core.session.apply_domain_effects(effects);
+        }
+        WorkbenchUiIntent::DismissCapsule { generation } => {
+            core.session.machine.capsule.dismiss_for_generation(generation);
         }
     }
 }

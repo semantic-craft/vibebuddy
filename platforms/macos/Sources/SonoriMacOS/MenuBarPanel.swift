@@ -38,10 +38,19 @@ public final class MenuBarPanel: NSPanel {
     nonisolated public static let panelWidth: CGFloat = 300
     nonisolated public static let panelPadding: CGFloat = 12
     nonisolated public static let defaultHeight: CGFloat = 420
+    nonisolated public static let minHeight: CGFloat = 240
 
     public let bridge: SonoriBridge
     public var onRequestQuit: (@MainActor () -> Void)?
     public private(set) var lastCopiedText: String?
+    public var statusBarWindowProvider: (@MainActor () -> NSWindow?)?
+    internal var isReconcilingVisibility = false
+
+    private var hostingView: FirstMouseHostingView<MenuBarPanelView>!
+    private var globalMouseMonitor: Any?
+    private var localMouseMonitor: Any?
+    private var resignActiveObserver: NSObjectProtocol?
+    private var isTransientMonitoringActive = false
 
     public init(bridge: SonoriBridge, onRequestQuit: (@MainActor () -> Void)? = nil) {
         self.bridge = bridge
@@ -49,27 +58,43 @@ public final class MenuBarPanel: NSPanel {
         let rect = NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.defaultHeight)
         super.init(
             contentRect: rect,
-            styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        self.titleVisibility = .hidden
-        self.titlebarAppearsTransparent = true
+        self.isOpaque = false
+        self.backgroundColor = .clear
+        self.hasShadow = true
+        self.hidesOnDeactivate = false
         self.isFloatingPanel = true
         self.level = .statusBar
         self.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         self.isMovableByWindowBackground = false
-        self.hidesOnDeactivate = true
-        self.hasShadow = true
         self.setAccessibilityIdentifier("menuPanelPreview")
-        self.contentView = NSHostingView(
+
+        let host = FirstMouseHostingView(
             rootView: MenuBarPanelView(
                 bridge: bridge,
+                snapshot: bridge.snapshot,
                 onCopyExcerpt: { [weak self] text in self?.copyExcerptToPasteboard(text) },
                 onQuit: { [weak self] in self?.triggerQuit() }
             )
         )
-        self.setContentSize(NSSize(width: Self.panelWidth, height: Self.defaultHeight))
+        self.hostingView = host
+        self.contentView = host
+        self.apply(snapshot: bridge.snapshot, visibleFrame: NSScreen.main?.visibleFrame)
+    }
+
+    deinit {
+        if let monitor = globalMouseMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        if let monitor = localMouseMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        if let obs = resignActiveObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
     }
 
     override public var canBecomeKey: Bool { true }
@@ -79,50 +104,133 @@ public final class MenuBarPanel: NSPanel {
         MenuBarPanelViewModel(snapshot: bridge.snapshot)
     }
 
-    public func triggerPauseResume() {
-        bridge.send(.togglePause)
+    private func makeRootView(snapshot: WorkbenchSnapshot? = nil) -> MenuBarPanelView {
+        MenuBarPanelView(
+            bridge: bridge,
+            snapshot: snapshot,
+            onCopyExcerpt: { [weak self] text in self?.copyExcerptToPasteboard(text) },
+            onQuit: { [weak self] in self?.triggerQuit() }
+        )
     }
 
-    public func triggerSkip() {
-        bridge.send(.skipPlayback)
+    public func apply(snapshot: WorkbenchSnapshot, visibleFrame: NSRect? = NSScreen.main?.visibleFrame) {
+        hostingView.rootView = makeRootView(snapshot: snapshot)
+        hostingView.invalidateIntrinsicContentSize()
+        hostingView.layoutSubtreeIfNeeded()
+        let fittingHeight = ceil(hostingView.fittingSize.height)
+        let maxAllowed = max(Self.minHeight, (visibleFrame?.height ?? 900) - 24)
+        let targetHeight = min(max(fittingHeight, Self.minHeight), maxAllowed)
+        setContentSize(NSSize(width: Self.panelWidth, height: targetHeight))
     }
 
+    public func triggerDismiss() {
+        orderOut(nil)
+    }
+
+    override public func orderOut(_ sender: Any?) {
+        let shouldSyncClose = !isReconcilingVisibility
+            && (bridge.snapshot.menuBar.isPanelOpen || bridge.snapshot.visibleWindows.contains(.menuPanelPreview))
+        setTransientMonitoringActive(false)
+        super.orderOut(sender)
+        if shouldSyncClose {
+            isReconcilingVisibility = true
+            defer { isReconcilingVisibility = false }
+            bridge.send(.closeWindow(.menuPanelPreview))
+        }
+    }
+
+    override public func cancelOperation(_ sender: Any?) {
+        triggerDismiss()
+    }
+
+    override public func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown && event.keyCode == 53 && event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+            triggerDismiss()
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    override public func resignKey() {
+        super.resignKey()
+        if !isReconcilingVisibility && isVisible && RunLoop.current.currentMode != .eventTracking {
+            triggerDismiss()
+        }
+    }
+
+    public func setTransientMonitoringActive(_ active: Bool) {
+        guard active != isTransientMonitoringActive else { return }
+        isTransientMonitoringActive = active
+        if active {
+            if globalMouseMonitor == nil {
+                globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+                    Task { @MainActor [weak self] in self?.triggerDismiss() }
+                }
+            }
+            if localMouseMonitor == nil {
+                localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                    guard let self else { return event }
+                    if event.window === self { return event }
+                    if let statusWin = self.statusBarWindowProvider?(), event.window === statusWin { return event }
+                    if let win = event.window, win.level.rawValue >= NSWindow.Level.popUpMenu.rawValue { return event }
+                    self.triggerDismiss()
+                    return event
+                }
+            }
+            if resignActiveObserver == nil {
+                resignActiveObserver = NotificationCenter.default.addObserver(
+                    forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in self?.triggerDismiss() }
+                }
+            }
+        } else {
+            if let monitor = globalMouseMonitor { NSEvent.removeMonitor(monitor); globalMouseMonitor = nil }
+            if let monitor = localMouseMonitor { NSEvent.removeMonitor(monitor); localMouseMonitor = nil }
+            if let obs = resignActiveObserver { NotificationCenter.default.removeObserver(obs); resignActiveObserver = nil }
+        }
+    }
+
+    override public func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function])
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if flags == [.command] && key == "q" { triggerQuit(); return true }
+        if flags == [.command] && key == "l" { triggerOpenLineup(); return true }
+        if flags == [.command] && key == "," { triggerOpenSettings(); return true }
+        if flags == [.command, .shift] && key == "d" { triggerQuietToggle(); return true }
+        if flags == [.command, .shift] && key == " " { triggerPauseResume(); return true }
+        let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        if flags == [.command, .shift] && (event.specialKey == .rightArrow || event.charactersIgnoringModifiers == rightArrow) {
+            triggerSkip(); return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    public func triggerPauseResume() { bridge.send(.togglePause) }
+    public func triggerSkip() { bridge.send(.skipPlayback) }
     public func triggerQuietToggle() {
         let next = !(bridge.snapshot.menuBar.manualDnd || bridge.snapshot.menuBar.quietMode != .off)
         bridge.send(.toggleQuiet(next))
     }
-
     public func triggerSelectGlobalPersona(_ personaId: String) {
         let normalized: String? = personaId == "standard" ? nil : personaId
         bridge.send(.setGlobalPersona(normalized))
     }
-
     public func triggerManagePersonas() {
         bridge.send(.openWindow(.settings))
         bridge.send(.selectSettingsPanel(.personas))
     }
-
-    public func triggerReplayReport(_ reportId: String) {
-        bridge.send(.retryReport(reportId))
-    }
-
+    public func triggerReplayReport(_ reportId: String) { bridge.send(.retryReport(reportId)) }
     public func triggerInspectSpeakerInLineup(_ speaker: SpeakerIdentity) {
         bridge.send(.openWindow(.lineup))
         bridge.send(.selectLineupSpeaker(speaker))
     }
-
     public func triggerInspectPlatformDefault(_ platformId: String) {
         bridge.send(.openWindow(.lineup))
         bridge.send(.selectLineupSpeaker(.platformSpeaker(platformId)))
     }
-
-    public func triggerOpenLineup() {
-        bridge.send(.openWindow(.lineup))
-    }
-
-    public func triggerOpenSettings() {
-        bridge.send(.openWindow(.settings))
-    }
+    public func triggerOpenLineup() { bridge.send(.openWindow(.lineup)) }
+    public func triggerOpenSettings() { bridge.send(.openWindow(.settings)) }
 
     public func triggerQuit() {
         if let onRequestQuit {
@@ -142,16 +250,19 @@ public final class MenuBarPanel: NSPanel {
 
 public struct MenuBarPanelView: View {
     @ObservedObject public var bridge: SonoriBridge
+    public var snapshot: WorkbenchSnapshot?
     public var onCopyExcerpt: (String) -> Void
     public var onQuit: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     public init(
         bridge: SonoriBridge,
+        snapshot: WorkbenchSnapshot? = nil,
         onCopyExcerpt: @escaping (String) -> Void = { _ in },
         onQuit: @escaping () -> Void = {}
     ) {
         self.bridge = bridge
+        self.snapshot = snapshot
         self.onCopyExcerpt = onCopyExcerpt
         self.onQuit = onQuit
     }
@@ -169,25 +280,34 @@ public struct MenuBarPanelView: View {
     }
 
     public var body: some View {
-        let vm = MenuBarPanelViewModel(snapshot: bridge.snapshot)
+        let currentSnapshot = snapshot ?? bridge.snapshot
+        let vm = MenuBarPanelViewModel(snapshot: currentSnapshot)
         VStack(alignment: .leading, spacing: 10) {
-            statusHeader(vm: vm)
-            broadcastModeBar
-            nowPlayingCard(vm: vm)
-            globalPersonaSection
+            statusHeader(vm: vm, currentSnapshot: currentSnapshot)
+            broadcastModeBar(currentSnapshot: currentSnapshot)
+            nowPlayingCard(vm: vm, currentSnapshot: currentSnapshot)
+            globalPersonaSection(currentSnapshot: currentSnapshot)
             recentDeliveriesSection(vm: vm)
             Divider().opacity(0.4)
             bottomActionsSection(vm: vm)
         }
         .padding(MenuBarPanel.panelPadding)
         .frame(width: MenuBarPanel.panelWidth)
-        .background(canvasColor)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(canvasColor)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func statusHeader(vm: MenuBarPanelViewModel) -> some View {
+    private func statusHeader(vm: MenuBarPanelViewModel, currentSnapshot: WorkbenchSnapshot) -> some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(phaseDotColor(for: bridge.snapshot.menuBar.bellState))
+                .fill(phaseDotColor(for: currentSnapshot.menuBar.bellState))
                 .frame(width: 7, height: 7)
             Text(vm.statusHeadline)
                 .font(.system(size: 12, weight: .semibold))
@@ -200,12 +320,13 @@ public struct MenuBarPanelView: View {
         }
     }
 
-    private var broadcastModeBar: some View {
+    private func broadcastModeBar(currentSnapshot: WorkbenchSnapshot) -> some View {
         HStack(spacing: 6) {
             ForEach(BroadcastMode.allCases, id: \.self) { mode in
-                let selected = bridge.snapshot.menuBar.broadcastMode == mode
+                let selected = currentSnapshot.menuBar.broadcastMode == mode
                 Button(mode.title) { bridge.send(.setBroadcastMode(mode)) }
                     .buttonStyle(.plain)
+                    .focusEffectDisabled()
                     .font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -219,53 +340,32 @@ public struct MenuBarPanelView: View {
         }
     }
 
-    private func nowPlayingCard(vm: MenuBarPanelViewModel) -> some View {
-        let np = bridge.snapshot.nowPlaying
+    private func nowPlayingCard(vm: MenuBarPanelViewModel, currentSnapshot: WorkbenchSnapshot) -> some View {
+        let np = currentSnapshot.nowPlaying
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(np.speakerTitle)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
+                Text(np.speakerTitle).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer()
-                Text(np.voiceSummary)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Text(np.voiceSummary).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
-            Text(np.bodyText)
-                .font(.system(size: 12))
-                .foregroundStyle(.primary.opacity(0.88))
-                .lineLimit(3)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(np.bodyText).font(.system(size: 12)).foregroundStyle(.primary.opacity(0.88)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 Button(vm.pauseButtonTitle) { bridge.send(.togglePause) }
-                    .disabled(!np.canPauseOrResume)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier(vm.pauseIdentifier)
+                    .disabled(!np.canPauseOrResume).frame(maxWidth: .infinity).accessibilityIdentifier(vm.pauseIdentifier)
                 Button("跳过") { bridge.send(.skipPlayback) }
-                    .disabled(!np.canSkip)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier(vm.skipIdentifier)
-                Button(vm.isQuietActive ? "关闭勿扰" : "勿扰") {
-                    bridge.send(.toggleQuiet(!vm.isQuietActive))
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier(vm.quietIdentifier)
+                    .disabled(!np.canSkip).frame(maxWidth: .infinity).accessibilityIdentifier(vm.skipIdentifier)
+                Button(vm.isQuietActive ? "关闭勿扰" : "勿扰") { bridge.send(.toggleQuiet(!vm.isQuietActive)) }
+                    .frame(maxWidth: .infinity).accessibilityIdentifier(vm.quietIdentifier)
             }
             .controlSize(.small)
         }
         .padding(10)
         .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(cardColor)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                )
+            RoundedRectangle(cornerRadius: 8).fill(cardColor).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
         )
     }
 
-    private var globalPersonaSection: some View {
+    private func globalPersonaSection(currentSnapshot: WorkbenchSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("全局人设")
@@ -277,18 +377,20 @@ public struct MenuBarPanelView: View {
                     bridge.send(.selectSettingsPanel(.personas))
                 }
                 .buttonStyle(.plain)
+                .focusEffectDisabled()
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("sonori.persona.settings")
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(bridge.snapshot.menuBar.personaChips) { chip in
+                    ForEach(currentSnapshot.menuBar.personaChips) { chip in
                         Button(chip.title) {
                             let target: String? = chip.id == "standard" ? nil : chip.id
                             bridge.send(.setGlobalPersona(target))
                         }
                         .buttonStyle(.plain)
+                        .focusEffectDisabled()
                         .font(.system(size: 11, weight: chip.isSelected ? .semibold : .regular))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -339,6 +441,7 @@ public struct MenuBarPanelView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .focusEffectDisabled()
                     .contextMenu {
                         Button("复制原文") { onCopyExcerpt(item.bodyExcerpt) }
                         Button("在阵容里调整…") {
@@ -371,10 +474,12 @@ public struct MenuBarPanelView: View {
                     bridge.send(.toggleQuiet(!vm.isQuietActive))
                 }
                 .buttonStyle(.plain)
+                .focusEffectDisabled()
                 .font(.system(size: 11))
                 Spacer()
                 Button("退出 ⌘Q") { onQuit() }
                     .buttonStyle(.plain)
+                    .focusEffectDisabled()
                     .font(.system(size: 11))
                     .accessibilityIdentifier(vm.quitButtonIdentifier)
             }

@@ -101,6 +101,7 @@ pub struct AsyncResidentRuntimeConfig {
 
 pub struct AsyncResidentRuntime {
     shutdown: Arc<AtomicBool>,
+    audio_interrupt: Arc<AtomicBool>,
     cred_tx: mpsc::Sender<RuntimeCommand>,
     editorial_tx: mpsc::Sender<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
@@ -116,6 +117,7 @@ pub struct AsyncResidentRuntime {
 impl AsyncResidentRuntime {
     pub fn start(config: AsyncResidentRuntimeConfig) -> Self {
         let shutdown = Arc::new(AtomicBool::new(false));
+        let audio_interrupt = Arc::new(AtomicBool::new(false));
         let (event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
@@ -327,6 +329,7 @@ impl AsyncResidentRuntime {
         }
 
         let audio_shutdown = Arc::clone(&shutdown);
+        let audio_interrupt_worker = Arc::clone(&audio_interrupt);
         let audio_event_tx = event_tx.clone();
         let audio_cache = Arc::clone(&key_cache);
         let audio_isolated = config.is_isolated;
@@ -348,6 +351,17 @@ impl AsyncResidentRuntime {
                             volume,
                             generation,
                         }) => {
+                            if audio_shutdown.load(Ordering::SeqCst) {
+                                break;
+                            }
+                            audio_interrupt_worker.store(false, Ordering::SeqCst);
+                            let interrupt_flag = Arc::clone(&audio_interrupt_worker);
+                            let shutdown_flag = Arc::clone(&audio_shutdown);
+                            let should_stop = move || {
+                                shutdown_flag.load(Ordering::SeqCst)
+                                    || interrupt_flag.load(Ordering::SeqCst)
+                            };
+
                             pcm_queue.advance_generation(generation);
                             let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
                                 PlaybackTransition::Started {
@@ -369,6 +383,7 @@ impl AsyncResidentRuntime {
                                 generation,
                                 api_key.as_deref(),
                                 audio_isolated,
+                                &should_stop,
                             );
 
                             match synth_res {
@@ -397,6 +412,17 @@ impl AsyncResidentRuntime {
                             voice_id,
                             text,
                         }) => {
+                            if audio_shutdown.load(Ordering::SeqCst) {
+                                break;
+                            }
+                            audio_interrupt_worker.store(false, Ordering::SeqCst);
+                            let interrupt_flag = Arc::clone(&audio_interrupt_worker);
+                            let shutdown_flag = Arc::clone(&audio_shutdown);
+                            let should_stop = move || {
+                                shutdown_flag.load(Ordering::SeqCst)
+                                    || interrupt_flag.load(Ordering::SeqCst)
+                            };
+
                             let gen = GenerationId(pcm_queue.current_generation.0.saturating_add(1));
                             pcm_queue.advance_generation(gen);
                             let api_key = provider
@@ -412,6 +438,7 @@ impl AsyncResidentRuntime {
                                 gen,
                                 api_key.as_deref(),
                                 audio_isolated,
+                                &should_stop,
                             );
                         }
                         Ok(AudioWorkerCommand::StopPlayback) => {
@@ -434,6 +461,7 @@ impl AsyncResidentRuntime {
 
         Self {
             shutdown,
+            audio_interrupt,
             cred_tx,
             editorial_tx,
             audio_tx,
@@ -458,7 +486,7 @@ impl AsyncResidentRuntime {
 
 
     #[allow(clippy::too_many_arguments)]
-    fn execute_synthesis_job(
+    fn execute_synthesis_job<F: Fn() -> bool>(
         pcm_queue: &mut ContinuousPcmQueue,
         av_engine: &mut AvSpeechEngine,
         provider: Option<VoiceProvider>,
@@ -469,6 +497,7 @@ impl AsyncResidentRuntime {
         generation: GenerationId,
         api_key: Option<&str>,
         is_isolated: bool,
+        should_stop: &F,
     ) -> Result<(), String> {
         if let Some(prov) = provider {
             if !is_isolated && prov.requires_api_key() {
@@ -537,10 +566,11 @@ impl AsyncResidentRuntime {
                                     } else {
                                         audio_bytes
                                     };
-                                    let _ = MacosAudioPlayer::play_audio_bytes(
+                                    let _ = MacosAudioPlayer::play_audio_bytes_interruptible(
                                         &playable,
                                         volume,
                                         Duration::from_secs(20),
+                                        should_stop,
                                     );
                                     return Ok(());
                                 }
@@ -660,10 +690,12 @@ impl AsyncResidentRuntime {
                 });
             }
             RuntimeCommand::StopPlayback => {
+                self.audio_interrupt.store(true, Ordering::SeqCst);
                 let _ = self.audio_tx.send(AudioWorkerCommand::StopPlayback);
             }
             RuntimeCommand::Shutdown => {
                 self.shutdown.store(true, Ordering::SeqCst);
+                self.audio_interrupt.store(true, Ordering::SeqCst);
                 let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
                 let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
                 let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
@@ -681,12 +713,24 @@ impl AsyncResidentRuntime {
 
     pub fn shutdown(&mut self) {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.audio_interrupt.store(true, Ordering::SeqCst);
         let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
         let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
         let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
-        for handle in self.workers.drain(..) {
-            let _ = handle.join();
+        let handles: Vec<_> = self.workers.drain(..).collect();
+        if handles.is_empty() {
+            return;
         }
+        let (done_tx, done_rx) = mpsc::channel();
+        let _ = thread::Builder::new()
+            .name("sonori-runtime-join".to_string())
+            .spawn(move || {
+                for handle in handles {
+                    let _ = handle.join();
+                }
+                let _ = done_tx.send(());
+            });
+        let _ = done_rx.recv_timeout(Duration::from_millis(300));
     }
 
     pub fn verify_non_blocking_probe() -> bool {

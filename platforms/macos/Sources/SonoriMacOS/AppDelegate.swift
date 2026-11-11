@@ -189,6 +189,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private var cancellables: Set<AnyCancellable> = []
     private var windowViewBuilders: [ShellWindowId: @MainActor (SonoriBridge) -> NSView] = [:]
+    private var previouslyVisibleShellWindows: Set<ShellWindowId> = []
 
     public init(
         bridge: SonoriBridge,
@@ -206,6 +207,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             bridge.send(.toggleMenuPanel)
         }
         super.init()
+        menuBarPanel.statusBarWindowProvider = { [weak self] in self?.statusController.statusItem?.button?.window }
+        capsulePanel.onDismissRequested = { [weak self] in
+            guard let self else { return }
+            self.bridge.send(.dismissCapsule(generation: self.capsulePanel.currentState.dismissalGeneration))
+        }
         registerDefaultWorkbenchViews()
 
         bridge.$snapshot
@@ -264,14 +270,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         statusController.update(with: snapshot.menuBar)
 
+        let menuPanelOpen = snapshot.menuBar.isPanelOpen || snapshot.visibleWindows.contains(.menuPanelPreview)
+        menuBarPanel.isReconcilingVisibility = true
+        defer { menuBarPanel.isReconcilingVisibility = false }
+
+        let statusScreenFrame = statusController.statusItem?.button?.window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+        menuBarPanel.apply(snapshot: snapshot, visibleFrame: statusScreenFrame)
+
+        var openedOrFocusedShellWindow = false
         for kind in [ShellWindowId.lineup, .settings, .onboarding] {
             let shouldBeVisible = snapshot.visibleWindows.contains(kind)
             if shouldBeVisible {
                 let win = ensureShellWindow(for: kind)
                 win.title = windowTitle(for: kind, in: snapshot)
+                let wasVisible = previouslyVisibleShellWindows.contains(kind)
                 if showWindowsOnScreen {
-                    if snapshot.keyWindow == kind {
+                    if !menuPanelOpen && snapshot.keyWindow == kind {
                         win.makeKeyAndOrderFront(nil)
+                        if !wasVisible || !NSApplication.shared.isActive {
+                            openedOrFocusedShellWindow = true
+                        }
                     } else {
                         win.orderFront(nil)
                     }
@@ -280,13 +298,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                 win.orderOut(nil)
             }
         }
+        previouslyVisibleShellWindows = Set(snapshot.visibleWindows.filter(\.isShellWindow))
+        if showWindowsOnScreen && openedOrFocusedShellWindow {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+        }
 
-        if snapshot.menuBar.isPanelOpen || snapshot.visibleWindows.contains(.menuPanelPreview) {
+        if menuPanelOpen {
             if showWindowsOnScreen {
-                positionMenuBarPanel()
+                positionMenuBarPanel(in: statusScreenFrame)
                 menuBarPanel.makeKeyAndOrderFront(nil)
+                menuBarPanel.setTransientMonitoringActive(true)
             }
         } else {
+            menuBarPanel.setTransientMonitoringActive(false)
             menuBarPanel.orderOut(nil)
         }
 
@@ -408,12 +432,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
     }
 
-    private func positionMenuBarPanel() {
+    private func positionMenuBarPanel(in visibleFrame: NSRect? = nil) {
+        let screenFrame = visibleFrame ?? statusController.statusItem?.button?.window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let bounds = screenFrame.insetBy(dx: 8, dy: 8)
+        let rawOrigin: NSPoint
         if let btnFrame = statusController.statusItem?.button?.window?.frame {
-            menuBarPanel.setFrameOrigin(NSPoint(x: btnFrame.midX - MenuBarPanel.panelWidth * 0.5, y: btnFrame.minY - menuBarPanel.frame.height - 6))
-        } else if let screenFrame = NSScreen.main?.visibleFrame {
-            menuBarPanel.setFrameOrigin(NSPoint(x: screenFrame.maxX - MenuBarPanel.panelWidth - 16, y: screenFrame.maxY - menuBarPanel.frame.height - 8))
+            rawOrigin = NSPoint(x: btnFrame.midX - MenuBarPanel.panelWidth * 0.5, y: btnFrame.minY - menuBarPanel.frame.height - 6)
+        } else {
+            rawOrigin = NSPoint(x: bounds.maxX - MenuBarPanel.panelWidth, y: bounds.maxY - menuBarPanel.frame.height)
         }
+        let clampedX = min(max(rawOrigin.x, bounds.minX), max(bounds.minX, bounds.maxX - MenuBarPanel.panelWidth))
+        let clampedY = min(max(rawOrigin.y, bounds.minY), max(bounds.minY, bounds.maxY - menuBarPanel.frame.height))
+        menuBarPanel.setFrameOrigin(NSPoint(x: clampedX, y: clampedY))
     }
 
     @objc private func handleShortcutLineupToggle(_ sender: Any?) { bridge.send(.triggerShortcut(.lineupToggle)) }
