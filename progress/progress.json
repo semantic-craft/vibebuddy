@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "d586ed42a4289ec76f58cf934af0b99be50ffd4b",
+    "main": "6ba8e7c2e84dc0f47b51aadd828cd3c2918ac85a",
     "open_pulls": [],
     "pulls": [
       {
@@ -669,9 +669,32 @@
         "merged": true,
         "number": 400,
         "state": "closed"
+      },
+      {
+        "base": "8a352d9052b269e20fab7c0084c49bdc1e700ade",
+        "head": "2bee5e4ccd52743c2a82be12026d37297027342f",
+        "merge_commit": "67f26bf5107002fef80d06491cec1ddefaf6443c",
+        "merged": true,
+        "number": 402,
+        "state": "closed"
+      },
+      {
+        "base": "67f26bf5107002fef80d06491cec1ddefaf6443c",
+        "head": "59b87c1057715f49a9aaf4f6be78841b275a6c15",
+        "merge_commit": "6ba8e7c2e84dc0f47b51aadd828cd3c2918ac85a",
+        "merged": true,
+        "number": 403,
+        "state": "closed"
       }
     ],
     "releases": [
+      {
+        "draft": false,
+        "id": 441125868,
+        "prerelease": false,
+        "published_at": "2026-11-11T01:20:56Z",
+        "tag": "v0.15.0"
+      },
       {
         "draft": false,
         "id": 437037274,
@@ -734,18 +757,11 @@
         "prerelease": false,
         "published_at": "2026-10-20T05:21:59Z",
         "tag": "v0.8.0"
-      },
-      {
-        "draft": false,
-        "id": 417172620,
-        "prerelease": false,
-        "published_at": "2026-10-19T10:39:52Z",
-        "tag": "v0.7.0"
       }
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-11T01:01:51.912153Z",
+  "observed_at": "2026-11-11T01:30:01.176171Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1322,12 +1338,27 @@
               "kind": "pull",
               "note": "记录本机日常版签名安装与登录环境启动核验。",
               "ref": 400
+            },
+            {
+              "kind": "pull",
+              "note": "版本号提升至 0.15.0 build 34。",
+              "ref": 402
+            },
+            {
+              "kind": "pull",
+              "note": "HANDOFF 记录 v0.15.0 公证发行与本机覆盖安装。",
+              "ref": 403
+            },
+            {
+              "kind": "release",
+              "ref": "v0.15.0",
+              "note": "Developer ID 签名与 Apple 公证 Accepted 发行包及 SHA256。"
             }
           ],
           "id": "silent-bulletin",
           "next": "日常更新安装后按需核对真实摘要模型文风与多显示器拖拽停靠。",
           "status": "done",
-          "summary": "已合并静音文本播报模式、三栏电报加自定义文风撰稿线程、SessionLocator 会话跳回、原生灵动岛微章与可拖拽角落便签栈，并已通过固定签名安装器更新运行至本机 ~/Applications/Sonori.app。",
+          "summary": "Sonori 0.15.0 build 34 已完成 Apple 公证并发布 GitHub Release v0.15.0，包含静音新闻简报模式、三栏电报加自定义文风撰稿线程、会话跳回以及灵动岛微章与可拖拽角落便签栈；同版本已覆盖安装至本机 ~/Applications/Sonori.app。",
           "title": "静音新闻简报与会话便签跳回"
         }
       ],
@@ -1431,7 +1462,9 @@
       394,
       397,
       399,
-      400
+      400,
+      402,
+      403
     ]
   }
 }
