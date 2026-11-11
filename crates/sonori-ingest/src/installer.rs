@@ -166,6 +166,7 @@ impl HookInstaller {
             .ok_or(HookInstallError::UnsupportedPlatform)?;
         self.check_no_symlinks(&path)?;
         let (mut root_obj, original_bytes) = self.read_json_file(&path)?;
+        self.ensure_token_file()?;
         self.write_forwarder_script(forwarder_script)?;
 
         let container_key = if platform == PlatformId::Antigravity {
@@ -361,6 +362,37 @@ impl HookInstaller {
             .cloned()
             .ok_or(HookInstallError::UnreadableSettings)?;
         Ok((obj, Some(data)))
+    }
+
+    fn ensure_token_file(&self) -> Result<(), HookInstallError> {
+        let token = self.token_path();
+        if has_symlink_component(&self.home, &token) {
+            return Err(HookInstallError::Symlink);
+        }
+        if let Ok(meta) = fs::symlink_metadata(&token) {
+            if meta.file_type().is_symlink() {
+                return Err(HookInstallError::Symlink);
+            }
+            if meta.is_file() && meta.len() >= 32 {
+                return Ok(());
+            }
+        }
+        let Some(parent) = token.parent() else {
+            return Err(HookInstallError::IoError);
+        };
+        fs::create_dir_all(parent).map_err(|_| HookInstallError::IoError)?;
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o700))
+            .map_err(|_| HookInstallError::IoError)?;
+        use std::io::Read;
+        let mut buf = [0u8; 32];
+        fs::File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut buf))
+            .map_err(|_| HookInstallError::IoError)?;
+        let hex: String = buf.iter().map(|b| format!("{b:02x}")).collect();
+        fs::write(&token, hex.as_bytes()).map_err(|_| HookInstallError::IoError)?;
+        fs::set_permissions(&token, fs::Permissions::from_mode(0o600))
+            .map_err(|_| HookInstallError::IoError)?;
+        Ok(())
     }
 
     fn write_forwarder_script(&self, forwarder: &[u8]) -> Result<(), HookInstallError> {
