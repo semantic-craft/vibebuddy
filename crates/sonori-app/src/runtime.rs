@@ -106,6 +106,7 @@ pub struct AsyncResidentRuntime {
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
     event_tx: mpsc::Sender<RuntimeEvent>,
     event_rx: mpsc::Receiver<RuntimeEvent>,
+    source_prefs: Arc<Mutex<sonori_contract::SourcePreferences>>,
     bound_hook_port: Option<u16>,
     is_isolated: bool,
     data_directory: Option<PathBuf>,
@@ -121,6 +122,7 @@ impl AsyncResidentRuntime {
         let (audio_tx, audio_rx) = mpsc::channel::<AudioWorkerCommand>();
         let key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
+        let source_prefs = Arc::new(Mutex::new(config.source_preferences.clone()));
 
         let mut workers = Vec::new();
         let mut bound_hook_port = None;
@@ -134,42 +136,28 @@ impl AsyncResidentRuntime {
                 let _ = listener.set_nonblocking(true);
                 let hook_shutdown = Arc::clone(&shutdown);
                 let hook_event_tx = event_tx.clone();
-                let token_path = config
-                    .hook_token_file
-                    .clone()
-                    .or_else(|| config.data_directory.as_ref().map(|d| d.join("hook-token")))
-                    .or_else(|| {
-                        if !config.is_isolated {
-                            std::env::var_os("HOME").map(|h| {
-                                PathBuf::from(h)
-                                    .join("Library")
-                                    .join("Application Support")
-                                    .join("Sonori")
-                                    .join("hook-token")
-                            })
-                        } else {
-                            None
-                        }
-                    });
+                let mut token_paths = Vec::new();
+                if let Some(explicit) = &config.hook_token_file {
+                    token_paths.push(explicit.clone());
+                }
+                if let Some(d) = &config.data_directory {
+                    token_paths.push(d.join("hook-token"));
+                    token_paths.push(d.join("Library/Application Support/Sonori/hook-token"));
+                } else if !config.is_isolated {
+                    if let Some(h) = std::env::var_os("HOME") {
+                        token_paths.push(
+                            PathBuf::from(h)
+                                .join("Library/Application Support/Sonori/hook-token"),
+                        );
+                    }
+                }
                 let preview_mode = config.preview_mode;
-                let prefs = config.source_preferences.clone();
+                let hook_prefs = Arc::clone(&source_prefs);
                 let hook_is_isolated = config.is_isolated;
                 let hook_data_dir = config.data_directory.clone();
                 if let Ok(handle) = thread::Builder::new()
                     .name("sonori-hook-worker".to_string())
                     .spawn(move || {
-                        let mut tokens = Vec::new();
-                        if let Some(tp) = &token_path {
-                            if let Ok(raw) = fs::read_to_string(tp) {
-                                let trimmed = raw.trim();
-                                if !trimmed.is_empty() {
-                                    tokens.push(trimmed.to_string());
-                                }
-                            }
-                        }
-                        if tokens.is_empty() {
-                            tokens.push("sonori-local-token".to_string());
-                        }
                         let home_dir = if hook_is_isolated {
                             hook_data_dir
                                 .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
@@ -180,8 +168,8 @@ impl AsyncResidentRuntime {
                                 .or_else(|| hook_data_dir)
                                 .unwrap_or_else(|| PathBuf::from("/Users/test"))
                         };
-                        let endpoint = HookEndpoint {
-                            tokens,
+                        let mut endpoint = HookEndpoint {
+                            tokens: vec!["sonori-local-token".to_string()],
                             context: sonori_ingest::HookDecodeContext {
                                 home_dir,
                                 ..Default::default()
@@ -201,9 +189,18 @@ impl AsyncResidentRuntime {
                                         .duration_since(UNIX_EPOCH)
                                         .unwrap_or_default()
                                         .as_secs() as i64;
+                                    for tp in &token_paths {
+                                        if let Ok(raw) = fs::read_to_string(tp) {
+                                            let t = raw.trim().to_string();
+                                            if !t.is_empty() && !endpoint.tokens.contains(&t) {
+                                                endpoint.tokens.insert(0, t);
+                                            }
+                                        }
+                                    }
+                                    let live_prefs = hook_prefs.lock().unwrap().clone();
                                     if let Ok((_, events)) = endpoint.handle_stream(
                                         &mut stream,
-                                        &prefs,
+                                        &live_prefs,
                                         &mut known_ids,
                                         now_secs,
                                     ) {
@@ -442,6 +439,7 @@ impl AsyncResidentRuntime {
             audio_tx,
             event_tx,
             event_rx,
+            source_prefs,
             bound_hook_port,
             is_isolated: config.is_isolated,
             data_directory: config.data_directory,
@@ -565,6 +563,12 @@ impl AsyncResidentRuntime {
 
     pub fn bound_hook_port(&self) -> Option<u16> {
         self.bound_hook_port
+    }
+
+    pub fn update_source_preferences(&self, prefs: sonori_contract::SourcePreferences) {
+        if let Ok(mut guard) = self.source_prefs.lock() {
+            *guard = prefs;
+        }
     }
 
     pub fn dispatch(&self, cmd: RuntimeCommand) {

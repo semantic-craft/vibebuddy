@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+const EMBEDDED_HOOK_SCRIPT: &[u8] = include_bytes!("../../../scripts/hooks/sonori-hook.sh");
+
 pub struct LiveHostSession {
     pub core: CoreState,
     pub machine: HostShellMachine,
@@ -222,7 +224,7 @@ impl LiveHostSession {
                 if let Some(pid) = PlatformId::from_slug(platform_id) {
                     if let Some(safe_home) = self.safe_hook_home_dir() {
                         let installer = HookInstaller::new(safe_home);
-                        let _ = installer.install(pid, b"#!/bin/sh\nexit 0\n");
+                        let _ = installer.install(pid, EMBEDDED_HOOK_SCRIPT);
                     }
                 }
             }
@@ -257,7 +259,12 @@ impl LiveHostSession {
             }
             _ => {}
         }
+        let sync_prefs = matches!(intent, UserIntent::SetPlatformEnabled { .. });
         let effects = self.core.apply(DomainCommand::Intent(intent), now_secs);
+        if sync_prefs {
+            self.runtime
+                .update_source_preferences(self.core.settings.preferences.clone());
+        }
         self.apply_domain_effects(effects);
     }
 

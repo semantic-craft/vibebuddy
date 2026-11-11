@@ -383,3 +383,73 @@ fn live_host_session_silent_bulletin_bypasses_tts_and_runs_isolated_focus() {
     );
     session.shutdown();
 }
+
+#[test]
+fn install_hook_intent_writes_real_script_and_live_platform_toggle_admits_hooks() {
+    let tmp = std::env::temp_dir().join(format!("sonori-live-hook-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    let core = sonori_domain::CoreState::default();
+    let rt = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: Some(0),
+        hook_token_file: None,
+        data_directory: Some(tmp.clone()),
+        preview_mode: true,
+        source_preferences: core.settings.preferences.clone(),
+    });
+    let port = rt.bound_hook_port().expect("ephemeral hook port");
+    let mut session = LiveHostSession::new(core, rt, None);
+
+    session.apply_user_intent(sonori_contract::UserIntent::SetBroadcastMode {
+        mode: sonori_contract::BroadcastMode::SilentBulletin,
+    });
+    session.apply_user_intent(sonori_contract::UserIntent::SetPlatformEnabled {
+        platform_id: "codex".to_string(),
+        enabled: true,
+    });
+    session.apply_user_intent(sonori_contract::UserIntent::InstallPlatformHook {
+        platform_id: "codex".to_string(),
+    });
+
+    let script_path = tmp.join("Library/Application Support/Sonori/bin/sonori-hook.sh");
+    let token_path = tmp.join("Library/Application Support/Sonori/hook-token");
+    assert!(script_path.is_file());
+    assert!(token_path.is_file());
+
+    let mut child = std::process::Command::new("bash")
+        .arg(&script_path)
+        .args(["codex", "Stop"])
+        .env("SONORI_HOOK_PORT", port.to_string())
+        .env("SONORI_HOOK_TOKEN_FILE", &token_path)
+        .env("TERM_PROGRAM", "ghostty")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::Write;
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(r#"{"hook_event_name":"Stop","session_id":"live-toggle-1","turn_id":"t1","cwd":"/Users/dev/sonori","last_assistant_message":"热启用平台后直接送达成功。"}"#.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.stdout, b"{}\n");
+
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_millis(500) {
+        if session.drain_runtime_events() && !session.core.ephemeral.bulletin_board.entries.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    assert_eq!(session.core.ephemeral.bulletin_board.entries.len(), 1);
+    assert_eq!(
+        session.core.ephemeral.bulletin_board.entries[0].locator.term_program.as_deref(),
+        Some("ghostty")
+    );
+    session.shutdown();
+    let _ = fs::remove_dir_all(&tmp);
+}
