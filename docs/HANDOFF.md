@@ -8,7 +8,7 @@
 
 - 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；按最新产品决策下线 `ZCode`、`Claude Code` 与 `Grok Build`，全仓统一保留 6 个受支持平台（`cindy`、`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。历史验收记录见相关 PR；当前检查结果以本次 `scripts/check` 为准。
 - Antigravity 逆向与全自动验收：已完成 `/Applications/Antigravity.app` 的 REA 逆向分析（`app.asar` + `bin/language_server` 内嵌 Hub UI `extracted_hub_ui/main.js`），对齐 `waitingSteps`／`ask_question` 需确认提示、`parentConversationId` 子代理过滤与 `USER_CANCELED` 取消抑制；新增 `python3 scripts/verify-antigravity.py`，默认经 `.envrc` 加载本机 `OPENAI_API_KEY` 完成 `gpt-4o-mini-tts`（`openai:marin`）在线语音合成及隔离 `Sonori.app` 多轮 Hook + `transcript_full.jsonl` 回退全链路自动验证。
-- 本机：`~/Applications/Sonori.app` 当前仍为 2026-11-10 安装的 0.14.0 build 33（含菜单栏铃铛恢复修复，尚未重装本次静音简报版本）；更新日常版时按 `SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh` 与 `scripts/app-lifecycle.py install` 执行。
+- 本机：2026-11-11 已将含静音简报、灵动岛微章、可拖拽角落便签栈及实时 Hook 偏好同步的版本安装至 `~/Applications/Sonori.app`，沿用 Apple Development 固定签名，安装后二进制与构建产物逐字节一致，安装器已按登录环境启动并核对环境变量名。
 - 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置，加载时自动清理已下线平台（`claude-code`、`zcode`、`grok-build`、`cursor`、`opencode`）。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，Codex／Antigravity／Cindy 走 Hook。
 - 本机声音：设置 › 声音与摘要里 OpenAI 已连接；Antigravity 平台默认设为 OpenAI marin，系统日志 `Playback` 与 `scripts/verify-antigravity.py` 已确认 `openai:marin` 在线合成与播报闭环。
 - 播报与静音简报：全平台仅在「会话完成或需要确认」时触发；新闻撰稿独立于音频线程，支持「语音／静音简报／语音+简报」三态切换、固定电报版式加自定义文风提示词。静音简报零 TTS 调用，提供灵动岛微章与可拖拽屏幕角落便签栈（同屏 3 至 4 张 + 溢出折叠角标，按会话原地翻新），点击便签经 `SessionLocator` 跳回原对话并转为「已跳转」留存不消失。
