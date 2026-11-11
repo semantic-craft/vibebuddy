@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "2da4ccd3cac2b894b96d7d5547f650c0b0f60f98",
+    "main": "d586ed42a4289ec76f58cf934af0b99be50ffd4b",
     "open_pulls": [],
     "pulls": [
       {
@@ -653,6 +653,22 @@
         "merged": true,
         "number": 397,
         "state": "closed"
+      },
+      {
+        "base": "1f6673014b9be7094e84fa5138e27b69face16de",
+        "head": "e0f5192e8bdf0c07be770e21ecfc7cea7e212698",
+        "merge_commit": "81c037f3bb851dd452e4bf971cb01837c688cbc3",
+        "merged": true,
+        "number": 399,
+        "state": "closed"
+      },
+      {
+        "base": "81c037f3bb851dd452e4bf971cb01837c688cbc3",
+        "head": "9afda524197e8a3ba238f4aee7f885865478fb5a",
+        "merge_commit": "d586ed42a4289ec76f58cf934af0b99be50ffd4b",
+        "merged": true,
+        "number": 400,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -729,7 +745,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-10T19:55:08.865978Z",
+  "observed_at": "2026-11-11T01:01:51.912153Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1296,12 +1312,22 @@
               "kind": "pull",
               "note": "交叉审查加固：刘海标题刷新、复用宿主视图、短拖保护与清空按钮。",
               "ref": 397
+            },
+            {
+              "kind": "pull",
+              "note": "实时同步 Hook 平台偏好、自动生成 hook-token 与内嵌真实脚本。",
+              "ref": 399
+            },
+            {
+              "kind": "pull",
+              "note": "记录本机日常版签名安装与登录环境启动核验。",
+              "ref": 400
             }
           ],
           "id": "silent-bulletin",
           "next": "日常更新安装后按需核对真实摘要模型文风与多显示器拖拽停靠。",
           "status": "done",
-          "summary": "已合并静音文本播报模式、单会话便签归并、三栏电报加自定义文风撰稿线程、SessionLocator 会话跳回与原生灵动岛微章及可拖拽角落便签栈。离线与隔离打包全链路检查通过；日常安装与物理刘海观感留作可选核验。",
+          "summary": "已合并静音文本播报模式、三栏电报加自定义文风撰稿线程、SessionLocator 会话跳回、原生灵动岛微章与可拖拽角落便签栈，并已通过固定签名安装器更新运行至本机 ~/Applications/Sonori.app。",
           "title": "静音新闻简报与会话便签跳回"
         }
       ],
@@ -1403,7 +1429,9 @@
       392,
       393,
       394,
-      397
+      397,
+      399,
+      400
     ]
   }
 }
