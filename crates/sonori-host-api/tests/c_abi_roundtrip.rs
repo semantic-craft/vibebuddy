@@ -488,3 +488,59 @@ fn c_abi_silent_bulletin_projects_bell_state_overflow_and_non_dismissing_jump() 
     unsafe { sonori_runtime_destroy(rt) };
 }
 
+#[test]
+fn c_abi_hiding_menu_bar_closes_open_menu_panel_and_close_window_is_idempotent() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "toggleMenuPanel" })),
+        SONORI_STATUS_OK
+    );
+    let snap_open = read_snapshot(rt);
+    assert!(snap_open.menu_bar.is_panel_open);
+    assert!(snap_open.visible_windows.contains(&ShellWindowId::MenuPanelPreview));
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setShowMenuBar", "show": false })),
+        SONORI_STATUS_OK
+    );
+    let snap_hidden = read_snapshot(rt);
+    assert!(!snap_hidden.menu_bar.is_panel_open);
+    assert!(!snap_hidden.visible_windows.contains(&ShellWindowId::MenuPanelPreview));
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setShowMenuBar", "show": true })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "toggleMenuPanel" })),
+        SONORI_STATUS_OK
+    );
+    let snap_reopened = read_snapshot(rt);
+    assert!(snap_reopened.menu_bar.is_panel_open);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "closeWindow", "window": "menuPanelPreview" })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_closed1 = read_snapshot(rt);
+    assert!(!snap_closed1.menu_bar.is_panel_open);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "closeWindow", "window": "menuPanelPreview" })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_closed2 = read_snapshot(rt);
+    assert!(!snap_closed2.menu_bar.is_panel_open);
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+
