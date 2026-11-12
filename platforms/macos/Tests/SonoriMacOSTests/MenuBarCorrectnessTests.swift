@@ -16,6 +16,14 @@ final class MenuBarCorrectnessTests: XCTestCase {
         }
     }
 
+    private func drainAppKitEvents(duration: TimeInterval = 0.03) {
+        let app = NSApplication.shared
+        let deadline = Date().addingTimeInterval(duration)
+        while let event = app.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) {
+            app.sendEvent(event)
+        }
+    }
+
     private func windowServerEntry(for windowNumber: Int) -> [String: Any]? {
         CATransaction.flush()
         guard windowNumber > 0,
@@ -43,6 +51,7 @@ final class MenuBarCorrectnessTests: XCTestCase {
         rawBrokenPanel.level = .statusBar
         rawBrokenPanel.hidesOnDeactivate = true
         XCTAssertTrue(rawBrokenPanel.hidesOnDeactivate)
+        drainAppKitEvents()
         if !NSApplication.shared.isActive {
             rawBrokenPanel.orderFrontRegardless()
             rawBrokenPanel.displayIfNeeded()
@@ -94,6 +103,35 @@ final class MenuBarCorrectnessTests: XCTestCase {
         XCTAssertGreaterThan(winNumber, 0)
         let onscreenEntry = try XCTUnwrap(windowServerEntry(for: winNumber))
         XCTAssertEqual(onscreenEntry[kCGWindowIsOnscreen as String] as? Bool, true)
+
+        let anchoredPanel = MenuBarPanel(bridge: bridge)
+        anchoredPanel.setFrameOrigin(NSPoint(x: 120, y: 400))
+        anchoredPanel.presentOverlay(makeKeyPanel: false)
+        defer { anchoredPanel.orderOut(nil) }
+
+        let initialHeight = delegate.menuBarPanel.frame.height
+        let initialTopY = delegate.menuBarPanel.frame.maxY
+        let anchoredInitialHeight = anchoredPanel.frame.height
+        let anchoredInitialTopY = anchoredPanel.frame.maxY
+
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        try bridge.dispatch(.setPaused(true))
+        for idx in 1...3 {
+            let spk = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/top-edge-\(idx)")
+            try bridge.dispatch(
+                .ingestReport(
+                    reportId: "top-edge-\(idx)",
+                    speaker: spk,
+                    isOpening: false,
+                    bodyText: "面板增长时保持上沿锚定测试回报 \(idx)",
+                    occurredAtSecs: Int64(1_700_000_600 + idx)
+                )
+            )
+        }
+        XCTAssertGreaterThan(delegate.menuBarPanel.frame.height, initialHeight)
+        XCTAssertLessThanOrEqual(delegate.menuBarPanel.frame.maxY, initialTopY)
+        XCTAssertGreaterThan(anchoredPanel.frame.height, anchoredInitialHeight)
+        XCTAssertEqual(anchoredPanel.frame.maxY, anchoredInitialTopY, accuracy: 0.5)
 
         delegate.statusController.handleActivation(isContextClick: false, popUpOnButton: false)
         XCTAssertFalse(bridge.snapshot.menuBar.isPanelOpen)
@@ -250,5 +288,62 @@ final class MenuBarCorrectnessTests: XCTestCase {
         XCTAssertEqual(qaStatus.lastRenderedTitle, " QA 2")
         XCTAssertEqual(prodStatus.lastAccessibilityLabel, "Sonori")
         XCTAssertEqual(prodStatus.lastRenderedTitle, " 2")
+    }
+
+    func testDismissingMenuBarPanelDoesNotHijackFocusWhileExplicitOpenBringsBackgroundLineupFront() throws {
+        ensureAccessoryWindowServerConnection()
+
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let delegate = AppDelegate(
+            bridge: bridge,
+            activationPolicySink: RecordingActivationPolicySink(),
+            installStatusItem: false,
+            showWindowsOnScreen: true
+        )
+        let auxWin = NSWindow(
+            contentRect: NSRect(x: 140, y: 140, width: 240, height: 180),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        auxWin.isReleasedWhenClosed = false
+        defer {
+            auxWin.orderOut(nil)
+            delegate.shellWindows.values.forEach { $0.orderOut(nil) }
+            delegate.menuBarPanel.orderOut(nil)
+            delegate.capsulePanel.orderOut(nil)
+            delegate.bulletinPanel.orderOut(nil)
+            drainAppKitEvents()
+            NSApplication.shared.deactivate()
+            drainAppKitEvents()
+        }
+
+        try bridge.dispatch(.openWindow(.lineup))
+        let lineup = try XCTUnwrap(delegate.shellWindows[.lineup])
+        XCTAssertTrue(lineup.isVisible)
+
+        auxWin.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(NSApplication.shared.orderedWindows.first === auxWin)
+
+        delegate.statusController.handleActivation(isContextClick: false, popUpOnButton: false)
+        XCTAssertTrue(delegate.menuBarPanel.isVisible)
+
+        delegate.menuBarPanel.orderOut(nil)
+        XCTAssertFalse(delegate.menuBarPanel.isVisible)
+        XCTAssertFalse(bridge.snapshot.menuBar.isPanelOpen)
+        let afterPassiveDismiss = NSApplication.shared.orderedWindows.filter { $0 === auxWin || $0 === lineup }
+        XCTAssertTrue(afterPassiveDismiss.first === auxWin)
+
+        delegate.openAndFocusShellWindow(.lineup)
+        let afterExplicitOpen = NSApplication.shared.orderedWindows.filter { $0 === auxWin || $0 === lineup }
+        XCTAssertTrue(afterExplicitOpen.first === lineup)
+
+        auxWin.makeKeyAndOrderFront(nil)
+        delegate.statusController.handleActivation(isContextClick: false, popUpOnButton: false)
+        delegate.menuBarPanel.triggerOpenLineup()
+        XCTAssertFalse(delegate.menuBarPanel.isVisible)
+        let afterPanelOpenLineup = NSApplication.shared.orderedWindows.filter { $0 === auxWin || $0 === lineup }
+        XCTAssertTrue(afterPanelOpenLineup.first === lineup)
     }
 }

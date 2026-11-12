@@ -10,10 +10,12 @@ pub mod smoke;
 #[cfg(test)]
 mod tests;
 
-pub use audio_worker::{spawn_audio_worker, AudioWorkerCommand, SynthesisJob};
+pub use audio_worker::{
+    spawn_audio_worker, AudioWorkerCommand, PlaybackCancellation, SynthesisJob,
+};
 pub use bootstrap::StateBootstrap;
 pub use cli::{CliArgs, RuntimeHoldPolicy};
-pub use editorial::{EditorialCommand, VoiceDispatchTarget};
+pub use editorial::{EditorialCommand, NewsBroadcastInput, VoiceDispatchTarget};
 pub use lifecycle::LifecycleManager;
 pub use runtime::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, RuntimeCommand, RuntimeEvent,

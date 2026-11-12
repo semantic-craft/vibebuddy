@@ -58,6 +58,17 @@ impl CoreState {
         self.ephemeral.report_states.get(report_id).copied()
     }
 
+    pub fn current_skippable_report_id(&self) -> Option<String> {
+        self.ephemeral
+            .queued_report_ids
+            .iter()
+            .find(|id| {
+                self.ephemeral.report_states.get(*id) == Some(&ReportPlaybackState::Playing)
+            })
+            .cloned()
+            .or_else(|| self.ephemeral.queued_report_ids.first().cloned())
+    }
+
     pub fn app_store_snapshot(&self, system_default_voice: &str) -> AppStoreSnapshot {
         let base = self.snapshot();
         let platforms = canonical_platforms()
@@ -357,8 +368,17 @@ impl CoreReducer for CoreState {
                 UserIntent::TogglePause => {
                     self.ephemeral.is_paused = !self.ephemeral.is_paused;
                 }
-                UserIntent::SkipPlayback
-                | UserIntent::ToggleQuiet { .. }
+                UserIntent::SkipPlayback => {
+                    if let Some(id) = self.current_skippable_report_id() {
+                        self.ephemeral
+                            .queued_report_ids
+                            .retain(|queued_id| queued_id != &id);
+                        self.ephemeral
+                            .report_states
+                            .insert(id, ReportPlaybackState::Skipped);
+                    }
+                }
+                UserIntent::ToggleQuiet { .. }
                 | UserIntent::RetryReport { .. }
                 | UserIntent::OpenWindow { .. }
                 | UserIntent::CloseWindow { .. }

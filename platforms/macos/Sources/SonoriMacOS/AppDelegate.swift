@@ -191,7 +191,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var windowViewBuilders: [ShellWindowId: @MainActor (SonoriBridge) -> NSView] = [:]
     private var previouslyVisibleShellWindows: Set<ShellWindowId> = []
     private var previousKeyWindow: ShellWindowId?
-    private var wasMenuPanelOpen = false
 
     public init(
         bridge: SonoriBridge,
@@ -210,14 +209,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         super.init()
         statusController.menuActions = StatusBarMenuActions(
-            onOpenLineup: { [weak self] in
-                self?.dismissMenuPanelIfOpen()
-                self?.bridge.send(.openWindow(.lineup))
-            },
-            onOpenSettings: { [weak self] in
-                self?.dismissMenuPanelIfOpen()
-                self?.bridge.send(.openWindow(.settings))
-            },
+            onOpenLineup: { [weak self] in self?.openAndFocusShellWindow(.lineup) },
+            onOpenSettings: { [weak self] in self?.openAndFocusShellWindow(.settings) },
             onToggleQuiet: { [weak self] in
                 self?.menuBarPanel.triggerQuietToggle()
             },
@@ -228,6 +221,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                 self?.menuBarPanel.triggerQuit()
             }
         )
+        menuBarPanel.onRequestOpenShellWindow = { [weak self] kind in self?.openAndFocusShellWindow(kind) }
         menuBarPanel.statusBarWindowProvider = { [weak self] in self?.statusController.statusItem?.button?.window }
         capsulePanel.onDismissRequested = { [weak self] in
             guard let self else { return }
@@ -304,8 +298,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                 let win = ensureShellWindow(for: kind)
                 win.title = windowTitle(for: kind, in: snapshot)
                 let wasVisible = previouslyVisibleShellWindows.contains(kind)
-                let keyTransitionedToKind = (snapshot.keyWindow == kind)
-                    && (previousKeyWindow != kind || (wasMenuPanelOpen && !menuPanelOpen))
+                let keyTransitionedToKind = (snapshot.keyWindow == kind) && (previousKeyWindow != kind)
                 if showWindowsOnScreen {
                     if !menuPanelOpen && snapshot.keyWindow == kind && (!wasVisible || keyTransitionedToKind) {
                         win.makeKeyAndOrderFront(nil)
@@ -320,7 +313,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         previouslyVisibleShellWindows = Set(snapshot.visibleWindows.filter(\.isShellWindow))
         previousKeyWindow = snapshot.keyWindow
-        wasMenuPanelOpen = menuPanelOpen
         if showWindowsOnScreen && openedOrFocusedShellWindow {
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
@@ -468,6 +460,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         let clampedX = min(max(rawOrigin.x, bounds.minX), max(bounds.minX, bounds.maxX - MenuBarPanel.panelWidth))
         let clampedY = min(max(rawOrigin.y, bounds.minY), max(bounds.minY, bounds.maxY - menuBarPanel.frame.height))
         menuBarPanel.setFrameOrigin(NSPoint(x: clampedX, y: clampedY))
+    }
+
+    public func openAndFocusShellWindow(_ kind: ShellWindowId) {
+        dismissMenuPanelIfOpen()
+        bridge.send(.openWindow(kind))
+        if showWindowsOnScreen {
+            let win = ensureShellWindow(for: kind)
+            win.makeKeyAndOrderFront(nil)
+            NSApplication.shared.activate(ignoringOtherApps: true)
+        }
     }
 
     private func dismissMenuPanelIfOpen() {

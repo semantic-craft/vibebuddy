@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Architecture boundary, file-budget & baseline gate for Sonori (Pure Rust Kernel + Native macOS Host).
 
-Enforces five non-negotiable invariants across every agent session:
+Enforces six non-negotiable invariants across every agent session:
 1. Layer boundary rules (`sonori-contract` is the leaf constitution; `sonori-domain` stays a pure reducer).
 2. Zero GPUI or WebView dependencies (`gpui`, `gpui-kit`, `gpui-tray`, `gpui-component` are forbidden).
 3. Zero glue code (`WKWebView`, `loadHTMLString`, `WebKit`, `/usr/bin/curl` are forbidden).
 4. Workspace-wide single-file line budget (`MAX_RUST_FILE_LINES = 800` across crates, `MAX_SWIFT_FILE_LINES = 500` across `platforms/macos`).
 5. `cargo test --workspace` compiles cleanly and passes all tests above the floor baseline.
+6. Overlay panel host gate (`ResidentOverlayPanel` is the sole `NSPanel` subclass; `hidesOnDeactivate = true` is forbidden).
 """
 from __future__ import annotations
 
