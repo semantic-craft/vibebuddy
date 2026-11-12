@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "6ba8e7c2e84dc0f47b51aadd828cd3c2918ac85a",
+    "main": "b89d4610869b6d21b083bc44ef21cea37a93c361",
     "open_pulls": [],
     "pulls": [
       {
@@ -685,6 +685,14 @@
         "merged": true,
         "number": 403,
         "state": "closed"
+      },
+      {
+        "base": "837772b27292875b416691e9fbee3f7da3f66a8b",
+        "head": "2dc3e3fa7ae6e997030e71c527cc29b58cc1d71a",
+        "merge_commit": "b89d4610869b6d21b083bc44ef21cea37a93c361",
+        "merged": true,
+        "number": 405,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -761,7 +769,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-11T01:30:01.176171Z",
+  "observed_at": "2026-11-12T00:43:05.021077Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1350,9 +1358,14 @@
               "ref": 403
             },
             {
+              "kind": "pull",
+              "note": "修复菜单栏悬浮面板内容裁剪、hidesOnDeactivate 隐藏、瞬态收起与宿主状态同步、右键原生兜底菜单及音频取消代数。",
+              "ref": 405
+            },
+            {
               "kind": "release",
-              "ref": "v0.15.0",
-              "note": "Developer ID 签名与 Apple 公证 Accepted 发行包及 SHA256。"
+              "note": "Developer ID 签名与 Apple 公证 Accepted 发行包及 SHA256。",
+              "ref": "v0.15.0"
             }
           ],
           "id": "silent-bulletin",
@@ -1464,7 +1477,8 @@
       399,
       400,
       402,
-      403
+      403,
+      405
     ]
   }
 }
