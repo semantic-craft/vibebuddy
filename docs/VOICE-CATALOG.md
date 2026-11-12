@@ -1,6 +1,6 @@
 # Voice catalog sources
 
-The bundled catalog is maintained in `crates/sonori-ui/src/voice_drawer.rs` and `crates/sonori-audio/src/lib.rs`.
+The bundled catalog is maintained in `crates/sonori-host-api/src/snapshot_lineup.rs` and `crates/sonori-audio/src/speech.rs`.
 Use those modules for the current entries and language metadata; this document does not maintain a second copy of vendor counts or past listening results. Provider acceptance belongs in the relevant PR.
 
 | Provider | Reference |
