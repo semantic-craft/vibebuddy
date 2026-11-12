@@ -1,18 +1,15 @@
+use crate::arc::scan_codex_rollout;
 use crate::dsh::extract_dsh_transcript_turn_digest;
 use crate::types::{
     has_symlink_component, parse_iso8601_secs, DecodeDecision, IngestError, PlatformId,
     MAX_DSH_FRAME_BYTES, MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES, MAX_TURN_ID_BYTES,
 };
-use crate::webhooks::{
-    build_ingest_event, format_turn_task_context, valid_non_empty_bounded, HookDecodeContext,
-};
+use crate::webhooks::{build_ingest_event, valid_non_empty_bounded, HookDecodeContext};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-
-const MAX_CODEX_ROLLOUT_TAIL_BYTES: usize = 256 * 1024;
 
 fn validate_platform_transcript_path(
     raw_path: &str,
@@ -65,44 +62,34 @@ fn validate_platform_transcript_path(
 fn read_bounded_transcript_bytes(
     path: &Path,
     max_bytes: usize,
-    tail_only: bool,
     ctx: &HookDecodeContext,
-) -> Option<(Vec<u8>, bool)> {
+) -> Option<Vec<u8>> {
     if let Some(mem) = ctx.in_memory_transcripts.get(path) {
         if mem.len() > max_bytes {
-            if tail_only {
-                let offset = mem.len() - max_bytes;
-                return Some((mem[offset..].to_vec(), true));
-            }
             return None;
         }
-        return Some((mem.clone(), false));
+        return Some(mem.clone());
     }
     let meta = fs::symlink_metadata(path).ok()?;
     if !meta.file_type().is_file() || meta.file_type().is_symlink() {
         return None;
     }
     let len = meta.len() as usize;
-    if !tail_only && len > max_bytes {
+    if len > max_bytes {
         return None;
     }
     let mut file = fs::File::open(path).ok()?;
-    let partial = tail_only && len > max_bytes;
-    let offset = if partial { len - max_bytes } else { 0 };
-    file.seek(SeekFrom::Start(offset as u64)).ok()?;
-    let mut buf = Vec::with_capacity(len - offset);
+    let mut buf = Vec::with_capacity(len);
     file.read_to_end(&mut buf).ok()?;
-    Some((buf, partial))
+    Some(buf)
 }
 
-struct CodexRolloutDigest {
-    cwd: Option<String>,
-    body_text: Option<String>,
-    task_context: Option<String>,
-}
-
-fn extract_codex_message_content(payload: &Map<String, Value>) -> Option<String> {
-    if let Some(s) = payload.get("message").or_else(|| payload.get("text")).and_then(Value::as_str) {
+pub(crate) fn extract_codex_message_content(payload: &Map<String, Value>) -> Option<String> {
+    if let Some(s) = payload
+        .get("message")
+        .or_else(|| payload.get("text"))
+        .and_then(Value::as_str)
+    {
         let trimmed = s.trim();
         if !trimmed.is_empty() {
             return Some(trimmed.to_string());
@@ -126,81 +113,6 @@ fn extract_codex_message_content(payload: &Map<String, Value>) -> Option<String>
         None
     } else {
         Some(joined.trim().to_string())
-    }
-}
-
-fn parse_codex_rollout_tail(data: &[u8], partial_first_line: bool) -> CodexRolloutDigest {
-    let mut lines: Vec<&[u8]> = data
-        .split(|&b| b == b'\n')
-        .filter(|l| !l.is_empty())
-        .collect();
-    if partial_first_line && !lines.is_empty() {
-        lines.remove(0);
-    }
-    let mut cwd: Option<String> = None;
-    let mut last_prompt: Option<String> = None;
-    let mut tools_since_prompt: Vec<String> = Vec::new();
-    let mut last_assistant: Option<String> = None;
-
-    for line in lines {
-        let Ok(val) = serde_json::from_slice::<Value>(line) else {
-            continue;
-        };
-        let Some(obj) = val.as_object() else {
-            continue;
-        };
-        if cwd.is_none() {
-            cwd = obj
-                .get("cwd")
-                .or_else(|| obj.get("payload").and_then(|p| p.get("cwd")))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|c| c.starts_with('/'))
-                .map(ToString::to_string);
-        }
-        let top_type = obj.get("type").and_then(Value::as_str).unwrap_or("");
-        let payload = obj
-            .get("payload")
-            .and_then(Value::as_object)
-            .unwrap_or(obj);
-        let item_type = payload.get("type").and_then(Value::as_str).unwrap_or(top_type);
-        let role = payload.get("role").and_then(Value::as_str).unwrap_or("");
-
-        if item_type == "user_message" || (item_type == "message" && role == "user") {
-            if let Some(text) = extract_codex_message_content(payload) {
-                last_prompt = Some(text);
-                tools_since_prompt.clear();
-                last_assistant = None;
-            }
-            continue;
-        }
-        if matches!(item_type, "function_call" | "custom_tool_call" | "tool_call") {
-            if let Some(name) = payload
-                .get("name")
-                .or_else(|| payload.get("tool_name"))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                tools_since_prompt.push(name.to_string());
-            }
-            continue;
-        }
-        if item_type == "local_shell_call" {
-            tools_since_prompt.push("shell".to_string());
-            continue;
-        }
-        if item_type == "agent_message" || (item_type == "message" && role == "assistant") {
-            if let Some(text) = extract_codex_message_content(payload) {
-                last_assistant = Some(text);
-            }
-        }
-    }
-
-    CodexRolloutDigest {
-        cwd,
-        body_text: last_assistant,
-        task_context: format_turn_task_context(last_prompt.as_deref(), &tools_since_prompt),
     }
 }
 
@@ -351,8 +263,8 @@ pub(crate) fn decode_codex_object(
     {
         if let Some(valid_tp) = validate_platform_transcript_path(raw_tp, platform, ctx) {
             if platform == PlatformId::DeepSeekHarness {
-                if let Some((bytes, _)) =
-                    read_bounded_transcript_bytes(&valid_tp, MAX_DSH_FRAME_BYTES, false, ctx)
+                if let Some(bytes) =
+                    read_bounded_transcript_bytes(&valid_tp, MAX_DSH_FRAME_BYTES, ctx)
                 {
                     if let Some(digest) = extract_dsh_transcript_turn_digest(
                         &bytes,
@@ -370,20 +282,14 @@ pub(crate) fn decode_codex_object(
                     }
                 }
             } else if platform == PlatformId::Codex {
-                if let Some((bytes, partial)) = read_bounded_transcript_bytes(
-                    &valid_tp,
-                    MAX_CODEX_ROLLOUT_TAIL_BYTES,
-                    true,
-                    ctx,
-                ) {
-                    let digest = parse_codex_rollout_tail(&bytes, partial);
+                if let Some(arc) = scan_codex_rollout(&valid_tp, ctx) {
+                    task_context = arc.format_task_context();
                     if resolved_cwd.is_none() {
-                        resolved_cwd = digest
-                            .cwd
+                        resolved_cwd = arc
+                            .workspace_cwd
                             .filter(|c| c.starts_with('/') && c.len() <= MAX_SESSION_ID_BYTES);
                     }
-                    transcript_body = digest.body_text;
-                    task_context = digest.task_context;
+                    transcript_body = arc.final_reply;
                 }
             }
         }
@@ -437,4 +343,3 @@ pub(crate) fn decode_codex_object(
         ctx,
     )]))
 }
-
