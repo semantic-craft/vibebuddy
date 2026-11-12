@@ -306,7 +306,7 @@ impl Default for WorkbenchState {
             prefix_mode: PrefixMode::PlatformProject,
             custom_prefix: String::new(),
             introduces_sessions: false,
-            summary_provider: SummaryProvider::Gemini,
+            summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
             summary_connected: false,
             global_persona_id: None,
@@ -368,7 +368,14 @@ impl HostRuntimeCore {
             );
         }
 
-        let mut workbench = WorkbenchState::default();
+        let mut workbench = WorkbenchState {
+            summary_provider: core
+                .settings
+                .summary_provider
+                .unwrap_or(SummaryProvider::Openai),
+            summary_form: core.settings.summary_form.unwrap_or(SummaryForm::Short),
+            ..WorkbenchState::default()
+        };
         if args.lineup_preview {
             let codex_plat = SpeakerIdentity::platform_speaker("codex");
             let codex_proj = SpeakerIdentity {
@@ -403,7 +410,7 @@ impl HostRuntimeCore {
         if args.open_settings { session.open_window(ShellWindowId::Settings); }
         if args.open_menu_panel { session.open_window(ShellWindowId::MenuPanelPreview); }
 
-        let host_core = Self {
+        let mut host_core = Self {
             session,
             workbench,
             verification_session,
@@ -411,12 +418,47 @@ impl HostRuntimeCore {
             hook_preview: args.hook_preview,
             data_directory: args.data_directory,
         };
+        let _ = host_core.session.drain_runtime_events();
+        host_core.sync_summary_connection_state();
         host_core.write_hook_preview_status();
         Ok(host_core)
     }
 
+    pub fn sync_summary_connection_state(&mut self) {
+        let slot = match self.workbench.summary_provider {
+            SummaryProvider::Gemini => VoiceProvider::Gemini,
+            SummaryProvider::Qwen => VoiceProvider::Qwen,
+            SummaryProvider::Openai => VoiceProvider::Openai,
+            SummaryProvider::Deepseek => VoiceProvider::Deepseek,
+            SummaryProvider::Grok => VoiceProvider::Grok,
+        };
+        self.workbench.summary_connected = self
+            .session
+            .provider_states
+            .get(&slot)
+            .is_some_and(ProviderConnectionState::has_stored_key)
+            || [
+                VoiceProvider::Openai,
+                VoiceProvider::Gemini,
+                VoiceProvider::Grok,
+                VoiceProvider::Deepseek,
+                VoiceProvider::Qwen,
+            ]
+            .into_iter()
+            .any(|p| {
+                matches!(
+                    self.session.provider_states.get(&p),
+                    Some(
+                        ProviderConnectionState::Verified { .. }
+                            | ProviderConnectionState::SavedUntested { .. }
+                    )
+                )
+            });
+    }
+
     pub fn poll_and_advance(&mut self) -> u64 {
         if self.session.drain_runtime_events() {
+            self.sync_summary_connection_state();
             self.revision = self.revision.saturating_add(1);
             self.write_hook_preview_status();
         }

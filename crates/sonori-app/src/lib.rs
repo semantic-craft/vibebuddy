@@ -1,6 +1,7 @@
 pub mod audio_worker;
 pub mod bootstrap;
 pub mod cli;
+pub mod credentials;
 pub mod editorial;
 pub mod lifecycle;
 pub mod runtime;

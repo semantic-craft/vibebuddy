@@ -2,16 +2,15 @@
 
 当前能力见 [README](../README.md)，实现约束见 [DECISIONS](DECISIONS.md)，安装见 [INSTALL](INSTALL.md)。已完成工作的细节留在 PR 与 GitHub Release。
 
-## 版本与交付（2026-11-11 · v0.15.0）
+## 版本与交付（2026-11-12 · v0.15.0+）
 
-- 开发基线：已移除不参与构建的旧 Swift 源码、旧 DSH Node 监听器与已完成的接力队列；现行 Hook 脚本直接放在 `scripts/hooks/`。本次 `scripts/check` 通过（74 项 Rust、23 项 Swift 与离线回归），App 打包与隔离 smoke 报告通过；未重新验证在线语音或安装日常版。
-
-- 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；按最新产品决策下线 `ZCode`、`Claude Code` 与 `Grok Build`，全仓统一保留 6 个受支持平台（`cindy`、`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。历史验收记录见相关 PR；当前检查结果以本次 `scripts/check` 为准。
-- Antigravity 逆向与全自动验收：已完成 `/Applications/Antigravity.app` 的 REA 逆向分析（`app.asar` + `bin/language_server` 内嵌 Hub UI `extracted_hub_ui/main.js`），对齐 `waitingSteps`／`ask_question` 需确认提示、`parentConversationId` 子代理过滤与 `USER_CANCELED` 取消抑制；新增 `python3 scripts/verify-antigravity.py`，默认经 `.envrc` 加载本机 `OPENAI_API_KEY` 完成 `gpt-4o-mini-tts`（`openai:marin`）在线语音合成及隔离 `Sonori.app` 多轮 Hook + `transcript_full.jsonl` 回退全链路自动验证。
-- 发行与本机：2026-11-11 已发布公证发行版 `v0.15.0`（build 34，Developer ID 签名、Apple 公证 `991e1138-2d25-4b38-94c8-388d35ee27e3` Accepted、staple 与 Gatekeeper 通过）；同版本已通过 Apple Development 固定签名覆盖安装至 `~/Applications/Sonori.app`，二进制逐字节一致并按纯净登录环境运行。
-- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置，加载时自动清理已下线平台（`claude-code`、`zcode`、`grok-build`、`cursor`、`opencode`）。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，Codex／Antigravity／Cindy 走 Hook。
-- 本机声音：设置 › 声音与摘要里 OpenAI 已连接；Antigravity 平台默认设为 OpenAI marin，系统日志 `Playback` 与 `scripts/verify-antigravity.py` 已确认 `openai:marin` 在线合成与播报闭环。
-- 播报与静音简报：全平台仅在「会话完成或需要确认」时触发；新闻撰稿独立于音频线程，支持「语音／静音简报／语音+简报」三态切换、固定电报版式加自定义文风提示词。静音简报零 TTS 调用，提供灵动岛微章与可拖拽屏幕角落便签栈（同屏 3 至 4 张 + 溢出折叠角标，按会话原地翻新），点击便签经 `SessionLocator` 跳回原对话并转为「已跳转」留存不消失。
+- 开发基线：现行 Hook 脚本位于 `scripts/hooks/`；新增全对话零留存 O(1) 流式脉络读取器（`crates/sonori-ingest/src/arc.rs` / `ConversationArc`）、四要素整点新闻简讯管道与 OpenAI `gpt-5.6-luna` 默认摘要协议（`crates/sonori-audio/src/briefing.rs`）及调试态开发凭据内存隔离工作线程（`crates/sonori-app/src/credentials.rs`）。本次 `scripts/check` 通过（77 项 Rust、24 项 Swift 与离线回归）。
+- 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；统一保留 6 个受支持平台（`cindy`、`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。
+- 整点简讯与多轮脉络：从字节 0 流式扫描 Antigravity／Codex／DSH 全对话（单行缓冲上限 256 KiB，超长工具输出原地排水不留存），缺顶层 `cwd` 时从 `<user_information>` 或 `session_meta` 提取工作区归并说话者；即便末轮仅输入「继续」，仍保留第 1 轮立项初衷与前序阶段脉络，改写为 2 至 3 句不念原始目录名、不念平台／智能体名、无机械「快讯」前缀的自然整点简讯。
+- Antigravity 逆向与全自动验收：对齐 `waitingSteps`／`ask_question` 需确认提示、`parentConversationId` 子代理过滤与 `USER_CANCELED` 取消抑制；`python3 scripts/verify-antigravity.py` 支持主仓与 git worktree 自动经 `.envrc` 加载 `OPENAI_API_KEY`，完成 `gpt-5.6-luna` 多轮整点简讯、`gpt-4o-mini-tts`（`openai:marin`）语音合成及隔离 `Sonori.app` 全链路验证。
+- 发行与本机：2026-11-11 已发布公证发行版 `v0.15.0`（build 34，Developer ID 签名、Apple 公证 `991e1138-2d25-4b38-94c8-388d35ee27e3` Accepted、staple 与 Gatekeeper 通过）；正式打包门禁确保二进制零开发凭据符号。
+- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置（含 `summaryProvider`／`summaryForm`），加载时自动清理已下线平台。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，Codex／Antigravity／Cindy 走 Hook。
+- 播报与静音简报：全平台仅在「会话完成或需要确认」时触发；新闻撰稿独立于音频线程，支持「语音／静音简报／语音+简报」三态切换。静音简报零 TTS 调用，提供灵动岛微章与可拖拽屏幕角落便签栈，点击便签经 `SessionLocator` 跳回原对话并转为「已跳转」留存不消失。
 
 ### 全自动验收入口（替代常规人工点按）
 
@@ -37,7 +36,7 @@ python3 scripts/verify-cindy.py          # 真实 Cindy 插件 worker + 隔离 S
 
 - 只播启用之后开始的 DSH 新回合；默认 `~/.dsh/sessions`、V4 格式、8192 文件／32 活动回合／16 MiB 帧／256 KiB 正文上限，其他版本不播。
 - 重启清空回报与队列。Hook 去重只在进程内，重投可能再播；Codex 首轮没收到时核对其 `~/.codex/config.toml` 的 `features.codex_hooks`。
-- Antigravity transcript 按 App 2.25 随附的会话记录说明与 REA 逆向结构解析：先读精简 transcript 尾部 1 MiB，只对被截断的回复按 `step_index` 回查完整版；带 `parentConversationId` 的子代理、取消、出错与达到上限不播完成；末尾 `ask_question` 或载荷 `waitingSteps` 播报需确认提示。
+- Antigravity transcript 按 App 2.25 随附的会话记录说明与 REA 逆向结构解析：从头 O(1) 流式扫描精简 transcript（单行上限 256 KiB，超长工具输出原地排水），只对被截断的最终回复按 `step_index` 流式回查完整版；带 `parentConversationId` 的子代理、取消、出错与达到上限不播完成；末尾 `ask_question` 或载荷 `waitingSteps` 播报需确认提示。
 - Grok Bot 使用 0.72.1 客户端缓存格式，只在缓存写入后播。Herdr 依赖其状态判断，只连默认本机 socket；已由 Sonori 原生接入的平台在 Herdr 里跳过。
 - 未完整验证 VoiceOver 焦点顺序、注销后登录项自启、系统字号／增强对比度／减弱动态效果、胶囊切换 Space、全新 macOS 账号安装。
 

@@ -514,8 +514,11 @@ fn reading_original_language_falls_back_to_validated_raw_body_when_summary_fails
 }
 
 #[test]
-fn news_broadcast_includes_project_name_and_caps_at_two_sentences() {
-    use crate::summary::{format_news_broadcast, resolve_project_name, SummaryLengthValidator};
+fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
+    use crate::summary::{
+        build_summary_http_request, format_news_broadcast, resolve_project_name,
+        SummaryLengthValidator,
+    };
     use sonori_contract::SpeakerIdentity;
 
     let codex_proj = SpeakerIdentity {
@@ -531,9 +534,46 @@ fn news_broadcast_includes_project_name_and_caps_at_two_sentences() {
 
     let broadcast = format_news_broadcast(
         "sonori",
-        "第一句已完成所有改动。第二句全部回归测试通过。第三句多余细节不应被播报。",
+        "Antigravity 快讯，围绕桌面语音播报链路的多轮改造已进入收尾阶段。第二句说明整体进展顺畅且耗时仅 3.5 秒。第三句确认全部离线门禁验证均已通过。第四句多余细节不应被播报。",
     );
-    assert!(broadcast.starts_with("sonori 快讯，"));
-    assert!(!broadcast.contains("第三句"));
-    assert!(SummaryLengthValidator::japanese_sentence_count(&broadcast) <= 2);
+    assert!(!broadcast.contains("sonori 快讯"));
+    assert!(!broadcast.contains("Antigravity 快讯"));
+    assert!(!broadcast.contains("Antigravity"));
+    assert!(broadcast.contains("3.5 秒"));
+    assert!(broadcast.contains("第三句"));
+    assert!(!broadcast.contains("第四句"));
+    assert!(SummaryLengthValidator::japanese_sentence_count(&broadcast) <= 3);
+
+    let (url, headers, raw_body) =
+        build_summary_http_request(SummaryProvider::Openai, "sk-test", "播报提示词");
+    assert_eq!(url, "https://api.openai.com/v1/chat/completions");
+    assert!(headers
+        .iter()
+        .any(|(k, v)| k == "Authorization" && v == "Bearer sk-test"));
+    let parsed: serde_json::Value = serde_json::from_slice(&raw_body).expect("valid json payload");
+    assert_eq!(parsed["model"], "gpt-5.6-luna");
+    assert_eq!(parsed["reasoning_effort"], "low");
+    assert_eq!(parsed["max_completion_tokens"], 1024);
+    assert!(parsed.get("temperature").is_none());
+
+    let sample_job = SummaryJob {
+        report_id: "rep-briefing".into(),
+        speaker_title: "sonori".into(),
+        is_opening: false,
+        manual_retry: false,
+        raw_body: "已完成第三步验证。".into(),
+        task_context: "会话轮次=第3轮 | 立项初衷=重塑新闻播报简讯体验 | 已完成脉络=第1轮:梳理协议；第2轮:流式解析 | 本轮指令=继续".into(),
+        persona_prompt: String::new(),
+        reading_mode_original_language: false,
+        target_lang: "zh-CN".into(),
+        voice_locale: Some("zh-CN".into()),
+        form: SummaryForm::Short,
+        primary_provider: SummaryProvider::Openai,
+        fallback_provider: None,
+        cancelled: false,
+    };
+    let prompt = SummaryPipeline::build_initial_prompt(&sample_job);
+    assert!(prompt.contains("立项初衷=重塑新闻播报简讯体验"));
+    assert!(prompt.contains("正在做什么事"));
+    assert!(prompt.contains("严禁出现任何平台或智能体称谓"));
 }

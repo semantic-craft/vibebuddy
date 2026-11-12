@@ -60,7 +60,7 @@ impl SummaryLengthValidator {
     pub const JA_SHORT_TARGET_MAX_CHARS: usize = 120;
     pub const JA_SHORT_HARD_MAX_CHARS: usize = 160;
     pub const JA_SHORT_MAX_SENTENCES: usize = 2;
-    pub const MAX_NEWS_SENTENCES: usize = 2;
+    pub const MAX_NEWS_SENTENCES: usize = 3;
 
     pub fn japanese_sentence_count(text: &str) -> usize {
         text.split(['。', '！', '？', '!', '?', '\n'])
@@ -76,8 +76,8 @@ impl SummaryLengthValidator {
         }
         if matches!(primary.as_str(), "zh" | "ja" | "ko") {
             match form {
-                SummaryForm::Short => 300,
-                SummaryForm::Standard => 650,
+                SummaryForm::Short => 260,
+                SummaryForm::Standard => 520,
                 SummaryForm::Detailed => 1200,
             }
         } else {
@@ -114,7 +114,7 @@ impl SummaryLengthValidator {
         let max_chars = Self::max_chars_for(target_lang, form);
         let max_sentences = match form {
             SummaryForm::Short | SummaryForm::Standard => Self::MAX_NEWS_SENTENCES,
-            SummaryForm::Detailed => 6,
+            SummaryForm::Detailed => 8,
         };
         if char_count > max_chars || sentence_count > max_sentences {
             return Err(SummaryError::TooLong {
@@ -202,7 +202,7 @@ pub fn build_japanese_rewrite_prompt(candidate: &str, form: SummaryForm) -> Stri
             trimmed
         ),
         SummaryForm::Standard => format!(
-            "以下の要約案をニュースキャスター風の自然な日本語プレーンテキストのみ（上限650文字以内、最大2文以内、Markdownなし）に書き直してください。\n\n{}",
+            "以下の要約案をニュースキャスター風の自然な日本語プレーンテキストのみ（上限520文字以内、最大3文以内、Markdownなし）に書き直してください。\n\n{}",
             trimmed
         ),
         SummaryForm::Detailed => format!(
@@ -234,7 +234,7 @@ impl Default for SummaryCache {
 }
 
 impl SummaryCache {
-    pub const SCHEMA_VERSION: &'static str = "v5";
+    pub const SCHEMA_VERSION: &'static str = "v6";
     pub const DEFAULT_CAPACITY: usize = 128;
     pub const CACHE_FAILURES: bool = false;
 
@@ -333,16 +333,7 @@ impl SummaryPipeline {
     }
 
     pub fn build_initial_prompt(job: &SummaryJob) -> String {
-        format!(
-            "Style: news_broadcast (新闻播报形式，两句话内搞定，最多2句)\nProject: {}\nTargetLanguage: {}\nForm: {:?}\nPersona: {}\nContext: {}\nInstruction: 请用新闻播报形式总结以下会话内容，第一句必须点明项目名「{}」与核心完成结论，第二句说明关键影响或待确认事项（若内容简单可一句话播报完毕），总长度严格控制在两句话以内，只输出纯文本播报稿。\n\nBody:\n{}",
-            job.speaker_title,
-            job.target_lang,
-            job.form,
-            job.persona_prompt,
-            job.task_context,
-            job.speaker_title,
-            job.raw_body
-        )
+        crate::briefing::build_broadcast_briefing_prompt(job)
     }
 
     fn validate_candidate(
@@ -565,37 +556,12 @@ pub fn resolve_project_name(speaker: &SpeakerIdentity) -> String {
     }
 }
 
-pub fn format_news_broadcast(project_name: &str, raw_text: &str) -> String {
-    let proj = if project_name.trim().is_empty() {
-        "当前项目"
-    } else {
-        project_name.trim()
-    };
-    let cleaned = raw_text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with("```"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let sentences: Vec<&str> = cleaned
-        .split(['。', '！', '？', '!', '?'])
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .take(SummaryLengthValidator::MAX_NEWS_SENTENCES)
-        .collect();
-    let core = if sentences.is_empty() {
-        "本轮会话已处理完毕。".to_string()
-    } else {
-        let mut joined = sentences.join("。");
-        joined.push('。');
-        joined
-    };
-    let bounded: String = core.chars().take(150).collect();
-    if bounded.to_ascii_lowercase().contains(&proj.to_ascii_lowercase()) {
-        bounded
-    } else {
-        format!("{proj} 快讯，{bounded}")
-    }
+pub fn format_news_broadcast(_project_name: &str, raw_text: &str) -> String {
+    crate::briefing::sanitize_spoken_briefing(
+        raw_text,
+        SummaryLengthValidator::MAX_NEWS_SENTENCES,
+        240,
+    )
 }
 
 pub fn summary_provider_voice_slot(provider: SummaryProvider) -> VoiceProvider {
@@ -629,28 +595,49 @@ pub fn build_summary_http_request(
             let (url, model) = match other {
                 SummaryProvider::Qwen => (
                     "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-                    "qwen-turbo",
+                    "qwen-turbo".to_string(),
                 ),
-                SummaryProvider::Openai => (
-                    "https://api.openai.com/v1/chat/completions",
-                    "gpt-4o-mini",
-                ),
+                SummaryProvider::Openai => {
+                    let configured = std::env::var("SONORI_OPENAI_SUMMARY_MODEL")
+                        .ok()
+                        .map(|v| v.trim().to_string())
+                        .filter(|v| !v.is_empty())
+                        .unwrap_or_else(|| "gpt-5.6-luna".to_string());
+                    ("https://api.openai.com/v1/chat/completions", configured)
+                }
                 SummaryProvider::Deepseek => (
                     "https://api.deepseek.com/chat/completions",
-                    "deepseek-chat",
+                    "deepseek-chat".to_string(),
                 ),
-                SummaryProvider::Grok => ("https://api.x.ai/v1/chat/completions", "grok-3-mini"),
+                SummaryProvider::Grok => (
+                    "https://api.x.ai/v1/chat/completions",
+                    "grok-3-mini".to_string(),
+                ),
                 SummaryProvider::Gemini => unreachable!(),
             };
             let headers = vec![
                 ("Authorization".to_string(), format!("Bearer {api_key}")),
                 ("Content-Type".to_string(), "application/json".to_string()),
             ];
-            let body = serde_json::json!({
-                "model": model,
-                "messages": [{ "role": "user", "content": prompt }],
-                "temperature": 0.2
-            });
+            let is_reasoning = other == SummaryProvider::Openai
+                && (model.starts_with("gpt-5")
+                    || model.starts_with("o1")
+                    || model.starts_with("o3")
+                    || model.starts_with("o4"));
+            let body = if is_reasoning {
+                serde_json::json!({
+                    "model": model,
+                    "messages": [{ "role": "user", "content": prompt }],
+                    "reasoning_effort": "low",
+                    "max_completion_tokens": 1024
+                })
+            } else {
+                serde_json::json!({
+                    "model": model,
+                    "messages": [{ "role": "user", "content": prompt }],
+                    "temperature": 0.2
+                })
+            };
             (
                 url.to_string(),
                 headers,

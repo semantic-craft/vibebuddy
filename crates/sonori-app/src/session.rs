@@ -32,14 +32,19 @@ impl LiveHostSession {
         runtime: AsyncResidentRuntime,
         state_json_path: Option<PathBuf>,
     ) -> Self {
+        let summary_provider = core
+            .settings
+            .summary_provider
+            .unwrap_or(SummaryProvider::Openai);
+        let summary_form = core.settings.summary_form.unwrap_or(SummaryForm::Short);
         Self {
             core,
             machine: HostShellMachine::default(),
             provider_states: BTreeMap::new(),
             runtime,
             state_json_path,
-            summary_provider: SummaryProvider::Gemini,
-            summary_form: SummaryForm::Short,
+            summary_provider,
+            summary_form,
         }
     }
 
@@ -236,6 +241,12 @@ impl LiveHostSession {
                     }
                 }
             }
+            UserIntent::SelectSummaryProvider { provider } => {
+                self.summary_provider = *provider;
+            }
+            UserIntent::SelectSummaryForm { form } => {
+                self.summary_form = *form;
+            }
             UserIntent::SkipPlayback => {
                 if let Some(report_id) = self.core.current_skippable_report_id() {
                     self.runtime.dispatch(RuntimeCommand::SkipReport { report_id });
@@ -299,14 +310,15 @@ impl LiveHostSession {
                 RuntimeEvent::CredentialStatusUpdated {
                     provider,
                     connected,
+                    env_managed,
                     error,
                 } => {
                     let st = if connected {
-                        ProviderConnectionState::Verified { env_managed: false }
+                        ProviderConnectionState::Verified { env_managed }
                     } else if error.is_some() {
                         ProviderConnectionState::TestFailed {
                             reason: SpeechErrorCode::Credentials,
-                            env_managed: false,
+                            env_managed,
                         }
                     } else {
                         ProviderConnectionState::NotConnected

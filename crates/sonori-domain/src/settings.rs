@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
     is_canonical_platform, BulletinSettings, PlatformDescriptor, SourcePreferences,
-    SpeakerIdentity, SpeakerProfile,
+    SpeakerIdentity, SpeakerProfile, SummaryForm, SummaryProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -54,6 +54,10 @@ pub struct DomainSettings {
     pub pinned_speakers: BTreeSet<SpeakerIdentity>,
     #[serde(default, skip_serializing_if = "BulletinSettings::is_default")]
     pub bulletin: BulletinSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_provider: Option<SummaryProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_form: Option<SummaryForm>,
 }
 
 mod speakers_vec_serde {
@@ -95,6 +99,8 @@ impl Default for DomainSettings {
             speakers: BTreeMap::new(),
             pinned_speakers: BTreeSet::new(),
             bulletin: BulletinSettings::default(),
+            summary_provider: None,
+            summary_form: None,
         }
     }
 }

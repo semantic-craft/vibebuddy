@@ -1,5 +1,6 @@
 //! Speech synthesis, LLM summary/rewrite pipeline, and continuous PCM playback queue.
 
+pub mod briefing;
 pub mod bulletin;
 pub mod codec;
 pub mod notices;
@@ -18,6 +19,7 @@ mod test_queue;
 #[cfg(test)]
 mod test_summary;
 
+pub use briefing::*;
 pub use bulletin::*;
 pub use codec::*;
 pub use notices::*;

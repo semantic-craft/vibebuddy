@@ -1,13 +1,11 @@
+use crate::arc::scan_antigravity_transcript;
 use crate::types::{
-    has_symlink_component, sha256_hex, AntigravityRejection, DecodeDecision,
-    IngestError, PlatformId, MAX_ANTIGRAVITY_TAIL_BYTES, MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES,
+    sha256_hex, AntigravityRejection, DecodeDecision, IngestError, PlatformId,
+    MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, format_turn_task_context, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
-use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 fn is_valid_antigravity_conversation_id(id: &str) -> bool {
@@ -95,83 +93,7 @@ fn validate_antigravity_transcript_path(
     Ok((compact, full))
 }
 
-fn is_path_symlink_in_context(path: &Path, ctx: &HookDecodeContext) -> bool {
-    if ctx.symlink_paths.contains(path) {
-        return true;
-    }
-    let mut cur = PathBuf::new();
-    for comp in path.components() {
-        cur.push(comp.as_os_str());
-        if ctx.symlink_paths.contains(&cur) {
-            return true;
-        }
-    }
-    if path.exists() || fs::symlink_metadata(path).is_ok() {
-        if has_symlink_component(&ctx.home_dir, path) {
-            return true;
-        }
-    }
-    false
-}
-
-fn read_tail_bytes(path: &Path, ctx: &HookDecodeContext) -> Option<(Vec<u8>, bool)> {
-    if is_path_symlink_in_context(path, ctx) {
-        return None;
-    }
-    if let Some(mem) = ctx.in_memory_transcripts.get(path) {
-        if mem.len() > MAX_ANTIGRAVITY_TAIL_BYTES {
-            let offset = mem.len() - MAX_ANTIGRAVITY_TAIL_BYTES;
-            return Some((mem[offset..].to_vec(), true));
-        }
-        return Some((mem.clone(), false));
-    }
-    let meta = fs::symlink_metadata(path).ok()?;
-    if !meta.file_type().is_file() || meta.file_type().is_symlink() {
-        return None;
-    }
-    let mut file = fs::File::open(path).ok()?;
-    let len = meta.len() as usize;
-    let partial = len > MAX_ANTIGRAVITY_TAIL_BYTES;
-    let offset = if partial {
-        len - MAX_ANTIGRAVITY_TAIL_BYTES
-    } else {
-        0
-    };
-    file.seek(SeekFrom::Start(offset as u64)).ok()?;
-    let mut buf = Vec::with_capacity(len - offset);
-    file.read_to_end(&mut buf).ok()?;
-    Some((buf, partial))
-}
-
-#[derive(Debug, Clone)]
-struct AgyRecord {
-    record_type: String,
-    source: String,
-    content: Option<String>,
-    step_index: Option<i64>,
-    truncated_content: bool,
-    called_tools: bool,
-    tool_names: Vec<String>,
-    action_needed_prompt: Option<String>,
-}
-
-fn extract_tool_names_from_tool_calls(tool_calls: Option<&Value>) -> Vec<String> {
-    let Some(arr) = tool_calls.and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    arr.iter()
-        .filter_map(|call| {
-            call.as_object()
-                .and_then(|o| o.get("name").or_else(|| o.get("tool_name")))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string)
-        })
-        .collect()
-}
-
-fn extract_ask_question_from_tool_calls(tool_calls: Option<&Value>) -> Option<String> {
+pub(crate) fn extract_ask_question_from_tool_calls(tool_calls: Option<&Value>) -> Option<String> {
     let arr = tool_calls?.as_array()?;
     for call in arr {
         let obj = call.as_object()?;
@@ -282,87 +204,6 @@ fn has_parent_conversation_id(obj: &Map<String, Value>) -> bool {
     direct || nested
 }
 
-fn parse_agy_records(data: &[u8], partial_first_line: bool) -> Vec<AgyRecord> {
-    let mut lines: Vec<&[u8]> = data
-        .split(|&b| b == b'\n')
-        .filter(|l| !l.is_empty())
-        .collect();
-    if partial_first_line && !lines.is_empty() {
-        lines.remove(0);
-    }
-    let mut out = Vec::with_capacity(lines.len());
-    for line in lines {
-        let Ok(val) = serde_json::from_slice::<Value>(line) else {
-            continue;
-        };
-        let Some(obj) = val.as_object() else {
-            continue;
-        };
-        let Some(record_type) = obj.get("type").and_then(Value::as_str) else {
-            continue;
-        };
-        let source = obj
-            .get("source")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let content = obj
-            .get("content")
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
-        let step_index = obj.get("step_index").and_then(Value::as_i64);
-        let truncated_fields: Vec<&str> = obj
-            .get("truncated_fields")
-            .and_then(Value::as_array)
-            .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
-        let truncated_content = truncated_fields.contains(&"content");
-        let has_tool_calls = obj
-            .get("calledTools")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-            || truncated_fields.contains(&"tool_calls")
-            || obj
-                .get("tool_calls")
-                .map(|tc| {
-                    tc.as_array().map(|a| !a.is_empty()).unwrap_or(false)
-                        || tc.as_str().map(|s| !s.is_empty()).unwrap_or(false)
-                })
-                .unwrap_or(false);
-        let tool_names = extract_tool_names_from_tool_calls(obj.get("tool_calls"));
-        let action_needed_prompt = extract_ask_question_from_tool_calls(obj.get("tool_calls"));
-        out.push(AgyRecord {
-            record_type: record_type.to_string(),
-            source,
-            content,
-            step_index,
-            truncated_content,
-            called_tools: has_tool_calls,
-            tool_names,
-            action_needed_prompt,
-        });
-    }
-    out
-}
-
-fn strip_user_request_tags(raw: Option<&str>) -> Option<String> {
-    let mut text = raw?.trim();
-    if text.is_empty() {
-        return None;
-    }
-    if let Some(inner) = text
-        .strip_prefix("<USER_REQUEST>")
-        .and_then(|s| s.strip_suffix("</USER_REQUEST>"))
-    {
-        text = inner.trim();
-    }
-    if text.is_empty() {
-        None
-    } else {
-        Some(text.to_string())
-    }
-}
-
 pub(crate) fn decode_antigravity_object(
     obj: &Map<String, Value>,
     event_query: &str,
@@ -404,19 +245,11 @@ pub(crate) fn decode_antigravity_object(
     if event == "Stop" && !antigravity_ended_with_reply(obj) {
         return Ok(DecodeDecision::Ignored("terminated_without_reply"));
     }
-    let Some((compact_bytes, partial_compact)) = read_tail_bytes(&compact_path, ctx) else {
-        return Ok(DecodeDecision::Ignored("missing_or_symlink_transcript"));
-    };
-    let records = parse_agy_records(&compact_bytes, partial_compact);
-    let Some(start_idx) = records
-        .iter()
-        .rposition(|r| r.record_type == "USER_INPUT" && r.source == "USER_EXPLICIT")
-    else {
+    let Some(mut arc) = scan_antigravity_transcript(&compact_path, &full_path, ctx) else {
         return Ok(DecodeDecision::Ignored("no_user_input"));
     };
-    let prompt = strip_user_request_tags(records[start_idx].content.as_deref());
-    let step = records[start_idx].step_index;
-    let turn_key = match (step, prompt.as_deref()) {
+
+    let turn_key = match (arc.current_step_index, arc.current_prompt.as_deref()) {
         (Some(s), Some(p)) => format!("{s}\0{p}"),
         (Some(s), None) => format!("{s}\0"),
         (None, Some(p)) => p.to_string(),
@@ -429,7 +262,8 @@ pub(crate) fn decode_antigravity_object(
         .or_else(|| obj.get("workspacePath"))
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|c| c.starts_with('/') && c.len() <= MAX_SESSION_ID_BYTES);
+        .filter(|c| c.starts_with('/') && c.len() <= MAX_SESSION_ID_BYTES)
+        .or(arc.workspace_cwd.as_deref());
     let speaker_session = match cwd_project {
         Some(cwd) => format!("project:{cwd}"),
         None => conversation_id.to_string(),
@@ -439,71 +273,15 @@ pub(crate) fn decode_antigravity_object(
         session_id: speaker_session,
     };
 
-    let turn_tools: Vec<String> = records[start_idx + 1..]
-        .iter()
-        .flat_map(|r| r.tool_names.iter().cloned())
-        .collect();
-    let task_context = format_turn_task_context(prompt.as_deref(), &turn_tools);
-
-    let mut reply_records: Vec<&AgyRecord> = Vec::new();
-    for rec in records[start_idx + 1..].iter().rev() {
-        if rec.record_type != "PLANNER_RESPONSE" {
-            if reply_records.is_empty() {
-                continue;
-            } else {
-                break;
-            }
-        }
-        if rec.called_tools {
-            break;
-        }
-        if let Some(c) = &rec.content {
-            if !c.trim().is_empty() {
-                reply_records.insert(0, rec);
-            }
-        }
+    let waiting_step_prompt = extract_waiting_step_prompt(obj);
+    if arc.action_needed_prompt.is_none() {
+        arc.action_needed_prompt = waiting_step_prompt.clone();
     }
+    let task_context = arc.format_task_context();
 
-    let truncated_steps: BTreeSet<i64> = reply_records
-        .iter()
-        .filter(|r| r.truncated_content)
-        .filter_map(|r| r.step_index)
-        .collect();
-
-    let mut full_by_step: BTreeMap<i64, String> = BTreeMap::new();
-    if !truncated_steps.is_empty() {
-        if let Some((full_bytes, partial_full)) = read_tail_bytes(&full_path, ctx) {
-            for rec in parse_agy_records(&full_bytes, partial_full) {
-                if let (Some(s), Some(c)) = (rec.step_index, rec.content) {
-                    if truncated_steps.contains(&s) {
-                        full_by_step.insert(s, c);
-                    }
-                }
-            }
-        }
-    }
-
-    let mut joined = reply_records
-        .iter()
-        .map(|rec| {
-            rec.step_index
-                .and_then(|s| full_by_step.get(&s))
-                .cloned()
-                .or_else(|| rec.content.clone())
-                .unwrap_or_default()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_string();
-
+    let mut joined = arc.final_reply.unwrap_or_default();
     if joined.is_empty() || event == "ActionRequired" {
-        if let Some(waiting_text) = extract_waiting_step_prompt(obj).or_else(|| {
-            records[start_idx + 1..]
-                .iter()
-                .rev()
-                .find_map(|r| r.action_needed_prompt.clone())
-        }) {
+        if let Some(waiting_text) = waiting_step_prompt.or(arc.action_needed_prompt) {
             joined = waiting_text;
         }
     }

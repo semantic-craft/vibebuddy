@@ -1,9 +1,10 @@
 use crate::audio_worker::{AudioWorkerCommand, PlaybackCancellation};
 use crate::runtime::RuntimeEvent;
 use sonori_audio::{
-    build_summary_http_request, format_news_broadcast, parse_summary_http_response,
-    resolve_project_name, summary_provider_voice_slot, BulletinJob, BulletinPipeline,
-    SummaryCompletionEnvelope, SummaryJob, SummaryOutcome, SummaryPipeline, SummaryTransport,
+    build_summary_http_request, parse_summary_http_response, resolve_project_name,
+    sanitize_spoken_briefing, summary_provider_voice_slot, BulletinJob, BulletinPipeline,
+    SummaryCompletionEnvelope, SummaryJob, SummaryLengthValidator, SummaryOutcome, SummaryPipeline,
+    SummaryTransport,
 };
 use sonori_contract::{
     EditorialRequest, SummaryForm, SummaryProvider, VoiceProvider,
@@ -47,7 +48,7 @@ impl SummaryTransport for LiveHttpSummaryTransport {
         _is_rewrite: bool,
     ) -> SummaryCompletionEnvelope {
         let (url, headers, body) = build_summary_http_request(provider, &self.api_key, prompt);
-        match MacosHttpClient::execute(&url, "POST", &headers, &body, 10.0) {
+        match MacosHttpClient::execute(&url, "POST", &headers, &body, 20.0) {
             Ok((status, _, raw_body)) => parse_summary_http_response(provider, status, &raw_body),
             Err(_) => SummaryCompletionEnvelope {
                 http_status: 500,
@@ -57,6 +58,31 @@ impl SummaryTransport for LiveHttpSummaryTransport {
             },
         }
     }
+}
+
+pub fn resolve_effective_summary_credentials(
+    preferred: SummaryProvider,
+    cache: &BTreeMap<VoiceProvider, String>,
+) -> Option<(SummaryProvider, String)> {
+    let mut candidates = vec![preferred];
+    for fallback in [
+        SummaryProvider::Openai,
+        SummaryProvider::Gemini,
+        SummaryProvider::Grok,
+        SummaryProvider::Deepseek,
+        SummaryProvider::Qwen,
+    ] {
+        if !candidates.contains(&fallback) {
+            candidates.push(fallback);
+        }
+    }
+    for provider in candidates {
+        let slot = summary_provider_voice_slot(provider);
+        if let Some(secret) = cache.get(&slot).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            return Some((provider, secret.to_string()));
+        }
+    }
+    None
 }
 
 pub struct NewsBroadcastInput<'a> {
@@ -76,10 +102,12 @@ pub fn prepare_news_broadcast_text(
 ) -> String {
     if !input.is_isolated {
         if let Some(key) = input.summary_key.filter(|k| !k.trim().is_empty()) {
-            let task_context = match input.turn_context.map(str::trim).filter(|s| !s.is_empty()) {
-                Some(ctx) => format!("project:{} | {ctx}", input.project_name),
-                None => format!("project:{}", input.project_name),
-            };
+            let task_context = input
+                .turn_context
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("单轮会话")
+                .to_string();
             let job = SummaryJob {
                 report_id: input.report_id.to_string(),
                 speaker_title: input.project_name.to_string(),
@@ -87,7 +115,7 @@ pub fn prepare_news_broadcast_text(
                 manual_retry: false,
                 raw_body: input.raw_text.to_string(),
                 task_context,
-                persona_prompt: "news_broadcast".to_string(),
+                persona_prompt: String::new(),
                 reading_mode_original_language: false,
                 target_lang: "zh-CN".to_string(),
                 voice_locale: Some("zh-CN".to_string()),
@@ -96,13 +124,23 @@ pub fn prepare_news_broadcast_text(
                 fallback_provider: None,
                 cancelled: false,
             };
-            let mut transport = LiveHttpSummaryTransport { api_key: key.to_string() };
+            let mut transport = LiveHttpSummaryTransport {
+                api_key: key.to_string(),
+            };
             if let SummaryOutcome::Ready { text, .. } = pipeline.execute(&job, &mut transport) {
-                return format_news_broadcast(input.project_name, &text);
+                return sanitize_spoken_briefing(
+                    &text,
+                    SummaryLengthValidator::MAX_NEWS_SENTENCES,
+                    260,
+                );
             }
         }
     }
-    format_news_broadcast(input.project_name, input.raw_text)
+    sanitize_spoken_briefing(
+        input.raw_text,
+        SummaryLengthValidator::MAX_NEWS_SENTENCES,
+        240,
+    )
 }
 
 pub fn spawn_editorial_worker(
@@ -138,8 +176,14 @@ pub fn spawn_editorial_worker(
                             continue;
                         }
                         let project_name = resolve_project_name(&request.speaker);
-                        let slot = summary_provider_voice_slot(summary_provider);
-                        let summary_key = key_cache.lock().unwrap().get(&slot).cloned();
+                        let resolved = {
+                            let guard = key_cache.lock().unwrap();
+                            resolve_effective_summary_credentials(summary_provider, &guard)
+                        };
+                        let (effective_provider, summary_key) = match resolved {
+                            Some((prov, key)) => (prov, Some(key)),
+                            None => (summary_provider, None),
+                        };
                         let mut spoken_override = None;
 
                         if request.refine_bulletin && !is_isolated {
@@ -153,11 +197,15 @@ pub fn spawn_editorial_worker(
                                     form: summary_form,
                                     style_preset: request.style_preset,
                                     style_prompt: request.style_prompt.clone(),
-                                    provider: summary_provider,
+                                    provider: effective_provider,
                                 };
                                 let mut transport = LiveHttpSummaryTransport { api_key: key.to_string() };
                                 if let Ok(content) = pipeline.refine(&job, &mut transport) {
-                                    spoken_override = Some(BulletinPipeline::compose_spoken_script(&project_name, &content));
+                                    spoken_override = Some(sanitize_spoken_briefing(
+                                        &content.lead,
+                                        SummaryLengthValidator::MAX_NEWS_SENTENCES,
+                                        240,
+                                    ));
                                     let _ = event_tx.send(RuntimeEvent::BulletinRefined {
                                         conversation_key: request.conversation_key.clone(),
                                         report_id: request.report_id.clone(),
@@ -183,7 +231,7 @@ pub fn spawn_editorial_worker(
                                         project_name: &project_name,
                                         raw_text: &request.raw_text,
                                         turn_context: request.task_context.as_deref(),
-                                        summary_provider,
+                                        summary_provider: effective_provider,
                                         summary_form,
                                         summary_key: summary_key.as_deref(),
                                         is_isolated,

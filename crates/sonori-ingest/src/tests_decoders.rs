@@ -196,56 +196,22 @@ use std::thread;
                     };
                     assert_eq!(events.len(), 1, "vector {}", vec.id);
                     let ev = &events[0];
-                    if let Some(src) = &vec.expected_source {
-                        assert_eq!(&ev.agent.source, src, "vector {}", vec.id);
-                    }
-                    if let Some(sess) = &vec.expected_session {
-                        assert_eq!(&ev.agent.session_id, sess, "vector {}", vec.id);
-                    }
+                    if let Some(src) = &vec.expected_source { assert_eq!(&ev.agent.source, src, "vector {}", vec.id); }
+                    if let Some(sess) = &vec.expected_session { assert_eq!(&ev.agent.session_id, sess, "vector {}", vec.id); }
                     if let Some(nid) = &vec.expected_native_id {
-                        let scope = PlatformId::from_slug(&ev.agent.source)
-                            .unwrap()
-                            .account_scope(&ctx.local_scope);
-                        let raw_sess = vec
-                            .payload
-                            .get("session_id")
-                            .and_then(Value::as_str)
-                            .unwrap_or(&ev.agent.session_id);
-                        let expected_rid = IngestEvent::canonical_report_id(
-                            &ev.agent.source,
-                            &scope,
-                            raw_sess,
-                            nid,
-                        );
+                        let scope = PlatformId::from_slug(&ev.agent.source).unwrap().account_scope(&ctx.local_scope);
+                        let raw_sess = vec.payload.get("session_id").and_then(Value::as_str).unwrap_or(&ev.agent.session_id);
+                        let expected_rid = IngestEvent::canonical_report_id(&ev.agent.source, &scope, raw_sess, nid);
                         assert_eq!(&ev.report_id, &expected_rid, "vector {}", vec.id);
                     }
                     if let Some(prefix) = &vec.expected_native_id_prefix {
-                        assert!(
-                            ev.report_id.contains(prefix),
-                            "vector {} report_id {} missing prefix {}",
-                            vec.id,
-                            ev.report_id,
-                            prefix
-                        );
+                        assert!(ev.report_id.contains(prefix), "vector {} report_id {} missing prefix {}", vec.id, ev.report_id, prefix);
                     }
-                    if let Some(open) = vec.expected_is_opening {
-                        assert_eq!(ev.is_opening, open, "vector {}", vec.id);
-                    }
-                    if let Some(body) = &vec.expected_body {
-                        assert_eq!(&ev.body_text, body, "vector {}", vec.id);
-                    }
+                    if let Some(open) = vec.expected_is_opening { assert_eq!(ev.is_opening, open, "vector {}", vec.id); }
+                    if let Some(body) = &vec.expected_body { assert_eq!(&ev.body_text, body, "vector {}", vec.id); }
                 }
-                "ignored" => {
-                    assert!(
-                        matches!(res, Ok(DecodeDecision::Ignored(_))),
-                        "vector {} expected ignored, got {:?}",
-                        vec.id,
-                        res
-                    );
-                }
-                "error" => {
-                    assert!(res.is_err(), "vector {} expected error, got {:?}", vec.id, res);
-                }
+                "ignored" => assert!(matches!(res, Ok(DecodeDecision::Ignored(_))), "vector {} expected ignored, got {:?}", vec.id, res),
+                "error" => assert!(res.is_err(), "vector {} expected error, got {:?}", vec.id, res),
                 other => panic!("unknown outcome {other}"),
             }
         }
@@ -293,23 +259,11 @@ use std::thread;
                     assert_eq!(events[0].is_opening, vec.expected_is_opening.unwrap());
                     assert_eq!(&events[0].body_text, vec.expected_body.as_ref().unwrap());
                 }
-                "ignored" => {
-                    assert!(
-                        matches!(res, Ok(DecodeDecision::Ignored(_))),
-                        "vector {} expected ignored, got {:?}",
-                        vec.id,
-                        res
-                    );
-                }
+                "ignored" => assert!(matches!(res, Ok(DecodeDecision::Ignored(_))), "vector {} expected ignored, got {:?}", vec.id, res),
                 "error" => {
                     let err = res.expect_err(&format!("vector {} expected error", vec.id));
                     if let Some(expected_rej) = &vec.expected_rejection {
-                        assert_eq!(
-                            err.as_message(),
-                            format!("antigravity:{expected_rej}"),
-                            "vector {}",
-                            vec.id
-                        );
+                        assert_eq!(err.as_message(), format!("antigravity:{expected_rej}"), "vector {}", vec.id);
                     }
                 }
                 other => panic!("unknown outcome {other}"),
@@ -555,52 +509,32 @@ use std::thread;
         ctx.in_memory_transcripts.insert(dsh_tp.clone(), dsh_zstd);
 
         let dsh_stop_payload = serde_json::json!({
-            "hook_event_name": "Stop",
-            "session_id": "dsh-live-1",
-            "turn_id": "7",
-            "cwd": "/Users/dev/sonori",
-            "transcript_path": dsh_tp.to_str().unwrap(),
-            "stop_hook_active": false,
-            "last_assistant_message": null
+            "hook_event_name": "Stop", "session_id": "dsh-live-1", "turn_id": "7",
+            "cwd": "/Users/dev/sonori", "transcript_path": dsh_tp.to_str().unwrap(),
+            "stop_hook_active": false, "last_assistant_message": null
         });
         let raw_dsh = serde_json::to_vec(&dsh_stop_payload).unwrap();
-        let DecodeDecision::Emitted(dsh_events) =
-            decode_hook_payload(&raw_dsh, "deepseek-harness", "Stop", &ctx, 1_792_411_200)
-                .expect("dsh stop hook")
-        else {
+        let DecodeDecision::Emitted(dsh_events) = decode_hook_payload(&raw_dsh, "deepseek-harness", "Stop", &ctx, 1_792_411_200).expect("dsh stop hook") else {
             panic!("expected dsh stop hook to emit");
         };
         assert_eq!(dsh_events.len(), 1);
         assert_eq!(dsh_events[0].agent.session_id, "project:/Users/dev/sonori");
-        assert_eq!(
-            dsh_events[0].body_text,
-            "已完成 DSH Stop 尾部摘要提取并通过测试。"
-        );
-        assert_eq!(
-            dsh_events[0].task_context.as_deref(),
-            Some("本轮指令=修复 DSH Stop 钩子播报 | 执行动作=edit_file,bash")
-        );
+        assert_eq!(dsh_events[0].body_text, "已完成 DSH Stop 尾部摘要提取并通过测试。");
+        assert_eq!(dsh_events[0].task_context.as_deref(), Some("本轮指令=修复 DSH Stop 钩子播报 | 执行动作=edit_file,bash"));
 
         let token = "test-secret-token-1234567890123456".to_string();
         let ep = HookEndpoint {
-            tokens: vec![token.clone()],
-            context: ctx.clone(),
-            preview_mode: false,
-            announces_turn_start: false,
-            announces_turn_finish: true,
+            tokens: vec![token.clone()], context: ctx.clone(),
+            preview_mode: false, announces_turn_start: false, announces_turn_finish: true,
         };
         let mut prefs = SourcePreferences::default();
-        prefs
-            .hook_enabled_sources
-            .insert("deepseek-harness".to_string());
+        prefs.hook_enabled_sources.insert("deepseek-harness".to_string());
         let wire_dsh = format!(
             "POST /hook?agent=deepseek-harness HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{}",
-            raw_dsh.len(),
-            String::from_utf8_lossy(&raw_dsh)
+            raw_dsh.len(), String::from_utf8_lossy(&raw_dsh)
         );
         let mut known = BTreeSet::new();
-        let (status, wire_events) =
-            ep.process_wire_request(wire_dsh.as_bytes(), &prefs, &mut known, 1_792_411_200);
+        let (status, wire_events) = ep.process_wire_request(wire_dsh.as_bytes(), &prefs, &mut known, 1_792_411_200);
         assert_eq!(status, HookStatus::Created);
         assert_eq!(wire_events.len(), 1);
 
@@ -610,67 +544,40 @@ use std::thread;
             "{\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call\",\"name\":\"apply_patch\"}}",
             "{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\",\"message\":\"Codex 已完成三要素提取。\"}}",
         ];
-        let codex_tp =
-            PathBuf::from("/Users/test/.codex/sessions/2026/11/10/rollout-codex-1.jsonl");
-        ctx.in_memory_transcripts.insert(
-            codex_tp.clone(),
-            (codex_lines.join("\n") + "\n").into_bytes(),
-        );
+        let codex_tp = PathBuf::from("/Users/test/.codex/sessions/2026/11/10/rollout-codex-1.jsonl");
+        ctx.in_memory_transcripts.insert(codex_tp.clone(), (codex_lines.join("\n") + "\n").into_bytes());
         let codex_stop_payload = serde_json::json!({
-            "hook_event_name": "Stop",
-            "session_id": "codex-1",
-            "turn_id": "turn-99",
-            "cwd": "/Users/dev/sonori",
-            "transcript_path": codex_tp.to_str().unwrap(),
+            "hook_event_name": "Stop", "session_id": "codex-1", "turn_id": "turn-99",
+            "cwd": "/Users/dev/sonori", "transcript_path": codex_tp.to_str().unwrap(),
             "last_assistant_message": "Codex 已完成三要素提取。"
         });
         let raw_codex = serde_json::to_vec(&codex_stop_payload).unwrap();
-        let DecodeDecision::Emitted(codex_events) =
-            decode_hook_payload(&raw_codex, "codex", "Stop", &ctx, 1_792_411_200)
-                .expect("codex stop hook")
-        else {
+        let DecodeDecision::Emitted(codex_events) = decode_hook_payload(&raw_codex, "codex", "Stop", &ctx, 1_792_411_200).expect("codex stop hook") else {
             panic!("expected codex stop hook to emit");
         };
         assert_eq!(codex_events.len(), 1);
-        assert_eq!(
-            codex_events[0].agent.session_id,
-            "project:/Users/dev/sonori"
-        );
-        assert_eq!(
-            codex_events[0].task_context.as_deref(),
-            Some("本轮指令=统一三平台回合三要素提取 | 执行动作=exec_command,apply_patch")
-        );
+        assert_eq!(codex_events[0].agent.session_id, "project:/Users/dev/sonori");
+        assert_eq!(codex_events[0].task_context.as_deref(), Some("本轮指令=统一三平台回合三要素提取 | 执行动作=exec_command,apply_patch"));
 
-        let agy_tp = PathBuf::from(
-            "/Users/test/.gemini/antigravity/brain/conv-333-xyz/.system_generated/logs/transcript.jsonl",
-        );
+        let agy_tp = PathBuf::from("/Users/test/.gemini/antigravity/brain/conv-333-xyz/.system_generated/logs/transcript.jsonl");
         let agy_lines = [
             "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>去除开场音并保留结束新闻播报</USER_REQUEST>\"}",
             "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Editing...\",\"tool_calls\":[{\"name\":\"edit_file\"},{\"name\":\"run_command\"}]}",
             "{\"step_index\":3,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Antigravity 改动已验证完成。\"}",
         ];
-        ctx.in_memory_transcripts
-            .insert(agy_tp.clone(), (agy_lines.join("\n") + "\n").into_bytes());
+        ctx.in_memory_transcripts.insert(agy_tp.clone(), (agy_lines.join("\n") + "\n").into_bytes());
         let agy_stop_payload = serde_json::json!({
-            "conversationId": "conv-333-xyz",
-            "cwd": "/Users/dev/sonori",
-            "transcriptPath": agy_tp.to_str().unwrap(),
-            "terminationReason": "NO_TOOL_CALL"
+            "conversationId": "conv-333-xyz", "cwd": "/Users/dev/sonori",
+            "transcriptPath": agy_tp.to_str().unwrap(), "terminationReason": "NO_TOOL_CALL"
         });
         let raw_agy = serde_json::to_vec(&agy_stop_payload).unwrap();
-        let DecodeDecision::Emitted(agy_events) =
-            decode_hook_payload(&raw_agy, "antigravity", "Stop", &ctx, 1_792_411_200)
-                .expect("agy stop hook")
-        else {
+        let DecodeDecision::Emitted(agy_events) = decode_hook_payload(&raw_agy, "antigravity", "Stop", &ctx, 1_792_411_200).expect("agy stop hook") else {
             panic!("expected agy stop hook to emit");
         };
         assert_eq!(agy_events.len(), 1);
         assert_eq!(agy_events[0].agent.session_id, "project:/Users/dev/sonori");
         assert_eq!(agy_events[0].body_text, "Antigravity 改动已验证完成。");
-        assert_eq!(
-            agy_events[0].task_context.as_deref(),
-            Some("本轮指令=去除开场音并保留结束新闻播报 | 执行动作=edit_file,run_command")
-        );
+        assert_eq!(agy_events[0].task_context.as_deref(), Some("本轮指令=去除开场音并保留结束新闻播报 | 执行动作=edit_file,run_command"));
         let agy_loc = agy_events[0].locator.as_ref().expect("antigravity locator");
         assert_eq!(agy_loc.conversation_key.platform, "antigravity");
         assert_eq!(agy_loc.conversation_key.session_key, "conv-333-xyz");
@@ -681,30 +588,16 @@ use std::thread;
     #[test]
     fn hook_wire_parses_client_locator_headers_and_rejects_flag_injection() {
         let body = serde_json::to_vec(&serde_json::json!({
-            "hook_event_name": "Stop",
-            "session_id": "sess-wire-42",
-            "turn_id": "turn-1",
-            "cwd": "/Users/dev/sonori",
-            "last_assistant_message": "完成线缆定位解析。"
-        }))
-        .unwrap();
+            "hook_event_name": "Stop", "session_id": "sess-wire-42", "turn_id": "turn-1",
+            "cwd": "/Users/dev/sonori", "last_assistant_message": "完成线缆定位解析。"
+        })).unwrap();
         let raw = format!(
-            "POST /hook?agent=codex&event=Stop HTTP/1.1\r\n\
-             Authorization: Bearer tok-secret-123456789012345678901234\r\n\
-             Content-Length: {}\r\n\
-             X-Sonori-Client-Pid: 48210\r\n\
-             X-Sonori-Tty: /dev/ttys012\r\n\
-             X-Sonori-Term-Program: ghostty\r\n\
-             X-Sonori-Herdr-Pane: -injected-flag\r\n\
-             X-Sonori-Tmux-Pane: %7\r\n\r\n",
+            "POST /hook?agent=codex&event=Stop HTTP/1.1\r\nAuthorization: Bearer tok-secret-123456789012345678901234\r\nContent-Length: {}\r\nX-Sonori-Client-Pid: 48210\r\nX-Sonori-Tty: /dev/ttys012\r\nX-Sonori-Term-Program: ghostty\r\nX-Sonori-Herdr-Pane: -injected-flag\r\nX-Sonori-Tmux-Pane: %7\r\n\r\n",
             body.len()
         );
         let mut wire = raw.into_bytes();
         wire.extend_from_slice(&body);
-        let ep = crate::http::HookEndpoint {
-            tokens: vec!["tok-secret-123456789012345678901234".to_string()],
-            ..Default::default()
-        };
+        let ep = crate::http::HookEndpoint { tokens: vec!["tok-secret-123456789012345678901234".to_string()], ..Default::default() };
         let mut prefs = sonori_contract::SourcePreferences::default();
         prefs.hook_enabled_sources.insert("codex".to_string());
         let mut seen = std::collections::BTreeSet::new();
@@ -718,4 +611,83 @@ use std::thread;
         assert_eq!(loc.term_program.as_deref(), Some("ghostty"));
         assert_eq!(loc.herdr_pane_id, None);
         assert_eq!(loc.tmux_pane_id.as_deref(), Some("%7"));
+    }
+
+    #[test]
+    fn streaming_multi_turn_arc_preserves_mission_and_cwd_across_oversized_blobs() {
+        let mut ctx = HookDecodeContext::default();
+        let agy_tp = PathBuf::from("/Users/test/.gemini/antigravity/brain/conv-arc-4/.system_generated/logs/transcript.jsonl");
+        let giant_blob = "X".repeat(350 * 1024);
+        let agy_lines = [
+            "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<user_information>\\nActive Workspaces:\\n- /Users/dev/other\\nCommand Working Directory: /Users/dev/sonori\\n</user_information>\\n<USER_REQUEST>重构语音播报管道，消除机械前缀并串联全对话脉络</USER_REQUEST>\"}".to_string(),
+            "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"已完成流式读取器架构设计。下一步准备改造解码器。\"}".to_string(),
+            "{\"step_index\":3,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>接入多轮状态提取</USER_REQUEST>\"}".to_string(),
+            "{\"step_index\":4,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Reading...\",\"tool_calls\":[{\"name\":\"read_file\"}]}".to_string(),
+            format!("{{\"step_index\":5,\"type\":\"TOOL_RESPONSE\",\"source\":\"TOOL\",\"content\":\"{giant_blob}\"}}"),
+            "{\"step_index\":6,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"已完成多轮状态机接线。接着处理简报提示词。\"}".to_string(),
+            "{\"step_index\":7,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>切换到新版简报模型</USER_REQUEST>\"}".to_string(),
+            "{\"step_index\":8,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"已完成模型协议切换并通过离线测试。\"}".to_string(),
+            "{\"step_index\":9,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>继续，跑完最终验证</USER_REQUEST>\"}".to_string(),
+            "{\"step_index\":10,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Running check\",\"tool_calls\":[{\"name\":\"run_command\"}]}".to_string(),
+            "{\"step_index\":11,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"全量检查与端到端回归均已通过。\"}".to_string(),
+        ];
+        ctx.in_memory_transcripts.insert(agy_tp.clone(), (agy_lines.join("\n") + "\n").into_bytes());
+        let agy_payload = serde_json::json!({
+            "conversationId": "conv-arc-4", "transcriptPath": agy_tp.to_str().unwrap(), "terminationReason": "NO_TOOL_CALL"
+        });
+        let DecodeDecision::Emitted(agy_evs) = decode_hook_payload(&serde_json::to_vec(&agy_payload).unwrap(), "antigravity", "Stop", &ctx, 1_792_500_100)
+            .expect("decode 4-turn antigravity") else { panic!("expected 4-turn antigravity emission") };
+        assert_eq!(agy_evs[0].agent.session_id, "project:/Users/dev/sonori");
+        assert_eq!(agy_evs[0].locator.as_ref().and_then(|l| l.cwd.as_deref()), Some("/Users/dev/sonori"));
+        let agy_ctx = agy_evs[0].task_context.as_deref().expect("agy multi-turn context");
+        assert!(agy_ctx.contains("会话轮次=第4轮"), "{agy_ctx}");
+        assert!(agy_ctx.contains("立项初衷=重构语音播报管道，消除机械前缀并串联全对话脉络"), "{agy_ctx}");
+        assert!(agy_ctx.contains("已完成脉络=第1轮:已完成流式读取器架构设计"), "{agy_ctx}");
+        assert!(agy_ctx.contains("本轮指令=继续，跑完最终验证"), "{agy_ctx}");
+        assert!(agy_ctx.contains("执行动作=run_command"), "{agy_ctx}");
+
+        let codex_tp = PathBuf::from("/Users/test/.codex/sessions/2026/11/12/rollout-big.jsonl");
+        let giant_codex_out = "Y".repeat(310 * 1024);
+        let codex_lines = [
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"codex-big\",\"cwd\":\"/Users/dev/sonori\"}}".to_string(),
+            "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"<environment_context>\\n<cwd>/Users/dev/sonori</cwd>\\n</environment_context>\"}]}}".to_string(),
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"## My request for Codex:\\n建立零驻留全对话流式读取管道\"}}".to_string(),
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\",\"message\":\"已完成流式读取模块初版实现。\"}}".to_string(),
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"补充超大工具输出测试\"}}".to_string(),
+            format!("{{\"type\":\"response_item\",\"payload\":{{\"type\":\"function_call_output\",\"output\":\"{giant_codex_out}\"}}}}"),
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\",\"message\":\"已补充超大行跳过验证。\"}}".to_string(),
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"继续\"}}".to_string(),
+            "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\",\"name\":\"exec_command\"}}".to_string(),
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\",\"message\":\"全部回归检查已通过。\"}}".to_string(),
+        ];
+        ctx.in_memory_transcripts.insert(codex_tp.clone(), (codex_lines.join("\n") + "\n").into_bytes());
+        let codex_payload = serde_json::json!({
+            "hook_event_name": "Stop", "session_id": "codex-big", "turn_id": "turn-3", "transcript_path": codex_tp.to_str().unwrap()
+        });
+        let DecodeDecision::Emitted(codex_evs) = decode_hook_payload(&serde_json::to_vec(&codex_payload).unwrap(), "codex", "Stop", &ctx, 1_792_500_200)
+            .expect("decode 3-turn codex") else { panic!("expected 3-turn codex emission") };
+        assert_eq!(codex_evs[0].agent.session_id, "project:/Users/dev/sonori");
+        assert_eq!(codex_evs[0].body_text, "全部回归检查已通过。");
+        let codex_ctx = codex_evs[0].task_context.as_deref().expect("codex multi-turn context");
+        assert!(codex_ctx.contains("会话轮次=第3轮"), "{codex_ctx}");
+        assert!(codex_ctx.contains("立项初衷=建立零驻留全对话流式读取管道"), "{codex_ctx}");
+        assert!(codex_ctx.contains("已完成脉络=第1轮:已完成流式读取模块初版实现；第2轮:已补充超大行跳过验证"), "{codex_ctx}");
+        assert!(codex_ctx.contains("本轮指令=继续"), "{codex_ctx}");
+
+        let mut dsh_feed = DshSessionFeed::new(0, "local:test");
+        let dsh_raw = [
+            "{\"type\":\"session\",\"version\":4,\"id\":\"dsh-arc\",\"cwd\":\"/Users/dev/sonori\"}",
+            "{\"type\":\"turn/start\",\"time\":1000,\"data\":{\"turn\":1}}",
+            "{\"type\":\"user/message\",\"time\":1100,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"统一多轮会话简报脉络\"}]}}}",
+            "{\"type\":\"assistant/message\",\"time\":1200,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"已完成首轮状态建模。\"}]}}}",
+            "{\"type\":\"turn/end\",\"time\":1300,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}",
+            "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":2}}",
+            "{\"type\":\"user/message\",\"time\":2100,\"data\":{\"turn\":2,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"继续验证\"}]}}}",
+            "{\"type\":\"assistant/message\",\"time\":2200,\"data\":{\"turn\":2,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"第二轮验证已完成。\"}]}}}",
+            "{\"type\":\"turn/end\",\"time\":2300,\"data\":{\"turn\":2,\"reason\":{\"kind\":\"completed\"}}}",
+        ].join("\n") + "\n";
+        let dsh_evs = dsh_feed.ingest_raw_jsonl_bytes("dsh-arc.jsonl", dsh_raw.as_bytes(), 1_792_500_300).expect("dsh multi-turn");
+        assert_eq!(dsh_evs.len(), 2);
+        let dsh_ctx = dsh_evs[1].task_context.as_deref().expect("dsh turn 2 context");
+        assert!(dsh_ctx.contains("会话轮次=第2轮") && dsh_ctx.contains("立项初衷=统一多轮会话简报脉络") && dsh_ctx.contains("已完成脉络=第1轮:已完成首轮状态建模"), "{dsh_ctx}");
     }

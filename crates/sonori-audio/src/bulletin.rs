@@ -61,10 +61,10 @@ impl BulletinPipeline {
             format!("{} 附加偏好：{}", job.style_preset.directive(), custom)
         };
         format!(
-            "你是桌面工程简报编辑。请将智能体回合回报整理为结构化纯文本便签。\n项目名：{}\n目标语言：{}\n上下文：{}\n文风要求：{}\n事实约束：不编造结果，区分已完成验证与等待确认，禁止输出代码块或 JSON。\n输出格式（只输出以下 2 至 4 行纯文本，每行以固定标签开头）：\n标题：<36字以内单行新闻标题，含项目名与核心结论>\n导语：<1到2句话概括关键改动或结论，不超过140字>\n要点：<可选，一句话说明待办、风险或变更范围，不超过56字；无则省略此行>\n\n原始回报：\n{}",
+            "你是桌面工程广播简报编辑。请结合工作区线索与跨轮次对话脉络，将本轮回报整理为结构化纯文本简报，自然串联正在推进什么事项、追求什么目标（立项初衷）、整体进展如何以及刚刚完成哪一步（或待确认事项）。\n工作区线索：{}\n目标语言：{}\n对话脉络：{}\n文风要求：{}\n播报禁忌：严禁出现原始目录名、仓库英文名、文件名、代码标识符，严禁出现 Antigravity、反重力、Codex、Claude、Gemini、Agent、智能体、助手等称谓，严禁前置「快讯：」等机械标签；严格区分已验证结果与计划设想，禁止输出代码块、反引号或 JSON。\n输出格式（只输出以下 2 至 4 行纯文本，每行以固定标签开头）：\n标题：<36字以内单行新闻标题，点明所做事项与核心进展，不含原始目录名或智能体名>\n导语：<2至3句自然口语播报稿，交代事项、目标初衷、整体态势与刚完成步骤，不超过160字>\n要点：<可选，一句话说明待确认事项、风险或关键边界，不超过56字；无则省略此行>\n\n原始回报：\n{}",
             job.project_name,
             job.target_lang,
-            job.task_context.as_deref().unwrap_or("无"),
+            job.task_context.as_deref().unwrap_or("单轮会话"),
             style_block,
             job.raw_body
         )
@@ -90,7 +90,7 @@ impl BulletinPipeline {
     }
 
     pub fn parse_labeled_bulletin(
-        project_name: &str,
+        _project_name: &str,
         raw_completion: &str,
         target_lang: &str,
     ) -> Result<BulletinContent, SummaryError> {
@@ -119,12 +119,8 @@ impl BulletinPipeline {
             let single = raw_completion.lines().map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
             let clauses: Vec<&str> = single.split(['。', '！', '？', '!', '?']).map(str::trim).filter(|s| !s.is_empty()).collect();
             let Some(&first) = clauses.first() else { return Err(SummaryError::EmptyResponse); };
-            let head_raw = if first.to_ascii_lowercase().contains(&project_name.to_ascii_lowercase()) {
-                first.to_string()
-            } else {
-                format!("{project_name} · {first}")
-            };
-            let lead_joined = format!("{}。", clauses.iter().take(2).copied().collect::<Vec<_>>().join("。"));
+            let head_raw = first.to_string();
+            let lead_joined = format!("{}。", clauses.iter().take(3).copied().collect::<Vec<_>>().join("。"));
             BulletinContent {
                 headline: clamp_chars(&head_raw, MAX_BULLETIN_HEADLINE_CHARS),
                 lead: clamp_chars(&lead_joined, MAX_BULLETIN_LEAD_CHARS),
@@ -164,12 +160,12 @@ impl BulletinPipeline {
         Ok(parsed)
     }
 
-    pub fn compose_spoken_script(project_name: &str, content: &BulletinContent) -> String {
-        if content.lead.to_ascii_lowercase().contains(&project_name.to_ascii_lowercase()) {
-            content.lead.clone()
-        } else {
-            format!("{project_name} 快讯，{}", content.lead)
-        }
+    pub fn compose_spoken_script(_project_name: &str, content: &BulletinContent) -> String {
+        crate::briefing::sanitize_spoken_briefing(
+            &content.lead,
+            crate::summary::SummaryLengthValidator::MAX_NEWS_SENTENCES,
+            240,
+        )
     }
 }
 
@@ -199,7 +195,7 @@ mod tests {
         let mut pipeline = BulletinPipeline::default();
         let mut transport = StubTransport {
             prompts_seen: Vec::new(),
-            reply: "标题：sonori · 完成静音简报内核与定位器\n导语：已解耦撰稿与合成通道，全部检查通过。\n要点：待确认刘海折叠宽度参数".to_string(),
+            reply: "标题：完成静音简报内核与定位器改造\n导语：围绕桌面播报体验的静音简报改造已完成撰稿与合成解耦，全部回归检查顺利通过。\n要点：待确认刘海折叠宽度参数".to_string(),
         };
         let job = BulletinJob {
             report_id: "rep-1".to_string(),
@@ -213,10 +209,23 @@ mod tests {
             provider: SummaryProvider::Gemini,
         };
         let first = pipeline.refine(&job, &mut transport).expect("valid bulletin");
-        assert_eq!(first.headline, "sonori · 完成静音简报内核与定位器");
+        assert_eq!(first.headline, "完成静音简报内核与定位器改造");
         assert_eq!(first.highlights, vec!["待确认刘海折叠宽度参数"]);
         assert_eq!(transport.prompts_seen.len(), 1);
         assert!(transport.prompts_seen[0].contains("先写风险与待确认事项"));
+
+        let spoken = BulletinPipeline::compose_spoken_script("sonori", &first);
+        assert!(!spoken.contains("sonori"));
+        assert!(!spoken.contains("快讯"));
+
+        let fallback = BulletinPipeline::parse_labeled_bulletin(
+            "sonori",
+            "围绕桌面播报的链路改造已完成首阶段。全部回归检查均已通过。",
+            "zh-CN",
+        )
+        .expect("unlabeled fallback");
+        assert_eq!(fallback.headline, "围绕桌面播报的链路改造已完成首阶段");
+        assert!(!fallback.headline.contains("sonori"));
 
         let cached = pipeline.refine(&job, &mut transport).expect("cached");
         assert_eq!(cached, first);

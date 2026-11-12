@@ -1,8 +1,10 @@
-use crate::types::{
-    DecodeDecision, IngestError,
-    PlatformId, SourceDecoder, MAX_DSH_FRAME_BYTES, MAX_TEXT_BYTES,
+use crate::arc::{
+    clamp_chars, clean_user_prompt, push_turn_milestone, push_unique_tool, ConversationArc,
 };
-use crate::webhooks::{build_ingest_event, decode_hook_payload, format_turn_task_context, HookDecodeContext};
+use crate::types::{
+    DecodeDecision, IngestError, PlatformId, SourceDecoder, MAX_DSH_FRAME_BYTES, MAX_TEXT_BYTES,
+};
+use crate::webhooks::{build_ingest_event, decode_hook_payload, HookDecodeContext};
 use crate::zstd::{decompress_zstd_frame, scan_zstd_frame_end};
 use serde_json::Value;
 use sonori_contract::{IngestEvent, SpeakerIdentity};
@@ -16,6 +18,9 @@ struct DshFileState {
     cwd: Option<String>,
     blocked_subagent: bool,
     inherited_seed: bool,
+    initial_mission: Option<String>,
+    completed_turns: usize,
+    prior_milestones: VecDeque<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -24,6 +29,7 @@ struct DshActiveTurn {
     prompt: Option<String>,
     tools: Vec<String>,
     text: String,
+    action_needed_prompt: Option<String>,
 }
 
 fn extract_dsh_message_text(data: &serde_json::Map<String, Value>) -> String {
@@ -75,11 +81,7 @@ impl DshSessionFeed {
             file_key.to_string(),
             DshFileState {
                 baseline_offset,
-                offset: 0,
-                session_id: None,
-                cwd: None,
-                blocked_subagent: false,
-                inherited_seed: false,
+                ..Default::default()
             },
         );
         Ok(())
@@ -286,6 +288,7 @@ impl DshSessionFeed {
                         prompt: None,
                         tools: Vec::new(),
                         text: String::new(),
+                        action_needed_prompt: None,
                     },
                 ));
                 continue;
@@ -301,8 +304,11 @@ impl DshSessionFeed {
 
             if record_type == "user/message" {
                 let user_text = extract_dsh_message_text(data);
-                if !user_text.trim().is_empty() {
-                    self.active_turns[pos].1.prompt = Some(user_text);
+                if let Some(cleaned) = clean_user_prompt(&user_text).map(|s| clamp_chars(&s, 220)) {
+                    if st.initial_mission.is_none() {
+                        st.initial_mission = Some(cleaned.clone());
+                    }
+                    self.active_turns[pos].1.prompt = Some(cleaned);
                 }
                 continue;
             }
@@ -315,7 +321,7 @@ impl DshSessionFeed {
                         .map(str::trim)
                         .filter(|s| !s.is_empty())
                     {
-                        self.active_turns[pos].1.tools.push(name.to_string());
+                        push_unique_tool(&mut self.active_turns[pos].1.tools, name);
                         if name == "ask_user_question" || name.ends_with(":ask_user_question") {
                             if let Some(q) = call_obj
                                 .get("input")
@@ -335,7 +341,9 @@ impl DshSessionFeed {
                                 .map(str::trim)
                                 .filter(|s| !s.is_empty())
                             {
-                                self.active_turns[pos].1.text = format!("需要你确认：{q}");
+                                let ask_text = format!("需要你确认：{q}");
+                                self.active_turns[pos].1.text = ask_text.clone();
+                                self.active_turns[pos].1.action_needed_prompt = Some(ask_text);
                             }
                         }
                     }
@@ -370,24 +378,41 @@ impl DshSessionFeed {
                     .and_then(|r| r.get("kind"))
                     .and_then(Value::as_str)
                     == Some("completed");
-                if completed && !finished.text.trim().is_empty() {
-                    let native_id = format!("hook:turn:{turn}");
-                    let task_context = format_turn_task_context(
+                if completed {
+                    let arc = ConversationArc {
+                        workspace_cwd: st.cwd.clone(),
+                        total_turns: st.completed_turns + 1,
+                        initial_mission: st.initial_mission.clone(),
+                        prior_milestones: st.prior_milestones.clone(),
+                        current_step_index: Some(turn),
+                        current_prompt: finished.prompt.clone(),
+                        current_tools: finished.tools.clone(),
+                        final_reply: Some(finished.text.clone()),
+                        action_needed_prompt: finished.action_needed_prompt.clone(),
+                    };
+                    let task_context = arc.format_task_context();
+                    st.completed_turns += 1;
+                    push_turn_milestone(
+                        &mut st.prior_milestones,
+                        st.completed_turns,
+                        (!finished.text.trim().is_empty()).then_some(finished.text.as_str()),
                         finished.prompt.as_deref(),
-                        &finished.tools,
                     );
-                    emitted.push(build_ingest_event(
-                        PlatformId::DeepSeekHarness,
-                        speaker,
-                        &session_id,
-                        native_id,
-                        false,
-                        finished.text,
-                        task_context,
-                        occurred_secs,
-                        received_at_secs,
-                        &ctx,
-                    ));
+                    if !finished.text.trim().is_empty() {
+                        let native_id = format!("hook:turn:{turn}");
+                        emitted.push(build_ingest_event(
+                            PlatformId::DeepSeekHarness,
+                            speaker,
+                            &session_id,
+                            native_id,
+                            false,
+                            finished.text,
+                            task_context,
+                            occurred_secs,
+                            received_at_secs,
+                            &ctx,
+                        ));
+                    }
                 }
             }
         }
@@ -472,7 +497,18 @@ pub(crate) fn extract_dsh_transcript_turn_digest(
         });
     }
     if let Some((_, active)) = feed.active_turns.back() {
-        let task_context = format_turn_task_context(active.prompt.as_deref(), &active.tools);
+        let arc = ConversationArc {
+            workspace_cwd: cwd.clone(),
+            total_turns: st.map(|s| s.completed_turns).unwrap_or(0) + 1,
+            initial_mission: st.and_then(|s| s.initial_mission.clone()),
+            prior_milestones: st.map(|s| s.prior_milestones.clone()).unwrap_or_default(),
+            current_step_index: Some(active.turn),
+            current_prompt: active.prompt.clone(),
+            current_tools: active.tools.clone(),
+            final_reply: None,
+            action_needed_prompt: active.action_needed_prompt.clone(),
+        };
+        let task_context = arc.format_task_context();
         let body_text = if active.text.trim().is_empty() {
             None
         } else {

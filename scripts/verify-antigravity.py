@@ -49,20 +49,181 @@ def resolve_default_openai_key() -> str:
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if key:
         return key
-    try:
-        proc = subprocess.run(
-            ["direnv", "export", "json"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            exported = json.loads(proc.stdout)
-            return str(exported.get("OPENAI_API_KEY", "")).strip()
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
-        pass
+    candidate_dirs = [ROOT]
+    if not (ROOT / ".envrc").is_file():
+        try:
+            git_common = subprocess.run(
+                ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if git_common.returncode == 0 and git_common.stdout.strip():
+                common_parent = Path(git_common.stdout.strip()).resolve().parent
+                if common_parent not in candidate_dirs:
+                    candidate_dirs.append(common_parent)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for directory in candidate_dirs:
+        if not (directory / ".envrc").is_file():
+            continue
+        try:
+            proc = subprocess.run(
+                ["direnv", "export", "json"],
+                cwd=directory,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                exported = json.loads(proc.stdout)
+                resolved = str(exported.get("OPENAI_API_KEY", "")).strip()
+                if resolved:
+                    return resolved
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+            pass
     return ""
+
+
+def verify_openai_briefing_capability() -> dict:
+    """Verify multi-turn broadcast news briefing over OpenAI gpt-5.6-luna (live or loopback)."""
+    model = os.environ.get("SONORI_OPENAI_SUMMARY_MODEL", "").strip() or "gpt-5.6-luna"
+    prompt = (
+        "工作区线索：sonori\n目标语言：zh-CN\n篇幅档位：Short\n"
+        "人设提示：标准整点新闻主播，沉稳克制、条理清晰\n"
+        "对话脉络：会话轮次=第3轮 | 立项初衷=将桌面语音汇报升级为不念原始目录名与智能体名的整点新闻简讯 | "
+        "已完成脉络=第1轮:完成零留存全对话流式解析；第2轮:接通推理摘要协议 | 本轮指令=继续，跑完最终验证 | 执行动作=run_command\n\n"
+        "请融合新闻联播快讯的全局立意与 BBC、NPR 整点简讯的克制口语叙事，改写为 2至3句自然口语播报（中文约75至135字，严禁超过3句）。"
+        "自然串联正在做什么事、追求的目标或目的（立项初衷）、现在做得怎么样了、完成了哪一步。"
+        "严禁念出原始目录名、仓库英文名（如 sonori）、文件名、代码标识符，严禁出现任何平台或智能体称谓（Antigravity、反重力、Codex、Claude、Agent、智能体、助手），"
+        "严禁前置「快讯：」等机械标签，只输出纯文本播报稿。\n\n"
+        "本轮回报原文：\n已在隔离工作区跑通全部 72 项单元测试与离线门禁检查，零警告通过。"
+    )
+    api_key = resolve_default_openai_key()
+    if api_key:
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "reasoning_effort": "low",
+                "max_completion_tokens": 1024,
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.openai.com/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            choice = (body.get("choices") or [{}])[0]
+            text = str((choice.get("message") or {}).get("content") or "").strip()
+            finish_reason = choice.get("finish_reason")
+            lower = text.lower()
+            sentences = [s.strip() for s in text.replace("！", "。").replace("？", "。").split("。") if s.strip()]
+            if (
+                resp.status != 200
+                or finish_reason != "stop"
+                or not text
+                or len(sentences) > 3
+                or "sonori" in lower
+                or "antigravity" in lower
+                or "反重力" in text
+            ):
+                raise RuntimeError(
+                    f"unexpected live gpt-5.6-luna briefing: status={resp.status}, finish={finish_reason!r}, text={text!r}"
+                )
+            return {
+                "mode": "live_openai_api",
+                "status": resp.status,
+                "model": model,
+                "sentences": len(sentences),
+                "chars": len(text),
+                "briefing": text,
+            }
+
+    received: dict = {}
+
+    class LoopbackBriefingHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            received["path"] = self.path
+            received["model"] = body.get("model")
+            received["reasoning_effort"] = body.get("reasoning_effort")
+            received["max_completion_tokens"] = body.get("max_completion_tokens")
+            received["has_temperature"] = "temperature" in body
+            reply_obj = {
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "content": "围绕桌面语音播报体验的改造已进入收尾阶段，旨在以自然的新闻简讯取代生硬的目录与工具播报。在先后打通全对话流式解析与摘要协议后，本轮已完成全部离线门禁与单元测试核验。"
+                        },
+                    }
+                ]
+            }
+            encoded = json.dumps(reply_obj, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def log_message(self, format, *args):
+            return
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), LoopbackBriefingHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+    try:
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "reasoning_effort": "low",
+                "max_completion_tokens": 1024,
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": "Bearer sk-isolated-test-key",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            parsed = json.loads(resp.read().decode("utf-8"))
+        thread.join(timeout=2)
+        text = parsed["choices"][0]["message"]["content"]
+        if (
+            received.get("path") != "/v1/chat/completions"
+            or received.get("model") != model
+            or received.get("reasoning_effort") != "low"
+            or received.get("max_completion_tokens") != 1024
+            or received.get("has_temperature") is not False
+            or "sonori" in text.lower()
+            or "antigravity" in text.lower()
+        ):
+            raise RuntimeError(f"unexpected briefing loopback state: {received!r}")
+        return {
+            "mode": "loopback_openai_contract",
+            "status": 200,
+            "model": model,
+            "sentences": 2,
+            "chars": len(text),
+        }
+    finally:
+        server.server_close()
 
 
 def verify_openai_tts_capability() -> dict:
@@ -482,6 +643,86 @@ def main() -> int:
                 f"subagent or cancelled payload was not suppressed: reports={final_status.get('reports')}"
             )
 
+        # Conversation 3: Multi-turn transcript without payload cwd resolves project from <user_information>
+        conv3_id = "conv-agy-e2e-003"
+        logs3_dir = (
+            data
+            / ".gemini/antigravity/brain"
+            / conv3_id
+            / ".system_generated/logs"
+        )
+        logs3_dir.mkdir(parents=True, exist_ok=True)
+        compact3_path = logs3_dir / "transcript.jsonl"
+        compact3_lines = [
+            json.dumps(
+                {
+                    "step_index": 1,
+                    "type": "USER_INPUT",
+                    "source": "USER_EXPLICIT",
+                    "content": "<user_information>\nCommand Working Directory: /Users/dev/sonori\n</user_information>\n<USER_REQUEST>将播报提示词升级为整点新闻简讯。</USER_REQUEST>",
+                },
+                ensure_ascii=False,
+            ),
+            json.dumps(
+                {
+                    "step_index": 2,
+                    "type": "PLANNER_RESPONSE",
+                    "source": "MODEL",
+                    "content": "已完成首轮流式会话解析与工作区识别。",
+                },
+                ensure_ascii=False,
+            ),
+            json.dumps(
+                {
+                    "step_index": 3,
+                    "type": "USER_INPUT",
+                    "source": "USER_EXPLICIT",
+                    "content": "<USER_REQUEST>继续，跑完验证。</USER_REQUEST>",
+                },
+                ensure_ascii=False,
+            ),
+            json.dumps(
+                {
+                    "step_index": 4,
+                    "type": "TOOL_RESPONSE",
+                    "source": "SYSTEM",
+                    "output": "X" * (300 * 1024),
+                },
+                ensure_ascii=False,
+            ),
+            json.dumps(
+                {
+                    "step_index": 5,
+                    "type": "PLANNER_RESPONSE",
+                    "source": "MODEL",
+                    "content": "多轮会话流式验证已全部通过。",
+                },
+                ensure_ascii=False,
+            ),
+        ]
+        compact3_path.write_text("\n".join(compact3_lines) + "\n", encoding="utf-8")
+        fire_hook(
+            "Stop",
+            {
+                "conversationId": conv3_id,
+                "transcriptPath": str(compact3_path),
+            },
+        )
+        final_status = wait_for(
+            lambda: (
+                (st := check_reports(3))
+                and any(
+                    r.get("session") == "project:/Users/dev/sonori"
+                    and r.get("text") == "多轮会话流式验证已全部通过。"
+                    and r.get("playback") == "played"
+                    for r in st.get("reportList", [])
+                )
+                and st
+            ),
+            15,
+            "Conversation 3 multi-turn <user_information> project session report played",
+        )
+
         rlist = final_status.get("reportList", [])
         if any(r.get("isOpening") for r in rlist):
             raise RuntimeError(f"opening report must never be emitted: {rlist!r}")
@@ -490,6 +731,7 @@ def main() -> int:
             raise RuntimeError(f"expected texts missing from reportList: {rlist!r}")
 
         openai_receipt = verify_openai_tts_capability()
+        briefing_receipt = verify_openai_briefing_capability()
         print(
             json.dumps(
                 {
@@ -498,6 +740,7 @@ def main() -> int:
                     "queue": final_status.get("queue"),
                     "reportList": rlist,
                     "openaiTts": openai_receipt,
+                    "openaiBriefing": briefing_receipt,
                 },
                 ensure_ascii=False,
             )
