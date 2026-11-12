@@ -43,6 +43,7 @@ public final class MenuBarPanel: ResidentOverlayPanel {
 
     public let bridge: SonoriBridge
     public var onRequestQuit: (@MainActor () -> Void)?
+    public var onRequestOpenShellWindow: (@MainActor (ShellWindowId) -> Void)?
     public private(set) var lastCopiedText: String?
     public var statusBarWindowProvider: (@MainActor () -> NSWindow?)?
     internal var isReconcilingVisibility = false
@@ -99,7 +100,8 @@ public final class MenuBarPanel: ResidentOverlayPanel {
             bridge: bridge,
             snapshot: snapshot,
             onCopyExcerpt: { [weak self] text in self?.copyExcerptToPasteboard(text) },
-            onQuit: { [weak self] in self?.triggerQuit() }
+            onQuit: { [weak self] in self?.triggerQuit() },
+            onOpenShellWindow: { [weak self] kind in self?.requestOpenShellWindow(kind) }
         )
     }
 
@@ -110,7 +112,16 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         let fittingHeight = ceil(hostingView.fittingSize.height)
         let maxAllowed = max(Self.minHeight, (visibleFrame?.height ?? 900) - 24)
         let targetHeight = min(max(fittingHeight, Self.minHeight), maxAllowed)
-        setContentSize(NSSize(width: Self.panelWidth, height: targetHeight))
+        let previousTopY = frame.maxY
+        let nextSize = NSSize(width: Self.panelWidth, height: targetHeight)
+        if isVisible {
+            setFrame(
+                NSRect(x: frame.origin.x, y: previousTopY - targetHeight, width: nextSize.width, height: nextSize.height),
+                display: true
+            )
+        } else {
+            setContentSize(nextSize)
+        }
     }
 
     public func triggerDismiss() {
@@ -220,21 +231,29 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         let normalized: String? = personaId == "standard" ? nil : personaId
         bridge.send(.setGlobalPersona(normalized))
     }
+    private func requestOpenShellWindow(_ kind: ShellWindowId) {
+        if let onRequestOpenShellWindow {
+            onRequestOpenShellWindow(kind)
+        } else {
+            bridge.send(.openWindow(kind))
+        }
+    }
+
     public func triggerManagePersonas() {
-        bridge.send(.openWindow(.settings))
+        requestOpenShellWindow(.settings)
         bridge.send(.selectSettingsPanel(.personas))
     }
     public func triggerReplayReport(_ reportId: String) { bridge.send(.retryReport(reportId)) }
     public func triggerInspectSpeakerInLineup(_ speaker: SpeakerIdentity) {
-        bridge.send(.openWindow(.lineup))
+        requestOpenShellWindow(.lineup)
         bridge.send(.selectLineupSpeaker(speaker))
     }
     public func triggerInspectPlatformDefault(_ platformId: String) {
-        bridge.send(.openWindow(.lineup))
+        requestOpenShellWindow(.lineup)
         bridge.send(.selectLineupSpeaker(.platformSpeaker(platformId)))
     }
-    public func triggerOpenLineup() { bridge.send(.openWindow(.lineup)) }
-    public func triggerOpenSettings() { bridge.send(.openWindow(.settings)) }
+    public func triggerOpenLineup() { requestOpenShellWindow(.lineup) }
+    public func triggerOpenSettings() { requestOpenShellWindow(.settings) }
 
     public func triggerQuit() {
         if let onRequestQuit {

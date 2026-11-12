@@ -9,11 +9,18 @@ use sonori_contract::{
 use sonori_macos_sys::{
     AvSpeechEngine, MacosAudioPlayer, MacosHttpClient, SystemSpeechBackend, SystemVoiceParams,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
+
+#[derive(Clone)]
+pub struct PlaybackCancellation {
+    pub shutdown: Arc<AtomicBool>,
+    pub audio_cancel_epoch: Arc<AtomicU64>,
+    pub cancelled_reports: Arc<Mutex<BTreeSet<String>>>,
+}
 
 #[derive(Debug, Clone)]
 pub enum AudioWorkerCommand {
@@ -177,13 +184,17 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
 }
 
 pub fn spawn_audio_worker(
-    shutdown: Arc<AtomicBool>,
-    audio_cancel_epoch: Arc<AtomicU64>,
+    cancel: PlaybackCancellation,
     rx: mpsc::Receiver<AudioWorkerCommand>,
     event_tx: mpsc::Sender<RuntimeEvent>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
+    let PlaybackCancellation {
+        shutdown,
+        audio_cancel_epoch,
+        cancelled_reports,
+    } = cancel;
     thread::Builder::new()
         .name("sonori-audio-worker".to_string())
         .spawn(move || {
@@ -208,9 +219,12 @@ pub fn spawn_audio_worker(
                         }
                         let shutdown_flag = Arc::clone(&shutdown);
                         let cancel_epoch_flag = Arc::clone(&audio_cancel_epoch);
+                        let cancelled_flag = Arc::clone(&cancelled_reports);
+                        let cancel_report_id = report_id.clone();
                         let should_stop = move || {
                             shutdown_flag.load(Ordering::SeqCst)
                                 || cancel_epoch_flag.load(Ordering::SeqCst) != cancel_epoch
+                                || cancelled_flag.lock().unwrap().contains(&cancel_report_id)
                         };
 
                         if should_stop() {

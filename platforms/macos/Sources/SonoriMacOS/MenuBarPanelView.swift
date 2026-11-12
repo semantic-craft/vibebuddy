@@ -6,18 +6,21 @@ public struct MenuBarPanelView: View {
     public var snapshot: WorkbenchSnapshot?
     public var onCopyExcerpt: (String) -> Void
     public var onQuit: () -> Void
+    public var onOpenShellWindow: ((ShellWindowId) -> Void)?
     @Environment(\.colorScheme) private var colorScheme
 
     public init(
         bridge: SonoriBridge,
         snapshot: WorkbenchSnapshot? = nil,
         onCopyExcerpt: @escaping (String) -> Void = { _ in },
-        onQuit: @escaping () -> Void = {}
+        onQuit: @escaping () -> Void = {},
+        onOpenShellWindow: ((ShellWindowId) -> Void)? = nil
     ) {
         self.bridge = bridge
         self.snapshot = snapshot
         self.onCopyExcerpt = onCopyExcerpt
         self.onQuit = onQuit
+        self.onOpenShellWindow = onOpenShellWindow
     }
 
     private var canvasColor: Color {
@@ -126,7 +129,7 @@ public struct MenuBarPanelView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("管理…") {
-                    bridge.send(.openWindow(.settings))
+                    openShellWindow(.settings)
                     bridge.send(.selectSettingsPanel(.personas))
                 }
                 .buttonStyle(.plain)
@@ -198,11 +201,11 @@ public struct MenuBarPanelView: View {
                     .contextMenu {
                         Button("复制原文") { onCopyExcerpt(item.bodyExcerpt) }
                         Button("在阵容里调整…") {
-                            bridge.send(.openWindow(.lineup))
+                            openShellWindow(.lineup)
                             bridge.send(.selectLineupSpeaker(item.speaker))
                         }
                         Button("平台默认…") {
-                            bridge.send(.openWindow(.lineup))
+                            openShellWindow(.lineup)
                             bridge.send(.selectLineupSpeaker(.platformSpeaker(item.platformId)))
                         }
                     }
@@ -214,10 +217,10 @@ public struct MenuBarPanelView: View {
     private func bottomActionsSection(vm: MenuBarPanelViewModel) -> some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                Button("阵容 ⌘L") { bridge.send(.openWindow(.lineup)) }
+                Button("阵容 ⌘L") { openShellWindow(.lineup) }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier(vm.lineupButtonIdentifier)
-                Button("设置 ⌘,") { bridge.send(.openWindow(.settings)) }
+                Button("设置 ⌘,") { openShellWindow(.settings) }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier(vm.settingsButtonIdentifier)
             }
@@ -236,6 +239,14 @@ public struct MenuBarPanelView: View {
                     .font(.system(size: 11))
                     .accessibilityIdentifier(vm.quitButtonIdentifier)
             }
+        }
+    }
+
+    private func openShellWindow(_ kind: ShellWindowId) {
+        if let onOpenShellWindow {
+            onOpenShellWindow(kind)
+        } else {
+            bridge.send(.openWindow(kind))
         }
     }
 

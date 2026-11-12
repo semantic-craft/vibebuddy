@@ -1,4 +1,4 @@
-use crate::audio_worker::{spawn_audio_worker, AudioWorkerCommand};
+use crate::audio_worker::{spawn_audio_worker, AudioWorkerCommand, PlaybackCancellation};
 use crate::cli::ALL_VOICE_PROVIDERS;
 use crate::editorial::{
     spawn_editorial_worker, EditorialCommand, VoiceDispatchTarget,
@@ -60,6 +60,9 @@ pub enum RuntimeCommand {
         voice_id: String,
         text: String,
     },
+    SkipReport {
+        report_id: String,
+    },
     StopPlayback,
     Shutdown,
 }
@@ -97,6 +100,7 @@ pub struct AsyncResidentRuntimeConfig {
 pub struct AsyncResidentRuntime {
     shutdown: Arc<AtomicBool>,
     audio_cancel_epoch: Arc<AtomicU64>,
+    cancelled_reports: Arc<Mutex<BTreeSet<String>>>,
     cred_tx: mpsc::Sender<RuntimeCommand>,
     editorial_tx: mpsc::Sender<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
@@ -113,6 +117,7 @@ impl AsyncResidentRuntime {
     pub fn start(config: AsyncResidentRuntimeConfig) -> Self {
         let shutdown = Arc::new(AtomicBool::new(false));
         let audio_cancel_epoch = Arc::new(AtomicU64::new(0));
+        let cancelled_reports = Arc::new(Mutex::new(BTreeSet::new()));
         let (event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
@@ -312,9 +317,14 @@ impl AsyncResidentRuntime {
             workers.push(handle);
         }
 
+        let cancel = PlaybackCancellation {
+            shutdown: Arc::clone(&shutdown),
+            audio_cancel_epoch: Arc::clone(&audio_cancel_epoch),
+            cancelled_reports: Arc::clone(&cancelled_reports),
+        };
+
         if let Ok(ed_handle) = spawn_editorial_worker(
-            Arc::clone(&shutdown),
-            Arc::clone(&audio_cancel_epoch),
+            cancel.clone(),
             editorial_rx,
             audio_tx.clone(),
             event_tx.clone(),
@@ -325,8 +335,7 @@ impl AsyncResidentRuntime {
         }
 
         if let Ok(handle) = spawn_audio_worker(
-            Arc::clone(&shutdown),
-            Arc::clone(&audio_cancel_epoch),
+            cancel,
             audio_rx,
             event_tx.clone(),
             Arc::clone(&key_cache),
@@ -338,6 +347,7 @@ impl AsyncResidentRuntime {
         Self {
             shutdown,
             audio_cancel_epoch,
+            cancelled_reports,
             cred_tx,
             editorial_tx,
             audio_tx,
@@ -389,6 +399,9 @@ impl AsyncResidentRuntime {
                 summary_provider,
                 summary_form,
             } => {
+                if let Ok(mut guard) = self.cancelled_reports.lock() {
+                    guard.remove(&report_id);
+                }
                 let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
                 let request = EditorialRequest {
                     conversation_key: ConversationKey::new(speaker.source.clone(), speaker.session_id.clone()),
@@ -416,6 +429,9 @@ impl AsyncResidentRuntime {
                 summary_form,
                 voice_target,
             } => {
+                if let Ok(mut guard) = self.cancelled_reports.lock() {
+                    guard.remove(&request.report_id);
+                }
                 let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
                 let _ = self.editorial_tx.send(EditorialCommand::Process {
                     request,
@@ -462,6 +478,11 @@ impl AsyncResidentRuntime {
                     text,
                     cancel_epoch,
                 });
+            }
+            RuntimeCommand::SkipReport { report_id } => {
+                if let Ok(mut guard) = self.cancelled_reports.lock() {
+                    guard.insert(report_id);
+                }
             }
             RuntimeCommand::StopPlayback => {
                 self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);

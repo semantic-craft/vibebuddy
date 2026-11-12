@@ -237,7 +237,10 @@ impl LiveHostSession {
                 }
             }
             UserIntent::SkipPlayback => {
-                self.runtime.dispatch(RuntimeCommand::StopPlayback);
+                if let Some(report_id) = self.core.current_skippable_report_id() {
+                    self.runtime.dispatch(RuntimeCommand::SkipReport { report_id });
+                    self.machine.step(HostTransition::HideCapsule);
+                }
             }
             UserIntent::SetBroadcastMode {
                 mode: BroadcastMode::SilentBulletin,
