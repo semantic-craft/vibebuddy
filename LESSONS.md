@@ -20,11 +20,23 @@ Format: one-line rule — reason — evidence — Seen N×.
 - Done right: `MenuBarCorrectnessTests` 直接查 `CGWindowListCopyWindowInfo([.optionOnScreenOnly])` 确认面板真实上屏与再点收起，覆盖右键原生菜单四项动作、QA 徽标与 `hidesOnDeactivate` 不可变锁；静态门禁随 `scripts/check` 每次必跑。
 - Seen 1x (2026-11-11)
 
+### 跳过当前播报只能取消这一条，不能动全局音频取消代数
+- 出事：#405（`b89d461`，2026-11-12 08:34 Asia/Shanghai）把音频中断改成单调 `audio_cancel_epoch` 后，`UserIntent::SkipPlayback` 仍派发全局 `RuntimeCommand::StopPlayback`，却把当前回报留在 `queued_report_ids` 里且状态还是 `Playing`。结果铃铛卡在 `Speaking`、胶囊不关，后面排队的回报也被同一代取消代数误杀。
+- 修复：#407（`13786a9`，2026-11-12 09:44 Asia/Shanghai）用 `CoreState::current_skippable_report_id` 把当前或队首回报标为 `Skipped` 并移出队列，新增只针对该 `report_id` 的 `RuntimeCommand::SkipReport`；`SilentBulletin` 仍走 `StopPlayback` 推进取消代数。
+- Done right: `c_abi_skip_playback_clears_speaking_and_preserves_following_queued_item` 在 `skipPlayback` 后断言铃铛不再是 `Speaking`、后续排队条目保留；`c_abi_silent_bulletin_stop_playback_does_not_overwrite_skipped_with_played` 确认静默公告栏仍通过 `StopPlayback` 推进取消代数。
+- Seen 1x (2026-11-12)
+
+### 菜单栏面板被动关闭不得抢前台，也不得把后台窗口抬到前面
+- 出事：#405（`b89d461`，2026-11-12 08:34 Asia/Shanghai）的 `AppDelegate.reconcile` 用 `wasMenuPanelOpen`，在菜单栏面板被动关闭时对已打开的后台「阵容」或「设置」调用 `makeKeyAndOrderFront`，并执行 `NSApplication.shared.activate(ignoringOtherApps: true)`，把前台从其他应用抢走。
+- 修复：#407（`13786a9`，2026-11-12 09:44 Asia/Shanghai）删掉这条被动抬窗路径，只有用户显式打开窗口时才走 `AppDelegate.openAndFocusShellWindow(_:)`，不改 `HostShellMachine.key_window` 的既有不变量。
+- Done right: `testDismissingMenuBarPanelDoesNotHijackFocusWhileExplicitOpenBringsBackgroundLineupFront` 断言被动关闭时 `lineup` 不会压过 `auxWin` 的 z-order；显式打开仍会把目标窗提到前面。
+- Seen 1x (2026-11-12)
+
 ### 菜单栏与胶囊面板须按内容适配、瞬时关闭，并把关闭代次同步回宿主
-- 出事：`144f88d`（2026-11-11 21:24 Asia/Shanghai）红测复现菜单栏面板在三条回报后高度不够，⌘⇧D／⌘,／⌘L／⌘Q 快捷键失效或关窗后宿主 `menuBar.isPanelOpen` 仍为开；`resignKey` 或取消后，下一次快照（新回报）会把面板再拉起来。胶囊 `dismissImmediately()` 不同步到宿主，随后的 `setPaused` 会让胶囊复活。此时默认分支已是上午合入的 v0.15.0（#404，`837772b`）。
-- 修复：本 PR 将菜单栏面板改为 `.borderless` + `.nonactivatingPanel`、`.transient`，按 `fittingSize` 适配高度并夹紧到状态项所在屏 `visibleFrame`；关闭或失焦递交宿主并推进 dismissal generation，后续快照不得复活，同时以单调取消代数替代音频中断布尔位以避免跳过状态被覆盖为已播。
-- Done right: `testMenuBarPanelFitsThreeDeliveriesHandlesShortcutsAndSyncsTransientDismissal` 断言三条回报后面板高度 ≥ `fittingSize`、快捷键生效且打开设置／阵容后面板关闭、`resignKey` 后新回报不复活；`testCapsuleDismissalSyncsToHostAndPreventsResurrectionOnNextSnapshot` 断言胶囊关闭后 `capsule.isVisible` 为假，且随后的宿主状态变更不会把它再打开。
-- Seen 1x (2026-11-11)
+- 出事：`144f88d`（2026-11-11 21:24 Asia/Shanghai）红测复现菜单栏面板在三条回报后高度不够，⌘⇧D／⌘,／⌘L／⌘Q 快捷键失效或关窗后宿主 `menuBar.isPanelOpen` 仍为开；`resignKey` 或取消后，下一次快照（新回报）会把面板再拉起来。胶囊 `dismissImmediately()` 不同步到宿主，随后的 `setPaused` 会让胶囊复活。此时默认分支已是上午合入的 v0.15.0（#404，`837772b`）。#405（`b89d461`，2026-11-12 08:34）合入后，`MenuBarPanel.apply` 在面板已显示时调用 `setContentSize` 却固定 `frame.origin.y`，三条回报把面板向上撑过状态栏，而不是从 `frame.maxY` 向下长。
+- 修复：#405（`b89d461`）将菜单栏面板改为 `.borderless` + `.nonactivatingPanel`、`.transient`，按 `fittingSize` 适配高度并夹紧到状态项所在屏 `visibleFrame`；关闭或失焦递交宿主并推进 dismissal generation，后续快照不得复活，同时以单调取消代数替代音频中断布尔位以避免跳过状态被覆盖为已播。#407（`13786a9`，2026-11-12 09:44）在可见面板改尺寸时保留 `frame.maxY`，使增高向下展开。
+- Done right: `testMenuBarPanelFitsThreeDeliveriesHandlesShortcutsAndSyncsTransientDismissal` 断言三条回报后面板高度 ≥ `fittingSize`、快捷键生效且打开设置／阵容后面板关闭、`resignKey` 后新回报不复活；`testCapsuleDismissalSyncsToHostAndPreventsResurrectionOnNextSnapshot` 断言胶囊关闭后 `capsule.isVisible` 为假，且随后的宿主状态变更不会把它再打开。`MenuBarCorrectnessTests` 里可见面板的 `frame.maxY` 断言：三条回报增高后 `anchoredPanel.frame.maxY` 不得上移。
+- Seen 2x (2026-11-11, 2026-11-12)
 
 ### 菜单栏可见性要看实际像素，状态栏项存在和 isVisible 都不够
 - 出事：2026-11-10 日常安装验收中，Sonori 状态栏项、模板图和 `isVisible` 均正常，Dimble 仍将实际铃铛收起；只查原生对象会漏掉这一层。Apple 的 [NSStatusItem.isVisible 文档](https://developer.apple.com/documentation/appkit/nsstatusitem/isvisible)也明确空间不足时仍可返回 true。
