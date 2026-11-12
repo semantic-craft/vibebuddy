@@ -75,7 +75,7 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
                 let cfg = ProviderSynthesisConfig {
                     provider: prov,
                     voice_id: job.voice_id.to_string(),
-                    text: job.text.chars().take(180).collect(),
+                    text: job.text.chars().take(320).collect(),
                     api_key: Some(key.to_string()),
                     target_language: "zh-CN".to_string(),
                     catalog_voice_language: Some("zh-CN".to_string()),

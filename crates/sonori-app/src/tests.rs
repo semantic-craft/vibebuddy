@@ -453,3 +453,73 @@ fn install_hook_intent_writes_real_script_and_live_platform_toggle_admits_hooks(
     session.shutdown();
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn openai_summary_defaults_fallback_resolution_and_dev_env_gate_behave_deterministically() {
+    use crate::credentials::collect_dev_env_provider_secrets;
+    use crate::editorial::resolve_effective_summary_credentials;
+    use sonori_contract::{SummaryForm, SummaryProvider, UserIntent};
+    use sonori_macos_sys::VerificationRuntime;
+    use std::collections::BTreeMap;
+
+    let default_json = serde_json::to_string(&DomainSettings::default()).unwrap();
+    assert!(!default_json.contains("summaryProvider"));
+    assert!(!default_json.contains("summaryForm"));
+
+    let tmp_dir = std::env::temp_dir().join(format!("sonori-sum-pref-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+    let state_path = tmp_dir.join("state.json");
+
+    let core = CoreState::default();
+    let rt = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: None,
+        hook_token_file: None,
+        data_directory: None,
+        preview_mode: true,
+        source_preferences: core.settings.preferences.clone(),
+    });
+    let mut session = LiveHostSession::new(core, rt, Some(state_path.clone()));
+    assert_eq!(session.summary_provider, SummaryProvider::Openai);
+    assert_eq!(session.summary_form, SummaryForm::Short);
+
+    session.apply_user_intent(UserIntent::SelectSummaryProvider {
+        provider: SummaryProvider::Grok,
+    });
+    session.apply_user_intent(UserIntent::SelectSummaryForm {
+        form: SummaryForm::Standard,
+    });
+    session.shutdown();
+
+    let mut reloaded = CoreState::default();
+    assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
+    assert_eq!(reloaded.settings.summary_provider, Some(SummaryProvider::Grok));
+    assert_eq!(reloaded.settings.summary_form, Some(SummaryForm::Standard));
+    let _ = fs::remove_dir_all(&tmp_dir);
+
+    let mut cache = BTreeMap::new();
+    cache.insert(VoiceProvider::Openai, "sk-openai-connected".to_string());
+    assert_eq!(
+        resolve_effective_summary_credentials(SummaryProvider::Gemini, &cache),
+        Some((SummaryProvider::Openai, "sk-openai-connected".to_string()))
+    );
+    cache.insert(VoiceProvider::Gemini, "gm-preferred".to_string());
+    assert_eq!(
+        resolve_effective_summary_credentials(SummaryProvider::Gemini, &cache),
+        Some((SummaryProvider::Gemini, "gm-preferred".to_string()))
+    );
+
+    let mut env = BTreeMap::new();
+    env.insert("SONORI_ALLOW_DEV_ENV_CREDENTIALS".into(), "1".into());
+    env.insert("SONORI_DEVELOPMENT_CREDENTIALS".into(), "1".into());
+    env.insert("OPENAI_API_KEY".into(), "sk-dev-fixture".into());
+    let dev_rt = VerificationRuntime::detect(&[], &env, false);
+    let seeded = collect_dev_env_provider_secrets(&dev_rt, &env).expect("dev env enabled");
+    assert_eq!(
+        seeded.get(&VoiceProvider::Openai).map(String::as_str),
+        Some("sk-dev-fixture")
+    );
+    let smoke_rt = VerificationRuntime::detect(&["--ui-smoke-test".into()], &env, false);
+    assert!(collect_dev_env_provider_secrets(&smoke_rt, &env).is_none());
+}

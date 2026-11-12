@@ -1,17 +1,16 @@
 use crate::audio_worker::{spawn_audio_worker, AudioWorkerCommand, PlaybackCancellation};
-use crate::cli::ALL_VOICE_PROVIDERS;
+use crate::credentials::spawn_credential_worker;
 use crate::editorial::{
     spawn_editorial_worker, EditorialCommand, VoiceDispatchTarget,
 };
 use sonori_contract::{
-    BulletinContent, ConversationKey, CredentialReadStatus, EditorialRequest, GenerationId,
-    IngestEvent, JumpFailureReason, PlaybackTransition, SessionLocator, SpeakerIdentity,
-    SummaryForm, SummaryProvider, VoiceProvider,
+    BulletinContent, ConversationKey, EditorialRequest, GenerationId, IngestEvent,
+    JumpFailureReason, PlaybackTransition, SessionLocator, SpeakerIdentity, SummaryForm,
+    SummaryProvider, VoiceProvider,
 };
 use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{
-    CredentialSlot, CredentialVault, FocusPlan, InMemoryKeychainBackend,
-    IsolatedSessionFocusBackend, MacosSessionFocusBackend, SessionFocusBackend,
+    FocusPlan, IsolatedSessionFocusBackend, MacosSessionFocusBackend, SessionFocusBackend,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -73,6 +72,7 @@ pub enum RuntimeEvent {
     CredentialStatusUpdated {
         provider: VoiceProvider,
         connected: bool,
+        env_managed: bool,
         error: Option<String>,
     },
     BulletinRefined {
@@ -227,94 +227,14 @@ impl AsyncResidentRuntime {
             }
         }
 
-        let cred_shutdown = Arc::clone(&shutdown);
-        let cred_event_tx = event_tx.clone();
-        let cred_cache = Arc::clone(&key_cache);
-        let is_isolated = config.is_isolated;
-        if let Ok(handle) = thread::Builder::new()
-            .name("sonori-credential-worker".to_string())
-            .spawn(move || {
-                let vault = if is_isolated {
-                    CredentialVault::with_memory_backend(
-                        InMemoryKeychainBackend::new(),
-                        Duration::from_millis(250),
-                    )
-                } else {
-                    CredentialVault::new_for_current_process()
-                };
-
-                let refresh_all = |vault: &CredentialVault,
-                                   cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
-                                   tx: &mpsc::Sender<RuntimeEvent>| {
-                    for p in ALL_VOICE_PROVIDERS {
-                        if !p.requires_api_key() {
-                            continue;
-                        }
-                        if let CredentialReadStatus::Loaded(secret) =
-                            vault.read(&CredentialSlot::Voice(p))
-                        {
-                            if !secret.trim().is_empty() {
-                                cache.lock().unwrap().insert(p, secret);
-                                let _ = tx.send(RuntimeEvent::CredentialStatusUpdated {
-                                    provider: p,
-                                    connected: true,
-                                    error: None,
-                                });
-                            }
-                        }
-                    }
-                };
-
-                if !is_isolated {
-                    refresh_all(&vault, &cred_cache, &cred_event_tx);
-                }
-
-                while !cred_shutdown.load(Ordering::SeqCst) {
-                    match cred_rx.recv_timeout(Duration::from_millis(50)) {
-                        Ok(RuntimeCommand::SaveProviderSecret { provider, secret }) => {
-                            match vault.save_voice_key(provider, &secret) {
-                                Ok(()) => {
-                                    cred_cache.lock().unwrap().insert(provider, secret);
-                                    let _ = cred_event_tx.send(
-                                        RuntimeEvent::CredentialStatusUpdated {
-                                            provider,
-                                            connected: true,
-                                            error: None,
-                                        },
-                                    );
-                                }
-                                Err(err) => {
-                                    let _ = cred_event_tx.send(
-                                        RuntimeEvent::CredentialStatusUpdated {
-                                            provider,
-                                            connected: false,
-                                            error: Some(format!("{err:?}")),
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                        Ok(RuntimeCommand::DeleteProviderSecret { provider }) => {
-                            let _ = vault.delete_voice_key(provider);
-                            cred_cache.lock().unwrap().remove(&provider);
-                            let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
-                                provider,
-                                connected: false,
-                                error: None,
-                            });
-                        }
-                        Ok(RuntimeCommand::RefreshCredentials) => {
-                            refresh_all(&vault, &cred_cache, &cred_event_tx);
-                        }
-                        Ok(RuntimeCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                            break;
-                        }
-                        _ => {}
-                    }
-                }
-            })
-        {
-            workers.push(handle);
+        if let Ok(cred_handle) = spawn_credential_worker(
+            Arc::clone(&shutdown),
+            cred_rx,
+            event_tx.clone(),
+            Arc::clone(&key_cache),
+            config.is_isolated,
+        ) {
+            workers.push(cred_handle);
         }
 
         let cancel = PlaybackCancellation {
@@ -551,7 +471,7 @@ impl AsyncResidentRuntime {
             rate: 1.0,
             volume: 1.0,
             generation: GenerationId(1),
-            summary_provider: SummaryProvider::Gemini,
+            summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
         });
         let start = Instant::now();

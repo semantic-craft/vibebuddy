@@ -387,6 +387,14 @@ impl CoreReducer for CoreState {
                 | UserIntent::TriggerVoiceProviderAction { .. }
                 | UserIntent::TriggerSummaryAction { .. }
                 | UserIntent::PreviewPersona { .. } => {}
+                UserIntent::SelectSummaryProvider { provider } => {
+                    self.settings.summary_provider = Some(provider);
+                    effects.push(DomainEffect::PersistSettingsOnly);
+                }
+                UserIntent::SelectSummaryForm { form } => {
+                    self.settings.summary_form = Some(form);
+                    effects.push(DomainEffect::PersistSettingsOnly);
+                }
                 UserIntent::SetLaunchAtLogin { .. }
                 | UserIntent::SetShowTopCapsule { .. }
                 | UserIntent::SetShowMenuBar { .. }
@@ -396,8 +404,6 @@ impl CoreReducer for CoreState {
                 | UserIntent::SetAnnouncesTurnFinish { .. }
                 | UserIntent::SetPrefixMode { .. }
                 | UserIntent::SetIntroducesSessions { .. }
-                | UserIntent::SelectSummaryProvider { .. }
-                | UserIntent::SelectSummaryForm { .. }
                 | UserIntent::SetGlobalPersona { .. }
                 | UserIntent::InstallPlatformHook { .. }
                 | UserIntent::UninstallPlatformHook { .. }

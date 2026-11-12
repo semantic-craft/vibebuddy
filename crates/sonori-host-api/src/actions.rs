@@ -120,6 +120,7 @@ pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelop
         }
     }
     let _ = core.session.drain_runtime_events();
+    core.sync_summary_connection_state();
     core.revision = core.revision.saturating_add(1);
     core.write_hook_preview_status();
 }
@@ -200,10 +201,12 @@ fn sync_user_intent_to_workbench(core: &mut HostRuntimeCore, intent: &UserIntent
         UserIntent::SelectSummaryProvider { provider } => {
             core.workbench.summary_provider = *provider;
             core.session.summary_provider = *provider;
+            core.session.core.settings.summary_provider = Some(*provider);
         }
         UserIntent::SelectSummaryForm { form } => {
             core.workbench.summary_form = *form;
             core.session.summary_form = *form;
+            core.session.core.settings.summary_form = Some(*form);
         }
         UserIntent::SetGlobalPersona { persona_id } => {
             core.workbench.global_persona_id = persona_id.clone();
@@ -425,6 +428,13 @@ pub fn apply_credential_action(
             }
             core.workbench.summary_provider = provider;
             core.session.summary_provider = provider;
+            core.session.core.settings.summary_provider = Some(provider);
+            if let Some(path) = &core.session.state_json_path {
+                let _ = sonori_app::StateBootstrap::save_domain_settings_atomically(
+                    path,
+                    &core.session.core.settings,
+                );
+            }
             core.workbench.summary_connected = true;
             let voice_slot = match provider {
                 SummaryProvider::Gemini => VoiceProvider::Gemini,
@@ -475,6 +485,7 @@ pub fn apply_credential_action(
     } else {
         let _ = core.session.drain_runtime_events();
     }
+    core.sync_summary_connection_state();
     core.revision = core.revision.saturating_add(1);
     Ok(())
 }
