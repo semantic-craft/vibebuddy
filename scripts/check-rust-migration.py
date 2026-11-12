@@ -30,9 +30,12 @@ REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Sources/SonoriMacOS/SonoriBridge.swift",
     "platforms/macos/Sources/SonoriMacOS/Theme.swift",
     "platforms/macos/Sources/SonoriMacOS/AppDelegate.swift",
+    "platforms/macos/Sources/SonoriMacOS/ResidentOverlayPanel.swift",
     "platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift",
     "platforms/macos/Sources/SonoriMacOS/MenuBarPanel.swift",
+    "platforms/macos/Sources/SonoriMacOS/MenuBarPanelView.swift",
     "platforms/macos/Sources/SonoriMacOS/CapsulePanel.swift",
+    "platforms/macos/Sources/SonoriMacOS/BulletinPanel.swift",
     "platforms/macos/Sources/SonoriMacOS/LineupWallView.swift",
     "platforms/macos/Sources/SonoriMacOS/LineupVoiceDrawerView.swift",
     "platforms/macos/Sources/SonoriMacOS/ShellSettingsView.swift",
@@ -152,8 +155,28 @@ def check_architecture_boundaries() -> set[str]:
                     f"[FAIL] Banned token {token!r} found in {rel}"
                 )
 
+    check_macos_overlay_panel_invariants(ROOT / "platforms" / "macos" / "Sources")
+
     print("architecture-boundaries: PASS")
     return set(pkgs.keys())
+
+
+def check_macos_overlay_panel_invariants(macos_sources_dir: Path) -> None:
+    for swift_file in sorted(macos_sources_dir.rglob("*.swift")):
+        if ".build" in swift_file.parts:
+            continue
+        content = swift_file.read_text(encoding="utf-8")
+        rel = swift_file.relative_to(macos_sources_dir).as_posix()
+        if re.search(r"\bhidesOnDeactivate\s*=\s*true\b", content):
+            raise SystemExit(
+                f"[FAIL] Forbidden hidesOnDeactivate = true in platforms/macos/Sources/{rel}"
+            )
+        if swift_file.name != "ResidentOverlayPanel.swift" and re.search(
+            r":\s*(?:AppKit\.)?NSPanel\b", content
+        ):
+            raise SystemExit(
+                f"[FAIL] Raw NSPanel inheritance outside ResidentOverlayPanel.swift in platforms/macos/Sources/{rel}"
+            )
 
 
 def check_file_line_budgets(enforced_crates: set[str]) -> tuple[int, int]:

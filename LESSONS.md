@@ -14,6 +14,18 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 同一条教训在 3 个不同日子出现，就升为 AGENTS.md 的硬规则，并在这里注明去向。
 
+### 常驻菜单栏应用的悬浮面板必须锁死 hidesOnDeactivate = false，状态栏须保留原生右键兜底退出菜单与 QA 徽标
+- 出事：v0.15.0（`837772b`）裸用 `NSPanel` 承载 `MenuBarPanel`，命中 AppKit 默认 `hidesOnDeactivate == true`，且 `AppDelegate.reconcile` 在 `.accessory` 非活跃态下用 `makeKeyAndOrderFront` 而非 `orderFrontRegardless`，点击铃铛后面板在 WindowServer 中不可见且无右键原生退出入口；QA 菜单栏也未标「QA」。
+- 修复：本分支抽出唯一 `NSPanel` 基类 `ResidentOverlayPanel`（`final var hidesOnDeactivate` 锁死 `false`、统一 `presentOverlay(makeKeyPanel:)`），三块悬浮面板全部继承它；`SuzuStatusController` 支持左键开面板、右键／Ctrl+左键弹原生 `NSMenu`（含阵容、设置、勿扰、退出）及 `com.sonori.agentvoice.qa` 的 `QA` 标题徽标，并在 `scripts/check-rust-migration.py` 禁止直接继承 `NSPanel` 或写 `hidesOnDeactivate = true`。
+- Done right: `MenuBarCorrectnessTests` 直接查 `CGWindowListCopyWindowInfo([.optionOnScreenOnly])` 确认面板真实上屏与再点收起，覆盖右键原生菜单四项动作、QA 徽标与 `hidesOnDeactivate` 不可变锁；静态门禁随 `scripts/check` 每次必跑。
+- Seen 1x (2026-11-11)
+
+### 菜单栏与胶囊面板须按内容适配、瞬时关闭，并把关闭代次同步回宿主
+- 出事：`144f88d`（2026-11-11 21:24 Asia/Shanghai）红测复现菜单栏面板在三条回报后高度不够，⌘⇧D／⌘,／⌘L／⌘Q 快捷键失效或关窗后宿主 `menuBar.isPanelOpen` 仍为开；`resignKey` 或取消后，下一次快照（新回报）会把面板再拉起来。胶囊 `dismissImmediately()` 不同步到宿主，随后的 `setPaused` 会让胶囊复活。此时默认分支已是上午合入的 v0.15.0（#404，`837772b`）。
+- 修复：`998fd09`（2026-11-11 21:51 Asia/Shanghai）将菜单栏面板改为 `.borderless` + `.nonactivatingPanel`、`.transient`，按 `fittingSize` 适配高度并夹紧到状态项所在屏 `visibleFrame`；关闭或失焦递交宿主并推进 dismissal generation，后续快照不得复活。该修复仍在本地分支 `fix/menubar-panel-lifecycle-and-quit`，尚未进入 GitHub 默认分支。
+- Done right: `testMenuBarPanelFitsThreeDeliveriesHandlesShortcutsAndSyncsTransientDismissal` 断言三条回报后面板高度 ≥ `fittingSize`、快捷键生效且打开设置／阵容后面板关闭、`resignKey` 后新回报不复活；`testCapsuleDismissalSyncsToHostAndPreventsResurrectionOnNextSnapshot` 断言胶囊关闭后 `capsule.isVisible` 为假，且随后的宿主状态变更不会把它再打开。
+- Seen 1x (2026-11-11)
+
 ### 菜单栏可见性要看实际像素，状态栏项存在和 isVisible 都不够
 - 出事：2026-11-10 日常安装验收中，Sonori 状态栏项、模板图和 `isVisible` 均正常，Dimble 仍将实际铃铛收起；只查原生对象会漏掉这一层。Apple 的 [NSStatusItem.isVisible 文档](https://developer.apple.com/documentation/appkit/nsstatusitem/isvisible)也明确空间不足时仍可返回 true。
 - 修复：本次用真实日常 App 的系统截图与辅助功能入口验证显示、隐藏、同位置恢复和点击面板；临时退出 Dimble 排除其影响后恢复运行，按用户选择保留其设置并将互操作限制写入 HANDOFF。

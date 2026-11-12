@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline regression checks for scripts/check: its steps run on stub tools, never real keys."""
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,15 @@ import tempfile
 import unittest
 
 CHECK = Path(__file__).resolve().with_name("check")
+CHECK_MIGRATION = Path(__file__).resolve().with_name("check-rust-migration.py")
+
+
+def load_migration_gate():
+    spec = importlib.util.spec_from_file_location("check_rust_migration", CHECK_MIGRATION)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
 
 
 class CheckTests(unittest.TestCase):
@@ -31,6 +41,32 @@ class CheckTests(unittest.TestCase):
             steps = commands.read_text().splitlines()
             self.assertIn("swift test --package-path platforms/macos", steps)
             self.assertIn("cargo build --release -p sonori-host-api", steps)
+
+    def test_macos_overlay_panel_gate_blocks_raw_nspanel_and_hides_on_deactivate(self):
+        gate = load_migration_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            sources = Path(temp) / "SonoriMacOS"
+            sources.mkdir(parents=True)
+            base_panel = sources / "ResidentOverlayPanel.swift"
+            base_panel.write_text("open class ResidentOverlayPanel: NSPanel {}\n", encoding="utf-8")
+            menu_panel = sources / "MenuBarPanel.swift"
+            menu_panel.write_text("public final class MenuBarPanel: ResidentOverlayPanel {}\n", encoding="utf-8")
+            gate.check_macos_overlay_panel_invariants(Path(temp))
+
+            menu_panel.write_text("public final class MenuBarPanel: NSPanel {}\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as raw_ctx:
+                gate.check_macos_overlay_panel_invariants(Path(temp))
+            self.assertIn("MenuBarPanel.swift", str(raw_ctx.exception))
+
+            menu_panel.write_text(
+                "public final class MenuBarPanel: ResidentOverlayPanel {\n"
+                "    func bad() { hidesOnDeactivate = true }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(SystemExit) as hide_ctx:
+                gate.check_macos_overlay_panel_invariants(Path(temp))
+            self.assertIn("hidesOnDeactivate = true", str(hide_ctx.exception))
 
 
 if __name__ == "__main__":

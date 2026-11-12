@@ -35,7 +35,7 @@ public final class FirstMouseHostingView<Content: View>: NSHostingView<Content> 
 }
 
 @MainActor
-public final class BulletinPanel: NSPanel {
+public final class BulletinPanel: ResidentOverlayPanel {
     public static let panelIdentifier = "sonori.bulletin.panel"
     public static let stackWidth: CGFloat = 344
     public static let collapsedBadgeWidth: CGFloat = 256
@@ -50,17 +50,9 @@ public final class BulletinPanel: NSPanel {
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
-        super.init(
-            contentRect: NSRect(x: 0, y: 0, width: Self.stackWidth, height: Self.collapsedBadgeHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        isFloatingPanel = true
+        super.init(contentRect: NSRect(x: 0, y: 0, width: Self.stackWidth, height: Self.collapsedBadgeHeight))
         level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        isOpaque = false; backgroundColor = .clear; hasShadow = true
-        hidesOnDeactivate = false; isMovableByWindowBackground = false
         setAccessibilityIdentifier(Self.panelIdentifier)
     }
 
@@ -179,6 +171,6 @@ public final class BulletinPanel: NSPanel {
         if dragOriginBeforeMove == nil, let m = resolvedMetrics {
             setFrame(Self.computeTargetFrame(snapshot: snapshot, contentHeight: fittingH, metrics: m), display: true)
         }
-        if showOnScreen { orderFrontRegardless() }
+        if showOnScreen { presentOverlay(makeKeyPanel: false) }
     }
 }

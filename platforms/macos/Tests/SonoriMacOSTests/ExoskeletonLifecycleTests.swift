@@ -398,4 +398,64 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         try bridge.dispatch(.setPaused(true))
         XCTAssertFalse(delegate.capsulePanel.currentState.isVisible)
     }
+
+    func testUnrelatedSnapshotDoesNotHijackWindowOrder() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let sink = RecordingActivationPolicySink()
+        let delegate = AppDelegate(bridge: bridge, activationPolicySink: sink, installStatusItem: false, showWindowsOnScreen: true)
+        defer { delegate.shellWindows.values.forEach { $0.orderOut(nil) } }
+
+        try bridge.dispatch(.openWindow(.lineup))
+        let lineup = delegate.ensureShellWindow(for: .lineup)
+        XCTAssertTrue(lineup.isVisible)
+
+        try bridge.dispatch(.setPaused(true))
+        XCTAssertEqual(bridge.snapshot.keyWindow, .lineup)
+        XCTAssertTrue(lineup.isVisible)
+    }
+
+    func testStaleDeactivationTaskDoesNotDismissReopenedMenuBarPanel() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let panel = MenuBarPanel(bridge: bridge)
+        panel.makeKeyAndOrderFront(nil)
+        panel.setTransientMonitoringActive(true)
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        panel.setTransientMonitoringActive(false)
+        panel.setTransientMonitoringActive(true)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertTrue(panel.isVisible)
+        panel.orderOut(nil)
+    }
+
+    func testMenuBarPanelShortcutsSyncWithMainMenuAndTolerateCapsLock() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let panel = MenuBarPanel(bridge: bridge)
+        func makeKey(flags: NSEvent.ModifierFlags, chars: String, charsIgnoring: String, keyCode: UInt16) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: charsIgnoring, isARepeat: false, keyCode: keyCode)!
+        }
+        XCTAssertTrue(panel.performKeyEquivalent(with: makeKey(flags: [.command, .capsLock], chars: "l", charsIgnoring: "l", keyCode: 37)))
+        XCTAssertTrue(bridge.snapshot.visibleWindows.contains(.lineup))
+        XCTAssertTrue(panel.performKeyEquivalent(with: makeKey(flags: [.command, .capsLock], chars: "l", charsIgnoring: "l", keyCode: 37)))
+        XCTAssertFalse(bridge.snapshot.visibleWindows.contains(.lineup))
+        XCTAssertTrue(panel.performKeyEquivalent(with: makeKey(flags: [.command, .shift, .capsLock], chars: " ", charsIgnoring: " ", keyCode: 49)))
+        XCTAssertTrue(bridge.snapshot.nowPlaying.isPaused)
+    }
+
+    func testStandaloneMenuBarPanelUpdatesRootViewAndHeightOnBridgeMutations() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let panel = MenuBarPanel(bridge: bridge)
+        let initialDeliveries = panel.currentViewModel.visibleDeliveries.count
+        XCTAssertEqual(initialDeliveries, 0)
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        for i in 1...3 {
+            let spk = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/p\(i)")
+            try bridge.dispatch(.ingestReport(reportId: "rep-mut-\(i)", speaker: spk, isOpening: false, bodyText: "内容 \(i)", occurredAtSecs: Int64(1_700_000_300 + i)))
+        }
+        XCTAssertEqual(panel.currentViewModel.visibleDeliveries.count, 3)
+        XCTAssertGreaterThan(panel.frame.height, MenuBarPanel.minHeight)
+    }
 }
