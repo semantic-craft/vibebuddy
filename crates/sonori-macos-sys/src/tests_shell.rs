@@ -518,3 +518,23 @@ fn capsule_dismiss_for_generation_and_hiding_menu_bar_closes_menu_panel() {
     machine.step(HostTransition::SetShowMenuBar { show: false });
     assert!(!machine.is_menu_panel_open());
 }
+
+#[test]
+fn hidden_menu_bar_rejects_opening_menu_panel() {
+    let mut machine = HostShellMachine::default();
+    machine.step(HostTransition::SetShowMenuBar { show: false });
+    assert!(!machine.toggle_menu_panel());
+    assert!(!machine.is_menu_panel_open());
+    machine.step(HostTransition::OpenWindow {
+        window: ShellWindowId::MenuPanelPreview,
+    });
+    assert!(!machine.is_menu_panel_open());
+
+    let res = MacosAudioPlayer::play_audio_bytes_interruptible(
+        b"ID3dummy",
+        1.0,
+        Duration::from_millis(50),
+        || true,
+    );
+    assert_eq!(res, Ok(false));
+}

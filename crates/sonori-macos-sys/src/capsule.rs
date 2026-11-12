@@ -302,7 +302,7 @@ impl HostShellMachine {
             false
         } else {
             self.open_window_internal(ShellWindowId::MenuPanelPreview);
-            true
+            self.is_menu_panel_open()
         }
     }
 
@@ -336,6 +336,9 @@ impl HostShellMachine {
     }
 
     fn open_window_internal(&mut self, window: ShellWindowId) {
+        if window == ShellWindowId::MenuPanelPreview && !self.show_menu_bar {
+            return;
+        }
         if window.is_shell_window() {
             self.visible_windows.remove(&ShellWindowId::MenuPanelPreview);
             self.window_instance_ids

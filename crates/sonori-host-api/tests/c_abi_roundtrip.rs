@@ -628,3 +628,69 @@ fn c_abi_hiding_menu_bar_closes_open_menu_panel_and_close_window_is_idempotent()
     unsafe { sonori_runtime_destroy(rt) };
 }
 
+#[test]
+fn c_abi_silent_bulletin_stop_playback_does_not_overwrite_skipped_with_played() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    let agent = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/p1".to_string(),
+    };
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setPlatformEnabled",
+                "platform_id": "codex",
+                "enabled": true
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+
+    let ev = IngestEvent {
+        report_id: "rep-silent-1".to_string(),
+        agent,
+        is_opening: false,
+        body_text: "准备播报的内容。".to_string(),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 1_700_000_200,
+        received_at_secs: 1_700_000_200,
+        source_time_unknown: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
+        SONORI_STATUS_OK
+    );
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setBroadcastMode",
+                "mode": "silentBulletin"
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+
+    let snap_after_mode = read_snapshot(rt);
+    assert_eq!(
+        snap_after_mode.recent_deliveries[0].playback_state,
+        sonori_contract::ReportPlaybackState::Skipped
+    );
+
+    std::thread::sleep(std::time::Duration::from_millis(120));
+
+    let snap_after_wait = read_snapshot(rt);
+    assert_eq!(
+        snap_after_wait.recent_deliveries[0].playback_state,
+        sonori_contract::ReportPlaybackState::Skipped
+    );
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+

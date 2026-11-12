@@ -267,6 +267,9 @@ impl MacosAudioPlayer {
         if audio_bytes.is_empty() {
             return Err("empty audio payload".to_string());
         }
+        if should_stop() {
+            return Ok(false);
+        }
         #[cfg(target_os = "macos")]
         unsafe {
             type MsgSendDataBytes = unsafe extern "C" fn(

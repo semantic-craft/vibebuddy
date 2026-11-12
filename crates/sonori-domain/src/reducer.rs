@@ -313,17 +313,25 @@ impl CoreReducer for CoreState {
                     }
                 }
                 PlaybackTransition::Finished { report_id, .. } => {
-                    self.ephemeral
-                        .report_states
-                        .insert(report_id.clone(), ReportPlaybackState::Played);
+                    if self.ephemeral.report_states.get(&report_id)
+                        != Some(&ReportPlaybackState::Skipped)
+                    {
+                        self.ephemeral
+                            .report_states
+                            .insert(report_id.clone(), ReportPlaybackState::Played);
+                    }
                     self.ephemeral
                         .queued_report_ids
                         .retain(|id| id != &report_id);
                 }
                 PlaybackTransition::Failed { report_id, .. } => {
-                    self.ephemeral
-                        .report_states
-                        .insert(report_id.clone(), ReportPlaybackState::Failed);
+                    if self.ephemeral.report_states.get(&report_id)
+                        != Some(&ReportPlaybackState::Skipped)
+                    {
+                        self.ephemeral
+                            .report_states
+                            .insert(report_id.clone(), ReportPlaybackState::Failed);
+                    }
                     self.ephemeral
                         .queued_report_ids
                         .retain(|id| id != &report_id);
