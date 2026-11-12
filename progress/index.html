@@ -3,15 +3,16 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-12T01:51:07.268783Z</p>
-<p>Main: <code>main: 13786a995133d6264e2cfde0729304b5f2a79b9f</code></p>
+<p>Observed: 2026-11-12T02:17:24.631093Z</p>
+<p>Main: <code>main: 72a49da283752a0649d32379c64fc1a1dccd86d7</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
-<article id="msime-host-completion-news"><h3>MSIME 原生宿主架构、六平台收敛与两句话完成新闻播报</h3><span class="badge">done</span><p>全仓完成 MSIME 式三层架构迁移（7-crate Rust 内核与系统桥 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），下线 ZCode、Claude Code 与 Grok Build，保留 cindy、codex、deepseek-harness、antigravity、grok-bot、herdr 六个平台；全平台取消回合开始音与新会话开场介绍，对齐 Antigravity 原生通知模型仅在任务完成或需用户确认时播报，并由 SummaryProvider 生成带项目名、两句话以内的新闻快讯摘要。60 项 Rust 测试、11 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 全绿。</p><ul>
+<article id="msime-host-completion-news"><h3>MSIME 原生宿主架构、全对话 O(1) 脉络提取与整点新闻简讯</h3><span class="badge">done</span><p>全仓完成 MSIME 式三层架构迁移（7-crate Rust 内核与系统桥 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），保留 cindy、codex、deepseek-harness、antigravity、grok-bot、herdr 六个平台；仅在任务完成或需用户确认时从字节 0 以 O(1) 内存流式扫描全对话提取 ConversationArc，由 OpenAI gpt-5.6-luna 生成 2 至 3 句不念原始目录名与智能体称谓的四要素整点新闻简讯。77 项 Rust 测试、24 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 在线验收全绿，并已通过 Apple Development 稳定签名更新至本机 ~/Applications/Sonori.app。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/379">pull 379: 剥离实验性 WebView 胶水并建立分层重构切片队列。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/380">pull 380: 完成 MSIME 式 6-crate 纯 Rust 业务内核 + C ABI + 原生 macOS AppKit/SwiftUI 宿主迁移，下线已退役平台，统一 6 个受支持平台仅在完成或需确认时播报，并接入带项目名的两句话新闻播报摘要。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/382">pull 382: 平时 0 后台开销，仅在 Stop 触发瞬间单次读取 Codex、官方 DeepSeek Harness 与 Antigravity 会话记录尾部，提取回合三要素（项目名、用户指令、执行动作与最终结果）送入两句话新闻播报摘要。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/409">pull 409: 全对话零留存 O(1) 流式脉络提取（ConversationArc，单行上限 256 KiB）与 OpenAI gpt-5.6-luna 四要素整点新闻简讯（不念原始目录名与平台／智能体称谓），完成在线实测与本机日常版签名更新。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/ARCHITECTURE.md">file docs/ARCHITECTURE.md: 三层架构边界（Rust 内核、C ABI、AppKit/SwiftUI 原生宿主）。</a></li>
-<li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/verify-antigravity.py">file scripts/verify-antigravity.py: Antigravity 隔离真窗 Hook + OpenAI TTS 在线合成端到端自动验收脚本。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/scripts/verify-antigravity.py">file scripts/verify-antigravity.py: Antigravity 隔离真窗 Hook + OpenAI gpt-5.6-luna 简讯与 TTS 端到端自动验收脚本。</a></li>
 </ul><p>Next: 按 HANDOFF 用户验收清单在长会话中按需确认物理扬声器听感。</p></article>
 <article id="source-reception"><h3>Grok Bot 与 Herdr 来源接入</h3><span class="badge">done</span><p>Grok Bot 分 Bot 配声和实时回报、Herdr 开始／完成／等待确认事件；代码状态与真实使用验收分别判断。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/282">pull 282: Grok Bot 接入实现。</a></li>
