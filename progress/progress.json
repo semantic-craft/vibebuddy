@@ -243,7 +243,7 @@
         "updated_at": "2026-11-10T06:52:02Z"
       }
     ],
-    "main": "b89d4610869b6d21b083bc44ef21cea37a93c361",
+    "main": "13786a995133d6264e2cfde0729304b5f2a79b9f",
     "open_pulls": [],
     "pulls": [
       {
@@ -693,6 +693,14 @@
         "merged": true,
         "number": 405,
         "state": "closed"
+      },
+      {
+        "base": "f652554aa18a8fa9a8f69c3c30e2b6dee6387ec9",
+        "head": "4f2feeefb5d4bdb854af62425759791d802c9fbd",
+        "merge_commit": "13786a995133d6264e2cfde0729304b5f2a79b9f",
+        "merged": true,
+        "number": 407,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -769,7 +777,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-12T00:43:05.021077Z",
+  "observed_at": "2026-11-12T01:51:07.268783Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -1363,6 +1371,11 @@
               "ref": 405
             },
             {
+              "kind": "pull",
+              "note": "交叉审查跟进修复：单条回报跳过取消隔离、菜单栏被动收起不抢焦点、可见面板顶边锚定增长，并完成本机日常版签名更新与亚秒退出核验。",
+              "ref": 407
+            },
+            {
               "kind": "release",
               "note": "Developer ID 签名与 Apple 公证 Accepted 发行包及 SHA256。",
               "ref": "v0.15.0"
@@ -1478,7 +1491,8 @@
       400,
       402,
       403,
-      405
+      405,
+      407
     ]
   }
 }
