@@ -140,6 +140,19 @@ impl CapsulePanelState {
         self.shown_at_secs = None;
     }
 
+    pub fn dismiss_for_generation(&mut self, generation: Option<u64>) -> bool {
+        if !self.is_visible {
+            return false;
+        }
+        if let Some(gen) = generation {
+            if self.dismissal_generation != gen {
+                return false;
+            }
+        }
+        self.hide();
+        true
+    }
+
     pub fn on_dnd_changed(&mut self, manual_dnd: bool) {
         if manual_dnd {
             self.hide();
@@ -221,6 +234,9 @@ impl HostShellMachine {
             HostTransition::SetShowMenuBar { show } => {
                 self.show_menu_bar = show;
                 self.status_item_registered = show;
+                if !show {
+                    self.close_window_internal(ShellWindowId::MenuPanelPreview);
+                }
             }
             HostTransition::SetManualDoNotDisturb { enabled } => {
                 self.manual_dnd = enabled;
@@ -242,6 +258,7 @@ impl HostShellMachine {
                     }
                 }
                 ShellShortcut::LineupToggle => {
+                    self.close_window_internal(ShellWindowId::MenuPanelPreview);
                     if self.visible_windows.contains(&ShellWindowId::Lineup) {
                         self.close_window_internal(ShellWindowId::Lineup);
                     } else {
@@ -249,6 +266,7 @@ impl HostShellMachine {
                     }
                 }
                 ShellShortcut::SettingsOpen => {
+                    self.close_window_internal(ShellWindowId::MenuPanelPreview);
                     self.open_window_internal(ShellWindowId::Settings);
                 }
                 ShellShortcut::PlaybackTogglePause => {
@@ -284,7 +302,7 @@ impl HostShellMachine {
             false
         } else {
             self.open_window_internal(ShellWindowId::MenuPanelPreview);
-            true
+            self.is_menu_panel_open()
         }
     }
 
@@ -318,6 +336,9 @@ impl HostShellMachine {
     }
 
     fn open_window_internal(&mut self, window: ShellWindowId) {
+        if window == ShellWindowId::MenuPanelPreview && !self.show_menu_bar {
+            return;
+        }
         if window.is_shell_window() {
             self.visible_windows.remove(&ShellWindowId::MenuPanelPreview);
             self.window_instance_ids

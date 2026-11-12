@@ -4,7 +4,7 @@
 
 ## 版本与交付（2026-11-11 · v0.15.0）
 
-- 开发基线：已移除不参与构建的旧 Swift 源码、旧 DSH Node 监听器与已完成的接力队列；现行 Hook 脚本直接放在 `scripts/hooks/`。本次 `scripts/check` 通过（61 项 Rust、12 项 Swift 与离线回归），App 打包与隔离 smoke 报告通过；未重新验证在线语音或安装日常版。
+- 开发基线：已移除不参与构建的旧 Swift 源码、旧 DSH Node 监听器与已完成的接力队列；现行 Hook 脚本直接放在 `scripts/hooks/`。本次 `scripts/check` 通过（74 项 Rust、23 项 Swift 与离线回归），App 打包与隔离 smoke 报告通过；未重新验证在线语音或安装日常版。
 
 - 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；按最新产品决策下线 `ZCode`、`Claude Code` 与 `Grok Build`，全仓统一保留 6 个受支持平台（`cindy`、`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。历史验收记录见相关 PR；当前检查结果以本次 `scripts/check` 为准。
 - Antigravity 逆向与全自动验收：已完成 `/Applications/Antigravity.app` 的 REA 逆向分析（`app.asar` + `bin/language_server` 内嵌 Hub UI `extracted_hub_ui/main.js`），对齐 `waitingSteps`／`ask_question` 需确认提示、`parentConversationId` 子代理过滤与 `USER_CANCELED` 取消抑制；新增 `python3 scripts/verify-antigravity.py`，默认经 `.envrc` 加载本机 `OPENAI_API_KEY` 完成 `gpt-4o-mini-tts`（`openai:marin`）在线语音合成及隔离 `Sonori.app` 多轮 Hook + `transcript_full.jsonl` 回退全链路自动验证。

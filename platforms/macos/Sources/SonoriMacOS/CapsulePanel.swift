@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor
-public final class CapsulePanel: NSPanel {
+public final class CapsulePanel: ResidentOverlayPanel {
     public static let defaultSize = NSSize(width: 520, height: 48)
     public static let topOffset: CGFloat = 80
     public static let horizontalMargin: CGFloat = 32
@@ -12,24 +12,13 @@ public final class CapsulePanel: NSPanel {
     public private(set) var currentState: CapsulePanelState = CapsulePanelState()
     public var onDismissRequested: (@MainActor () -> Void)?
     private var dismissTask: Task<Void, Never>?
+    private var hostingView: FirstMouseHostingView<CapsuleContentView>?
 
     public init(onDismissRequested: (@MainActor () -> Void)? = nil) {
         self.onDismissRequested = onDismissRequested
-        let initialRect = NSRect(origin: .zero, size: Self.defaultSize)
-        super.init(
-            contentRect: initialRect,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        self.isFloatingPanel = true
+        super.init(contentRect: NSRect(origin: .zero, size: Self.defaultSize))
         self.level = .floating
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone]
-        self.isOpaque = false
-        self.backgroundColor = .clear
-        self.hasShadow = true
-        self.hidesOnDeactivate = false
-        self.isMovableByWindowBackground = false
         self.setAccessibilityIdentifier("sonori.capsule.panel")
         refreshContentView()
     }
@@ -67,7 +56,7 @@ public final class CapsulePanel: NSPanel {
 
         if state.isVisible {
             if showOnScreen {
-                orderFrontRegardless()
+                presentOverlay(makeKeyPanel: false)
             }
             if !wasVisible || state.dismissalGeneration != previousGeneration {
                 scheduleAutoDismiss(for: state.dismissalGeneration)
@@ -108,12 +97,17 @@ public final class CapsulePanel: NSPanel {
     }
 
     private func refreshContentView() {
-        contentView = NSHostingView(
-            rootView: CapsuleContentView(
-                state: currentState,
-                onClose: { [weak self] in self?.dismissImmediately() }
-            )
+        let view = CapsuleContentView(
+            state: currentState,
+            onClose: { [weak self] in self?.dismissImmediately() }
         )
+        if let hostingView {
+            hostingView.rootView = view
+        } else {
+            let hosting = FirstMouseHostingView(rootView: view)
+            self.hostingView = hosting
+            contentView = hosting
+        }
     }
 }
 

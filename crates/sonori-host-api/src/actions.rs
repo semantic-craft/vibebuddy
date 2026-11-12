@@ -69,6 +69,10 @@ pub enum WorkbenchUiIntent {
     PlaybackTransition {
         transition: PlaybackTransition,
     },
+    DismissCapsule {
+        #[serde(default)]
+        generation: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,12 +319,34 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
         WorkbenchUiIntent::ToggleMenuPanel => {
             core.session.machine.toggle_menu_panel();
         }
-        WorkbenchUiIntent::TriggerShortcut { shortcut } => {
-            core.session
-                .machine
-                .step(HostTransition::TriggerShortcut { shortcut });
-            core.session.sync_activation_policy();
-        }
+        WorkbenchUiIntent::TriggerShortcut { shortcut } => match shortcut {
+            ShellShortcut::PlaybackTogglePause => {
+                let intent = UserIntent::TogglePause;
+                sync_user_intent_to_workbench(core, &intent);
+                core.session.apply_user_intent(intent);
+            }
+            ShellShortcut::PlaybackSkip => {
+                core.session
+                    .machine
+                    .step(HostTransition::TriggerShortcut { shortcut });
+                let intent = UserIntent::SkipPlayback;
+                sync_user_intent_to_workbench(core, &intent);
+                core.session.apply_user_intent(intent);
+            }
+            ShellShortcut::PlaybackQuiet => {
+                let next = !(core.session.machine.manual_dnd
+                    || !matches!(core.workbench.quiet_mode, QuietMode::Off));
+                let intent = UserIntent::ToggleQuiet { enabled: next };
+                sync_user_intent_to_workbench(core, &intent);
+                core.session.apply_user_intent(intent);
+            }
+            _ => {
+                core.session
+                    .machine
+                    .step(HostTransition::TriggerShortcut { shortcut });
+                core.session.sync_activation_policy();
+            }
+        },
         WorkbenchUiIntent::ApplicationReopen {
             has_visible_windows,
         } => {
@@ -353,6 +379,9 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
                 .core
                 .apply(DomainCommand::Playback(transition), now_secs);
             core.session.apply_domain_effects(effects);
+        }
+        WorkbenchUiIntent::DismissCapsule { generation } => {
+            core.session.machine.capsule.dismiss_for_generation(generation);
         }
     }
 }

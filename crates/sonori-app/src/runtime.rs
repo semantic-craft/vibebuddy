@@ -1,10 +1,7 @@
+use crate::audio_worker::{spawn_audio_worker, AudioWorkerCommand};
 use crate::cli::ALL_VOICE_PROVIDERS;
 use crate::editorial::{
-    spawn_editorial_worker, AudioWorkerCommand, EditorialCommand, VoiceDispatchTarget,
-};
-use sonori_audio::{
-    base64_encode, build_provider_request, decode_audio_to_pcm24k_mono, parse_provider_response,
-    wrap_pcm16_as_wav, ContinuousPcmQueue, ProviderSynthesisConfig, ProviderWireResponse,
+    spawn_editorial_worker, EditorialCommand, VoiceDispatchTarget,
 };
 use sonori_contract::{
     BulletinContent, ConversationKey, CredentialReadStatus, EditorialRequest, GenerationId,
@@ -13,15 +10,13 @@ use sonori_contract::{
 };
 use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{
-    AvSpeechEngine, CredentialSlot, CredentialVault, FocusPlan, InMemoryKeychainBackend,
-    IsolatedSessionFocusBackend, MacosAudioPlayer, MacosHttpClient, MacosSessionFocusBackend,
-    SessionFocusBackend,
-    SystemSpeechBackend, SystemVoiceParams,
+    CredentialSlot, CredentialVault, FocusPlan, InMemoryKeychainBackend,
+    IsolatedSessionFocusBackend, MacosSessionFocusBackend, SessionFocusBackend,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -101,6 +96,7 @@ pub struct AsyncResidentRuntimeConfig {
 
 pub struct AsyncResidentRuntime {
     shutdown: Arc<AtomicBool>,
+    audio_cancel_epoch: Arc<AtomicU64>,
     cred_tx: mpsc::Sender<RuntimeCommand>,
     editorial_tx: mpsc::Sender<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
@@ -116,6 +112,7 @@ pub struct AsyncResidentRuntime {
 impl AsyncResidentRuntime {
     pub fn start(config: AsyncResidentRuntimeConfig) -> Self {
         let shutdown = Arc::new(AtomicBool::new(false));
+        let audio_cancel_epoch = Arc::new(AtomicU64::new(0));
         let (event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
@@ -317,6 +314,7 @@ impl AsyncResidentRuntime {
 
         if let Ok(ed_handle) = spawn_editorial_worker(
             Arc::clone(&shutdown),
+            Arc::clone(&audio_cancel_epoch),
             editorial_rx,
             audio_tx.clone(),
             event_tx.clone(),
@@ -326,114 +324,20 @@ impl AsyncResidentRuntime {
             workers.push(ed_handle);
         }
 
-        let audio_shutdown = Arc::clone(&shutdown);
-        let audio_event_tx = event_tx.clone();
-        let audio_cache = Arc::clone(&key_cache);
-        let audio_isolated = config.is_isolated;
-        if let Ok(handle) = thread::Builder::new()
-            .name("sonori-audio-worker".to_string())
-            .spawn(move || {
-                let mut pcm_queue = ContinuousPcmQueue::new(GenerationId(0));
-                let mut av_engine = AvSpeechEngine::new();
-
-                while !audio_shutdown.load(Ordering::SeqCst) {
-                    match audio_rx.recv_timeout(Duration::from_millis(50)) {
-                        Ok(AudioWorkerCommand::PlayPrepared {
-                            report_id,
-                            speaker: _,
-                            provider,
-                            voice_id,
-                            spoken_text,
-                            rate,
-                            volume,
-                            generation,
-                        }) => {
-                            pcm_queue.advance_generation(generation);
-                            let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
-                                PlaybackTransition::Started {
-                                    report_id: report_id.clone(),
-                                    generation,
-                                },
-                            ));
-
-                            let api_key = provider
-                                .and_then(|p| audio_cache.lock().unwrap().get(&p).cloned());
-                            let synth_res = Self::execute_synthesis_job(
-                                &mut pcm_queue,
-                                &mut av_engine,
-                                provider,
-                                &voice_id,
-                                &spoken_text,
-                                rate,
-                                volume,
-                                generation,
-                                api_key.as_deref(),
-                                audio_isolated,
-                            );
-
-                            match synth_res {
-                                Ok(()) => {
-                                    let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
-                                        PlaybackTransition::Finished {
-                                            report_id,
-                                            generation,
-                                        },
-                                    ));
-                                }
-                                Err(reason) => {
-                                    let _ = audio_event_tx.send(RuntimeEvent::PlaybackTransition(
-                                        PlaybackTransition::Failed {
-                                            report_id,
-                                            generation,
-                                            reason_code: reason,
-                                        },
-                                    ));
-                                }
-                            }
-                        }
-                        Ok(AudioWorkerCommand::AuditionVoice {
-                            speaker: _,
-                            provider,
-                            voice_id,
-                            text,
-                        }) => {
-                            let gen = GenerationId(pcm_queue.current_generation.0.saturating_add(1));
-                            pcm_queue.advance_generation(gen);
-                            let api_key = provider
-                                .and_then(|p| audio_cache.lock().unwrap().get(&p).cloned());
-                            let _ = Self::execute_synthesis_job(
-                                &mut pcm_queue,
-                                &mut av_engine,
-                                provider,
-                                &voice_id,
-                                &text,
-                                1.0,
-                                1.0,
-                                gen,
-                                api_key.as_deref(),
-                                audio_isolated,
-                            );
-                        }
-                        Ok(AudioWorkerCommand::StopPlayback) => {
-                            let next_gen =
-                                GenerationId(pcm_queue.current_generation.0.saturating_add(1));
-                            pcm_queue.advance_generation(next_gen);
-                            av_engine.stop_immediately();
-                        }
-                        Ok(AudioWorkerCommand::Shutdown)
-                        | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                            break;
-                        }
-                        Err(mpsc::RecvTimeoutError::Timeout) => {}
-                    }
-                }
-            })
-        {
+        if let Ok(handle) = spawn_audio_worker(
+            Arc::clone(&shutdown),
+            Arc::clone(&audio_cancel_epoch),
+            audio_rx,
+            event_tx.clone(),
+            Arc::clone(&key_cache),
+            config.is_isolated,
+        ) {
             workers.push(handle);
         }
 
         Self {
             shutdown,
+            audio_cancel_epoch,
             cred_tx,
             editorial_tx,
             audio_tx,
@@ -453,112 +357,6 @@ impl AsyncResidentRuntime {
 
     pub fn data_directory(&self) -> Option<&Path> {
         self.data_directory.as_deref()
-    }
-
-
-
-    #[allow(clippy::too_many_arguments)]
-    fn execute_synthesis_job(
-        pcm_queue: &mut ContinuousPcmQueue,
-        av_engine: &mut AvSpeechEngine,
-        provider: Option<VoiceProvider>,
-        voice_id: &str,
-        text: &str,
-        rate: f32,
-        volume: f32,
-        generation: GenerationId,
-        api_key: Option<&str>,
-        is_isolated: bool,
-    ) -> Result<(), String> {
-        if let Some(prov) = provider {
-            if !is_isolated && prov.requires_api_key() {
-                if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
-                    let cfg = ProviderSynthesisConfig {
-                        provider: prov,
-                        voice_id: voice_id.to_string(),
-                        text: text.chars().take(180).collect(),
-                        api_key: Some(key.to_string()),
-                        target_language: "zh-CN".to_string(),
-                        catalog_voice_language: Some("zh-CN".to_string()),
-                        model: None,
-                        instructions: None,
-                        speed: rate.clamp(0.5, 2.0),
-                        pitch_steps: 0,
-                        volume_percent: (volume.clamp(0.0, 2.0) * 100.0).round() as u8,
-                        qwen_endpoint: None,
-                        request_id: Some(format!("gen-{}", generation.0)),
-                        edge_now_unix_secs: None,
-                        edge_clock_skew_secs: None,
-                    };
-                    if let Ok(spec) = build_provider_request(&cfg) {
-                        if spec.transport_protocol == "https" {
-                            let headers_vec: Vec<(String, String)> = spec
-                                .headers
-                                .iter()
-                                .map(|(k, v)| (k.clone(), v.clone()))
-                                .collect();
-                            let body_bytes = spec
-                                .body_json
-                                .as_ref()
-                                .and_then(|j| serde_json::to_vec(j).ok())
-                                .unwrap_or_default();
-                            if let Ok((status, resp_headers, raw_body)) = MacosHttpClient::execute(
-                                &spec.url,
-                                &spec.method,
-                                &headers_vec,
-                                &body_bytes,
-                                15.0,
-                            ) {
-                                let wire_resp = ProviderWireResponse {
-                                    http_status: status,
-                                    date_header: resp_headers.get("date").cloned(),
-                                    body_text: String::from_utf8(raw_body.clone()).ok(),
-                                    body_base64: Some(base64_encode(&raw_body)),
-                                    ws_text_events: Vec::new(),
-                                    ws_binary_frames_base64: Vec::new(),
-                                };
-                                if let Ok(audio_bytes) = parse_provider_response(prov, &wire_resp) {
-                                    if let Ok(samples) =
-                                        decode_audio_to_pcm24k_mono(prov, &audio_bytes)
-                                    {
-                                        let _ = pcm_queue.append_pcm_chunk(generation, &samples);
-                                    }
-                                    let playable = if audio_bytes.starts_with(b"RIFF")
-                                        || audio_bytes.starts_with(b"ID3")
-                                        || audio_bytes.starts_with(&[0xFF, 0xFB])
-                                        || audio_bytes.starts_with(&[0xFF, 0xF3])
-                                        || audio_bytes.starts_with(&[0xFF, 0xF2])
-                                    {
-                                        audio_bytes
-                                    } else if let Ok(samples) =
-                                        decode_audio_to_pcm24k_mono(prov, &audio_bytes)
-                                    {
-                                        wrap_pcm16_as_wav(&samples, 24_000)
-                                    } else {
-                                        audio_bytes
-                                    };
-                                    let _ = MacosAudioPlayer::play_audio_bytes(
-                                        &playable,
-                                        volume,
-                                        Duration::from_secs(20),
-                                    );
-                                    return Ok(());
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        let vol_pct = (volume.clamp(0.0, 2.0) * 100.0).round() as u8;
-        let sys_params = SystemVoiceParams::build(text, voice_id, rate, 0, vol_pct)?;
-        let samples = av_engine.speak(&sys_params, generation)?;
-        let _ = pcm_queue.append_pcm_chunk(generation, &samples);
-        if !is_isolated {
-            let _ = av_engine.speak_live(&sys_params);
-        }
-        Ok(())
     }
 
     pub fn bound_hook_port(&self) -> Option<u16> {
@@ -591,6 +389,7 @@ impl AsyncResidentRuntime {
                 summary_provider,
                 summary_form,
             } => {
+                let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
                 let request = EditorialRequest {
                     conversation_key: ConversationKey::new(speaker.source.clone(), speaker.session_id.clone()),
                     report_id,
@@ -608,6 +407,7 @@ impl AsyncResidentRuntime {
                     summary_provider,
                     summary_form,
                     voice_target: Some(VoiceDispatchTarget { provider, voice_id, rate, volume }),
+                    cancel_epoch,
                 });
             }
             RuntimeCommand::RunEditorial {
@@ -616,11 +416,13 @@ impl AsyncResidentRuntime {
                 summary_form,
                 voice_target,
             } => {
+                let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
                 let _ = self.editorial_tx.send(EditorialCommand::Process {
                     request,
                     summary_provider,
                     summary_form,
                     voice_target,
+                    cancel_epoch,
                 });
             }
             RuntimeCommand::FocusSession {
@@ -652,18 +454,22 @@ impl AsyncResidentRuntime {
                 voice_id,
                 text,
             } => {
+                let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
                 let _ = self.audio_tx.send(AudioWorkerCommand::AuditionVoice {
                     speaker,
                     provider,
                     voice_id,
                     text,
+                    cancel_epoch,
                 });
             }
             RuntimeCommand::StopPlayback => {
+                self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);
                 let _ = self.audio_tx.send(AudioWorkerCommand::StopPlayback);
             }
             RuntimeCommand::Shutdown => {
                 self.shutdown.store(true, Ordering::SeqCst);
+                self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);
                 let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
                 let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
                 let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
@@ -681,12 +487,24 @@ impl AsyncResidentRuntime {
 
     pub fn shutdown(&mut self) {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);
         let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
         let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
         let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
-        for handle in self.workers.drain(..) {
-            let _ = handle.join();
+        let handles: Vec<_> = self.workers.drain(..).collect();
+        if handles.is_empty() {
+            return;
         }
+        let (done_tx, done_rx) = mpsc::channel();
+        let _ = thread::Builder::new()
+            .name("sonori-runtime-join".to_string())
+            .spawn(move || {
+                for handle in handles {
+                    let _ = handle.join();
+                }
+                let _ = done_tx.send(());
+            });
+        let _ = done_rx.recv_timeout(Duration::from_millis(300));
     }
 
     pub fn verify_non_blocking_probe() -> bool {

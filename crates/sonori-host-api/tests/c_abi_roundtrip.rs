@@ -488,3 +488,209 @@ fn c_abi_silent_bulletin_projects_bell_state_overflow_and_non_dismissing_jump() 
     unsafe { sonori_runtime_destroy(rt) };
 }
 
+#[test]
+fn c_abi_hiding_menu_bar_closes_open_menu_panel_and_close_window_is_idempotent() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "toggleMenuPanel" })),
+        SONORI_STATUS_OK
+    );
+    let snap_open = read_snapshot(rt);
+    assert!(snap_open.menu_bar.is_panel_open);
+    assert!(snap_open.visible_windows.contains(&ShellWindowId::MenuPanelPreview));
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setShowMenuBar", "show": false })),
+        SONORI_STATUS_OK
+    );
+    let snap_hidden = read_snapshot(rt);
+    assert!(!snap_hidden.menu_bar.is_panel_open);
+    assert!(!snap_hidden.visible_windows.contains(&ShellWindowId::MenuPanelPreview));
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setShowMenuBar", "show": true })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "toggleMenuPanel" })),
+        SONORI_STATUS_OK
+    );
+    let snap_reopened = read_snapshot(rt);
+    assert!(snap_reopened.menu_bar.is_panel_open);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "closeWindow", "window": "menuPanelPreview" })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_closed1 = read_snapshot(rt);
+    assert!(!snap_closed1.menu_bar.is_panel_open);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "closeWindow", "window": "menuPanelPreview" })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_closed2 = read_snapshot(rt);
+    assert!(!snap_closed2.menu_bar.is_panel_open);
+
+    let agent = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/p1".to_string(),
+    };
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setPlatformEnabled",
+                "platform_id": "codex",
+                "enabled": true
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+    let ev1 = IngestEvent {
+        report_id: "rep-cap-1".to_string(),
+        agent: agent.clone(),
+        is_opening: false,
+        body_text: "第一条胶囊测试。".to_string(),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 1_700_000_100,
+        received_at_secs: 1_700_000_100,
+        source_time_unknown: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev1 })),
+        SONORI_STATUS_OK
+    );
+    let snap_c1 = read_snapshot(rt);
+    assert!(snap_c1.capsule.is_visible);
+    let gen1 = snap_c1.capsule.dismissal_generation;
+
+    let ev2 = IngestEvent {
+        report_id: "rep-cap-2".to_string(),
+        agent,
+        is_opening: false,
+        body_text: "第二条胶囊测试。".to_string(),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 1_700_000_101,
+        received_at_secs: 1_700_000_101,
+        source_time_unknown: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev2 })),
+        SONORI_STATUS_OK
+    );
+    let snap_c2 = read_snapshot(rt);
+    assert!(snap_c2.capsule.is_visible);
+    let gen2 = snap_c2.capsule.dismissal_generation;
+    assert_ne!(gen1, gen2);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "dismissCapsule", "generation": gen1 })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_stale = read_snapshot(rt);
+    assert!(snap_stale.capsule.is_visible);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "dismissCapsule", "generation": gen2 })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_dismissed = read_snapshot(rt);
+    assert!(!snap_dismissed.capsule.is_visible);
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "dismissCapsule", "generation": gen2 })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_dismissed_again = read_snapshot(rt);
+    assert!(!snap_dismissed_again.capsule.is_visible);
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+
+#[test]
+fn c_abi_silent_bulletin_stop_playback_does_not_overwrite_skipped_with_played() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    let agent = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/p1".to_string(),
+    };
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setPlatformEnabled",
+                "platform_id": "codex",
+                "enabled": true
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+
+    let ev = IngestEvent {
+        report_id: "rep-silent-1".to_string(),
+        agent,
+        is_opening: false,
+        body_text: "准备播报的内容。".to_string(),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 1_700_000_200,
+        received_at_secs: 1_700_000_200,
+        source_time_unknown: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
+        SONORI_STATUS_OK
+    );
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setBroadcastMode",
+                "mode": "silentBulletin"
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+
+    let snap_after_mode = read_snapshot(rt);
+    assert_eq!(
+        snap_after_mode.recent_deliveries[0].playback_state,
+        sonori_contract::ReportPlaybackState::Skipped
+    );
+
+    std::thread::sleep(std::time::Duration::from_millis(120));
+
+    let snap_after_wait = read_snapshot(rt);
+    assert_eq!(
+        snap_after_wait.recent_deliveries[0].playback_state,
+        sonori_contract::ReportPlaybackState::Skipped
+    );
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+

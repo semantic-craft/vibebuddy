@@ -69,6 +69,7 @@ public enum HostIntent: Equatable, Sendable {
     case ingestReport(reportId: String, speaker: SpeakerIdentity, isOpening: Bool, bodyText: String, occurredAtSecs: Int64)
     case playbackStarted(reportId: String, generation: UInt64)
     case playbackFinished(reportId: String, generation: UInt64)
+    case dismissCapsule(generation: UInt64? = nil)
 
     private static func speakerDict(_ s: SpeakerIdentity) -> [String: String] {
         ["source": s.source, "sessionId": s.sessionId]
@@ -226,6 +227,11 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "playbackTransition", "transition": ["transition": "started", "report_id": id, "generation": gen]]
         case .playbackFinished(let id, let gen):
             return ["intent": "playbackTransition", "transition": ["transition": "finished", "report_id": id, "generation": gen]]
+        case .dismissCapsule(let gen):
+            if let gen {
+                return ["intent": "dismissCapsule", "generation": gen]
+            }
+            return ["intent": "dismissCapsule"]
         }
     }
 }

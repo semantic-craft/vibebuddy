@@ -180,39 +180,143 @@ public enum SuzuGlyph {
     }
 }
 
+public struct StatusBarMenuActions {
+    public var onOpenLineup: @MainActor () -> Void
+    public var onOpenSettings: @MainActor () -> Void
+    public var onToggleQuiet: @MainActor () -> Void
+    public var onDismissPanel: @MainActor () -> Void
+    public var onQuit: @MainActor () -> Void
+
+    public init(
+        onOpenLineup: @escaping @MainActor () -> Void = {},
+        onOpenSettings: @escaping @MainActor () -> Void = {},
+        onToggleQuiet: @escaping @MainActor () -> Void = {},
+        onDismissPanel: @escaping @MainActor () -> Void = {},
+        onQuit: @escaping @MainActor () -> Void = {}
+    ) {
+        self.onOpenLineup = onOpenLineup
+        self.onOpenSettings = onOpenSettings
+        self.onToggleQuiet = onToggleQuiet
+        self.onDismissPanel = onDismissPanel
+        self.onQuit = onQuit
+    }
+}
+
 @MainActor
 public final class SuzuStatusController: NSObject {
+    public let isQaInstance: Bool
+    public var menuActions: StatusBarMenuActions
     public private(set) var statusItem: NSStatusItem?
     public private(set) var lastState: SuzuBellState = .quiet
     public private(set) var lastPendingCount: Int = 0
+    public private(set) var lastIsQuietActive: Bool = false
     public private(set) var lastAccessibilityIdentifier: String = "menuIcon"
     public private(set) var lastAccessibilityLabel: String = "Sonori"
     public private(set) var lastAccessibilityValue: String = "安静待命"
     public private(set) var lastRenderedTitle: String = ""
+    public private(set) var lastPresentedContextMenu: NSMenu?
 
     private let installInSystemStatusBar: Bool
     private let onActivate: @MainActor () -> Void
 
-    public init(installInSystemStatusBar: Bool = true, onActivate: @escaping @MainActor () -> Void) {
+    public init(
+        installInSystemStatusBar: Bool = true,
+        isQaInstance: Bool = Bundle.main.bundleIdentifier == "com.sonori.agentvoice.qa",
+        menuActions: StatusBarMenuActions = StatusBarMenuActions(),
+        onActivate: @escaping @MainActor () -> Void
+    ) {
         self.installInSystemStatusBar = installInSystemStatusBar
+        self.isQaInstance = isQaInstance
+        self.menuActions = menuActions
         self.onActivate = onActivate
+        self.lastAccessibilityLabel = isQaInstance ? "Sonori QA" : "Sonori"
         super.init()
         if installInSystemStatusBar {
             ensureStatusItem()
         }
     }
 
+    public static func isContextClick(_ event: NSEvent?) -> Bool {
+        guard let event else { return false }
+        switch event.type {
+        case .rightMouseDown, .rightMouseUp:
+            return true
+        case .leftMouseDown, .leftMouseUp:
+            return event.modifierFlags.contains(.control)
+        default:
+            return false
+        }
+    }
+
+    public func buildContextMenu() -> NSMenu {
+        let menu = NSMenu(title: isQaInstance ? "Sonori QA" : "Sonori")
+        menu.autoenablesItems = false
+        menu.addItem(
+            makeMenuItem(
+                title: "打开阵容…",
+                key: "l",
+                modifiers: [.command],
+                identifier: "sonori.statusMenu.lineup",
+                action: #selector(handleContextMenuOpenLineup(_:))
+            )
+        )
+        menu.addItem(
+            makeMenuItem(
+                title: "设置…",
+                key: ",",
+                modifiers: [.command],
+                identifier: "sonori.statusMenu.settings",
+                action: #selector(handleContextMenuOpenSettings(_:))
+            )
+        )
+        let quietItem = makeMenuItem(
+            title: lastIsQuietActive ? "关闭勿扰" : "勿扰模式",
+            key: "d",
+            modifiers: [.command, .shift],
+            identifier: "sonori.statusMenu.quiet",
+            action: #selector(handleContextMenuToggleQuiet(_:))
+        )
+        quietItem.state = lastIsQuietActive ? .on : .off
+        menu.addItem(quietItem)
+        menu.addItem(.separator())
+        menu.addItem(
+            makeMenuItem(
+                title: "退出 Sonori",
+                key: "q",
+                modifiers: [.command],
+                identifier: "sonori.statusMenu.quit",
+                action: #selector(handleContextMenuQuit(_:))
+            )
+        )
+        return menu
+    }
+
+    public func handleActivation(isContextClick: Bool, popUpOnButton: Bool = true) {
+        if isContextClick {
+            menuActions.onDismissPanel()
+            let menu = buildContextMenu()
+            lastPresentedContextMenu = menu
+            if popUpOnButton, let button = statusItem?.button {
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            }
+        } else {
+            onActivate()
+        }
+    }
+
     public func update(with snapshot: MenuBarSnapshot) {
         lastState = snapshot.bellState
         lastPendingCount = snapshot.pendingQueueCount
+        lastIsQuietActive = snapshot.manualDnd || snapshot.quietMode != .off
         lastAccessibilityIdentifier = snapshot.axMenuIcon
-        lastAccessibilityLabel = "Sonori"
+        lastAccessibilityLabel = isQaInstance ? "Sonori QA" : "Sonori"
         lastAccessibilityValue = SuzuGlyph.accessibilityValue(
             for: snapshot.bellState,
             headline: snapshot.statusHeadline,
             pendingCount: snapshot.pendingQueueCount
         )
-        lastRenderedTitle = snapshot.pendingQueueCount > 0 ? " \(snapshot.pendingQueueCount)" : ""
+        let badgeText = visibleBadgeText(pendingQueueCount: snapshot.pendingQueueCount)
+        lastRenderedTitle = badgeText.isEmpty ? "" : " \(badgeText)"
 
         if !snapshot.showMenuBar {
             if let item = statusItem {
@@ -226,7 +330,7 @@ public final class SuzuStatusController: NSObject {
             ensureStatusItem()
         }
         if let button = statusItem?.button {
-            configureButton(button, snapshot: snapshot)
+            configureButton(button, snapshot: snapshot, badgeText: badgeText)
         }
     }
 
@@ -236,19 +340,26 @@ public final class SuzuStatusController: NSObject {
         if let button = item.button {
             button.target = self
             button.action = #selector(handleStatusBarButtonClick(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
             button.imagePosition = .imageLeading
         }
         statusItem = item
     }
 
-    private func configureButton(_ button: NSStatusBarButton, snapshot: MenuBarSnapshot) {
+    private func visibleBadgeText(pendingQueueCount: Int) -> String {
+        if isQaInstance {
+            return pendingQueueCount > 0 ? "QA \(pendingQueueCount)" : "QA"
+        }
+        return pendingQueueCount > 0 ? "\(pendingQueueCount)" : ""
+    }
+
+    private func configureButton(_ button: NSStatusBarButton, snapshot: MenuBarSnapshot, badgeText: String) {
         let img = SuzuGlyph.image(for: snapshot.bellState)
         button.image = img
-        if snapshot.pendingQueueCount > 0 {
+        if !badgeText.isEmpty {
             let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
             let attr = NSAttributedString(
-                string: "\(snapshot.pendingQueueCount)",
+                string: badgeText,
                 attributes: [
                     .font: font,
                     .baselineOffset: -0.5,
@@ -260,11 +371,30 @@ public final class SuzuStatusController: NSObject {
             button.title = ""
         }
         button.setAccessibilityIdentifier(snapshot.axMenuIcon)
-        button.setAccessibilityLabel("Sonori")
+        button.setAccessibilityLabel(lastAccessibilityLabel)
         button.setAccessibilityValue(lastAccessibilityValue)
     }
 
-    @objc private func handleStatusBarButtonClick(_ sender: Any?) {
-        onActivate()
+    private func makeMenuItem(
+        title: String,
+        key: String,
+        modifiers: NSEvent.ModifierFlags,
+        identifier: String,
+        action: Selector
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        item.identifier = NSUserInterfaceItemIdentifier(identifier)
+        item.target = self
+        return item
     }
+
+    @objc private func handleStatusBarButtonClick(_ sender: Any?) {
+        handleActivation(isContextClick: Self.isContextClick(NSApplication.shared.currentEvent))
+    }
+
+    @objc private func handleContextMenuOpenLineup(_ sender: Any?) { menuActions.onOpenLineup() }
+    @objc private func handleContextMenuOpenSettings(_ sender: Any?) { menuActions.onOpenSettings() }
+    @objc private func handleContextMenuToggleQuiet(_ sender: Any?) { menuActions.onToggleQuiet() }
+    @objc private func handleContextMenuQuit(_ sender: Any?) { menuActions.onQuit() }
 }

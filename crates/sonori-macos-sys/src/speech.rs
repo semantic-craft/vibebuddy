@@ -255,8 +255,20 @@ impl MacosAudioPlayer {
         volume: f32,
         max_wait: Duration,
     ) -> Result<bool, String> {
+        Self::play_audio_bytes_interruptible(audio_bytes, volume, max_wait, || false)
+    }
+
+    pub fn play_audio_bytes_interruptible<F: Fn() -> bool>(
+        audio_bytes: &[u8],
+        volume: f32,
+        max_wait: Duration,
+        should_stop: F,
+    ) -> Result<bool, String> {
         if audio_bytes.is_empty() {
             return Err("empty audio payload".to_string());
+        }
+        if should_stop() {
+            return Ok(false);
         }
         #[cfg(target_os = "macos")]
         unsafe {
@@ -338,6 +350,12 @@ impl MacosAudioPlayer {
 
             let start = Instant::now();
             while start.elapsed() < max_wait {
+                if should_stop() {
+                    msg_void(sound, sel_stop);
+                    msg_void(sound, sel_release);
+                    objc_autoreleasePoolPop(pool);
+                    return Ok(false);
+                }
                 if msg_bool(sound, sel_is_playing) == 0 {
                     break;
                 }
@@ -352,7 +370,7 @@ impl MacosAudioPlayer {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (audio_bytes, volume, max_wait);
+            let _ = (audio_bytes, volume, max_wait, should_stop);
             Ok(false)
         }
     }

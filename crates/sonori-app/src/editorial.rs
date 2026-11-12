@@ -1,3 +1,4 @@
+use crate::audio_worker::AudioWorkerCommand;
 use crate::runtime::RuntimeEvent;
 use sonori_audio::{
     build_summary_http_request, format_news_broadcast, parse_summary_http_response,
@@ -5,11 +6,11 @@ use sonori_audio::{
     SummaryCompletionEnvelope, SummaryJob, SummaryOutcome, SummaryPipeline, SummaryTransport,
 };
 use sonori_contract::{
-    EditorialRequest, GenerationId, SpeakerIdentity, SummaryForm, SummaryProvider, VoiceProvider,
+    EditorialRequest, SummaryForm, SummaryProvider, VoiceProvider,
 };
 use sonori_macos_sys::MacosHttpClient;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -29,29 +30,8 @@ pub enum EditorialCommand {
         summary_provider: SummaryProvider,
         summary_form: SummaryForm,
         voice_target: Option<VoiceDispatchTarget>,
+        cancel_epoch: u64,
     },
-    Shutdown,
-}
-
-#[derive(Debug, Clone)]
-pub enum AudioWorkerCommand {
-    PlayPrepared {
-        report_id: String,
-        speaker: SpeakerIdentity,
-        provider: Option<VoiceProvider>,
-        voice_id: String,
-        spoken_text: String,
-        rate: f32,
-        volume: f32,
-        generation: GenerationId,
-    },
-    AuditionVoice {
-        speaker: SpeakerIdentity,
-        provider: Option<VoiceProvider>,
-        voice_id: String,
-        text: String,
-    },
-    StopPlayback,
     Shutdown,
 }
 
@@ -124,6 +104,7 @@ pub fn prepare_news_broadcast_text(
 
 pub fn spawn_editorial_worker(
     shutdown: Arc<AtomicBool>,
+    audio_cancel_epoch: Arc<AtomicU64>,
     rx: mpsc::Receiver<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
     event_tx: mpsc::Sender<RuntimeEvent>,
@@ -141,7 +122,13 @@ pub fn spawn_editorial_worker(
                         summary_provider,
                         summary_form,
                         voice_target,
+                        cancel_epoch,
                     }) => {
+                        if shutdown.load(Ordering::SeqCst)
+                            || audio_cancel_epoch.load(Ordering::SeqCst) != cancel_epoch
+                        {
+                            continue;
+                        }
                         let project_name = resolve_project_name(&request.speaker);
                         let slot = summary_provider_voice_slot(summary_provider);
                         let summary_key = key_cache.lock().unwrap().get(&slot).cloned();
@@ -174,6 +161,11 @@ pub fn spawn_editorial_worker(
                         }
 
                         if let Some(vt) = voice_target {
+                            if shutdown.load(Ordering::SeqCst)
+                                || audio_cancel_epoch.load(Ordering::SeqCst) != cancel_epoch
+                            {
+                                continue;
+                            }
                             let spoken_text = spoken_override.unwrap_or_else(|| {
                                 prepare_news_broadcast_text(
                                     &mut pipeline.spoken_summary,
@@ -196,6 +188,7 @@ pub fn spawn_editorial_worker(
                                 rate: vt.rate,
                                 volume: vt.volume,
                                 generation: request.generation,
+                                cancel_epoch,
                             });
                         }
                     }
