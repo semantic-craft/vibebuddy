@@ -404,15 +404,32 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         defer { bridge.shutdown() }
         let sink = RecordingActivationPolicySink()
         let delegate = AppDelegate(bridge: bridge, activationPolicySink: sink, installStatusItem: false, showWindowsOnScreen: true)
-        defer { delegate.shellWindows.values.forEach { $0.orderOut(nil) } }
+        let auxWin = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 200, height: 200),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        auxWin.isReleasedWhenClosed = false
+        defer {
+            auxWin.orderOut(nil)
+            delegate.shellWindows.values.forEach { $0.orderOut(nil) }
+            delegate.menuBarPanel.orderOut(nil)
+            delegate.capsulePanel.orderOut(nil)
+            delegate.bulletinPanel.orderOut(nil)
+        }
 
         try bridge.dispatch(.openWindow(.lineup))
         let lineup = delegate.ensureShellWindow(for: .lineup)
         XCTAssertTrue(lineup.isVisible)
+        auxWin.makeKeyAndOrderFront(nil)
+        let before = NSApplication.shared.orderedWindows.filter { $0 === auxWin || $0 === lineup }
+        XCTAssertTrue(before.first === auxWin)
 
         try bridge.dispatch(.setPaused(true))
         XCTAssertEqual(bridge.snapshot.keyWindow, .lineup)
-        XCTAssertTrue(lineup.isVisible)
+        let after = NSApplication.shared.orderedWindows.filter { $0 === auxWin || $0 === lineup }
+        XCTAssertTrue(after.first === auxWin)
     }
 
     func testStaleDeactivationTaskDoesNotDismissReopenedMenuBarPanel() throws {
@@ -432,7 +449,9 @@ final class ExoskeletonLifecycleTests: XCTestCase {
     func testMenuBarPanelShortcutsSyncWithMainMenuAndTolerateCapsLock() throws {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         defer { bridge.shutdown() }
-        let panel = MenuBarPanel(bridge: bridge)
+        let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(), installStatusItem: false, showWindowsOnScreen: false)
+        _ = delegate.installMainMenu()
+        let panel = delegate.menuBarPanel
         func makeKey(flags: NSEvent.ModifierFlags, chars: String, charsIgnoring: String, keyCode: UInt16) -> NSEvent {
             NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: charsIgnoring, isARepeat: false, keyCode: keyCode)!
         }
@@ -442,6 +461,12 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         XCTAssertFalse(bridge.snapshot.visibleWindows.contains(.lineup))
         XCTAssertTrue(panel.performKeyEquivalent(with: makeKey(flags: [.command, .shift, .capsLock], chars: " ", charsIgnoring: " ", keyCode: 49)))
         XCTAssertTrue(bridge.snapshot.nowPlaying.isPaused)
+        XCTAssertTrue(delegate.invokeShortcutMenuItem(for: .playbackTogglePause))
+        XCTAssertFalse(bridge.snapshot.nowPlaying.isPaused)
+        XCTAssertTrue(panel.performKeyEquivalent(with: makeKey(flags: [.command, .shift, .capsLock], chars: "D", charsIgnoring: "d", keyCode: 2)))
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .doNotDisturb)
+        XCTAssertTrue(delegate.invokeShortcutMenuItem(for: .playbackQuiet))
+        XCTAssertNotEqual(bridge.snapshot.menuBar.bellState, .doNotDisturb)
     }
 
     func testStandaloneMenuBarPanelUpdatesRootViewAndHeightOnBridgeMutations() throws {

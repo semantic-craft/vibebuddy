@@ -22,7 +22,7 @@ Format: one-line rule — reason — evidence — Seen N×.
 
 ### 菜单栏与胶囊面板须按内容适配、瞬时关闭，并把关闭代次同步回宿主
 - 出事：`144f88d`（2026-11-11 21:24 Asia/Shanghai）红测复现菜单栏面板在三条回报后高度不够，⌘⇧D／⌘,／⌘L／⌘Q 快捷键失效或关窗后宿主 `menuBar.isPanelOpen` 仍为开；`resignKey` 或取消后，下一次快照（新回报）会把面板再拉起来。胶囊 `dismissImmediately()` 不同步到宿主，随后的 `setPaused` 会让胶囊复活。此时默认分支已是上午合入的 v0.15.0（#404，`837772b`）。
-- 修复：`998fd09`（2026-11-11 21:51 Asia/Shanghai）将菜单栏面板改为 `.borderless` + `.nonactivatingPanel`、`.transient`，按 `fittingSize` 适配高度并夹紧到状态项所在屏 `visibleFrame`；关闭或失焦递交宿主并推进 dismissal generation，后续快照不得复活。该修复仍在本地分支 `fix/menubar-panel-lifecycle-and-quit`，尚未进入 GitHub 默认分支。
+- 修复：本 PR 将菜单栏面板改为 `.borderless` + `.nonactivatingPanel`、`.transient`，按 `fittingSize` 适配高度并夹紧到状态项所在屏 `visibleFrame`；关闭或失焦递交宿主并推进 dismissal generation，后续快照不得复活，同时以单调取消代数替代音频中断布尔位以避免跳过状态被覆盖为已播。
 - Done right: `testMenuBarPanelFitsThreeDeliveriesHandlesShortcutsAndSyncsTransientDismissal` 断言三条回报后面板高度 ≥ `fittingSize`、快捷键生效且打开设置／阵容后面板关闭、`resignKey` 后新回报不复活；`testCapsuleDismissalSyncsToHostAndPreventsResurrectionOnNextSnapshot` 断言胶囊关闭后 `capsule.isVisible` 为假，且随后的宿主状态变更不会把它再打开。
 - Seen 1x (2026-11-11)
 
