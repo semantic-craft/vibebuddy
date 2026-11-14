@@ -283,7 +283,6 @@ fn main() {
 
     let wav = minimal_wav_24k_mono(50);
 
-    // 1. Qwen WS happy path
     {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -375,7 +374,6 @@ fn main() {
         println!("PASS (1) Qwen WS happy path sequenced lifecycle, streamed WAV, and fired on_started once");
     }
 
-    // 2. Edge WS 403 Date skew retry + WAV audio playback
     {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -467,7 +465,6 @@ fn main() {
         println!("PASS (2) Edge WS 403 Date header updated clock skew, retried once with fresh Sec-MS-GEC, and played audio");
     }
 
-    // 3. Edge WS closing without Path:turn.end fails with streamInterrupted and zero fallback
     {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -531,7 +528,6 @@ fn main() {
         println!("PASS (3) Edge WS close before Path:turn.end failed with streamInterrupted and zero system-speech fallback");
     }
 
-    // 4. Stalled WS frame wait interrupted when should_stop flips (< 250ms)
     {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -615,3 +611,6 @@ fn main() {
         println!("PASS (4) Stalled WS frame wait cancelled in {cancel_elapsed:?}");
     }
 }
+
+#[cfg(not(target_os = "macos"))]
+fn main() {}

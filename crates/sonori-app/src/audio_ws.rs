@@ -89,7 +89,6 @@ fn collect_ws_until(
                 record_ws_binary_frame(provider, bytes, audio_bytes, resp)?;
             }
             Ok(WsMessage::Closed { .. }) => return Ok(()),
-            Err(WsError::Transport(_)) if !should_stop() => return Ok(()),
             Err(err) => return Err(map_ws_err(&err, should_stop)),
         }
     }
@@ -163,10 +162,6 @@ pub fn execute_ws_wire_request(
                     record_ws_binary_frame(spec.provider, bytes, &mut audio_bytes, &mut resp)?;
                 }
                 Ok(WsMessage::Closed { .. }) => {
-                    early_stop = true;
-                    break;
-                }
-                Err(WsError::Transport(_)) if !should_stop() => {
                     early_stop = true;
                     break;
                 }
@@ -418,7 +413,7 @@ mod tests {
             frame.extend_from_slice(&(payload.len() as u64).to_be_bytes());
         }
         frame.extend_from_slice(payload);
-        stream.write_all(&frame).unwrap();
+        let _ = stream.write_all(&frame);
     }
 
     fn read_ws_frame_text(stream: &mut TcpStream) -> Option<String> {
@@ -515,7 +510,6 @@ mod tests {
         assert_ne!(seen_urls[0], seen_urls[1]);
         assert!((*skew.lock().unwrap() - 600.0).abs() < 1e-6);
 
-        // Second request uses persisted +600s skew immediately; consecutive 403s must stop after 1 retry.
         let mut retry_urls = Vec::new();
         let second = execute_cloud_tts_job_with_clock(
             VoiceProvider::EdgeTTS,
@@ -690,5 +684,47 @@ mod tests {
                 "gen-42-2".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn abrupt_tcp_drop_propagates_transport_error_instead_of_stream_interrupted() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let release = Arc::new(AtomicBool::new(false));
+        let release_srv = Arc::clone(&release);
+        let srv = std::thread::spawn(move || {
+            let Some(mut stream) = accept_ws_nonblocking(&listener, &release_srv) else {
+                return;
+            };
+            let _ = read_ws_frame_text(&mut stream);
+            let _ = read_ws_frame_text(&mut stream);
+            drop(stream);
+        });
+
+        let cfg = ProviderSynthesisConfig {
+            provider: VoiceProvider::EdgeTTS,
+            voice_id: "zh-CN-XiaoxiaoNeural".into(),
+            text: "Abrupt drop".into(),
+            api_key: None,
+            target_language: "zh-CN".into(),
+            catalog_voice_language: Some("zh-CN".into()),
+            model: None,
+            instructions: None,
+            speed: 1.0,
+            pitch_steps: 0,
+            volume_percent: 100,
+            qwen_endpoint: None,
+            request_id: Some("gen-43-0".into()),
+            edge_now_unix_secs: Some(1_794_103_200.0),
+            edge_clock_skew_secs: Some(0.0),
+        };
+        let spec = build_provider_request(&cfg).unwrap();
+        let url = format!("ws://127.0.0.1:{port}/edge");
+        let res = execute_ws_wire_request(&url, &spec, &|| false);
+        release.store(true, Ordering::SeqCst);
+        srv.join().unwrap();
+
+        assert_eq!(res, Err("transport".into()));
     }
 }

@@ -191,6 +191,12 @@ fn ws_client_rejects_nul_bytes_and_non_ws_schemes() {
         MacosWebSocket::connect("https://127.0.0.1:1/", &[], 1.0),
         Err(WsError::Transport(_))
     ));
+    for bad_timeout in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.5] {
+        assert!(matches!(
+            MacosWebSocket::connect("ws://127.0.0.1:1/", &[], bad_timeout),
+            Err(WsError::Transport(_))
+        ));
+    }
 }
 
 #[test]
@@ -316,5 +322,80 @@ fn ws_client_cancels_stalled_receive_when_should_stop_flips() {
     assert!(
         elapsed < Duration::from_millis(400),
         "WS cancellation took too long: {elapsed:?}"
+    );
+}
+
+#[test]
+fn ws_client_receives_binary_frame_above_one_mib() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    let release = Arc::new(AtomicBool::new(false));
+    let release_srv = Arc::clone(&release);
+    let large_payload: Vec<u8> = (0..1_300_000usize).map(|i| (i % 251) as u8).collect();
+    let payload_srv = large_payload.clone();
+    let srv = std::thread::spawn(move || {
+        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
+            return;
+        };
+        complete_ws_handshake(&mut stream);
+        write_ws_frame(&mut stream, 2, &payload_srv);
+        write_ws_frame(&mut stream, 8, &[0x03, 0xe8]);
+    });
+
+    let url = format!("ws://127.0.0.1:{port}/big");
+    let (ws, _) = MacosWebSocket::connect(&url, &[], 5.0).unwrap();
+    match ws.receive(5.0).unwrap() {
+        WsMessage::Binary(received) => {
+            assert_eq!(received.len(), 1_300_000);
+            assert_eq!(received, large_payload);
+        }
+        other => panic!("expected WsMessage::Binary(1_300_000), got {other:?}"),
+    }
+    release.store(true, Ordering::SeqCst);
+    srv.join().unwrap();
+}
+
+#[test]
+fn ws_client_receive_after_close_fails_fast_without_hanging() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    let release = Arc::new(AtomicBool::new(false));
+    let release_srv = Arc::clone(&release);
+    let srv = std::thread::spawn(move || {
+        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
+            return;
+        };
+        complete_ws_handshake(&mut stream);
+        write_ws_frame(&mut stream, 8, &[0x03, 0xe8, b'b', b'y', b'e']);
+        while !release_srv.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+
+    let url = format!("ws://127.0.0.1:{port}/closed");
+    let (ws, _) = MacosWebSocket::connect(&url, &[], 5.0).unwrap();
+    assert_eq!(
+        ws.receive(5.0).unwrap(),
+        WsMessage::Closed {
+            code: 1000,
+            reason: "bye".into()
+        }
+    );
+    let started = Instant::now();
+    let second = ws.receive_interruptible(5.0, || false);
+    let elapsed = started.elapsed();
+    let send_after_close = ws.send_text("late", 5.0);
+    release.store(true, Ordering::SeqCst);
+    srv.join().unwrap();
+    assert!(matches!(second, Err(WsError::Transport(_))), "got {second:?}");
+    assert!(
+        matches!(send_after_close, Err(WsError::Transport(_))),
+        "got {send_after_close:?}"
+    );
+    assert!(
+        elapsed < Duration::from_millis(250),
+        "post-close receive took too long: {elapsed:?}"
     );
 }

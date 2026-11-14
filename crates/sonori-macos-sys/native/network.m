@@ -205,10 +205,11 @@ void *sonori_http_start(
                                              error.code == NSURLErrorCancelled;
                           BOOL isTimedOut = [error.domain isEqualToString:NSURLErrorDomain] &&
                                             error.code == NSURLErrorTimedOut;
-                          const char *errUtf8 =
-                              (error.localizedDescription ?: @"NSURLSession error").UTF8String;
+                          NSString *errMsg = error.localizedDescription ?: @"NSURLSession error";
+                          const char *errUtf8 = errMsg.UTF8String;
                           cb(ctx, 0, NULL, 0, NULL, 0, isCancelled, isTimedOut,
                              errUtf8 ? errUtf8 : "NSURLSession error");
+                          (void)[errMsg length];
                           return;
                       }
 
@@ -218,6 +219,8 @@ void *sonori_http_start(
                       size_t count = 0;
                       if (!sonori_extract_http_response(response, &status, &cHeaders, &count, keepAlive)) {
                           cb(ctx, 0, NULL, 0, NULL, 0, false, false, "non-HTTP response");
+                          (void)[keepAlive count];
+                          keepAlive = nil;
                           return;
                       }
 
@@ -226,6 +229,9 @@ void *sonori_http_start(
                       if (cHeaders) {
                           free(cHeaders);
                       }
+                      (void)[keepAlive count];
+                      (void)[data length];
+                      keepAlive = nil;
                   }
               }];
         if (!task) {
@@ -353,6 +359,8 @@ didOpenWithProtocol:(NSString * _Nullable)protocol {
         if (cHeaders) {
             free(cHeaders);
         }
+        (void)[keepAlive count];
+        keepAlive = nil;
     }
 }
 
@@ -383,6 +391,7 @@ didOpenWithProtocol:(NSString * _Nullable)protocol {
         const uint8_t *bytes = reason.length > 0 ? (const uint8_t *)reason.bytes : NULL;
         cb(ctx, SONORI_WS_EVENT_CLOSED, (uint16_t)closeCode, NULL, 0,
            bytes, (size_t)reason.length, false, false, NULL);
+        (void)[reason length];
     }
 }
 
@@ -422,13 +431,16 @@ didCompleteWithError:(NSError * _Nullable)error {
             sonori_extract_http_response(task.response, &status, &cHeaders, &count, keepAlive);
             BOOL isCancelled = wasCancelled || sonori_is_cancelled_error(error);
             BOOL isTimedOut = sonori_is_timed_out_error(error);
-            const char *errUtf8 =
-                (error.localizedDescription ?: @"WebSocket handshake failed").UTF8String;
+            NSString *errMsg = error.localizedDescription ?: @"WebSocket handshake failed";
+            const char *errUtf8 = errMsg.UTF8String;
             cb(ctx, SONORI_WS_EVENT_FAILED, status, cHeaders, count, NULL, 0,
                isCancelled, isTimedOut, errUtf8 ?: "WebSocket handshake failed");
             if (cHeaders) {
                 free(cHeaders);
             }
+            (void)[keepAlive count];
+            (void)[errMsg length];
+            keepAlive = nil;
             return;
         }
 
@@ -445,9 +457,11 @@ didCompleteWithError:(NSError * _Nullable)error {
 
         BOOL isCancelled = wasCancelled || sonori_is_cancelled_error(error);
         BOOL isTimedOut = sonori_is_timed_out_error(error);
-        const char *errUtf8 = (error.localizedDescription ?: @"WebSocket closed").UTF8String;
+        NSString *errMsg = error.localizedDescription ?: @"WebSocket closed";
+        const char *errUtf8 = errMsg.UTF8String;
         cb(ctx, SONORI_WS_EVENT_FAILED, 0, NULL, 0, NULL, 0,
            isCancelled, isTimedOut, errUtf8 ?: "WebSocket closed");
+        (void)[errMsg length];
     }
 }
 @end
@@ -498,6 +512,7 @@ void *sonori_ws_connect(
                 error_buf, error_buf_len, @"NSURLSessionWebSocketTask creation failed");
             return NULL;
         }
+        task.maximumMessageSize = 4 * 1024 * 1024;
         op.session = session;
         op.task = task;
         void *retained = (__bridge_retained void *)op;
@@ -527,7 +542,7 @@ bool sonori_ws_send_text(
         SonoriWsOperation *op = (__bridge SonoriWsOperation *)handle;
         NSURLSessionWebSocketTask *task = nil;
         @synchronized(op) {
-            if (op.completed || op.cancelled || !op.task) {
+            if (op.completed || op.cancelled || op.closeEmitted || !op.task) {
                 sonori_net_write_error(error_buf, error_buf_len, @"WebSocket is not open");
                 return false;
             }
@@ -555,10 +570,11 @@ bool sonori_ws_send_text(
                     }
                     BOOL isCancelled = cancelled || sonori_is_cancelled_error(error);
                     BOOL isTimedOut = sonori_is_timed_out_error(error);
-                    const char *errUtf8 =
-                        (error.localizedDescription ?: @"WebSocket send failed").UTF8String;
+                    NSString *errMsg = error.localizedDescription ?: @"WebSocket send failed";
+                    const char *errUtf8 = errMsg.UTF8String;
                     cb(ctx, SONORI_WS_EVENT_FAILED, 0, NULL, 0, NULL, 0,
                        isCancelled, isTimedOut, errUtf8 ?: "WebSocket send failed");
+                    (void)[errMsg length];
                 }
             }];
         return true;
@@ -580,7 +596,7 @@ bool sonori_ws_receive(
         SonoriWsOperation *op = (__bridge SonoriWsOperation *)handle;
         NSURLSessionWebSocketTask *task = nil;
         @synchronized(op) {
-            if (op.completed || op.cancelled || !op.task) {
+            if (op.completed || op.cancelled || op.closeEmitted || !op.task) {
                 sonori_net_write_error(error_buf, error_buf_len, @"WebSocket is not open");
                 return false;
             }
@@ -608,12 +624,16 @@ bool sonori_ws_receive(
                             utf8Data.length > 0 ? (const uint8_t *)utf8Data.bytes : NULL;
                         cb(ctx, SONORI_WS_EVENT_TEXT, 0, NULL, 0,
                            bytes, (size_t)utf8Data.length, false, false, NULL);
+                        (void)[utf8Data length];
+                        utf8Data = nil;
                     } else {
                         NSData *data = message.data;
                         const uint8_t *bytes =
                             data.length > 0 ? (const uint8_t *)data.bytes : NULL;
                         cb(ctx, SONORI_WS_EVENT_BINARY, 0, NULL, 0,
                            bytes, (size_t)data.length, false, false, NULL);
+                        (void)[data length];
+                        data = nil;
                     }
                     return;
                 }
@@ -622,10 +642,11 @@ bool sonori_ws_receive(
                 }
                 BOOL isCancelled = cancelled || sonori_is_cancelled_error(error);
                 BOOL isTimedOut = sonori_is_timed_out_error(error);
-                const char *errUtf8 =
-                    (error.localizedDescription ?: @"WebSocket receive failed").UTF8String;
+                NSString *errMsg = error.localizedDescription ?: @"WebSocket receive failed";
+                const char *errUtf8 = errMsg.UTF8String;
                 cb(ctx, SONORI_WS_EVENT_FAILED, 0, NULL, 0, NULL, 0,
                    isCancelled, isTimedOut, errUtf8 ?: "WebSocket receive failed");
+                (void)[errMsg length];
             }
         }];
         return true;

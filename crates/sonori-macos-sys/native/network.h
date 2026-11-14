@@ -96,7 +96,8 @@ bool sonori_ws_receive(
 void sonori_ws_cancel(void *handle);
 
 // Consumes ownership of `handle`, cancels any active task/session, suppresses
-// future callbacks, and drops the caller reference (`dispose` runs on dealloc).
+// future callbacks, and releases the caller reference; `dispose(context)` runs
+// in `-dealloc` once any in-flight callbacks finish.
 void sonori_ws_release(void *handle);
 
 #endif

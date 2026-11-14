@@ -64,6 +64,7 @@ impl MacosWebSocket {
         timeout_secs: f64,
         should_stop: F,
     ) -> Result<(Self, WsHandshake), WsError> {
+        Self::validate_timeout(timeout_secs)?;
         if should_stop() {
             return Err(WsError::Cancelled);
         }
@@ -93,7 +94,9 @@ impl MacosWebSocket {
                 .collect();
 
             let (tx, rx) = mpsc::channel::<WsNativeEvent>();
-            let context = Box::into_raw(Box::new(tx));
+            let context = Box::into_raw(Box::new(WsCallbackContext {
+                sender: std::sync::Mutex::new(tx),
+            }));
             let mut err_buf = [0u8; 512];
             let handle = unsafe {
                 sonori_ws_connect(
@@ -113,7 +116,7 @@ impl MacosWebSocket {
                 )
             };
             if handle.is_null() {
-                drop(unsafe { Box::from_raw(context.cast::<mpsc::Sender<WsNativeEvent>>()) });
+                drop(unsafe { Box::from_raw(context) });
                 let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
                     .to_string_lossy()
                     .into_owned();
@@ -170,6 +173,15 @@ impl MacosWebSocket {
         }
     }
 
+    fn validate_timeout(timeout_secs: f64) -> Result<(), WsError> {
+        if !timeout_secs.is_finite() || timeout_secs < 0.0 {
+            return Err(WsError::Transport(
+                "WebSocket timeout must be finite and non-negative".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn send_text(&self, text: &str, timeout_secs: f64) -> Result<(), WsError> {
         self.send_text_interruptible(text, timeout_secs, || false)
     }
@@ -180,6 +192,7 @@ impl MacosWebSocket {
         timeout_secs: f64,
         should_stop: F,
     ) -> Result<(), WsError> {
+        Self::validate_timeout(timeout_secs)?;
         if should_stop() {
             #[cfg(target_os = "macos")]
             unsafe {
@@ -254,6 +267,7 @@ impl MacosWebSocket {
         timeout_secs: f64,
         should_stop: F,
     ) -> Result<WsMessage, WsError> {
+        Self::validate_timeout(timeout_secs)?;
         if should_stop() {
             #[cfg(target_os = "macos")]
             unsafe {
@@ -271,6 +285,10 @@ impl MacosWebSocket {
                 sonori_ws_receive(self.op.0, err_buf.as_mut_ptr().cast(), err_buf.len())
             };
             if !ok {
+                if let Ok(ev) = self.rx.try_recv() {
+                    return Self::map_receive_event(ev, &should_stop);
+                }
+                std::thread::yield_now();
                 if let Ok(ev) = self.rx.try_recv() {
                     return Self::map_receive_event(ev, &should_stop);
                 }
@@ -333,8 +351,8 @@ impl MacosWebSocket {
         let mut cancelling = false;
         let mut timed_out_cancel = false;
         let mut cancel_deadline: Option<Instant> = None;
-        let op_deadline =
-            (timeout_secs > 0.0).then(|| Instant::now() + Duration::from_secs_f64(timeout_secs));
+        let op_deadline = (timeout_secs.is_finite() && timeout_secs > 0.0)
+            .then(|| Instant::now() + Duration::from_secs_f64(timeout_secs));
         loop {
             if !cancelling && should_stop() {
                 unsafe { sonori_ws_cancel(self.op.0) };
@@ -430,6 +448,11 @@ enum SonoriWsEventKind {
 }
 
 #[cfg(target_os = "macos")]
+struct WsCallbackContext {
+    sender: std::sync::Mutex<mpsc::Sender<WsNativeEvent>>,
+}
+
+#[cfg(target_os = "macos")]
 unsafe extern "C" fn ws_event_callback(
     context: *mut std::ffi::c_void,
     kind: SonoriWsEventKind,
@@ -442,7 +465,7 @@ unsafe extern "C" fn ws_event_callback(
     timed_out: bool,
     error_message: *const std::ffi::c_char,
 ) {
-    let sender = &*context.cast::<mpsc::Sender<WsNativeEvent>>();
+    let ctx = &*context.cast::<WsCallbackContext>();
     let slice = if payload.is_null() || payload_len == 0 {
         &[][..]
     } else {
@@ -470,12 +493,14 @@ unsafe extern "C" fn ws_event_callback(
             message: cstr_to_string(error_message, "NSURLSessionWebSocketTask error"),
         },
     };
-    let _ = sender.send(ev);
+    if let Ok(guard) = ctx.sender.lock() {
+        let _ = guard.send(ev);
+    }
 }
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn ws_dispose(context: *mut std::ffi::c_void) {
-    drop(Box::from_raw(context.cast::<mpsc::Sender<WsNativeEvent>>()));
+    drop(Box::from_raw(context.cast::<WsCallbackContext>()));
 }
 
 #[cfg(target_os = "macos")]

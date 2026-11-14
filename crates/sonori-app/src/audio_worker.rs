@@ -144,7 +144,7 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
     av_engine: &mut AvSpeechEngine,
     job: &SynthesisJob<'_, F>,
     mut on_started: impl FnMut(),
-    mut http_exec: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
+    mut wire_exec: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
 ) -> Result<bool, String> {
     if (job.should_stop)() {
         return Ok(false);
@@ -164,7 +164,7 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
         return execute_cloud_tts_job(
             prov,
             job,
-            |spec, should_stop| http_exec(spec, should_stop),
+            |spec, should_stop| wire_exec(spec, should_stop),
             |audio, rate| {
                 match MacosAudioPlayer::play_audio_bytes_interruptible_with_started(
                     audio,
@@ -220,7 +220,7 @@ pub fn spawn_audio_worker_with_transport<T>(
     event_tx: mpsc::Sender<RuntimeEvent>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     is_isolated: bool,
-    mut http_exec: T,
+    mut wire_exec: T,
 ) -> std::io::Result<JoinHandle<()>>
 where
     T: FnMut(&ProviderWireSpec, &dyn Fn() -> bool) -> Result<ProviderWireResponse, String>
@@ -294,7 +294,7 @@ where
                                     },
                                 ));
                             },
-                            |spec, stop| http_exec(spec, stop),
+                            |spec, stop| wire_exec(spec, stop),
                         );
 
                         match synth_res {
@@ -363,7 +363,7 @@ where
                             &mut av_engine,
                             &job,
                             || {},
-                            |spec, stop| http_exec(spec, stop),
+                            |spec, stop| wire_exec(spec, stop),
                         );
                         if let Some(prov) = provider {
                             let audition_error = match result {
