@@ -546,8 +546,8 @@ fn openai_summary_defaults_fallback_resolution_and_dev_env_gate_behave_determini
         source_preferences: core.settings.preferences.clone(),
     });
     let mut session = LiveHostSession::new(core, rt, Some(state_path.clone()));
-    assert_eq!(session.summary_provider, SummaryProvider::Openai);
-    assert_eq!(session.summary_form, SummaryForm::Short);
+    assert_eq!(session.core.settings.summary_provider(), SummaryProvider::Openai);
+    assert_eq!(session.core.settings.summary_form(), SummaryForm::Short);
 
     session.apply_user_intent(UserIntent::SelectSummaryProvider {
         provider: SummaryProvider::Grok,

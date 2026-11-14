@@ -117,6 +117,8 @@ pub struct StatusSettingsSnapshot {
     pub max_reports_per_session: usize,
     pub bound_hook_port: Option<u16>,
     pub platform_evidence: Vec<PlatformEvidenceRowSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -249,15 +251,16 @@ pub(crate) fn project_settings(
         })
         .collect();
 
+    let playback = &core.session.core.settings.playback;
     ShellSettingsSnapshot {
         window_title: active_tab.title().to_string(),
         active_tab,
         sidebar_items,
         general: GeneralSettingsSnapshot {
-            automatic_speech: core.workbench.automatic_speech,
-            show_top_capsule: core.workbench.show_top_capsule,
-            launch_at_login: core.workbench.launch_at_login,
-            show_menu_bar: core.session.machine.show_menu_bar,
+            automatic_speech: playback.automatic_speech,
+            show_top_capsule: playback.show_top_capsule,
+            launch_at_login: playback.launch_at_login,
+            show_menu_bar: playback.show_menu_bar,
         },
         platforms: PlatformsSettingsSnapshot {
             inspected_platform_id: core.workbench.inspected_platform_id.clone(),
@@ -265,8 +268,8 @@ pub(crate) fn project_settings(
         },
         voices: VoicesSettingsSnapshot {
             providers,
-            summary_provider: core.workbench.summary_provider,
-            summary_form: core.workbench.summary_form,
+            summary_provider: core.session.core.settings.summary_provider(),
+            summary_form: core.session.core.settings.summary_form(),
             summary_connected: core.workbench.summary_connected,
             summary_status_text: if core.workbench.summary_connected {
                 "已连接"
@@ -276,18 +279,18 @@ pub(crate) fn project_settings(
             .to_string(),
         },
         personas: PersonasSettingsSnapshot {
-            global_persona_id: core.workbench.global_persona_id.clone(),
+            global_persona_id: playback.global_persona_id.clone(),
             personas: persona_chips.to_vec(),
         },
         announce: AnnounceSettingsSnapshot {
-            announces_turn_start: core.workbench.announces_turn_start,
-            announces_turn_finish: core.workbench.announces_turn_finish,
-            prefix_mode: core.workbench.prefix_mode,
-            custom_prefix: core.workbench.custom_prefix.clone(),
-            introduces_sessions: core.workbench.introduces_sessions,
-            quiet_hours_enabled: core.workbench.quiet_hours_enabled,
-            quiet_hours_start: core.workbench.quiet_hours_start,
-            quiet_hours_end: core.workbench.quiet_hours_end,
+            announces_turn_start: playback.announces_turn_start,
+            announces_turn_finish: playback.announces_turn_finish,
+            prefix_mode: playback.prefix_mode,
+            custom_prefix: playback.custom_prefix.clone(),
+            introduces_sessions: playback.introduces_sessions,
+            quiet_hours_enabled: playback.quiet_hours_enabled,
+            quiet_hours_start: playback.quiet_hours_start,
+            quiet_hours_end: playback.quiet_hours_end,
             bulletin: project_bulletin_settings(core),
         },
         status: StatusSettingsSnapshot {
@@ -297,6 +300,7 @@ pub(crate) fn project_settings(
             max_reports_per_session: RetentionLimits::LIVE.reports_per_session,
             bound_hook_port: core.session.runtime.bound_hook_port(),
             platform_evidence,
+            last_error: core.session.last_error.clone(),
         },
     }
 }
@@ -341,8 +345,8 @@ pub(crate) fn project_onboarding(
         current_step: core.workbench.onboarding_step,
         step_title: core.workbench.onboarding_step.title().to_string(),
         steps: vec![OnboardingStep::Sources, OnboardingStep::Voice, OnboardingStep::Report],
-        is_completed: core.workbench.onboarding_completed,
-        is_deferred: core.workbench.onboarding_deferred,
+        is_completed: core.session.core.settings.playback.onboarding_completed,
+        is_deferred: core.session.core.settings.playback.onboarding_deferred,
         preview_speaker,
         selected_voice_id,
         sources,

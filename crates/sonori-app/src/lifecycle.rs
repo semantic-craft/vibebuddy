@@ -94,9 +94,9 @@ impl LifecycleManager {
         } else {
             None
         };
-        if let Some(path) = &state_json_path {
-            let _ = StateBootstrap::load_from_path_if_exists(path, &mut core);
-        }
+        let load_error = state_json_path
+            .as_ref()
+            .and_then(|path| StateBootstrap::load_from_path_if_exists(path, &mut core).err());
 
         let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
             is_isolated: args.is_isolated(),
@@ -108,6 +108,7 @@ impl LifecycleManager {
         });
 
         let mut host = LiveHostSession::new(core, runtime, state_json_path);
+        host.last_error = load_error;
         if args.lineup_preview || args.open_lineup {
             host.open_window(ShellWindowId::Lineup);
         }

@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    is_canonical_platform, BulletinSettings, PlatformDescriptor, SourcePreferences,
-    SpeakerIdentity, SpeakerProfile, SummaryForm, SummaryProvider,
+    is_canonical_platform, BulletinSettings, PlatformDescriptor, PlaybackPolicySettings,
+    SourcePreferences, SpeakerDeliveryConfig, SpeakerDeliveryOverride, SpeakerIdentity,
+    SpeakerProfile, SummaryForm, SummaryProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,6 +59,10 @@ pub struct DomainSettings {
     pub summary_provider: Option<SummaryProvider>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary_form: Option<SummaryForm>,
+    #[serde(default, skip_serializing_if = "PlaybackPolicySettings::is_default")]
+    pub playback: PlaybackPolicySettings,
+    #[serde(default, with = "delivery_vec_serde", skip_serializing_if = "BTreeMap::is_empty")]
+    pub speaker_delivery: BTreeMap<SpeakerIdentity, SpeakerDeliveryOverride>,
 }
 
 mod speakers_vec_serde {
@@ -101,11 +106,70 @@ impl Default for DomainSettings {
             bulletin: BulletinSettings::default(),
             summary_provider: None,
             summary_form: None,
+            playback: PlaybackPolicySettings::default(),
+            speaker_delivery: BTreeMap::new(),
         }
     }
 }
 
 impl DomainSettings {
+    pub fn summary_provider(&self) -> SummaryProvider {
+        self.summary_provider.unwrap_or(SummaryProvider::Openai)
+    }
+
+    pub fn summary_form(&self) -> SummaryForm {
+        self.summary_form.unwrap_or(SummaryForm::Short)
+    }
+
+    pub fn resolve_delivery(&self, speaker: &SpeakerIdentity) -> SpeakerDeliveryConfig {
+        let resolved = self.resolve_speaker(speaker);
+        let platform = SpeakerIdentity::platform_speaker(&resolved.source);
+        let plat_ov = self.speaker_delivery.get(&platform);
+        let proj_ov = (resolved != platform)
+            .then(|| self.speaker_delivery.get(&resolved))
+            .flatten();
+        let own_ov = (speaker != &resolved && speaker != &platform)
+            .then(|| self.speaker_delivery.get(speaker))
+            .flatten();
+
+        let inherited = match (proj_ov, plat_ov) {
+            (Some(proj), Some(plat)) => SpeakerDeliveryOverride {
+                rate_milli: proj.rate_milli.or(plat.rate_milli),
+                volume_milli: proj.volume_milli.or(plat.volume_milli),
+                muted: proj.muted.or(plat.muted),
+                persona_id: proj.persona_id.clone().or_else(|| plat.persona_id.clone()),
+                delivery_id: proj.delivery_id.clone().or_else(|| plat.delivery_id.clone()),
+                custom_delivery_cue: proj
+                    .custom_delivery_cue
+                    .clone()
+                    .or_else(|| plat.custom_delivery_cue.clone()),
+                reading_shape: proj.reading_shape.or(plat.reading_shape),
+            },
+            (Some(proj), None) => proj.clone(),
+            (None, Some(plat)) => plat.clone(),
+            (None, None) => return SpeakerDeliveryConfig::default(),
+        };
+
+        match own_ov {
+            Some(own) => own.resolve_with(Some(&inherited)),
+            None => inherited.resolve_with(None),
+        }
+    }
+
+    pub fn resolve_persona_id(&self, speaker: &SpeakerIdentity) -> Option<String> {
+        self.resolve_delivery(speaker)
+            .persona_id
+            .or_else(|| self.playback.global_persona_id.clone())
+    }
+
+    pub fn reading_shape(&self, speaker: &SpeakerIdentity) -> SummaryForm {
+        self.resolve_delivery(speaker).reading_shape.unwrap_or_else(|| self.summary_form())
+    }
+
+    pub fn delivery_mut(&mut self, speaker: SpeakerIdentity) -> &mut SpeakerDeliveryOverride {
+        self.speaker_delivery.entry(speaker).or_default()
+    }
+
     pub fn from_raw_state_json(raw: &str) -> Result<Self, serde_json::Error> {
         let parsed: Self = serde_json::from_str(raw)?;
         Ok(parsed.sanitized())
@@ -175,7 +239,53 @@ impl DomainSettings {
             })
             .collect();
         self.bulletin = self.bulletin.sanitized();
+        self.playback = self.playback.sanitized();
+        self.speaker_delivery.retain(|speaker, config| {
+            config.rate_milli = config.rate_milli.map(|v| v.clamp(500, 2000));
+            config.volume_milli = config.volume_milli.map(|v| v.min(2000));
+            config.custom_delivery_cue = config
+                .custom_delivery_cue
+                .take()
+                .map(|c| c.trim().to_string())
+                .filter(|c| !c.is_empty());
+            is_canonical_platform(&speaker.source) && !config.is_empty()
+        });
 
         self
+    }
+}
+
+mod delivery_vec_serde {
+    use super::*;
+    use serde::{Deserializer, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct Entry {
+        speaker: SpeakerIdentity,
+        #[serde(flatten)]
+        config: SpeakerDeliveryOverride,
+    }
+
+    pub fn serialize<S: Serializer>(
+        map: &BTreeMap<SpeakerIdentity, SpeakerDeliveryOverride>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        map.iter()
+            .map(|(speaker, config)| Entry {
+                speaker: speaker.clone(),
+                config: config.clone(),
+            })
+            .collect::<Vec<_>>()
+            .serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<SpeakerIdentity, SpeakerDeliveryOverride>, D::Error> {
+        let entries = Option::<Vec<Entry>>::deserialize(deserializer)?.unwrap_or_default();
+        Ok(entries
+            .into_iter()
+            .map(|entry| (entry.speaker, entry.config))
+            .collect())
     }
 }

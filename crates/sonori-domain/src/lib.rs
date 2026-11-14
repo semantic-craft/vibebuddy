@@ -10,6 +10,8 @@ pub mod speaker;
 
 #[cfg(test)]
 mod tests_bulletin;
+#[cfg(test)]
+mod tests_delivery;
 
 pub use bulletin::*;
 pub use reducer::*;
