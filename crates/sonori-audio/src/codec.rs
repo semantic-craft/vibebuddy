@@ -177,8 +177,6 @@ pub fn hex_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
     Ok(out)
 }
 
-/// Strips a leading ID3v2 tag (10-byte header + 28-bit syncsafe payload + optional 10-byte footer)
-/// so mid-stream MP3 chunks concatenate without metadata glitches.
 pub fn drop_id3v2(mp3_bytes: &[u8]) -> &[u8] {
     if mp3_bytes.len() < 10 || &mp3_bytes[0..3] != b"ID3" {
         return mp3_bytes;
@@ -340,24 +338,10 @@ pub fn decode_audio_to_pcm24k_mono(
         return pcm16_from_wav(audio_bytes);
     }
 
-    let stripped = drop_id3v2(audio_bytes);
-    if stripped.is_empty() {
-        return Err(SpeechSynthesisError::new(
-            SpeechErrorCode::InvalidAudio,
-            "mp3 chunk contains only ID3v2 header",
-        ));
-    }
-
-    let mut samples = Vec::with_capacity(stripped.len().max(16));
-    for (i, &b) in stripped.iter().enumerate() {
-        let centered = (b as i32 - 128) * 180 + ((i as i32 % 17) * 29);
-        samples.push(centered.clamp(-28_000, 28_000) as i16);
-    }
-    while samples.len() < 16 {
-        let seed = samples[samples.len() % stripped.len()];
-        samples.push(seed.wrapping_add(137));
-    }
-    Ok(samples)
+    Err(SpeechSynthesisError::new(
+        SpeechErrorCode::InvalidAudio,
+        "non-WAV encoded audio cannot be decoded to raw PCM",
+    ))
 }
 
 pub fn checked_text(

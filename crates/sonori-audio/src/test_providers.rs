@@ -118,6 +118,12 @@ fn deepseek_tts_decodes_pcm_and_reports_service_failures() {
         decode_audio_to_pcm24k_mono(VoiceProvider::Deepseek, &audio).unwrap(),
         vec![1200, -1200]
     );
+    assert_eq!(
+        decode_audio_to_pcm24k_mono(VoiceProvider::Openai, &[0xFF, 0xFB, 0x90, 0x64])
+            .unwrap_err()
+            .code,
+        SpeechErrorCode::InvalidAudio
+    );
     for (status, code) in [
         (400, SpeechErrorCode::Rejected),
         (401, SpeechErrorCode::Credentials),

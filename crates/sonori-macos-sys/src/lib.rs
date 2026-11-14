@@ -1,4 +1,5 @@
 pub mod appkit;
+pub mod audio_player;
 pub mod capsule;
 pub mod focus;
 pub mod http;
@@ -31,8 +32,9 @@ pub use keychain::{
     ERR_SEC_USER_CANCELED, GEMINI_CREDENTIAL_ID,
 };
 pub use language::{LanguageCheckResult, MacosLanguageRecognizer, TextLanguageCheck};
+pub use audio_player::MacosAudioPlayer;
 pub use speech::{
-    split_text_into_bounded_chunks, AvSpeechEngine, MacosAudioPlayer, PlaybackOutcome,
-    SystemSpeechStarted, SystemVoiceParams,
+    split_text_into_bounded_chunks, AvSpeechEngine, PlaybackOutcome, SystemSpeechStarted,
+    SystemVoiceParams,
 };
 pub use vault::CredentialVault;
