@@ -268,8 +268,12 @@ fn credential_read_and_delete_errors_surface_explicitly() {
             }
         }
 
-        fn upsert(&self, _s: &str, _a: &str, _l: &str, _v: &str) -> Result<(), i32> {
-            Ok(())
+        fn upsert(&self, service: &str, _a: &str, _l: &str, _v: &str) -> Result<(), i32> {
+            if service.ends_with(".deepseek") {
+                Err(ERR_SEC_AUTH_FAILED)
+            } else {
+                Ok(())
+            }
         }
 
         fn delete(&self, service: &str, _account: &str) -> Result<(), i32> {
@@ -312,6 +316,12 @@ fn credential_read_and_delete_errors_surface_explicitly() {
             provider: VoiceProvider::Grok,
         })
         .unwrap();
+    cmd_tx
+        .send(RuntimeCommand::SaveProviderSecret {
+            provider: VoiceProvider::Deepseek,
+            secret: "sk-fail".to_string(),
+        })
+        .unwrap();
     cmd_tx.send(RuntimeCommand::Shutdown).unwrap();
     worker.join().unwrap();
 
@@ -340,15 +350,21 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         session.provider_states.get(&VoiceProvider::Grok),
         Some(&ProviderConnectionState::Verified { env_managed: false })
     );
+    assert_eq!(
+        session.provider_states.get(&VoiceProvider::Deepseek),
+        Some(&ProviderConnectionState::NotConnected)
+    );
     assert!(session.credential_error(VoiceProvider::Openai).is_some());
     assert!(session.credential_error(VoiceProvider::Gemini).is_some());
     assert!(session.credential_error(VoiceProvider::Grok).is_some());
+    assert!(session.credential_error(VoiceProvider::Deepseek).is_some());
     assert!(session.last_error.is_some());
     session.clear_credential_error(VoiceProvider::Openai);
     assert!(session.credential_error(VoiceProvider::Openai).is_none());
     assert!(session.last_error.is_some());
     session.clear_credential_error(VoiceProvider::Gemini);
     session.clear_credential_error(VoiceProvider::Grok);
+    session.clear_credential_error(VoiceProvider::Deepseek);
     assert_eq!(session.last_error, None);
     session.shutdown();
 }

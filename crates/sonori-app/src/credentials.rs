@@ -1,7 +1,5 @@
 use crate::runtime::{RuntimeCommand, RuntimeEvent};
-use sonori_contract::{
-    CredentialReadStatus, ProviderConnectionState, SpeechErrorCode, VoiceProvider,
-};
+use sonori_contract::{CredentialReadStatus, ProviderConnectionState, VoiceProvider};
 use sonori_macos_sys::{CredentialSlot, CredentialVault, InMemoryKeychainBackend};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -141,13 +139,7 @@ fn mutation_failed_event(
     err: sonori_contract::CredentialMutationError,
     env_managed: bool,
 ) -> RuntimeEvent {
-    let (mut st, read_err) = read_status_event(vault, cache, provider, env_managed);
-    if !matches!(st, ProviderConnectionState::Verified { .. }) && read_err.is_none() {
-        st = ProviderConnectionState::TestFailed {
-            reason: SpeechErrorCode::Credentials,
-            env_managed,
-        };
-    }
+    let (st, read_err) = read_status_event(vault, cache, provider, env_managed);
     let detail = read_err.map_or_else(
         || format!("{op_label} {} 密钥失败 ({err:?})", provider.slug()),
         |re| format!("{op_label} {} 密钥失败 ({err:?})；{re}", provider.slug()),
@@ -233,7 +225,7 @@ pub fn spawn_credential_worker_with_vault(
                                     provider,
                                     "删除",
                                     err,
-                                    false,
+                                    env_managed,
                                 ));
                             }
                         }
