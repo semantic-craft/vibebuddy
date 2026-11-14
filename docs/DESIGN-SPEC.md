@@ -1,6 +1,6 @@
 # Sonori 现行设计规范
 
-菜单栏常驻的小工具：任务完成或需要确认时按说话者规则提示或朗读。产品进度见 [HANDOFF](HANDOFF.md)，实现入口见 [AGENTS](../AGENTS.md)。本页替代早期 UI v1 方案与原型快照。
+菜单栏常驻的小工具：任务完成或需要确认时按说话者规则提示或朗读。架构边界见 [ARCHITECTURE](ARCHITECTURE.md)，实现入口见 [AGENTS](../AGENTS.md)。本页替代早期 UI v1 方案与原型快照。
 
 ## 界面与行为
 
@@ -40,7 +40,7 @@
 
 平台原始 App 图标在 `platforms/macos/Sources/SonoriMacOS/Resources/`（来源见同目录 `NOTICE.md`）；品牌矢量路径在 `BrandPaths.swift`，渲染在 `SVGPathShape.swift`。Tokens 与平台品牌标识在 [Theme.swift](../platforms/macos/Sources/SonoriMacOS/Theme.swift)；六态菜单栏铃铛与状态栏项管理在 [SuzuGlyph.swift](../platforms/macos/Sources/SonoriMacOS/SuzuGlyph.swift)。使用共享间距与点击区，不在文档复制一份常量。
 
-样式规则参考 Apple HIG、系统字体和本仓库 Theme。架构与构建验证入口为 `python3 scripts/check-rust-migration.py` 与 `scripts/check`；行为验证见 AGENTS。
+样式规则参考 Apple HIG、系统字体和本仓库 Theme。架构与构建验证入口为 `python3 scripts/check-architecture.py` 与 `scripts/check`；行为验证见 AGENTS。
 
 ## AX：标识符、标签、给其他 agent 的约定
 - **identifier 命名：** `sonori.<区域>.<元素>[.<id>]`，例如：

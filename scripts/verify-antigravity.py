@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -60,62 +61,63 @@ def main() -> int:
                 )
 
     data = Path(tempfile.mkdtemp(prefix="sonori-agy-qa-")).resolve()
-    subprocess.run(
-        [
-            sys.executable,
-            str(INSTALLER),
-            "install",
-            "--home",
-            str(data),
-            "--agents",
-            "antigravity",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    hooks_json_path = data / ".gemini/config/hooks.json"
-    hooks_cfg = json.loads(hooks_json_path.read_text(encoding="utf-8"))
-    if sorted(hooks_cfg.get("sonori", {}).keys()) != ["Stop"]:
-        raise RuntimeError(f"unexpected Antigravity hooks.json: {hooks_cfg!r}")
-
-    token_file = data / "Library/Application Support/Sonori/hook-token"
-    hook_script = data / "Library/Application Support/Sonori/bin/sonori-hook.sh"
-    if not token_file.is_file() or not hook_script.is_file():
-        raise RuntimeError("sonori-hooks.py did not create hook-token and sonori-hook.sh")
-
-    port = free_port()
-    status_file = data / "hook-preview-status.json"
-    env = {
-        k: os.environ[k]
-        for k in ("PATH", "HOME", "TMPDIR", "LANG")
-        if k in os.environ
-    }
-    child = subprocess.Popen(
-        [
-            sys.executable,
-            str(LIFECYCLE),
-            "run",
-            "--app",
-            str(APP),
-            "--preview",
-            "hook",
-            "--pipeline-fixture",
-            "--minutes",
-            "2",
-            "--data-directory",
-            str(data),
-            "--hook-port",
-            str(port),
-            "--hook-token-file",
-            str(token_file),
-        ],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    child = None
     try:
+        subprocess.run(
+            [
+                sys.executable,
+                str(INSTALLER),
+                "install",
+                "--home",
+                str(data),
+                "--agents",
+                "antigravity",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        hooks_json_path = data / ".gemini/config/hooks.json"
+        hooks_cfg = json.loads(hooks_json_path.read_text(encoding="utf-8"))
+        if sorted(hooks_cfg.get("sonori", {}).keys()) != ["Stop"]:
+            raise RuntimeError(f"unexpected Antigravity hooks.json: {hooks_cfg!r}")
+
+        token_file = data / "Library/Application Support/Sonori/hook-token"
+        hook_script = data / "Library/Application Support/Sonori/bin/sonori-hook.sh"
+        if not token_file.is_file() or not hook_script.is_file():
+            raise RuntimeError("sonori-hooks.py did not create hook-token and sonori-hook.sh")
+
+        port = free_port()
+        status_file = data / "hook-preview-status.json"
+        env = {
+            k: os.environ[k]
+            for k in ("PATH", "HOME", "TMPDIR", "LANG")
+            if k in os.environ
+        }
+        child = subprocess.Popen(
+            [
+                sys.executable,
+                str(LIFECYCLE),
+                "run",
+                "--app",
+                str(APP),
+                "--preview",
+                "hook",
+                "--pipeline-fixture",
+                "--minutes",
+                "2",
+                "--data-directory",
+                str(data),
+                "--hook-port",
+                str(port),
+                "--hook-token-file",
+                str(token_file),
+            ],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         wait_for(
             lambda: (
                 status := json.loads(status_file.read_text(encoding="utf-8"))
@@ -452,13 +454,14 @@ def main() -> int:
         )
         return 0
     finally:
-        if child.poll() is None:
+        if child is not None and child.poll() is None:
             child.terminate()
             try:
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
+        shutil.rmtree(data, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -162,6 +162,22 @@ class LifecycleTests(unittest.TestCase):
         unregister.assert_called_once_with(directory / 'Sonori QA.app')
 
     @patch.object(life, 'stopped')
+    @patch.object(life, 'unregister')
+    def test_recovery_unlinks_orphan_smoke_report(self, unregister, stopped):
+        sessions = self.root / 'sessions'; sessions.mkdir()
+        directory = sessions / ('c' * 32)
+        directory.mkdir()
+        (directory / 'owner.json').write_text(json.dumps({'owner': life.OWNER, 'id': directory.name}))
+        (directory / 'Sonori QA.app').mkdir()
+        (directory / 'child.pid').write_text('999')
+        smoke = self.root / 'sonori-m1-smoke-999.json'
+        smoke.write_text('{}')
+        life.recover(sessions)
+        self.assertFalse(directory.exists())
+        self.assertFalse(smoke.exists())
+        unregister.assert_called_once_with(directory / 'Sonori QA.app')
+
+    @patch.object(life, 'stopped')
     @patch.object(life, 'unregister', side_effect=RuntimeError('denied'))
     def test_failed_cleanup_retains_owned_record_for_retry(self, unregister, stopped):
         directory = self.owned()
@@ -216,14 +232,16 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(metadata['CFBundleDisplayName'], 'Sonori QA')
             self.assertNotIn('XAI_API_KEY', kwargs['env'])
             self.assertEqual(len(kwargs['pass_fds']), 2)
+            (self.root / 'sonori-m1-smoke-123.json').write_text('{}')
             class Child:
                 pid = 123
                 def wait(self): return 0
                 def poll(self): return 0
             return Child()
         command.side_effect = self.command
-        with patch.object(life.subprocess, 'Popen', side_effect=spawn), patch.object(life, 'unregister') as unregister:
+        with patch.dict(os.environ, {'TMPDIR': str(self.root)}), patch.object(life.subprocess, 'Popen', side_effect=spawn), patch.object(life, 'unregister') as unregister:
             self.assertEqual(life.run(self.source, 'lineup'), 0)
+        self.assertFalse((self.root / 'sonori-m1-smoke-123.json').exists())
         self.assertEqual(captured['argv'][1:], ['--ui-smoke-test', '--qa-lifetime-seconds', '1800', '--lineup-preview'])
         self.assertEqual([p.name for p in sessions.iterdir()], ['qa.lock'])
         unregister.assert_called_once()
@@ -400,7 +418,7 @@ class SmokeEvidenceTests(unittest.TestCase):
 class EntryContractTests(unittest.TestCase):
     def test_public_entrypoints_use_owned_verification(self):
         root = Path(__file__).resolve().parent.parent
-        for name in ('README.md', 'AGENTS.md', 'docs/HANDOFF.md'):
+        for name in ('README.md', 'AGENTS.md', 'docs/INSTALL.md'):
             text = (root / name).read_text()
             self.assertNotIn('open dist/Sonori.app', text, name)
             self.assertNotIn('open -n dist/Sonori.app', text, name)

@@ -1,6 +1,6 @@
 # Sonori 架构
 
-Sonori 使用 Rust 内核、版本化 C ABI 与 macOS 原生 AppKit／SwiftUI 宿主。当前产品行为见 [DECISIONS](DECISIONS.md)，界面约束见 [DESIGN-SPEC](DESIGN-SPEC.md)，交付状态见 [HANDOFF](HANDOFF.md)。
+Sonori 使用 Rust 内核、版本化 C ABI 与 macOS 原生 AppKit／SwiftUI 宿主。当前产品行为见 [DECISIONS](DECISIONS.md)，界面约束见 [DESIGN-SPEC](DESIGN-SPEC.md)。
 
 ## 状态与模块所有权
 
@@ -22,7 +22,7 @@ AppKit 管理窗口生命周期与不抢焦点的胶囊；SwiftUI 渲染阵容�
 ## 工程约束
 
 - 不依赖 GPUI 或 WebView，不保留旧 Swift 业务实现、SQLite 导入器或虚拟无障碍树。
-- Rust 文件最多 800 行，原生 Swift 文件最多 500 行；边界与测试基线由 `scripts/check-rust-migration.py` 校验。检查不改写受版本管理的文件。
+- Rust 文件最多 800 行，原生 Swift 文件最多 500 行；边界与测试基线由 `scripts/check-architecture.py` 校验。检查不改写受版本管理的文件。
 - `scripts/check` 统一运行 Rust、Swift 和离线脚本回归；黄金向量在 `Tests/golden`。
 - `bash scripts/build-app.sh` 将 Rust 静态库与原生宿主打包为 `dist/Sonori.app`。隔离运行与日常安装统一走 `scripts/app-lifecycle.py`，约束见 [AGENTS](../AGENTS.md)。
-- 开发产物留在忽略目录，现行状态只写 HANDOFF 与进度页；已完成的迁移队列、接力提示与验收流水账不留在源码树。
+- 编译与打包产物留在忽略目录；源码树只保留现行代码、回归测试与产品文档。

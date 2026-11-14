@@ -303,7 +303,7 @@ def main() -> int:
         golden_vectors,
         files_over_budget,
     )
-    print("check-rust-migration: PASS")
+    print("check-architecture: PASS")
     return 0
 
 

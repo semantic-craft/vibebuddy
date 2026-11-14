@@ -8,11 +8,11 @@ import tempfile
 import unittest
 
 CHECK = Path(__file__).resolve().with_name("check")
-CHECK_MIGRATION = Path(__file__).resolve().with_name("check-rust-migration.py")
+CHECK_ARCH = Path(__file__).resolve().with_name("check-architecture.py")
 
 
-def load_migration_gate():
-    spec = importlib.util.spec_from_file_location("check_rust_migration", CHECK_MIGRATION)
+def load_architecture_gate():
+    spec = importlib.util.spec_from_file_location("check_architecture", CHECK_ARCH)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -43,7 +43,7 @@ class CheckTests(unittest.TestCase):
             self.assertIn("cargo build --release -p sonori-host-api", steps)
 
     def test_macos_overlay_panel_gate_blocks_raw_nspanel_and_hides_on_deactivate(self):
-        gate = load_migration_gate()
+        gate = load_architecture_gate()
         with tempfile.TemporaryDirectory() as temp:
             sources = Path(temp) / "SonoriMacOS"
             sources.mkdir(parents=True)
