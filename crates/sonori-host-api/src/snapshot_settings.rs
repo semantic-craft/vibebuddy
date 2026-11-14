@@ -226,7 +226,7 @@ pub(crate) fn project_settings(
                 shows_overflow_menu: st.shows_overflow_menu(),
                 connection_state: st,
                 default_voice_id: LiveHostSession::default_voice_for_provider(prov).to_string(),
-                last_error: core.session.credential_errors.get(&prov).cloned(),
+                last_error: core.session.credential_error(prov).map(str::to_string),
             }
         })
         .collect();

@@ -340,10 +340,16 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         session.provider_states.get(&VoiceProvider::Grok),
         Some(&ProviderConnectionState::Verified { env_managed: false })
     );
-    assert!(session.credential_errors.contains_key(&VoiceProvider::Openai));
-    assert!(session.credential_errors.contains_key(&VoiceProvider::Gemini));
-    assert!(session.credential_errors.contains_key(&VoiceProvider::Grok));
+    assert!(session.credential_error(VoiceProvider::Openai).is_some());
+    assert!(session.credential_error(VoiceProvider::Gemini).is_some());
+    assert!(session.credential_error(VoiceProvider::Grok).is_some());
     assert!(session.last_error.is_some());
+    session.clear_credential_error(VoiceProvider::Openai);
+    assert!(session.credential_error(VoiceProvider::Openai).is_none());
+    assert!(session.last_error.is_some());
+    session.clear_credential_error(VoiceProvider::Gemini);
+    session.clear_credential_error(VoiceProvider::Grok);
+    assert_eq!(session.last_error, None);
     session.shutdown();
 }
 

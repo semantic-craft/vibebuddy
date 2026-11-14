@@ -222,8 +222,7 @@ impl SmokeRunner {
         );
         record(
             "settingsZoomDisabled",
-            !machine.window_allows_zoom(ShellWindowId::Settings)
-                && machine.window_allows_zoom(ShellWindowId::Lineup),
+            !ShellWindowId::Settings.allows_zoom() && ShellWindowId::Lineup.allows_zoom(),
         );
 
         machine.step(HostTransition::SelectSettingsPanel {

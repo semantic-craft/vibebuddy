@@ -73,9 +73,7 @@ pub fn spawn_credential_worker(
             cred_cache.lock().unwrap().insert(provider, secret);
             let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
                 provider,
-                connected: true,
-                env_managed: true,
-                state: None,
+                state: ProviderConnectionState::Verified { env_managed: true },
                 error: None,
             });
         }
@@ -105,24 +103,19 @@ fn read_status_event(
     cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     provider: VoiceProvider,
     env_managed: bool,
-) -> (bool, ProviderConnectionState, Option<String>) {
+) -> (ProviderConnectionState, Option<String>) {
     match vault.read(&CredentialSlot::Voice(provider)) {
         CredentialReadStatus::Loaded(secret) if !secret.trim().is_empty() => {
             cache.lock().unwrap().insert(provider, secret);
-            (
-                true,
-                ProviderConnectionState::Verified { env_managed },
-                None,
-            )
+            (ProviderConnectionState::Verified { env_managed }, None)
         }
         CredentialReadStatus::Loaded(_) | CredentialReadStatus::Missing => {
             cache.lock().unwrap().remove(&provider);
-            (false, ProviderConnectionState::NotConnected, None)
+            (ProviderConnectionState::NotConnected, None)
         }
         CredentialReadStatus::Denied(code) => {
             cache.lock().unwrap().remove(&provider);
             (
-                false,
                 ProviderConnectionState::KeychainReadDenied,
                 Some(format!(
                     "读取 {} 钥匙串密钥被拒绝 (OSStatus {code})",
@@ -133,7 +126,6 @@ fn read_status_event(
         CredentialReadStatus::TimedOut => {
             cache.lock().unwrap().remove(&provider);
             (
-                false,
                 ProviderConnectionState::KeychainTimedOut,
                 Some(format!("读取 {} 钥匙串密钥超时", provider.slug())),
             )
@@ -149,8 +141,8 @@ fn mutation_failed_event(
     err: sonori_contract::CredentialMutationError,
     env_managed: bool,
 ) -> RuntimeEvent {
-    let (connected, mut st, read_err) = read_status_event(vault, cache, provider, env_managed);
-    if !connected && read_err.is_none() {
+    let (mut st, read_err) = read_status_event(vault, cache, provider, env_managed);
+    if !matches!(st, ProviderConnectionState::Verified { .. }) && read_err.is_none() {
         st = ProviderConnectionState::TestFailed {
             reason: SpeechErrorCode::Credentials,
             env_managed,
@@ -162,9 +154,7 @@ fn mutation_failed_event(
     );
     RuntimeEvent::CredentialStatusUpdated {
         provider,
-        connected,
-        env_managed,
-        state: Some(st),
+        state: st,
         error: Some(detail),
     }
 }
@@ -189,12 +179,10 @@ pub fn spawn_credential_worker_with_vault(
                     if !p.requires_api_key() {
                         continue;
                     }
-                    let (connected, st, error) = read_status_event(vault, cache, p, managed);
+                    let (state, error) = read_status_event(vault, cache, p, managed);
                     let _ = tx.send(RuntimeEvent::CredentialStatusUpdated {
                         provider: p,
-                        connected,
-                        env_managed: managed,
-                        state: Some(st),
+                        state,
                         error,
                     });
                 }
@@ -212,9 +200,7 @@ pub fn spawn_credential_worker_with_vault(
                                 cred_cache.lock().unwrap().insert(provider, secret);
                                 let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
                                     provider,
-                                    connected: true,
-                                    env_managed,
-                                    state: None,
+                                    state: ProviderConnectionState::Verified { env_managed },
                                     error: None,
                                 });
                             }
@@ -236,9 +222,7 @@ pub fn spawn_credential_worker_with_vault(
                                 cred_cache.lock().unwrap().remove(&provider);
                                 let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
                                     provider,
-                                    connected: false,
-                                    env_managed: false,
-                                    state: Some(ProviderConnectionState::NotConnected),
+                                    state: ProviderConnectionState::NotConnected,
                                     error: None,
                                 });
                             }

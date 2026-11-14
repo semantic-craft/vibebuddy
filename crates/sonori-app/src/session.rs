@@ -4,8 +4,8 @@ use crate::runtime::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
 use sonori_audio::{format_news_broadcast, resolve_project_name};
 use sonori_contract::{
     BroadcastMode, CoreReducer, DomainCommand, DomainEffect, GenerationId, HostTransition,
-    ProviderAction, ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeechErrorCode,
-    UserIntent, VoiceProvider,
+    ProviderAction, ProviderConnectionState, ShellWindowId, SpeakerIdentity, UserIntent,
+    VoiceProvider,
 };
 use sonori_domain::CoreState;
 use sonori_ingest::{HookInstaller, PlatformId};
@@ -20,7 +20,7 @@ pub struct LiveHostSession {
     pub core: CoreState,
     pub machine: HostShellMachine,
     pub provider_states: BTreeMap<VoiceProvider, ProviderConnectionState>,
-    pub credential_errors: BTreeMap<VoiceProvider, String>,
+    credential_errors: BTreeMap<VoiceProvider, String>,
     pub runtime: AsyncResidentRuntime,
     pub state_json_path: Option<PathBuf>,
     pub last_error: Option<String>,
@@ -56,6 +56,15 @@ impl LiveHostSession {
 
     pub fn set_persistence_error(&mut self, error: Option<String>) {
         self.persistence_error = error;
+        self.sync_last_error();
+    }
+
+    pub fn credential_error(&self, provider: VoiceProvider) -> Option<&str> {
+        self.credential_errors.get(&provider).map(String::as_str)
+    }
+
+    pub fn clear_credential_error(&mut self, provider: VoiceProvider) {
+        self.credential_errors.remove(&provider);
         self.sync_last_error();
     }
 
@@ -376,24 +385,10 @@ impl LiveHostSession {
                 }
                 RuntimeEvent::CredentialStatusUpdated {
                     provider,
-                    connected,
-                    env_managed,
                     state,
                     error,
                 } => {
-                    let st = state.unwrap_or_else(|| {
-                        if connected {
-                            ProviderConnectionState::Verified { env_managed }
-                        } else if error.is_some() {
-                            ProviderConnectionState::TestFailed {
-                                reason: SpeechErrorCode::Credentials,
-                                env_managed,
-                            }
-                        } else {
-                            ProviderConnectionState::NotConnected
-                        }
-                    });
-                    self.provider_states.insert(provider, st);
+                    self.provider_states.insert(provider, state);
                     if let Some(err) = error {
                         self.credential_errors.insert(provider, err);
                     } else {

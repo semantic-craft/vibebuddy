@@ -77,9 +77,7 @@ pub enum RuntimeEvent {
     },
     CredentialStatusUpdated {
         provider: VoiceProvider,
-        connected: bool,
-        env_managed: bool,
-        state: Option<sonori_contract::ProviderConnectionState>,
+        state: sonori_contract::ProviderConnectionState,
         error: Option<String>,
     },
     ProviderAuditionFinished {
@@ -502,7 +500,7 @@ impl AsyncResidentRuntime {
                 match ev {
                     RuntimeEvent::CredentialStatusUpdated {
                         provider: VoiceProvider::Openai,
-                        connected: true,
+                        state: sonori_contract::ProviderConnectionState::Verified { .. },
                         ..
                     } => {
                         saw_cred = true;
