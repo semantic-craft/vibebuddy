@@ -5,7 +5,7 @@
 ## 版本与交付（2026-11-12 · v0.16.0）
 
 - 开发基线：现行 Hook 脚本位于 `scripts/hooks/`；新增全对话零留存 O(1) 流式脉络读取器（`crates/sonori-ingest/src/arc.rs` / `ConversationArc`）、四要素整点新闻简讯管道与 OpenAI `gpt-5.6-luna` 默认摘要协议（`crates/sonori-audio/src/briefing.rs`）及调试态开发凭据内存隔离工作线程（`crates/sonori-app/src/credentials.rs`）。本次 `scripts/check` 通过（77 项 Rust、24 项 Swift 与离线回归）。
-- DeepSeek 接入（#413，2026-11-14）：语音与试听可选海星／暗潮，摘要及静音简报使用 `deepseek-flash` 非思考模式，共用现有服务商密钥；本次离线门禁（81 项 Rust、24 项 Swift 及脚本回归）、打包与隔离 App 音色／摘要引擎切换通过。真实 DeepSeek 服务和人耳听感未验证，本次未发布或安装日常 App。
+- DeepSeek 接入（#414，2026-11-14）：语音与试听可选海星／暗潮，摘要及静音简报使用 `deepseek-flash` 非思考模式，共用现有服务商密钥；离线门禁（81 项 Rust、24 项 Swift 及脚本回归）、打包与隔离 App 音色／摘要引擎切换通过。本机日常 `~/Applications/Sonori.app` 已从含此改动的 main 更新为 0.16.0 build 35，沿用 Apple Development 固定签名，经生命周期入口备份、安装并按登录环境启动，签名与程序逐字节比对通过。真实 DeepSeek 服务和人耳听感由用户亲自试听，尚未确认；未发布新版本。
 - 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；统一保留 6 个受支持平台（`cindy`、`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。
 - 整点简讯与多轮脉络：从字节 0 流式扫描 Antigravity／Codex／DSH 全对话（单行缓冲上限 256 KiB，超长工具输出原地排水不留存），缺顶层 `cwd` 时从 `<user_information>` 或 `session_meta` 提取工作区归并说话者；即便末轮仅输入「继续」，仍保留第 1 轮立项初衷与前序阶段脉络，改写为 2 至 3 句不念原始目录名、不念平台／智能体名、无机械「快讯」前缀的自然整点简讯。
 - Antigravity 逆向与全自动验收：对齐 `waitingSteps`／`ask_question` 需确认提示、`parentConversationId` 子代理过滤与 `USER_CANCELED` 取消抑制；`python3 scripts/verify-antigravity.py` 支持主仓与 git worktree 自动经 `.envrc` 加载 `OPENAI_API_KEY`，完成 `gpt-5.6-luna` 多轮整点简讯、`gpt-4o-mini-tts`（`openai:marin`）语音合成及隔离 `Sonori.app` 全链路验证。
@@ -23,12 +23,13 @@ python3 scripts/verify-antigravity.py    # 默认加载 OPENAI_API_KEY：隔离 
 python3 scripts/verify-cindy.py          # 真实 Cindy 插件 worker + 隔离 Sonori HTTP 接收与播放闭环
 ```
 
-### 用户验收清单（仅剩物理声学听感，约 3 分钟）
+### 用户验收清单（按需试听）
 
-自动化已覆盖 Hook 安装、多轮 `Stop`、`transcript_full.jsonl` 截断回查、`ask_question` 需确认提示、子代理过滤及 OpenAI `gpt-4o-mini-tts` 在线音频返回；仅剩物理扬声器听感由人耳按需确认：
+自动化已覆盖 Hook 安装、多轮 `Stop`、`transcript_full.jsonl` 截断回查、`ask_question` 需确认提示、子代理过滤及 OpenAI `gpt-4o-mini-tts` 在线音频返回。DeepSeek 本次仅用 fixture 与内存凭据验证，日常版已安装，用户选择亲自试听：
 
 | 项 | 防什么 | 已有证据 | 为什么必须人做 | 时间 |
 |---|---|---|---|---|
+| 选海星或暗潮，点「试听当前组合」听一句 | 真实 DeepSeek 服务可用，声音与停顿可接受 | 官方请求、PCM 解码、错误传递、隔离界面选声及本次日常安装／启动已验证；未调用真实 DeepSeek | 用户指定亲自试听，主观音质与物理扬声器听感需人判断 | 1 分钟 |
 | 日常使用 Antigravity 或 Codex 完成一轮长回复任务时，顺便听一句日语短讯或所选人设语速／停顿是否自然 | 物理扬声器音量／语速过快，或真实 LLM 生成的日语短讯在口语断句上拗口 | `scripts/verify-antigravity.py` 已实测 `gpt-4o-mini-tts`（`openai:marin`）返回 48 KB 音频并完成隔离播放；黄金向量覆盖摘要长度与句数限制 | 物理声学自然度与主观好不好听只能由人耳判断 | 3 分钟 |
 
 ## 已知限制
