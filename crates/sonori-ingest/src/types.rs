@@ -481,28 +481,28 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+fn is_symlink_or_unreadable(path: &Path) -> bool {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => meta.file_type().is_symlink(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => true,
+    }
+}
+
 pub fn has_symlink_component(home: &Path, target: &Path) -> bool {
-    if !target.starts_with(home) {
+    if !target.starts_with(home) || is_symlink_or_unreadable(home) {
         return true;
     }
-    if let Ok(meta) = fs::symlink_metadata(home) {
-        if meta.file_type().is_symlink() {
-            return true;
-        }
-    }
-    let rel = match target.strip_prefix(home) {
-        Ok(r) => r,
-        Err(_) => return true,
+    let Ok(rel) = target.strip_prefix(home) else {
+        return true;
     };
     let mut cur = home.to_path_buf();
     for comp in rel.components() {
         match comp {
             Component::Normal(part) => {
                 cur.push(part);
-                if let Ok(meta) = fs::symlink_metadata(&cur) {
-                    if meta.file_type().is_symlink() {
-                        return true;
-                    }
+                if is_symlink_or_unreadable(&cur) {
+                    return true;
                 }
             }
             Component::CurDir => {}

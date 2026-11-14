@@ -113,13 +113,17 @@ int sonori_open_readonly_nofollow(const char *path_utf8) {
     return open(path_utf8, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
 }
 
-int sonori_open_child_readonly_nofollow(const char *dir_utf8, const char *name_utf8) {
-    if (!dir_utf8 || dir_utf8[0] == '\0' || !name_utf8 || name_utf8[0] == '\0') { errno = EINVAL; return -1; }
-    int dir_fd = open(dir_utf8, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dir_fd < 0) { return -1; }
-    int fd = openat(dir_fd, name_utf8, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    int saved = errno;
-    close(dir_fd);
-    errno = saved;
-    return fd;
+int sonori_open_dir_nofollow(const char *path_utf8) {
+    if (!path_utf8 || path_utf8[0] == '\0') { errno = EINVAL; return -1; }
+    return open(path_utf8, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+}
+
+int sonori_openat_dir_nofollow(int dir_fd, const char *name_utf8) {
+    if (dir_fd < 0 || !name_utf8 || name_utf8[0] == '\0') { errno = EINVAL; return -1; }
+    return openat(dir_fd, name_utf8, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+}
+
+int sonori_openat_readonly_nofollow(int dir_fd, const char *name_utf8) {
+    if (dir_fd < 0 || !name_utf8 || name_utf8[0] == '\0') { errno = EINVAL; return -1; }
+    return openat(dir_fd, name_utf8, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
 }

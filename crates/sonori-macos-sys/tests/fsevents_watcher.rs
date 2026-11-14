@@ -1,6 +1,9 @@
 #![cfg(target_os = "macos")]
 
-use sonori_macos_sys::{open_child_regular_file_nofollow, open_regular_file_nofollow, MacosFsEventWatcher};
+use sonori_macos_sys::{
+    open_child_regular_file_nofollow, open_regular_file_nofollow,
+    open_relpath_regular_file_nofollow, MacosFsEventWatcher,
+};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -75,6 +78,23 @@ fn dropping_watcher_inside_callback_and_nofollow_open_work_safely() {
     assert!(open_child_regular_file_nofollow(&sym_dir, "real.txt").is_err());
     assert!(open_child_regular_file_nofollow(&dir.path, "../real.txt").is_err());
     assert!(open_child_regular_file_nofollow(&dir.path, "..").is_err());
+
+    let nested = dir.path.join("a").join("b");
+    fs::create_dir_all(&nested).expect("create nested");
+    let nested_file = nested.join("leaf.txt");
+    fs::write(&nested_file, b"ok").expect("write nested");
+    let sub_link = dir.path.join("a").join("sym-b");
+    symlink(&nested, &sub_link).expect("create intermediate symlink");
+    let nested_leaf_link = nested.join("sym-leaf.txt");
+    symlink(&nested_file, &nested_leaf_link).expect("create nested leaf symlink");
+    assert!(open_relpath_regular_file_nofollow(&dir.path, Path::new("a/b/leaf.txt")).is_ok());
+    assert!(open_relpath_regular_file_nofollow(&dir.path, Path::new("a/sym-b/leaf.txt")).is_err());
+    assert!(open_relpath_regular_file_nofollow(&dir.path, Path::new("a/b/sym-leaf.txt")).is_err());
+    assert!(open_relpath_regular_file_nofollow(&dir.path, Path::new("a/../a/b/leaf.txt")).is_err());
+    assert!(open_relpath_regular_file_nofollow(&dir.path, Path::new("/etc/passwd")).is_err());
+    assert!(open_relpath_regular_file_nofollow(&dir.path, Path::new("")).is_err());
+    let deep = "d/".repeat(16) + "leaf.txt";
+    assert!(open_relpath_regular_file_nofollow(&dir.path, Path::new(&deep)).is_err());
 
     let slot: Arc<Mutex<Option<MacosFsEventWatcher>>> = Arc::new(Mutex::new(None));
     let fired = Arc::new(AtomicUsize::new(0));

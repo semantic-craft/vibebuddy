@@ -5,7 +5,7 @@ use crate::editorial::{
 };
 use crate::source_watchers::{
     is_platform_watcher_managed, spawn_source_watch_coordinator, SourceCoordinatorCommand,
-    SourceCoordinatorState, SourceRootsOverride, SourceRunState,
+    SourceCoordinatorState, SourceRootsOverride, SourceRunState, MANAGED_WATCHER_PLATFORMS,
 };
 use sonori_domain::is_platform_id_enabled;
 use sonori_contract::{
@@ -153,7 +153,7 @@ impl AsyncResidentRuntime {
             Arc::new(Mutex::new(BTreeMap::new()));
         let source_state = Arc::new(Mutex::new(SourceCoordinatorState {
             prefs: config.source_preferences.clone(),
-            epochs: BTreeMap::from([("grok-bot".to_string(), 1)]),
+            epochs: MANAGED_WATCHER_PLATFORMS.into_iter().map(|id| (id.to_string(), 1)).collect(),
         }));
 
         let mut workers = Vec::new();
@@ -304,8 +304,12 @@ impl AsyncResidentRuntime {
             Arc::clone(&source_state), source_coord_rx, event_tx.clone(),
         )
         .map_err(|err| {
-            let state = SourceRunState::Failed { detail: format!("无法启动来源协调线程: {err}") };
-            let _ = event_tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: "grok-bot".to_string(), epoch: 1, state });
+            let detail = format!("无法启动来源协调线程: {err}");
+            for platform_id in MANAGED_WATCHER_PLATFORMS {
+                if is_platform_watcher_managed(platform_id, config.is_isolated, &roots_override) {
+                    let _ = event_tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: platform_id.to_string(), epoch: 1, state: SourceRunState::Failed { detail: detail.clone() } });
+                }
+            }
         })
         .ok();
 
@@ -349,19 +353,18 @@ impl AsyncResidentRuntime {
         is_platform_watcher_managed(platform_id, self.is_isolated, &self.source_roots)
     }
 
-    pub fn update_source_preferences(&self, prefs: sonori_contract::SourcePreferences) -> bool {
-        let now_enabled = is_platform_id_enabled("grok-bot", &prefs);
-        let transitioned = self.source_state.lock().is_ok_and(|mut s| {
-            let was = is_platform_id_enabled("grok-bot", &s.prefs);
-            s.prefs = prefs;
-            if was != now_enabled {
-                let entry = s.epochs.entry("grok-bot".to_string()).or_insert(0);
-                *entry = entry.saturating_add(1);
-                true
-            } else {
-                false
+    pub fn update_source_preferences(&self, prefs: sonori_contract::SourcePreferences) -> BTreeSet<String> {
+        let mut transitioned = BTreeSet::new();
+        if let Ok(mut s) = self.source_state.lock() {
+            for platform_id in MANAGED_WATCHER_PLATFORMS {
+                if is_platform_id_enabled(platform_id, &s.prefs) != is_platform_id_enabled(platform_id, &prefs) {
+                    let entry = s.epochs.entry(platform_id.to_string()).or_insert(0);
+                    *entry = entry.saturating_add(1);
+                    transitioned.insert(platform_id.to_string());
+                }
             }
-        });
+            s.prefs = prefs;
+        }
         let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Reconcile);
         transitioned
     }
@@ -506,9 +509,13 @@ impl AsyncResidentRuntime {
         let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
         let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
         if self.source_coord_join.take().is_some_and(|h| h.join().is_err()) {
-            let epoch = self.source_epoch("grok-bot");
-            let state = SourceRunState::Failed { detail: "来源协调线程异常退出".to_string() };
-            let _ = self.event_tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: "grok-bot".to_string(), epoch, state });
+            for platform_id in MANAGED_WATCHER_PLATFORMS {
+                if self.manages_source(platform_id) {
+                    let epoch = self.source_epoch(platform_id);
+                    let state = SourceRunState::Failed { detail: "来源协调线程异常退出".to_string() };
+                    let _ = self.event_tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: platform_id.to_string(), epoch, state });
+                }
+            }
         }
         let handles: Vec<_> = self.workers.drain(..).collect();
         if handles.is_empty() {

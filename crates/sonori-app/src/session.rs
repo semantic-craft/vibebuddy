@@ -1,7 +1,7 @@
 use crate::bootstrap::StateBootstrap;
 use crate::editorial::VoiceDispatchTarget;
 use crate::runtime::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
-use crate::source_watchers::SourceRunState;
+use crate::source_watchers::{SourceRunState, MANAGED_WATCHER_PLATFORMS};
 use sonori_audio::{format_news_broadcast, resolve_project_name};
 use sonori_contract::{
     BroadcastMode, CoreReducer, DomainCommand, DomainEffect, GenerationId, HostTransition,
@@ -44,9 +44,11 @@ impl LiveHostSession {
             show: core.settings.playback.show_menu_bar,
         });
         let mut source_states = BTreeMap::new();
-        if runtime.manages_source("grok-bot") {
-            let state = if is_platform_id_enabled("grok-bot", &core.settings.preferences) { SourceRunState::Starting } else { SourceRunState::Disabled };
-            source_states.insert("grok-bot".to_string(), state);
+        for platform_id in MANAGED_WATCHER_PLATFORMS {
+            if runtime.manages_source(platform_id) {
+                let state = if is_platform_id_enabled(platform_id, &core.settings.preferences) { SourceRunState::Starting } else { SourceRunState::Disabled };
+                source_states.insert(platform_id.to_string(), state);
+            }
         }
         Self {
             core,
@@ -369,15 +371,15 @@ impl LiveHostSession {
         let effects = self.core.apply(DomainCommand::Intent(intent), now_secs);
         self.machine.is_paused = self.core.ephemeral.is_paused;
         if let Some((platform_id, enabled)) = toggle {
-            let transitioned = self.runtime.update_source_preferences(self.core.settings.preferences.clone());
+            let changed = self.runtime.update_source_preferences(self.core.settings.preferences.clone()).contains(&platform_id);
             if !self.runtime.manages_source(&platform_id) {
                 self.source_states.remove(&platform_id);
             } else if !enabled {
                 self.source_states.insert(platform_id.clone(), SourceRunState::Disabled);
-            } else if transitioned {
+            } else if changed {
                 self.source_states.insert(platform_id.clone(), SourceRunState::Starting);
             }
-            if !self.runtime.manages_source(&platform_id) || !enabled || transitioned {
+            if !self.runtime.manages_source(&platform_id) || !enabled || changed {
                 self.source_errors.remove(&platform_id);
                 self.sync_last_error();
             }

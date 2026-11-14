@@ -66,6 +66,7 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
         args,
         SourceRootsOverride {
             grok_bot_dir: Some(grok_dir.clone()),
+            ..Default::default()
         },
     )
     .expect("create host runtime with roots");
@@ -280,6 +281,120 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     assert_eq!(disabled_setting.link, PlatformLink::TurnedOff);
     assert_eq!(disabled_lineup.link, PlatformLink::TurnedOff);
     assert_eq!(disabled_evidence.health_status, "待接入");
+    assert_eq!(disabled_snap.settings.status.last_error, None);
+
+    host.session.shutdown();
+}
+
+#[test]
+fn host_projection_truthfully_tracks_dsh_missing_failed_helper_and_disabled() {
+    let temp = TempDirGuard::new("host-dsh-proj");
+    let dsh_dir = temp.path.join("dsh-sessions");
+    let missing_node = temp.path.join("no-such-node");
+    let state_dir = temp.path.join("state");
+
+    let args = CliArgs {
+        ui_smoke_test: true,
+        hook_preview: true,
+        data_directory: Some(state_dir),
+        ..Default::default()
+    };
+    let mut host = HostRuntimeCore::from_cli_args_with_roots(
+        args,
+        SourceRootsOverride {
+            dsh_sessions_dir: Some(dsh_dir.clone()),
+            dsh_node_bin: Some(missing_node),
+            ..Default::default()
+        },
+    )
+    .expect("create host runtime with dsh roots");
+
+    let init_snap = project_workbench(&host);
+    let init_setting = init_snap
+        .settings
+        .platforms
+        .items
+        .iter()
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh setting row");
+    assert_eq!(init_setting.link, PlatformLink::AwaitingOptIn);
+
+    host.session.apply_user_intent(UserIntent::SetPlatformEnabled {
+        platform_id: "deepseek-harness".to_string(),
+        enabled: true,
+    });
+    assert!(
+        poll_until(&mut host, Duration::from_secs(3), |h| matches!(
+            h.session.source_state("deepseek-harness"),
+            Some(SourceRunState::MissingSource { .. })
+        )),
+        "expected MissingSource for absent dsh dir, got {:?}",
+        host.session.source_state("deepseek-harness")
+    );
+    let missing_snap = project_workbench(&host);
+    let missing_setting = missing_snap
+        .settings
+        .platforms
+        .items
+        .iter()
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh setting row");
+    assert_eq!(missing_setting.link, PlatformLink::Unlinked);
+    assert_eq!(missing_setting.link_label, "会话目录不存在");
+    assert_eq!(
+        missing_snap.settings.status.last_error.as_deref(),
+        Some("会话目录不存在")
+    );
+
+    fs::create_dir_all(&dsh_dir).expect("create dsh dir");
+    assert!(
+        poll_until(&mut host, Duration::from_secs(5), |h| matches!(
+            h.session.source_state("deepseek-harness"),
+            Some(SourceRunState::Failed { .. })
+        )),
+        "expected Failed when dsh_node_bin is missing, got {:?}",
+        host.session.source_state("deepseek-harness")
+    );
+    let failed_snap = project_workbench(&host);
+    let failed_setting = failed_snap
+        .settings
+        .platforms
+        .items
+        .iter()
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh failed row");
+    let failed_lineup = failed_snap
+        .lineup_wall
+        .platforms
+        .iter()
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh lineup failed row");
+    assert_eq!(failed_setting.link, PlatformLink::Unlinked);
+    assert_eq!(failed_lineup.link, PlatformLink::Unlinked);
+    assert_eq!(failed_setting.link_label, failed_lineup.link_label);
+    assert!(failed_snap
+        .settings
+        .status
+        .last_error
+        .as_deref()
+        .is_some_and(|e| e.contains("解压运行时")));
+
+    apply_host_intent(
+        &mut host,
+        HostIntentEnvelope::Contract(UserIntent::SetPlatformEnabled {
+            platform_id: "deepseek-harness".to_string(),
+            enabled: false,
+        }),
+    );
+    let disabled_snap = project_workbench(&host);
+    let disabled_setting = disabled_snap
+        .settings
+        .platforms
+        .items
+        .iter()
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh disabled row");
+    assert_eq!(disabled_setting.link, PlatformLink::TurnedOff);
     assert_eq!(disabled_snap.settings.status.last_error, None);
 
     host.session.shutdown();

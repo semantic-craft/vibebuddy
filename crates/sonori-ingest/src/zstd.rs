@@ -1,75 +1,45 @@
 use crate::types::{IngestError, MAX_DSH_FRAME_BYTES};
 
-pub fn scan_zstd_frame_end(buf: &[u8], offset: usize) -> Result<Option<usize>, IngestError> {
-    if offset + 5 > buf.len() {
-        return Ok(None);
-    }
-    let magic = u32::from_le_bytes([
-        buf[offset],
-        buf[offset + 1],
-        buf[offset + 2],
-        buf[offset + 3],
-    ]);
-    if magic != 0xFD2F_B528 {
-        return Err(IngestError::ZstdInvalidFrame("bad_magic"));
-    }
-    let d = buf[offset + 4];
+pub(crate) fn parse_zstd_frame_header(hdr5: &[u8]) -> Result<(usize, bool), IngestError> {
+    let magic = u32::from_le_bytes([hdr5[0], hdr5[1], hdr5[2], hdr5[3]]);
+    if magic != 0xFD2F_B528 { return Err(IngestError::ZstdInvalidFrame("bad_magic")); }
+    let d = hdr5[4];
     if (d & 0x18) != 0 || (d & 0x03) != 0 {
-        return Err(IngestError::ZstdUnsupportedFrame(
-            "dictionary_or_reserved_bit",
-        ));
+        return Err(IngestError::ZstdUnsupportedFrame("dictionary_or_reserved_bit"));
     }
     let single = (d & 32) != 0;
-    let flag = (d >> 6) & 3;
-    let fcs_bytes = match flag {
-        0 => {
-            if single {
-                1
-            } else {
-                0
-            }
-        }
+    let fcs_bytes = match (d >> 6) & 3 {
+        0 => usize::from(single),
         1 => 2,
         2 => 4,
         _ => 8,
     };
-    let mut p = offset + 5 + if single { 0 } else { 1 } + fcs_bytes;
-    if p > buf.len() {
-        return Ok(None);
-    }
+    Ok((5 + usize::from(!single) + fcs_bytes, (d & 4) != 0))
+}
+
+pub(crate) fn parse_zstd_block_header(bh: [u8; 3]) -> Result<(bool, usize), IngestError> {
+    let v = (bh[0] as usize) | ((bh[1] as usize) << 8) | ((bh[2] as usize) << 16);
+    let kind = (v >> 1) & 3;
+    if kind == 3 { return Err(IngestError::ZstdInvalidBlock); }
+    Ok(((v & 1) != 0, if kind == 1 { 1 } else { v >> 3 }))
+}
+
+pub fn scan_zstd_frame_end(buf: &[u8], offset: usize) -> Result<Option<usize>, IngestError> {
+    if buf.len().saturating_sub(offset) < 5 { return Ok(None); }
+    let (hdr_len, has_checksum) = parse_zstd_frame_header(&buf[offset..offset + 5])?;
+    let mut p = offset.checked_add(hdr_len).ok_or(IngestError::ZstdFrameTooLarge)?;
+    if p > buf.len() { return Ok(None); }
     loop {
-        if p + 3 > buf.len() {
-            return Ok(None);
-        }
-        let v = (buf[p] as usize) | ((buf[p + 1] as usize) << 8) | ((buf[p + 2] as usize) << 16);
-        let last = (v & 1) != 0;
-        let kind = (v >> 1) & 3;
-        if kind == 3 {
-            return Err(IngestError::ZstdInvalidBlock);
-        }
-        let block_len = if kind == 1 { 1 } else { v >> 3 };
-        p = p.saturating_add(3).saturating_add(block_len);
-        if p - offset > MAX_DSH_FRAME_BYTES {
-            return Err(IngestError::ZstdFrameTooLarge);
-        }
-        if p > buf.len() {
-            return Ok(None);
-        }
-        if last {
-            break;
-        }
+        if buf.len().saturating_sub(p) < 3 { return Ok(None); }
+        let (last, block_len) = parse_zstd_block_header([buf[p], buf[p + 1], buf[p + 2]])?;
+        p = p.checked_add(3).and_then(|v| v.checked_add(block_len)).ok_or(IngestError::ZstdFrameTooLarge)?;
+        if p - offset > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
+        if p > buf.len() { return Ok(None); }
+        if last { break; }
     }
-    if (d & 4) != 0 {
-        p = p.saturating_add(4);
-    }
-    if p - offset > MAX_DSH_FRAME_BYTES {
-        return Err(IngestError::ZstdFrameTooLarge);
-    }
-    if p <= buf.len() {
-        Ok(Some(p))
-    } else {
-        Ok(None)
-    }
+    if has_checksum { p = p.checked_add(4).ok_or(IngestError::ZstdFrameTooLarge)?; }
+    if p - offset > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
+    Ok((p <= buf.len()).then_some(p))
 }
 
 pub fn encode_zstd_raw_frame(payload: &[u8], with_checksum: bool) -> Vec<u8> {
@@ -129,130 +99,34 @@ pub fn encode_zstd_rle_frame(byte: u8, repeat: usize) -> Vec<u8> {
     out
 }
 
-pub fn decompress_zstd_frame(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
-    if frame.len() > MAX_DSH_FRAME_BYTES {
-        return Err(IngestError::ZstdFrameTooLarge);
-    }
+pub fn decompress_zstd_frame_with<F>(frame: &[u8], compressed_fallback: F) -> Result<Vec<u8>, IngestError>
+where F: FnOnce(&[u8]) -> Result<Vec<u8>, IngestError> {
+    if frame.len() > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
     let end = scan_zstd_frame_end(frame, 0)?.ok_or(IngestError::ZstdInvalidFrame("incomplete"))?;
-    if end != frame.len() {
-        return Err(IngestError::ZstdInvalidFrame("trailing_bytes"));
-    }
-    let d = frame[4];
-    let single = (d & 32) != 0;
-    let flag = (d >> 6) & 3;
-    let fcs_bytes = match flag {
-        0 => {
-            if single {
-                1
-            } else {
-                0
-            }
-        }
-        1 => 2,
-        2 => 4,
-        _ => 8,
-    };
-    let mut p = 5 + if single { 0 } else { 1 } + fcs_bytes;
-    let mut out = Vec::new();
-    let mut saw_compressed_block = false;
+    if end != frame.len() { return Err(IngestError::ZstdInvalidFrame("trailing_bytes")); }
+    let (mut p, _) = parse_zstd_frame_header(&frame[..5])?;
+    let (mut out, mut saw_compressed_block) = (Vec::new(), false);
     loop {
-        let v =
-            (frame[p] as usize) | ((frame[p + 1] as usize) << 8) | ((frame[p + 2] as usize) << 16);
-        let last = (v & 1) != 0;
-        let kind = (v >> 1) & 3;
-        let size = v >> 3;
+        let v = (frame[p] as usize) | ((frame[p + 1] as usize) << 8) | ((frame[p + 2] as usize) << 16);
+        let (last, kind, size) = ((v & 1) != 0, (v >> 1) & 3, v >> 3);
         p += 3;
         match kind {
             0 => {
-                if out.len().saturating_add(size) > MAX_DSH_FRAME_BYTES {
-                    return Err(IngestError::ZstdFrameTooLarge);
-                }
-                out.extend_from_slice(&frame[p..p + size]);
-                p += size;
+                if out.len().saturating_add(size) > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
+                out.extend_from_slice(&frame[p..p + size]); p += size;
             }
             1 => {
-                if out.len().saturating_add(size) > MAX_DSH_FRAME_BYTES {
-                    return Err(IngestError::ZstdFrameTooLarge);
-                }
-                let b = frame[p];
-                out.resize(out.len() + size, b);
-                p += 1;
+                if out.len().saturating_add(size) > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
+                out.resize(out.len() + size, frame[p]); p += 1;
             }
-            2 => {
-                saw_compressed_block = true;
-                break;
-            }
+            2 => { saw_compressed_block = true; break; }
             _ => return Err(IngestError::ZstdInvalidBlock),
         }
-        if last {
-            break;
-        }
+        if last { break; }
     }
-    if !saw_compressed_block {
-        return Ok(out);
-    }
-    decompress_zstd_via_dylib(frame)
+    if !saw_compressed_block { Ok(out) } else { compressed_fallback(frame) }
 }
 
-#[cfg(unix)]
-fn decompress_zstd_via_dylib(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
-    use std::ffi::{CStr, c_char, c_void};
-    const RTLD_LAZY: i32 = 1;
-    unsafe extern "C" {
-        fn dlopen(filename: *const c_char, flag: i32) -> *mut c_void;
-        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    }
-    type ZstdDecompressFn = unsafe extern "C" fn(*mut c_void, usize, *const c_void, usize) -> usize;
-    type ZstdIsErrorFn = unsafe extern "C" fn(usize) -> u32;
-
-    const CANDIDATES: [&CStr; 4] = [
-        c"/opt/homebrew/lib/libzstd.dylib",
-        c"/opt/homebrew/lib/libzstd.1.dylib",
-        c"/usr/local/lib/libzstd.dylib",
-        c"libzstd.dylib",
-    ];
-    let mut handle: *mut c_void = std::ptr::null_mut();
-    for path in CANDIDATES {
-        let h = unsafe { dlopen(path.as_ptr(), RTLD_LAZY) };
-        if !h.is_null() {
-            handle = h;
-            break;
-        }
-    }
-    if handle.is_null() {
-        return Err(IngestError::ZstdUnsupportedFrame("libzstd_unavailable"));
-    }
-    let decomp_ptr = unsafe { dlsym(handle, c"ZSTD_decompress".as_ptr()) };
-    let is_err_ptr = unsafe { dlsym(handle, c"ZSTD_isError".as_ptr()) };
-    if decomp_ptr.is_null() || is_err_ptr.is_null() {
-        return Err(IngestError::ZstdUnsupportedFrame("zstd_symbols_missing"));
-    }
-    let zstd_decompress: ZstdDecompressFn = unsafe { std::mem::transmute(decomp_ptr) };
-    let zstd_is_error: ZstdIsErrorFn = unsafe { std::mem::transmute(is_err_ptr) };
-
-    let mut cap = (frame.len() * 8).clamp(64 * 1024, MAX_DSH_FRAME_BYTES);
-    loop {
-        let mut buf = vec![0u8; cap];
-        let written = unsafe {
-            zstd_decompress(
-                buf.as_mut_ptr() as *mut c_void,
-                buf.len(),
-                frame.as_ptr() as *const c_void,
-                frame.len(),
-            )
-        };
-        if unsafe { zstd_is_error(written) } == 0 {
-            buf.truncate(written);
-            return Ok(buf);
-        }
-        if cap >= MAX_DSH_FRAME_BYTES {
-            return Err(IngestError::ZstdInvalidFrame("decompress_failed"));
-        }
-        cap = (cap * 4).min(MAX_DSH_FRAME_BYTES);
-    }
-}
-
-#[cfg(not(unix))]
-fn decompress_zstd_via_dylib(_frame: &[u8]) -> Result<Vec<u8>, IngestError> {
-    Err(IngestError::ZstdUnsupportedFrame("libzstd_unavailable"))
+pub fn decompress_zstd_frame(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
+    decompress_zstd_frame_with(frame, |_| Err(IngestError::ZstdUnsupportedFrame("compressed_block_requires_helper")))
 }

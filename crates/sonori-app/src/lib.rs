@@ -3,6 +3,7 @@ pub mod audio_ws;
 pub mod bootstrap;
 pub mod cli;
 pub mod credentials;
+pub mod dsh_watcher;
 pub mod editorial;
 pub mod grok_watcher;
 pub mod lifecycle;
