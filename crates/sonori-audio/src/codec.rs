@@ -177,8 +177,6 @@ pub fn hex_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
     Ok(out)
 }
 
-/// Strips a leading ID3v2 tag (10-byte header + 28-bit syncsafe payload + optional 10-byte footer)
-/// so mid-stream MP3 chunks concatenate without metadata glitches.
 pub fn drop_id3v2(mp3_bytes: &[u8]) -> &[u8] {
     if mp3_bytes.len() < 10 || &mp3_bytes[0..3] != b"ID3" {
         return mp3_bytes;
