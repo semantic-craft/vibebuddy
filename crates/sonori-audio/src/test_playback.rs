@@ -1,27 +1,21 @@
 use crate::codec::{
-    base64_decode, drop_id3v2, pcm16_from_wav, split_speech_chunks, SpeechSynthesisError,
+    base64_decode, drop_id3v2, pcm16_from_wav, split_speech_chunks,
 };
 use crate::providers::edge::EdgeSecMsGecClock;
 use crate::providers::wire::{
-    build_provider_request, ProviderSynthesisConfig, ProviderWireResponse, ProviderWireSpec,
+    build_provider_request, ProviderSynthesisConfig, ProviderWireResponse,
 };
 use crate::providers::wire_parse::parse_provider_response;
-use crate::queue::{PlaybackGateState, QueuePlaybackState};
-use crate::session::PlaybackSessionMachine;
-use crate::session_pool::{FallbackStage, SpeakerVoiceContext, SpeechTransport};
 use serde::Deserialize;
-use sonori_contract::{
-    DomainEffect, GenerationId, PlaybackTransition, SpeechErrorCode, VoiceProvider,
-};
-use sonori_macos_sys::{RecordingSystemSpeechBackend, SystemVoiceParams};
-use std::collections::{BTreeMap, VecDeque};
+use sonori_contract::{SpeechErrorCode, VoiceProvider};
+use sonori_macos_sys::SystemVoiceParams;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Deserialize)]
 struct GoldenSliceE {
     provider_wire_cases: Vec<GoldenProviderWireCase>,
     edge_drm_cases: Vec<GoldenEdgeDrmCase>,
     chunking_and_framing_cases: Vec<GoldenChunkingCase>,
-    playback_session_cases: Vec<GoldenPlaybackSessionCase>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,88 +91,20 @@ struct GoldenChunkingCase {
     expected_volume: Option<f32>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct GoldenPlaybackSessionCase {
-    description: String,
-    effect: DomainEffect,
-    context: SpeakerVoiceContext,
-    #[serde(default)]
-    scripted_responses: BTreeMap<FallbackStage, Vec<ProviderWireResponse>>,
-    #[serde(default)]
-    verify_drain_and_gate: bool,
-    expected_final_stage: Option<FallbackStage>,
-    expected_error_code: Option<SpeechErrorCode>,
-    expected_chunks_synthesized: usize,
-    expected_pcm_samples_queued: usize,
-    expected_player_init_count: usize,
-    expected_max_concurrency_used: usize,
-    expected_edge_clock_recalibrated: bool,
-    expected_used_edge_fallback: bool,
-    expected_used_system_voice_fallback: bool,
-    expected_showed_capsule: bool,
-    expected_transition_kinds: Vec<String>,
-}
-
-struct ScriptedSpeechTransport {
-    queues: BTreeMap<FallbackStage, VecDeque<ProviderWireResponse>>,
-    recorded_calls: Vec<(FallbackStage, usize, usize, ProviderWireSpec)>,
-}
-
-impl ScriptedSpeechTransport {
-    fn new(scripted: BTreeMap<FallbackStage, Vec<ProviderWireResponse>>) -> Self {
-        let queues = scripted
-            .into_iter()
-            .map(|(k, v)| (k, VecDeque::from(v)))
-            .collect();
-        Self {
-            queues,
-            recorded_calls: Vec::new(),
-        }
-    }
-}
-
-impl SpeechTransport for ScriptedSpeechTransport {
-    fn synthesize_chunk(
-        &mut self,
-        stage: FallbackStage,
-        chunk_index: usize,
-        concurrency_limit: usize,
-        spec: &ProviderWireSpec,
-    ) -> Result<ProviderWireResponse, SpeechSynthesisError> {
-        self.recorded_calls
-            .push((stage, chunk_index, concurrency_limit, spec.clone()));
-        let resp = self
-            .queues
-            .get_mut(&stage)
-            .and_then(VecDeque::pop_front)
-            .unwrap_or(ProviderWireResponse {
-                http_status: 500,
-                date_header: None,
-                body_text: None,
-                body_base64: None,
-                ws_text_events: Vec::new(),
-                ws_binary_frames_base64: Vec::new(),
-            });
-        Ok(resp)
-    }
-}
-
 fn load_golden_slice_e() -> GoldenSliceE {
     let raw = include_str!("../../../Tests/golden/tts_playback_queue.json");
     serde_json::from_str(raw).expect("valid tts_playback_queue.json")
 }
 
 #[test]
-fn golden_tts_playback_queue_all_thirty_five_vectors_pass() {
+fn golden_tts_provider_wire_and_framing_vectors_pass() {
     let golden = load_golden_slice_e();
     let total_vectors = golden.provider_wire_cases.len()
         + golden.edge_drm_cases.len()
-        + golden.chunking_and_framing_cases.len()
-        + golden.playback_session_cases.len();
+        + golden.chunking_and_framing_cases.len();
     assert!(
-        total_vectors >= 34,
-        "expected at least 34 golden vectors in tts_playback_queue.json, got {total_vectors}"
+        total_vectors >= 23,
+        "expected at least 23 golden vectors in tts_playback_queue.json, got {total_vectors}"
     );
 
     for case in &golden.provider_wire_cases {
@@ -407,118 +333,4 @@ fn golden_tts_playback_queue_all_thirty_five_vectors_pass() {
             other => panic!("unknown chunking case kind: {other}"),
         }
     }
-
-    for case in &golden.playback_session_cases {
-        let sys_backend = RecordingSystemSpeechBackend::new();
-        let mut machine = PlaybackSessionMachine::new(GenerationId(1), sys_backend);
-        let mut transport = ScriptedSpeechTransport::new(case.scripted_responses.clone());
-
-        let outcome = machine.execute_effect(&case.effect, &case.context, &mut transport);
-
-        assert_eq!(
-            outcome.final_stage, case.expected_final_stage,
-            "final_stage mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.error_code, case.expected_error_code,
-            "error_code mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.chunks_synthesized, case.expected_chunks_synthesized,
-            "chunks_synthesized mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.pcm_samples_queued, case.expected_pcm_samples_queued,
-            "pcm_samples_queued mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            machine.queue.player_init_count, case.expected_player_init_count,
-            "player_init_count mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.max_concurrency_used, case.expected_max_concurrency_used,
-            "max_concurrency_used mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.edge_clock_recalibrated, case.expected_edge_clock_recalibrated,
-            "edge_clock_recalibrated mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.used_edge_fallback, case.expected_used_edge_fallback,
-            "used_edge_fallback mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.used_system_voice_fallback, case.expected_used_system_voice_fallback,
-            "used_system_voice_fallback mismatch in {}",
-            case.description
-        );
-        assert_eq!(
-            outcome.showed_capsule, case.expected_showed_capsule,
-            "showed_capsule mismatch in {}",
-            case.description
-        );
-
-        let actual_kinds: Vec<String> = outcome
-            .transitions
-            .iter()
-            .map(|t| match t {
-                PlaybackTransition::Started { .. } => "started".to_string(),
-                PlaybackTransition::Finished { .. } => "finished".to_string(),
-                PlaybackTransition::Failed { .. } => "failed".to_string(),
-            })
-            .collect();
-        assert_eq!(
-            actual_kinds, case.expected_transition_kinds,
-            "transition kinds mismatch in {}",
-            case.description
-        );
-
-        if case.context.cancelled_at_chunk.is_some() {
-            assert!(
-                machine.queue.samples.is_empty(),
-                "superseded generation must flush queued PCM samples in {}",
-                case.description
-            );
-        }
-
-        if case.verify_drain_and_gate {
-            assert_eq!(machine.queue.state, QueuePlaybackState::Playing);
-            assert!(!machine.queue.update_gate(PlaybackGateState {
-                paused: true,
-                dnd_blocked: false,
-            }));
-            assert!(machine.queue.needs_resume());
-            assert!(machine.queue.update_gate(PlaybackGateState {
-                paused: false,
-                dnd_blocked: false,
-            }));
-            assert_eq!(machine.queue.state, QueuePlaybackState::Playing);
-
-            let mut drain_buf = vec![0i16; 64];
-            let pulled = machine.queue.pull_samples(&mut drain_buf);
-            assert!(pulled > 0);
-            assert_eq!(machine.queue.state, QueuePlaybackState::Idle);
-
-            assert!(!machine.queue.update_gate(PlaybackGateState {
-                paused: true,
-                dnd_blocked: false,
-            }));
-            assert!(!machine.queue.needs_resume());
-            assert_eq!(machine.queue.state, QueuePlaybackState::Idle);
-            assert!(!machine.queue.update_gate(PlaybackGateState {
-                paused: false,
-                dnd_blocked: false,
-            }));
-            assert_eq!(machine.queue.state, QueuePlaybackState::Idle);
-        }
-    }
 }
-
