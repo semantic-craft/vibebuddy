@@ -6,8 +6,6 @@ pub mod codec;
 pub mod notices;
 pub mod providers;
 pub mod queue;
-pub mod session;
-pub mod session_pool;
 pub mod summary;
 
 #[cfg(test)]
@@ -25,5 +23,4 @@ pub use codec::*;
 pub use notices::*;
 pub use providers::*;
 pub use queue::*;
-pub use session::*;
 pub use summary::*;

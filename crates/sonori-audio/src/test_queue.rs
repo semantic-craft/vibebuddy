@@ -1,25 +1,5 @@
 use crate::queue::{ContinuousPcmQueue, PlaybackGateState, QueuePlaybackState};
-use crate::session_pool::ProviderSessionPool;
-use sonori_contract::{GenerationId, VoiceProvider};
-
-#[test]
-fn provider_session_pool_rotates_fingerprints_on_credential_or_origin_change() {
-    let mut pool = ProviderSessionPool::new();
-    let origin = ProviderSessionPool::origin_for(VoiceProvider::Openai, None);
-    let fp1 = pool.ensure_session(VoiceProvider::Openai, &origin, Some("sk-key-1"));
-    let fp1_again = pool.ensure_session(VoiceProvider::Openai, &origin, Some("sk-key-1"));
-    assert_eq!(fp1, fp1_again);
-    assert!(pool.retired_fingerprints().is_empty());
-
-    let fp2 = pool.set_credential(VoiceProvider::Openai, &origin, "sk-key-2");
-    assert_ne!(fp1, fp2);
-    assert_eq!(
-        pool.active_fingerprint(VoiceProvider::Openai, &origin),
-        Some(fp2.as_str())
-    );
-    assert_eq!(pool.retired_fingerprints().len(), 1);
-    assert_eq!(pool.retired_fingerprints()[0].2, fp1);
-}
+use sonori_contract::GenerationId;
 
 #[test]
 fn continuous_pcm_queue_enforces_188_single_stream_and_114_natural_drain_gate() {
