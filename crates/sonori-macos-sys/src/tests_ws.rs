@@ -316,12 +316,28 @@ fn ws_client_cancels_stalled_receive_when_should_stop_flips() {
         ws.receive_interruptible(15.0, || stop.load(Ordering::SeqCst))
     });
     let elapsed = cancelled_at.lock().unwrap().unwrap().elapsed();
+    let post_cancel_started = Instant::now();
+    let post_receive = ws.receive(5.0);
+    let post_send = ws.send_text("after-cancel", 5.0);
+    let post_elapsed = post_cancel_started.elapsed();
     release.store(true, Ordering::SeqCst);
-    let _ = srv.join();
+    srv.join().unwrap();
     assert_eq!(res, Err(WsError::Cancelled));
     assert!(
         elapsed < Duration::from_millis(400),
         "WS cancellation took too long: {elapsed:?}"
+    );
+    assert!(
+        matches!(post_receive, Err(WsError::Transport(_))),
+        "got {post_receive:?}"
+    );
+    assert!(
+        matches!(post_send, Err(WsError::Transport(_))),
+        "got {post_send:?}"
+    );
+    assert!(
+        post_elapsed < Duration::from_millis(100),
+        "post-cancel reuse took too long: {post_elapsed:?}"
     );
 }
 

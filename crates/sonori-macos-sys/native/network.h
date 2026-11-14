@@ -61,11 +61,6 @@ typedef void (*SonoriWsEventCallback)(
     bool timed_out,
     const char *error_message);
 
-// Starts an async NSURLSessionWebSocketTask for `ws://` or `wss://`.
-// Returns an owned opaque handle (release via `sonori_ws_release`), or NULL on
-// synchronous startup failure (without calling `dispose`). When non-NULL is
-// returned, `context` is owned by the handle and destroyed once in `-dealloc`
-// via `dispose`. `headers` are copied synchronously before returning.
 void *sonori_ws_connect(
     const char *url,
     const SonoriHttpHeader *headers,
@@ -77,27 +72,19 @@ void *sonori_ws_connect(
     char *error_buf,
     size_t error_buf_len);
 
-// Borrows `handle` and `utf8_text` synchronously to enqueue one text frame send.
-// Completion or error is reported asynchronously via the connect callback.
 bool sonori_ws_send_text(
     void *handle,
     const char *utf8_text,
     char *error_buf,
     size_t error_buf_len);
 
-// Borrows `handle` synchronously to enqueue one frame receive.
-// Text, binary, close, or error delivery occurs via the connect callback.
 bool sonori_ws_receive(
     void *handle,
     char *error_buf,
     size_t error_buf_len);
 
-// Borrows `handle`; idempotently sends GoingAway close and invalidates the session.
 void sonori_ws_cancel(void *handle);
 
-// Consumes ownership of `handle`, cancels any active task/session, suppresses
-// future callbacks, and releases the caller reference; `dispose(context)` runs
-// in `-dealloc` once any in-flight callbacks finish.
 void sonori_ws_release(void *handle);
 
 #endif

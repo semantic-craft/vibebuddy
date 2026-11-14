@@ -195,6 +195,73 @@ impl MacosWebSocket {
         Ok(Some(dur))
     }
 
+    #[cfg(target_os = "macos")]
+    fn cancel_operation(&self) {
+        self.terminal_seen
+            .store(true, std::sync::atomic::Ordering::Release);
+        unsafe { sonori_ws_cancel(self.op.0) };
+    }
+
+    #[cfg(target_os = "macos")]
+    fn mark_terminal_if_needed(&self, ev: &WsNativeEvent) {
+        if matches!(
+            ev,
+            WsNativeEvent::Closed { .. } | WsNativeEvent::Failed { .. }
+        ) {
+            self.terminal_seen
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
+    }
+
+    fn preflight_interruptible<F: Fn() -> bool>(
+        &self,
+        timeout_secs: f64,
+        should_stop: &F,
+    ) -> Result<(), WsError> {
+        Self::validate_timeout(timeout_secs)?;
+        if should_stop() {
+            #[cfg(target_os = "macos")]
+            self.cancel_operation();
+            return Err(WsError::Cancelled);
+        }
+        #[cfg(target_os = "macos")]
+        if self.terminal_seen.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(WsError::Transport("WebSocket is not open".to_string()));
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn handle_rejected_op<T, F: Fn() -> bool, M>(
+        &self,
+        timeout_secs: f64,
+        should_stop: &F,
+        err_buf: &[u8],
+        default_msg: &str,
+        map_event: M,
+    ) -> Result<T, WsError>
+    where
+        M: FnOnce(&Self, WsNativeEvent, &F) -> Result<T, WsError>,
+    {
+        if !self.terminal_seen.load(std::sync::atomic::Ordering::Acquire) {
+            let wait_secs = if timeout_secs > 0.0 {
+                timeout_secs.min(1.0)
+            } else {
+                1.0
+            };
+            let ev = self.wait_for_event(wait_secs, should_stop)?;
+            return map_event(self, ev, should_stop);
+        }
+        let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
+            .to_string_lossy()
+            .into_owned();
+        Err(WsError::Transport(if message.is_empty() {
+            default_msg.to_string()
+        } else {
+            message
+        }))
+    }
+
     pub fn send_text(&self, text: &str, timeout_secs: f64) -> Result<(), WsError> {
         self.send_text_interruptible(text, timeout_secs, || false)
     }
@@ -205,14 +272,7 @@ impl MacosWebSocket {
         timeout_secs: f64,
         should_stop: F,
     ) -> Result<(), WsError> {
-        Self::validate_timeout(timeout_secs)?;
-        if should_stop() {
-            #[cfg(target_os = "macos")]
-            unsafe {
-                sonori_ws_cancel(self.op.0);
-            }
-            return Err(WsError::Cancelled);
-        }
+        self.preflight_interruptible(timeout_secs, &should_stop)?;
         #[cfg(target_os = "macos")]
         {
             let c_text = CString::new(text)
@@ -227,23 +287,13 @@ impl MacosWebSocket {
                 )
             };
             if !ok {
-                if !self.terminal_seen.load(std::sync::atomic::Ordering::Acquire) {
-                    let wait_secs = if timeout_secs > 0.0 {
-                        timeout_secs.min(1.0)
-                    } else {
-                        1.0
-                    };
-                    let ev = self.wait_for_event(wait_secs, &should_stop)?;
-                    return self.map_send_event(ev, &should_stop);
-                }
-                let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
-                    .to_string_lossy()
-                    .into_owned();
-                return Err(WsError::Transport(if message.is_empty() {
-                    "WebSocket send failed".to_string()
-                } else {
-                    message
-                }));
+                return self.handle_rejected_op(
+                    timeout_secs,
+                    &should_stop,
+                    &err_buf,
+                    "WebSocket send failed",
+                    Self::map_send_event,
+                );
             }
             let ev = self.wait_for_event(timeout_secs, &should_stop)?;
             self.map_send_event(ev, &should_stop)
@@ -266,14 +316,7 @@ impl MacosWebSocket {
         timeout_secs: f64,
         should_stop: F,
     ) -> Result<WsMessage, WsError> {
-        Self::validate_timeout(timeout_secs)?;
-        if should_stop() {
-            #[cfg(target_os = "macos")]
-            unsafe {
-                sonori_ws_cancel(self.op.0);
-            }
-            return Err(WsError::Cancelled);
-        }
+        self.preflight_interruptible(timeout_secs, &should_stop)?;
         #[cfg(target_os = "macos")]
         {
             if let Ok(ev) = self.rx.try_recv() {
@@ -284,23 +327,13 @@ impl MacosWebSocket {
                 sonori_ws_receive(self.op.0, err_buf.as_mut_ptr().cast(), err_buf.len())
             };
             if !ok {
-                if !self.terminal_seen.load(std::sync::atomic::Ordering::Acquire) {
-                    let wait_secs = if timeout_secs > 0.0 {
-                        timeout_secs.min(1.0)
-                    } else {
-                        1.0
-                    };
-                    let ev = self.wait_for_event(wait_secs, &should_stop)?;
-                    return self.map_receive_event(ev, &should_stop);
-                }
-                let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
-                    .to_string_lossy()
-                    .into_owned();
-                return Err(WsError::Transport(if message.is_empty() {
-                    "WebSocket receive failed".to_string()
-                } else {
-                    message
-                }));
+                return self.handle_rejected_op(
+                    timeout_secs,
+                    &should_stop,
+                    &err_buf,
+                    "WebSocket receive failed",
+                    Self::map_receive_event,
+                );
             }
             let ev = self.wait_for_event(timeout_secs, &should_stop)?;
             self.map_receive_event(ev, &should_stop)
@@ -320,23 +353,18 @@ impl MacosWebSocket {
         ev: WsNativeEvent,
         should_stop: &F,
     ) -> Result<(), WsError> {
+        self.mark_terminal_if_needed(&ev);
         match ev {
             WsNativeEvent::SendOk => Ok(()),
-            WsNativeEvent::Closed { code, reason } => {
-                self.terminal_seen
-                    .store(true, std::sync::atomic::Ordering::Release);
-                Err(WsError::Transport(format!(
-                    "WebSocket closed during send ({code}): {reason}"
-                )))
-            }
+            WsNativeEvent::Closed { code, reason } => Err(WsError::Transport(format!(
+                "WebSocket closed during send ({code}): {reason}"
+            ))),
             WsNativeEvent::Failed {
                 cancelled,
                 timed_out,
                 message,
                 ..
             } => {
-                self.terminal_seen
-                    .store(true, std::sync::atomic::Ordering::Release);
                 if cancelled || should_stop() {
                     Err(WsError::Cancelled)
                 } else if timed_out {
@@ -357,22 +385,17 @@ impl MacosWebSocket {
         ev: WsNativeEvent,
         should_stop: &F,
     ) -> Result<WsMessage, WsError> {
+        self.mark_terminal_if_needed(&ev);
         match ev {
             WsNativeEvent::Text(s) => Ok(WsMessage::Text(s)),
             WsNativeEvent::Binary(b) => Ok(WsMessage::Binary(b)),
-            WsNativeEvent::Closed { code, reason } => {
-                self.terminal_seen
-                    .store(true, std::sync::atomic::Ordering::Release);
-                Ok(WsMessage::Closed { code, reason })
-            }
+            WsNativeEvent::Closed { code, reason } => Ok(WsMessage::Closed { code, reason }),
             WsNativeEvent::Failed {
                 cancelled,
                 timed_out,
                 message,
                 ..
             } => {
-                self.terminal_seen
-                    .store(true, std::sync::atomic::Ordering::Release);
                 if cancelled || should_stop() {
                     Err(WsError::Cancelled)
                 } else if timed_out {
@@ -400,13 +423,13 @@ impl MacosWebSocket {
         let op_deadline = timeout_dur.and_then(|dur| Instant::now().checked_add(dur));
         loop {
             if !cancelling && should_stop() {
-                unsafe { sonori_ws_cancel(self.op.0) };
+                self.cancel_operation();
                 cancelling = true;
                 cancel_deadline = Some(Instant::now() + Duration::from_millis(120));
             } else if !cancelling {
                 if let Some(dl) = op_deadline {
                     if Instant::now() >= dl {
-                        unsafe { sonori_ws_cancel(self.op.0) };
+                        self.cancel_operation();
                         cancelling = true;
                         timed_out_cancel = true;
                         cancel_deadline = Some(Instant::now() + Duration::from_millis(120));
@@ -416,17 +439,23 @@ impl MacosWebSocket {
 
             match self.rx.recv_timeout(Duration::from_millis(10)) {
                 Ok(ev) => {
+                    self.mark_terminal_if_needed(&ev);
                     if timed_out_cancel {
                         return Err(WsError::TimedOut(
                             "WebSocket operation timed out".to_string(),
                         ));
                     }
                     if cancelling || should_stop() {
+                        if !cancelling {
+                            self.cancel_operation();
+                        }
                         return Err(WsError::Cancelled);
                     }
                     return Ok(ev);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    self.terminal_seen
+                        .store(true, std::sync::atomic::Ordering::Release);
                     return Err(WsError::Transport(
                         "WebSocket callback disconnected".to_string(),
                     ));
