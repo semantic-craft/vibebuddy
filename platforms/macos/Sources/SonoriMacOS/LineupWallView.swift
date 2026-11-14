@@ -82,21 +82,6 @@ public struct LineupWallView: View {
                 ForEach(vm.platforms) { row in
                     platformSidebarRow(row: row)
                 }
-                Divider().opacity(CalmNativeTheme.Opacity.border).padding(.vertical, CalmNativeTheme.Space.xs)
-                HStack {
-                    Text("我的分组")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("新建分组…") {
-                        bridge.send(.selectLineupSpeaker(.platformSpeaker(vm.selectedPlatformId ?? "codex")))
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("lineup(newGroup)")
-                }
-                .padding(.horizontal, CalmNativeTheme.Space.sm)
             }
             .padding(CalmNativeTheme.Space.md)
         }
@@ -239,11 +224,6 @@ public struct LineupWallView: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: CalmNativeTheme.Size.toolbarSearchWidth)
                 .accessibilityIdentifier("sonori.lineup.search")
-
-                Button("新建分组…") {
-                    bridge.send(.selectLineupSpeaker(.platformSpeaker(vm.selectedPlatformId ?? "codex")))
-                }
-                .controlSize(.small)
             }
             .padding(CalmNativeTheme.Space.md)
 

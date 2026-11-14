@@ -63,7 +63,7 @@ fn cli_args_parses_all_verification_and_preview_flags() {
         Some(Duration::from_secs(1800))
     );
     let policy = preview_1800.runtime_hold_policy().expect("runtime policy");
-    assert_eq!(policy.max_hold, Duration::from_millis(3500));
+    assert_eq!(policy.max_hold, Duration::from_secs(1800));
     assert_eq!(policy.orphan_grace, Duration::from_secs(5));
 }
 

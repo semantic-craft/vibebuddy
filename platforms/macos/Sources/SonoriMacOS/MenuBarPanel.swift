@@ -227,10 +227,6 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         let next = !(bridge.snapshot.menuBar.manualDnd || bridge.snapshot.menuBar.quietMode != .off)
         bridge.send(.toggleQuiet(next))
     }
-    public func triggerSelectGlobalPersona(_ personaId: String) {
-        let normalized: String? = personaId == "standard" ? nil : personaId
-        bridge.send(.setGlobalPersona(normalized))
-    }
     private func requestOpenShellWindow(_ kind: ShellWindowId) {
         if let onRequestOpenShellWindow {
             onRequestOpenShellWindow(kind)
@@ -238,22 +234,6 @@ public final class MenuBarPanel: ResidentOverlayPanel {
             bridge.send(.openWindow(kind))
         }
     }
-
-    public func triggerManagePersonas() {
-        requestOpenShellWindow(.settings)
-        bridge.send(.selectSettingsPanel(.personas))
-    }
-    public func triggerReplayReport(_ reportId: String) { bridge.send(.retryReport(reportId)) }
-    public func triggerInspectSpeakerInLineup(_ speaker: SpeakerIdentity) {
-        requestOpenShellWindow(.lineup)
-        bridge.send(.selectLineupSpeaker(speaker))
-    }
-    public func triggerInspectPlatformDefault(_ platformId: String) {
-        requestOpenShellWindow(.lineup)
-        bridge.send(.selectLineupSpeaker(.platformSpeaker(platformId)))
-    }
-    public func triggerOpenLineup() { requestOpenShellWindow(.lineup) }
-    public func triggerOpenSettings() { requestOpenShellWindow(.settings) }
 
     public func triggerQuit() {
         if let onRequestQuit {

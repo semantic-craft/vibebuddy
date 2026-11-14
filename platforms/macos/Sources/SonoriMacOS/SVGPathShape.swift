@@ -4,8 +4,7 @@ import SwiftUI
 /// A `Shape` drawn from SVG path data (the `d` attribute), fitted and centred
 /// in its rect. Understands M L H V C S Q T A Z in both cases, SVG's implicit
 /// command repetition, and compact number runs like `.5.5` and `1-2`. The
-/// agent brand marks ship as path strings so one drawing tints and scales the
-/// same on iPhone, Watch, Mac and the widgets without an asset catalog.
+/// brand marks ship as path strings so they can be tinted and scaled.
 struct SVGPathShape: Shape {
     let data: String
     let viewBox: CGFloat
