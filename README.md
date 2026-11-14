@@ -16,6 +16,8 @@ Sonori 常驻 macOS 菜单栏：面板提供播报状态、暂停／继续、跳
 
 当前进度与剩余工作只在 [HANDOFF](docs/HANDOFF.md) 维护；验收证据写在各 PR 正文里。
 
+DeepSeek 可同时用于语音播报、试听、语音摘要和静音简报撰稿。在「设置 › 声音」配置一份 DeepSeek API Key，摘要引擎选 DeepSeek；阵容声音抽屉可选海星（`stella`，女声）或暗潮（`tide`，男声）。文本使用 `deepseek-flash` 非思考模式；语音自动识别语种，暂不支持语速、音高与演绎调节。合成失败会报告错误，不自动换成系统声音。协议与支持语种见 [DeepSeek 语音合成文档](https://api-docs.deepseek.com/zh-cn/guides/tts/)。
+
 ```sh
 bash scripts/build-app.sh
 python3 scripts/app-lifecycle.py run --preview lineup

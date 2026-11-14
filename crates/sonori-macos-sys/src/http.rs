@@ -208,7 +208,7 @@ impl MacosHttpClient {
                 &mut err_ptr,
             );
 
-            if data_ptr.is_null() && !err_ptr.is_null() {
+            if !err_ptr.is_null() {
                 let desc_obj = msg_no_arg_obj(err_ptr, sel_loc_desc);
                 let msg = read_nsstr(desc_obj).unwrap_or_else(|| "NSURLConnection error".to_string());
                 objc_autoreleasePoolPop(pool);

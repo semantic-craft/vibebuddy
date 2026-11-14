@@ -240,7 +240,7 @@ public struct ShellSettingsView: View {
                     )
                 ) {
                     ForEach(SummaryProvider.allCases, id: \.self) { p in
-                        Text(p.rawValue).tag(p)
+                        Text(p.title).tag(p)
                     }
                 }
                 Picker(
@@ -296,6 +296,11 @@ public struct ShellSettingsView: View {
                             }
                             .controlSize(.small)
                         }
+                    }
+                    if card.provider == .deepseek {
+                        Text("同一密钥用于语音、摘要与简报。音色可选海星（女声）或暗潮（男声），自动识别语种；语速、音高与演绎暂不支持。")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .padding(10)

@@ -607,7 +607,7 @@ pub fn build_summary_http_request(
                 }
                 SummaryProvider::Deepseek => (
                     "https://api.deepseek.com/chat/completions",
-                    "deepseek-chat".to_string(),
+                    "deepseek-flash".to_string(),
                 ),
                 SummaryProvider::Grok => (
                     "https://api.x.ai/v1/chat/completions",
@@ -624,7 +624,13 @@ pub fn build_summary_http_request(
                     || model.starts_with("o1")
                     || model.starts_with("o3")
                     || model.starts_with("o4"));
-            let body = if is_reasoning {
+            let body = if other == SummaryProvider::Deepseek {
+                serde_json::json!({
+                    "model": model,
+                    "messages": [{ "role": "user", "content": prompt }],
+                    "thinking": { "type": "disabled" }
+                })
+            } else if is_reasoning {
                 serde_json::json!({
                     "model": model,
                     "messages": [{ "role": "user", "content": prompt }],

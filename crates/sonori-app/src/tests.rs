@@ -200,7 +200,7 @@ fn provider_default_voices_and_token_splitting_cover_all_providers() {
     );
     assert_eq!(
         LiveHostSession::default_voice_for_provider(VoiceProvider::Deepseek),
-        "zh-CN-XiaoxiaoNeural"
+        "stella"
     );
     assert_eq!(
         StateBootstrap::voice_display_name_for_token("openai:marin"),

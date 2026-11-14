@@ -336,17 +336,28 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
     let search_q = core.workbench.drawer_voice_search.trim().to_lowercase();
     let catalog = ALL_PROVIDERS
         .iter()
-        .map(|&prov| {
-            let def_v = LiveHostSession::default_voice_for_provider(prov);
-            let full_id = format!("{}:{def_v}", prov.slug());
-            VoiceCatalogItemSnapshot {
-                voice_id: full_id.clone(),
-                display_name: format!("{} · {def_v}", prov.slug()),
-                provider: Some(prov),
-                provider_tile: BrandTileSpec::for_voice_provider(Some(prov)),
-                language: "zh-CN".to_string(),
-                is_selected: res.voice_id == full_id || res.voice_id == def_v,
-            }
+        .flat_map(|&prov| {
+            let selected_voice = &res.voice_id;
+            let voices = if prov == VoiceProvider::Deepseek {
+                vec!["stella", "tide"]
+            } else {
+                vec![LiveHostSession::default_voice_for_provider(prov)]
+            };
+            voices.into_iter().map(move |def_v| {
+                let full_id = format!("{}:{def_v}", prov.slug());
+                VoiceCatalogItemSnapshot {
+                    voice_id: full_id.clone(),
+                    display_name: if prov == VoiceProvider::Deepseek {
+                        format!("DeepSeek · {}", StateBootstrap::voice_display_name_for_token(&full_id))
+                    } else {
+                        format!("{} · {def_v}", prov.slug())
+                    },
+                    provider: Some(prov),
+                    provider_tile: BrandTileSpec::for_voice_provider(Some(prov)),
+                    language: "zh-CN".to_string(),
+                    is_selected: selected_voice == &full_id || selected_voice == def_v,
+                }
+            })
         })
         .filter(|item| {
             search_q.is_empty()

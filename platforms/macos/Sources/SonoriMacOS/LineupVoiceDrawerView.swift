@@ -22,6 +22,7 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
     public let isMuted: Bool
     public let quickPresets: [QuickPresetCardSnapshot]
     public let sample: ComboSampleSnapshot
+    public var isDeepSeekVoice: Bool { voicePicker.currentVoiceId.hasPrefix("deepseek:") }
 
     public init(snapshot: VoiceDrawerSnapshot) {
         let spk = snapshot.targetSpeaker ?? .platformSpeaker("codex")
@@ -258,7 +259,7 @@ public struct LineupVoiceDrawerView: View {
             HStack {
                 Text("语速").font(.system(size: 12, weight: .medium))
                 Spacer()
-                Text(vm.rateMultiplierText).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                Text(vm.isDeepSeekVoice ? "默认语速" : vm.rateMultiplierText).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
             }
             Slider(
                 value: Binding(
@@ -268,6 +269,12 @@ public struct LineupVoiceDrawerView: View {
                 in: 0.5...1.5
             )
             .accessibilityIdentifier("rate")
+            .disabled(vm.isDeepSeekVoice)
+            if vm.isDeepSeekVoice {
+                Text("DeepSeek 自动识别语种，暂不支持调节语速、音高或演绎。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
             HStack {
                 Text("音量").font(.system(size: 12, weight: .medium))
                 Spacer()

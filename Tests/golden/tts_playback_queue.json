@@ -412,27 +412,46 @@
       "expectedAudioBytesLen": 4
     },
     {
-      "description": "DeepSeek voice synthesis fails fast with SpeechErrorCode::UnsupportedProvider",
+      "description": "DeepSeek synthesizes stella as 24kHz PCM over HTTPS and wraps it for playback",
       "config": {
         "provider": "deepseek",
-        "voiceId": "none",
-        "text": "DeepSeek does not have TTS.",
+        "voiceId": "stella",
+        "text": "你好，测试播报。",
         "apiKey": "ds-key-unit",
-        "targetLanguage": "en-US"
+        "targetLanguage": "zh-CN",
+        "speed": 1.5,
+        "instructions": "Calm tone"
       },
-      "expectedRequestError": "unsupportedProvider",
-      "expectedTransportProtocol": null,
-      "expectedMethod": null,
-      "expectedUrl": null,
-      "expectedHeadersContain": {},
+      "expectedRequestError": null,
+      "expectedTransportProtocol": "https",
+      "expectedMethod": "POST",
+      "expectedUrl": "https://api.deepseek.com/v1/tools/tts",
+      "expectedHeadersContain": {
+        "Authorization": "Bearer ds-key-unit",
+        "Content-Type": "application/json"
+      },
       "expectedHeadersAbsent": [],
-      "expectedBodyPointers": {},
-      "expectedBodyAbsentPointers": [],
+      "expectedBodyPointers": {
+        "/text": "你好，测试播报。",
+        "/voice_id": "stella",
+        "/format": "pcm",
+        "/filter_markdown": true
+      },
+      "expectedBodyAbsentPointers": [
+        "/model",
+        "/speed",
+        "/instructions",
+        "/language",
+        "/pitch"
+      ],
       "expectedWsFrameCount": 0,
       "expectedWsSubstrings": [],
-      "mockResponse": null,
+      "mockResponse": {
+        "httpStatus": 200,
+        "bodyBase64": "sARQ+w=="
+      },
       "expectedResponseError": null,
-      "expectedAudioBytesLen": null
+      "expectedAudioBytesLen": 48
     },
     {
       "description": "EdgeTTS keyless WebSocket appends Sec-MS-GEC query params, escapes SSML entities, ignores Path:audio.metadata frames, and extracts Path:audio bytes on Path:turn.end",

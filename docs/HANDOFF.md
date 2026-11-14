@@ -5,6 +5,7 @@
 ## 版本与交付（2026-11-12 · v0.16.0）
 
 - 开发基线：现行 Hook 脚本位于 `scripts/hooks/`；新增全对话零留存 O(1) 流式脉络读取器（`crates/sonori-ingest/src/arc.rs` / `ConversationArc`）、四要素整点新闻简讯管道与 OpenAI `gpt-5.6-luna` 默认摘要协议（`crates/sonori-audio/src/briefing.rs`）及调试态开发凭据内存隔离工作线程（`crates/sonori-app/src/credentials.rs`）。本次 `scripts/check` 通过（77 项 Rust、24 项 Swift 与离线回归）。
+- DeepSeek 接入（#413，2026-11-14）：语音与试听可选海星／暗潮，摘要及静音简报使用 `deepseek-flash` 非思考模式，共用现有服务商密钥；本次离线门禁（81 项 Rust、24 项 Swift 及脚本回归）、打包与隔离 App 音色／摘要引擎切换通过。真实 DeepSeek 服务和人耳听感未验证，本次未发布或安装日常 App。
 - 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；统一保留 6 个受支持平台（`cindy`、`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。
 - 整点简讯与多轮脉络：从字节 0 流式扫描 Antigravity／Codex／DSH 全对话（单行缓冲上限 256 KiB，超长工具输出原地排水不留存），缺顶层 `cwd` 时从 `<user_information>` 或 `session_meta` 提取工作区归并说话者；即便末轮仅输入「继续」，仍保留第 1 轮立项初衷与前序阶段脉络，改写为 2 至 3 句不念原始目录名、不念平台／智能体名、无机械「快讯」前缀的自然整点简讯。
 - Antigravity 逆向与全自动验收：对齐 `waitingSteps`／`ask_question` 需确认提示、`parentConversationId` 子代理过滤与 `USER_CANCELED` 取消抑制；`python3 scripts/verify-antigravity.py` 支持主仓与 git worktree 自动经 `.envrc` 加载 `OPENAI_API_KEY`，完成 `gpt-5.6-luna` 多轮整点简讯、`gpt-4o-mini-tts`（`openai:marin`）语音合成及隔离 `Sonori.app` 全链路验证。

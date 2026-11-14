@@ -1,7 +1,8 @@
 use sonori_contract::{SpeechErrorCode, VoiceProvider};
 
 use crate::codec::{
-    base64_decode, hex_decode, pcm16_from_wav, SpeechSynthesisError, SINGLE_CHUNK_MAX_AUDIO_BYTES,
+    base64_decode, hex_decode, pcm16_from_wav, wrap_pcm16_as_wav, SpeechSynthesisError,
+    SINGLE_CHUNK_MAX_AUDIO_BYTES,
 };
 use crate::providers::edge::extract_edge_ws_audio_payload;
 use crate::providers::wire::ProviderWireResponse;
@@ -10,13 +11,6 @@ pub fn parse_provider_response(
     provider: VoiceProvider,
     resp: &ProviderWireResponse,
 ) -> Result<Vec<u8>, SpeechSynthesisError> {
-    if provider == VoiceProvider::Deepseek {
-        return Err(SpeechSynthesisError::new(
-            SpeechErrorCode::UnsupportedProvider,
-            "DeepSeek does not provide a TTS endpoint",
-        ));
-    }
-
     if resp.http_status != 200 && resp.http_status != 101 {
         let code = match resp.http_status {
             401 | 403 => {
@@ -29,6 +23,7 @@ pub fn parse_provider_response(
             429 => SpeechErrorCode::RateLimited,
             402 => SpeechErrorCode::QuotaExceeded,
             408 | 504 => SpeechErrorCode::TimedOut,
+            400 if provider == VoiceProvider::Deepseek => SpeechErrorCode::Rejected,
             400 | 404 | 422 => SpeechErrorCode::Configuration,
             _ => SpeechErrorCode::Transport,
         };
@@ -363,6 +358,26 @@ pub fn parse_provider_response(
             }
             Ok(out)
         }
-        VoiceProvider::Deepseek => unreachable!(),
+        VoiceProvider::Deepseek => {
+            let bytes = base64_decode(resp.body_base64.as_deref().ok_or_else(|| {
+                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing DeepSeek PCM")
+            })?)?;
+            if bytes.is_empty() || bytes.len() % 2 != 0 {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "DeepSeek PCM must be non-empty 16-bit aligned",
+                ));
+            }
+            if bytes.len() + 44 > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::ExcessiveAudio,
+                    "DeepSeek audio exceeds chunk limit",
+                ));
+            }
+            let samples: Vec<i16> = bytes.chunks_exact(2)
+                .map(|p| i16::from_le_bytes([p[0], p[1]]))
+                .collect();
+            Ok(wrap_pcm16_as_wav(&samples, 24_000))
+        }
     }
 }
