@@ -125,6 +125,7 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
         occurred_at_secs: 1_700_000_100,
         received_at_secs: 1_700_000_100,
         source_time_unknown: false,
+        prepared_status: false,
     };
     assert_eq!(
         dispatch_json(
@@ -165,6 +166,7 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
         occurred_at_secs: 1_700_000_200,
         received_at_secs: 1_700_000_200,
         source_time_unknown: false,
+        prepared_status: false,
     };
     assert_eq!(
         dispatch_json(

@@ -97,6 +97,8 @@ pub struct IngestEvent {
     pub occurred_at_secs: i64,
     pub received_at_secs: i64,
     pub source_time_unknown: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prepared_status: bool,
 }
 
 impl IngestEvent {
@@ -407,6 +409,8 @@ pub enum DomainEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         task_context: Option<String>,
         generation: GenerationId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        prepared_status: bool,
     },
     PrepareEditorial(EditorialRequest),
     FocusSession { conversation_key: ConversationKey, locator: SessionLocator },

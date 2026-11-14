@@ -94,13 +94,14 @@ pub struct NewsBroadcastInput<'a> {
     pub summary_form: SummaryForm,
     pub summary_key: Option<&'a str>,
     pub is_isolated: bool,
+    pub prepared_status: bool,
 }
 
 pub fn prepare_news_broadcast_text(
     pipeline: &mut SummaryPipeline,
     input: &NewsBroadcastInput<'_>,
 ) -> String {
-    if !input.is_isolated {
+    if !input.is_isolated && !input.prepared_status {
         if let Some(key) = input.summary_key.filter(|k| !k.trim().is_empty()) {
             let task_context = input
                 .turn_context
@@ -186,7 +187,7 @@ pub fn spawn_editorial_worker(
                         };
                         let mut spoken_override = None;
 
-                        if request.refine_bulletin && !is_isolated {
+                        if request.refine_bulletin && !request.prepared_status && !is_isolated {
                             if let Some(key) = summary_key.as_deref().filter(|k| !k.trim().is_empty()) {
                                 let job = BulletinJob {
                                     report_id: request.report_id.clone(),
@@ -235,6 +236,7 @@ pub fn spawn_editorial_worker(
                                         summary_form,
                                         summary_key: summary_key.as_deref(),
                                         is_isolated,
+                                        prepared_status: request.prepared_status,
                                     },
                                 )
                             });

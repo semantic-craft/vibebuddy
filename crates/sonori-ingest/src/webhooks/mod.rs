@@ -135,6 +135,7 @@ pub(crate) fn build_ingest_event(
         occurred_at_secs: occurred_at_secs.unwrap_or(received_at_secs),
         received_at_secs,
         source_time_unknown: occurred_at_secs.is_none(),
+        prepared_status: false,
     }
 }
 

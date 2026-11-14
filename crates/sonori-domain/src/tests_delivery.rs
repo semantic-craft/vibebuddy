@@ -12,6 +12,7 @@ fn report(id: &str) -> IngestEvent {
         occurred_at_secs: 100,
         received_at_secs: 100,
         source_time_unknown: false,
+        prepared_status: false,
     }
 }
 

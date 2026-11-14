@@ -207,4 +207,6 @@ pub struct EditorialRequest {
     pub generation: GenerationId,
     pub refine_bulletin: bool,
     pub speak_audio: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prepared_status: bool,
 }

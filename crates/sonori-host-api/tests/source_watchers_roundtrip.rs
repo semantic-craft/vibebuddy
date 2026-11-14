@@ -233,6 +233,7 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
                 occurred_at_secs: 1,
                 received_at_secs: 1,
                 source_time_unknown: false,
+                prepared_status: false,
             }],
         },
         1,
@@ -395,6 +396,258 @@ fn host_projection_truthfully_tracks_dsh_missing_failed_helper_and_disabled() {
         .find(|p| p.id == "deepseek-harness")
         .expect("dsh disabled row");
     assert_eq!(disabled_setting.link, PlatformLink::TurnedOff);
+    assert_eq!(disabled_snap.settings.status.last_error, None);
+
+    host.session.shutdown();
+}
+
+struct MockProjectionHerdr {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pending_status: std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl MockProjectionHerdr {
+    fn start(sock_path: &std::path::Path) -> Self {
+        use serde_json::{json, Value};
+        use std::io::{ErrorKind, Read, Write};
+        use std::os::unix::net::{UnixListener, UnixStream};
+        use std::sync::{atomic::AtomicBool, Arc, Mutex};
+
+        if let Some(parent) = sock_path.parent() {
+            fs::create_dir_all(parent).expect("create mock herdr parent");
+        }
+        let listener = UnixListener::bind(sock_path).expect("bind mock herdr projection sock");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let stop = Arc::new(AtomicBool::new(false));
+        let pending_status = Arc::new(Mutex::new(Vec::new()));
+        let t_stop = Arc::clone(&stop);
+        let t_pending = Arc::clone(&pending_status);
+
+        let handle = thread::Builder::new()
+            .name("mock-host-herdr".to_string())
+            .spawn(move || {
+                struct Conn {
+                    stream: UnixStream,
+                    read_buf: Vec<u8>,
+                    is_status: bool,
+                }
+                let mut conns: Vec<Conn> = Vec::new();
+                while !t_stop.load(Ordering::SeqCst) {
+                    loop {
+                        match listener.accept() {
+                            Ok((stream, _)) => {
+                                if stream.set_nonblocking(true).is_ok() {
+                                    conns.push(Conn {
+                                        stream,
+                                        read_buf: Vec::new(),
+                                        is_status: false,
+                                    });
+                                }
+                            }
+                            Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                            Err(_) => break,
+                        }
+                    }
+                    let mut i = 0;
+                    while i < conns.len() {
+                        let mut alive = true;
+                        let mut buf = [0u8; 2048];
+                        loop {
+                            match conns[i].stream.read(&mut buf) {
+                                Ok(0) => {
+                                    alive = false;
+                                    break;
+                                }
+                                Ok(n) => {
+                                    conns[i].read_buf.extend_from_slice(&buf[..n]);
+                                    while let Some(pos) =
+                                        conns[i].read_buf.iter().position(|&b| b == b'\n')
+                                    {
+                                        let line = conns[i].read_buf[..pos].to_vec();
+                                        conns[i].read_buf.drain(..=pos);
+                                        if let Ok(req) = serde_json::from_slice::<Value>(&line) {
+                                            let id = req.get("id").cloned().unwrap_or_else(|| json!("1"));
+                                            let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+                                            let resp = if method == "agent.list" {
+                                                json!({
+                                                    "id": id,
+                                                    "result": {
+                                                        "agents": [{
+                                                            "pane_id": "%1",
+                                                            "terminal_id": "term-1",
+                                                            "agent": "opencode",
+                                                            "agent_status": "working",
+                                                            "foreground_cwd": "/tmp/work/host-herdr"
+                                                        }]
+                                                    }
+                                                })
+                                            } else {
+                                                if req["params"]["subscriptions"][0]["type"] == "pane.agent_status_changed" {
+                                                    conns[i].is_status = true;
+                                                }
+                                                json!({ "id": id, "result": { "subscribed": true } })
+                                            };
+                                            let mut bytes = serde_json::to_vec(&resp).expect("serialize");
+                                            bytes.push(b'\n');
+                                            if conns[i].stream.write_all(&bytes).is_err() {
+                                                alive = false;
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                                Err(_) => {
+                                    alive = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if alive && conns[i].is_status {
+                            let items: Vec<Vec<u8>> = t_pending.lock().expect("lock").drain(..).collect();
+                            for item in items {
+                                if conns[i].stream.write_all(&item).is_err() {
+                                    alive = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if alive {
+                            i += 1;
+                        } else {
+                            conns.swap_remove(i);
+                        }
+                    }
+                    thread::sleep(Duration::from_millis(5));
+                }
+            })
+            .expect("spawn mock host herdr");
+        Self { stop, pending_status, handle: Some(handle) }
+    }
+
+    fn emit_done(&self) {
+        let mut bytes = serde_json::to_vec(&serde_json::json!({
+            "event": "pane.agent_status_changed",
+            "data": { "pane_id": "%1", "agent_status": "done", "timestamp_ms": 30000 }
+        }))
+        .expect("serialize done");
+        bytes.push(b'\n');
+        self.pending_status.lock().expect("lock").push(bytes);
+    }
+
+    fn stop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(h) = self.handle.take() {
+            h.join().expect("join mock host herdr");
+        }
+    }
+}
+
+impl Drop for MockProjectionHerdr {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+#[test]
+fn host_projection_truthfully_tracks_herdr_missing_ready_watching_disconnected_and_disabled() {
+    let temp = TempDirGuard::new("host-herdr-proj");
+    let sock_path = temp.path.join("herdr.sock");
+    let state_dir = temp.path.join("state");
+
+    let args = CliArgs {
+        ui_smoke_test: true,
+        hook_preview: true,
+        data_directory: Some(state_dir),
+        ..Default::default()
+    };
+    let mut host = HostRuntimeCore::from_cli_args_with_roots(
+        args,
+        SourceRootsOverride {
+            herdr_socket_path: Some(sock_path.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("create host runtime with herdr root");
+
+    let find_link = |h: &HostRuntimeCore| {
+        let snap = project_workbench(h);
+        let setting = snap
+            .settings
+            .platforms
+            .items
+            .iter()
+            .find(|p| p.id == "herdr")
+            .expect("herdr setting row")
+            .link;
+        let lineup = snap
+            .lineup_wall
+            .platforms
+            .iter()
+            .find(|p| p.id == "herdr")
+            .expect("herdr lineup row")
+            .link;
+        (snap, setting, lineup)
+    };
+
+    let (_, init_setting, _) = find_link(&host);
+    assert_eq!(init_setting, PlatformLink::AwaitingOptIn);
+
+    apply_host_intent(
+        &mut host,
+        HostIntentEnvelope::Contract(UserIntent::SetPlatformEnabled {
+            platform_id: "herdr".to_string(),
+            enabled: true,
+        }),
+    );
+    assert!(poll_until(&mut host, Duration::from_secs(3), |h| matches!(
+        h.session.source_state("herdr"),
+        Some(SourceRunState::MissingSource { .. })
+    )));
+    let (missing_snap, missing_setting, missing_lineup) = find_link(&host);
+    assert_eq!(missing_setting, PlatformLink::Unlinked);
+    assert_eq!(missing_lineup, PlatformLink::Unlinked);
+    assert!(missing_snap.settings.status.last_error.as_deref().is_some_and(|e| e.contains("Herdr")));
+
+    let mut mock = MockProjectionHerdr::start(&sock_path);
+    assert!(poll_until(&mut host, Duration::from_secs(5), |h| {
+        h.session.source_state("herdr") == Some(&SourceRunState::Ready)
+    }));
+    let (ready_snap, ready_setting, ready_lineup) = find_link(&host);
+    assert_eq!(ready_setting, PlatformLink::Watching);
+    assert_eq!(ready_lineup, PlatformLink::Watching);
+    assert_eq!(ready_snap.settings.status.last_error, None);
+
+    mock.emit_done();
+    assert!(poll_until(&mut host, Duration::from_secs(3), |h| {
+        !h.session.core.ephemeral.reports.is_empty()
+    }));
+    let (_, received_setting, received_lineup) = find_link(&host);
+    assert_eq!(received_setting, PlatformLink::HookReceived { count: 1 });
+    assert_eq!(received_lineup, PlatformLink::HookReceived { count: 1 });
+
+    mock.stop();
+    assert!(poll_until(&mut host, Duration::from_secs(3), |h| matches!(
+        h.session.source_state("herdr"),
+        Some(SourceRunState::Disconnected { .. })
+    )));
+    let (disc_snap, disc_setting, disc_lineup) = find_link(&host);
+    assert_eq!(disc_setting, PlatformLink::Unlinked);
+    assert_eq!(disc_lineup, PlatformLink::Unlinked);
+    assert!(disc_snap.settings.status.last_error.as_deref().is_some_and(|e| e.contains("Herdr")));
+
+    apply_host_intent(
+        &mut host,
+        HostIntentEnvelope::Contract(UserIntent::SetPlatformEnabled {
+            platform_id: "herdr".to_string(),
+            enabled: false,
+        }),
+    );
+    let (disabled_snap, disabled_setting, disabled_lineup) = find_link(&host);
+    assert_eq!(disabled_setting, PlatformLink::TurnedOff);
+    assert_eq!(disabled_lineup, PlatformLink::TurnedOff);
     assert_eq!(disabled_snap.settings.status.last_error, None);
 
     host.session.shutdown();

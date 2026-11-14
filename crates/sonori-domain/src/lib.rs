@@ -208,6 +208,7 @@ mod tests {
                 occurred_at_secs: 100,
                 received_at_secs: 100,
                 source_time_unknown: false,
+                prepared_status: false,
             }),
             100,
         );
@@ -222,6 +223,7 @@ mod tests {
                 occurred_at_secs: 101,
                 received_at_secs: 101,
                 source_time_unknown: false,
+                prepared_status: false,
             }),
             101,
         );
@@ -240,6 +242,7 @@ mod tests {
                 occurred_at_secs: 105,
                 received_at_secs: 105,
                 source_time_unknown: false,
+                prepared_status: false,
             }),
             105,
         );
@@ -268,6 +271,7 @@ mod tests {
                 occurred_at_secs: 107,
                 received_at_secs: 107,
                 source_time_unknown: false,
+                prepared_status: false,
             }),
             107,
         );
@@ -291,6 +295,7 @@ mod tests {
                 occurred_at_secs: 109,
                 received_at_secs: 109,
                 source_time_unknown: false,
+                prepared_status: false,
             }),
             109,
         );
@@ -435,6 +440,7 @@ mod tests {
                             occurred_at_secs,
                             received_at_secs,
                             source_time_unknown,
+                            prepared_status: false,
                         }),
                         received_at_secs,
                     ),
