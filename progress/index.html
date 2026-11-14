@@ -3,10 +3,11 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-14T00:07:14.609276Z</p>
+<p>Observed: 2026-11-14T00:11:13.848493Z</p>
 <p>Main: <code>main: 17f879910c3e29cee8d12e4d28f3ed40c95bee32</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
 <article id="deepseek-services"><h3>DeepSeek 语音与摘要、简报撰稿</h3><span class="badge">unverified</span><p>已接入官方 TTS HTTPS PCM 协议，提供海星（stella）与暗潮（tide）；语音播报、试听、摘要和静音简报共用已有 DeepSeek 密钥。文本使用 deepseek-flash 非思考模式。DeepSeek 长文本完整分段，服务或传输失败不静默切换系统声音；界面说明语速、音高与演绎限制。本次离线门禁（81 项 Rust、24 项 Swift 及脚本回归）、打包与隔离 App 音色／摘要引擎切换通过；真实 DeepSeek 服务与人耳听感未验证，未发布或安装本次改动。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/414">pull 414: DeepSeek TTS、摘要与简报实现，以及本次回归、打包和隔离界面验收；未测试真实 DeepSeek 服务。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/issues/413">issue 413: 用户要求与现有产品入口范围。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-audio/src/providers/wire.rs">file crates/sonori-audio/src/providers/wire.rs: 官方 TTS 请求协议；PCM 响应由 wire_parse.rs 验证封装。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-app/src/audio_worker.rs">file crates/sonori-app/src/audio_worker.rs: 完整分段播放与错误传递；使用 fixture 验证，不代表真实服务验收。</a></li>
@@ -140,6 +141,7 @@
 </ul><p>Next: 日常更新安装后按需核对真实摘要模型文风与多显示器拖拽停靠。</p></article>
 </section>
 <section><h2>Open pull requests</h2><ul>
+<li><a href="https://github.com/semantic-craft/sonori/pull/414">#414</a> <code>c92a94fcc745c181fb4772a5c7dd952b9ca1851d</code></li>
 </ul><h2>Recent releases</h2><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.16.0">v0.16.0</a> 2026-11-12T15:42:20Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.15.0">v0.15.0</a> 2026-11-11T01:20:56Z (draft: False, prerelease: False)</li>

@@ -250,7 +250,12 @@
       }
     ],
     "main": "17f879910c3e29cee8d12e4d28f3ed40c95bee32",
-    "open_pulls": [],
+    "open_pulls": [
+      {
+        "head": "c92a94fcc745c181fb4772a5c7dd952b9ca1851d",
+        "number": 414
+      }
+    ],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -715,6 +720,14 @@
         "merged": true,
         "number": 409,
         "state": "closed"
+      },
+      {
+        "base": "17f879910c3e29cee8d12e4d28f3ed40c95bee32",
+        "head": "c92a94fcc745c181fb4772a5c7dd952b9ca1851d",
+        "merge_commit": "8b917aee81124ea218be89c282203a813cb51531",
+        "merged": false,
+        "number": 414,
+        "state": "open"
       }
     ],
     "releases": [
@@ -791,7 +804,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-14T00:07:14.609276Z",
+  "observed_at": "2026-11-14T00:11:13.848493Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -806,6 +819,11 @@
       "items": [
         {
           "evidence": [
+            {
+              "kind": "pull",
+              "note": "DeepSeek TTS、摘要与简报实现，以及本次回归、打包和隔离界面验收；未测试真实 DeepSeek 服务。",
+              "ref": 414
+            },
             {
               "kind": "issue",
               "note": "用户要求与现有产品入口范围。",
@@ -1537,7 +1555,8 @@
       403,
       405,
       407,
-      409
+      409,
+      414
     ]
   }
 }
