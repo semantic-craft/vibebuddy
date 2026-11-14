@@ -517,3 +517,10 @@ Format: one-line rule — reason — evidence — Seen N×.
 - 修复：将原脚本原样迁到 `scripts/hooks/`，替换软链；完整 `scripts/check` 修后通过。
 - Done right：目录删除前同时核对构建输入、文本引用与 Git 记录的软链；仍在使用的资源迁到现行消费者入口。
 - Seen 1x (2026-11-10)。
+
+### 常驻监视器须逐段防符号链接穿越，并以管道中断阻塞读取
+
+- 出事：直接对 FSEvents 返回路径或监听根目录做普通文件打开可能在检查与打开之间发生符号链接穿越；此外常驻 Unix socket 监视器若在 `read_line` 同步阻塞，关闭或禁用平台时线程需等待连接超时才能退出（#421）。
+- 修复：在 `sonori-macos-sys` 实现逐段 `openat(..., O_NOFOLLOW)` 的 `open_relpath_regular_file_nofollow` 供 `grok_watcher` 与 `dsh_watcher` 只读打开文件，并为 `herdr_watcher` 引入非阻塞 socket 配合 POSIX `WakePipe` + `poll_fds`，关闭信号可在 10ms 内唤醒退出。
+- Done right：FSEvents／外部会话目录读取一律经根目录文件描述符逐段 `O_NOFOLLOW` 验证普通文件，拒绝任何符号链接与目录穿越；常驻 socket／流循环一律使用多路复用或唤醒管道，并用关停延迟测试核验毫秒级退出。
+- Seen 1x (2026-11-14)。
