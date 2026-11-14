@@ -4,13 +4,13 @@ use crate::projection::{
 use crate::snapshot::PersonaChipSnapshot;
 use crate::state::{
     BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
-    SpeakerDeliveryConfig,
 };
 use serde::{Deserialize, Serialize};
 use sonori_app::{LiveHostSession, StateBootstrap};
 use sonori_contract::{
-    AppStoreSnapshot, AxIdentifier, OverriddenField, PlatformLink, QuickPresetId, SpeakerIdentity,
-    SummaryForm, VoiceProvider, VoiceResolution, VoiceSource,
+    persona_display_title, AppStoreSnapshot, AxIdentifier, OverriddenField, PlatformLink,
+    QuickPresetId, SpeakerDeliveryConfig, SpeakerIdentity, SummaryForm, VoiceProvider,
+    VoiceResolution, VoiceSource,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,12 +176,7 @@ pub(crate) fn project_lineup_wall(
     let mut muted_count = 0usize;
     let mut speakers = Vec::new();
     for entry in &store.speakers {
-        let cfg = core
-            .workbench
-            .speaker_configs
-            .get(&entry.identity)
-            .cloned()
-            .unwrap_or_default();
+        let cfg = core.session.core.settings.resolve_delivery(&entry.identity);
         if cfg.muted {
             muted_count += 1;
         }
@@ -203,14 +198,20 @@ pub(crate) fn project_lineup_wall(
                 format!("继承 {} · {}", parent.source, entry.voice_resolution.voice_id)
             }
         };
+        let card_ov = core
+            .session
+            .core
+            .settings
+            .speaker_delivery
+            .get(&entry.identity);
         let mut overridden_fields = Vec::new();
         if entry.overrides_defaults {
             overridden_fields.push(OverriddenField::Voice);
         }
-        if cfg.persona_id.is_some() {
+        if card_ov.is_some_and(|o| o.persona_id.is_some()) {
             overridden_fields.push(OverriddenField::Persona);
         }
-        if cfg.delivery_id.is_some() || !cfg.custom_delivery_cue.is_empty() {
+        if card_ov.is_some_and(|o| o.delivery_id.is_some() || o.custom_delivery_cue.is_some()) {
             overridden_fields.push(OverriddenField::Delivery);
         }
         let last_rep = core
@@ -272,14 +273,47 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         .clone()
         .unwrap_or_else(|| SpeakerIdentity::platform_speaker("codex"));
     let res = core.session.core.resolve_voice(&target, DEFAULT_SYSTEM_VOICE);
-    let cfg: SpeakerDeliveryConfig = core
-        .workbench
-        .speaker_configs
-        .get(&target)
-        .cloned()
-        .unwrap_or_default();
+    let cfg: SpeakerDeliveryConfig = core.session.core.settings.resolve_delivery(&target);
+    let own_ov = core.session.core.settings.speaker_delivery.get(&target);
     let expanded = core.workbench.expanded_combo_field;
     let voice_overridden = matches!(res.source, VoiceSource::Own);
+    let global_persona_title = persona_display_title(
+        core.session
+            .core
+            .settings
+            .playback
+            .global_persona_id
+            .as_deref(),
+    );
+    let own_persona = own_ov.and_then(|o| o.persona_id.as_deref());
+    let (persona_summary_label, persona_source_badge, persona_overridden) =
+        match (own_persona, cfg.persona_id.as_deref()) {
+            (Some(p), _) => (persona_display_title(Some(p)).to_string(), "当前覆盖", true),
+            (None, Some(p)) => (
+                format!("继承平台（{}）", persona_display_title(Some(p))),
+                "继承平台",
+                false,
+            ),
+            (None, None) => (format!("跟随全局（{global_persona_title}）"), "跟随全局", false),
+        };
+    let own_delivery = own_ov
+        .is_some_and(|o| o.delivery_id.is_some() || o.custom_delivery_cue.is_some());
+    let has_any_delivery = cfg.delivery_id.is_some() || !cfg.custom_delivery_cue.is_empty();
+    let delivery_source_badge = if own_delivery {
+        "当前覆盖"
+    } else if has_any_delivery {
+        "继承平台"
+    } else {
+        "跟随人设"
+    };
+    let own_shape = own_ov.is_some_and(|o| o.reading_shape.is_some());
+    let shape_source_badge = if own_shape {
+        "当前覆盖"
+    } else if cfg.reading_shape.is_some() {
+        "继承平台"
+    } else {
+        "默认"
+    };
 
     let combo_rows = vec![
         ComboRowSnapshot {
@@ -295,9 +329,9 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         ComboRowSnapshot {
             field: DrawerComboField::Persona,
             title: "人设".to_string(),
-            summary_label: cfg.persona_id.clone().unwrap_or_else(|| "跟随全局（标准）".to_string()),
-            source_badge: if cfg.persona_id.is_some() { "当前覆盖" } else { "跟随全局" }.to_string(),
-            is_overridden: cfg.persona_id.is_some(),
+            summary_label: persona_summary_label,
+            source_badge: persona_source_badge.to_string(),
+            is_overridden: persona_overridden,
             is_expanded: expanded == Some(DrawerComboField::Persona),
             ax_row_id: AxIdentifier::COMBO_PERSONA.to_string(),
             ax_toggle_id: AxIdentifier::COMBO_PERSONA_TOGGLE.to_string(),
@@ -310,13 +344,8 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             } else {
                 cfg.delivery_id.clone().unwrap_or_else(|| "跟随人设".to_string())
             },
-            source_badge: if cfg.delivery_id.is_some() || !cfg.custom_delivery_cue.is_empty() {
-                "当前覆盖"
-            } else {
-                "跟随人设"
-            }
-            .to_string(),
-            is_overridden: cfg.delivery_id.is_some() || !cfg.custom_delivery_cue.is_empty(),
+            source_badge: delivery_source_badge.to_string(),
+            is_overridden: own_delivery,
             is_expanded: expanded == Some(DrawerComboField::Delivery),
             ax_row_id: AxIdentifier::COMBO_DELIVERY.to_string(),
             ax_toggle_id: AxIdentifier::COMBO_DELIVERY_TOGGLE.to_string(),
@@ -324,9 +353,9 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         ComboRowSnapshot {
             field: DrawerComboField::Shape,
             title: "内容".to_string(),
-            summary_label: format!("{:?}", cfg.reading_shape),
-            source_badge: "默认".to_string(),
-            is_overridden: false,
+            summary_label: format!("{:?}", core.session.core.settings.reading_shape(&target)),
+            source_badge: shape_source_badge.to_string(),
+            is_overridden: own_shape,
             is_expanded: expanded == Some(DrawerComboField::Shape),
             ax_row_id: AxIdentifier::COMBO_SHAPE.to_string(),
             ax_toggle_id: AxIdentifier::COMBO_SHAPE_TOGGLE.to_string(),
@@ -404,7 +433,7 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         },
         persona_options: build_persona_chips(cfg.persona_id.as_deref()),
         delivery_cue: cfg.custom_delivery_cue,
-        reading_shape: cfg.reading_shape,
+        reading_shape: core.session.core.settings.reading_shape(&target),
         rate_milli: cfg.rate_milli,
         volume_milli: cfg.volume_milli,
         is_muted: cfg.muted,

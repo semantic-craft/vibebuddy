@@ -6,6 +6,7 @@ use crate::smoke::SmokeRunner;
 use sonori_contract::{CoreReducer, ShellWindowId};
 use sonori_domain::CoreState;
 use sonori_macos_sys::{NativeEventLoopBridge, VerificationSession};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -32,6 +33,10 @@ pub struct LifecycleManager;
 
 impl LifecycleManager {
     pub fn run(args: &CliArgs) -> Result<(), String> {
+        Self::run_with_temp_root(args, &std::env::temp_dir())
+    }
+
+    pub(crate) fn run_with_temp_root(args: &CliArgs, temp_root: &Path) -> Result<(), String> {
         if args.version_json {
             let state = CoreState::default();
             let snap = state.snapshot();
@@ -40,12 +45,11 @@ impl LifecycleManager {
             return Ok(());
         }
 
-        let temp_root = std::env::temp_dir();
         let pid = std::process::id();
 
         let mut session = if args.is_isolated() {
             Some(VerificationSession::acquire_and_recover(
-                &temp_root,
+                temp_root,
                 pid,
                 args.data_directory.as_deref(),
             )?)
@@ -60,7 +64,7 @@ impl LifecycleManager {
         if args.ui_smoke_test && !args.hook_preview {
             let domain = session.as_ref().map(|s| s.domain.as_str()).unwrap_or("");
             let report = SmokeRunner::execute(pid, domain);
-            SmokeRunner::write_report_atomically(&temp_root, &report)?;
+            SmokeRunner::write_report_atomically(temp_root, &report)?;
         }
 
         let hold_policy = args.runtime_hold_policy();
@@ -94,9 +98,9 @@ impl LifecycleManager {
         } else {
             None
         };
-        if let Some(path) = &state_json_path {
-            let _ = StateBootstrap::load_from_path_if_exists(path, &mut core);
-        }
+        let load_error = state_json_path
+            .as_ref()
+            .and_then(|path| StateBootstrap::load_from_path_if_exists(path, &mut core).err());
 
         let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
             is_isolated: args.is_isolated(),
@@ -108,6 +112,7 @@ impl LifecycleManager {
         });
 
         let mut host = LiveHostSession::new(core, runtime, state_json_path);
+        host.last_error = load_error;
         if args.lineup_preview || args.open_lineup {
             host.open_window(ShellWindowId::Lineup);
         }

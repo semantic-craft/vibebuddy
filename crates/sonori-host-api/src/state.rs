@@ -4,12 +4,11 @@ use sonori_app::{
     StateBootstrap,
 };
 use sonori_contract::{
-    OnboardingStep, PrefixMode, ProviderConnectionState, QuietMode, ShellWindowId, SpeakerIdentity,
-    SpeakerProfile, SummaryForm, SummaryProvider, VoiceProvider,
+    OnboardingStep, ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeakerProfile,
+    VoiceProvider,
 };
 use sonori_domain::CoreState;
 use sonori_macos_sys::VerificationSession;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -216,32 +215,6 @@ impl BrandTileSpec {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SpeakerDeliveryConfig {
-    pub rate_milli: u16,
-    pub volume_milli: u16,
-    pub muted: bool,
-    pub persona_id: Option<String>,
-    pub delivery_id: Option<String>,
-    pub custom_delivery_cue: String,
-    pub reading_shape: SummaryForm,
-}
-
-impl Default for SpeakerDeliveryConfig {
-    fn default() -> Self {
-        Self {
-            rate_milli: 1000,
-            volume_milli: 1000,
-            muted: false,
-            persona_id: None,
-            delivery_id: None,
-            custom_delivery_cue: String::new(),
-            reading_shape: SummaryForm::Standard,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkbenchState {
     pub selected_lineup_platform: Option<String>,
@@ -256,25 +229,7 @@ pub struct WorkbenchState {
     pub inspected_platform_id: Option<String>,
     pub status_filter: StatusFilterId,
     pub onboarding_step: OnboardingStep,
-    pub onboarding_completed: bool,
-    pub onboarding_deferred: bool,
-    pub launch_at_login: bool,
-    pub show_top_capsule: bool,
-    pub automatic_speech: bool,
-    pub quiet_hours_enabled: bool,
-    pub quiet_hours_start: u8,
-    pub quiet_hours_end: u8,
-    pub announces_turn_start: bool,
-    pub announces_turn_finish: bool,
-    pub prefix_mode: PrefixMode,
-    pub custom_prefix: String,
-    pub introduces_sessions: bool,
-    pub summary_provider: SummaryProvider,
-    pub summary_form: SummaryForm,
     pub summary_connected: bool,
-    pub global_persona_id: Option<String>,
-    pub quiet_mode: QuietMode,
-    pub speaker_configs: BTreeMap<SpeakerIdentity, SpeakerDeliveryConfig>,
 }
 
 impl Default for WorkbenchState {
@@ -292,25 +247,7 @@ impl Default for WorkbenchState {
             inspected_platform_id: None,
             status_filter: StatusFilterId::All,
             onboarding_step: OnboardingStep::Sources,
-            onboarding_completed: false,
-            onboarding_deferred: false,
-            launch_at_login: false,
-            show_top_capsule: true,
-            automatic_speech: true,
-            quiet_hours_enabled: false,
-            quiet_hours_start: 23,
-            quiet_hours_end: 8,
-            announces_turn_start: false,
-            announces_turn_finish: true,
-            prefix_mode: PrefixMode::PlatformProject,
-            custom_prefix: String::new(),
-            introduces_sessions: false,
-            summary_provider: SummaryProvider::Openai,
-            summary_form: SummaryForm::Short,
             summary_connected: false,
-            global_persona_id: None,
-            quiet_mode: QuietMode::Off,
-            speaker_configs: BTreeMap::new(),
         }
     }
 }
@@ -351,9 +288,9 @@ impl HostRuntimeCore {
         } else {
             None
         };
-        if let Some(path) = &state_json_path {
-            let _ = StateBootstrap::load_from_path_if_exists(path, &mut core);
-        }
+        let load_error = state_json_path
+            .as_ref()
+            .and_then(|path| StateBootstrap::load_from_path_if_exists(path, &mut core).err());
         if args.hook_pipeline_fixture {
             let _ = sonori_domain::set_platform_enabled(
                 "antigravity",
@@ -362,14 +299,7 @@ impl HostRuntimeCore {
             );
         }
 
-        let mut workbench = WorkbenchState {
-            summary_provider: core
-                .settings
-                .summary_provider
-                .unwrap_or(SummaryProvider::Openai),
-            summary_form: core.settings.summary_form.unwrap_or(SummaryForm::Short),
-            ..WorkbenchState::default()
-        };
+        let mut workbench = WorkbenchState::default();
         if args.lineup_preview {
             let codex_plat = SpeakerIdentity::platform_speaker("codex");
             let codex_proj = SpeakerIdentity {
@@ -392,6 +322,7 @@ impl HostRuntimeCore {
         });
 
         let mut session = LiveHostSession::new(core, runtime, state_json_path);
+        session.last_error = load_error;
         if args.is_isolated() {
             let ready = ProviderConnectionState::IsolatedReady { env_managed: false };
             session.provider_states.insert(VoiceProvider::EdgeTTS, ready.clone());
@@ -419,13 +350,7 @@ impl HostRuntimeCore {
     }
 
     pub fn sync_summary_connection_state(&mut self) {
-        let slot = match self.workbench.summary_provider {
-            SummaryProvider::Gemini => VoiceProvider::Gemini,
-            SummaryProvider::Qwen => VoiceProvider::Qwen,
-            SummaryProvider::Openai => VoiceProvider::Openai,
-            SummaryProvider::Deepseek => VoiceProvider::Deepseek,
-            SummaryProvider::Grok => VoiceProvider::Grok,
-        };
+        let slot = sonori_audio::summary_provider_voice_slot(self.session.core.settings.summary_provider());
         self.workbench.summary_connected = self
             .session
             .provider_states
@@ -502,7 +427,7 @@ impl HostRuntimeCore {
             "queue": self.session.core.ephemeral.queued_report_ids.len(),
             "reportList": report_list,
             "sourceMonitoring": false,
-            "automaticPlayback": self.workbench.automatic_speech,
+            "automaticPlayback": self.session.core.settings.playback.automatic_speech,
         });
         if let Ok(bytes) = serde_json::to_vec_pretty(&status_json) {
             let target = dir.join("hook-preview-status.json");

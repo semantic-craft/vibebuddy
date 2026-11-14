@@ -58,6 +58,8 @@ pub enum RuntimeCommand {
         provider: Option<VoiceProvider>,
         voice_id: String,
         text: String,
+        rate: f32,
+        volume: f32,
     },
     SkipReport {
         report_id: String,
@@ -390,6 +392,8 @@ impl AsyncResidentRuntime {
                 provider,
                 voice_id,
                 text,
+                rate,
+                volume,
             } => {
                 let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
                 let _ = self.audio_tx.send(AudioWorkerCommand::AuditionVoice {
@@ -397,6 +401,8 @@ impl AsyncResidentRuntime {
                     provider,
                     voice_id,
                     text,
+                    rate,
+                    volume,
                     cancel_epoch,
                 });
             }

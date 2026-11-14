@@ -7,8 +7,8 @@ use crate::snapshot_lineup::{project_lineup_wall, project_voice_drawer};
 use crate::snapshot_settings::{project_onboarding, project_settings};
 use crate::state::{HostRuntimeCore, SuzuBellState};
 use sonori_contract::{
-    canonical_platforms, AxIdentifier, BroadcastMode, PlaybackPhase, QuietMode, QuickPresetId,
-    ReportPlaybackState, SpeakerIdentity, VoiceProvider,
+    canonical_platforms, persona_display_title, AxIdentifier, BroadcastMode, PlaybackPhase,
+    QuietMode, QuickPresetId, ReportPlaybackState, SpeakerIdentity, VoiceProvider,
 };
 
 pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
@@ -27,8 +27,8 @@ pub(crate) const ALL_PROVIDERS: [VoiceProvider; 9] = [
 
 pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let store = core.session.core.app_store_snapshot(DEFAULT_SYSTEM_VOICE);
-    let is_dnd =
-        core.session.machine.manual_dnd || !matches!(core.workbench.quiet_mode, QuietMode::Off);
+    let quiet_mode = core.session.core.ephemeral.quiet_mode;
+    let is_dnd = core.session.machine.manual_dnd || !matches!(quiet_mode, QuietMode::Off);
     let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
 
     let broadcast_mode = core.session.core.settings.bulletin.mode;
@@ -84,7 +84,8 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         "没有待播".to_string()
     };
 
-    let persona_chips = build_persona_chips(core.workbench.global_persona_id.as_deref());
+    let global_persona_id = core.session.core.settings.playback.global_persona_id.clone();
+    let persona_chips = build_persona_chips(global_persona_id.as_deref());
 
     let menu_bar = MenuBarSnapshot {
         bell_state,
@@ -92,12 +93,12 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         pending_queue_count: badge_count,
         pending_badge_text,
         is_panel_open: core.session.machine.is_menu_panel_open(),
-        show_menu_bar: core.session.machine.show_menu_bar,
+        show_menu_bar: core.session.core.settings.playback.show_menu_bar,
         manual_dnd: core.session.machine.manual_dnd,
-        quiet_mode: core.workbench.quiet_mode,
+        quiet_mode,
         broadcast_mode,
         unread_bulletin_count,
-        global_persona_id: core.workbench.global_persona_id.clone(),
+        global_persona_id,
         persona_chips: persona_chips.clone(),
         ax_menu_icon: AxIdentifier::MENU_ICON.to_string(),
         ax_menu_phase: AxIdentifier::MENU_PHASE.to_string(),
@@ -188,9 +189,19 @@ fn project_now_playing(
     let speaker = report.map(|r| r.agent.clone());
     let (speaker_title, voice_summary, body_text) = if let Some(rep) = report {
         let res = core.session.core.resolve_voice(&rep.agent, DEFAULT_SYSTEM_VOICE);
+        let persona_id = core.session.core.settings.resolve_persona_id(&rep.agent);
+        let cfg = core.session.core.settings.resolve_delivery(&rep.agent);
+        let mut parts = vec![persona_display_title(persona_id.as_deref()).to_string()];
+        if !cfg.custom_delivery_cue.is_empty() {
+            parts.push(cfg.custom_delivery_cue);
+        }
+        if cfg.rate_milli != 1000 {
+            parts.push(format!("{:.1}x", cfg.rate_milli as f32 / 1000.0));
+        }
+        parts.push(res.voice_id);
         (
             speaker_display_name(&rep.agent),
-            format!("标准 · {}", res.voice_id),
+            parts.join(" · "),
             rep.body_text.clone(),
         )
     } else {

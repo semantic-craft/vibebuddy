@@ -1,0 +1,271 @@
+use super::*;
+use sonori_contract::{CoreReducer, DomainCommand, DomainEffect, IngestEvent, SpeakerIdentity, UserIntent};
+
+fn report(id: &str) -> IngestEvent {
+    IngestEvent {
+        report_id: id.to_string(),
+        agent: SpeakerIdentity::platform_speaker("codex"),
+        is_opening: false,
+        body_text: format!("检查完成 {id}"),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 100,
+        received_at_secs: 100,
+        source_time_unknown: false,
+    }
+}
+
+#[test]
+fn speaker_mute_gates_speech_but_retains_receipts() {
+    for intent in [UserIntent::SetSpeakerMuted { speaker: SpeakerIdentity::platform_speaker("codex"), muted: true }] {
+        let mut core = CoreState::default();
+        assert!(core.apply(DomainCommand::Ingest(report("audible")), 100).iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })));
+        core.apply(DomainCommand::Intent(intent), 101);
+        let effects = core.apply(DomainCommand::Ingest(report("silent")), 102);
+        assert!(!effects.iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })), "disabled preference still emitted speech");
+        assert!(core.ephemeral.reports.iter().any(|receipt| receipt.report_id == "silent"));
+        assert!(!core.ephemeral.queued_report_ids.contains(&"silent".to_string()));
+    }
+}
+
+#[test]
+fn playback_policy_gating_suppresses_speech_while_retaining_inbox_and_bulletin() {
+    let mut core = CoreState::default();
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetBroadcastMode {
+            mode: sonori_contract::BroadcastMode::VoiceAndBulletin,
+        }),
+        10,
+    );
+
+    let assert_suppressed = |core: &mut CoreState, id: &str, now_secs: i64| {
+        let mut ev = report(id);
+        ev.occurred_at_secs = now_secs;
+        ev.received_at_secs = now_secs;
+        let effects = core.apply(DomainCommand::Ingest(ev), now_secs);
+        assert!(
+            !effects.iter().any(|e| {
+                matches!(e, DomainEffect::SynthesizeAndSpeak { .. })
+                    || matches!(e, DomainEffect::PrepareEditorial(req) if req.speak_audio)
+            }),
+            "expected automatic speech suppressed for {id}, got {effects:?}"
+        );
+        assert!(core.ephemeral.reports.iter().any(|r| r.report_id == id));
+        assert!(core
+            .ephemeral
+            .bulletin_board
+            .entries
+            .iter()
+            .any(|slip| slip.report_id == id));
+        assert!(!core.ephemeral.queued_report_ids.contains(&id.to_string()));
+        assert_eq!(
+            core.report_state(id),
+            Some(sonori_contract::ReportPlaybackState::Skipped)
+        );
+    };
+
+    let assert_audible = |core: &mut CoreState, id: &str, now_secs: i64| {
+        let mut ev = report(id);
+        ev.occurred_at_secs = now_secs;
+        ev.received_at_secs = now_secs;
+        let effects = core.apply(DomainCommand::Ingest(ev), now_secs);
+        assert!(
+            effects.iter().any(|e| match e {
+                DomainEffect::SynthesizeAndSpeak { .. } => true,
+                DomainEffect::PrepareEditorial(req) => req.speak_audio,
+                _ => false,
+            }),
+            "expected automatic speech enabled for {id}, got {effects:?}"
+        );
+    };
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::ToggleQuiet { enabled: true }),
+        20,
+    );
+    assert_suppressed(&mut core, "quiet-1", 100);
+    core.apply(
+        DomainCommand::Intent(UserIntent::ToggleQuiet { enabled: false }),
+        21,
+    );
+    assert_audible(&mut core, "loud-1", 101);
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetAutomaticSpeech { enabled: false }),
+        22,
+    );
+    assert_suppressed(&mut core, "auto-off", 102);
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetAutomaticSpeech { enabled: true }),
+        23,
+    );
+    assert_audible(&mut core, "auto-on", 103);
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetAnnouncesTurnFinish { enabled: false }),
+        24,
+    );
+    assert_suppressed(&mut core, "finish-off", 104);
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetAnnouncesTurnFinish { enabled: true }),
+        25,
+    );
+
+    core.ephemeral.local_utc_offset_secs = 0;
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetQuietHours {
+            enabled: true,
+            start_hour: 23,
+            end_hour: 8,
+        }),
+        26,
+    );
+    assert_suppressed(&mut core, "qh-2330", 23 * 3600 + 1800);
+    assert_suppressed(&mut core, "qh-0730", 7 * 3600 + 1800);
+    assert_audible(&mut core, "qh-1200", 12 * 3600);
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetAnnouncesTurnStart { enabled: true }),
+        27,
+    );
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetIntroducesSessions { enabled: true }),
+        28,
+    );
+    assert!(!core.settings.playback.announces_turn_start);
+    assert!(!core.settings.playback.introduces_sessions);
+}
+
+#[test]
+fn platform_delivery_inherits_to_project_speakers_and_deserializes_null_entries() {
+    let mut core = CoreState::default();
+    let platform = SpeakerIdentity::platform_speaker("codex");
+    let project = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/sonori".to_string(),
+    };
+    core.settings
+        .speakers
+        .insert(project.clone(), sonori_contract::SpeakerProfile::new(project.clone()));
+
+    for intent in [
+        UserIntent::SetSpeakerRate {
+            speaker: platform.clone(),
+            rate_milli: 1350,
+        },
+        UserIntent::SetSpeakerVolume {
+            speaker: platform.clone(),
+            volume_milli: 650,
+        },
+        UserIntent::ApplyQuickPreset {
+            speaker: platform.clone(),
+            preset: sonori_contract::QuickPresetId::Serious,
+        },
+        UserIntent::SetCustomDeliveryCue {
+            speaker: platform.clone(),
+            cue: "轻声".to_string(),
+        },
+        UserIntent::SelectReadingShape {
+            speaker: platform,
+            shape: sonori_contract::SummaryForm::Detailed,
+        },
+    ] {
+        core.apply(DomainCommand::Intent(intent), 100);
+    }
+
+    let inherited = core.settings.resolve_delivery(&project);
+    assert_eq!(inherited.rate_milli, 1350);
+    assert_eq!(inherited.volume_milli, 650);
+    assert_eq!(inherited.persona_id.as_deref(), Some("serious"));
+    assert_eq!(inherited.delivery_id.as_deref(), Some("serious"));
+    assert_eq!(inherited.custom_delivery_cue, "轻声");
+    assert_eq!(
+        inherited.reading_shape,
+        Some(sonori_contract::SummaryForm::Detailed)
+    );
+    assert_eq!(
+        core.settings.resolve_persona_id(&project).as_deref(),
+        Some("serious")
+    );
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetSpeakerRate {
+            speaker: project.clone(),
+            rate_milli: 1650,
+        }),
+        101,
+    );
+    let overridden = core.settings.resolve_delivery(&project);
+    assert_eq!(overridden.rate_milli, 1650);
+    assert_eq!(overridden.volume_milli, 650);
+    assert_eq!(overridden.persona_id.as_deref(), Some("serious"));
+    assert_eq!(overridden.custom_delivery_cue, "轻声");
+
+    let null_json = r#"{
+        "schemaVersion": 5,
+        "speakerDelivery": null,
+        "playback": {
+            "quietHoursEnabled": true,
+            "quietHoursStart": "23:00",
+            "quietHoursEnd": "08:00",
+            "announcesTurnStart": true,
+            "introducesSessions": true
+        }
+    }"#;
+    let parsed = DomainSettings::from_raw_state_json(null_json).unwrap();
+    assert!(parsed.speaker_delivery.is_empty());
+    assert!(parsed.playback.quiet_hours_enabled);
+    assert_eq!(parsed.playback.quiet_hours_start, 23);
+    assert_eq!(parsed.playback.quiet_hours_end, 8);
+    assert!(!parsed.playback.announces_turn_start);
+    assert!(!parsed.playback.introduces_sessions);
+}
+
+#[test]
+fn session_only_delivery_override_resolves_when_project_and_platform_are_unset() {
+    let mut core = CoreState::default();
+    let session_speaker = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "session-alpha".to_string(),
+    };
+    for intent in [
+        UserIntent::SetSpeakerRate {
+            speaker: session_speaker.clone(),
+            rate_milli: 1450,
+        },
+        UserIntent::SetSpeakerVolume {
+            speaker: session_speaker.clone(),
+            volume_milli: 550,
+        },
+        UserIntent::SetSpeakerMuted {
+            speaker: session_speaker.clone(),
+            muted: true,
+        },
+        UserIntent::ApplyQuickPreset {
+            speaker: session_speaker.clone(),
+            preset: sonori_contract::QuickPresetId::Huola,
+        },
+        UserIntent::SetCustomDeliveryCue {
+            speaker: session_speaker.clone(),
+            cue: "干脆".to_string(),
+        },
+        UserIntent::SelectReadingShape {
+            speaker: session_speaker.clone(),
+            shape: sonori_contract::SummaryForm::Standard,
+        },
+    ] {
+        core.apply(DomainCommand::Intent(intent), 100);
+    }
+
+    let resolved = core.settings.resolve_delivery(&session_speaker);
+    assert_eq!(resolved.rate_milli, 1450);
+    assert_eq!(resolved.volume_milli, 550);
+    assert!(resolved.muted);
+    assert_eq!(resolved.persona_id.as_deref(), Some("huola"));
+    assert_eq!(resolved.delivery_id.as_deref(), Some("huola"));
+    assert_eq!(resolved.custom_delivery_cue, "干脆");
+    assert_eq!(
+        resolved.reading_shape,
+        Some(sonori_contract::SummaryForm::Standard)
+    );
+}

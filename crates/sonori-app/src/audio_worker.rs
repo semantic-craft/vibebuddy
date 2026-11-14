@@ -39,6 +39,8 @@ pub enum AudioWorkerCommand {
         provider: Option<VoiceProvider>,
         voice_id: String,
         text: String,
+        rate: f32,
+        volume: f32,
         cancel_epoch: u64,
     },
     StopPlayback,
@@ -521,6 +523,8 @@ pub fn spawn_audio_worker(
                         provider,
                         voice_id,
                         text,
+                        rate,
+                        volume,
                         cancel_epoch,
                     }) => {
                         if shutdown.load(Ordering::SeqCst) {
@@ -544,8 +548,8 @@ pub fn spawn_audio_worker(
                             provider,
                             voice_id: &voice_id,
                             text: &text,
-                            rate: 1.0,
-                            volume: 1.0,
+                            rate,
+                            volume,
                             generation: gen,
                             api_key: api_key.as_deref(),
                             is_isolated,

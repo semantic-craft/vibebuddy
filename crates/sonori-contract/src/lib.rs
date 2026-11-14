@@ -8,11 +8,13 @@
 //! 4. The native macOS host renders snapshots and emits [`UserIntent`] through `sonori-host-api`.
 
 pub mod bulletin;
+pub mod delivery;
 pub mod intents;
 pub mod platforms;
 pub mod providers;
 
 pub use bulletin::*;
+pub use delivery::*;
 pub use intents::*;
 pub use platforms::*;
 pub use providers::*;

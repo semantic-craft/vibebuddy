@@ -14,8 +14,8 @@ mod tests_keychain;
 mod tests_shell;
 
 pub use appkit::{
-    AppKitHostBridge, AppKitProbeResult, AvSpeechRuntimeProbe, MacosRuntimeProbe,
-    NativeEventLoopBridge,
+    local_utc_offset_secs, AppKitHostBridge, AppKitProbeResult, AvSpeechRuntimeProbe,
+    MacosRuntimeProbe, NativeEventLoopBridge,
 };
 pub use capsule::{CapsulePanelState, HostShellMachine, ScreenRect};
 pub use focus::{

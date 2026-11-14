@@ -233,3 +233,36 @@ impl NativeEventLoopBridge {
         true
     }
 }
+
+pub fn local_utc_offset_secs() -> i32 {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        type MsgNoArg = unsafe extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+        ) -> *const std::ffi::c_void;
+        type MsgIsize =
+            unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> isize;
+        let pool = objc_autoreleasePoolPush();
+        let cls = objc_getClass(b"NSTimeZone\0".as_ptr().cast());
+        let mut offset = 0;
+        if !cls.is_null() {
+            let sel_local = sel_registerName(b"localTimeZone\0".as_ptr().cast());
+            let sel_secs = sel_registerName(b"secondsFromGMT\0".as_ptr().cast());
+            let msg_local: MsgNoArg =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let msg_secs: MsgIsize =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let tz = msg_local(cls, sel_local);
+            if !tz.is_null() {
+                offset = msg_secs(tz, sel_secs) as i32;
+            }
+        }
+        objc_autoreleasePoolPop(pool);
+        offset
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        0
+    }
+}

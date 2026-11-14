@@ -10,6 +10,8 @@ pub mod smoke;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_delivery;
 
 pub use audio_worker::{
     spawn_audio_worker, AudioWorkerCommand, PlaybackCancellation, SynthesisJob,

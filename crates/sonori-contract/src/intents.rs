@@ -159,6 +159,8 @@ pub enum UserIntent {
         speaker: SpeakerIdentity,
         muted: bool,
     },
+    SetCustomDeliveryCue { speaker: SpeakerIdentity, cue: String },
+    SelectReadingShape { speaker: SpeakerIdentity, shape: SummaryForm },
     RetryReport { report_id: String },
     OpenWindow { window: ShellWindowId },
     CloseWindow { window: ShellWindowId },
