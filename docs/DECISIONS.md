@@ -105,7 +105,7 @@ Desktop 官方 API 在 0.2.1-rc.2 外部访问返回 401，改为文件变化通
 
 - 优先从字节 0 流式扫描精简 `transcript.jsonl`（单行上限 256 KiB，超长工具输出行原地排水不扩堆），缺顶层 `cwd` 时从 `<user_information>` 提取工作区路径；仅当回复在 `truncated_fields` 中标出 `content` 截断时，才按 `step_index` 流式扫描 `transcript_full.jsonl` 补全正文并立即释放缓冲。
 - 回复取最后一次工具调用之后的 `PLANNER_RESPONSE`；`terminationReason` 为取消、`HALT`、出错或 `MAX_*`，或 `error` 非空时不播。`fullyIdle` 不过滤，同一回复第二次 `Stop` 由去重吞掉。
-- 子代理与需确认状态：过滤含 `parentConversationId` 的子代理载荷，并在 `Stop`／`ActionRequired` 时提取 `waitingSteps` 或末尾 `ask_question` 作为需确认播报；`scripts/verify-antigravity.py` 在精简环境（仅保留 `PATH`、`HOME`、`TMPDIR`、`LANG`）中严格离线运行，在临时目录通过 `--pipeline-fixture` 验证隔离 Antigravity Hook 投递、`waitingSteps`/`ask_question` 提取与子代理屏蔽。
+- 子代理与需确认状态：过滤含 `parentConversationId` 的子代理载荷，并在 `Stop`／`ActionRequired` 时提取 `waitingSteps` 或末尾 `ask_question` 作为需确认播报；`scripts/verify-antigravity.py` 在精简环境（仅保留 `PATH`、`HOME`、`TMPDIR`、`LANG`）中严格离线运行，在临时目录通过 `--pipeline-fixture` 验证隔离 Antigravity Hook 投递、`ask_question` 提取与子代理屏蔽。
 - 回合身份含提示词 `step_index`；载荷缺字段或日志路径不在允许范围内时，仅在内存与诊断状态记录原因代码（如 `AntigravityRejection::TranscriptNotLog`）和顶层字段名，绝不落盘正文或原始字段值。
 
 依据：Antigravity App 2.25.0 会话日志格式、`EXECUTOR_TERMINATION_REASON_*` 枚举、[官方 Hooks 文档](https://antigravity.google/docs/hooks)与真实拒收日志字段分析（#341）；未读取真实 `~/.gemini` 对话正文。
