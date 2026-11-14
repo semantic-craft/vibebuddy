@@ -6,9 +6,11 @@ use crate::snapshot_bulletin::project_bulletin_overlay;
 use crate::snapshot_lineup::{project_lineup_wall, project_voice_drawer};
 use crate::snapshot_settings::{project_onboarding, project_settings};
 use crate::state::{HostRuntimeCore, SuzuBellState};
+use sonori_app::{LiveHostSession, SourceRunState};
 use sonori_contract::{
-    canonical_platforms, persona_display_title, AxIdentifier, BroadcastMode, PlaybackPhase,
-    QuietMode, QuickPresetId, ReportPlaybackState, SpeakerIdentity,
+    canonical_platforms, persona_display_title, AxIdentifier, BroadcastMode, PlatformLink,
+    PlatformSnapshotEntry, PlaybackPhase, QuietMode, QuickPresetId, ReportPlaybackState,
+    SpeakerIdentity,
 };
 
 pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
@@ -255,4 +257,33 @@ fn project_recent_deliveries(core: &HostRuntimeCore) -> Vec<RecentDeliverySnapsh
             }
         })
         .collect()
+}
+
+pub(crate) fn effective_platform_link(
+    session: &LiveHostSession,
+    p: &PlatformSnapshotEntry,
+) -> (PlatformLink, String, String) {
+    let fallback_health = if p.link.is_connected() {
+        "正常"
+    } else {
+        "待接入"
+    };
+    if !p.enabled {
+        return (p.link, p.link.label(), fallback_health.to_string());
+    }
+    match session.source_state(&p.id) {
+        Some(
+            SourceRunState::MissingSource { detail }
+            | SourceRunState::Disconnected { detail }
+            | SourceRunState::Failed { detail },
+        ) => (PlatformLink::Unlinked, detail.clone(), detail.clone()),
+        Some(SourceRunState::Starting) => (
+            PlatformLink::Unlinked,
+            "正在启动本机监听 · 等待首条回报".to_string(),
+            "正在启动".to_string(),
+        ),
+        Some(SourceRunState::Ready | SourceRunState::Disabled) | None => {
+            (p.link, p.link.label(), fallback_health.to_string())
+        }
+    }
 }

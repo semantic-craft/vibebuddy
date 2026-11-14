@@ -3,6 +3,10 @@ use crate::credentials::spawn_credential_worker;
 use crate::editorial::{
     spawn_editorial_worker, EditorialCommand, VoiceDispatchTarget,
 };
+use crate::source_watchers::{
+    is_platform_enabled_in_prefs, is_platform_watcher_managed, spawn_source_watch_coordinator,
+    SourceCoordinatorCommand, SourceRootsOverride, SourceRunState,
+};
 use sonori_contract::{
     BulletinContent, ConversationKey, EditorialRequest, GenerationId, IngestEvent,
     JumpFailureReason, PlaybackTransition, SessionLocator, SpeakerIdentity, SummaryForm,
@@ -94,6 +98,16 @@ pub enum RuntimeEvent {
         conversation_key: ConversationKey,
         failure: Option<JumpFailureReason>,
     },
+    SourceStatusUpdated {
+        platform_id: String,
+        epoch: u64,
+        state: SourceRunState,
+    },
+    SourceIngest {
+        platform_id: String,
+        epoch: u64,
+        events: Vec<IngestEvent>,
+    },
     PlaybackTransition(PlaybackTransition),
 }
 
@@ -116,6 +130,10 @@ pub struct AsyncResidentRuntime {
     event_tx: mpsc::Sender<RuntimeEvent>,
     event_rx: mpsc::Receiver<RuntimeEvent>,
     source_prefs: Arc<Mutex<sonori_contract::SourcePreferences>>,
+    source_epochs: Arc<Mutex<BTreeMap<String, u64>>>,
+    source_coord_tx: mpsc::Sender<SourceCoordinatorCommand>,
+    source_coord_join: Option<JoinHandle<()>>,
+    source_roots: SourceRootsOverride,
     bound_hook_port: Option<u16>,
     is_isolated: bool,
     data_directory: Option<PathBuf>,
@@ -124,6 +142,13 @@ pub struct AsyncResidentRuntime {
 
 impl AsyncResidentRuntime {
     pub fn start(config: AsyncResidentRuntimeConfig) -> Self {
+        Self::start_with_roots(config, SourceRootsOverride::default())
+    }
+
+    pub fn start_with_roots(
+        config: AsyncResidentRuntimeConfig,
+        roots_override: SourceRootsOverride,
+    ) -> Self {
         let shutdown = Arc::new(AtomicBool::new(false));
         let audio_cancel_epoch = Arc::new(AtomicU64::new(0));
         let cancelled_reports = Arc::new(Mutex::new(BTreeSet::new()));
@@ -131,9 +156,13 @@ impl AsyncResidentRuntime {
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
         let (audio_tx, audio_rx) = mpsc::channel::<AudioWorkerCommand>();
+        let (source_coord_tx, source_coord_rx) = mpsc::channel::<SourceCoordinatorCommand>();
         let key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
         let source_prefs = Arc::new(Mutex::new(config.source_preferences.clone()));
+        let mut initial_epochs = BTreeMap::new();
+        initial_epochs.insert("grok-bot".to_string(), 1);
+        let source_epochs = Arc::new(Mutex::new(initial_epochs));
 
         let mut workers = Vec::new();
         let mut bound_hook_port = None;
@@ -278,6 +307,17 @@ impl AsyncResidentRuntime {
             workers.push(handle);
         }
 
+        let source_coord_join = spawn_source_watch_coordinator(
+            Arc::clone(&shutdown),
+            config.is_isolated,
+            roots_override.clone(),
+            Arc::clone(&source_prefs),
+            Arc::clone(&source_epochs),
+            source_coord_rx,
+            event_tx.clone(),
+        )
+        .ok();
+
         Self {
             shutdown,
             audio_cancel_epoch,
@@ -288,6 +328,10 @@ impl AsyncResidentRuntime {
             event_tx,
             event_rx,
             source_prefs,
+            source_epochs,
+            source_coord_tx,
+            source_coord_join,
+            source_roots: roots_override,
             bound_hook_port,
             is_isolated: config.is_isolated,
             data_directory: config.data_directory,
@@ -307,10 +351,32 @@ impl AsyncResidentRuntime {
         self.bound_hook_port
     }
 
+    pub fn source_epoch(&self, platform_id: &str) -> u64 {
+        self.source_epochs.lock().ok().and_then(|e| e.get(platform_id).copied()).unwrap_or(0)
+    }
+
+    pub fn source_epochs_snapshot(&self) -> BTreeMap<String, u64> {
+        self.source_epochs.lock().map(|e| e.clone()).unwrap_or_default()
+    }
+
+    pub fn manages_source(&self, platform_id: &str) -> bool {
+        is_platform_watcher_managed(platform_id, self.is_isolated, &self.source_roots)
+    }
+
     pub fn update_source_preferences(&self, prefs: sonori_contract::SourcePreferences) {
-        if let Ok(mut guard) = self.source_prefs.lock() {
-            *guard = prefs;
+        let now_enabled = is_platform_enabled_in_prefs(&prefs, "grok-bot");
+        let changed = self.source_prefs.lock().is_ok_and(|mut g| {
+            let was = is_platform_enabled_in_prefs(&g, "grok-bot");
+            *g = prefs;
+            was != now_enabled
+        });
+        if changed {
+            if let Ok(mut epochs) = self.source_epochs.lock() {
+                let entry = epochs.entry("grok-bot".to_string()).or_insert(0);
+                *entry = entry.saturating_add(1);
+            }
         }
+        let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Reconcile);
     }
 
     pub fn dispatch(&self, cmd: RuntimeCommand) {
@@ -432,6 +498,7 @@ impl AsyncResidentRuntime {
                 let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
                 let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
                 let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
+                let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
             }
         }
     }
@@ -450,6 +517,10 @@ impl AsyncResidentRuntime {
         let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
         let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
         let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
+        let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
+        if let Some(coord_handle) = self.source_coord_join.take() {
+            let _ = coord_handle.join();
+        }
         let handles: Vec<_> = self.workers.drain(..).collect();
         if handles.is_empty() {
             return;
