@@ -178,7 +178,7 @@ impl LiveHostSession {
 
     pub(crate) fn runtime_command_for_effect(&self, effect: &DomainEffect) -> Option<RuntimeCommand> {
         match effect {
-            DomainEffect::SynthesizeAndSpeak { report_id, speaker, text, task_context, generation } => {
+            DomainEffect::SynthesizeAndSpeak { report_id, speaker, text, task_context, generation, prepared_status } => {
                 let target = self.voice_dispatch_target(speaker)?;
                 Some(RuntimeCommand::SynthesizeAndPlay {
                     report_id: report_id.clone(),
@@ -192,6 +192,7 @@ impl LiveHostSession {
                     generation: *generation,
                     summary_provider: self.core.settings.summary_provider(),
                     summary_form: self.core.settings.reading_shape(speaker),
+                    prepared_status: *prepared_status,
                 })
             }
             DomainEffect::SpeakFailureNotice { report_id, speaker, reason } => {
@@ -208,6 +209,7 @@ impl LiveHostSession {
                     generation: GenerationId(self.core.ephemeral.generation),
                     summary_provider: self.core.settings.summary_provider(),
                     summary_form: self.core.settings.reading_shape(speaker),
+                    prepared_status: true,
                 })
             }
             DomainEffect::PrepareEditorial(request) => {
@@ -415,7 +417,9 @@ impl LiveHostSession {
                     if epoch != self.runtime.source_epoch(&platform_id) { return; }
                     let state = if is_platform_id_enabled(&platform_id, &self.core.settings.preferences) { state } else { SourceRunState::Disabled };
                     match &state {
-                        SourceRunState::MissingSource { detail } | SourceRunState::Failed { detail } => {
+                        SourceRunState::MissingSource { detail }
+                        | SourceRunState::Disconnected { detail }
+                        | SourceRunState::Failed { detail } => {
                             self.source_errors.insert(platform_id.clone(), detail.clone());
                         }
                         _ => { self.source_errors.remove(&platform_id); }

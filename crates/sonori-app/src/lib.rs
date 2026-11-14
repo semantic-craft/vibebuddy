@@ -6,6 +6,7 @@ pub mod credentials;
 pub mod dsh_watcher;
 pub mod editorial;
 pub mod grok_watcher;
+pub mod herdr_watcher;
 pub mod lifecycle;
 pub mod runtime;
 pub mod session;

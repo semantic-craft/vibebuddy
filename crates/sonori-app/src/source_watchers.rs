@@ -1,9 +1,9 @@
-use crate::{dsh_watcher, grok_watcher};
+use crate::{dsh_watcher, grok_watcher, herdr_watcher};
 use crate::runtime::RuntimeEvent;
 use sonori_contract::SourcePreferences;
 use sonori_domain::is_platform_id_enabled;
 use sonori_ingest::{has_symlink_component, DEFAULT_DSH_NODE_BIN};
-use sonori_macos_sys::MacosFsEventWatcher;
+use sonori_macos_sys::{MacosFsEventWatcher, WakeSender};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
@@ -15,12 +15,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const COALESCE_QUIET_MS: u64 = 15;
 const COALESCE_MAX_MS: u64 = 60;
-pub(crate) const MANAGED_WATCHER_PLATFORMS: [&str; 2] = ["grok-bot", "deepseek-harness"];
+pub(crate) const MANAGED_WATCHER_PLATFORMS: [&str; 3] = ["grok-bot", "deepseek-harness", "herdr"];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SourceRootsOverride { pub grok_bot_dir: Option<PathBuf>, pub dsh_sessions_dir: Option<PathBuf>, pub dsh_node_bin: Option<PathBuf> }
+pub struct SourceRootsOverride { pub grok_bot_dir: Option<PathBuf>, pub dsh_sessions_dir: Option<PathBuf>, pub dsh_node_bin: Option<PathBuf>, pub herdr_socket_path: Option<PathBuf> }
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SourceRunState { Disabled, Starting, Ready, MissingSource { detail: String }, Failed { detail: String } }
+pub enum SourceRunState { Disabled, Starting, Ready, MissingSource { detail: String }, Disconnected { detail: String }, Failed { detail: String } }
 pub(crate) enum SourceCoordinatorCommand { Reconcile, Shutdown }
 pub(crate) struct SourceCoordinatorState { pub(crate) prefs: SourcePreferences, pub(crate) epochs: BTreeMap<String, u64> }
 enum TargetResolution { Unmanaged, Managed { dir: PathBuf, home_base: Option<PathBuf>, node_bin: Option<PathBuf> }, Unavailable(String) }
@@ -30,22 +30,28 @@ impl WatchMode {
     pub(crate) fn clear(&mut self) { if let Self::Ancestor(_, w) | Self::Target(w) = std::mem::replace(self, Self::None) { drop(w); } }
 }
 
-pub(crate) struct SourceWatcherHandle { pub(crate) epoch: u64, stop: Arc<AtomicBool>, wake_tx: mpsc::SyncSender<()>, join: Option<JoinHandle<()>> }
+pub(crate) struct SourceWatcherHandle { pub(crate) epoch: u64, stop: Arc<AtomicBool>, wake_tx: mpsc::SyncSender<()>, stop_waker: Arc<Mutex<Option<WakeSender>>>, join: Option<JoinHandle<()>> }
 impl SourceWatcherHandle {
     pub(crate) fn start(
         platform_id: &'static str, thread_name: String, epoch: u64, event_tx: mpsc::Sender<RuntimeEvent>,
-        runner: impl FnOnce(Arc<AtomicBool>, mpsc::SyncSender<()>, mpsc::Receiver<()>) + Send + 'static,
+        runner: impl FnOnce(Arc<AtomicBool>, mpsc::SyncSender<()>, mpsc::Receiver<()>, Arc<Mutex<Option<WakeSender>>>) + Send + 'static,
     ) -> Option<Self> {
         let (stop, (wake_tx, wake_rx)) = (Arc::new(AtomicBool::new(false)), mpsc::sync_channel(1));
-        let (t_stop, t_wake) = (Arc::clone(&stop), wake_tx.clone());
-        match thread::Builder::new().name(thread_name).spawn(move || runner(t_stop, t_wake, wake_rx)) {
-            Ok(handle) => Some(Self { epoch, stop, wake_tx, join: Some(handle) }),
+        let stop_waker = Arc::new(Mutex::new(None));
+        let (t_stop, t_wake, t_waker) = (Arc::clone(&stop), wake_tx.clone(), Arc::clone(&stop_waker));
+        match thread::Builder::new().name(thread_name).spawn(move || runner(t_stop, t_wake, wake_rx, t_waker)) {
+            Ok(handle) => Some(Self { epoch, stop, wake_tx, stop_waker, join: Some(handle) }),
             Err(err) => { send_status(&event_tx, platform_id, epoch, SourceRunState::Failed { detail: format!("无法启动监听线程: {err}") }); None }
         }
     }
     pub(crate) fn stop_and_join(&mut self) -> Result<(), String> {
         self.stop.store(true, Ordering::SeqCst);
         let _ = self.wake_tx.try_send(());
+        if let Ok(guard) = self.stop_waker.lock() {
+            if let Some(waker) = guard.as_ref() {
+                waker.wake();
+            }
+        }
         if self.join.take().is_some_and(|h| h.join().is_err()) { Err("监听线程异常退出".to_string()) } else { Ok(()) }
     }
 }
@@ -55,6 +61,7 @@ pub fn is_platform_watcher_managed(platform_id: &str, is_isolated: bool, roots: 
     match platform_id {
         "grok-bot" => !is_isolated || roots.grok_bot_dir.is_some(),
         "deepseek-harness" => !is_isolated || roots.dsh_sessions_dir.is_some(),
+        "herdr" => !is_isolated || roots.herdr_socket_path.is_some(),
         _ => false,
     }
 }
@@ -135,6 +142,7 @@ fn resolve_target(platform_id: &str, is_isolated: bool, roots: &SourceRootsOverr
     match platform_id {
         "grok-bot" => resolve_home_target(is_isolated, roots.grok_bot_dir.as_ref(), &["Library", "Application Support", "Grok Bot", "sand-client-persistence"], None),
         "deepseek-harness" => resolve_home_target(is_isolated, roots.dsh_sessions_dir.as_ref(), &[".dsh", "sessions"], Some(roots.dsh_node_bin.clone().unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN)))),
+        "herdr" => resolve_home_target(is_isolated, roots.herdr_socket_path.as_ref(), &[".config", "herdr", "herdr.sock"], None),
         _ => TargetResolution::Unmanaged,
     }
 }
@@ -174,13 +182,21 @@ fn reconcile_platform(
             stop_platform(platform_id, active, tx);
             send_status(tx, platform_id, epoch, SourceRunState::Starting);
             let (enable_ms, g_shutdown, event_tx) = (unix_now_ms(), Arc::clone(shutdown), tx.clone());
-            let name = if platform_id == "grok-bot" { format!("sonori-grok-watcher-{epoch}") } else { format!("sonori-dsh-watcher-{epoch}") };
-            if let Some(h) = SourceWatcherHandle::start(platform_id, name, epoch, tx.clone(), move |stop, wake_tx, wake_rx| {
-                if platform_id == "grok-bot" {
-                    grok_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, enable_ms, &stop, &g_shutdown, &wake_tx, &wake_rx, &event_tx);
-                } else {
-                    let nb = node_bin.unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN));
-                    dsh_watcher::run_watcher_loop(&dir, home_base.as_deref(), &nb, epoch, enable_ms, &stop, &g_shutdown, &wake_tx, &wake_rx, &event_tx);
+            let name = match platform_id {
+                "grok-bot" => format!("sonori-grok-watcher-{epoch}"),
+                "deepseek-harness" => format!("sonori-dsh-watcher-{epoch}"),
+                "herdr" => format!("sonori-herdr-watcher-{epoch}"),
+                _ => format!("sonori-source-watcher-{epoch}"),
+            };
+            if let Some(h) = SourceWatcherHandle::start(platform_id, name, epoch, tx.clone(), move |stop, wake_tx, wake_rx, stop_waker| {
+                match platform_id {
+                    "grok-bot" => grok_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, enable_ms, &stop, &g_shutdown, &wake_tx, &wake_rx, &event_tx),
+                    "deepseek-harness" => {
+                        let nb = node_bin.unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN));
+                        dsh_watcher::run_watcher_loop(&dir, home_base.as_deref(), &nb, epoch, enable_ms, &stop, &g_shutdown, &wake_tx, &wake_rx, &event_tx);
+                    }
+                    "herdr" => herdr_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, &stop, &g_shutdown, &stop_waker, &event_tx),
+                    _ => {}
                 }
             }) { active.insert(platform_id, h); }
         }

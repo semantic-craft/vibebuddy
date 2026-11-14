@@ -47,6 +47,7 @@ pub enum RuntimeCommand {
         generation: GenerationId,
         summary_provider: SummaryProvider,
         summary_form: SummaryForm,
+        prepared_status: bool,
     },
     RunEditorial {
         request: EditorialRequest,
@@ -388,6 +389,7 @@ impl AsyncResidentRuntime {
                 generation,
                 summary_provider,
                 summary_form,
+                prepared_status,
             } => {
                 if let Ok(mut guard) = self.cancelled_reports.lock() {
                     guard.remove(&report_id);
@@ -404,6 +406,7 @@ impl AsyncResidentRuntime {
                     generation,
                     refine_bulletin: false,
                     speak_audio: true,
+                    prepared_status,
                 };
                 let _ = self.editorial_tx.send(EditorialCommand::Process {
                     request,
@@ -558,6 +561,7 @@ impl AsyncResidentRuntime {
             generation: GenerationId(1),
             summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
+            prepared_status: false,
         });
         let start = Instant::now();
         let mut saw_cred = false;

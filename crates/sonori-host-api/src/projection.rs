@@ -262,7 +262,11 @@ fn project_recent_deliveries(core: &HostRuntimeCore) -> Vec<RecentDeliverySnapsh
 pub(crate) fn effective_platform_link(session: &LiveHostSession, p: &PlatformSnapshotEntry) -> (PlatformLink, String, String) {
     if p.enabled {
         match session.source_state(&p.id) {
-            Some(SourceRunState::MissingSource { detail } | SourceRunState::Failed { detail }) => {
+            Some(
+                SourceRunState::MissingSource { detail }
+                | SourceRunState::Disconnected { detail }
+                | SourceRunState::Failed { detail },
+            ) => {
                 return (PlatformLink::Unlinked, detail.clone(), detail.clone());
             }
             Some(SourceRunState::Starting) => {

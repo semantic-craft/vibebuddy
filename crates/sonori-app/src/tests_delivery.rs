@@ -32,6 +32,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         text: "完成检查".to_string(),
         task_context: None,
         generation: GenerationId(1),
+        prepared_status: false,
     };
     match session.runtime_command_for_effect(&effect).unwrap() {
         RuntimeCommand::SynthesizeAndPlay { rate, volume, summary_provider, summary_form, .. } => {
@@ -54,6 +55,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         generation: GenerationId(1),
         refine_bulletin: true,
         speak_audio: true,
+        prepared_status: false,
     };
     match session.runtime_command_for_effect(&DomainEffect::PrepareEditorial(request.clone())).unwrap() {
         RuntimeCommand::RunEditorial { summary_form, summary_provider, voice_target: Some(target), .. } => {

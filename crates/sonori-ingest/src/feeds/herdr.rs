@@ -42,6 +42,7 @@ struct HerdrPaneState {
 #[derive(Debug, Clone, Default)]
 pub struct HerdrFeed {
     pub local_scope: String,
+    pub socket_path: Option<String>,
     panes: BTreeMap<String, HerdrPaneState>,
 }
 
@@ -55,10 +56,27 @@ impl HerdrFeed {
     ];
 
     pub fn new(local_scope: impl Into<String>) -> Self {
+        Self::with_socket_path(local_scope, None)
+    }
+
+    pub fn with_socket_path(local_scope: impl Into<String>, socket_path: Option<String>) -> Self {
         Self {
             local_scope: local_scope.into(),
+            socket_path,
             panes: BTreeMap::new(),
         }
+    }
+
+    pub fn active_pane_ids(&self) -> Vec<String> {
+        self.panes.keys().cloned().collect()
+    }
+
+    pub fn contains_pane(&self, pane_id: &str) -> bool {
+        self.panes.contains_key(pane_id)
+    }
+
+    pub fn remove_pane(&mut self, pane_id: &str) {
+        self.panes.remove(pane_id);
     }
 
     pub fn speaks_for_agent(agent: Option<&str>) -> bool {
@@ -74,7 +92,7 @@ impl HerdrFeed {
         })
     }
 
-    fn is_subagent_record(obj: &Map<String, Value>) -> bool {
+    pub fn is_subagent_record(obj: &Map<String, Value>) -> bool {
         obj.get("subagent").and_then(Value::as_bool) == Some(true)
             || obj.get("is_subagent").and_then(Value::as_bool) == Some(true)
             || obj
@@ -170,7 +188,15 @@ impl HerdrFeed {
         if !pane_id.is_empty() && !pane_id.starts_with('-') && !pane_id.chars().any(|c| c.is_control()) {
             ctx.client_env.herdr_pane_id = Some(pane_id.to_string());
         }
-        Some(build_ingest_event(
+        if let Some(sock) = self
+            .socket_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.chars().any(|c| c.is_control()))
+        {
+            ctx.client_env.herdr_socket_path = Some(sock.to_string());
+        }
+        let mut ev = build_ingest_event(
             PlatformId::Herdr,
             speaker,
             &pane.terminal,
@@ -181,7 +207,9 @@ impl HerdrFeed {
             Some(occurred_at_ms.div_euclid(1000)),
             received_at_secs,
             &ctx,
-        ))
+        );
+        ev.prepared_status = true;
+        Some(ev)
     }
 
     pub fn ingest_ndjson_line(

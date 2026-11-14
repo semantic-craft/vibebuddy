@@ -33,6 +33,7 @@ fn make_event(
         occurred_at_secs,
         received_at_secs: occurred_at_secs,
         source_time_unknown: false,
+        prepared_status: false,
     }
 }
 

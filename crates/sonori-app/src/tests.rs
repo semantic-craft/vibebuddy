@@ -412,6 +412,7 @@ fn live_host_session_silent_bulletin_bypasses_tts_and_runs_isolated_focus() {
             occurred_at_secs: 1_700_001_000,
             received_at_secs: 1_700_001_000,
             source_time_unknown: false,
+            prepared_status: false,
         }),
         1_700_001_000,
     );

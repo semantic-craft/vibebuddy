@@ -232,6 +232,7 @@ fn resident_grok_enable_disable_rebaseline() {
         occurred_at_secs: now_secs(),
         received_at_secs: now_secs(),
         source_time_unknown: false,
+        prepared_status: false,
     };
     session.apply_runtime_event(
         RuntimeEvent::SourceIngest {

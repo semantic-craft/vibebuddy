@@ -7,6 +7,7 @@ pub mod http;
 pub mod isolation;
 pub mod keychain;
 pub mod language;
+pub mod poll;
 pub mod speech;
 pub mod vault;
 pub mod ws;
@@ -38,6 +39,7 @@ pub use keychain::{
     ERR_SEC_USER_CANCELED, GEMINI_CREDENTIAL_ID,
 };
 pub use language::{LanguageCheckResult, MacosLanguageRecognizer, TextLanguageCheck};
+pub use poll::{poll_fds, PollInterest, PollResult, WakePipe, WakeSender};
 pub use audio_player::MacosAudioPlayer;
 pub use speech::{
     split_text_into_bounded_chunks, AvSpeechEngine, PlaybackOutcome, SystemSpeechStarted,

@@ -155,7 +155,7 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
             locator: None,
             occurred_at_secs: 1_700_000_000 + idx,
             received_at_secs: 1_700_000_000 + idx,
-            source_time_unknown: false,
+            source_time_unknown: false, prepared_status: false,
         };
         assert_eq!(
             dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
@@ -204,7 +204,7 @@ fn c_abi_intent_roundtrip_bell_states_and_monotonic_revision() {
             locator: None,
         occurred_at_secs: 1_700_000_100,
         received_at_secs: 1_700_000_100,
-        source_time_unknown: false,
+        source_time_unknown: false, prepared_status: false,
     };
     assert_eq!(
         dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
@@ -434,7 +434,7 @@ fn c_abi_silent_bulletin_projects_bell_state_overflow_and_non_dismissing_jump() 
             }),
             occurred_at_secs: 1_700_000_500 + idx,
             received_at_secs: 1_700_000_500 + idx,
-            source_time_unknown: false,
+            source_time_unknown: false, prepared_status: false,
         };
         assert_eq!(
             dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
@@ -482,7 +482,7 @@ fn c_abi_silent_bulletin_projects_bell_state_overflow_and_non_dismissing_jump() 
         }),
         occurred_at_secs: 1_700_000_999,
         received_at_secs: 1_700_000_999,
-        source_time_unknown: false,
+        source_time_unknown: false, prepared_status: false,
     };
     assert_eq!(
         dispatch_json(rt, json!({ "intent": "ingestReport", "event": supersede_slot2 })),
@@ -571,7 +571,7 @@ fn c_abi_hiding_menu_bar_closes_open_menu_panel_and_close_window_is_idempotent()
         locator: None,
         occurred_at_secs: 1_700_000_100,
         received_at_secs: 1_700_000_100,
-        source_time_unknown: false,
+        source_time_unknown: false, prepared_status: false,
     };
     assert_eq!(
         dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev1 })),
@@ -590,7 +590,7 @@ fn c_abi_hiding_menu_bar_closes_open_menu_panel_and_close_window_is_idempotent()
         locator: None,
         occurred_at_secs: 1_700_000_101,
         received_at_secs: 1_700_000_101,
-        source_time_unknown: false,
+        source_time_unknown: false, prepared_status: false,
     };
     assert_eq!(
         dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev2 })),
@@ -665,7 +665,7 @@ fn c_abi_silent_bulletin_stop_playback_does_not_overwrite_skipped_with_played() 
         locator: None,
         occurred_at_secs: 1_700_000_200,
         received_at_secs: 1_700_000_200,
-        source_time_unknown: false,
+        source_time_unknown: false, prepared_status: false,
     };
     assert_eq!(
         dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
@@ -726,7 +726,7 @@ fn c_abi_skip_playback_clears_speaking_and_preserves_following_queued_item() {
             locator: None,
             occurred_at_secs: 1_700_000_300 + idx,
             received_at_secs: 1_700_000_300 + idx,
-            source_time_unknown: false,
+            source_time_unknown: false, prepared_status: false,
         };
         assert_eq!(dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })), SONORI_STATUS_OK);
     }

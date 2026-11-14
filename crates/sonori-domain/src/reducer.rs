@@ -309,6 +309,7 @@ impl CoreReducer for CoreState {
                             text: event.body_text.clone(),
                             task_context: event.task_context.clone(),
                             generation: gen,
+                            prepared_status: event.prepared_status,
                         });
                     } else if speak_audio || admitted_locator.is_some() {
                         let conversation_key = admitted_locator
@@ -323,8 +324,9 @@ impl CoreReducer for CoreState {
                             style_preset: self.settings.bulletin.style_preset,
                             style_prompt: self.settings.bulletin.style_prompt.clone(),
                             generation: gen,
-                            refine_bulletin: !event.is_opening,
+                            refine_bulletin: !event.is_opening && !event.prepared_status,
                             speak_audio,
+                            prepared_status: event.prepared_status,
                         }));
                     }
                 }
