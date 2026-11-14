@@ -47,7 +47,7 @@ DeepSeek 在语音播报、试听、语音摘要与静音简报撰稿中共用�
 
 ## 2026-10-20 · #273 平台声音只有一份配置
 
-设置 › 平台与阵容 › 平台说话者共同读写 `DomainSettings.platform_defaults` 与 `DomainSettings.speaker_delivery`，经 `CoreState::resolve_voice` 与 `DomainSettings::resolve_delivery` 单一路径计算音色与演绎，不再持有可覆盖平台默认音色的第二份状态；修改语速、音量、备用选项或应用含音色的快捷预设也经同一原子保存路径写入。人设与演绎继续独立。项目默认跟随平台，只有主动选择才自定；移除自动错开开关与分配逻辑，项目可只恢复音色跟随而保留人设与朗读设置。已入队的声音快照维持不变。
+设置 › 平台与阵容 › 平台说话者共同读写 `DomainSettings.platform_defaults` 与 `DomainSettings.speaker_delivery`，经 `CoreState::resolve_voice` 与 `DomainSettings::resolve_delivery` 单一路径计算音色与演绎，不再持有可覆盖平台默认音色的第二份状态；修改语速、音量或应用含音色的快捷预设也经同一原子保存路径写入。人设与演绎继续独立。项目默认跟随平台，只有主动选择才自定；移除自动错开开关与分配逻辑，项目可只恢复音色跟随而保留人设与朗读设置。已入队的声音快照维持不变。
 
 依据：用户指出两个平台入口一边千问、一边 MiniMax，并确认“平台声音只保留一份配置，两个入口保持同步；项目默认跟随平台，需要时再单独设置”。
 
@@ -105,7 +105,7 @@ Desktop 官方 API 在 0.2.1-rc.2 外部访问返回 401，改为文件变化通
 
 - 优先从字节 0 流式扫描精简 `transcript.jsonl`（单行上限 256 KiB，超长工具输出行原地排水不扩堆），缺顶层 `cwd` 时从 `<user_information>` 提取工作区路径；仅当回复在 `truncated_fields` 中标出 `content` 截断时，才按 `step_index` 流式扫描 `transcript_full.jsonl` 补全正文并立即释放缓冲。
 - 回复取最后一次工具调用之后的 `PLANNER_RESPONSE`；`terminationReason` 为取消、`HALT`、出错或 `MAX_*`，或 `error` 非空时不播。`fullyIdle` 不过滤，同一回复第二次 `Stop` 由去重吞掉。
-- 子代理与需确认状态：过滤含 `parentConversationId` 的子代理载荷，并在 `Stop`／`ActionRequired` 时提取 `waitingSteps` 或末尾 `ask_question` 作为需确认播报；`scripts/verify-antigravity.py` 可默认加载 `.envrc` 的 `OPENAI_API_KEY`（`gpt-5.6-luna` + `openai:marin`）做自动联调。
+- 子代理与需确认状态：过滤含 `parentConversationId` 的子代理载荷，并在 `Stop`／`ActionRequired` 时提取 `waitingSteps` 或末尾 `ask_question` 作为需确认播报；`scripts/verify-antigravity.py` 在精简环境（仅保留 `PATH`、`HOME`、`TMPDIR`、`LANG`）中严格离线运行，在临时目录通过 `--pipeline-fixture` 验证隔离 Antigravity Hook 投递、`waitingSteps`/`ask_question` 提取与子代理屏蔽。
 - 回合身份含提示词 `step_index`；载荷缺字段或日志路径不在允许范围内时，仅在内存与诊断状态记录原因代码（如 `AntigravityRejection::TranscriptNotLog`）和顶层字段名，绝不落盘正文或原始字段值。
 
 依据：Antigravity App 2.25.0 会话日志格式、`EXECUTOR_TERMINATION_REASON_*` 枚举、[官方 Hooks 文档](https://antigravity.google/docs/hooks)与真实拒收日志字段分析（#341）；未读取真实 `~/.gemini` 对话正文。
@@ -130,4 +130,4 @@ Desktop 官方 API 在 0.2.1-rc.2 外部访问返回 401，改为文件变化通
 
 1. **纯 Rust 业务、系统桥与运行时内核（`crates/`）**：`sonori-contract`、`sonori-domain`、`sonori-ingest`、`sonori-audio`、`sonori-macos-sys`、`sonori-app` 承担 100% 平台摄取、说话者归并、音色与演绎继承、摘要与简报管道、钥匙串串行读写、`NLLanguageRecognizer`、`AVSpeechSynthesizerDelegate` + `CFRunLoopRunInMode`、`NSURLSessionDataTask` + `AVAudioPlayerDelegate`、`NSURLSessionWebSocketTask`、CoreServices `FSEventStream` + 逐段 `openat(..., O_NOFOLLOW)` 以及 POSIX `WakePipe` + `poll_fds`；所有 `.rs` 单文件硬上限 `<= 800` 行，零 UI 框架依赖。
 2. **版本化 C ABI 宿主桥（`crates/sonori-host-api/`）**：导出 `include/sonori_client.h` 与 `libsonori_host_api.a`，宿主与内核只经带单调代次（`revision`）的只读投影快照与 `UserIntent` 交互。
-3. **macOS 原生双轨宿主（`platforms/macos/`）**：**AppKit** 负责常驻菜单栏 `NSStatusItem`（五态矢量铃铛 `SuzuGlyph`）、不抢焦点的顶部胶囊 `CapsulePanel`、便签栈 `BulletinPanel`、`MenuBarPanel` 及 Dock 显隐策略（`NSApp.setActivationPolicy`）；**SwiftUI** 负责阵容墙 `LineupWallView`、四段折叠声音抽屉 `LineupVoiceDrawerView`、设置窗 `ShellSettingsView` 与首次引导 `OnboardingView`，所有 `.swift` 单文件上限 `<= 500` 行，绝不引入 `WKWebView`/`loadHTMLString` 或重复实现业务逻辑。
+3. **macOS 原生双轨宿主（`platforms/macos/`）**：**AppKit** 负责常驻菜单栏 `NSStatusItem`（六态矢量铃铛 `SuzuGlyph`：`quiet`、`speaking`、`pending`、`paused`、`doNotDisturb`、`silentBulletin`）、不抢焦点的顶部胶囊 `CapsulePanel`、便签栈 `BulletinPanel`、`MenuBarPanel` 及 Dock 显隐策略（`NSApp.setActivationPolicy`）；**SwiftUI** 负责阵容墙 `LineupWallView`、四段折叠声音抽屉 `LineupVoiceDrawerView`、设置窗 `ShellSettingsView` 与首次引导 `OnboardingView`，所有 `.swift` 单文件上限 `<= 500` 行，绝不引入 `WKWebView`/`loadHTMLString` 或重复实现业务逻辑。
