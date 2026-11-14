@@ -1,8 +1,5 @@
 use crate::runtime::RuntimeEvent;
-use sonori_audio::{
-    base64_encode, build_provider_request, parse_provider_response, split_speech_chunks,
-    ProviderSynthesisConfig, ProviderWireResponse, ProviderWireSpec,
-};
+use sonori_audio::{base64_encode, ProviderWireResponse, ProviderWireSpec};
 use sonori_contract::{
     GenerationId, PlaybackTransition, SpeakerIdentity, SpeechErrorCode, VoiceProvider,
 };
@@ -105,73 +102,32 @@ pub fn execute_http_wire_request(
     })
 }
 
+pub fn execute_wire_request(
+    url: &str,
+    spec: &ProviderWireSpec,
+    should_stop: &dyn Fn() -> bool,
+) -> Result<ProviderWireResponse, String> {
+    if spec.transport_protocol == "wss" {
+        crate::audio_ws::execute_ws_wire_request(url, spec, should_stop)
+    } else {
+        execute_http_wire_request(url, spec, should_stop)
+    }
+}
+
 fn execute_cloud_tts_job<F: Fn() -> bool>(
     provider: VoiceProvider,
     job: &SynthesisJob<'_, F>,
-    mut synthesize: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
-    mut play: impl FnMut(&[u8], f32) -> Result<bool, String>,
+    synthesize: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
+    play: impl FnMut(&[u8], f32) -> Result<bool, String>,
 ) -> Result<bool, String> {
-    let chunks = split_speech_chunks(job.text).map_err(|e| e.code.as_str().to_string())?;
-    let resolved_rate = if provider == VoiceProvider::Deepseek {
-        1.0
-    } else {
-        job.rate.clamp(0.5, 2.0)
-    };
-    let player_rate = match provider {
-        VoiceProvider::Gemini | VoiceProvider::Mimo => resolved_rate,
-        VoiceProvider::Openai
-        | VoiceProvider::Grok
-        | VoiceProvider::Minimax
-        | VoiceProvider::Doubao
-        | VoiceProvider::Deepseek
-        | VoiceProvider::Qwen
-        | VoiceProvider::EdgeTTS => 1.0,
-    };
-    let volume_percent = (job.volume.clamp(0.0, 2.0) * 100.0).round() as u8;
-    for text in chunks {
-        if (job.should_stop)() {
-            return Ok(false);
-        }
-        let cfg = ProviderSynthesisConfig {
-            provider,
-            voice_id: job.voice_id.to_string(),
-            text,
-            api_key: job.api_key.map(str::to_string),
-            target_language: "zh-CN".to_string(),
-            catalog_voice_language: Some("zh-CN".to_string()),
-            model: None,
-            instructions: None,
-            speed: resolved_rate,
-            pitch_steps: 0,
-            volume_percent,
-            qwen_endpoint: None,
-            request_id: Some(format!("gen-{}", job.generation.0)),
-            edge_now_unix_secs: None,
-            edge_clock_skew_secs: None,
-        };
-        let spec = build_provider_request(&cfg).map_err(|e| e.code.as_str().to_string())?;
-        if spec.transport_protocol != "https" {
-            return Err(SpeechErrorCode::UnsupportedProvider.as_str().to_string());
-        }
-        let response = match synthesize(&spec, job.should_stop) {
-            Ok(resp) => resp,
-            Err(err) => {
-                if (job.should_stop)() {
-                    return Ok(false);
-                }
-                return Err(err);
-            }
-        };
-        if (job.should_stop)() {
-            return Ok(false);
-        }
-        let audio =
-            parse_provider_response(provider, &response).map_err(|e| e.code.as_str().to_string())?;
-        if (job.should_stop)() || !play(&audio, player_rate)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    crate::audio_ws::execute_cloud_tts_job_with_clock(
+        provider,
+        job,
+        crate::audio_ws::edge_clock_skew_lock(),
+        crate::audio_ws::current_unix_secs,
+        synthesize,
+        play,
+    )
 }
 
 pub fn execute_synthesis_job<F: Fn() -> bool>(
@@ -180,7 +136,7 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
     on_started: impl FnMut(),
 ) -> Result<bool, String> {
     execute_synthesis_job_with_transport(av_engine, job, on_started, |spec, should_stop| {
-        execute_http_wire_request(&spec.url, spec, should_stop)
+        execute_wire_request(&spec.url, spec, should_stop)
     })
 }
 
@@ -254,7 +210,7 @@ pub fn spawn_audio_worker(
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
     spawn_audio_worker_with_transport(cancel, rx, event_tx, key_cache, is_isolated, |spec, stop| {
-        execute_http_wire_request(&spec.url, spec, stop)
+        execute_wire_request(&spec.url, spec, stop)
     })
 }
 
@@ -530,7 +486,8 @@ mod tests {
             (None, "   ", false),
             (Some(VoiceProvider::Openai), "Valid text", true),
             (Some(VoiceProvider::Openai), "Valid text", false),
-            (Some(VoiceProvider::EdgeTTS), "Valid text", false),
+            (Some(VoiceProvider::EdgeTTS), "   ", false),
+            (Some(VoiceProvider::Qwen), "Valid text", false),
         ];
 
         for (provider, text, stop_early) in cases {

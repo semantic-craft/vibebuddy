@@ -28,3 +28,7 @@ harness = false
 [[test]]
 name = "http_cloud_tts_runtime"
 harness = false
+
+[[test]]
+name = "ws_cloud_tts_runtime"
+harness = false

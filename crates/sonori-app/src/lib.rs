@@ -1,4 +1,5 @@
 pub mod audio_worker;
+pub mod audio_ws;
 pub mod bootstrap;
 pub mod cli;
 pub mod credentials;
