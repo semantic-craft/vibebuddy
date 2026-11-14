@@ -70,23 +70,11 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     )
     .expect("create host runtime with roots");
 
-    apply_host_intent(
-        &mut host,
-        HostIntentEnvelope::Contract(UserIntent::SetPlatformEnabled {
-            platform_id: "grok-bot".to_string(),
-            enabled: true,
-        }),
-    );
+    host.session.apply_user_intent(UserIntent::SetPlatformEnabled {
+        platform_id: "grok-bot".to_string(),
+        enabled: true,
+    });
 
-    let active_epoch = host.session.runtime.source_epoch("grok-bot");
-    host.session.apply_runtime_event(
-        RuntimeEvent::SourceStatusUpdated {
-            platform_id: "grok-bot".to_string(),
-            epoch: active_epoch,
-            state: SourceRunState::Starting,
-        },
-        0,
-    );
     let starting_snap = project_workbench(&host);
     let starting_setting = starting_snap
         .settings
@@ -113,17 +101,6 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     assert_eq!(starting_setting.link_label, "正在启动本机监听 · 等待首条回报");
     assert_eq!(starting_lineup.link_label, starting_setting.link_label);
     assert_eq!(starting_evidence.health_status, "正在启动");
-
-    host.session.apply_runtime_event(
-        RuntimeEvent::SourceStatusUpdated {
-            platform_id: "grok-bot".to_string(),
-            epoch: active_epoch,
-            state: SourceRunState::MissingSource {
-                detail: "缓存目录不存在".to_string(),
-            },
-        },
-        0,
-    );
 
     assert!(
         poll_until(&mut host, Duration::from_secs(3), |h| {

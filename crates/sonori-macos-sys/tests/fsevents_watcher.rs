@@ -1,6 +1,6 @@
 #![cfg(target_os = "macos")]
 
-use sonori_macos_sys::{open_regular_file_nofollow, MacosFsEventWatcher};
+use sonori_macos_sys::{open_child_regular_file_nofollow, open_regular_file_nofollow, MacosFsEventWatcher};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -68,6 +68,13 @@ fn dropping_watcher_inside_callback_and_nofollow_open_work_safely() {
     assert!(open_regular_file_nofollow(&real).is_ok());
     assert!(open_regular_file_nofollow(&link).is_err());
     assert!(open_regular_file_nofollow(&dir.path).is_err());
+    let sym_dir = dir.path.join("sym-dir");
+    symlink(&dir.path, &sym_dir).expect("create symlinked dir");
+    assert!(open_child_regular_file_nofollow(&dir.path, "real.txt").is_ok());
+    assert!(open_child_regular_file_nofollow(&dir.path, "link.txt").is_err());
+    assert!(open_child_regular_file_nofollow(&sym_dir, "real.txt").is_err());
+    assert!(open_child_regular_file_nofollow(&dir.path, "../real.txt").is_err());
+    assert!(open_child_regular_file_nofollow(&dir.path, "..").is_err());
 
     let slot: Arc<Mutex<Option<MacosFsEventWatcher>>> = Arc::new(Mutex::new(None));
     let fired = Arc::new(AtomicUsize::new(0));

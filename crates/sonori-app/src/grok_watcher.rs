@@ -2,7 +2,7 @@ use crate::runtime::RuntimeEvent;
 use crate::source_watchers::SourceRunState;
 use sonori_contract::IngestEvent;
 use sonori_ingest::{classify_grok_bot_blob, has_symlink_component, GrokBotBlobKind, GrokBotFeed, MAX_GROK_BOT_BLOB_BYTES};
-use sonori_macos_sys::{open_regular_file_nofollow, MacosFsEventWatcher};
+use sonori_macos_sys::{open_child_regular_file_nofollow, MacosFsEventWatcher};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{ErrorKind, Read};
@@ -106,8 +106,8 @@ fn coalesce_wakeups(rx: &mpsc::Receiver<()>, stop: &AtomicBool, global: &AtomicB
     }
 }
 
-fn read_bounded_blob(path: &Path) -> Option<Vec<u8>> {
-    let file = open_regular_file_nofollow(path).ok()?;
+fn read_bounded_blob(target_dir: &Path, name: &str) -> Option<Vec<u8>> {
+    let file = open_child_regular_file_nofollow(target_dir, name).ok()?;
     let mut bytes = Vec::new();
     file.take((MAX_GROK_BOT_BLOB_BYTES + 1) as u64).read_to_end(&mut bytes).ok()?;
     (bytes.len() <= MAX_GROK_BOT_BLOB_BYTES).then_some(bytes)
@@ -120,31 +120,30 @@ fn scan_grok_blobs(target_dir: &Path, feed: &mut GrokBotFeed, stamps: &mut BTree
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str() else { continue; };
         let Some(kind) = classify_grok_bot_blob(name) else { continue; };
-        let path = entry.path();
-        let Ok(meta) = fs::symlink_metadata(&path) else { continue; };
+        let Ok(meta) = fs::symlink_metadata(entry.path()) else { continue; };
         if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_GROK_BOT_BLOB_BYTES as u64 { continue; }
         let name = name.to_string();
         present.insert(name.clone());
         let stamp = BlobStamp { modified: meta.modified().ok(), len: meta.len() };
         if stamps.get(&name) == Some(&stamp) { continue; }
         match kind {
-            GrokBotBlobKind::Roster { account } => rosters.push((name, path, account, stamp)),
-            GrokBotBlobKind::Transcript { account, bot } => transcripts.push((name, path, account, bot, stamp)),
+            GrokBotBlobKind::Roster { account } => rosters.push((name, account, stamp)),
+            GrokBotBlobKind::Transcript { account, bot } => transcripts.push((name, account, bot, stamp)),
         }
     }
     stamps.retain(|k, _| present.contains(k));
     rosters.sort_by(|a, b| a.0.cmp(&b.0));
     transcripts.sort_by(|a, b| a.0.cmp(&b.0));
-    for (name, path, account, stamp) in rosters {
-        if read_bounded_blob(&path).is_some_and(|b| feed.ingest_roster_blob(&account, &b).is_ok()) {
+    for (name, account, stamp) in rosters {
+        if read_bounded_blob(target_dir, &name).is_some_and(|b| feed.ingest_roster_blob(&account, &b).is_ok()) {
             stamps.insert(name, stamp);
         }
     }
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
     let mut out_events = Vec::new();
-    for (name, path, account, bot, stamp) in transcripts {
-        if let Some(Ok(mut events)) = read_bounded_blob(&path).map(|b| feed.ingest_transcript_blob(&account, &bot, &b, now_secs)) {
-            if feed.rosters.contains_key(&account) { stamps.insert(name, stamp); }
+    for (name, account, bot, stamp) in transcripts {
+        if let Some(Ok(mut events)) = read_bounded_blob(target_dir, &name).map(|b| feed.ingest_transcript_blob(&account, &bot, &b, now_secs)) {
+            if feed.rosters.get(&account).is_some_and(|r| r.contains_key(&bot)) { stamps.insert(name, stamp); }
             if !is_baseline { out_events.append(&mut events); }
         }
     }
@@ -154,8 +153,11 @@ fn scan_grok_blobs(target_dir: &Path, feed: &mut GrokBotFeed, stamps: &mut BTree
     out_events
 }
 
-fn find_non_symlink_ancestor(target_dir: &Path) -> Option<&Path> {
-    target_dir.ancestors().skip(1).find(|p| fs::symlink_metadata(p).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir()))
+fn find_non_symlink_ancestor<'a>(target_dir: &'a Path, home_base: Option<&Path>) -> Option<&'a Path> {
+    target_dir.ancestors().skip(1).find(|p| {
+        !home_base.is_some_and(|base| p.starts_with(base) && has_symlink_component(base, p))
+            && fs::symlink_metadata(p).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir())
+    })
 }
 
 fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64, stop: &AtomicBool, global: &AtomicBool, wake_tx: &mpsc::SyncSender<()>, wake_rx: &mpsc::Receiver<()>, tx: &mpsc::Sender<RuntimeEvent>) {
@@ -164,13 +166,13 @@ fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, ena
         match check_real_dir(target_dir, home_base) {
             Err(invalid_detail) => {
                 (feed, _) = (None, stamps.clear());
-                let state = invalid_detail.map_or_else(|| SourceRunState::MissingSource { detail: "缓存目录不存在".to_string() }, |detail| SourceRunState::Failed { detail });
+                let ancestor = find_non_symlink_ancestor(target_dir, home_base);
+                let state = invalid_detail
+                    .or_else(|| ancestor.is_none().then(|| "无法定位上级目录进行监听".to_string()))
+                    .map_or_else(|| SourceRunState::MissingSource { detail: "缓存目录不存在".to_string() }, |detail| SourceRunState::Failed { detail });
                 emit_state(tx, epoch, &mut last, state);
-                match find_non_symlink_ancestor(target_dir) {
-                    None => {
-                        mode.clear();
-                        emit_state(tx, epoch, &mut last, SourceRunState::Failed { detail: "无法定位上级目录进行监听".to_string() });
-                    }
+                match ancestor {
+                    None => mode.clear(),
                     Some(anc_path) if !matches!(&mode, WatchMode::Ancestor(cur, _) if cur.as_path() == anc_path) => {
                         mode.clear();
                         match start_fs_watcher(anc_path, wake_tx) {
