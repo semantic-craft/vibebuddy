@@ -47,6 +47,8 @@ pub struct MacosWebSocket {
     op: NativeWsOperation,
     #[cfg(target_os = "macos")]
     rx: mpsc::Receiver<WsNativeEvent>,
+    #[cfg(target_os = "macos")]
+    terminal_seen: std::sync::atomic::AtomicBool,
 }
 
 impl MacosWebSocket {
@@ -130,6 +132,7 @@ impl MacosWebSocket {
             let ws = Self {
                 op: NativeWsOperation(handle),
                 rx,
+                terminal_seen: std::sync::atomic::AtomicBool::new(false),
             };
             match ws.wait_for_event(timeout_secs, &should_stop)? {
                 WsNativeEvent::Open { status, headers } => Ok((ws, WsHandshake { status, headers })),
@@ -173,13 +176,23 @@ impl MacosWebSocket {
         }
     }
 
-    fn validate_timeout(timeout_secs: f64) -> Result<(), WsError> {
+    fn validate_timeout(timeout_secs: f64) -> Result<Option<Duration>, WsError> {
         if !timeout_secs.is_finite() || timeout_secs < 0.0 {
             return Err(WsError::Transport(
                 "WebSocket timeout must be finite and non-negative".to_string(),
             ));
         }
-        Ok(())
+        if timeout_secs == 0.0 {
+            return Ok(None);
+        }
+        let dur = Duration::try_from_secs_f64(timeout_secs)
+            .map_err(|_| WsError::Transport("WebSocket timeout out of range".to_string()))?;
+        if Instant::now().checked_add(dur).is_none() {
+            return Err(WsError::Transport(
+                "WebSocket timeout out of range".to_string(),
+            ));
+        }
+        Ok(Some(dur))
     }
 
     pub fn send_text(&self, text: &str, timeout_secs: f64) -> Result<(), WsError> {
@@ -214,6 +227,15 @@ impl MacosWebSocket {
                 )
             };
             if !ok {
+                if !self.terminal_seen.load(std::sync::atomic::Ordering::Acquire) {
+                    let wait_secs = if timeout_secs > 0.0 {
+                        timeout_secs.min(1.0)
+                    } else {
+                        1.0
+                    };
+                    let ev = self.wait_for_event(wait_secs, &should_stop)?;
+                    return self.map_send_event(ev, &should_stop);
+                }
                 let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
                     .to_string_lossy()
                     .into_owned();
@@ -223,31 +245,8 @@ impl MacosWebSocket {
                     message
                 }));
             }
-            match self.wait_for_event(timeout_secs, &should_stop)? {
-                WsNativeEvent::SendOk => Ok(()),
-                WsNativeEvent::Closed { code, reason } => Err(WsError::Transport(format!(
-                    "WebSocket closed during send ({code}): {reason}"
-                ))),
-                WsNativeEvent::Failed {
-                    cancelled,
-                    timed_out,
-                    message,
-                    ..
-                } => {
-                    if cancelled || should_stop() {
-                        Err(WsError::Cancelled)
-                    } else if timed_out {
-                        Err(WsError::TimedOut(message))
-                    } else {
-                        Err(WsError::Transport(message))
-                    }
-                }
-                WsNativeEvent::Open { .. }
-                | WsNativeEvent::Text(_)
-                | WsNativeEvent::Binary(_) => Err(WsError::Transport(
-                    "unexpected event while sending WebSocket frame".to_string(),
-                )),
-            }
+            let ev = self.wait_for_event(timeout_secs, &should_stop)?;
+            self.map_send_event(ev, &should_stop)
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -278,19 +277,21 @@ impl MacosWebSocket {
         #[cfg(target_os = "macos")]
         {
             if let Ok(ev) = self.rx.try_recv() {
-                return Self::map_receive_event(ev, &should_stop);
+                return self.map_receive_event(ev, &should_stop);
             }
             let mut err_buf = [0u8; 512];
             let ok = unsafe {
                 sonori_ws_receive(self.op.0, err_buf.as_mut_ptr().cast(), err_buf.len())
             };
             if !ok {
-                if let Ok(ev) = self.rx.try_recv() {
-                    return Self::map_receive_event(ev, &should_stop);
-                }
-                std::thread::yield_now();
-                if let Ok(ev) = self.rx.try_recv() {
-                    return Self::map_receive_event(ev, &should_stop);
+                if !self.terminal_seen.load(std::sync::atomic::Ordering::Acquire) {
+                    let wait_secs = if timeout_secs > 0.0 {
+                        timeout_secs.min(1.0)
+                    } else {
+                        1.0
+                    };
+                    let ev = self.wait_for_event(wait_secs, &should_stop)?;
+                    return self.map_receive_event(ev, &should_stop);
                 }
                 let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
                     .to_string_lossy()
@@ -302,7 +303,7 @@ impl MacosWebSocket {
                 }));
             }
             let ev = self.wait_for_event(timeout_secs, &should_stop)?;
-            Self::map_receive_event(ev, &should_stop)
+            self.map_receive_event(ev, &should_stop)
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -314,20 +315,64 @@ impl MacosWebSocket {
     }
 
     #[cfg(target_os = "macos")]
-    fn map_receive_event<F: Fn() -> bool>(
+    fn map_send_event<F: Fn() -> bool>(
+        &self,
         ev: WsNativeEvent,
         should_stop: &F,
-    ) -> Result<WsMessage, WsError> {
+    ) -> Result<(), WsError> {
         match ev {
-            WsNativeEvent::Text(s) => Ok(WsMessage::Text(s)),
-            WsNativeEvent::Binary(b) => Ok(WsMessage::Binary(b)),
-            WsNativeEvent::Closed { code, reason } => Ok(WsMessage::Closed { code, reason }),
+            WsNativeEvent::SendOk => Ok(()),
+            WsNativeEvent::Closed { code, reason } => {
+                self.terminal_seen
+                    .store(true, std::sync::atomic::Ordering::Release);
+                Err(WsError::Transport(format!(
+                    "WebSocket closed during send ({code}): {reason}"
+                )))
+            }
             WsNativeEvent::Failed {
                 cancelled,
                 timed_out,
                 message,
                 ..
             } => {
+                self.terminal_seen
+                    .store(true, std::sync::atomic::Ordering::Release);
+                if cancelled || should_stop() {
+                    Err(WsError::Cancelled)
+                } else if timed_out {
+                    Err(WsError::TimedOut(message))
+                } else {
+                    Err(WsError::Transport(message))
+                }
+            }
+            WsNativeEvent::Open { .. } | WsNativeEvent::Text(_) | WsNativeEvent::Binary(_) => Err(
+                WsError::Transport("unexpected event while sending WebSocket frame".to_string()),
+            ),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn map_receive_event<F: Fn() -> bool>(
+        &self,
+        ev: WsNativeEvent,
+        should_stop: &F,
+    ) -> Result<WsMessage, WsError> {
+        match ev {
+            WsNativeEvent::Text(s) => Ok(WsMessage::Text(s)),
+            WsNativeEvent::Binary(b) => Ok(WsMessage::Binary(b)),
+            WsNativeEvent::Closed { code, reason } => {
+                self.terminal_seen
+                    .store(true, std::sync::atomic::Ordering::Release);
+                Ok(WsMessage::Closed { code, reason })
+            }
+            WsNativeEvent::Failed {
+                cancelled,
+                timed_out,
+                message,
+                ..
+            } => {
+                self.terminal_seen
+                    .store(true, std::sync::atomic::Ordering::Release);
                 if cancelled || should_stop() {
                     Err(WsError::Cancelled)
                 } else if timed_out {
@@ -348,11 +393,11 @@ impl MacosWebSocket {
         timeout_secs: f64,
         should_stop: &F,
     ) -> Result<WsNativeEvent, WsError> {
+        let timeout_dur = Self::validate_timeout(timeout_secs)?;
         let mut cancelling = false;
         let mut timed_out_cancel = false;
         let mut cancel_deadline: Option<Instant> = None;
-        let op_deadline = (timeout_secs.is_finite() && timeout_secs > 0.0)
-            .then(|| Instant::now() + Duration::from_secs_f64(timeout_secs));
+        let op_deadline = timeout_dur.and_then(|dur| Instant::now().checked_add(dur));
         loop {
             if !cancelling && should_stop() {
                 unsafe { sonori_ws_cancel(self.op.0) };
@@ -435,17 +480,17 @@ enum WsNativeEvent {
 }
 
 #[cfg(target_os = "macos")]
-#[repr(C)]
-#[derive(Clone, Copy)]
-#[allow(dead_code)]
-enum SonoriWsEventKind {
-    Open = 1,
-    SendOk = 2,
-    Text = 3,
-    Binary = 4,
-    Closed = 5,
-    Failed = 6,
-}
+const SONORI_WS_EVENT_OPEN: u32 = 1;
+#[cfg(target_os = "macos")]
+const SONORI_WS_EVENT_SEND_OK: u32 = 2;
+#[cfg(target_os = "macos")]
+const SONORI_WS_EVENT_TEXT: u32 = 3;
+#[cfg(target_os = "macos")]
+const SONORI_WS_EVENT_BINARY: u32 = 4;
+#[cfg(target_os = "macos")]
+const SONORI_WS_EVENT_CLOSED: u32 = 5;
+#[cfg(target_os = "macos")]
+const SONORI_WS_EVENT_FAILED: u32 = 6;
 
 #[cfg(target_os = "macos")]
 struct WsCallbackContext {
@@ -455,7 +500,7 @@ struct WsCallbackContext {
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn ws_event_callback(
     context: *mut std::ffi::c_void,
-    kind: SonoriWsEventKind,
+    kind: u32,
     status_or_close_code: u16,
     headers: *const SonoriHttpHeader,
     header_count: usize,
@@ -472,25 +517,30 @@ unsafe extern "C" fn ws_event_callback(
         std::slice::from_raw_parts(payload, payload_len)
     };
     let ev = match kind {
-        SonoriWsEventKind::Open => WsNativeEvent::Open {
+        SONORI_WS_EVENT_OPEN => WsNativeEvent::Open {
             status: status_or_close_code,
             headers: headers_to_map(headers, header_count),
         },
-        SonoriWsEventKind::SendOk => WsNativeEvent::SendOk,
-        SonoriWsEventKind::Text => {
-            WsNativeEvent::Text(String::from_utf8_lossy(slice).into_owned())
-        }
-        SonoriWsEventKind::Binary => WsNativeEvent::Binary(slice.to_vec()),
-        SonoriWsEventKind::Closed => WsNativeEvent::Closed {
+        SONORI_WS_EVENT_SEND_OK => WsNativeEvent::SendOk,
+        SONORI_WS_EVENT_TEXT => WsNativeEvent::Text(String::from_utf8_lossy(slice).into_owned()),
+        SONORI_WS_EVENT_BINARY => WsNativeEvent::Binary(slice.to_vec()),
+        SONORI_WS_EVENT_CLOSED => WsNativeEvent::Closed {
             code: status_or_close_code,
             reason: String::from_utf8_lossy(slice).into_owned(),
         },
-        SonoriWsEventKind::Failed => WsNativeEvent::Failed {
+        SONORI_WS_EVENT_FAILED => WsNativeEvent::Failed {
             status: status_or_close_code,
             headers: headers_to_map(headers, header_count),
             cancelled,
             timed_out,
             message: cstr_to_string(error_message, "NSURLSessionWebSocketTask error"),
+        },
+        other => WsNativeEvent::Failed {
+            status: 0,
+            headers: BTreeMap::new(),
+            cancelled: false,
+            timed_out: false,
+            message: format!("unknown WebSocket event kind {other}"),
         },
     };
     if let Ok(guard) = ctx.sender.lock() {
@@ -513,7 +563,7 @@ unsafe extern "C" {
         context: *mut std::ffi::c_void,
         callback: unsafe extern "C" fn(
             *mut std::ffi::c_void,
-            SonoriWsEventKind,
+            u32,
             u16,
             *const SonoriHttpHeader,
             usize,

@@ -450,8 +450,13 @@ didCompleteWithError:(NSError * _Nullable)error {
                 [task isKindOfClass:[NSURLSessionWebSocketTask class]]
                     ? (NSURLSessionWebSocketTask *)task
                     : nil;
-            uint16_t code = wsTask ? (uint16_t)wsTask.closeCode : 0;
-            cb(ctx, SONORI_WS_EVENT_CLOSED, code, NULL, 0, NULL, 0, false, false, NULL);
+            if (wsTask && wsTask.closeCode != NSURLSessionWebSocketCloseCodeInvalid) {
+                cb(ctx, SONORI_WS_EVENT_CLOSED, (uint16_t)wsTask.closeCode, NULL, 0, NULL, 0,
+                   false, false, NULL);
+            } else {
+                cb(ctx, SONORI_WS_EVENT_FAILED, 0, NULL, 0, NULL, 0,
+                   false, false, "WebSocket closed without close frame");
+            }
             return;
         }
 

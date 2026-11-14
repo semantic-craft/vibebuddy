@@ -123,7 +123,7 @@ fn write_ws_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) {
         frame.extend_from_slice(&(payload.len() as u64).to_be_bytes());
     }
     frame.extend_from_slice(payload);
-    stream.write_all(&frame).unwrap();
+    let _ = stream.write_all(&frame);
 }
 
 fn read_ws_client_frame(stream: &mut TcpStream) -> (u8, Vec<u8>) {
@@ -191,7 +191,7 @@ fn ws_client_rejects_nul_bytes_and_non_ws_schemes() {
         MacosWebSocket::connect("https://127.0.0.1:1/", &[], 1.0),
         Err(WsError::Transport(_))
     ));
-    for bad_timeout in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.5] {
+    for bad_timeout in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX, 1e30, -0.5] {
         assert!(matches!(
             MacosWebSocket::connect("ws://127.0.0.1:1/", &[], bad_timeout),
             Err(WsError::Transport(_))
