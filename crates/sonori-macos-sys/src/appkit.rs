@@ -67,6 +67,12 @@ unsafe extern "C" {
     pub(crate) static kSecMatchLimitOne: *const std::ffi::c_void;
     pub(crate) static kCFBooleanTrue: *const std::ffi::c_void;
     pub(crate) fn CFRelease(cf: *const std::ffi::c_void);
+    static kCFRunLoopDefaultMode: *const std::ffi::c_void;
+    fn CFRunLoopRunInMode(
+        mode: *const std::ffi::c_void,
+        seconds: f64,
+        return_after_source: u8,
+    ) -> i32;
 }
 
 impl MacosRuntimeProbe {
@@ -174,11 +180,8 @@ impl AppKitHostBridge {
                 *const std::ffi::c_void,
                 *const std::ffi::c_void,
             ) -> *const std::ffi::c_void;
-            type MsgSendIsizeBool = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                isize,
-            ) -> i8;
+            type MsgSendIsizeBool =
+                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, isize) -> i8;
 
             let ns_app_cls = objc_getClass(b"NSApplication\0".as_ptr().cast());
             let sel_shared = sel_registerName(b"sharedApplication\0".as_ptr().cast());
@@ -221,9 +224,12 @@ impl NativeEventLoopBridge {
             return false;
         }
         let capped = duration.min(Duration::from_millis(25));
-        if !capped.is_zero() {
-            std::thread::sleep(capped);
+        #[cfg(target_os = "macos")]
+        unsafe {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, capped.as_secs_f64(), 1);
         }
+        #[cfg(not(target_os = "macos"))]
+        std::thread::sleep(capped);
         true
     }
 }

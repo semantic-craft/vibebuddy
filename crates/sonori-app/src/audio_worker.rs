@@ -6,7 +6,7 @@ use sonori_audio::{
 };
 use sonori_contract::{GenerationId, PlaybackTransition, SpeakerIdentity, VoiceProvider};
 use sonori_macos_sys::{
-    AvSpeechEngine, MacosAudioPlayer, MacosHttpClient, SystemSpeechBackend, SystemVoiceParams,
+    AvSpeechEngine, MacosAudioPlayer, MacosHttpClient, PlaybackOutcome, SystemVoiceParams,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -99,11 +99,23 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
     pcm_queue: &mut ContinuousPcmQueue,
     av_engine: &mut AvSpeechEngine,
     job: &SynthesisJob<'_, F>,
+    mut on_started: impl FnMut(),
 ) -> Result<bool, String> {
     if (job.should_stop)() {
         return Ok(false);
     }
-    if job.provider == Some(VoiceProvider::Deepseek) && !job.is_isolated {
+    let mut started_sent = false;
+    let mut notify_started = || {
+        if !started_sent && !(job.should_stop)() {
+            started_sent = true;
+            on_started();
+        }
+    };
+    if job.is_isolated {
+        notify_started();
+        return Ok(!(job.should_stop)());
+    }
+    if job.provider == Some(VoiceProvider::Deepseek) {
         return execute_deepseek_job(
             job,
             |spec| {
@@ -132,11 +144,12 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
                 if !pcm_queue.append_pcm_chunk(job.generation, &samples) {
                     return Ok(false);
                 }
-                MacosAudioPlayer::play_audio_bytes_interruptible(
+                MacosAudioPlayer::play_audio_bytes_interruptible_with_started(
                     audio,
                     job.volume,
                     Duration::from_secs(20),
                     job.should_stop,
+                    &mut notify_started,
                 )
             },
         );
@@ -219,11 +232,12 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
                                 if (job.should_stop)() {
                                     return Ok(false);
                                 }
-                                let completed = MacosAudioPlayer::play_audio_bytes_interruptible(
+                                let completed = MacosAudioPlayer::play_audio_bytes_interruptible_with_started(
                                     &playable,
                                     job.volume,
                                     Duration::from_secs(20),
                                     job.should_stop,
+                                    &mut notify_started,
                                 )?;
                                 return Ok(completed);
                             }
@@ -242,19 +256,9 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
     if (job.should_stop)() {
         return Ok(false);
     }
-    let samples = av_engine.speak(&sys_params, job.generation)?;
-    let _ = pcm_queue.append_pcm_chunk(job.generation, &samples);
-    if !job.is_isolated {
-        if (job.should_stop)() {
-            return Ok(false);
-        }
-        let _ = av_engine.speak_live(&sys_params);
-        if (job.should_stop)() {
-            av_engine.stop_immediately();
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    av_engine
+        .speak_interruptible(&sys_params, job.should_stop, |_| notify_started())
+        .map(|outcome| outcome == PlaybackOutcome::Finished)
 }
 
 #[cfg(test)]
@@ -327,6 +331,91 @@ mod tests {
         );
         assert_eq!(interrupted, Err("transport".into()));
     }
+
+    #[test]
+    fn execute_synthesis_job_does_not_call_on_started_on_immediate_failure_or_pre_cancel() {
+        let mut queue = ContinuousPcmQueue::new(GenerationId(1));
+        let mut av = AvSpeechEngine::new();
+
+        let cases = [
+            (Some(VoiceProvider::Openai), "   ", false),
+            (Some(VoiceProvider::Deepseek), "   ", false),
+            (None, "   ", false),
+            (Some(VoiceProvider::Openai), "Valid text", true),
+        ];
+
+        for (provider, text, stop_early) in cases {
+            let mut started_calls = 0_usize;
+            let job = SynthesisJob {
+                provider,
+                voice_id: "zh-CN-XiaoxiaoNeural",
+                text,
+                rate: 1.0,
+                volume: 0.0,
+                generation: GenerationId(2),
+                api_key: None,
+                is_isolated: false,
+                should_stop: &|| stop_early,
+            };
+            let res = execute_synthesis_job(&mut queue, &mut av, &job, || {
+                started_calls += 1;
+            });
+            assert_eq!(
+                started_calls, 0,
+                "on_started must not fire for provider={provider:?}, text={text:?}, stop_early={stop_early}"
+            );
+            if stop_early {
+                assert_eq!(res, Ok(false));
+            } else {
+                assert!(res.is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn spawn_audio_worker_emits_failed_without_started_when_synthesis_fails_immediately() {
+        let cancel = PlaybackCancellation {
+            shutdown: Arc::new(AtomicBool::new(false)),
+            audio_cancel_epoch: Arc::new(AtomicU64::new(0)),
+            cancelled_reports: Arc::new(Mutex::new(BTreeSet::new())),
+        };
+        let (cmd_tx, cmd_rx) = mpsc::channel();
+        let (event_tx, event_rx) = mpsc::channel();
+        let key_cache = Arc::new(Mutex::new(BTreeMap::new()));
+        let handle = spawn_audio_worker(cancel.clone(), cmd_rx, event_tx, key_cache, false).unwrap();
+
+        cmd_tx
+            .send(AudioWorkerCommand::PlayPrepared {
+                report_id: "rep-fail-1".to_string(),
+                speaker: SpeakerIdentity::platform_speaker("codex"),
+                provider: Some(VoiceProvider::Openai),
+                voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
+                spoken_text: "   ".to_string(),
+                rate: 1.0,
+                volume: 0.0,
+                generation: GenerationId(9),
+                cancel_epoch: 0,
+            })
+            .unwrap();
+        cmd_tx.send(AudioWorkerCommand::Shutdown).unwrap();
+        handle.join().unwrap();
+
+        let transitions: Vec<PlaybackTransition> = event_rx
+            .try_iter()
+            .filter_map(|ev| match ev {
+                RuntimeEvent::PlaybackTransition(tr) => Some(tr),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            transitions,
+            vec![PlaybackTransition::Failed {
+                report_id: "rep-fail-1".to_string(),
+                generation: GenerationId(9),
+                reason_code: "system speech text is empty".to_string(),
+            }]
+        );
+    }
 }
 
 pub fn spawn_audio_worker(
@@ -378,13 +467,6 @@ pub fn spawn_audio_worker(
                         }
 
                         pcm_queue.advance_generation(generation);
-                        let _ = event_tx.send(RuntimeEvent::PlaybackTransition(
-                            PlaybackTransition::Started {
-                                report_id: report_id.clone(),
-                                generation,
-                            },
-                        ));
-
                         let api_key =
                             provider.and_then(|p| key_cache.lock().unwrap().get(&p).cloned());
                         let job = SynthesisJob {
@@ -399,7 +481,15 @@ pub fn spawn_audio_worker(
                             should_stop: &should_stop,
                         };
 
-                        let synth_res = execute_synthesis_job(&mut pcm_queue, &mut av_engine, &job);
+                        let synth_res =
+                            execute_synthesis_job(&mut pcm_queue, &mut av_engine, &job, || {
+                                let _ = event_tx.send(RuntimeEvent::PlaybackTransition(
+                                    PlaybackTransition::Started {
+                                        report_id: report_id.clone(),
+                                        generation,
+                                    },
+                                ));
+                            });
 
                         match synth_res {
                             Ok(true) => {
@@ -412,13 +502,9 @@ pub fn spawn_audio_worker(
                                     ));
                                 }
                             }
-                            Ok(false) => {
-                                av_engine.stop_immediately();
-                            }
+                            Ok(false) => {}
                             Err(reason) => {
-                                if should_stop() {
-                                    av_engine.stop_immediately();
-                                } else {
+                                if !should_stop() {
                                     let _ = event_tx.send(RuntimeEvent::PlaybackTransition(
                                         PlaybackTransition::Failed {
                                             report_id,
@@ -465,7 +551,8 @@ pub fn spawn_audio_worker(
                             is_isolated,
                             should_stop: &should_stop,
                         };
-                        let result = execute_synthesis_job(&mut pcm_queue, &mut av_engine, &job);
+                        let result =
+                            execute_synthesis_job(&mut pcm_queue, &mut av_engine, &job, || {});
                         if provider == Some(VoiceProvider::Deepseek) && !should_stop() {
                             let error = result.err().map(|code| {
                                 serde_json::from_value(serde_json::Value::String(code))
@@ -481,7 +568,6 @@ pub fn spawn_audio_worker(
                         let next_gen =
                             GenerationId(pcm_queue.current_generation.0.saturating_add(1));
                         pcm_queue.advance_generation(next_gen);
-                        av_engine.stop_immediately();
                     }
                     Ok(AudioWorkerCommand::Shutdown)
                     | Err(mpsc::RecvTimeoutError::Disconnected) => {

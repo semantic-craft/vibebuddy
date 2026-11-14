@@ -23,9 +23,7 @@ pub use focus::{
     SessionFocusBackend,
 };
 pub use http::MacosHttpClient;
-pub use isolation::{
-    VerificationSession, sha256_digest, sha256_hex_lower, sha256_hex_upper,
-};
+pub use isolation::{sha256_digest, sha256_hex_lower, sha256_hex_upper, VerificationSession};
 pub use keychain::{
     CredentialRepairTicket, CredentialSlot, InMemoryKeychainBackend, KeychainBackend,
     KeychainRecord, SecurityFrameworkKeychain, VerificationRuntime, ERR_SEC_AUTH_FAILED,
@@ -34,7 +32,7 @@ pub use keychain::{
 };
 pub use language::{LanguageCheckResult, MacosLanguageRecognizer, TextLanguageCheck};
 pub use speech::{
-    AvSpeechEngine, MacosAudioPlayer, RecordingSystemSpeechBackend, SystemSpeechBackend,
-    SystemVoiceParams, split_text_into_bounded_chunks,
+    split_text_into_bounded_chunks, AvSpeechEngine, MacosAudioPlayer, PlaybackOutcome,
+    SystemSpeechStarted, SystemVoiceParams,
 };
 pub use vault::CredentialVault;

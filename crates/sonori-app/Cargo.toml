@@ -20,3 +20,7 @@ sonori-ingest = { path = "../sonori-ingest" }
 sonori-audio = { path = "../sonori-audio" }
 serde.workspace = true
 serde_json.workspace = true
+
+[[test]]
+name = "audio_worker_runtime"
+harness = false
