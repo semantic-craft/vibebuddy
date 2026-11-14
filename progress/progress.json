@@ -253,9 +253,15 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-11-14T01:54:09Z"
+      },
+      {
+        "number": 421,
+        "reason": null,
+        "state": "open",
+        "updated_at": "2026-11-14T02:23:58Z"
       }
     ],
-    "main": "4a8329ecd30f4587c5a60842a0233052801d4a45",
+    "main": "80cea6ed301f551cb1cab2e2631f392c451422f6",
     "open_pulls": [],
     "pulls": [
       {
@@ -737,6 +743,94 @@
         "merged": true,
         "number": 418,
         "state": "closed"
+      },
+      {
+        "base": "29d2181e0c58eeb815b6ba1889d5a9f1db88c975",
+        "head": "9c0164f21dd1d3065d3d4b75f438dedb2ee385c2",
+        "merge_commit": "8f41cc384f66ef60a3895495b1f69afd86bbdd6f",
+        "merged": true,
+        "number": 422,
+        "state": "closed"
+      },
+      {
+        "base": "8f41cc384f66ef60a3895495b1f69afd86bbdd6f",
+        "head": "c2169642d4de7fb4929bf9d575f33efdcdfb9fbb",
+        "merge_commit": "afc3acac372abd2e1c2b47074d7a54c51a78b125",
+        "merged": true,
+        "number": 423,
+        "state": "closed"
+      },
+      {
+        "base": "afc3acac372abd2e1c2b47074d7a54c51a78b125",
+        "head": "e2064b7d49101df538fa95ad8cf33914769e60ad",
+        "merge_commit": "23dfa4b43abf7d30a35d630f4beaaf8794ac00aa",
+        "merged": true,
+        "number": 424,
+        "state": "closed"
+      },
+      {
+        "base": "23dfa4b43abf7d30a35d630f4beaaf8794ac00aa",
+        "head": "f4d32473d0300e688442374b9dcde728912a9115",
+        "merge_commit": "222190ec5cac88c805fc34f0d49a12b5e87e7d7a",
+        "merged": true,
+        "number": 425,
+        "state": "closed"
+      },
+      {
+        "base": "222190ec5cac88c805fc34f0d49a12b5e87e7d7a",
+        "head": "ed4049f1b02e048cc2dfb39e0071b54fbb5f26b9",
+        "merge_commit": "450483c846ccec4fef6ba9f36ca433277e676f4d",
+        "merged": true,
+        "number": 426,
+        "state": "closed"
+      },
+      {
+        "base": "450483c846ccec4fef6ba9f36ca433277e676f4d",
+        "head": "2a26261a5a0c42e63ad6a0ef976bdd75b9406e36",
+        "merge_commit": "628c32eba53ca5c7891ac6282ee4a4b35be88a3e",
+        "merged": true,
+        "number": 427,
+        "state": "closed"
+      },
+      {
+        "base": "628c32eba53ca5c7891ac6282ee4a4b35be88a3e",
+        "head": "8f29bc9d2fb586055dd764bb89b6fdfc3a654e94",
+        "merge_commit": "cc9ec066b2087dab0ce7cd61b53e03d2c80885d9",
+        "merged": true,
+        "number": 428,
+        "state": "closed"
+      },
+      {
+        "base": "cc9ec066b2087dab0ce7cd61b53e03d2c80885d9",
+        "head": "1a1fa8509cea6fa6bec12179db31a4f6c341c221",
+        "merge_commit": "7a5e1f15e70b42dca1b5fad113e6de1b46a42210",
+        "merged": true,
+        "number": 429,
+        "state": "closed"
+      },
+      {
+        "base": "7a5e1f15e70b42dca1b5fad113e6de1b46a42210",
+        "head": "a1b1b9bbcef0dcb5e9bef5124105c627ad4e7fe2",
+        "merge_commit": "5eab38563355d57ea1dc8f60aeac77e7b8c722d3",
+        "merged": true,
+        "number": 430,
+        "state": "closed"
+      },
+      {
+        "base": "5eab38563355d57ea1dc8f60aeac77e7b8c722d3",
+        "head": "1fc3b552c39a2f732eb6db27b8be5cc52af0bf3b",
+        "merge_commit": "c6a4a7fe11d4e313bef1c39279e8c2db8bfc55bd",
+        "merged": true,
+        "number": 431,
+        "state": "closed"
+      },
+      {
+        "base": "c6a4a7fe11d4e313bef1c39279e8c2db8bfc55bd",
+        "head": "dc75d46c72113aea1acbc38befdd64f6d7c71943",
+        "merge_commit": "80cea6ed301f551cb1cab2e2631f392c451422f6",
+        "merged": true,
+        "number": 432,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -813,7 +907,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-14T01:56:23.262941Z",
+  "observed_at": "2026-11-14T08:33:27.443940Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -826,6 +920,120 @@
     {
       "id": "merged",
       "items": [
+        {
+          "evidence": [
+            {
+              "kind": "issue",
+              "note": "全仓整理与原生运行链路收口主工单（随本发行准备分支合入后关闭）。",
+              "ref": 421
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：清除 Hook 默认测试令牌并同步当前配置。",
+              "ref": 422
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：删除只被测试使用的影子播放执行器。",
+              "ref": 423
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：遵循 QA 生命周期并移除未用界面路径。",
+              "ref": 424
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：系统语音切回真实 AVSpeechSynthesizerDelegate 与 CFRunLoop 运行时。",
+              "ref": 425
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：统一单所有者播报策略设置与说话者继承。",
+              "ref": 426
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：真实界面状态、凭据错误暴露与首次引导就绪状态。",
+              "ref": 427
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：原生 NSURLSession/AVAudioPlayer HTTP 云端 TTS 合成与播放。",
+              "ref": 428
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：Qwen 与 EdgeTTS 接入 NSURLSession 实时双工 WS 传输（crates/sonori-macos-sys/src/ws.rs）。",
+              "ref": 429
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：原生 FSEvents 桥、GrokBotWatcher 与真实来源运行状态。",
+              "ref": 430
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：DeepSeek Harness 原生流式压缩帧监听与 Node zlib 运行时。",
+              "ref": 431
+            },
+            {
+              "kind": "pull",
+              "note": "已合并：Herdr 常驻套接字监听、POSIX poll 与 prepared_status 摘要旁路。",
+              "ref": 432
+            },
+            {
+              "kind": "file",
+              "note": "CoreServices FSEventStream 与逐段 openat O_NOFOLLOW 防符号链接打开。",
+              "ref": "crates/sonori-macos-sys/src/fsevents.rs"
+            },
+            {
+              "kind": "file",
+              "note": "POSIX WakePipe 与 poll_fds 可中断等待原语。",
+              "ref": "crates/sonori-macos-sys/src/poll.rs"
+            },
+            {
+              "kind": "file",
+              "note": "基于 DSH 随附 Node node:zlib 与 5 秒超时的数据帧解压助手。",
+              "ref": "crates/sonori-ingest/src/dsh_zstd_helper.rs"
+            },
+            {
+              "kind": "file",
+              "note": "常驻来源监视协程与暂态 SourceRunState 协调。",
+              "ref": "crates/sonori-app/src/source_watchers.rs"
+            },
+            {
+              "kind": "file",
+              "note": "HTTP 与实时双工 WS 云端合成无降级错误处理与每服务商单次语速缩放。",
+              "ref": "crates/sonori-app/src/audio_ws.rs"
+            },
+            {
+              "kind": "file",
+              "note": "单所有者 resolve_delivery 与设置状态收敛。",
+              "ref": "crates/sonori-domain/src/settings.rs"
+            },
+            {
+              "kind": "file",
+              "note": "工作区定版 0.17.0。",
+              "ref": "Cargo.toml"
+            },
+            {
+              "kind": "file",
+              "note": "v0.17.0 build 36 交接与人工验收边界。",
+              "ref": "docs/HANDOFF.md"
+            },
+            {
+              "kind": "file",
+              "note": "现行架构、原生桥接与五平台播报决策对齐。",
+              "ref": "docs/DECISIONS.md"
+            }
+          ],
+          "id": "native-runtime-consolidation",
+          "next": "合入 v0.17.0 build 36 发行准备分支并关闭 #421；公证发布、日常固定签名升级与 HANDOFF 用户验收清单另行独立完成。",
+          "status": "in_progress",
+          "summary": "PR #422 至 #432 已合并至 main，完成全仓整理与原生运行链路收口：移除测试专用影子执行器与默认测试令牌；sonori-macos-sys 接回 AVSpeechSynthesizerDelegate + CFRunLoopRunInMode、NSURLSessionDataTask + AVAudioPlayerDelegate、NSURLSession 流式 WS 传输（Qwen/EdgeTTS）、CoreServices FSEventStream + 逐段 openat(..., O_NOFOLLOW) 与 POSIX WakePipe + poll_fds；DSH 改用 Mach-O DshNodeZstdHelper（node:zlib 与 5 秒超时）；五平台取消 is_opening；单所有者 resolve_delivery、云端 TTS 无降级、每服务商单次语速缩放与 Herdr prepared_status 摘要旁路落地。已通过 141 项 Rust、25 项 Swift、6 文件 169 条黄金向量、64 项脚本回归与 mock／隔离 QA 实例验证；#421 尚待本发行准备 PR 合入关闭，v0.17.0 公证发行、本机日常安装及真实第三方 TTS 与人耳听感均另计。",
+          "title": "全仓代码整理与原生运行链路收口（#421）"
+        },
         {
           "evidence": [
             {
@@ -1505,7 +1713,8 @@
       367,
       384,
       413,
-      417
+      417,
+      421
     ],
     "pulls": [
       282,
@@ -1567,7 +1776,18 @@
       407,
       409,
       414,
-      418
+      418,
+      422,
+      423,
+      424,
+      425,
+      426,
+      427,
+      428,
+      429,
+      430,
+      431,
+      432
     ]
   }
 }

@@ -3,9 +3,32 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-14T01:56:23.262941Z</p>
-<p>Main: <code>main: 4a8329ecd30f4587c5a60842a0233052801d4a45</code></p>
+<p>Observed: 2026-11-14T08:33:27.443940Z</p>
+<p>Main: <code>main: 80cea6ed301f551cb1cab2e2631f392c451422f6</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
+<article id="native-runtime-consolidation"><h3>全仓代码整理与原生运行链路收口（#421）</h3><span class="badge">in_progress</span><p>PR #422 至 #432 已合并至 main，完成全仓整理与原生运行链路收口：移除测试专用影子执行器与默认测试令牌；sonori-macos-sys 接回 AVSpeechSynthesizerDelegate + CFRunLoopRunInMode、NSURLSessionDataTask + AVAudioPlayerDelegate、NSURLSession 流式 WS 传输（Qwen/EdgeTTS）、CoreServices FSEventStream + 逐段 openat(..., O_NOFOLLOW) 与 POSIX WakePipe + poll_fds；DSH 改用 Mach-O DshNodeZstdHelper（node:zlib 与 5 秒超时）；五平台取消 is_opening；单所有者 resolve_delivery、云端 TTS 无降级、每服务商单次语速缩放与 Herdr prepared_status 摘要旁路落地。已通过 141 项 Rust、25 项 Swift、6 文件 169 条黄金向量、64 项脚本回归与 mock／隔离 QA 实例验证；#421 尚待本发行准备 PR 合入关闭，v0.17.0 公证发行、本机日常安装及真实第三方 TTS 与人耳听感均另计。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/issues/421">issue 421: 全仓整理与原生运行链路收口主工单（随本发行准备分支合入后关闭）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/422">pull 422: 已合并：清除 Hook 默认测试令牌并同步当前配置。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/423">pull 423: 已合并：删除只被测试使用的影子播放执行器。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/424">pull 424: 已合并：遵循 QA 生命周期并移除未用界面路径。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/425">pull 425: 已合并：系统语音切回真实 AVSpeechSynthesizerDelegate 与 CFRunLoop 运行时。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/426">pull 426: 已合并：统一单所有者播报策略设置与说话者继承。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/427">pull 427: 已合并：真实界面状态、凭据错误暴露与首次引导就绪状态。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/428">pull 428: 已合并：原生 NSURLSession/AVAudioPlayer HTTP 云端 TTS 合成与播放。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/429">pull 429: 已合并：Qwen 与 EdgeTTS 接入 NSURLSession 实时双工 WS 传输（crates/sonori-macos-sys/src/ws.rs）。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/430">pull 430: 已合并：原生 FSEvents 桥、GrokBotWatcher 与真实来源运行状态。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/431">pull 431: 已合并：DeepSeek Harness 原生流式压缩帧监听与 Node zlib 运行时。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/432">pull 432: 已合并：Herdr 常驻套接字监听、POSIX poll 与 prepared_status 摘要旁路。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-macos-sys/src/fsevents.rs">file crates/sonori-macos-sys/src/fsevents.rs: CoreServices FSEventStream 与逐段 openat O_NOFOLLOW 防符号链接打开。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-macos-sys/src/poll.rs">file crates/sonori-macos-sys/src/poll.rs: POSIX WakePipe 与 poll_fds 可中断等待原语。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-ingest/src/dsh_zstd_helper.rs">file crates/sonori-ingest/src/dsh_zstd_helper.rs: 基于 DSH 随附 Node node:zlib 与 5 秒超时的数据帧解压助手。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-app/src/source_watchers.rs">file crates/sonori-app/src/source_watchers.rs: 常驻来源监视协程与暂态 SourceRunState 协调。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-app/src/audio_ws.rs">file crates/sonori-app/src/audio_ws.rs: HTTP 与实时双工 WS 云端合成无降级错误处理与每服务商单次语速缩放。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-domain/src/settings.rs">file crates/sonori-domain/src/settings.rs: 单所有者 resolve_delivery 与设置状态收敛。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/Cargo.toml">file Cargo.toml: 工作区定版 0.17.0。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: v0.17.0 build 36 交接与人工验收边界。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/DECISIONS.md">file docs/DECISIONS.md: 现行架构、原生桥接与五平台播报决策对齐。</a></li>
+</ul><p>Next: 合入 v0.17.0 build 36 发行准备分支并关闭 #421；公证发布、日常固定签名升级与 HANDOFF 用户验收清单另行独立完成。</p></article>
 <article id="agent-original-artwork"><h3>恢复 Agent 原始图标并移除 Cindy</h3><span class="badge">done</span><p>修复已通过 #418 合并。已使用四个平台原始 App 图标并恢复 Codex／服务商品牌矢量；Cindy 来源、解码、插件与专用验收入口已移除。81 项 Rust、25 项 Swift、180 条黄金向量及离线脚本通过；固定签名 App 打包与隔离阵容前台像素核对通过。 本机日常 App 已经生命周期入口备份、安装并按登录环境启动，程序与构建产物逐字节一致；未发布新公证版本。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/418">pull 418: 实现、先失败后通过的回归、隔离界面与本机日常安装证据。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/issues/417">issue 417: 用户报告与完成条件。</a></li>
