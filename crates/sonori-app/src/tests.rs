@@ -264,6 +264,71 @@ fn async_resident_runtime_processes_loopback_hook_and_synthesis_off_thread() {
 }
 
 #[test]
+fn runtime_hook_authentication_uses_only_current_configured_file_tokens() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let tmp_dir =
+        std::env::temp_dir().join(format!("sonori-hook-auth-{}", std::process::id()));
+    fs::create_dir_all(&tmp_dir).unwrap();
+    let token_path = tmp_dir.join("explicit-token");
+    fs::write(&token_path, "dummy-original-token\n").unwrap();
+
+    let mut rt = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: Some(0),
+        hook_token_file: Some(token_path.clone()),
+        data_directory: Some(tmp_dir.clone()),
+        preview_mode: true,
+        source_preferences: sonori_contract::SourcePreferences::default(),
+    });
+    let port = rt.bound_hook_port().expect("ephemeral loopback hook port");
+    let post_hook = |token: &str, turn_id: &str| {
+        let body = format!(
+            r#"{{"hook_event_name":"Stop","session_id":"dummy-auth-session","turn_id":"{turn_id}","last_assistant_message":"Dummy hook report."}}"#
+        );
+        let request = format!(
+            "POST /hook?agent=codex&event=Stop HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        client
+            .set_write_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        client.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        response
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<u16>()
+            .unwrap()
+    };
+
+    let mut statuses = vec![
+        post_hook("dummy-original-token", "configured"),
+        post_hook("sonori-local-token", "public-fallback"),
+    ];
+    fs::write(&token_path, "dummy-replacement-token\n").unwrap();
+    statuses.push(post_hook("dummy-original-token", "replaced"));
+    statuses.push(post_hook("dummy-replacement-token", "replacement"));
+    fs::remove_file(&token_path).unwrap();
+    statuses.push(post_hook("dummy-replacement-token", "removed"));
+    fs::write(&token_path, "dummy-replacement-token\n").unwrap();
+    statuses.push(post_hook("dummy-replacement-token", "restored"));
+    fs::write(&token_path, " \n").unwrap();
+    statuses.push(post_hook("dummy-replacement-token", "empty"));
+
+    rt.shutdown();
+    fs::remove_dir_all(&tmp_dir).unwrap();
+    assert_eq!(statuses, [201, 401, 401, 201, 401, 201, 401]);
+}
+
+#[test]
 fn one_shot_and_bounded_hold_lifecycle_clean_up_isolated_session() {
     let test_tmp =
         std::env::temp_dir().join(format!("sonori-lifecycle-test-{}", std::process::id()));

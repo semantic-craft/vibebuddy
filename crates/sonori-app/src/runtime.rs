@@ -175,7 +175,6 @@ impl AsyncResidentRuntime {
                                 .unwrap_or_else(|| PathBuf::from("/Users/test"))
                         };
                         let mut endpoint = HookEndpoint {
-                            tokens: vec!["sonori-local-token".to_string()],
                             context: sonori_ingest::HookDecodeContext {
                                 home_dir,
                                 ..Default::default()
@@ -195,14 +194,12 @@ impl AsyncResidentRuntime {
                                         .duration_since(UNIX_EPOCH)
                                         .unwrap_or_default()
                                         .as_secs() as i64;
-                                    for tp in &token_paths {
-                                        if let Ok(raw) = fs::read_to_string(tp) {
-                                            let t = raw.trim().to_string();
-                                            if !t.is_empty() && !endpoint.tokens.contains(&t) {
-                                                endpoint.tokens.insert(0, t);
-                                            }
-                                        }
-                                    }
+                                    endpoint.tokens = token_paths
+                                        .iter()
+                                        .filter_map(|path| fs::read_to_string(path).ok())
+                                        .map(|raw| raw.trim().to_string())
+                                        .filter(|token| !token.is_empty())
+                                        .collect();
                                     let live_prefs = hook_prefs.lock().unwrap().clone();
                                     if let Ok((_, events)) = endpoint.handle_stream(
                                         &mut stream,
