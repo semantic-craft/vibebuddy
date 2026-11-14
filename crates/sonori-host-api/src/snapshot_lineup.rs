@@ -1,6 +1,4 @@
-use crate::projection::{
-    build_persona_chips, speaker_display_name, ALL_PROVIDERS, DEFAULT_SYSTEM_VOICE,
-};
+use crate::projection::{build_persona_chips, speaker_display_name, DEFAULT_SYSTEM_VOICE};
 use crate::snapshot::PersonaChipSnapshot;
 use crate::state::{
     BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
@@ -125,6 +123,7 @@ pub struct ComboSampleSnapshot {
 pub struct VoiceDrawerSnapshot {
     pub is_open: bool,
     pub target_speaker: Option<SpeakerIdentity>,
+    pub target_brand_tile: BrandTileSpec,
     pub speaker_title: String,
     pub scope_caption: String,
     pub active_tab: DrawerTabId,
@@ -363,7 +362,7 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
     ];
 
     let search_q = core.workbench.drawer_voice_search.trim().to_lowercase();
-    let catalog = ALL_PROVIDERS
+    let catalog = VoiceProvider::ALL
         .iter()
         .flat_map(|&prov| {
             let selected_voice = &res.voice_id;
@@ -406,10 +405,12 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         })
         .collect();
 
+    let resolved_persona = core.session.core.settings.resolve_persona_id(&target);
     let sample_text = "Codex 已完成当前代码切片，全部自动化检查与黄金测试向量均已通过。".to_string();
     VoiceDrawerSnapshot {
         is_open: core.workbench.drawer_open,
         target_speaker: Some(target.clone()),
+        target_brand_tile: BrandTileSpec::for_platform(&target.source),
         speaker_title: speaker_display_name(&target),
         scope_caption: if target.is_platform_speaker() {
             "作用于该平台下所有未单独覆盖的项目与会话".to_string()
@@ -431,7 +432,7 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             can_reset_to_inherited: voice_overridden,
             items: catalog,
         },
-        persona_options: build_persona_chips(cfg.persona_id.as_deref()),
+        persona_options: build_persona_chips(resolved_persona.as_deref()),
         delivery_cue: cfg.custom_delivery_cue,
         reading_shape: core.session.core.settings.reading_shape(&target),
         rate_milli: cfg.rate_milli,

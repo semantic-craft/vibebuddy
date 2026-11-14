@@ -112,7 +112,7 @@ impl LifecycleManager {
         });
 
         let mut host = LiveHostSession::new(core, runtime, state_json_path);
-        host.last_error = load_error;
+        host.set_persistence_error(load_error);
         if args.lineup_preview || args.open_lineup {
             host.open_window(ShellWindowId::Lineup);
         }

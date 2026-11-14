@@ -37,7 +37,7 @@ fn binary_smoke_and_sigterm_preview_clean_up_isolated_session() {
     assert_eq!(smoke_files.len(), 1);
     let report_raw = fs::read_to_string(&smoke_files[0]).unwrap();
     let report: SmokeReport = serde_json::from_str(&report_raw).unwrap();
-    assert_eq!(report.checks.len(), 40);
+    assert_eq!(report.checks.len(), 39);
     assert!(report.checks.values().all(|v| v == "passed"));
 
     let leftover_sessions: Vec<PathBuf> = fs::read_dir(&test_tmp)

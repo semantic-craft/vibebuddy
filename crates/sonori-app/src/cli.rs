@@ -1,18 +1,5 @@
-use sonori_contract::VoiceProvider;
 use std::path::PathBuf;
 use std::time::Duration;
-
-pub(crate) const ALL_VOICE_PROVIDERS: [VoiceProvider; 9] = [
-    VoiceProvider::EdgeTTS,
-    VoiceProvider::Openai,
-    VoiceProvider::Qwen,
-    VoiceProvider::Doubao,
-    VoiceProvider::Gemini,
-    VoiceProvider::Grok,
-    VoiceProvider::Minimax,
-    VoiceProvider::Mimo,
-    VoiceProvider::Deepseek,
-];
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CliArgs {

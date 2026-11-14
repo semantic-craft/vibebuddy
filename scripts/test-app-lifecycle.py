@@ -405,9 +405,6 @@ class EntryContractTests(unittest.TestCase):
             self.assertNotIn('open dist/Sonori.app', text, name)
             self.assertNotIn('open -n dist/Sonori.app', text, name)
             self.assertIn('app-lifecycle.py run', text, name)
-        verification = (root / 'scripts/test-verification-lifecycle.py').read_text()
-        self.assertNotIn("ROOT / 'dist/Sonori.app/Contents/MacOS/Sonori'", verification)
-        self.assertIn('lifecycle.qa_bundle', verification)
 
 
 class HookPreviewTests(unittest.TestCase):

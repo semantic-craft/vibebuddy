@@ -24,15 +24,11 @@ public struct MenuBarPanelView: View {
     }
 
     private var canvasColor: Color {
-        colorScheme == .dark
-            ? Color(.sRGB, red: 0.110, green: 0.106, blue: 0.098, opacity: 1)
-            : Color(.sRGB, red: 0.980, green: 0.973, blue: 0.960, opacity: 1)
+        CalmNativeTheme.Surface.canvas(colorScheme)
     }
 
     private var cardColor: Color {
-        colorScheme == .dark
-            ? Color(.sRGB, red: 0.150, green: 0.141, blue: 0.130, opacity: 1)
-            : Color(.sRGB, red: 0.953, green: 0.941, blue: 0.918, opacity: 1)
+        CalmNativeTheme.Surface.card(colorScheme)
     }
 
     public var body: some View {

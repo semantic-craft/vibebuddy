@@ -220,7 +220,10 @@ impl SmokeRunner {
             machine.visible_windows.contains(&ShellWindowId::Lineup)
                 && machine.visible_windows.contains(&ShellWindowId::Settings),
         );
-        record("settingsZoomDisabled", true);
+        record(
+            "settingsZoomDisabled",
+            !ShellWindowId::Settings.allows_zoom() && ShellWindowId::Lineup.allows_zoom(),
+        );
 
         machine.step(HostTransition::SelectSettingsPanel {
             panel: SettingsPanelId::Voices,
@@ -248,10 +251,6 @@ impl SmokeRunner {
         record(
             "summaryConnectionControl",
             !AxIdentifier::SUMMARY_CONNECT.is_empty(),
-        );
-        record(
-            "lineupNewGroupToolbar",
-            !AxIdentifier::LINEUP_NEW_GROUP.is_empty(),
         );
 
         let required_panel: BTreeSet<&str> = [

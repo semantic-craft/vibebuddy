@@ -33,8 +33,23 @@ final class WorkbenchViewsTests: XCTestCase {
         let drawer = LineupVoiceDrawerViewModel(snapshot: bridge.snapshot.voiceDrawer)
         XCTAssertTrue(drawer.isOpen)
         XCTAssertEqual(drawer.targetSpeaker, target)
+        XCTAssertEqual(drawer.targetBrandTile.id, "codex")
         XCTAssertEqual(drawer.tabs, [.voice, .announce, .sessions, .advanced])
         XCTAssertEqual(drawer.comboRows.count, 4)
+
+        bridge.send(.setGlobalPersona("serious"))
+        bridge.send(.setSpeakerPersona(speaker: target, personaId: "sajiao"))
+        XCTAssertEqual(bridge.snapshot.settings.personas.globalPersonaId, "serious")
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.personaOptions.first(where: { $0.id == "sajiao" })?.isSelected, true)
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.comboRows.first(where: { $0.field == .persona })?.isOverridden, true)
+
+        bridge.send(.setSpeakerPersona(speaker: target, personaId: "standard"))
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.personaOptions.first(where: { $0.id == "standard" })?.isSelected, true)
+
+        bridge.send(.setSpeakerPersona(speaker: target, personaId: nil))
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.personaOptions.first(where: { $0.id == "serious" })?.isSelected, true)
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.comboRows.first(where: { $0.field == .persona })?.isOverridden, false)
+        bridge.send(.setGlobalPersona(nil))
 
         bridge.send(.toggleDrawerComboField(.persona))
         XCTAssertEqual(bridge.snapshot.voiceDrawer.expandedComboField, .persona)
@@ -153,6 +168,23 @@ final class WorkbenchViewsTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.onboarding.selectedVoiceId, "openai:marin")
 
         bridge.send(.advanceOnboardingStep(.report))
+        bridge.send(.toggleQuiet(true))
+        bridge.send(
+            .ingestReport(
+                reportId: "onboarding-sample-skipped",
+                speaker: .platformSpeaker("codex"),
+                isOpening: false,
+                bodyText: "静音时跳过播报的测试回报",
+                occurredAtSecs: 1_760_000_887
+            )
+        )
+        let skippedSample = OnboardingViewModel(workbench: bridge.snapshot)
+        XCTAssertEqual(skippedSample.currentStep, .report)
+        XCTAssertTrue(skippedSample.hasReceivedReport)
+        XCTAssertEqual(skippedSample.reportStatusHeadline, "已收到首条智能体回报（本次未朗读）")
+
+        bridge.send(.toggleQuiet(false))
+        bridge.send(.setPaused(true))
         bridge.send(
             .ingestReport(
                 reportId: "onboarding-sample-test",
@@ -162,9 +194,40 @@ final class WorkbenchViewsTests: XCTestCase {
                 occurredAtSecs: 1_760_000_888
             )
         )
-        let afterSample = OnboardingViewModel(snapshot: bridge.snapshot.onboarding)
-        XCTAssertEqual(afterSample.currentStep, .report)
-        XCTAssertTrue(afterSample.hasReceivedReport)
+        let pausedSample = OnboardingViewModel(workbench: bridge.snapshot)
+        XCTAssertEqual(pausedSample.reportStatusHeadline, "已收到首条智能体回报（当前已暂停播报）")
+
+        let baseSnapshot = bridge.snapshot.onboarding
+        let speaker = SpeakerIdentity.platformSpeaker("codex")
+        let makeDelivery: (ReportPlaybackState) -> RecentDeliverySnapshot = { state in
+            RecentDeliverySnapshot(
+                reportId: "onboarding-sample-test",
+                speaker: speaker,
+                platformId: "codex",
+                platformName: "Codex",
+                speakerLabel: "Codex",
+                bodyExcerpt: "测试首条回报",
+                isOpening: false,
+                occurredAtSecs: 1_760_000_888,
+                playbackState: state
+            )
+        }
+        XCTAssertEqual(
+            OnboardingViewModel(snapshot: baseSnapshot, recentDeliveries: [makeDelivery(.queued)]).reportStatusHeadline,
+            "已收到首条智能体回报（待播报）"
+        )
+        XCTAssertEqual(
+            OnboardingViewModel(snapshot: baseSnapshot, recentDeliveries: [makeDelivery(.playing)]).reportStatusHeadline,
+            "已收到首条智能体回报，正在播报"
+        )
+        XCTAssertEqual(
+            OnboardingViewModel(snapshot: baseSnapshot, recentDeliveries: [makeDelivery(.played)]).reportStatusHeadline,
+            "已收到首条智能体回报并完成播报"
+        )
+        XCTAssertEqual(
+            OnboardingViewModel(snapshot: baseSnapshot, recentDeliveries: [makeDelivery(.failed)]).reportStatusHeadline,
+            "已收到首条智能体回报，但播报失败"
+        )
 
         bridge.send(.completeOnboarding)
         XCTAssertTrue(bridge.snapshot.onboarding.isCompleted)

@@ -15,6 +15,18 @@ pub enum VoiceProvider {
 }
 
 impl VoiceProvider {
+    pub const ALL: [Self; 9] = [
+        Self::EdgeTTS,
+        Self::Openai,
+        Self::Qwen,
+        Self::Doubao,
+        Self::Gemini,
+        Self::Grok,
+        Self::Minimax,
+        Self::Mimo,
+        Self::Deepseek,
+    ];
+
     pub fn requires_api_key(self) -> bool {
         !matches!(self, Self::EdgeTTS)
     }
@@ -50,6 +62,16 @@ pub enum SummaryProvider {
     Openai,
     Deepseek,
     Grok,
+}
+
+impl SummaryProvider {
+    pub const ALL: [Self; 5] = [
+        Self::Gemini,
+        Self::Qwen,
+        Self::Openai,
+        Self::Deepseek,
+        Self::Grok,
+    ];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

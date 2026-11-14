@@ -71,10 +71,13 @@ pub enum RuntimeCommand {
 #[derive(Debug, Clone)]
 pub enum RuntimeEvent {
     HookIngest(Vec<IngestEvent>),
+    HookBindFailed {
+        port: u16,
+        error: String,
+    },
     CredentialStatusUpdated {
         provider: VoiceProvider,
-        connected: bool,
-        env_managed: bool,
+        state: sonori_contract::ProviderConnectionState,
         error: Option<String>,
     },
     ProviderAuditionFinished {
@@ -139,93 +142,101 @@ impl AsyncResidentRuntime {
             .hook_port
             .or(if !config.is_isolated { Some(9876) } else { None });
         if let Some(port) = target_port {
-            if let Ok(listener) = HookEndpoint::bind_loopback(port) {
-                bound_hook_port = listener.local_addr().ok().map(|a| a.port());
-                let _ = listener.set_nonblocking(true);
-                let hook_shutdown = Arc::clone(&shutdown);
-                let hook_event_tx = event_tx.clone();
-                let mut token_paths = Vec::new();
-                if let Some(explicit) = &config.hook_token_file {
-                    token_paths.push(explicit.clone());
-                }
-                if let Some(d) = &config.data_directory {
-                    token_paths.push(d.join("hook-token"));
-                    token_paths.push(d.join("Library/Application Support/Sonori/hook-token"));
-                } else if !config.is_isolated {
-                    if let Some(h) = std::env::var_os("HOME") {
-                        token_paths.push(
-                            PathBuf::from(h)
-                                .join("Library/Application Support/Sonori/hook-token"),
-                        );
+            match HookEndpoint::bind_loopback(port) {
+                Ok(listener) => {
+                    bound_hook_port = listener.local_addr().ok().map(|a| a.port());
+                    let _ = listener.set_nonblocking(true);
+                    let hook_shutdown = Arc::clone(&shutdown);
+                    let hook_event_tx = event_tx.clone();
+                    let mut token_paths = Vec::new();
+                    if let Some(explicit) = &config.hook_token_file {
+                        token_paths.push(explicit.clone());
                     }
-                }
-                let preview_mode = config.preview_mode;
-                let hook_prefs = Arc::clone(&source_prefs);
-                let hook_is_isolated = config.is_isolated;
-                let hook_data_dir = config.data_directory.clone();
-                if let Ok(handle) = thread::Builder::new()
-                    .name("sonori-hook-worker".to_string())
-                    .spawn(move || {
-                        let home_dir = if hook_is_isolated {
-                            hook_data_dir
-                                .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-                                .unwrap_or_else(|| PathBuf::from("/Users/test"))
-                        } else {
-                            std::env::var_os("HOME")
-                                .map(PathBuf::from)
-                                .or_else(|| hook_data_dir)
-                                .unwrap_or_else(|| PathBuf::from("/Users/test"))
-                        };
-                        let mut endpoint = HookEndpoint {
-                            context: sonori_ingest::HookDecodeContext {
-                                home_dir,
+                    if let Some(d) = &config.data_directory {
+                        token_paths.push(d.join("hook-token"));
+                        token_paths.push(d.join("Library/Application Support/Sonori/hook-token"));
+                    } else if !config.is_isolated {
+                        if let Some(h) = std::env::var_os("HOME") {
+                            token_paths.push(
+                                PathBuf::from(h)
+                                    .join("Library/Application Support/Sonori/hook-token"),
+                            );
+                        }
+                    }
+                    let preview_mode = config.preview_mode;
+                    let hook_prefs = Arc::clone(&source_prefs);
+                    let hook_is_isolated = config.is_isolated;
+                    let hook_data_dir = config.data_directory.clone();
+                    if let Ok(handle) = thread::Builder::new()
+                        .name("sonori-hook-worker".to_string())
+                        .spawn(move || {
+                            let home_dir = if hook_is_isolated {
+                                hook_data_dir
+                                    .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+                                    .unwrap_or_else(|| PathBuf::from("/Users/test"))
+                            } else {
+                                std::env::var_os("HOME")
+                                    .map(PathBuf::from)
+                                    .or_else(|| hook_data_dir)
+                                    .unwrap_or_else(|| PathBuf::from("/Users/test"))
+                            };
+                            let mut endpoint = HookEndpoint {
+                                context: sonori_ingest::HookDecodeContext {
+                                    home_dir,
+                                    ..Default::default()
+                                },
+                                preview_mode,
                                 ..Default::default()
-                            },
-                            preview_mode,
-                            ..Default::default()
-                        };
-                        let mut known_ids = BTreeSet::new();
+                            };
+                            let mut known_ids = BTreeSet::new();
 
-                        while !hook_shutdown.load(Ordering::SeqCst) {
-                            match listener.accept() {
-                                Ok((mut stream, _)) => {
-                                    let _ = stream.set_nonblocking(false);
-                                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-                                    let now_secs = SystemTime::now()
-                                        .duration_since(UNIX_EPOCH)
-                                        .unwrap_or_default()
-                                        .as_secs() as i64;
-                                    endpoint.tokens = token_paths
-                                        .iter()
-                                        .filter_map(|path| fs::read_to_string(path).ok())
-                                        .map(|raw| raw.trim().to_string())
-                                        .filter(|token| !token.is_empty())
-                                        .collect();
-                                    let live_prefs = hook_prefs.lock().unwrap().clone();
-                                    if let Ok((_, events)) = endpoint.handle_stream(
-                                        &mut stream,
-                                        &live_prefs,
-                                        &mut known_ids,
-                                        now_secs,
-                                    ) {
-                                        if !events.is_empty() {
-                                            let _ =
-                                                hook_event_tx.send(RuntimeEvent::HookIngest(events));
+                            while !hook_shutdown.load(Ordering::SeqCst) {
+                                match listener.accept() {
+                                    Ok((mut stream, _)) => {
+                                        let _ = stream.set_nonblocking(false);
+                                        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                                        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                                        let now_secs = SystemTime::now()
+                                            .duration_since(UNIX_EPOCH)
+                                            .unwrap_or_default()
+                                            .as_secs() as i64;
+                                        endpoint.tokens = token_paths
+                                            .iter()
+                                            .filter_map(|path| fs::read_to_string(path).ok())
+                                            .map(|raw| raw.trim().to_string())
+                                            .filter(|token| !token.is_empty())
+                                            .collect();
+                                        let live_prefs = hook_prefs.lock().unwrap().clone();
+                                        if let Ok((_, events)) = endpoint.handle_stream(
+                                            &mut stream,
+                                            &live_prefs,
+                                            &mut known_ids,
+                                            now_secs,
+                                        ) {
+                                            if !events.is_empty() {
+                                                let _ = hook_event_tx
+                                                    .send(RuntimeEvent::HookIngest(events));
+                                            }
                                         }
                                     }
-                                }
-                                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                                    thread::sleep(Duration::from_millis(25));
-                                }
-                                Err(_) => {
-                                    thread::sleep(Duration::from_millis(25));
+                                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                        thread::sleep(Duration::from_millis(25));
+                                    }
+                                    Err(_) => {
+                                        thread::sleep(Duration::from_millis(25));
+                                    }
                                 }
                             }
-                        }
-                    })
-                {
-                    workers.push(handle);
+                        })
+                    {
+                        workers.push(handle);
+                    }
+                }
+                Err(err) => {
+                    let _ = event_tx.send(RuntimeEvent::HookBindFailed {
+                        port,
+                        error: err.to_string(),
+                    });
                 }
             }
         }
@@ -489,7 +500,7 @@ impl AsyncResidentRuntime {
                 match ev {
                     RuntimeEvent::CredentialStatusUpdated {
                         provider: VoiceProvider::Openai,
-                        connected: true,
+                        state: sonori_contract::ProviderConnectionState::Verified { .. },
                         ..
                     } => {
                         saw_cred = true;

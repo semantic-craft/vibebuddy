@@ -1,4 +1,4 @@
-use crate::projection::{ALL_PROVIDERS, DEFAULT_SYSTEM_VOICE};
+use crate::projection::DEFAULT_SYSTEM_VOICE;
 use crate::snapshot::PersonaChipSnapshot;
 use crate::snapshot_bulletin::{project_bulletin_settings, BulletinSettingsSnapshot};
 use crate::state::{BrandTileSpec, HostRuntimeCore, SettingsTabId, StatusFilterId};
@@ -64,6 +64,8 @@ pub struct ProviderRowSnapshot {
     pub has_stored_key: bool,
     pub shows_overflow_menu: bool,
     pub default_voice_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,7 +202,7 @@ pub(crate) fn project_settings(
         })
         .collect();
 
-    let providers = ALL_PROVIDERS
+    let providers = VoiceProvider::ALL
         .iter()
         .map(|&prov| {
             let st = core
@@ -224,6 +226,7 @@ pub(crate) fn project_settings(
                 shows_overflow_menu: st.shows_overflow_menu(),
                 connection_state: st,
                 default_voice_id: LiveHostSession::default_voice_for_provider(prov).to_string(),
+                last_error: core.session.credential_error(prov).map(str::to_string),
             }
         })
         .collect();

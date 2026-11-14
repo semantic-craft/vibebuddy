@@ -28,7 +28,7 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
         let spk = snapshot.targetSpeaker ?? .platformSpeaker("codex")
         self.isOpen = snapshot.isOpen
         self.targetSpeaker = spk
-        self.targetBrandTile = CalmNativeTheme.brandSpec(forPlatform: spk.source)
+        self.targetBrandTile = snapshot.targetBrandTile
         self.speakerTitle = snapshot.speakerTitle
         self.scopeCaption = snapshot.scopeCaption
         self.activeTab = snapshot.activeTab
@@ -212,19 +212,27 @@ public struct LineupVoiceDrawerView: View {
                 }
             }
         case .persona:
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(vm.personaOptions) { chip in
-                        Button(chip.title) {
-                            let target: String? = chip.id == "standard" ? nil : chip.id
-                            bridge.send(.setGlobalPersona(target))
+            VStack(alignment: .leading, spacing: 6) {
+                if vm.comboRows.first(where: { $0.field == .persona })?.isOverridden == true {
+                    Button("恢复默认") {
+                        bridge.send(.setSpeakerPersona(speaker: vm.targetSpeaker, personaId: nil))
+                    }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("followPersona")
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(vm.personaOptions) { chip in
+                            Button(chip.title) {
+                                bridge.send(.setSpeakerPersona(speaker: vm.targetSpeaker, personaId: chip.id))
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: chip.isSelected ? .semibold : .regular))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.primary.opacity(chip.isSelected ? 0.16 : 0.06)))
+                            .accessibilityIdentifier(chip.axId)
                         }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: chip.isSelected ? .semibold : .regular))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(Color.primary.opacity(chip.isSelected ? 0.16 : 0.06)))
-                        .accessibilityIdentifier(chip.axId)
                     }
                 }
             }

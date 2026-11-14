@@ -198,6 +198,10 @@ pub enum UserIntent {
     SetGlobalPersona {
         persona_id: Option<String>,
     },
+    SetSpeakerPersona {
+        speaker: SpeakerIdentity,
+        persona_id: Option<String>,
+    },
     PreviewPersona {
         persona_id: String,
     },
@@ -262,6 +266,10 @@ impl ShellWindowId {
     pub fn is_shell_window(self) -> bool {
         matches!(self, Self::Lineup | Self::Settings | Self::Onboarding)
     }
+
+    pub fn allows_zoom(self) -> bool {
+        !matches!(self, Self::Settings)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -302,7 +310,6 @@ impl AxIdentifier {
     pub const MENU_PHASE: &'static str = "sonori.menu.phase";
     pub const SETTINGS_WINDOW: &'static str = "settingsWindow";
     pub const SUMMARY_CONNECT: &'static str = "summaryConnect";
-    pub const LINEUP_NEW_GROUP: &'static str = "lineup(newGroup)";
     pub const PANEL_PAUSE: &'static str = "panelPause";
     pub const PANEL_SKIP: &'static str = "panelSkip";
     pub const PANEL_QUIET: &'static str = "panelQuiet";
