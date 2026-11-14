@@ -1,14 +1,14 @@
 use crate::bootstrap::StateBootstrap;
 use crate::editorial::VoiceDispatchTarget;
 use crate::runtime::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
-use crate::source_watchers::{is_platform_enabled_in_prefs, SourceRunState};
+use crate::source_watchers::SourceRunState;
 use sonori_audio::{format_news_broadcast, resolve_project_name};
 use sonori_contract::{
     BroadcastMode, CoreReducer, DomainCommand, DomainEffect, GenerationId, HostTransition,
     ProviderAction, ProviderConnectionState, ShellWindowId, SpeakerIdentity, UserIntent,
     VoiceProvider,
 };
-use sonori_domain::CoreState;
+use sonori_domain::{is_platform_id_enabled, CoreState};
 use sonori_ingest::{HookInstaller, PlatformId};
 use sonori_macos_sys::HostShellMachine;
 use std::collections::BTreeMap;
@@ -23,7 +23,6 @@ pub struct LiveHostSession {
     pub provider_states: BTreeMap<VoiceProvider, ProviderConnectionState>,
     credential_errors: BTreeMap<VoiceProvider, String>,
     pub source_states: BTreeMap<String, SourceRunState>,
-    pub source_epochs: BTreeMap<String, u64>,
     source_errors: BTreeMap<String, String>,
     pub runtime: AsyncResidentRuntime,
     pub state_json_path: Option<PathBuf>,
@@ -44,14 +43,9 @@ impl LiveHostSession {
         machine.step(HostTransition::SetShowMenuBar {
             show: core.settings.playback.show_menu_bar,
         });
-        let source_epochs = runtime.source_epochs_snapshot();
         let mut source_states = BTreeMap::new();
         if runtime.manages_source("grok-bot") {
-            let state = if is_platform_enabled_in_prefs(&core.settings.preferences, "grok-bot") {
-                SourceRunState::Starting
-            } else {
-                SourceRunState::Disabled
-            };
+            let state = if is_platform_id_enabled("grok-bot", &core.settings.preferences) { SourceRunState::Starting } else { SourceRunState::Disabled };
             source_states.insert("grok-bot".to_string(), state);
         }
         Self {
@@ -60,7 +54,6 @@ impl LiveHostSession {
             provider_states: BTreeMap::new(),
             credential_errors: BTreeMap::new(),
             source_states,
-            source_epochs,
             source_errors: BTreeMap::new(),
             runtime,
             state_json_path,
@@ -370,26 +363,22 @@ impl LiveHostSession {
             _ => {}
         }
         let toggle = match &intent {
-            UserIntent::SetPlatformEnabled {
-                platform_id,
-                enabled,
-            } => Some((platform_id.clone(), *enabled)),
+            UserIntent::SetPlatformEnabled { platform_id, enabled } => Some((platform_id.clone(), *enabled)),
             _ => None,
         };
         let effects = self.core.apply(DomainCommand::Intent(intent), now_secs);
         self.machine.is_paused = self.core.ephemeral.is_paused;
         if let Some((platform_id, enabled)) = toggle {
-            self.runtime.update_source_preferences(self.core.settings.preferences.clone());
-            self.source_epochs.insert(platform_id.clone(), self.runtime.source_epoch(&platform_id));
-            if !enabled {
+            let transitioned = self.runtime.update_source_preferences(self.core.settings.preferences.clone());
+            if !self.runtime.manages_source(&platform_id) {
+                self.source_states.remove(&platform_id);
+            } else if !enabled {
                 self.source_states.insert(platform_id.clone(), SourceRunState::Disabled);
-                self.source_errors.remove(&platform_id);
-                self.sync_last_error();
-            } else if self.runtime.manages_source(&platform_id) {
+            } else if transitioned {
                 self.source_states.insert(platform_id.clone(), SourceRunState::Starting);
-                self.source_errors.remove(&platform_id);
-                self.sync_last_error();
             }
+            self.source_errors.remove(&platform_id);
+            self.sync_last_error();
         }
         self.apply_domain_effects(effects);
     }
@@ -419,12 +408,10 @@ impl LiveHostSession {
                     self.apply_ingest_batch(ingest_events, now_secs);
                 }
                 RuntimeEvent::SourceStatusUpdated { platform_id, epoch, state } => {
-                    let active_epoch = self.runtime.source_epoch(&platform_id);
-                    self.source_epochs.insert(platform_id.clone(), active_epoch);
-                    if epoch != active_epoch { return; }
-                    let state = if is_platform_enabled_in_prefs(&self.core.settings.preferences, &platform_id) { state } else { SourceRunState::Disabled };
+                    if epoch != self.runtime.source_epoch(&platform_id) { return; }
+                    let state = if is_platform_id_enabled(&platform_id, &self.core.settings.preferences) { state } else { SourceRunState::Disabled };
                     match &state {
-                        SourceRunState::MissingSource { detail } | SourceRunState::Disconnected { detail } | SourceRunState::Failed { detail } => {
+                        SourceRunState::MissingSource { detail } | SourceRunState::Failed { detail } => {
                             self.source_errors.insert(platform_id.clone(), detail.clone());
                         }
                         _ => { self.source_errors.remove(&platform_id); }
@@ -434,7 +421,7 @@ impl LiveHostSession {
                 }
                 RuntimeEvent::SourceIngest { platform_id, epoch, events } => {
                     if epoch == self.runtime.source_epoch(&platform_id)
-                        && is_platform_enabled_in_prefs(&self.core.settings.preferences, &platform_id)
+                        && is_platform_id_enabled(&platform_id, &self.core.settings.preferences)
                     {
                         self.apply_ingest_batch(events, now_secs);
                     }

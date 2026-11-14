@@ -266,10 +266,7 @@ impl HostRuntimeCore {
         Self::from_cli_args_with_roots(args, SourceRootsOverride::default())
     }
 
-    pub fn from_cli_args_with_roots(
-        args: CliArgs,
-        roots_override: SourceRootsOverride,
-    ) -> Result<Self, String> {
+    pub fn from_cli_args_with_roots(args: CliArgs, roots_override: SourceRootsOverride) -> Result<Self, String> {
         let temp_root = std::env::temp_dir();
         let pid = std::process::id();
         let verification_session = if args.is_isolated() {
@@ -319,17 +316,14 @@ impl HostRuntimeCore {
             workbench.drawer_open = true;
         }
 
-        let runtime = AsyncResidentRuntime::start_with_roots(
-            AsyncResidentRuntimeConfig {
-                is_isolated: args.is_isolated(),
-                hook_port: args.hook_port,
-                hook_token_file: args.hook_token_file.clone(),
-                data_directory: args.data_directory.clone(),
-                preview_mode: args.hook_preview || args.lineup_preview || args.onboarding_preview,
-                source_preferences: core.settings.preferences.clone(),
-            },
-            roots_override,
-        );
+        let runtime = AsyncResidentRuntime::start_with_roots(AsyncResidentRuntimeConfig {
+            is_isolated: args.is_isolated(),
+            hook_port: args.hook_port,
+            hook_token_file: args.hook_token_file.clone(),
+            data_directory: args.data_directory.clone(),
+            preview_mode: args.hook_preview || args.lineup_preview || args.onboarding_preview,
+            source_preferences: core.settings.preferences.clone(),
+        }, roots_override);
 
         let mut session = LiveHostSession::new(core, runtime, state_json_path);
         session.set_persistence_error(load_error);

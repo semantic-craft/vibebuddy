@@ -259,31 +259,18 @@ fn project_recent_deliveries(core: &HostRuntimeCore) -> Vec<RecentDeliverySnapsh
         .collect()
 }
 
-pub(crate) fn effective_platform_link(
-    session: &LiveHostSession,
-    p: &PlatformSnapshotEntry,
-) -> (PlatformLink, String, String) {
-    let fallback_health = if p.link.is_connected() {
-        "正常"
-    } else {
-        "待接入"
-    };
-    if !p.enabled {
-        return (p.link, p.link.label(), fallback_health.to_string());
-    }
-    match session.source_state(&p.id) {
-        Some(
-            SourceRunState::MissingSource { detail }
-            | SourceRunState::Disconnected { detail }
-            | SourceRunState::Failed { detail },
-        ) => (PlatformLink::Unlinked, detail.clone(), detail.clone()),
-        Some(SourceRunState::Starting) => (
-            PlatformLink::Unlinked,
-            "正在启动本机监听 · 等待首条回报".to_string(),
-            "正在启动".to_string(),
-        ),
-        Some(SourceRunState::Ready | SourceRunState::Disabled) | None => {
-            (p.link, p.link.label(), fallback_health.to_string())
+pub(crate) fn effective_platform_link(session: &LiveHostSession, p: &PlatformSnapshotEntry) -> (PlatformLink, String, String) {
+    if p.enabled {
+        match session.source_state(&p.id) {
+            Some(SourceRunState::MissingSource { detail } | SourceRunState::Failed { detail }) => {
+                return (PlatformLink::Unlinked, detail.clone(), detail.clone());
+            }
+            Some(SourceRunState::Starting) => {
+                return (PlatformLink::Unlinked, "正在启动本机监听 · 等待首条回报".to_string(), "正在启动".to_string());
+            }
+            Some(SourceRunState::Ready | SourceRunState::Disabled) | None => {}
         }
     }
+    let fallback_health = if p.link.is_connected() { "正常" } else { "待接入" };
+    (p.link, p.link.label(), fallback_health.to_string())
 }

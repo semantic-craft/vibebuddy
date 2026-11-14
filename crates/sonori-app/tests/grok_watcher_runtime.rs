@@ -308,6 +308,78 @@ fn resident_grok_enable_disable_rebaseline() {
             .any(|r| r.body_text.contains("seq 3"))
     );
 
+    session.apply_user_intent(UserIntent::SetPlatformEnabled {
+        platform_id: "grok-bot".to_string(),
+        enabled: true,
+    });
+    assert_eq!(
+        session.source_states.get("grok-bot"),
+        Some(&SourceRunState::Ready)
+    );
+
+    session.shutdown();
+}
+
+#[test]
+fn transcript_before_roster_is_ingested_once_roster_lands() {
+    let temp = TempDirGuard::new("grok-roster-order");
+    let grok_dir = temp.path.join("sand-client-persistence");
+    fs::create_dir_all(&grok_dir).expect("create grok dir");
+
+    let account = "sand.client.slice.account.acct-late";
+    let bot = "bot-late";
+    let roster_name = encode_grok_bot_blob_filename(&GrokBotBlobKind::Roster {
+        account: account.to_string(),
+    });
+    let transcript_name = encode_grok_bot_blob_filename(&GrokBotBlobKind::Transcript {
+        account: account.to_string(),
+        bot: bot.to_string(),
+    });
+
+    let mut core = CoreState::default();
+    let _ = sonori_domain::set_platform_enabled("grok-bot", true, &mut core.settings.preferences);
+    let runtime = AsyncResidentRuntime::start_with_roots(
+        AsyncResidentRuntimeConfig {
+            is_isolated: true,
+            hook_port: None,
+            hook_token_file: None,
+            data_directory: None,
+            preview_mode: false,
+            source_preferences: core.settings.preferences.clone(),
+        },
+        SourceRootsOverride {
+            grok_bot_dir: Some(grok_dir.clone()),
+        },
+    );
+    let mut session = LiveHostSession::new(core, runtime, None);
+    assert!(
+        wait_until(&mut session, Duration::from_secs(3), |s| {
+            s.source_states.get("grok-bot") == Some(&SourceRunState::Ready)
+        }),
+        "expected Ready"
+    );
+
+    fs::write(
+        grok_dir.join(&transcript_name),
+        transcript_bytes(bot, vec![(1, now_ms() + 1_000, "waiting for roster")]),
+    )
+    .expect("write transcript before roster");
+    thread::sleep(Duration::from_millis(250));
+    let _ = session.drain_runtime_events();
+    assert!(session.core.ephemeral.reports.is_empty());
+
+    fs::write(grok_dir.join(&roster_name), roster_bytes(bot, "Late Bot"))
+        .expect("write roster later");
+    assert!(
+        wait_until(&mut session, Duration::from_secs(3), |s| {
+            s.core.ephemeral.reports.len() == 1
+        }),
+        "transcript written before roster must be ingested once roster lands"
+    );
+    assert_eq!(
+        session.core.ephemeral.reports[0].body_text,
+        "waiting for roster"
+    );
     session.shutdown();
 }
 

@@ -2,10 +2,10 @@ use crate::runtime::RuntimeEvent;
 use crate::source_watchers::SourceRunState;
 use sonori_contract::IngestEvent;
 use sonori_ingest::{classify_grok_bot_blob, has_symlink_component, GrokBotBlobKind, GrokBotFeed, MAX_GROK_BOT_BLOB_BYTES};
-use sonori_macos_sys::MacosFsEventWatcher;
+use sonori_macos_sys::{open_regular_file_nofollow, MacosFsEventWatcher};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -16,23 +16,13 @@ const COALESCE_QUIET_MS: u64 = 15;
 const COALESCE_MAX_MS: u64 = 60;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct BlobStamp {
-    modified: Option<SystemTime>,
-    len: u64,
-}
+struct BlobStamp { modified: Option<SystemTime>, len: u64 }
 
-enum WatchMode {
-    None,
-    Ancestor(PathBuf, MacosFsEventWatcher),
-    Target(MacosFsEventWatcher),
-}
+enum WatchMode { None, Ancestor(PathBuf, MacosFsEventWatcher), Target(MacosFsEventWatcher) }
 
 impl WatchMode {
     fn clear(&mut self) {
-        match std::mem::replace(self, Self::None) {
-            Self::None => {}
-            Self::Ancestor(_, w) | Self::Target(w) => drop(w),
-        }
+        if let Self::Ancestor(_, w) | Self::Target(w) = std::mem::replace(self, Self::None) { drop(w); }
     }
 }
 
@@ -44,34 +34,37 @@ pub(crate) struct GrokBotWatcherHandle {
 }
 
 impl GrokBotWatcherHandle {
-    pub(crate) fn start(target_dir: PathBuf, home_base: Option<PathBuf>, epoch: u64, global_shutdown: Arc<AtomicBool>, event_tx: mpsc::Sender<RuntimeEvent>) -> Self {
+    pub(crate) fn start(target_dir: PathBuf, home_base: Option<PathBuf>, epoch: u64, global_shutdown: Arc<AtomicBool>, event_tx: mpsc::Sender<RuntimeEvent>) -> Option<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let (wake_tx, wake_rx) = mpsc::sync_channel(1);
-        let (thread_stop, thread_wake, enable_ms) = (Arc::clone(&stop), wake_tx.clone(), unix_now_ms());
-        let join = thread::Builder::new().name(format!("sonori-grok-watcher-{epoch}")).spawn(move || {
-            run_watcher_loop(&target_dir, home_base.as_deref(), epoch, enable_ms, &thread_stop, &global_shutdown, &thread_wake, &wake_rx, &event_tx);
-        }).ok();
-        Self { epoch, stop, wake_tx, join }
+        let (t_stop, t_wake, enable_ms, t_tx) = (Arc::clone(&stop), wake_tx.clone(), unix_now_ms(), event_tx.clone());
+        match thread::Builder::new().name(format!("sonori-grok-watcher-{epoch}")).spawn(move || {
+            run_watcher_loop(&target_dir, home_base.as_deref(), epoch, enable_ms, &t_stop, &global_shutdown, &t_wake, &wake_rx, &t_tx);
+        }) {
+            Ok(handle) => Some(Self { epoch, stop, wake_tx, join: Some(handle) }),
+            Err(err) => {
+                let state = SourceRunState::Failed { detail: format!("无法启动监听线程: {err}") };
+                let _ = event_tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: "grok-bot".to_string(), epoch, state });
+                None
+            }
+        }
     }
 
-    pub(crate) fn stop_and_join(&mut self) {
+    pub(crate) fn stop_and_join(&mut self) -> Result<(), String> {
         self.stop.store(true, Ordering::SeqCst);
         let _ = self.wake_tx.try_send(());
-        if let Some(handle) = self.join.take() { let _ = handle.join(); }
+        if self.join.take().is_some_and(|h| h.join().is_err()) { Err("缓存监听线程异常退出".to_string()) } else { Ok(()) }
     }
 }
 
 impl Drop for GrokBotWatcherHandle {
-    fn drop(&mut self) { self.stop_and_join(); }
+    fn drop(&mut self) {
+        if self.join.is_some() { let _ = self.stop_and_join(); }
+    }
 }
 
-fn should_stop(stop: &AtomicBool, global: &AtomicBool) -> bool {
-    stop.load(Ordering::SeqCst) || global.load(Ordering::SeqCst)
-}
-
-fn unix_now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64
-}
+fn should_stop(stop: &AtomicBool, global: &AtomicBool) -> bool { stop.load(Ordering::SeqCst) || global.load(Ordering::SeqCst) }
+fn unix_now_ms() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64 }
 
 fn emit_state(tx: &mpsc::Sender<RuntimeEvent>, epoch: u64, last: &mut Option<SourceRunState>, state: SourceRunState) {
     if last.as_ref() == Some(&state) { return; }
@@ -80,13 +73,13 @@ fn emit_state(tx: &mpsc::Sender<RuntimeEvent>, epoch: u64, last: &mut Option<Sou
 }
 
 fn check_real_dir(target_dir: &Path, home_base: Option<&Path>) -> Result<(), Option<String>> {
+    if home_base.is_some_and(|base| target_dir.starts_with(base) && has_symlink_component(base, target_dir)) {
+        return Err(Some("缓存目录路径包含符号链接".to_string()));
+    }
     match fs::symlink_metadata(target_dir) {
         Err(err) if err.kind() == ErrorKind::NotFound => Err(None),
         Err(err) => Err(Some(format!("无法读取缓存目录: {err}"))),
         Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => Err(Some("缓存目录无效（不能为符号链接）".to_string())),
-        Ok(_) if home_base.is_some_and(|base| target_dir.starts_with(base) && has_symlink_component(base, target_dir)) => {
-            Err(Some("缓存目录路径包含符号链接".to_string()))
-        }
         Ok(_) => Ok(()),
     }
 }
@@ -114,7 +107,9 @@ fn coalesce_wakeups(rx: &mpsc::Receiver<()>, stop: &AtomicBool, global: &AtomicB
 }
 
 fn read_bounded_blob(path: &Path) -> Option<Vec<u8>> {
-    let bytes = fs::read(path).ok()?;
+    let file = open_regular_file_nofollow(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take((MAX_GROK_BOT_BLOB_BYTES + 1) as u64).read_to_end(&mut bytes).ok()?;
     (bytes.len() <= MAX_GROK_BOT_BLOB_BYTES).then_some(bytes)
 }
 
@@ -149,7 +144,7 @@ fn scan_grok_blobs(target_dir: &Path, feed: &mut GrokBotFeed, stamps: &mut BTree
     let mut out_events = Vec::new();
     for (name, path, account, bot, stamp) in transcripts {
         if let Some(Ok(mut events)) = read_bounded_blob(&path).map(|b| feed.ingest_transcript_blob(&account, &bot, &b, now_secs)) {
-            stamps.insert(name, stamp);
+            if feed.rosters.contains_key(&account) { stamps.insert(name, stamp); }
             if !is_baseline { out_events.append(&mut events); }
         }
     }
@@ -159,19 +154,21 @@ fn scan_grok_blobs(target_dir: &Path, feed: &mut GrokBotFeed, stamps: &mut BTree
     out_events
 }
 
+fn find_non_symlink_ancestor(target_dir: &Path) -> Option<&Path> {
+    target_dir.ancestors().skip(1)
+        .find(|p| fs::symlink_metadata(p).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir()))
+        .or_else(|| target_dir.ancestors().skip(1).find(|p| p.is_dir()))
+}
+
 fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64, stop: &AtomicBool, global: &AtomicBool, wake_tx: &mpsc::SyncSender<()>, wake_rx: &mpsc::Receiver<()>, tx: &mpsc::Sender<RuntimeEvent>) {
     let (mut mode, mut feed, mut stamps, mut last) = (WatchMode::None, None::<GrokBotFeed>, BTreeMap::new(), None);
     while !should_stop(stop, global) {
         match check_real_dir(target_dir, home_base) {
             Err(invalid_detail) => {
-                feed = None;
-                stamps.clear();
-                let (state, anc) = match invalid_detail {
-                    None => (SourceRunState::MissingSource { detail: "缓存目录不存在".to_string() }, target_dir.ancestors().find(|p| p.is_dir())),
-                    Some(detail) => (SourceRunState::Failed { detail }, target_dir.parent().filter(|p| p.is_dir())),
-                };
+                (feed, _) = (None, stamps.clear());
+                let state = invalid_detail.map_or_else(|| SourceRunState::MissingSource { detail: "缓存目录不存在".to_string() }, |detail| SourceRunState::Failed { detail });
                 emit_state(tx, epoch, &mut last, state);
-                match anc {
+                match find_non_symlink_ancestor(target_dir) {
                     None => {
                         mode.clear();
                         emit_state(tx, epoch, &mut last, SourceRunState::Failed { detail: "无法定位上级目录进行监听".to_string() });
@@ -179,8 +176,8 @@ fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, ena
                     Some(anc_path) if !matches!(&mode, WatchMode::Ancestor(cur, _) if cur.as_path() == anc_path) => {
                         mode.clear();
                         match start_fs_watcher(anc_path, wake_tx) {
-                            Ok(watcher) => {
-                                mode = WatchMode::Ancestor(anc_path.to_path_buf(), watcher);
+                            Ok(w) => {
+                                mode = WatchMode::Ancestor(anc_path.to_path_buf(), w);
                                 if check_real_dir(target_dir, home_base).is_ok() { continue; }
                             }
                             Err(detail) => emit_state(tx, epoch, &mut last, SourceRunState::Failed { detail }),
@@ -192,11 +189,10 @@ fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, ena
             Ok(()) if !matches!(mode, WatchMode::Target(_)) => {
                 mode.clear();
                 match start_fs_watcher(target_dir, wake_tx) {
-                    Ok(watcher) => {
+                    Ok(w) => {
                         let mut new_feed = GrokBotFeed::new(enable_ms, "local:default");
                         let _ = scan_grok_blobs(target_dir, &mut new_feed, &mut stamps, true);
-                        feed = Some(new_feed);
-                        mode = WatchMode::Target(watcher);
+                        (feed, mode) = (Some(new_feed), WatchMode::Target(w));
                         emit_state(tx, epoch, &mut last, SourceRunState::Ready);
                     }
                     Err(detail) => emit_state(tx, epoch, &mut last, SourceRunState::Failed { detail }),
@@ -204,9 +200,7 @@ fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, ena
             }
             Ok(()) => if let Some(active_feed) = feed.as_mut() {
                 let events = scan_grok_blobs(target_dir, active_feed, &mut stamps, false);
-                if !events.is_empty() {
-                    let _ = tx.send(RuntimeEvent::SourceIngest { platform_id: "grok-bot".to_string(), epoch, events });
-                }
+                if !events.is_empty() { let _ = tx.send(RuntimeEvent::SourceIngest { platform_id: "grok-bot".to_string(), epoch, events }); }
             }
         }
         if should_stop(stop, global) { break; }
