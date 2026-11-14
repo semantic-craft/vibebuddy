@@ -255,3 +255,129 @@ fn node_helper_spawn_rejects_missing_and_symlink_paths() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn seeded_session_clears_inherited_seed_in_historical_frame_then_skips_remaining_history() {
+    let f0 = encode_zstd_raw_frame(
+        b"{\"type\":\"session\",\"version\":4,\"id\":\"s-seeded\",\"cwd\":\"/Users/dev/sonori\",\"isSeeded\":true}\n",
+        true,
+    );
+    let f1_end_seed = encode_synthetic_compressed_frame(b"end-seed-compressed", true);
+    let f2_hist_skip = encode_synthetic_compressed_frame(b"hist-after-end-seed", true);
+    let mut file = Vec::new();
+    file.extend_from_slice(&f0);
+    file.extend_from_slice(&f1_end_seed);
+    file.extend_from_slice(&f2_hist_skip);
+    let baseline = file.len();
+
+    let live_turn = [
+        "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":1}}",
+        "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"种子结束后首轮播报。\"}]}}}",
+        "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}",
+    ]
+    .join("\n")
+        + "\n";
+    let f3_live = encode_zstd_raw_frame(live_turn.as_bytes(), true);
+    file.extend_from_slice(&f3_live);
+
+    let mut feed = DshSessionFeed::new(1000, "local:test");
+    feed.record_baseline_with_id("s-seeded.v4.jsonl.zstd", baseline, Some((1, 55)))
+        .expect("record baseline");
+    let mut cur = Cursor::new(file);
+    let mut helper_frames = Vec::new();
+    let mut emitted = Vec::new();
+    feed.ingest_zstd_reader_into(
+        "s-seeded.v4.jsonl.zstd",
+        Some((1, 55)),
+        &mut cur,
+        1_792_500_000,
+        &mut emitted,
+        |frame| {
+            helper_frames.push(frame.to_vec());
+            Ok(b"{\"type\":\"session/end-seed\",\"time\":1500}\n".to_vec())
+        },
+    )
+    .expect("seeded ingest");
+    assert_eq!(helper_frames.len(), 1);
+    assert_eq!(helper_frames[0], f1_end_seed);
+    assert_eq!(emitted.len(), 1);
+    assert_eq!(emitted[0].body_text, "种子结束后首轮播报。");
+}
+
+#[test]
+fn ingest_zstd_reader_into_preserves_frame1_on_frame2_failure_and_skips_corrupt_frame0() {
+    let mut feed = DshSessionFeed::new(1000, "local:test");
+    let bad_file = encode_synthetic_compressed_frame(b"bad-frame-0", true);
+    let mut bad_cur = Cursor::new(bad_file);
+    let mut out = Vec::new();
+    let err = feed.ingest_zstd_reader_into(
+        "corrupt.v4.jsonl.zstd",
+        Some((1, 10)),
+        &mut bad_cur,
+        1_792_500_000,
+        &mut out,
+        |_| Err(IngestError::ZstdInvalidFrame("node_decompress_failed")),
+    );
+    assert!(err.is_err());
+    assert!(out.is_empty());
+    assert!(!feed.files.contains_key("corrupt.v4.jsonl.zstd"));
+
+    let f0 = encode_zstd_raw_frame(
+        b"{\"type\":\"session\",\"version\":4,\"id\":\"s-partial\",\"cwd\":\"/Users/dev/sonori\"}\n",
+        true,
+    );
+    let turn1 = [
+        "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":1}}",
+        "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"第一帧保留事件。\"}]}}}",
+        "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}",
+    ]
+    .join("\n")
+        + "\n";
+    let f1 = encode_zstd_raw_frame(turn1.as_bytes(), true);
+    let f2_bad = encode_synthetic_compressed_frame(b"crash-on-frame-2", true);
+    let mut combined = Vec::new();
+    combined.extend_from_slice(&f0);
+    let f1_end = f0.len() + f1.len();
+    combined.extend_from_slice(&f1);
+    combined.extend_from_slice(&f2_bad);
+    let mut cur = Cursor::new(combined);
+    let mut partial_out = Vec::new();
+    let res = feed.ingest_zstd_reader_into(
+        "partial.v4.jsonl.zstd",
+        Some((1, 20)),
+        &mut cur,
+        1_792_500_000,
+        &mut partial_out,
+        |_| Err(IngestError::ZstdInvalidFrame("node_helper_died")),
+    );
+    assert!(res.is_err());
+    assert_eq!(partial_out.len(), 1);
+    assert_eq!(partial_out[0].body_text, "第一帧保留事件。");
+    assert_eq!(feed.file_offset("partial.v4.jsonl.zstd"), Some(f1_end));
+    assert_eq!(
+        feed.files
+            .get("partial.v4.jsonl.zstd")
+            .and_then(|s| s.file_id),
+        Some((1, 20))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn node_helper_spawn_times_out_cleanly_on_hung_script() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("sonori-node-hung-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let hung_bin = dir.join("node-hung");
+    std::fs::write(&hung_bin, b"#!/bin/sh\nexec /bin/sleep 30\n").expect("write hung script");
+    std::fs::set_permissions(&hung_bin, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod hung script");
+    let started = std::time::Instant::now();
+    let err = DshNodeZstdHelper::spawn(&hung_bin)
+        .err()
+        .expect("hung script must time out cleanly");
+    assert!(err.contains("超时"), "{err}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&dir);
+}

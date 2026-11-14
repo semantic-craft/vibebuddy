@@ -115,7 +115,7 @@ impl DshSessionFeed {
                 break;
             };
             let crosses_baseline = end > st.baseline_offset;
-            if at == 0 || crosses_baseline {
+            if at == 0 || st.inherited_seed || crosses_baseline {
                 let decompressed = decompress_zstd_frame(&file_bytes[at..end])?;
                 let text = String::from_utf8(decompressed)
                     .map_err(|_| IngestError::ZstdInvalidFrame("invalid_utf8"))?;

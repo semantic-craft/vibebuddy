@@ -354,3 +354,222 @@ fn dsh_watcher_surfaces_failed_without_ready_when_node_helper_is_missing() {
     );
     session.shutdown();
 }
+
+#[test]
+fn dsh_watcher_recovers_from_failed_to_ready_when_helper_appears() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDirGuard::new("dsh-recover");
+    let dsh_dir = temp.path.join("dsh-sessions");
+    let delayed_node = temp.path.join("delayed-node");
+    fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
+
+    let mut core = CoreState::default();
+    let _ = sonori_domain::set_platform_enabled(
+        "deepseek-harness",
+        true,
+        &mut core.settings.preferences,
+    );
+    let runtime = AsyncResidentRuntime::start_with_roots(
+        AsyncResidentRuntimeConfig {
+            is_isolated: true,
+            hook_port: None,
+            hook_token_file: None,
+            data_directory: None,
+            preview_mode: false,
+            source_preferences: core.settings.preferences.clone(),
+        },
+        SourceRootsOverride {
+            dsh_sessions_dir: Some(dsh_dir.clone()),
+            dsh_node_bin: Some(delayed_node.clone()),
+            ..Default::default()
+        },
+    );
+    let mut session = LiveHostSession::new(core, runtime, None);
+    assert!(
+        wait_until(&mut session, Duration::from_secs(5), |s| matches!(
+            s.source_states.get("deepseek-harness"),
+            Some(SourceRunState::Failed { .. })
+        )),
+        "expected initial Failed"
+    );
+
+    let script = format!("#!/bin/sh\nexec \"{DEFAULT_DSH_NODE_BIN}\" \"$@\"\n");
+    fs::write(&delayed_node, script).expect("write node wrapper");
+    fs::set_permissions(&delayed_node, fs::Permissions::from_mode(0o755))
+        .expect("chmod node wrapper");
+    fs::write(dsh_dir.join("wake.tmp"), b"wake").expect("touch sessions dir");
+
+    assert!(
+        wait_until(&mut session, Duration::from_secs(5), |s| {
+            s.source_states.get("deepseek-harness") == Some(&SourceRunState::Ready)
+        }),
+        "expected recovery from Failed to Ready, got {:?}",
+        session.source_states.get("deepseek-harness")
+    );
+    assert_eq!(session.last_error, None);
+
+    let mut bytes = header_frame("sess-recovered", "/tmp/work/sonori-recover");
+    bytes.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "恢复监听后的首轮播报。"));
+    fs::write(dsh_dir.join("rec.v4.jsonl.zstd"), bytes).expect("write session after recovery");
+    assert!(
+        wait_until(&mut session, Duration::from_secs(4), |s| {
+            s.core.ephemeral.reports.len() == 1
+        }),
+        "recovered watcher must ingest new session"
+    );
+    assert!(session.core.ephemeral.reports[0]
+        .body_text
+        .contains("恢复监听后的首轮播报"));
+    session.shutdown();
+}
+
+#[test]
+fn dsh_watcher_respawns_mid_batch_without_losing_events() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDirGuard::new("dsh-respawn");
+    let dsh_dir = temp.path.join("dsh-sessions");
+    fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
+    let marker = temp.path.join("crashed-once");
+    let wrapper = temp.path.join("crash-once-node");
+    let script = format!(
+        "#!/bin/sh\n\
+        if [ -f \"{}\" ]; then exec \"{}\" \"$@\"; fi\n\
+        touch \"{}\"\n\
+        exec \"{}\" -e \"const z=require('node:zlib'),M=16*1024*1024;process.stdout.write(Buffer.from('DSHZ'));let b=Buffer.alloc(0),c=0;process.stdin.on('data',d=>{{b=b.length?Buffer.concat([b,d]):d;while(b.length>=4){{const n=b.readUInt32LE(0);if(b.length<4+n)break;const f=b.subarray(4,4+n);b=b.subarray(4+n);if(++c>=3)process.exit(1);const o=z.zstdDecompressSync(f,{{maxOutputLength:M}});const h=Buffer.allocUnsafe(5);h[0]=0;h.writeUInt32LE(o.length,1);process.stdout.write(h);if(o.length)process.stdout.write(o);}}}});\"\n",
+        marker.display(),
+        DEFAULT_DSH_NODE_BIN,
+        marker.display(),
+        DEFAULT_DSH_NODE_BIN
+    );
+    fs::write(&wrapper, script).expect("write crash-once wrapper");
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))
+        .expect("chmod crash-once wrapper");
+
+    let mut core = CoreState::default();
+    let _ = sonori_domain::set_platform_enabled(
+        "deepseek-harness",
+        true,
+        &mut core.settings.preferences,
+    );
+    let runtime = AsyncResidentRuntime::start_with_roots(
+        AsyncResidentRuntimeConfig {
+            is_isolated: true,
+            hook_port: None,
+            hook_token_file: None,
+            data_directory: None,
+            preview_mode: false,
+            source_preferences: core.settings.preferences.clone(),
+        },
+        SourceRootsOverride {
+            dsh_sessions_dir: Some(dsh_dir.clone()),
+            dsh_node_bin: Some(wrapper),
+            ..Default::default()
+        },
+    );
+    let mut session = LiveHostSession::new(core, runtime, None);
+    assert!(
+        wait_until(&mut session, Duration::from_secs(5), |s| {
+            s.source_states.get("deepseek-harness") == Some(&SourceRunState::Ready)
+        }),
+        "expected Ready"
+    );
+
+    let mut payload = header_frame("sess-crash-respawn", "/tmp/work/sonori-respawn");
+    payload.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "崩溃前第一帧必须保留。"));
+    payload.extend_from_slice(&turn_frame(2, now_ms() + 2_000, "重启后第二帧也要到达。"));
+    fs::write(dsh_dir.join("multi.v4.jsonl.zstd"), payload).expect("write multi-frame session");
+
+    assert!(
+        wait_until(&mut session, Duration::from_secs(6), |s| {
+            s.core.ephemeral.reports.len() == 2
+        }),
+        "expected both frames after mid-batch respawn, got {}",
+        session.core.ephemeral.reports.len()
+    );
+    assert!(marker.exists());
+    assert!(session.core.ephemeral.reports[0]
+        .body_text
+        .contains("崩溃前第一帧必须保留"));
+    assert!(session.core.ephemeral.reports[1]
+        .body_text
+        .contains("重启后第二帧也要到达"));
+    assert_eq!(
+        session.source_states.get("deepseek-harness"),
+        Some(&SourceRunState::Ready)
+    );
+    session.shutdown();
+}
+
+#[test]
+fn dsh_watcher_emits_after_atomic_rename_same_or_larger_inode() {
+    use std::os::unix::fs::MetadataExt;
+    let temp = TempDirGuard::new("dsh-atomic-rename");
+    let dsh_dir = temp.path.join("dsh-sessions");
+    fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
+
+    let mut core = CoreState::default();
+    let _ = sonori_domain::set_platform_enabled(
+        "deepseek-harness",
+        true,
+        &mut core.settings.preferences,
+    );
+    let runtime = AsyncResidentRuntime::start_with_roots(
+        AsyncResidentRuntimeConfig {
+            is_isolated: true,
+            hook_port: None,
+            hook_token_file: None,
+            data_directory: None,
+            preview_mode: false,
+            source_preferences: core.settings.preferences.clone(),
+        },
+        SourceRootsOverride {
+            dsh_sessions_dir: Some(dsh_dir.clone()),
+            ..Default::default()
+        },
+    );
+    let mut session = LiveHostSession::new(core, runtime, None);
+    assert!(
+        wait_until(&mut session, Duration::from_secs(5), |s| {
+            s.source_states.get("deepseek-harness") == Some(&SourceRunState::Ready)
+        }),
+        "expected Ready"
+    );
+
+    let target_path = dsh_dir.join("atomic.v4.jsonl.zstd");
+    let mut first = header_frame("sess-atomic-1", "/tmp/work/sonori-atomic");
+    first.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "原子替换前的第一份文件。"));
+    fs::write(&target_path, &first).expect("write initial post-baseline file");
+    assert!(
+        wait_until(&mut session, Duration::from_secs(4), |s| {
+            s.core.ephemeral.reports.len() == 1
+        }),
+        "expected initial post-baseline turn"
+    );
+    let old_ino = fs::metadata(&target_path).expect("old meta").ino();
+
+    let stage_path = temp.path.join("stage.v4.jsonl.zstd");
+    let mut second = header_frame("sess-atomic-2", "/tmp/work/sonori-atomic");
+    second.extend_from_slice(&turn_frame(1, now_ms() + 2_000, "原子重命名换新节点后的新会话。"));
+    while second.len() < first.len() {
+        second.extend_from_slice(&turn_frame(2, now_ms() + 3_000, "补充帧以保证体积不小于原文件。"));
+    }
+    fs::write(&stage_path, &second).expect("write stage file");
+    fs::rename(&stage_path, &target_path).expect("atomic rename over existing path");
+    let new_ino = fs::metadata(&target_path).expect("new meta").ino();
+    assert_ne!(old_ino, new_ino);
+
+    assert!(
+        wait_until(&mut session, Duration::from_secs(4), |s| {
+            s.core.ephemeral.reports.len() >= 2
+        }),
+        "atomic rename with new inode must ingest replaced file, got {}",
+        session.core.ephemeral.reports.len()
+    );
+    assert!(session
+        .core
+        .ephemeral
+        .reports
+        .iter()
+        .any(|r| r.body_text.contains("原子重命名换新节点后的新会话")));
+    session.shutdown();
+}

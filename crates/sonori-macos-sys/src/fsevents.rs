@@ -1,6 +1,6 @@
-use std::{ffi::CString, fmt, fs::File, io, path::Path, ptr::NonNull};
+use std::{ffi::CString, fmt, fs::File, io, path::{Component, Path}, ptr::NonNull};
 #[cfg(target_os = "macos")]
-use std::{ffi::{c_char, c_int, c_void}, os::fd::FromRawFd, sync::Mutex};
+use std::{ffi::{c_char, c_int, c_void}, os::fd::{AsRawFd, FromRawFd, OwnedFd}, sync::Mutex};
 
 #[cfg(target_os = "macos")]
 type SonoriFsEventCallback = Option<unsafe extern "C" fn(*mut c_void)>;
@@ -12,7 +12,9 @@ unsafe extern "C" {
     fn sonori_fsevents_start(path_utf8: *const c_char, latency_secs: f64, ctx: *mut c_void, cb: SonoriFsEventCallback, dispose_cb: SonoriFsEventDispose) -> *mut c_void;
     fn sonori_fsevents_stop_and_release(handle: *mut c_void);
     fn sonori_open_readonly_nofollow(path_utf8: *const c_char) -> c_int;
-    fn sonori_open_child_readonly_nofollow(dir_utf8: *const c_char, name_utf8: *const c_char) -> c_int;
+    fn sonori_open_dir_nofollow(path_utf8: *const c_char) -> c_int;
+    fn sonori_openat_dir_nofollow(dir_fd: c_int, name_utf8: *const c_char) -> c_int;
+    fn sonori_openat_readonly_nofollow(dir_fd: c_int, name_utf8: *const c_char) -> c_int;
 }
 
 #[cfg(target_os = "macos")]
@@ -61,19 +63,47 @@ pub fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
     }
 }
 
-pub fn open_child_regular_file_nofollow(dir: &Path, name: &str) -> io::Result<File> {
-    if name.is_empty() || name.contains('/') || matches!(name, "." | "..") {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid child file name"));
+pub fn open_relpath_regular_file_nofollow(anchor_dir: &Path, rel_path: &Path) -> io::Result<File> {
+    let mut segments = Vec::new();
+    for comp in rel_path.components() {
+        let Component::Normal(part) = comp else {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid relative path"));
+        };
+        let s = part.to_str().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid UTF-8 segment"))?;
+        if s.is_empty() || s.contains('/') {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid path segment"));
+        }
+        segments.push(CString::new(s).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "NUL byte"))?);
     }
-    let c_dir = validate_c_path(dir).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-    let c_name = CString::new(name).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "child name contains NUL byte"))?;
+    if segments.is_empty() || segments.len() > 16 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid relative path depth"));
+    }
+    let c_anchor = validate_c_path(anchor_dir).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     #[cfg(target_os = "macos")]
-    { file_from_regular_fd(unsafe { sonori_open_child_readonly_nofollow(c_dir.as_ptr(), c_name.as_ptr()) }) }
+    {
+        let dir_fd = unsafe { sonori_open_dir_nofollow(c_anchor.as_ptr()) };
+        if dir_fd < 0 { return Err(io::Error::last_os_error()); }
+        let mut cur = unsafe { OwnedFd::from_raw_fd(dir_fd) };
+        for seg in &segments[..segments.len() - 1] {
+            let next_fd = unsafe { sonori_openat_dir_nofollow(cur.as_raw_fd(), seg.as_ptr()) };
+            if next_fd < 0 { return Err(io::Error::last_os_error()); }
+            cur = unsafe { OwnedFd::from_raw_fd(next_fd) };
+        }
+        let leaf = &segments[segments.len() - 1];
+        file_from_regular_fd(unsafe { sonori_openat_readonly_nofollow(cur.as_raw_fd(), leaf.as_ptr()) })
+    }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (c_dir, c_name);
+        let _ = (c_anchor, segments);
         Err(io::Error::new(io::ErrorKind::Unsupported, "FSEvents bridge requires macOS"))
     }
+}
+
+pub fn open_child_regular_file_nofollow(dir: &Path, name: &str) -> io::Result<File> {
+    if name.contains('/') {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid child file name"));
+    }
+    open_relpath_regular_file_nofollow(dir, Path::new(name))
 }
 
 pub struct MacosFsEventWatcher {

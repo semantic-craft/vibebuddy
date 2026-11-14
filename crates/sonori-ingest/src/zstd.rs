@@ -25,19 +25,19 @@ pub(crate) fn parse_zstd_block_header(bh: [u8; 3]) -> Result<(bool, usize), Inge
 }
 
 pub fn scan_zstd_frame_end(buf: &[u8], offset: usize) -> Result<Option<usize>, IngestError> {
-    if offset + 5 > buf.len() { return Ok(None); }
+    if buf.len().saturating_sub(offset) < 5 { return Ok(None); }
     let (hdr_len, has_checksum) = parse_zstd_frame_header(&buf[offset..offset + 5])?;
-    let mut p = offset + hdr_len;
+    let mut p = offset.checked_add(hdr_len).ok_or(IngestError::ZstdFrameTooLarge)?;
     if p > buf.len() { return Ok(None); }
     loop {
-        if p + 3 > buf.len() { return Ok(None); }
+        if buf.len().saturating_sub(p) < 3 { return Ok(None); }
         let (last, block_len) = parse_zstd_block_header([buf[p], buf[p + 1], buf[p + 2]])?;
-        p = p.saturating_add(3).saturating_add(block_len);
+        p = p.checked_add(3).and_then(|v| v.checked_add(block_len)).ok_or(IngestError::ZstdFrameTooLarge)?;
         if p - offset > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
         if p > buf.len() { return Ok(None); }
         if last { break; }
     }
-    if has_checksum { p = p.saturating_add(4); }
+    if has_checksum { p = p.checked_add(4).ok_or(IngestError::ZstdFrameTooLarge)?; }
     if p - offset > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
     Ok((p <= buf.len()).then_some(p))
 }
@@ -100,31 +100,24 @@ pub fn encode_zstd_rle_frame(byte: u8, repeat: usize) -> Vec<u8> {
 }
 
 pub fn decompress_zstd_frame_with<F>(frame: &[u8], compressed_fallback: F) -> Result<Vec<u8>, IngestError>
-where
-    F: FnOnce(&[u8]) -> Result<Vec<u8>, IngestError>,
-{
+where F: FnOnce(&[u8]) -> Result<Vec<u8>, IngestError> {
     if frame.len() > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
     let end = scan_zstd_frame_end(frame, 0)?.ok_or(IngestError::ZstdInvalidFrame("incomplete"))?;
     if end != frame.len() { return Err(IngestError::ZstdInvalidFrame("trailing_bytes")); }
     let (mut p, _) = parse_zstd_frame_header(&frame[..5])?;
-    let mut out = Vec::new();
-    let mut saw_compressed_block = false;
+    let (mut out, mut saw_compressed_block) = (Vec::new(), false);
     loop {
         let v = (frame[p] as usize) | ((frame[p + 1] as usize) << 8) | ((frame[p + 2] as usize) << 16);
-        let last = (v & 1) != 0;
-        let kind = (v >> 1) & 3;
-        let size = v >> 3;
+        let (last, kind, size) = ((v & 1) != 0, (v >> 1) & 3, v >> 3);
         p += 3;
         match kind {
             0 => {
                 if out.len().saturating_add(size) > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
-                out.extend_from_slice(&frame[p..p + size]);
-                p += size;
+                out.extend_from_slice(&frame[p..p + size]); p += size;
             }
             1 => {
                 if out.len().saturating_add(size) > MAX_DSH_FRAME_BYTES { return Err(IngestError::ZstdFrameTooLarge); }
-                out.resize(out.len() + size, frame[p]);
-                p += 1;
+                out.resize(out.len() + size, frame[p]); p += 1;
             }
             2 => { saw_compressed_block = true; break; }
             _ => return Err(IngestError::ZstdInvalidBlock),

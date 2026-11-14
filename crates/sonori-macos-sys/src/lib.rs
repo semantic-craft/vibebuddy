@@ -25,7 +25,10 @@ pub use focus::{
     FocusPlan, FocusStep, IsolatedSessionFocusBackend, MacosSessionFocusBackend,
     SessionFocusBackend,
 };
-pub use fsevents::{open_child_regular_file_nofollow, open_regular_file_nofollow, MacosFsEventWatcher};
+pub use fsevents::{
+    open_child_regular_file_nofollow, open_regular_file_nofollow,
+    open_relpath_regular_file_nofollow, MacosFsEventWatcher,
+};
 pub use http::MacosHttpClient;
 pub use isolation::{sha256_digest, sha256_hex_lower, sha256_hex_upper, VerificationSession};
 pub use keychain::{
