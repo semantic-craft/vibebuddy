@@ -369,27 +369,50 @@ fn main() {
     {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let accepted = Arc::new(AtomicBool::new(false));
+        let accepted_srv = Arc::clone(&accepted);
         let release_srv = Arc::new(AtomicBool::new(false));
         let release_clone = Arc::clone(&release_srv);
         let srv = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let _ = read_http_body(&mut stream);
-            for _ in 0..100 {
+            let mut stream = loop {
                 if release_clone.load(Ordering::SeqCst) {
-                    break;
+                    return;
                 }
-                std::thread::sleep(Duration::from_millis(20));
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return,
+                }
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = read_http_body(&mut stream);
+            accepted_srv.store(true, Ordering::SeqCst);
+            while !release_clone.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
             }
         });
 
         let stop = Arc::new(AtomicBool::new(false));
         let stop_clone = Arc::clone(&stop);
+        let accepted_stopper = Arc::clone(&accepted);
+        let cancelled_at = Arc::new(Mutex::new(None));
+        let cancelled_at_stopper = Arc::clone(&cancelled_at);
         let started = Arc::new(AtomicUsize::new(0));
         let started_worker = Arc::clone(&started);
         let url = format!("http://127.0.0.1:{port}/v1/audio/speech");
-        let t0 = Instant::now();
         let stopper = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(60));
+            let wait_start = Instant::now();
+            while !accepted_stopper.load(Ordering::SeqCst) {
+                if wait_start.elapsed() > Duration::from_secs(3) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            *cancelled_at_stopper.lock().unwrap() = Some(Instant::now());
             stop_clone.store(true, Ordering::SeqCst);
         });
         let stop_worker = Arc::clone(&stop);
@@ -419,7 +442,7 @@ fn main() {
             .unwrap();
         });
         let res = pump_until(&rx, Instant::now() + Duration::from_secs(5));
-        let elapsed = t0.elapsed();
+        let elapsed = cancelled_at.lock().unwrap().unwrap().elapsed();
         stopper.join().unwrap();
         worker.join().unwrap();
         release_srv.store(true, Ordering::SeqCst);

@@ -283,24 +283,46 @@ mod tests {
     fn http_client_cancels_stalled_request_when_should_stop_flips() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
         let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let accepted = std::sync::Arc::new(AtomicBool::new(false));
         let release_server = std::sync::Arc::new(AtomicBool::new(false));
+        let accepted_srv = accepted.clone();
         let release_clone = release_server.clone();
         let server_thread = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
+            let mut stream = loop {
+                if release_clone.load(Ordering::SeqCst) {
+                    return;
+                }
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return,
+                }
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
             let mut buf = [0u8; 1024];
             let _ = stream.read(&mut buf);
-            for _ in 0..50 {
-                if release_clone.load(Ordering::SeqCst) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(20));
+            accepted_srv.store(true, Ordering::SeqCst);
+            while !release_clone.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
             }
         });
         let stop = AtomicBool::new(false);
-        let t0 = Instant::now();
+        let cancelled_at = std::sync::Mutex::new(None);
         let res = std::thread::scope(|s| {
             s.spawn(|| {
-                std::thread::sleep(Duration::from_millis(60));
+                let wait_start = Instant::now();
+                while !accepted.load(Ordering::SeqCst) {
+                    if wait_start.elapsed() > Duration::from_secs(3) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+                *cancelled_at.lock().unwrap() = Some(Instant::now());
                 stop.store(true, Ordering::SeqCst);
             });
             let url = format!("http://127.0.0.1:{port}/slow");
@@ -308,7 +330,7 @@ mod tests {
                 stop.load(Ordering::SeqCst)
             })
         });
-        let elapsed = t0.elapsed();
+        let elapsed = cancelled_at.lock().unwrap().unwrap().elapsed();
         release_server.store(true, Ordering::SeqCst);
         let _ = server_thread.join();
         assert!(res.is_err(), "expected cancellation error, got {res:?}");
