@@ -244,18 +244,13 @@
       },
       {
         "number": 413,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-11-14T00:00:53Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-11-14T00:11:31Z"
       }
     ],
-    "main": "17f879910c3e29cee8d12e4d28f3ed40c95bee32",
-    "open_pulls": [
-      {
-        "head": "c92a94fcc745c181fb4772a5c7dd952b9ca1851d",
-        "number": 414
-      }
-    ],
+    "main": "dd337bebdf3099dc12aea253299a46b2f6f6d2cd",
+    "open_pulls": [],
     "pulls": [
       {
         "base": "ee4932d6d812d168af61cf417f8e195d6de33c69",
@@ -723,11 +718,11 @@
       },
       {
         "base": "17f879910c3e29cee8d12e4d28f3ed40c95bee32",
-        "head": "c92a94fcc745c181fb4772a5c7dd952b9ca1851d",
-        "merge_commit": "8b917aee81124ea218be89c282203a813cb51531",
-        "merged": false,
+        "head": "8d542d8a7e49739ee81f560af5719c29c540b075",
+        "merge_commit": "dd337bebdf3099dc12aea253299a46b2f6f6d2cd",
+        "merged": true,
         "number": 414,
-        "state": "open"
+        "state": "closed"
       }
     ],
     "releases": [
@@ -804,7 +799,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-14T00:11:13.848493Z",
+  "observed_at": "2026-11-14T00:13:05.177700Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -843,7 +838,7 @@
           "id": "deepseek-services",
           "next": "真实服务可用性和声音自然度未验证；日常安装与公开发行状态见 HANDOFF。",
           "status": "unverified",
-          "summary": "已接入官方 TTS HTTPS PCM 协议，提供海星（stella）与暗潮（tide）；语音播报、试听、摘要和静音简报共用已有 DeepSeek 密钥。文本使用 deepseek-flash 非思考模式。DeepSeek 长文本完整分段，服务或传输失败不静默切换系统声音；界面说明语速、音高与演绎限制。本次离线门禁（81 项 Rust、24 项 Swift 及脚本回归）、打包与隔离 App 音色／摘要引擎切换通过；真实 DeepSeek 服务与人耳听感未验证，未发布或安装本次改动。",
+          "summary": "已合并 #414。已接入官方 TTS HTTPS PCM 协议，提供海星（stella）与暗潮（tide）；语音播报、试听、摘要和静音简报共用已有 DeepSeek 密钥。文本使用 deepseek-flash 非思考模式。DeepSeek 长文本完整分段，服务或传输失败不静默切换系统声音；界面说明语速、音高与演绎限制。本次离线门禁（81 项 Rust、24 项 Swift 及脚本回归）、打包与隔离 App 音色／摘要引擎切换通过；真实 DeepSeek 服务与人耳听感未验证，未发布或安装本次改动。",
           "title": "DeepSeek 语音与摘要、简报撰稿"
         },
         {
