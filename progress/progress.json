@@ -250,12 +250,12 @@
       },
       {
         "number": 417,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-11-14T01:50:05Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-11-14T01:54:09Z"
       }
     ],
-    "main": "8288059112e7a2c37ece7347fde0dffa499b8727",
+    "main": "4a8329ecd30f4587c5a60842a0233052801d4a45",
     "open_pulls": [],
     "pulls": [
       {
@@ -729,6 +729,14 @@
         "merged": true,
         "number": 414,
         "state": "closed"
+      },
+      {
+        "base": "8288059112e7a2c37ece7347fde0dffa499b8727",
+        "head": "29b19cce91d9c82233a8452f5a4fdbbb592036e8",
+        "merge_commit": "4b7daac11402faa86518f1282cbd85dbf38fb0bb",
+        "merged": true,
+        "number": 418,
+        "state": "closed"
       }
     ],
     "releases": [
@@ -805,7 +813,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-14T01:52:27.336273Z",
+  "observed_at": "2026-11-14T01:56:23.262941Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -820,6 +828,11 @@
       "items": [
         {
           "evidence": [
+            {
+              "kind": "pull",
+              "note": "实现、先失败后通过的回归、隔离界面与本机日常安装证据。",
+              "ref": 418
+            },
             {
               "kind": "issue",
               "note": "用户报告与完成条件。",
@@ -1553,7 +1566,8 @@
       405,
       407,
       409,
-      414
+      414,
+      418
     ]
   }
 }
