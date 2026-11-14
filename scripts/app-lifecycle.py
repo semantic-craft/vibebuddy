@@ -116,6 +116,11 @@ def recover(root):
                 app = directory / 'Sonori QA.app'
                 stopped(app)
                 unregister(app)
+                pid_file = directory / 'child.pid'
+                if pid_file.is_file() and not pid_file.is_symlink():
+                    pid_text = pid_file.read_text().strip()
+                    if pid_text.isdigit():
+                        (root.parent / f'sonori-m1-smoke-{pid_text}.json').unlink(missing_ok=True)
                 shutil.rmtree(directory)
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
             print(f'Recovery retained {directory}: {error}', flush=True)
@@ -234,6 +239,7 @@ def run(app, preview, minutes=30, open_windows=(), data_directory=None, hook_por
         # or let a second QA instance start beside it.
         child = subprocess.Popen([str(target / 'Contents/MacOS/Sonori'), *arguments],
                                  env=environment, pass_fds=tuple(lock.fileno() for lock in locks))
+        (directory / 'child.pid').write_text(str(child.pid))
         handlers = {}
         try:
             print(json.dumps({'pid': child.pid, 'app': str(target), 'session': directory.name}), flush=True)
@@ -246,6 +252,7 @@ def run(app, preview, minutes=30, open_windows=(), data_directory=None, hook_por
             if child.poll() is None:
                 child.terminate()
                 child.wait()
+            (Path(environment.get('TMPDIR') or tempfile.gettempdir()).resolve() / f'sonori-m1-smoke-{child.pid}.json').unlink(missing_ok=True)
 
 
 def finish_install(stage, source, remove_stage):

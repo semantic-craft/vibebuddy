@@ -1,6 +1,6 @@
 # Sonori 现行决策
 
-只记录当前实现仍需遵守的取舍。阶段验收和已完成工作的证据见 [PR](https://github.com/semantic-craft/sonori/pulls?q=is%3Apr+is%3Amerged)，历史版本说明见 [Releases](https://github.com/semantic-craft/sonori/releases)；当前状态与人工验收只在 [HANDOFF](HANDOFF.md) 维护。被新方案替代的决定从本页移除。
+只记录当前实现仍需遵守的取舍。阶段验收和已完成工作的证据见 [PR](https://github.com/semantic-craft/sonori/pulls?q=is%3Apr+is%3Amerged)，历史版本说明见 [Releases](https://github.com/semantic-craft/sonori/releases)。被新方案替代的决定从本页移除。
 
 ## 正文只在内存
 
