@@ -147,7 +147,7 @@ impl DomainSettings {
             },
             (Some(proj), None) => proj.clone(),
             (None, Some(plat)) => plat.clone(),
-            (None, None) => return SpeakerDeliveryConfig::default(),
+            (None, None) => SpeakerDeliveryOverride::default(),
         };
 
         match own_ov {

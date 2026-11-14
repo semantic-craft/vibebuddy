@@ -220,3 +220,52 @@ fn platform_delivery_inherits_to_project_speakers_and_deserializes_null_entries(
     assert!(!parsed.playback.announces_turn_start);
     assert!(!parsed.playback.introduces_sessions);
 }
+
+#[test]
+fn session_only_delivery_override_resolves_when_project_and_platform_are_unset() {
+    let mut core = CoreState::default();
+    let session_speaker = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "session-alpha".to_string(),
+    };
+    for intent in [
+        UserIntent::SetSpeakerRate {
+            speaker: session_speaker.clone(),
+            rate_milli: 1450,
+        },
+        UserIntent::SetSpeakerVolume {
+            speaker: session_speaker.clone(),
+            volume_milli: 550,
+        },
+        UserIntent::SetSpeakerMuted {
+            speaker: session_speaker.clone(),
+            muted: true,
+        },
+        UserIntent::ApplyQuickPreset {
+            speaker: session_speaker.clone(),
+            preset: sonori_contract::QuickPresetId::Huola,
+        },
+        UserIntent::SetCustomDeliveryCue {
+            speaker: session_speaker.clone(),
+            cue: "干脆".to_string(),
+        },
+        UserIntent::SelectReadingShape {
+            speaker: session_speaker.clone(),
+            shape: sonori_contract::SummaryForm::Standard,
+        },
+    ] {
+        core.apply(DomainCommand::Intent(intent), 100);
+    }
+
+    let resolved = core.settings.resolve_delivery(&session_speaker);
+    assert_eq!(resolved.rate_milli, 1450);
+    assert_eq!(resolved.volume_milli, 550);
+    assert!(resolved.muted);
+    assert_eq!(resolved.persona_id.as_deref(), Some("huola"));
+    assert_eq!(resolved.delivery_id.as_deref(), Some("huola"));
+    assert_eq!(resolved.custom_delivery_cue, "干脆");
+    assert_eq!(
+        resolved.reading_shape,
+        Some(sonori_contract::SummaryForm::Standard)
+    );
+}

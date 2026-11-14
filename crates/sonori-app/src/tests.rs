@@ -332,15 +332,12 @@ fn runtime_hook_authentication_uses_only_current_configured_file_tokens() {
 fn one_shot_and_bounded_hold_lifecycle_clean_up_isolated_session() {
     let test_tmp =
         std::env::temp_dir().join(format!("sonori-lifecycle-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&test_tmp);
     fs::create_dir_all(&test_tmp).unwrap();
 
-    let prev_tmpdir = std::env::var_os("TMPDIR");
-    unsafe {
-        std::env::set_var("TMPDIR", &test_tmp);
-    }
-
     let one_shot = CliArgs::parse_from(["sonori-rust", "--ui-smoke-test"]).unwrap();
-    LifecycleManager::run(&one_shot).expect("run one-shot smoke lifecycle");
+    LifecycleManager::run_with_temp_root(&one_shot, &test_tmp)
+        .expect("run one-shot smoke lifecycle");
 
     let smoke_files: Vec<PathBuf> = fs::read_dir(&test_tmp)
         .unwrap()
@@ -375,11 +372,6 @@ fn one_shot_and_bounded_hold_lifecycle_clean_up_isolated_session() {
         "one-shot smoke must clean up SonoriUISmoke-* directory"
     );
 
-    if let Some(prev) = prev_tmpdir {
-        unsafe {
-            std::env::set_var("TMPDIR", prev);
-        }
-    }
     let _ = fs::remove_dir_all(&test_tmp);
 }
 
