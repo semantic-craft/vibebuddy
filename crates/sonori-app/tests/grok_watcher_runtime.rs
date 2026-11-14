@@ -134,6 +134,7 @@ fn resident_grok_enable_disable_rebaseline() {
         },
         SourceRootsOverride {
             grok_bot_dir: Some(grok_dir.clone()),
+            ..Default::default()
         },
     );
     let mut session = LiveHostSession::new(CoreState::default(), runtime, None);
@@ -351,6 +352,7 @@ fn transcript_before_roster_is_ingested_once_roster_lands() {
         },
         SourceRootsOverride {
             grok_bot_dir: Some(grok_dir.clone()),
+            ..Default::default()
         },
     );
     let mut session = LiveHostSession::new(core, runtime, None);
@@ -420,6 +422,7 @@ fn isolated_mode_without_override_and_symlinked_dir_are_hermetic_and_safe() {
         },
         SourceRootsOverride {
             grok_bot_dir: Some(link_dir),
+            ..Default::default()
         },
     );
     let mut session = LiveHostSession::new(core, runtime, None);

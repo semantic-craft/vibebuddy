@@ -11,20 +11,21 @@ use sonori_contract::{IngestEvent, SpeakerIdentity};
 use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Debug, Clone, Default)]
-struct DshFileState {
-    baseline_offset: usize,
-    offset: usize,
-    session_id: Option<String>,
-    cwd: Option<String>,
-    blocked_subagent: bool,
-    inherited_seed: bool,
-    initial_mission: Option<String>,
-    completed_turns: usize,
-    prior_milestones: VecDeque<String>,
+pub(crate) struct DshFileState {
+    pub(crate) baseline_offset: usize,
+    pub(crate) offset: usize,
+    pub(crate) file_id: Option<(u64, u64)>,
+    pub(crate) session_id: Option<String>,
+    pub(crate) cwd: Option<String>,
+    pub(crate) blocked_subagent: bool,
+    pub(crate) inherited_seed: bool,
+    pub(crate) initial_mission: Option<String>,
+    pub(crate) completed_turns: usize,
+    pub(crate) prior_milestones: VecDeque<String>,
 }
 
 #[derive(Debug, Clone)]
-struct DshActiveTurn {
+pub(crate) struct DshActiveTurn {
     turn: i64,
     prompt: Option<String>,
     tools: Vec<String>,
@@ -58,8 +59,8 @@ pub struct DshSessionFeed {
     pub since_ms: i64,
     pub local_scope: String,
     high_water: BTreeMap<String, i64>,
-    active_turns: VecDeque<(String, DshActiveTurn)>,
-    files: BTreeMap<String, DshFileState>,
+    pub(crate) active_turns: VecDeque<(String, DshActiveTurn)>,
+    pub(crate) files: BTreeMap<String, DshFileState>,
 }
 
 impl DshSessionFeed {
@@ -167,7 +168,7 @@ impl DshSessionFeed {
         Ok(emitted)
     }
 
-    fn process_jsonl_text(
+    pub(crate) fn process_jsonl_text(
         &mut self,
         text: &str,
         st: &mut DshFileState,
