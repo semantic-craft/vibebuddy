@@ -1,3 +1,5 @@
+#![cfg(target_os = "macos")]
+
 use serde_json::json;
 use sonori_app::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, LiveHostSession, RuntimeEvent,

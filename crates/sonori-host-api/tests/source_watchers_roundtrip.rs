@@ -1,3 +1,5 @@
+#![cfg(target_os = "macos")]
+
 use sonori_app::{CliArgs, RuntimeEvent, SourceRootsOverride, SourceRunState};
 use sonori_contract::{IngestEvent, OnboardingHookState, PlatformLink, SpeakerIdentity, UserIntent};
 use sonori_host_api::{apply_host_intent, project_workbench, HostIntentEnvelope, HostRuntimeCore};
@@ -169,6 +171,22 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     assert_eq!(missing_onboarding.hook_state, OnboardingHookState::Missing);
     assert_eq!(
         missing_snap.settings.status.last_error.as_deref(),
+        Some("缓存目录不存在")
+    );
+
+    apply_host_intent(
+        &mut host,
+        HostIntentEnvelope::Contract(UserIntent::SetPlatformEnabled {
+            platform_id: "grok-bot".to_string(),
+            enabled: true,
+        }),
+    );
+    assert!(matches!(
+        host.session.source_state("grok-bot"),
+        Some(SourceRunState::MissingSource { .. })
+    ));
+    assert_eq!(
+        project_workbench(&host).settings.status.last_error.as_deref(),
         Some("缓存目录不存在")
     );
 

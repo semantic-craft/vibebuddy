@@ -92,3 +92,27 @@ fn dropping_watcher_inside_callback_and_nofollow_open_work_safely() {
     std::thread::sleep(Duration::from_millis(250));
     assert_eq!(fired.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn fsevents_watcher_fires_on_empty_dir_removal() {
+    let dir = TempDirGuard::new("fsevents-watchroot");
+    let empty_dir = dir.path.join("empty");
+    fs::create_dir_all(&empty_dir).expect("create empty watch dir");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (tx, rx) = mpsc::channel();
+    let calls_cb = Arc::clone(&calls);
+    let _watcher = MacosFsEventWatcher::start(&empty_dir, move || {
+        calls_cb.fetch_add(1, Ordering::SeqCst);
+        let _ = tx.send(());
+    })
+    .expect("start FSEvents watcher on empty dir");
+
+    std::thread::sleep(Duration::from_millis(50));
+    fs::remove_dir(&empty_dir).expect("remove empty watched dir");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while calls.load(Ordering::SeqCst) == 0 {
+        let rem = deadline.saturating_duration_since(Instant::now());
+        assert!(!rem.is_zero(), "timed out waiting for FSEvents WatchRoot callback");
+        let _ = rx.recv_timeout(rem.min(Duration::from_millis(200)));
+    }
+}

@@ -66,7 +66,7 @@ void *sonori_fsevents_start(const char *path_utf8, double latency_secs, void *ct
         FSEventStreamRef stream = FSEventStreamCreate(
             kCFAllocatorDefault, sonori_fsevents_stream_callback, &streamContext,
             (__bridge CFArrayRef)@[ pathString ], kFSEventStreamEventIdSinceNow,
-            clampedLatency, kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagFileEvents);
+            clampedLatency, kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot);
         if (!stream) { return NULL; }
         op.stream = stream;
         op.ctx = ctx;

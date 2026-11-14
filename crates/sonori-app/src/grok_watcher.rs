@@ -155,9 +155,7 @@ fn scan_grok_blobs(target_dir: &Path, feed: &mut GrokBotFeed, stamps: &mut BTree
 }
 
 fn find_non_symlink_ancestor(target_dir: &Path) -> Option<&Path> {
-    target_dir.ancestors().skip(1)
-        .find(|p| fs::symlink_metadata(p).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir()))
-        .or_else(|| target_dir.ancestors().skip(1).find(|p| p.is_dir()))
+    target_dir.ancestors().skip(1).find(|p| fs::symlink_metadata(p).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir()))
 }
 
 fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64, stop: &AtomicBool, global: &AtomicBool, wake_tx: &mpsc::SyncSender<()>, wake_rx: &mpsc::Receiver<()>, tx: &mpsc::Sender<RuntimeEvent>) {
@@ -190,6 +188,7 @@ fn run_watcher_loop(target_dir: &Path, home_base: Option<&Path>, epoch: u64, ena
                 mode.clear();
                 match start_fs_watcher(target_dir, wake_tx) {
                     Ok(w) => {
+                        if check_real_dir(target_dir, home_base).is_err() { drop(w); continue; }
                         let mut new_feed = GrokBotFeed::new(enable_ms, "local:default");
                         let _ = scan_grok_blobs(target_dir, &mut new_feed, &mut stamps, true);
                         (feed, mode) = (Some(new_feed), WatchMode::Target(w));

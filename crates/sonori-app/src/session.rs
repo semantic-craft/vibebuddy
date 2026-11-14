@@ -377,8 +377,10 @@ impl LiveHostSession {
             } else if transitioned {
                 self.source_states.insert(platform_id.clone(), SourceRunState::Starting);
             }
-            self.source_errors.remove(&platform_id);
-            self.sync_last_error();
+            if !self.runtime.manages_source(&platform_id) || !enabled || transitioned {
+                self.source_errors.remove(&platform_id);
+                self.sync_last_error();
+            }
         }
         self.apply_domain_effects(effects);
     }
