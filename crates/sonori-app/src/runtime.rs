@@ -75,6 +75,10 @@ pub enum RuntimeEvent {
         env_managed: bool,
         error: Option<String>,
     },
+    ProviderAuditionFinished {
+        provider: VoiceProvider,
+        error: Option<sonori_contract::SpeechErrorCode>,
+    },
     BulletinRefined {
         conversation_key: ConversationKey,
         report_id: String,

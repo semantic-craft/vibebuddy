@@ -208,11 +208,11 @@ fn golden_language_keychain_summary_and_failure_notice_vectors_pass() {
             }
             "voice_read_waits_for_pending_save" => {
                 let backend = InMemoryKeychainBackend::new();
-                let vault = CredentialVault::with_memory_backend(
-                    backend,
-                    Duration::from_millis(200),
-                );
-                vault.save_voice_key(VoiceProvider::Openai, "k-confirmed").unwrap();
+                let vault =
+                    CredentialVault::with_memory_backend(backend, Duration::from_millis(200));
+                vault
+                    .save_voice_key(VoiceProvider::Openai, "k-confirmed")
+                    .unwrap();
                 assert_eq!(
                     vault.read(&CredentialSlot::Voice(VoiceProvider::Openai)),
                     CredentialReadStatus::Loaded("k-confirmed".into())
@@ -226,10 +226,8 @@ fn golden_language_keychain_summary_and_failure_notice_vectors_pass() {
             }
             "summary_atomic_snapshot" => {
                 let backend = InMemoryKeychainBackend::new();
-                let vault = CredentialVault::with_memory_backend(
-                    backend,
-                    Duration::from_millis(200),
-                );
+                let vault =
+                    CredentialVault::with_memory_backend(backend, Duration::from_millis(200));
                 vault
                     .update_summary_keys(("p", Some("k1")), ("f", Some("k2")), None)
                     .unwrap();
@@ -576,4 +574,19 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
     assert!(prompt.contains("立项初衷=重塑新闻播报简讯体验"));
     assert!(prompt.contains("正在做什么事"));
     assert!(prompt.contains("严禁出现任何平台或智能体称谓"));
+}
+#[test]
+fn deepseek_editorial_requests_use_flash_without_reasoning() {
+    use crate::summary::{build_summary_http_request, parse_summary_http_response};
+    let (url, headers, body) =
+        build_summary_http_request(SummaryProvider::Deepseek, "fixture-key", "简报与语音摘要");
+    assert_eq!(url, "https://api.deepseek.com/chat/completions");
+    assert!(headers.contains(&("Authorization".into(), "Bearer fixture-key".into())));
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["model"], "deepseek-flash");
+    assert_eq!(body["thinking"]["type"], "disabled");
+    let response = parse_summary_http_response(SummaryProvider::Deepseek, 200,
+        br#"{"choices":[{"finish_reason":"stop","message":{"content":"Ready.","reasoning_content":"Do not read."}}]}"#);
+    assert_eq!(response.text.as_deref(), Some("Ready."));
+    assert_eq!(response.finish_reason.as_deref(), Some("stop"));
 }

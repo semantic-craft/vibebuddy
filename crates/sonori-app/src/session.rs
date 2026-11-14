@@ -58,7 +58,7 @@ impl LiveHostSession {
             VoiceProvider::Gemini => "Kore",
             VoiceProvider::Grok => "Eve",
             VoiceProvider::Mimo => "mimo_default",
-            VoiceProvider::Deepseek => "zh-CN-XiaoxiaoNeural",
+            VoiceProvider::Deepseek => "stella",
         }
     }
 
@@ -324,6 +324,19 @@ impl LiveHostSession {
                         ProviderConnectionState::NotConnected
                     };
                     self.provider_states.insert(provider, st);
+                }
+                RuntimeEvent::ProviderAuditionFinished { provider, error } => {
+                    let env_managed = self.provider_states
+                        .get(&provider)
+                        .is_some_and(ProviderConnectionState::is_environment_managed);
+                    let state = if let Some(reason) = error {
+                        ProviderConnectionState::TestFailed { reason, env_managed }
+                    } else if self.runtime.is_isolated() {
+                        ProviderConnectionState::IsolatedReady { env_managed }
+                    } else {
+                        ProviderConnectionState::Verified { env_managed }
+                    };
+                    self.provider_states.insert(provider, state);
                 }
                 RuntimeEvent::BulletinRefined {
                     conversation_key,

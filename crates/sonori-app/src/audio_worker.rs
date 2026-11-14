@@ -1,11 +1,10 @@
 use crate::runtime::RuntimeEvent;
 use sonori_audio::{
     base64_encode, build_provider_request, decode_audio_to_pcm24k_mono, parse_provider_response,
-    wrap_pcm16_as_wav, ContinuousPcmQueue, ProviderSynthesisConfig, ProviderWireResponse,
+    split_speech_chunks, wrap_pcm16_as_wav, ContinuousPcmQueue, ProviderSynthesisConfig,
+    ProviderWireResponse, ProviderWireSpec,
 };
-use sonori_contract::{
-    GenerationId, PlaybackTransition, SpeakerIdentity, VoiceProvider,
-};
+use sonori_contract::{GenerationId, PlaybackTransition, SpeakerIdentity, VoiceProvider};
 use sonori_macos_sys::{
     AvSpeechEngine, MacosAudioPlayer, MacosHttpClient, SystemSpeechBackend, SystemVoiceParams,
 };
@@ -58,6 +57,44 @@ pub struct SynthesisJob<'a, F: Fn() -> bool> {
     pub should_stop: &'a F,
 }
 
+fn execute_deepseek_job<F: Fn() -> bool>(
+    job: &SynthesisJob<'_, F>,
+    mut synthesize: impl FnMut(&ProviderWireSpec) -> Result<ProviderWireResponse, String>,
+    mut play: impl FnMut(&[u8]) -> Result<bool, String>,
+) -> Result<bool, String> {
+    let chunks = split_speech_chunks(job.text).map_err(|e| e.code.as_str().to_string())?;
+    for text in chunks {
+        if (job.should_stop)() {
+            return Ok(false);
+        }
+        let cfg = ProviderSynthesisConfig {
+            provider: VoiceProvider::Deepseek,
+            voice_id: job.voice_id.to_string(),
+            text,
+            api_key: job.api_key.map(str::to_string),
+            target_language: "zh-CN".to_string(),
+            catalog_voice_language: None,
+            model: None,
+            instructions: None,
+            speed: 1.0,
+            pitch_steps: 0,
+            volume_percent: 100,
+            qwen_endpoint: None,
+            request_id: None,
+            edge_now_unix_secs: None,
+            edge_clock_skew_secs: None,
+        };
+        let spec = build_provider_request(&cfg).map_err(|e| e.code.as_str().to_string())?;
+        let response = synthesize(&spec)?;
+        let audio = parse_provider_response(VoiceProvider::Deepseek, &response)
+            .map_err(|e| e.code.as_str().to_string())?;
+        if (job.should_stop)() || !play(&audio)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 pub fn execute_synthesis_job<F: Fn() -> bool>(
     pcm_queue: &mut ContinuousPcmQueue,
     av_engine: &mut AvSpeechEngine,
@@ -65,6 +102,44 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
 ) -> Result<bool, String> {
     if (job.should_stop)() {
         return Ok(false);
+    }
+    if job.provider == Some(VoiceProvider::Deepseek) && !job.is_isolated {
+        return execute_deepseek_job(
+            job,
+            |spec| {
+                let headers = spec
+                    .headers
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect::<Vec<_>>();
+                let body =
+                    serde_json::to_vec(&spec.body_json).map_err(|_| "configuration".to_string())?;
+                let (status, headers, body) =
+                    MacosHttpClient::execute(&spec.url, &spec.method, &headers, &body, 15.0)
+                        .map_err(|_| "transport".to_string())?;
+                Ok(ProviderWireResponse {
+                    http_status: status,
+                    date_header: headers.get("date").cloned(),
+                    body_text: None,
+                    body_base64: Some(base64_encode(&body)),
+                    ws_text_events: vec![],
+                    ws_binary_frames_base64: vec![],
+                })
+            },
+            |audio| {
+                let samples = decode_audio_to_pcm24k_mono(VoiceProvider::Deepseek, audio)
+                    .map_err(|e| e.code.as_str().to_string())?;
+                if !pcm_queue.append_pcm_chunk(job.generation, &samples) {
+                    return Ok(false);
+                }
+                MacosAudioPlayer::play_audio_bytes_interruptible(
+                    audio,
+                    job.volume,
+                    Duration::from_secs(20),
+                    job.should_stop,
+                )
+            },
+        );
     }
     if let Some(prov) = job.provider {
         if !job.is_isolated && prov.requires_api_key() {
@@ -123,8 +198,7 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
                                 ws_binary_frames_base64: Vec::new(),
                             };
                             if let Ok(audio_bytes) = parse_provider_response(prov, &wire_resp) {
-                                if let Ok(samples) =
-                                    decode_audio_to_pcm24k_mono(prov, &audio_bytes)
+                                if let Ok(samples) = decode_audio_to_pcm24k_mono(prov, &audio_bytes)
                                 {
                                     let _ = pcm_queue.append_pcm_chunk(job.generation, &samples);
                                 }
@@ -183,6 +257,78 @@ pub fn execute_synthesis_job<F: Fn() -> bool>(
     Ok(true)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deepseek_plays_all_text_and_never_masks_failed_synthesis() {
+        let text = "这是一段需要完整朗读的回报。".repeat(30);
+        let job = SynthesisJob {
+            provider: Some(VoiceProvider::Deepseek),
+            voice_id: "tide",
+            text: &text,
+            rate: 1.0,
+            volume: 1.0,
+            generation: GenerationId(1),
+            api_key: Some("fixture-key"),
+            is_isolated: false,
+            should_stop: &|| false,
+        };
+        let mut spoken = String::new();
+        let mut played = Vec::new();
+        assert_eq!(
+            execute_deepseek_job(
+                &job,
+                |spec| {
+                    let body = spec.body_json.as_ref().unwrap();
+                    spoken.push_str(body["text"].as_str().unwrap());
+                    assert_eq!(body["voice_id"], "tide");
+                    Ok(ProviderWireResponse {
+                        http_status: 200,
+                        date_header: None,
+                        body_text: None,
+                        body_base64: Some(base64_encode(&[0xB0, 0x04])),
+                        ws_text_events: vec![],
+                        ws_binary_frames_base64: vec![],
+                    })
+                },
+                |audio| {
+                    played.extend(
+                        decode_audio_to_pcm24k_mono(VoiceProvider::Deepseek, audio).unwrap(),
+                    );
+                    Ok(true)
+                }
+            ),
+            Ok(true)
+        );
+        assert_eq!(spoken, text);
+        assert!(!played.is_empty() && played.iter().all(|&s| s == 1200));
+
+        let failure = execute_deepseek_job(
+            &job,
+            |_| {
+                Ok(ProviderWireResponse {
+                    http_status: 402,
+                    date_header: None,
+                    body_text: None,
+                    body_base64: None,
+                    ws_text_events: vec![],
+                    ws_binary_frames_base64: vec![],
+                })
+            },
+            |_| panic!("failed synthesis must not play"),
+        );
+        assert_eq!(failure, Err("quotaExceeded".into()));
+        let interrupted = execute_deepseek_job(
+            &job,
+            |_| Err("transport".into()),
+            |_| panic!("interrupted HTTP must not play"),
+        );
+        assert_eq!(interrupted, Err("transport".into()));
+    }
+}
+
 pub fn spawn_audio_worker(
     cancel: PlaybackCancellation,
     rx: mpsc::Receiver<AudioWorkerCommand>,
@@ -239,8 +385,8 @@ pub fn spawn_audio_worker(
                             },
                         ));
 
-                        let api_key = provider
-                            .and_then(|p| key_cache.lock().unwrap().get(&p).cloned());
+                        let api_key =
+                            provider.and_then(|p| key_cache.lock().unwrap().get(&p).cloned());
                         let job = SynthesisJob {
                             provider,
                             voice_id: &voice_id,
@@ -253,11 +399,7 @@ pub fn spawn_audio_worker(
                             should_stop: &should_stop,
                         };
 
-                        let synth_res = execute_synthesis_job(
-                            &mut pcm_queue,
-                            &mut av_engine,
-                            &job,
-                        );
+                        let synth_res = execute_synthesis_job(&mut pcm_queue, &mut av_engine, &job);
 
                         match synth_res {
                             Ok(true) => {
@@ -310,8 +452,8 @@ pub fn spawn_audio_worker(
 
                         let gen = GenerationId(pcm_queue.current_generation.0.saturating_add(1));
                         pcm_queue.advance_generation(gen);
-                        let api_key = provider
-                            .and_then(|p| key_cache.lock().unwrap().get(&p).cloned());
+                        let api_key =
+                            provider.and_then(|p| key_cache.lock().unwrap().get(&p).cloned());
                         let job = SynthesisJob {
                             provider,
                             voice_id: &voice_id,
@@ -323,11 +465,17 @@ pub fn spawn_audio_worker(
                             is_isolated,
                             should_stop: &should_stop,
                         };
-                        let _ = execute_synthesis_job(
-                            &mut pcm_queue,
-                            &mut av_engine,
-                            &job,
-                        );
+                        let result = execute_synthesis_job(&mut pcm_queue, &mut av_engine, &job);
+                        if provider == Some(VoiceProvider::Deepseek) && !should_stop() {
+                            let error = result.err().map(|code| {
+                                serde_json::from_value(serde_json::Value::String(code))
+                                    .unwrap_or(sonori_contract::SpeechErrorCode::Transport)
+                            });
+                            let _ = event_tx.send(RuntimeEvent::ProviderAuditionFinished {
+                                provider: VoiceProvider::Deepseek,
+                                error,
+                            });
+                        }
                     }
                     Ok(AudioWorkerCommand::StopPlayback) => {
                         let next_gen =

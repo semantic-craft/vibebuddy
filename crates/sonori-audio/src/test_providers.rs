@@ -88,14 +88,61 @@ fn all_nine_providers_build_requests_and_parse_responses() {
     assert!(!mimo_req.headers.contains_key("Authorization"));
 
     base_cfg.provider = VoiceProvider::Deepseek;
-    assert_eq!(
-        build_provider_request(&base_cfg).unwrap_err().code,
-        SpeechErrorCode::UnsupportedProvider
-    );
+    base_cfg.voice_id = "stella".into();
+    let deepseek_req = build_provider_request(&base_cfg).unwrap();
+    assert_eq!(deepseek_req.url, "https://api.deepseek.com/v1/tools/tts");
 
     base_cfg.provider = VoiceProvider::EdgeTTS;
     base_cfg.api_key = None;
     let edge_req = build_provider_request(&base_cfg).unwrap();
     assert!(edge_req.url.contains("Sec-MS-GEC="));
     assert_eq!(edge_req.ws_text_frames.len(), 2);
+}
+
+#[test]
+fn deepseek_tts_decodes_pcm_and_reports_service_failures() {
+    use crate::codec::{base64_encode, decode_audio_to_pcm24k_mono};
+    use crate::providers::wire::ProviderWireResponse;
+    use crate::providers::wire_parse::parse_provider_response;
+
+    let response = ProviderWireResponse {
+        http_status: 200,
+        date_header: None,
+        body_text: None,
+        body_base64: Some(base64_encode(&[0xB0, 0x04, 0x50, 0xFB])),
+        ws_text_events: vec![],
+        ws_binary_frames_base64: vec![],
+    };
+    let audio = parse_provider_response(VoiceProvider::Deepseek, &response).unwrap();
+    assert_eq!(
+        decode_audio_to_pcm24k_mono(VoiceProvider::Deepseek, &audio).unwrap(),
+        vec![1200, -1200]
+    );
+    for (status, code) in [
+        (400, SpeechErrorCode::Rejected),
+        (401, SpeechErrorCode::Credentials),
+        (402, SpeechErrorCode::QuotaExceeded),
+        (429, SpeechErrorCode::RateLimited),
+        (503, SpeechErrorCode::Transport),
+        (504, SpeechErrorCode::TimedOut),
+    ] {
+        let mut failed = response.clone();
+        failed.http_status = status;
+        assert_eq!(
+            parse_provider_response(VoiceProvider::Deepseek, &failed)
+                .unwrap_err()
+                .code,
+            code
+        );
+    }
+    for bytes in [&[][..], &[0x01][..]] {
+        let mut truncated = response.clone();
+        truncated.body_base64 = Some(base64_encode(bytes));
+        assert_eq!(
+            parse_provider_response(VoiceProvider::Deepseek, &truncated)
+                .unwrap_err()
+                .code,
+            SpeechErrorCode::InvalidAudio
+        );
+    }
 }

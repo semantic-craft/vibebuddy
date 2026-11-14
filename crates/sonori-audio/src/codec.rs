@@ -365,12 +365,6 @@ pub fn checked_text(
     raw_text: &str,
     api_key: Option<&str>,
 ) -> Result<String, SpeechSynthesisError> {
-    if provider == VoiceProvider::Deepseek {
-        return Err(SpeechSynthesisError::new(
-            SpeechErrorCode::UnsupportedProvider,
-            "DeepSeek does not provide a TTS endpoint",
-        ));
-    }
     if provider.requires_api_key() && api_key.map(str::trim).unwrap_or("").is_empty() {
         return Err(SpeechSynthesisError::new(
             SpeechErrorCode::Credentials,

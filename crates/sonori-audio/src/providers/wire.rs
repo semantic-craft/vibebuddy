@@ -396,10 +396,31 @@ pub fn build_provider_request(
                 allows_redirects: false,
             })
         }
-        VoiceProvider::Deepseek => Err(SpeechSynthesisError::new(
-            SpeechErrorCode::UnsupportedProvider,
-            "DeepSeek does not provide a TTS endpoint",
-        )),
+        VoiceProvider::Deepseek => {
+            if !matches!(cfg.voice_id.as_str(), "stella" | "tide") {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::Configuration,
+                    "DeepSeek voice must be stella or tide",
+                ));
+            }
+            headers.insert("Authorization".into(), format!("Bearer {api_key}"));
+            headers.insert("Content-Type".into(), "application/json".into());
+            Ok(ProviderWireSpec {
+                provider: cfg.provider,
+                transport_protocol: "https".into(),
+                method: "POST".into(),
+                url: "https://api.deepseek.com/v1/tools/tts".into(),
+                headers,
+                body_json: Some(serde_json::json!({
+                    "text": text,
+                    "voice_id": cfg.voice_id,
+                    "format": "pcm",
+                    "filter_markdown": true
+                })),
+                ws_text_frames: Vec::new(),
+                allows_redirects: false,
+            })
+        }
         VoiceProvider::EdgeTTS => {
             let clock = EdgeSecMsGecClock {
                 skew_secs: cfg.edge_clock_skew_secs.unwrap_or(0.0),

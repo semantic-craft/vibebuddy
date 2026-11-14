@@ -66,6 +66,8 @@ impl StateBootstrap {
     pub fn voice_display_name_for_token(token: &str) -> String {
         let (_, voice_id) = Self::split_voice_token(token);
         match voice_id.as_str() {
+            "stella" => "海星（女声）".to_string(),
+            "tide" => "暗潮（男声）".to_string(),
             "zh-CN-XiaoxiaoNeural" => "晓晓".to_string(),
             "zh-CN-YunxiNeural" => "云希".to_string(),
             "zh-CN-YunjianNeural" => "云健".to_string(),

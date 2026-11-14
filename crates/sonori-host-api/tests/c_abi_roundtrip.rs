@@ -35,6 +35,9 @@ fn cred_action_json(runtime: *mut sonori_host_api::SonoriRuntime, value: serde_j
     unsafe { sonori_runtime_credential_action_json(runtime, c_str.as_ptr()) }
 }
 
+#[path = "c_abi_roundtrip/deepseek.rs"]
+mod deepseek;
+
 #[test]
 fn c_abi_version_and_null_pointer_safety() {
     assert_eq!(sonori_host_api_version(), SONORI_HOST_API_VERSION);
