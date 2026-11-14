@@ -256,12 +256,12 @@
       },
       {
         "number": 421,
-        "reason": null,
-        "state": "open",
-        "updated_at": "2026-11-14T02:23:58Z"
+        "reason": "completed",
+        "state": "closed",
+        "updated_at": "2026-11-14T09:21:51Z"
       }
     ],
-    "main": "80cea6ed301f551cb1cab2e2631f392c451422f6",
+    "main": "93bb21a2f4c1ec0398e0aeca6252e54986f9c951",
     "open_pulls": [],
     "pulls": [
       {
@@ -831,9 +831,24 @@
         "merged": true,
         "number": 432,
         "state": "closed"
+      },
+      {
+        "base": "80cea6ed301f551cb1cab2e2631f392c451422f6",
+        "head": "f16050eac5c62df521432fcc546327b5934a10d1",
+        "merge_commit": "93bb21a2f4c1ec0398e0aeca6252e54986f9c951",
+        "merged": true,
+        "number": 433,
+        "state": "closed"
       }
     ],
     "releases": [
+      {
+        "draft": false,
+        "id": 445175904,
+        "prerelease": false,
+        "published_at": "2026-11-14T09:25:44Z",
+        "tag": "v0.17.0"
+      },
       {
         "draft": false,
         "id": 443154884,
@@ -896,18 +911,11 @@
         "prerelease": false,
         "published_at": "2026-10-21T05:59:45Z",
         "tag": "v0.10.0"
-      },
-      {
-        "draft": false,
-        "id": 418579587,
-        "prerelease": false,
-        "published_at": "2026-10-20T15:47:26Z",
-        "tag": "v0.9.0"
       }
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-14T08:33:27.443940Z",
+  "observed_at": "2026-11-14T09:35:12.861178Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -924,7 +932,7 @@
           "evidence": [
             {
               "kind": "issue",
-              "note": "全仓整理与原生运行链路收口主工单（随本发行准备分支合入后关闭）。",
+              "note": "全仓整理与原生运行链路收口主工单（已随 #433 合入关闭为 completed）。",
               "ref": 421
             },
             {
@@ -983,6 +991,11 @@
               "ref": 432
             },
             {
+              "kind": "pull",
+              "note": "已合并：定版 0.17.0 build 36，对齐现行文档与交接边界并关闭 #421。",
+              "ref": 433
+            },
+            {
               "kind": "file",
               "note": "CoreServices FSEventStream 与逐段 openat O_NOFOLLOW 防符号链接打开。",
               "ref": "crates/sonori-macos-sys/src/fsevents.rs"
@@ -1029,9 +1042,9 @@
             }
           ],
           "id": "native-runtime-consolidation",
-          "next": "合入 v0.17.0 build 36 发行准备分支并关闭 #421；公证发布、日常固定签名升级与 HANDOFF 用户验收清单另行独立完成。",
-          "status": "in_progress",
-          "summary": "PR #422 至 #432 已合并至 main，完成全仓整理与原生运行链路收口：移除测试专用影子执行器与默认测试令牌；sonori-macos-sys 接回 AVSpeechSynthesizerDelegate + CFRunLoopRunInMode、NSURLSessionDataTask + AVAudioPlayerDelegate、NSURLSession 流式 WS 传输（Qwen/EdgeTTS）、CoreServices FSEventStream + 逐段 openat(..., O_NOFOLLOW) 与 POSIX WakePipe + poll_fds；DSH 改用 Mach-O DshNodeZstdHelper（node:zlib 与 5 秒超时）；五平台取消 is_opening；单所有者 resolve_delivery、云端 TTS 无降级、每服务商单次语速缩放与 Herdr prepared_status 摘要旁路落地。已通过 141 项 Rust、25 项 Swift、6 文件 169 条黄金向量、64 项脚本回归与 mock／隔离 QA 实例验证；#421 尚待本发行准备 PR 合入关闭，v0.17.0 公证发行、本机日常安装及真实第三方 TTS 与人耳听感均另计。",
+          "next": "公开公证发行见 release-0170，本机日常换装见 installation-record，真实第三方服务与人耳听感按 docs/HANDOFF.md 用户验收清单执行。",
+          "status": "done",
+          "summary": "PR #422 至 #433 已合并至 main（93bb21a）并关闭 #421，完成全仓整理与原生运行链路收口：移除测试专用影子执行器与默认测试令牌；sonori-macos-sys 接回 AVSpeechSynthesizerDelegate + CFRunLoopRunInMode、NSURLSessionDataTask + AVAudioPlayerDelegate、NSURLSession 流式 WS 传输（Qwen/EdgeTTS）、CoreServices FSEventStream + 逐段 openat(..., O_NOFOLLOW) 与 POSIX WakePipe + poll_fds；DSH 改用 Mach-O DshNodeZstdHelper（node:zlib 与 5 秒超时）；五平台取消 is_opening；单所有者 resolve_delivery、云端 TTS 无降级、每服务商单次语速缩放与 Herdr prepared_status 摘要旁路落地。已通过 141 项 Rust、25 项 Swift、6 文件 169 条黄金向量、64 项脚本回归、离线 verify-antigravity.py 与隔离 QA 实例（lineup 与 onboarding 均 39/39 通过）验证；v0.17.0 公证发行（release-0170）、本机日常安装（installation-record）与真实第三方服务及人耳听感（docs/HANDOFF.md）分别单列。",
           "title": "全仓代码整理与原生运行链路收口（#421）"
         },
         {
@@ -1421,6 +1434,25 @@
           "evidence": [
             {
               "kind": "release",
+              "note": "arm64 公开发行包与 SHA256 清单发布，Apple 公证（e913be73-c8c9-40c2-860d-2c05d51064e9）、staple、spctl Notarized Developer ID 与回下载逐字节核验通过。",
+              "ref": "v0.17.0"
+            },
+            {
+              "kind": "pull",
+              "note": "定版 0.17.0 build 36、HANDOFF 与现行文档对齐，关闭 #421。",
+              "ref": 433
+            }
+          ],
+          "id": "release-0170",
+          "next": "安装方式见 docs/INSTALL.md；真实回报与人耳听感按 docs/HANDOFF.md 用户验收清单执行。",
+          "status": "done",
+          "summary": "0.17.0 build 36 已发布：Developer ID 签名、Apple 公证（Accepted）与 stapling、spctl Gatekeeper 评估、Sonori-0.17.0-arm64-release.zip（SHA256 a6a15cc1359d61e55251da8902cf4aaab0252cb0ec649d50654cb6afc410068d）回下载 SHA256 与逐字节比对通过；隔离原生烟测 lineup 与 onboarding 均 39/39 通过。发布证据不代表真实第三方服务或人耳听感验收。",
+          "title": "0.17.0 发布"
+        },
+        {
+          "evidence": [
+            {
+              "kind": "release",
               "note": "GitHub Release 的发布时间与标记；核验命令与结果写在记录 PR。",
               "ref": "v0.12.0"
             },
@@ -1512,16 +1544,26 @@
               "ref": 387
             },
             {
+              "kind": "release",
+              "note": "0.17.0 build 36 arm64 公证公开包发布；日常安装继续沿用 Apple Development 稳定签名。",
+              "ref": "v0.17.0"
+            },
+            {
+              "kind": "pull",
+              "note": "0.17.0 build 36 定版与 HANDOFF 验收边界。",
+              "ref": 433
+            },
+            {
               "kind": "file",
               "note": "2026-11-14 本次固定签名安装、生命周期启动及未验证边界。",
               "ref": "docs/HANDOFF.md"
             }
           ],
           "id": "installation-record",
-          "next": "日常 App 已启动，用户可在阵容选海星或暗潮试听；未确认真实服务及听感。",
+          "next": "日常 App（0.17.0 build 36）已运行，用户可按 docs/HANDOFF.md 用户验收清单验证真实 Hook／云端播报与听感。",
           "status": "unverified",
-          "summary": "2026-11-14 本机日常 ~/Applications/Sonori.app 已更新为 0.16.0 build 35，源码为含 DeepSeek 接入 #414 的 main。沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过；安装后的程序与本次构建逐字节一致。本次未主动调用真实 DeepSeek 服务，用户选择亲自试听，结果尚未确认。未发布新的公开安装包；Dimble 设置按用户原选择保留。",
-          "title": "本机安装与 DSH 试听记录"
+          "summary": "2026-11-14 本机日常 ~/Applications/Sonori.app 已更新为 0.17.0 build 36（main 93bb21a）。沿用 Apple Development 固定签名，经 app-lifecycle.py install --apply 备份、验签、原子替换并按登录环境启动（PID 56681，未带入 SONORI_DEVELOPMENT_CREDENTIALS）；安装后的可执行文件与构建产物 SHA256（5b4dc090b08e0b6307edfc43c4f069d75cb20432283919608e666acbff5ecc16）一致。真实第三方 TTS 与人耳听感尚未经人工确认；Dimble 设置按用户原选择保留。",
+          "title": "本机日常安装与待试听记录"
         }
       ],
       "title": "发布"
@@ -1787,7 +1829,8 @@
       429,
       430,
       431,
-      432
+      432,
+      433
     ]
   }
 }

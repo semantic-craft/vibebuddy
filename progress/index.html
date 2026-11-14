@@ -3,11 +3,11 @@
 <title>Sonori 开发进度</title>
 <style>body{font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 1rem;color:#202936;background:#f7f8fb}article,section{padding:1rem;margin:1rem 0;background:white;border-radius:12px}a{color:#1555ac}.badge{padding:.25rem .6rem;border-radius:20px;background:#e9edf5}small{color:#566}</style>
 <h1>Sonori 开发进度</h1>
-<p>Observed: 2026-11-14T08:33:27.443940Z</p>
-<p>Main: <code>main: 80cea6ed301f551cb1cab2e2631f392c451422f6</code></p>
+<p>Observed: 2026-11-14T09:35:12.861178Z</p>
+<p>Main: <code>main: 93bb21a2f4c1ec0398e0aeca6252e54986f9c951</code></p>
 <section id="merged"><h2>来源、设置与交付维护</h2>
-<article id="native-runtime-consolidation"><h3>全仓代码整理与原生运行链路收口（#421）</h3><span class="badge">in_progress</span><p>PR #422 至 #432 已合并至 main，完成全仓整理与原生运行链路收口：移除测试专用影子执行器与默认测试令牌；sonori-macos-sys 接回 AVSpeechSynthesizerDelegate + CFRunLoopRunInMode、NSURLSessionDataTask + AVAudioPlayerDelegate、NSURLSession 流式 WS 传输（Qwen/EdgeTTS）、CoreServices FSEventStream + 逐段 openat(..., O_NOFOLLOW) 与 POSIX WakePipe + poll_fds；DSH 改用 Mach-O DshNodeZstdHelper（node:zlib 与 5 秒超时）；五平台取消 is_opening；单所有者 resolve_delivery、云端 TTS 无降级、每服务商单次语速缩放与 Herdr prepared_status 摘要旁路落地。已通过 141 项 Rust、25 项 Swift、6 文件 169 条黄金向量、64 项脚本回归与 mock／隔离 QA 实例验证；#421 尚待本发行准备 PR 合入关闭，v0.17.0 公证发行、本机日常安装及真实第三方 TTS 与人耳听感均另计。</p><ul>
-<li><a href="https://github.com/semantic-craft/sonori/issues/421">issue 421: 全仓整理与原生运行链路收口主工单（随本发行准备分支合入后关闭）。</a></li>
+<article id="native-runtime-consolidation"><h3>全仓代码整理与原生运行链路收口（#421）</h3><span class="badge">done</span><p>PR #422 至 #433 已合并至 main（93bb21a）并关闭 #421，完成全仓整理与原生运行链路收口：移除测试专用影子执行器与默认测试令牌；sonori-macos-sys 接回 AVSpeechSynthesizerDelegate + CFRunLoopRunInMode、NSURLSessionDataTask + AVAudioPlayerDelegate、NSURLSession 流式 WS 传输（Qwen/EdgeTTS）、CoreServices FSEventStream + 逐段 openat(..., O_NOFOLLOW) 与 POSIX WakePipe + poll_fds；DSH 改用 Mach-O DshNodeZstdHelper（node:zlib 与 5 秒超时）；五平台取消 is_opening；单所有者 resolve_delivery、云端 TTS 无降级、每服务商单次语速缩放与 Herdr prepared_status 摘要旁路落地。已通过 141 项 Rust、25 项 Swift、6 文件 169 条黄金向量、64 项脚本回归、离线 verify-antigravity.py 与隔离 QA 实例（lineup 与 onboarding 均 39/39 通过）验证；v0.17.0 公证发行（release-0170）、本机日常安装（installation-record）与真实第三方服务及人耳听感（docs/HANDOFF.md）分别单列。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/issues/421">issue 421: 全仓整理与原生运行链路收口主工单（已随 #433 合入关闭为 completed）。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/422">pull 422: 已合并：清除 Hook 默认测试令牌并同步当前配置。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/423">pull 423: 已合并：删除只被测试使用的影子播放执行器。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/424">pull 424: 已合并：遵循 QA 生命周期并移除未用界面路径。</a></li>
@@ -19,6 +19,7 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/430">pull 430: 已合并：原生 FSEvents 桥、GrokBotWatcher 与真实来源运行状态。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/431">pull 431: 已合并：DeepSeek Harness 原生流式压缩帧监听与 Node zlib 运行时。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/432">pull 432: 已合并：Herdr 常驻套接字监听、POSIX poll 与 prepared_status 摘要旁路。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/433">pull 433: 已合并：定版 0.17.0 build 36，对齐现行文档与交接边界并关闭 #421。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-macos-sys/src/fsevents.rs">file crates/sonori-macos-sys/src/fsevents.rs: CoreServices FSEventStream 与逐段 openat O_NOFOLLOW 防符号链接打开。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-macos-sys/src/poll.rs">file crates/sonori-macos-sys/src/poll.rs: POSIX WakePipe 与 poll_fds 可中断等待原语。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/crates/sonori-ingest/src/dsh_zstd_helper.rs">file crates/sonori-ingest/src/dsh_zstd_helper.rs: 基于 DSH 随附 Node node:zlib 与 5 秒超时的数据帧解压助手。</a></li>
@@ -28,7 +29,7 @@
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/Cargo.toml">file Cargo.toml: 工作区定版 0.17.0。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: v0.17.0 build 36 交接与人工验收边界。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/DECISIONS.md">file docs/DECISIONS.md: 现行架构、原生桥接与五平台播报决策对齐。</a></li>
-</ul><p>Next: 合入 v0.17.0 build 36 发行准备分支并关闭 #421；公证发布、日常固定签名升级与 HANDOFF 用户验收清单另行独立完成。</p></article>
+</ul><p>Next: 公开公证发行见 release-0170，本机日常换装见 installation-record，真实第三方服务与人耳听感按 docs/HANDOFF.md 用户验收清单执行。</p></article>
 <article id="agent-original-artwork"><h3>恢复 Agent 原始图标并移除 Cindy</h3><span class="badge">done</span><p>修复已通过 #418 合并。已使用四个平台原始 App 图标并恢复 Codex／服务商品牌矢量；Cindy 来源、解码、插件与专用验收入口已移除。81 项 Rust、25 项 Swift、180 条黄金向量及离线脚本通过；固定签名 App 打包与隔离阵容前台像素核对通过。 本机日常 App 已经生命周期入口备份、安装并按登录环境启动，程序与构建产物逐字节一致；未发布新公证版本。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/pull/418">pull 418: 实现、先失败后通过的回归、隔离界面与本机日常安装证据。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/issues/417">issue 417: 用户报告与完成条件。</a></li>
@@ -109,6 +110,10 @@
 </ul><p>Next: 按用户选择保留 Dimble 当前设置；其运行时收起铃铛的互操作限制见 HANDOFF，不增加人工验收项。</p></article>
 </section>
 <section id="releases"><h2>发布</h2>
+<article id="release-0170"><h3>0.17.0 发布</h3><span class="badge">done</span><p>0.17.0 build 36 已发布：Developer ID 签名、Apple 公证（Accepted）与 stapling、spctl Gatekeeper 评估、Sonori-0.17.0-arm64-release.zip（SHA256 a6a15cc1359d61e55251da8902cf4aaab0252cb0ec649d50654cb6afc410068d）回下载 SHA256 与逐字节比对通过；隔离原生烟测 lineup 与 onboarding 均 39/39 通过。发布证据不代表真实第三方服务或人耳听感验收。</p><ul>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.17.0">release v0.17.0: arm64 公开发行包与 SHA256 清单发布，Apple 公证（e913be73-c8c9-40c2-860d-2c05d51064e9）、staple、spctl Notarized Developer ID 与回下载逐字节核验通过。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/433">pull 433: 定版 0.17.0 build 36、HANDOFF 与现行文档对齐，关闭 #421。</a></li>
+</ul><p>Next: 安装方式见 docs/INSTALL.md；真实回报与人耳听感按 docs/HANDOFF.md 用户验收清单执行。</p></article>
 <article id="release-0120"><h3>0.12.0 发布</h3><span class="badge">done</span><p>0.12.0 build 30 已发布：Developer ID 签名、公证与 stapling、Gatekeeper 评估、回下载 SHA256 与逐字节比对通过；隔离原生烟测 38 项通过。发布证据不代表用户安装或试听。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.0">release v0.12.0: GitHub Release 的发布时间与标记；核验命令与结果写在记录 PR。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/339">pull 339: 定版与 HANDOFF、进度页对齐。</a></li>
@@ -121,7 +126,7 @@
 <article id="release-0101"><h3>0.10.1 发布依据</h3><span class="badge">done</span><p>以 GitHub Release 快照中的发布时间与发布标记判断发布状态；发布证据不代表用户安装或设备验收。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">release v0.10.1: GitHub Release 的发布时间与发布标记。</a></li>
 </ul><p>Next: 安装方式见 docs/INSTALL.md；安装结果与试听结果分别核对。</p></article>
-<article id="installation-record"><h3>本机安装与 DSH 试听记录</h3><span class="badge">unverified</span><p>2026-11-14 本机日常 ~/Applications/Sonori.app 已更新为 0.16.0 build 35，源码为含 DeepSeek 接入 #414 的 main。沿用 Apple Development 固定签名，经生命周期安装器备份、验签、安装并按登录环境启动，变量名检查通过；安装后的程序与本次构建逐字节一致。本次未主动调用真实 DeepSeek 服务，用户选择亲自试听，结果尚未确认。未发布新的公开安装包；Dimble 设置按用户原选择保留。</p><ul>
+<article id="installation-record"><h3>本机日常安装与待试听记录</h3><span class="badge">unverified</span><p>2026-11-14 本机日常 ~/Applications/Sonori.app 已更新为 0.17.0 build 36（main 93bb21a）。沿用 Apple Development 固定签名，经 app-lifecycle.py install --apply 备份、验签、原子替换并按登录环境启动（PID 56681，未带入 SONORI_DEVELOPMENT_CREDENTIALS）；安装后的可执行文件与构建产物 SHA256（5b4dc090b08e0b6307edfc43c4f069d75cb20432283919608e666acbff5ecc16）一致。真实第三方 TTS 与人耳听感尚未经人工确认；Dimble 设置按用户原选择保留。</p><ul>
 <li><a href="https://github.com/semantic-craft/sonori/issues/353">issue 353: 内存核对确认实际中文输出；修复后真实两家 TTS 完成正文播放，最终安装包另验 MiniMax，听感未确认。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.12.1">release v0.12.1: arm64 公开包及 SHA256 发布，公证和 Gatekeeper 通过；日常安装使用原开发签名。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/369">pull 369: 2026-11-06 本机换装含 ZCode 的 main 构建，安装器备份与登录环境核对通过。</a></li>
@@ -129,8 +134,10 @@
 <li><a href="https://github.com/semantic-craft/sonori/pull/371">pull 371: 2026-11-06 本机换装含音色直达与 11 条 UI 原则修复的 main 构建。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.14.0">release v0.14.0: 0.14.0 build 33 arm64 公开包与 Cindy 插件包发布，Developer ID 签名、公证、staple 和 Gatekeeper 通过。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/pull/387">pull 387: 日常安装、真实菜单栏显示与隐藏恢复、恢复后面板点击，以及用户保留 Dimble 现状的验收边界。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.17.0">release v0.17.0: 0.17.0 build 36 arm64 公证公开包发布；日常安装继续沿用 Apple Development 稳定签名。</a></li>
+<li><a href="https://github.com/semantic-craft/sonori/pull/433">pull 433: 0.17.0 build 36 定版与 HANDOFF 验收边界。</a></li>
 <li><a href="https://github.com/semantic-craft/sonori/blob/main/docs/HANDOFF.md">file docs/HANDOFF.md: 2026-11-14 本次固定签名安装、生命周期启动及未验证边界。</a></li>
-</ul><p>Next: 日常 App 已启动，用户可在阵容选海星或暗潮试听；未确认真实服务及听感。</p></article>
+</ul><p>Next: 日常 App（0.17.0 build 36）已运行，用户可按 docs/HANDOFF.md 用户验收清单验证真实 Hook／云端播报与听感。</p></article>
 </section>
 <section id="acceptance"><h2>验收边界</h2>
 <article id="human-acceptance"><h3>真实 Hook 与听感验收</h3><span class="badge">unverified</span><p>覆盖 Claude Code、Codex、Antigravity 的真实 Hook 任务，以及人设切换、项目静音和前缀听感；具体人工检查范围以 HANDOFF 用户验收清单为准。</p><ul>
@@ -165,6 +172,7 @@
 </section>
 <section><h2>Open pull requests</h2><ul>
 </ul><h2>Recent releases</h2><ul>
+<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.17.0">v0.17.0</a> 2026-11-14T09:25:44Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.16.0">v0.16.0</a> 2026-11-12T15:42:20Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.15.0">v0.15.0</a> 2026-11-11T01:20:56Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.14.0">v0.14.0</a> 2026-11-06T21:04:05Z (draft: False, prerelease: False)</li>
@@ -174,5 +182,4 @@
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.11.0">v0.11.0</a> 2026-10-22T04:43:01Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.1">v0.10.1</a> 2026-10-21T06:34:24Z (draft: False, prerelease: False)</li>
 <li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.10.0">v0.10.0</a> 2026-10-21T05:59:45Z (draft: False, prerelease: False)</li>
-<li><a href="https://github.com/semantic-craft/sonori/releases/tag/v0.9.0">v0.9.0</a> 2026-10-20T15:47:26Z (draft: False, prerelease: False)</li>
 </ul></section></html>
