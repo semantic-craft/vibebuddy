@@ -1,6 +1,5 @@
 {
   "platforms": [
-    { "id": "cindy", "name": "Cindy", "requiresOptIn": true, "speakerPolicy": "platform" },
     { "id": "codex", "name": "Codex", "requiresOptIn": false, "speakerPolicy": "project" },
     { "id": "deepseek-harness", "name": "DeepSeek Harness", "requiresOptIn": true, "speakerPolicy": "platform" },
     { "id": "antigravity", "name": "Antigravity", "requiresOptIn": true, "speakerPolicy": "project" },
@@ -25,13 +24,13 @@
       "enabled": [],
       "disabled": [],
       "expectedEnabledIds": ["codex"],
-      "expectedAwaitsOptInIds": ["cindy", "deepseek-harness", "antigravity", "grok-bot", "herdr"]
+      "expectedAwaitsOptInIds": ["deepseek-harness", "antigravity", "grok-bot", "herdr"]
     },
     {
-      "description": "explicitly disabling codex and enabling cindy + antigravity",
-      "enabled": ["cindy", "antigravity"],
+      "description": "explicitly disabling codex and enabling antigravity",
+      "enabled": ["antigravity"],
       "disabled": ["codex"],
-      "expectedEnabledIds": ["cindy", "antigravity"],
+      "expectedEnabledIds": ["antigravity"],
       "expectedAwaitsOptInIds": ["deepseek-harness", "grok-bot", "herdr"]
     }
   ],

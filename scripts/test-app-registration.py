@@ -148,6 +148,7 @@ class BuildHookTests(unittest.TestCase):
         products = self.root / "products"
         products.mkdir()
         (products / "Sonori").write_text("fixture executable; never launched")
+        (products / "SonoriMacOS_SonoriMacOS.bundle").mkdir()
         self.tool("cargo", '#!/bin/bash\nexit "${FIXTURE_BUILD_EXIT:-0}"\n')
         self.tool("codesign", '#!/bin/bash\nif [[ "$1" == --verify ]]; then exit "${FIXTURE_VERIFY_EXIT:-0}"; fi\nexit "${FIXTURE_SIGN_EXIT:-0}"\n')
         self.tool("ditto", '#!/bin/bash\nexec /bin/cp -R "$1" "$2"\n')

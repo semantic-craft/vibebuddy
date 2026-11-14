@@ -391,7 +391,7 @@ impl SmokeRunner {
             && !AxIdentifier::ONBOARDING_NEXT_VOICE.is_empty()
             && !AxIdentifier::ONBOARDING_PREVIEW_VOICE.is_empty();
 
-        let six_tabs_ok = canonical_platforms().len() == 6 && snap.platforms.len() == 6;
+        let platforms_ok = canonical_platforms().len() == 5 && snap.platforms.len() == 5;
         let onboarding_view_ok = !OnboardingStep::Sources.title().is_empty();
         let async_runtime_ok = AsyncResidentRuntime::verify_non_blocking_probe();
 
@@ -417,8 +417,8 @@ impl SmokeRunner {
             serde_json::Value::Bool(onboarding_ok),
         );
         observations.insert(
-            "settingsSixTabsVerified".to_string(),
-            serde_json::Value::Bool(six_tabs_ok),
+            "settingsPlatformsVerified".to_string(),
+            serde_json::Value::Bool(platforms_ok),
         );
         observations.insert(
             "onboardingViewSnapshotVerified".to_string(),

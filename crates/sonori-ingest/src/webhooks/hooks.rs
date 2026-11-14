@@ -4,7 +4,7 @@ use crate::types::{
     has_symlink_component, parse_iso8601_secs, DecodeDecision, IngestError, PlatformId,
     MAX_DSH_FRAME_BYTES, MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES, MAX_TURN_ID_BYTES,
 };
-use crate::webhooks::{build_ingest_event, valid_non_empty_bounded, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
 use std::fs;
@@ -114,62 +114,6 @@ pub(crate) fn extract_codex_message_content(payload: &Map<String, Value>) -> Opt
     } else {
         Some(joined.trim().to_string())
     }
-}
-
-pub(crate) fn decode_cindy_object(
-    obj: &Map<String, Value>,
-    ctx: &HookDecodeContext,
-    received_at_secs: i64,
-) -> Result<DecodeDecision, IngestError> {
-    let version = obj
-        .get("version")
-        .and_then(|v| if v.is_boolean() { None } else { v.as_i64() })
-        .ok_or(IngestError::InvalidSchema("cindy_version"))?;
-    if version != 1 {
-        return Err(IngestError::InvalidSchema("cindy_version"));
-    }
-    let session_id = obj
-        .get("session_id")
-        .and_then(Value::as_str)
-        .ok_or(IngestError::InvalidSchema("cindy_session_id"))?;
-    let delivery_id = obj
-        .get("delivery_id")
-        .and_then(Value::as_str)
-        .ok_or(IngestError::InvalidSchema("cindy_delivery_id"))?;
-    let text = obj
-        .get("text")
-        .and_then(Value::as_str)
-        .ok_or(IngestError::InvalidSchema("cindy_text"))?;
-    let timestamp = obj
-        .get("timestamp")
-        .and_then(Value::as_str)
-        .ok_or(IngestError::InvalidSchema("cindy_timestamp"))?;
-
-    if !valid_non_empty_bounded(session_id, MAX_SESSION_ID_BYTES)
-        || !valid_non_empty_bounded(delivery_id, MAX_TURN_ID_BYTES)
-        || !valid_non_empty_bounded(text, MAX_TEXT_BYTES)
-    {
-        return Err(IngestError::InvalidSchema("cindy_bounds"));
-    }
-    let occurred_at =
-        parse_iso8601_secs(timestamp).ok_or(IngestError::InvalidSchema("cindy_timestamp"))?;
-    let native_id = format!("delivery:{delivery_id}");
-    let speaker = SpeakerIdentity {
-        source: PlatformId::Cindy.as_str().to_string(),
-        session_id: session_id.to_string(),
-    };
-    Ok(DecodeDecision::Emitted(vec![build_ingest_event(
-        PlatformId::Cindy,
-        speaker,
-        session_id,
-        native_id,
-        false,
-        text.to_string(),
-        None,
-        Some(occurred_at),
-        received_at_secs,
-        ctx,
-    )]))
 }
 
 pub(crate) fn decode_codex_object(

@@ -11,7 +11,7 @@ final class WorkbenchViewsTests: XCTestCase {
 
         let initialWall = LineupWallViewModel(snapshot: bridge.snapshot)
         XCTAssertEqual(initialWall.platforms.count, bridge.snapshot.settings.platforms.items.count)
-        XCTAssertEqual(initialWall.platforms.count, 6)
+        XCTAssertEqual(initialWall.platforms.count, 5)
         XCTAssertEqual(initialWall.selectedPlatformId, nil)
         XCTAssertEqual(initialWall.lifecycleFilter, .active)
         XCTAssertEqual(initialWall.windowSize, CGSize(width: 1180, height: 740))

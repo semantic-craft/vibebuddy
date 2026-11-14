@@ -58,7 +58,6 @@ pub fn project_title_for_speaker(speaker: &SpeakerIdentity) -> String {
         "codex" => "Codex",
         "antigravity" => "Antigravity",
         "deepseek-harness" => "DeepSeek",
-        "cindy" => "Cindy",
         "grok-bot" => "Grok Bot",
         "herdr" => "Herdr",
         other => other,

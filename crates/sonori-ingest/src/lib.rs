@@ -30,7 +30,7 @@ pub use http::{
 pub use installer::{HookInstallError, HookInstaller};
 pub use types::*;
 pub use webhooks::{
-    decode_hook_payload, AntigravityDecoder, CindyDecoder, CodexDecoder, HookDecodeContext,
+    decode_hook_payload, AntigravityDecoder, CodexDecoder, HookDecodeContext,
 };
 pub use zstd::{
     decompress_zstd_frame, encode_zstd_raw_frame, encode_zstd_rle_frame, scan_zstd_frame_end,

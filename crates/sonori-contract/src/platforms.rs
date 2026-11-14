@@ -20,12 +20,6 @@ pub struct PlatformDescriptor {
 pub fn canonical_platforms() -> Vec<PlatformDescriptor> {
     vec![
         PlatformDescriptor {
-            id: "cindy".into(),
-            name: "Cindy".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Platform,
-        },
-        PlatformDescriptor {
             id: "codex".into(),
             name: "Codex".into(),
             requires_opt_in: false,
@@ -61,8 +55,7 @@ pub fn canonical_platforms() -> Vec<PlatformDescriptor> {
 pub fn is_canonical_platform(id: &str) -> bool {
     matches!(
         id,
-        "cindy"
-            | "codex"
+        "codex"
             | "deepseek-harness"
             | "antigravity"
             | "grok-bot"
@@ -166,7 +159,6 @@ pub enum PlatformLink {
     Unlinked,
     External,
     Watching,
-    AwaitingPlugin,
 }
 
 impl PlatformLink {
@@ -192,7 +184,6 @@ impl PlatformLink {
             Self::Unlinked => "未安装 Hook".to_string(),
             Self::External => "等待新任务完成 · 只读监听".to_string(),
             Self::Watching => "等待首条回报 · 本机监听中".to_string(),
-            Self::AwaitingPlugin => "等待 Cindy 回报".to_string(),
         }
     }
 }
@@ -310,7 +301,6 @@ pub enum OnboardingHookState {
     Listener,
     Missing,
     Installed,
-    PluginWaiting,
     PluginReceived,
 }
 
@@ -327,7 +317,6 @@ impl OnboardingHookState {
             Self::Listener => "自动监听",
             Self::Missing => "未安装 Hook",
             Self::Installed => "已安装 Hook",
-            Self::PluginWaiting => "等待插件",
             Self::PluginReceived => "已收到回报",
         }
     }

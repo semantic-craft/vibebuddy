@@ -1,1 +1,0 @@
-{"event":{"type":"event","name":"will-assistant-message","hookId":"synthetic-delivery-1","ts":1793692800000,"data":{"sessionId":"synthetic-cindy-session","text":"已完成合成任务。"}},"payload":{"version":1,"session_id":"synthetic-cindy-session","delivery_id":"synthetic-delivery-1","text":"已完成合成任务。","timestamp":"2026-11-03T08:00:00.000Z"}}

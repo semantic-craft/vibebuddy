@@ -252,7 +252,7 @@ public enum OnboardingStep: String, Codable, CaseIterable, Equatable, Sendable {
         }
     }
 }
-public enum OnboardingHookState: String, Codable, CaseIterable, Equatable, Sendable { case listener, missing, installed, pluginWaiting, pluginReceived }
+public enum OnboardingHookState: String, Codable, CaseIterable, Equatable, Sendable { case listener, missing, installed, pluginReceived }
 
 public struct PersonaChipSnapshot: Codable, Equatable, Identifiable, Sendable {
     public let id: String; public let title: String; public let subtitle: String; public let isSelected: Bool; public let axId: String

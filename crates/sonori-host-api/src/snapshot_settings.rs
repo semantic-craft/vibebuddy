@@ -319,7 +319,6 @@ pub(crate) fn project_onboarding(
                 PlatformLink::Watching | PlatformLink::External => OnboardingHookState::Listener,
                 PlatformLink::HookInstalled => OnboardingHookState::Installed,
                 PlatformLink::HookReceived { .. } => OnboardingHookState::PluginReceived,
-                PlatformLink::AwaitingPlugin => OnboardingHookState::PluginWaiting,
                 PlatformLink::AwaitingOptIn | PlatformLink::TurnedOff | PlatformLink::Unlinked => {
                     OnboardingHookState::Missing
                 }

@@ -76,22 +76,33 @@ public enum CalmNativeTheme {
 
     public static func brandSpec(forPlatform platformId: String) -> BrandTileSpec {
         switch platformId {
-        case "cindy":
-            return BrandTileSpec(id: "cindy", label: "Cindy", hexColor: "#F70121", iconKind: "bitmap", iconToken: "cindy-mark")
         case "deepseek-harness":
-            return BrandTileSpec(id: "deepseek-harness", label: "DeepSeek Harness", hexColor: "#3B5384", iconKind: "svgPath", iconToken: "Paths.deepseek")
+            return BrandTileSpec(id: "deepseek-harness", label: "DeepSeek Harness", hexColor: "#3B5384", iconKind: "appIcon", iconToken: "deepseek-harness")
         case "codex":
             return BrandTileSpec(id: "codex", label: "Codex", hexColor: "#23211E", iconKind: "svgPath", iconToken: "Paths.openai")
         case "antigravity":
-            return BrandTileSpec(id: "antigravity", label: "Antigravity", hexColor: "#3B5B7C", iconKind: "sfSymbol", iconToken: "sparkles")
+            return BrandTileSpec(id: "antigravity", label: "Antigravity", hexColor: "#3B5B7C", iconKind: "appIcon", iconToken: "antigravity")
         case "grok-bot":
-            return BrandTileSpec(id: "grok-bot", label: "Grok Bot", hexColor: "#397B84", iconKind: "svgPath", iconToken: "Paths.grokBot")
+            return BrandTileSpec(id: "grok-bot", label: "Grok Bot", hexColor: "#397B84", iconKind: "appIcon", iconToken: "grok-bot")
         case "herdr":
-            return BrandTileSpec(id: "herdr", label: "Herdr", hexColor: "#2E7D6B", iconKind: "sfSymbol", iconToken: "rectangle.split.3x1")
+            return BrandTileSpec(id: "herdr", label: "Herdr", hexColor: "#2E7D6B", iconKind: "appIcon", iconToken: "herdr")
         default:
             return BrandTileSpec(id: platformId, label: platformId, hexColor: "#6E6A63", iconKind: "svgPath", iconToken: "Paths.apple")
         }
     }
+}
+
+private enum BrandAppArtwork {
+    static let images: [String: NSImage] = {
+        var result: [String: NSImage] = [:]
+        for name in ["deepseek-harness", "antigravity", "grok-bot", "herdr"] {
+            if let url = Bundle.module.url(forResource: name, withExtension: "icns"),
+               let image = NSImage(contentsOf: url) {
+                result[name] = image
+            }
+        }
+        return result
+    }()
 }
 
 public struct BrandTileView: View {
@@ -107,35 +118,48 @@ public struct BrandTileView: View {
         size * CalmNativeTheme.Radius.tileRatio
     }
 
-    public var resolvedSymbolName: String {
+    var artwork: NSImage? {
+        guard spec.iconKind == "appIcon" else { return nil }
+        return BrandAppArtwork.images[spec.iconToken]
+    }
+
+    var brandPath: String? {
+        guard spec.iconKind == "svgPath" else { return nil }
         switch spec.iconToken {
-        case "asterisk": return "asterisk"
-        case "sparkles": return "sparkles"
-        case "rectangle.split.3x1": return "rectangle.split.3x1"
-        case "cindy-mark", "cindy": return "heart.fill"
-        case "Paths.openai", "openai": return "cpu"
-        case "Paths.deepseek", "deepseek": return "waveform.path.ecg"
-        case "Paths.grok", "grok": return "bolt.fill"
-        case "Paths.grokBot", "grok-bot": return "antenna.radiowaves.left.and.right"
-        case "Paths.minimax", "minimax": return "waveform"
-        case "Paths.gemini", "gemini": return "sparkle"
-        case "Paths.qwen", "qwen": return "cloud.fill"
-        case "Paths.bytedance", "doubao": return "music.note"
-        case "Paths.edge", "edge": return "globe"
-        case "Paths.apple", "apple": return "apple.logo"
-        default: return "speaker.wave.2.fill"
+        case "Paths.openai": return BrandPaths.openai
+        case "Paths.deepseek": return BrandPaths.deepseek
+        case "Paths.grok": return BrandPaths.grok
+        case "Paths.grokBot": return BrandPaths.grokBot
+        case "Paths.minimax": return BrandPaths.minimax
+        case "Paths.gemini": return BrandPaths.gemini
+        case "Paths.qwen": return BrandPaths.qwen
+        case "Paths.bytedance": return BrandPaths.bytedance
+        case "Paths.edge": return BrandPaths.edge
+        case "Paths.apple": return BrandPaths.apple
+        default: return nil
         }
     }
 
     public var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(CalmNativeTheme.color(hex: spec.hexColor))
-            Image(systemName: resolvedSymbolName)
-                .font(.system(size: size * 0.48, weight: .semibold))
-                .foregroundStyle(Color.white)
+            if let artwork {
+                Image(nsImage: artwork).resizable().interpolation(.high)
+            } else {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(CalmNativeTheme.color(hex: spec.hexColor))
+                if let brandPath {
+                    SVGPathShape(brandPath).fill(.white)
+                        .frame(width: size * 0.68, height: size * 0.68)
+                } else {
+                    Image(systemName: spec.iconKind == "sfSymbol" ? spec.iconToken : "app.dashed")
+                        .font(.system(size: size * 0.48, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                }
+            }
         }
         .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .accessibilityLabel(spec.label)
         .accessibilityIdentifier("brandTile.\(spec.id)")
     }
 }

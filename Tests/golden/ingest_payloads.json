@@ -1,7 +1,7 @@
 {
   "webhookVectors": [
     {
-      "id": "cindy-v1-valid",
+      "id": "retired-cindy-v1-rejected",
       "agent": "cindy",
       "event": "",
       "receivedAtSecs": 1792411200,
@@ -12,12 +12,7 @@
         "text": "Cindy task finished.",
         "timestamp": "2026-10-19T12:00:00Z"
       },
-      "expectOutcome": "emitted",
-      "expectedSource": "cindy",
-      "expectedSession": "cindy-sess-1",
-      "expectedNativeId": "delivery:deliv-101",
-      "expectedIsOpening": false,
-      "expectedBody": "Cindy task finished."
+      "expectOutcome": "error"
     },
     {
       "id": "cindy-invalid-version-rejected",

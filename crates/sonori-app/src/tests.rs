@@ -94,7 +94,7 @@ fn smoke_runner_passes_all_40_required_golden_checks() {
         Some(&serde_json::Value::Bool(true))
     );
     assert_eq!(
-        report.observations.get("settingsSixTabsVerified"),
+        report.observations.get("settingsPlatformsVerified"),
         Some(&serde_json::Value::Bool(true))
     );
     assert_eq!(
