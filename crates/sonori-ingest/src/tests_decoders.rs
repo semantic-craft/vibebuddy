@@ -8,7 +8,7 @@ use crate::types::{
     SourceDecoder,
 };
 use crate::webhooks::{
-    decode_hook_payload, AntigravityDecoder, CindyDecoder, CodexDecoder, HookDecodeContext,
+    decode_hook_payload, AntigravityDecoder, CodexDecoder, HookDecodeContext,
 };
 use crate::zstd::{
     decompress_zstd_frame, encode_zstd_raw_frame, encode_zstd_rle_frame, scan_zstd_frame_end,
@@ -180,7 +180,7 @@ use std::thread;
     }
 
     #[test]
-    fn golden_webhook_vectors_cover_cindy_codex_and_grok() {
+    fn golden_webhook_vectors_cover_supported_and_retired_sources() {
         let golden = load_golden();
         assert!(golden.webhook_vectors.len() >= 6);
         let ctx = HookDecodeContext::default();
@@ -474,9 +474,8 @@ use std::thread;
     }
 
     #[test]
-    fn all_six_source_decoders_implement_trait_uniformly() {
+    fn all_supported_source_decoders_implement_trait_uniformly() {
         let decoders: Vec<Box<dyn SourceDecoder>> = vec![
-            Box::new(CindyDecoder::default()),
             Box::new(CodexDecoder::default()),
             Box::new(DeepSeekHarnessDecoder::default()),
             Box::new(AntigravityDecoder::default()),

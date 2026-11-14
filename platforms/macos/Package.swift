@@ -30,6 +30,7 @@ let package = Package(
             name: "SonoriMacOS",
             dependencies: ["CSonoriHostAPI"],
             path: "Sources/SonoriMacOS",
+            resources: [.process("Resources")],
             linkerSettings: [
                 .unsafeFlags(["-L\(rustReleaseDir)", "-lsonori_host_api"]),
                 .linkedFramework("AppKit"),

@@ -177,12 +177,11 @@ pub struct BrandTileSpec {
 impl BrandTileSpec {
     pub fn for_platform(platform_id: &str) -> Self {
         let (label, hex_color, icon_kind, icon_token) = match platform_id {
-            "cindy" => ("Cindy", "#F70121", "bitmap", "cindy-mark"),
-            "deepseek-harness" => ("DeepSeek Harness", "#3B5384", "svgPath", "Paths.deepseek"),
+            "deepseek-harness" => ("DeepSeek Harness", "#3B5384", "appIcon", "deepseek-harness"),
             "codex" => ("Codex", "#23211E", "svgPath", "Paths.openai"),
-            "antigravity" => ("Antigravity", "#3B5B7C", "sfSymbol", "sparkles"),
-            "grok-bot" => ("Grok Bot", "#397B84", "svgPath", "Paths.grokBot"),
-            "herdr" => ("Herdr", "#2E7D6B", "sfSymbol", "rectangle.split.3x1"),
+            "antigravity" => ("Antigravity", "#3B5B7C", "appIcon", "antigravity"),
+            "grok-bot" => ("Grok Bot", "#397B84", "appIcon", "grok-bot"),
+            "herdr" => ("Herdr", "#2E7D6B", "appIcon", "herdr"),
             other => (other, "#6E6A63", "svgPath", "Paths.apple"),
         };
         Self {
@@ -356,11 +355,6 @@ impl HostRuntimeCore {
             let _ = StateBootstrap::load_from_path_if_exists(path, &mut core);
         }
         if args.hook_pipeline_fixture {
-            let _ = sonori_domain::set_platform_enabled(
-                "cindy",
-                true,
-                &mut core.settings.preferences,
-            );
             let _ = sonori_domain::set_platform_enabled(
                 "antigravity",
                 true,

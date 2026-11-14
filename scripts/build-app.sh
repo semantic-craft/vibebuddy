@@ -15,6 +15,7 @@ fi
 app_dir="${SONORI_APP_DIR:-$PWD/dist/Sonori.app}"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
 cp "$bin_dir/Sonori" "$app_dir/Contents/MacOS/Sonori"
+cp -R "$bin_dir/SonoriMacOS_SonoriMacOS.bundle" "$app_dir/Contents/Resources/"
 cat > "$app_dir/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

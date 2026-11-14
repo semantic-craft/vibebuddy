@@ -16,5 +16,4 @@ swift test --package-path platforms/macos
 for test in test_cleanup_app_registrations.py test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py test-check.py; do
   python3 -I "scripts/${test}"
 done
-node --test scripts/test-cindy-plugin.cjs
 echo "check: passed"

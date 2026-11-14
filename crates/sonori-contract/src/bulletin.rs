@@ -158,7 +158,6 @@ impl SessionLocator {
                 "antigravity" => "打开 Antigravity 对话",
                 "deepseek-harness" => "打开 DeepSeek 会话",
                 "grok-bot" => "打开 Grok Bot",
-                "cindy" => "打开 Cindy 会话",
                 _ => "跳转至原对话",
             }
         }

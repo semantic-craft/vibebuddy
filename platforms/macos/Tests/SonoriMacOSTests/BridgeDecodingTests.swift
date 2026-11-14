@@ -12,7 +12,7 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(bridge.snapshot.revision, 1)
         XCTAssertEqual(bridge.snapshot.visibleWindows, [.lineup])
         XCTAssertEqual(bridge.snapshot.activationPolicy, .regular)
-        XCTAssertEqual(bridge.snapshot.lineupWall.platforms.count, 6)
+        XCTAssertEqual(bridge.snapshot.lineupWall.platforms.count, 5)
         XCTAssertEqual(bridge.snapshot.settings.voices.providers.count, 9)
         XCTAssertEqual(bridge.snapshotDecodeCount, 1)
 

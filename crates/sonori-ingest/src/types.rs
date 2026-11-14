@@ -26,7 +26,6 @@ pub trait SourceDecoder {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PlatformId {
-    Cindy,
     Codex,
     DeepSeekHarness,
     Antigravity,
@@ -35,8 +34,7 @@ pub enum PlatformId {
 }
 
 impl PlatformId {
-    pub const ALL: [Self; 6] = [
-        Self::Cindy,
+    pub const ALL: [Self; 5] = [
         Self::Codex,
         Self::DeepSeekHarness,
         Self::Antigravity,
@@ -46,7 +44,6 @@ impl PlatformId {
 
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Cindy => "cindy",
             Self::Codex => "codex",
             Self::DeepSeekHarness => "deepseek-harness",
             Self::Antigravity => "antigravity",
@@ -57,7 +54,6 @@ impl PlatformId {
 
     pub fn from_slug(slug: &str) -> Option<Self> {
         match slug {
-            "cindy" => Some(Self::Cindy),
             "codex" => Some(Self::Codex),
             "deepseek-harness" => Some(Self::DeepSeekHarness),
             "antigravity" => Some(Self::Antigravity),

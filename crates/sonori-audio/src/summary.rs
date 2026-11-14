@@ -548,7 +548,6 @@ pub fn resolve_project_name(speaker: &SpeakerIdentity) -> String {
         "codex" => "Codex".to_string(),
         "antigravity" => "Antigravity".to_string(),
         "deepseek-harness" => "DeepSeek Harness".to_string(),
-        "cindy" => "Cindy".to_string(),
         "grok-bot" => "Grok Bot".to_string(),
         "herdr" => "Herdr".to_string(),
         other if !other.is_empty() => other.to_string(),

@@ -34,7 +34,7 @@
 
 ## 播报与音色
 
-所有智能体平台对齐 Antigravity 原生通知模型（`Show system notifications / Play a sound when your action is needed or the agent finishes`）：**全面取消回合开始与新会话自我介绍播报**，仅在会话／回合完成或需要用户确认时播报。Hook 安装器只注册 `Stop` 事件并自动清理历史遗留的 `UserPromptSubmit` 与 `PreInvocation`；所有解码器（Codex、Antigravity、DeepSeek Harness、Cindy、Grok Bot、Herdr）不再产出 `is_opening` 开场事件。
+所有智能体平台对齐 Antigravity 原生通知模型（`Show system notifications / Play a sound when your action is needed or the agent finishes`）：**全面取消回合开始与新会话自我介绍播报**，仅在会话／回合完成或需要用户确认时播报。Hook 安装器只注册 `Stop` 事件并自动清理历史遗留的 `UserPromptSubmit` 与 `PreInvocation`；所有解码器（Codex、Antigravity、DeepSeek Harness、Grok Bot、Herdr）不再产出 `is_opening` 开场事件。
 
 选音色沿语言 → 服务商 → 音色，已连接的服务商紧随系统声音排在未连接服务商之前，搜索框支持跨全部服务商匹配服务商名与音色；未连接的服务可浏览并原位弹窗连接。人设、声音、演绎与正文形态独立；平台详情和阵容共用编辑器。完成回报采用**平时 0 开销、结束瞬间全对话零留存 O(1) 流式脉络提取与四要素整点新闻简讯**：不在后台常驻轮询会话目录，也不在内存或磁盘保留完整对话；仅在 `Stop` 钩子到达瞬间（或 DSH 新帧到达时）用有界单行读取器（`read_bounded_jsonl_line`，单行缓冲上限 256 KiB，多 MB 工具输出行原地排水至 `\n` 不扩堆）从字节 0 流式扫描完整会话（Codex `rollout-*.jsonl`、DSH `~/.dsh/sessions/**/*.v4.jsonl.zstd`、Antigravity `transcript.jsonl`），只把第 1 轮立项初衷、至多 3 条前序阶段脉络、本轮指令、关键动作、待确认问题与最终回复聚合成 `< 4 KiB` 的 `ConversationArc`，扫描结束立即释放缓冲。摘要默认采用 OpenAI `gpt-5.6-luna`（支持 `SONORI_OPENAI_SUMMARY_MODEL` 覆盖；推理模型省略 `temperature`，固定 `reasoning_effort: "low"` 与 `max_completion_tokens: 1024`，持久化 `summary_provider`／`summary_form` 并在首选未配密钥时回退已连接服务商），融合新闻联播快讯立意与 BBC／NPR 整点简讯叙事，在 2 至 3 句自然口语内串联**正在做什么事、追求的目标或目的、整体进展如何、刚刚完成了哪一步（或待确认事项）**；严禁念出原始目录名、仓库英文名、文件名、代码标识符、平台或智能体称谓（Antigravity、反重力、Codex、Claude、Gemini、Agent、智能体、助手）及「快讯：」「某某快讯」等机械前缀，起句随语境自然变化。日语短讯保持上限 160 字、2 句与一次纯文本重写不变；正文形态与语言遵循用户选择，失败不擅自换声，显式允许备用时才使用同语言备用。
 
@@ -115,13 +115,11 @@ Herdr 是终端里跑多个编码智能体的工作区，本身只知道每个�
 依据：App 2.25.0 随附的会话记录说明（字段含义，以及「先读精简版、有截断才回查完整版对应行」）；App 内置 language server 的终止原因枚举（`EXECUTOR_TERMINATION_REASON_*`）；[官方 Hooks 文档](https://antigravity.google/docs/hooks)与 2.6.0 更新说明；2.25.0 language server 函数表中 `hooks.BuildHookArgsCommon` 对 `artifacts.GetFullTranscriptPath` 的调用，以及一轮真实对话的拒收日志（`transcriptNotLog` 与载荷字段名，[#341](https://github.com/semantic-craft/sonori/issues/341)）。只看了字段名、枚举与函数表，没有读真实 `~/.gemini` 的内容。
 
 
-## Cindy 最终回复接入
+## 平台范围与品牌图标
 
-Cindy 来源采用出口 hook、随包 Node worker 和现有 `/hook` 接收链路，默认关闭，统一使用 Cindy 平台说话者。适配器只提供身份、投递 ID、正文与时间，入箱、去重、摘要和声音沿用现有所有者。不读取数据库来补工作目录，不另建正文存储或播放器。
+当前支持 Codex、DeepSeek Harness、Antigravity、Grok Bot、Herdr。Cindy 已按用户要求移除；接收端拒收其回报，旧来源设置随现有状态清理流程剔除，不再分发插件。
 
-每条回报只尝试发送一次；失败仍向 Cindy 返回 allow，不重写原回复、不补送历史。Node worker 按需运行，通信只到本机 Sonori，RPC 参数不能改变端口或令牌路径。测试通过依赖注入使用临时令牌和隔离端口，不读取真实配置。
-
-Cindy 的 hook ID 是投递 ID，不是持久回合 ID。只保证相同投递身份在当前收件状态下去重；宿主重发、账号切换与底层引擎的跨来源重叠需要真实宿主证据，不能用正文相等猜测身份。接收成功、合成播放和人耳听感分别报告。
+平台图标使用随应用打包的原始图形：Codex 沿用 OpenAI 标志，其余四个平台使用各自 macOS App 的图标。服务商沿用原有品牌矢量标志，不将品牌路径替换为通用 SF Symbol。资源随 SwiftPM 模块 bundle 一同打包，不依赖用户是否安装这些 App。
 
 ## 2026-11-11 · 静音新闻简报模式与单会话便签跳回
 

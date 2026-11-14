@@ -5,6 +5,12 @@ Format: one-line rule — reason — evidence — Seen N×.
 2026-10-14 起新条目改用四行格式（照 [magpie 错题本](https://github.com/yetone/magpie/blob/2fbbd1694598b9ecde15df2b03ec73fabcff37a1/LESSONS.md)），旧条目保留原样：
 
 ```
+### 原生宿主迁移必须接回原有品牌图形
+- 出事：MSIME 迁移后的 `BrandTileView` 把品牌路径映射成 CPU、波形等通用系统符号，用户 2026-11-14 发现平台图标全部失真。
+- 修复：平台随包保留原始 App 图标，恢复 OpenAI 与服务商品牌路径；打包复制 SwiftPM 资源 bundle。
+- Done right: `BrandArtworkTests.testAgentTilesRenderTheirOriginalAppArtwork` 对比真实图标与组件渲染像素，改动前四个平台均失败；打包后在隔离阵容窗口核对。
+- Seen 1x (2026-11-14)
+
 ### 一句话规则
 - 出事的 commit/issue 和后果
 - 修复的 commit

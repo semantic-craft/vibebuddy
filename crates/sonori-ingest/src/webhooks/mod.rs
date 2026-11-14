@@ -5,7 +5,7 @@ use crate::types::{
     DecodeDecision, IngestError, PlatformId, SourceDecoder, MAX_HOOK_PAYLOAD_BYTES,
     };
 use antigravity::decode_antigravity_object;
-use hooks::{decode_cindy_object, decode_codex_object};
+use hooks::{decode_codex_object};
 use serde_json::Value;
 use sonori_contract::{ConversationKey, HookClientEnv, IngestEvent, SessionLocator, SpeakerIdentity};
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,7 +91,6 @@ pub fn decode_hook_payload(
 
     let platform = PlatformId::from_slug(agent_query).ok_or(IngestError::UnsupportedPlatform)?;
     match platform {
-        PlatformId::Cindy => decode_cindy_object(obj, ctx, received_at_secs),
         PlatformId::Codex => decode_codex_object(PlatformId::Codex, obj, ctx, received_at_secs),
         PlatformId::DeepSeekHarness => {
             decode_codex_object(PlatformId::DeepSeekHarness, obj, ctx, received_at_secs)
@@ -168,11 +167,6 @@ pub(crate) fn format_turn_task_context(prompt: Option<&str>, tools: &[String]) -
     }
 }
 
-pub(crate) fn valid_non_empty_bounded(text: &str, max_bytes: usize) -> bool {
-    !text.trim().is_empty() && text.len() <= max_bytes
-}
-
-
 macro_rules! impl_webhook_decoder {
     ($name:ident, $platform:expr, $default_event:expr) => {
         #[derive(Debug, Clone, Default)]
@@ -206,6 +200,5 @@ macro_rules! impl_webhook_decoder {
     };
 }
 
-impl_webhook_decoder!(CindyDecoder, PlatformId::Cindy, "");
 impl_webhook_decoder!(CodexDecoder, PlatformId::Codex, "");
 impl_webhook_decoder!(AntigravityDecoder, PlatformId::Antigravity, "Stop");

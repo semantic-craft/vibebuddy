@@ -6,11 +6,12 @@
 
 - 开发基线：现行 Hook 脚本位于 `scripts/hooks/`；新增全对话零留存 O(1) 流式脉络读取器（`crates/sonori-ingest/src/arc.rs` / `ConversationArc`）、四要素整点新闻简讯管道与 OpenAI `gpt-5.6-luna` 默认摘要协议（`crates/sonori-audio/src/briefing.rs`）及调试态开发凭据内存隔离工作线程（`crates/sonori-app/src/credentials.rs`）。本次 `scripts/check` 通过（77 项 Rust、24 项 Swift 与离线回归）。
 - DeepSeek 接入（#414，2026-11-14）：语音与试听可选海星／暗潮，摘要及静音简报使用 `deepseek-flash` 非思考模式，共用现有服务商密钥；离线门禁（81 项 Rust、24 项 Swift 及脚本回归）、打包与隔离 App 音色／摘要引擎切换通过。本机日常 `~/Applications/Sonori.app` 已从含此改动的 main 更新为 0.16.0 build 35，沿用 Apple Development 固定签名，经生命周期入口备份、安装并按登录环境启动，签名与程序逐字节比对通过。真实 DeepSeek 服务和人耳听感由用户亲自试听，尚未确认；未发布新版本。
-- 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；统一保留 6 个受支持平台（`cindy`、`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。
+- 阵容图标与平台范围（2026-11-14）：恢复 Codex 原有 OpenAI 标志，其余四个平台使用随包原始 App 图标；Cindy 的来源、插件与接收支持已移除。81 项 Rust、25 项 Swift、180 条黄金向量及离线脚本通过，固定签名打包与隔离阵容前台图标核对通过；日常 App 已经生命周期入口更新并启动，尚待 PR 合并；未发布新版本。
+- 架构与平台：全仓已完成 MSIME 式分层架构迁移，由 7-crate Rust 内核与系统桥（见 [ARCHITECTURE](ARCHITECTURE.md)）经版本化 C ABI（`include/sonori_client.h`）驱动 `platforms/macos` 原生 AppKit/SwiftUI 宿主；统一保留 5 个受支持平台（`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）。
 - 整点简讯与多轮脉络：从字节 0 流式扫描 Antigravity／Codex／DSH 全对话（单行缓冲上限 256 KiB，超长工具输出原地排水不留存），缺顶层 `cwd` 时从 `<user_information>` 或 `session_meta` 提取工作区归并说话者；即便末轮仅输入「继续」，仍保留第 1 轮立项初衷与前序阶段脉络，改写为 2 至 3 句不念原始目录名、不念平台／智能体名、无机械「快讯」前缀的自然整点简讯。
 - Antigravity 逆向与全自动验收：对齐 `waitingSteps`／`ask_question` 需确认提示、`parentConversationId` 子代理过滤与 `USER_CANCELED` 取消抑制；`python3 scripts/verify-antigravity.py` 支持主仓与 git worktree 自动经 `.envrc` 加载 `OPENAI_API_KEY`，完成 `gpt-5.6-luna` 多轮整点简讯、`gpt-4o-mini-tts`（`openai:marin`）语音合成及隔离 `Sonori.app` 全链路验证。
 - 发行与本机：发布公证发行版 `v0.16.0`（build 35，Developer ID 签名、Apple 公证、staple 与 Gatekeeper 通过）；正式打包门禁确保二进制零开发凭据符号。包含菜单栏自适应高度与瞬时关闭（#405、#407）及全对话流式脉络新闻简讯（#409）。
-- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置（含 `summaryProvider`／`summaryForm`），加载时自动清理已下线平台。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，Codex／Antigravity／Cindy 走 Hook。
+- 回报、队列和去重水位只在内存；`state.json` 保存说话者与设置（含 `summaryProvider`／`summaryForm`），加载时自动清理已下线平台。DSH／Grok Bot 监听文件新增，Herdr 订阅状态，Codex／Antigravity 走 Hook。
 - 播报与静音简报：全平台仅在「会话完成或需要确认」时触发；新闻撰稿独立于音频线程，支持「语音／静音简报／语音+简报」三态切换。静音简报零 TTS 调用，提供灵动岛微章与可拖拽屏幕角落便签栈，点击便签经 `SessionLocator` 跳回原对话并转为「已跳转」留存不消失。
 
 ### 全自动验收入口（替代常规人工点按）
@@ -20,7 +21,6 @@
 ```sh
 scripts/check                            # Rust／Swift 测试、黄金向量与离线脚本回归
 python3 scripts/verify-antigravity.py    # 默认加载 OPENAI_API_KEY：隔离 App + Antigravity 多轮 Hook + 在线 OpenAI TTS 验收
-python3 scripts/verify-cindy.py          # 真实 Cindy 插件 worker + 隔离 Sonori HTTP 接收与播放闭环
 ```
 
 ### 用户验收清单（按需试听）

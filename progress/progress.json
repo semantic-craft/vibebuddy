@@ -247,9 +247,15 @@
         "reason": "completed",
         "state": "closed",
         "updated_at": "2026-11-14T00:11:31Z"
+      },
+      {
+        "number": 417,
+        "reason": null,
+        "state": "open",
+        "updated_at": "2026-11-14T01:50:05Z"
       }
     ],
-    "main": "c3acc547f93bd93476dc60eb452254fbf1655e90",
+    "main": "8288059112e7a2c37ece7347fde0dffa499b8727",
     "open_pulls": [],
     "pulls": [
       {
@@ -799,7 +805,7 @@
     ]
   },
   "inputs": [],
-  "observed_at": "2026-11-14T00:22:03.367944Z",
+  "observed_at": "2026-11-14T01:52:27.336273Z",
   "outputs": [
     "progress/index.html"
   ],
@@ -812,6 +818,25 @@
     {
       "id": "merged",
       "items": [
+        {
+          "evidence": [
+            {
+              "kind": "issue",
+              "note": "用户报告与完成条件。",
+              "ref": 417
+            },
+            {
+              "kind": "file",
+              "note": "平台图标与品牌矢量统一渲染。",
+              "ref": "platforms/macos/Sources/SonoriMacOS/Theme.swift"
+            }
+          ],
+          "id": "agent-original-artwork",
+          "next": "完成 PR 合并。",
+          "status": "in_progress",
+          "summary": "已使用四个平台原始 App 图标并恢复 Codex／服务商品牌矢量；Cindy 来源、解码、插件与专用验收入口已移除。81 项 Rust、25 项 Swift、180 条黄金向量及离线脚本通过；固定签名 App 打包与隔离阵容前台像素核对通过。 本机日常 App 已经生命周期入口备份、安装并按登录环境启动，程序与构建产物逐字节一致；未发布新公证版本。",
+          "title": "恢复 Agent 原始图标并移除 Cindy"
+        },
         {
           "evidence": [
             {
@@ -877,7 +902,7 @@
           "id": "msime-host-completion-news",
           "next": "按 HANDOFF 用户验收清单在长会话中按需确认物理扬声器听感。",
           "status": "done",
-          "summary": "全仓完成 MSIME 式三层架构迁移（7-crate Rust 内核与系统桥 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），保留 cindy、codex、deepseek-harness、antigravity、grok-bot、herdr 六个平台；仅在任务完成或需用户确认时从字节 0 以 O(1) 内存流式扫描全对话提取 ConversationArc，由 OpenAI gpt-5.6-luna 生成 2 至 3 句不念原始目录名与智能体称谓的四要素整点新闻简讯。77 项 Rust 测试、24 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 在线验收全绿，并已通过 Apple Development 稳定签名更新至本机 ~/Applications/Sonori.app。",
+          "summary": "全仓完成 MSIME 式三层架构迁移（7-crate Rust 内核与系统桥 + 版本化 C ABI + platforms/macos 原生 AppKit/SwiftUI 宿主），当前支持 codex、deepseek-harness、antigravity、grok-bot、herdr 五个平台（Cindy 已下线）；仅在任务完成或需用户确认时从字节 0 以 O(1) 内存流式扫描全对话提取 ConversationArc，由 OpenAI gpt-5.6-luna 生成 2 至 3 句不念原始目录名与智能体称谓的四要素整点新闻简讯。77 项 Rust 测试、24 项 Swift 测试、181 条黄金向量与 verify-antigravity.py 在线验收全绿，并已通过 Apple Development 稳定签名更新至本机 ~/Applications/Sonori.app。",
           "title": "MSIME 原生宿主架构、全对话 O(1) 脉络提取与整点新闻简讯"
         },
         {
@@ -1358,35 +1383,6 @@
         {
           "evidence": [
             {
-              "kind": "file",
-              "note": "现行接口、验证入口及宿主未验证边界。",
-              "ref": "docs/designs/cindy-announcements.md"
-            },
-            {
-              "kind": "file",
-              "note": "真实 worker 到隔离 Sonori 接收器和合成播放链路的有限验证入口。",
-              "ref": "scripts/verify-cindy.py"
-            },
-            {
-              "kind": "issue",
-              "note": "源码接入与离线、隔离自验证的实现范围，不含宿主安装。",
-              "ref": 361
-            },
-            {
-              "kind": "pull",
-              "note": "实现及后续评论中的 Forge、安装、真实 Codex 回报与 Gemini 播放完成证据。",
-              "ref": 362
-            }
-          ],
-          "id": "cindy-announcements",
-          "next": "接入已发布并安装；遇到具体问题时补对应场景，不重复已有验收。",
-          "status": "done",
-          "summary": "Sonori 0.13.0 build 32 与官方 Forge 0.1.0 插件已公开发布，附 SHA256。本机已更新并保持 Cindy 接收启用；Cindy 0.1.124 Codex 短任务已确认最终回复收件、界面 1 条与同一回报 Gemini 播放完成。本次未见其他来源回报；其他引擎、取消／失败、worker 故障与人耳听感未覆盖。",
-          "title": "Cindy 本机回报播报"
-        },
-        {
-          "evidence": [
-            {
               "kind": "pull",
               "note": "契约、Hook 定位请求头与 BulletinBoard 纯内存状态机。",
               "ref": 392
@@ -1495,7 +1491,8 @@
       361,
       367,
       384,
-      413
+      413,
+      417
     ],
     "pulls": [
       282,
