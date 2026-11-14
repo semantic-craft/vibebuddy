@@ -191,20 +191,18 @@ final class WorkbenchViewsTests: XCTestCase {
             window.contentView?.layoutSubtreeIfNeeded()
         }
 
-        let smokeShort = SonoriLaunchConfig(
-            arguments: ["--ui-smoke-test", "--qa-lifetime-seconds", "1800"],
-            environment: [:]
+        let smokeLifetime = SonoriLaunchConfig(
+            arguments: ["--ui-smoke-test", "--qa-lifetime-seconds", "1800"]
         )
-        XCTAssertTrue(smokeShort.shouldRunResidentLoop)
-        XCTAssertEqual(smokeShort.effectiveExitDelaySeconds, 3.5)
+        XCTAssertTrue(smokeLifetime.shouldRunResidentLoop)
+        XCTAssertEqual(smokeLifetime.effectiveExitDelaySeconds, 1800.0)
 
-        let smokeHold = SonoriLaunchConfig(
-            arguments: ["--ui-smoke-test", "--qa-lifetime-seconds=1800"],
-            environment: ["SONORI_QA_HOLD_FULL": "1"]
+        let smokeEqualsLifetime = SonoriLaunchConfig(
+            arguments: ["--ui-smoke-test", "--qa-lifetime-seconds=1800"]
         )
-        XCTAssertEqual(smokeHold.effectiveExitDelaySeconds, 1800.0)
+        XCTAssertEqual(smokeEqualsLifetime.effectiveExitDelaySeconds, 1800.0)
 
-        let headlessSmoke = SonoriLaunchConfig(arguments: ["--ui-smoke-test"], environment: [:])
+        let headlessSmoke = SonoriLaunchConfig(arguments: ["--ui-smoke-test"])
         XCTAssertFalse(headlessSmoke.shouldRunResidentLoop)
     }
 }

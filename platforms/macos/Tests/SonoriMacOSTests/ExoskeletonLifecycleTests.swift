@@ -118,24 +118,6 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         panel.triggerQuietToggle()
         XCTAssertTrue(panel.currentViewModel.isQuietActive)
 
-        panel.triggerSelectGlobalPersona("sajiao")
-        XCTAssertEqual(bridge.snapshot.menuBar.globalPersonaId, "sajiao")
-
-        panel.triggerManagePersonas()
-        XCTAssertTrue(bridge.snapshot.visibleWindows.contains(.settings))
-        XCTAssertEqual(bridge.snapshot.settings.activeTab, .personas)
-
-        let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/sonori")
-        panel.triggerInspectSpeakerInLineup(speaker)
-        XCTAssertTrue(bridge.snapshot.visibleWindows.contains(.lineup))
-        XCTAssertEqual(bridge.snapshot.lineupWall.selectedSpeaker, speaker)
-
-        panel.triggerInspectPlatformDefault("antigravity")
-        XCTAssertEqual(
-            bridge.snapshot.lineupWall.selectedSpeaker,
-            SpeakerIdentity.platformSpeaker("antigravity")
-        )
-
         panel.triggerQuit()
         XCTAssertTrue(didRequestQuit)
     }

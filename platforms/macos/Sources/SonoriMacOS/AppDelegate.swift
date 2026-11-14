@@ -36,11 +36,9 @@ public struct SonoriLaunchConfig: Equatable, Sendable {
     public let uiSmokeTest: Bool
     public let isPreview: Bool
     public let qaLifetimeSeconds: UInt64?
-    public let holdFullQaLifetime: Bool
 
     public init(
-        arguments: [String] = Array(CommandLine.arguments.dropFirst()),
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        arguments: [String] = Array(CommandLine.arguments.dropFirst())
     ) {
         self.rawArgs = arguments
         self.versionJsonOnly = arguments.contains("--version-json")
@@ -48,7 +46,6 @@ public struct SonoriLaunchConfig: Equatable, Sendable {
         self.isPreview = arguments.contains("--lineup-preview")
             || arguments.contains("--onboarding-preview")
             || arguments.contains("--hook-preview")
-        self.holdFullQaLifetime = environment["SONORI_QA_HOLD_FULL"] != nil
 
         var parsedLifetime: UInt64?
         var idx = 0
@@ -81,9 +78,6 @@ public struct SonoriLaunchConfig: Equatable, Sendable {
 
     public var effectiveExitDelaySeconds: Double? {
         guard let nominal = holdDurationSeconds else { return nil }
-        if uiSmokeTest && nominal == 1800 && !holdFullQaLifetime {
-            return 3.5
-        }
         return Double(nominal)
     }
 
@@ -319,7 +313,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         if menuPanelOpen {
             if showWindowsOnScreen {
-                menuBarPanel.apply(snapshot: snapshot, visibleFrame: statusScreenFrame)
                 positionMenuBarPanel(in: statusScreenFrame)
                 menuBarPanel.presentOverlay(makeKeyPanel: true)
                 menuBarPanel.setTransientMonitoringActive(true)

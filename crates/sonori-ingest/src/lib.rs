@@ -1,4 +1,4 @@
-//! Boundary adapters for 6 agent platforms (`/hook` HTTP, DSH V4 zstd, Grok Bot cache, Herdr socket).
+//! Boundary adapters for 5 agent platforms (`/hook` HTTP, DSH V4 zstd, Grok Bot cache, Herdr socket).
 //! Parses untrusted bytes into `sonori_contract::IngestEvent`.
 
 pub mod arc;

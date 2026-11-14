@@ -130,17 +130,8 @@ impl CliArgs {
     }
 
     pub fn runtime_hold_policy(&self) -> Option<RuntimeHoldPolicy> {
-        let nominal = self.hold_duration()?;
-        let max_hold = if self.ui_smoke_test
-            && nominal == Duration::from_secs(30 * 60)
-            && std::env::var_os("SONORI_QA_HOLD_FULL").is_none()
-        {
-            Duration::from_millis(3500)
-        } else {
-            nominal
-        };
         Some(RuntimeHoldPolicy {
-            max_hold,
+            max_hold: self.hold_duration()?,
             orphan_grace: Duration::from_secs(5),
         })
     }

@@ -1,11 +1,11 @@
-//! Compile-time architectural contract for Sonori (Rust + GPUI).
+//! Compile-time architectural contract for Sonori (Rust + native macOS host).
 //!
 //! All workspace crates communicate through the algebraic types and traits in this crate:
 //! 1. `sonori-ingest` parses untrusted external bytes into [`IngestEvent`].
 //! 2. `sonori-domain` reduces [`DomainCommand`] over pure memory state into [`DomainEffect`]s
 //!    and projects [`ViewModelSnapshot`] and [`AppStoreSnapshot`].
 //! 3. `sonori-audio` and `sonori-macos-sys` execute [`DomainEffect`]s with [`GenerationId`].
-//! 4. `sonori-ui` renders snapshots and emits [`UserIntent`].
+//! 4. The native macOS host renders snapshots and emits [`UserIntent`] through `sonori-host-api`.
 
 pub mod bulletin;
 pub mod intents;

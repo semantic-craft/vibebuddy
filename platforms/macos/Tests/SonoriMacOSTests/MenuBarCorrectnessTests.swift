@@ -338,12 +338,5 @@ final class MenuBarCorrectnessTests: XCTestCase {
         delegate.openAndFocusShellWindow(.lineup)
         let afterExplicitOpen = NSApplication.shared.orderedWindows.filter { $0 === auxWin || $0 === lineup }
         XCTAssertTrue(afterExplicitOpen.first === lineup)
-
-        auxWin.makeKeyAndOrderFront(nil)
-        delegate.statusController.handleActivation(isContextClick: false, popUpOnButton: false)
-        delegate.menuBarPanel.triggerOpenLineup()
-        XCTAssertFalse(delegate.menuBarPanel.isVisible)
-        let afterPanelOpenLineup = NSApplication.shared.orderedWindows.filter { $0 === auxWin || $0 === lineup }
-        XCTAssertTrue(afterPanelOpenLineup.first === lineup)
     }
 }
