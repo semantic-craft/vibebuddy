@@ -8,6 +8,7 @@ pub mod keychain;
 pub mod language;
 pub mod speech;
 pub mod vault;
+pub mod ws;
 
 #[cfg(test)]
 mod tests_keychain;
@@ -38,3 +39,4 @@ pub use speech::{
     SystemVoiceParams,
 };
 pub use vault::CredentialVault;
+pub use ws::{MacosWebSocket, WsError, WsHandshake, WsMessage};

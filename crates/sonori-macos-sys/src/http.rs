@@ -129,9 +129,30 @@ impl MacosHttpClient {
 
 #[cfg(target_os = "macos")]
 #[repr(C)]
-struct SonoriHttpHeader {
-    name: *const std::ffi::c_char,
-    value: *const std::ffi::c_char,
+pub(crate) struct SonoriHttpHeader {
+    pub(crate) name: *const std::ffi::c_char,
+    pub(crate) value: *const std::ffi::c_char,
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) unsafe fn headers_to_map(
+    headers: *const SonoriHttpHeader,
+    header_count: usize,
+) -> BTreeMap<String, String> {
+    let mut out_headers = BTreeMap::new();
+    if !headers.is_null() && header_count > 0 {
+        let slice = std::slice::from_raw_parts(headers, header_count);
+        for hdr in slice {
+            if !hdr.name.is_null() && !hdr.value.is_null() {
+                let k = CStr::from_ptr(hdr.name)
+                    .to_string_lossy()
+                    .to_ascii_lowercase();
+                let v = CStr::from_ptr(hdr.value).to_string_lossy().into_owned();
+                out_headers.insert(k, v);
+            }
+        }
+    }
+    out_headers
 }
 
 #[cfg(target_os = "macos")]
@@ -168,19 +189,7 @@ unsafe extern "C" fn http_callback(
     } else if !error_message.is_null() {
         Err(cstr_to_string(error_message, "NSURLSession error"))
     } else {
-        let mut out_headers = BTreeMap::new();
-        if !headers.is_null() && header_count > 0 {
-            let slice = std::slice::from_raw_parts(headers, header_count);
-            for hdr in slice {
-                if !hdr.name.is_null() && !hdr.value.is_null() {
-                    let k = CStr::from_ptr(hdr.name)
-                        .to_string_lossy()
-                        .to_ascii_lowercase();
-                    let v = CStr::from_ptr(hdr.value).to_string_lossy().into_owned();
-                    out_headers.insert(k, v);
-                }
-            }
-        }
+        let out_headers = headers_to_map(headers, header_count);
         let out_bytes = if body.is_null() || body_len == 0 {
             Vec::new()
         } else {
@@ -192,7 +201,7 @@ unsafe extern "C" fn http_callback(
 }
 
 #[cfg(target_os = "macos")]
-unsafe fn cstr_to_string(ptr: *const std::ffi::c_char, default: &str) -> String {
+pub(crate) unsafe fn cstr_to_string(ptr: *const std::ffi::c_char, default: &str) -> String {
     if ptr.is_null() {
         default.to_string()
     } else {
