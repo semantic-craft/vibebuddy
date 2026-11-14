@@ -8,3 +8,7 @@ license.workspace = true
 sonori-contract = { path = "../sonori-contract" }
 serde.workspace = true
 serde_json.workspace = true
+
+[[test]]
+name = "system_speech_runtime"
+harness = false

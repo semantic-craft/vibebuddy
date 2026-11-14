@@ -2,8 +2,7 @@ use super::*;
 use crate::isolation::generate_uuid_v4;
 use serde::Deserialize;
 use sonori_contract::{
-    ActivationPolicy, FailureNoticeReason, GenerationId, HostTransition, ShellShortcut,
-    ShellWindowId,
+    ActivationPolicy, FailureNoticeReason, HostTransition, ShellShortcut, ShellWindowId,
 };
 use std::fs::{self, File};
 use std::os::unix::fs::DirBuilderExt;
@@ -125,7 +124,10 @@ fn appkit_runtime_probe_verifies_required_classes_and_selectors() {
         "NaturalLanguage and Security runtime probe failed"
     );
     let av_probe = MacosRuntimeProbe::verify_av_speech_runtime();
-    assert!(av_probe.is_healthy(), "AVSpeechSynthesizer probe failed: {av_probe:?}");
+    assert!(
+        av_probe.is_healthy(),
+        "AVSpeechSynthesizer probe failed: {av_probe:?}"
+    );
 }
 
 #[test]
@@ -154,12 +156,6 @@ fn sha256_and_system_voice_params_enforce_clamping_and_700_char_chunks() {
     assert!(params.chunks.iter().all(|c| c.chars().count() <= 700));
     assert!((params.rate - 0.6).abs() < 1e-6);
     assert!((params.volume - 0.8).abs() < 1e-6);
-
-    let mut backend = RecordingSystemSpeechBackend::new();
-    let pcm = backend.speak(&params, GenerationId(7)).unwrap();
-    assert_eq!(pcm.len(), 64);
-    assert_eq!(backend.spoken_batches.len(), 1);
-    assert_eq!(backend.spoken_batches[0].0, GenerationId(7));
 }
 
 #[test]
@@ -168,18 +164,18 @@ fn nl_language_recognizer_and_text_language_check_handle_japanese_proper_nouns_a
         "GitHub Actions、CI、PR、API、Swift、Codex の設定を更新しました。",
         "ja-JP",
     );
-    assert!(eval_en_heavy.accepted, "expected accepted: {eval_en_heavy:?}");
+    assert!(
+        eval_en_heavy.accepted,
+        "expected accepted: {eval_en_heavy:?}"
+    );
     assert_eq!(eval_en_heavy.target_language, "ja");
     assert_eq!(eval_en_heavy.initial_language.as_deref(), Some("en"));
     assert_eq!(eval_en_heavy.retry_language.as_deref(), Some("ja"));
 
-    let eval_version =
-        TextLanguageCheck::evaluate("Sonori 0.12.0 build 30、公開済み。", "ja");
+    let eval_version = TextLanguageCheck::evaluate("Sonori 0.12.0 build 30、公開済み。", "ja");
     assert!(eval_version.accepted, "expected accepted: {eval_version:?}");
     assert_eq!(
-        TextLanguageCheck::strip_proper_nouns_and_versions(
-            "Sonori 0.12.0 build 30、公開済み。"
-        ),
+        TextLanguageCheck::strip_proper_nouns_and_versions("Sonori 0.12.0 build 30、公開済み。"),
         "build 、公開済み。"
     );
 

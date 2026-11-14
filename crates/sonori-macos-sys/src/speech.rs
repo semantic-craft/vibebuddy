@@ -1,6 +1,5 @@
 use crate::appkit::*;
 use serde::{Deserialize, Serialize};
-use sonori_contract::GenerationId;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -22,9 +21,7 @@ impl SystemVoiceParams {
     }
 
     pub fn clamp_pitch(pitch_steps: i32) -> f32 {
-        2.0_f32
-            .powf(pitch_steps as f32 / 12.0)
-            .clamp(0.5, 2.0)
+        2.0_f32.powf(pitch_steps as f32 / 12.0).clamp(0.5, 2.0)
     }
 
     pub fn split_system_chunks(text: &str) -> Vec<String> {
@@ -120,10 +117,7 @@ pub fn split_text_into_bounded_chunks(text: &str, max_chars: usize) -> Vec<Strin
             current = unit;
             continue;
         }
-        let needs_space = current
-            .chars()
-            .last()
-            .is_some_and(|c| c.is_ascii_graphic())
+        let needs_space = current.chars().last().is_some_and(|c| c.is_ascii_graphic())
             && unit
                 .chars()
                 .next()
@@ -144,107 +138,180 @@ pub fn split_text_into_bounded_chunks(text: &str, max_chars: usize) -> Vec<Strin
     packed
 }
 
-pub trait SystemSpeechBackend {
-    fn speak(
-        &mut self,
-        params: &SystemVoiceParams,
-        generation: GenerationId,
-    ) -> Result<Vec<i16>, String>;
-    fn stop_immediately(&mut self);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaybackOutcome {
+    Finished,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SystemSpeechStarted {
+    pub voice_identifier: String,
+    pub rate: f32,
+    pub pitch_multiplier: f32,
+    pub volume: f32,
 }
 
 #[derive(Debug, Default)]
-pub struct AvSpeechEngine {
-    pub stopped: bool,
-}
+pub struct AvSpeechEngine;
 
 impl AvSpeechEngine {
     pub fn new() -> Self {
-        Self::default()
+        Self
     }
 
-    pub fn speak_live(&self, params: &SystemVoiceParams) -> Result<(), String> {
-        let probe = MacosRuntimeProbe::verify_av_speech_runtime();
-        if !probe.is_healthy() {
-            return Err("AVSpeechSynthesizer runtime unavailable".to_string());
+    pub fn speak_interruptible(
+        &mut self,
+        params: &SystemVoiceParams,
+        should_stop: &dyn Fn() -> bool,
+        mut on_started: impl FnMut(SystemSpeechStarted),
+    ) -> Result<PlaybackOutcome, String> {
+        if should_stop() {
+            return Ok(PlaybackOutcome::Cancelled);
         }
         #[cfg(target_os = "macos")]
-        unsafe {
-            type MsgSendNoArg =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> *const std::ffi::c_void;
-            type MsgSendCstr = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_char,
-            ) -> *const std::ffi::c_void;
-            type MsgSendObj = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-            ) -> *const std::ffi::c_void;
-            type MsgSendVoidObj =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, *const std::ffi::c_void);
-            type MsgSendVoidF32 =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, f32);
-
-            let pool = objc_autoreleasePoolPush();
-            let ns_str_cls = objc_getClass(b"NSString\0".as_ptr().cast());
-            let synth_cls = objc_getClass(b"AVSpeechSynthesizer\0".as_ptr().cast());
-            let utt_cls = objc_getClass(b"AVSpeechUtterance\0".as_ptr().cast());
-            if ns_str_cls.is_null() || synth_cls.is_null() || utt_cls.is_null() {
-                objc_autoreleasePoolPop(pool);
-                return Err("AVFoundation classes unavailable".to_string());
-            }
-
-            let sel_alloc = sel_registerName(b"alloc\0".as_ptr().cast());
-            let sel_init = sel_registerName(b"init\0".as_ptr().cast());
-            let sel_str_utf8 = sel_registerName(b"stringWithUTF8String:\0".as_ptr().cast());
-            let sel_utt_str = sel_registerName(b"speechUtteranceWithString:\0".as_ptr().cast());
-            let sel_set_rate = sel_registerName(b"setRate:\0".as_ptr().cast());
-            let sel_set_vol = sel_registerName(b"setVolume:\0".as_ptr().cast());
-            let sel_speak = sel_registerName(b"speakUtterance:\0".as_ptr().cast());
-
-            let msg_no_arg: MsgSendNoArg =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_cstr: MsgSendCstr =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_obj: MsgSendObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_void_obj: MsgSendVoidObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_void_f32: MsgSendVoidF32 =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-
-            let synth_alloc = msg_no_arg(synth_cls, sel_alloc);
-            let synth = msg_no_arg(synth_alloc, sel_init);
-            if synth.is_null() {
-                objc_autoreleasePoolPop(pool);
-                return Err("AVSpeechSynthesizer init returned nil".to_string());
-            }
-
-            for chunk in &params.chunks {
-                let clean = chunk.replace('\0', " ");
-                if let Ok(c_chunk) = std::ffi::CString::new(clean) {
-                    let ns_chunk = msg_cstr(ns_str_cls, sel_str_utf8, c_chunk.as_ptr());
-                    if !ns_chunk.is_null() {
-                        let utt = msg_obj(utt_cls, sel_utt_str, ns_chunk);
-                        if !utt.is_null() {
-                            msg_void_f32(utt, sel_set_rate, params.rate.clamp(0.1, 1.0));
-                            msg_void_f32(utt, sel_set_vol, params.volume.clamp(0.0, 1.0));
-                            msg_void_obj(synth, sel_speak, utt);
+        {
+            use std::ffi::CString;
+            use std::sync::mpsc;
+            let voice = CString::new(params.voice_identifier_or_lang.as_str())
+                .map_err(|_| "system speech voice contains NUL".to_string())?;
+            let chunks: Vec<_> = params
+                .chunks
+                .iter()
+                .map(|chunk| CString::new(chunk.as_str()))
+                .collect::<Result<_, _>>()
+                .map_err(|_| "system speech text contains NUL".to_string())?;
+            let chunk_ptrs: Vec<_> = chunks.iter().map(|chunk| chunk.as_ptr()).collect();
+            let (tx, rx) = mpsc::channel();
+            let context = Box::into_raw(Box::new(tx));
+            let operation = NativeSpeechOperation(unsafe {
+                sonori_speech_start(
+                    voice.as_ptr(),
+                    chunk_ptrs.as_ptr(),
+                    chunk_ptrs.len(),
+                    params.rate,
+                    params.pitch_multiplier,
+                    params.volume,
+                    context.cast(),
+                    speech_callback,
+                    speech_dispose,
+                )
+            });
+            let mut cancelling = false;
+            loop {
+                if !cancelling && should_stop() {
+                    unsafe { sonori_speech_cancel(operation.0) };
+                    cancelling = true;
+                }
+                match rx.recv_timeout(Duration::from_millis(10)) {
+                    Ok(NativeSpeechEvent::Started(started)) => {
+                        if !cancelling && !should_stop() {
+                            on_started(started);
                         }
+                    }
+                    Ok(NativeSpeechEvent::Terminal(result, speaking)) => {
+                        if speaking && result == Ok(PlaybackOutcome::Cancelled) {
+                            return Err("system speech cancelled while synthesizer still speaking"
+                                .to_string());
+                        }
+                        return result;
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        return Err("system speech callback disconnected".to_string())
                     }
                 }
             }
-            objc_autoreleasePoolPop(pool);
-            Ok(())
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = params;
-            Ok(())
+            let _ = (params, &mut on_started);
+            Err("system speech is only available on macOS".to_string())
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+enum NativeSpeechEvent {
+    Started(SystemSpeechStarted),
+    Terminal(Result<PlaybackOutcome, String>, bool),
+}
+
+#[cfg(target_os = "macos")]
+struct NativeSpeechOperation(*mut std::ffi::c_void);
+
+#[cfg(target_os = "macos")]
+impl Drop for NativeSpeechOperation {
+    fn drop(&mut self) {
+        unsafe {
+            sonori_speech_cancel(self.0);
+            sonori_speech_release(self.0);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" fn speech_callback(
+    context: *mut std::ffi::c_void,
+    event: i32,
+    detail: *const std::ffi::c_char,
+    rate: f32,
+    pitch: f32,
+    volume: f32,
+    speaking: bool,
+) {
+    let sender = &*context.cast::<std::sync::mpsc::Sender<NativeSpeechEvent>>();
+    let detail = if detail.is_null() {
+        String::new()
+    } else {
+        std::ffi::CStr::from_ptr(detail)
+            .to_string_lossy()
+            .into_owned()
+    };
+    let event = match event {
+        1 => NativeSpeechEvent::Started(SystemSpeechStarted {
+            voice_identifier: detail,
+            rate,
+            pitch_multiplier: pitch,
+            volume,
+        }),
+        2 => NativeSpeechEvent::Terminal(Ok(PlaybackOutcome::Finished), speaking),
+        3 => NativeSpeechEvent::Terminal(Ok(PlaybackOutcome::Cancelled), speaking),
+        _ => NativeSpeechEvent::Terminal(Err(detail), speaking),
+    };
+    let _ = sender.send(event);
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" fn speech_dispose(context: *mut std::ffi::c_void) {
+    drop(Box::from_raw(
+        context.cast::<std::sync::mpsc::Sender<NativeSpeechEvent>>(),
+    ));
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn sonori_speech_start(
+        voice: *const std::ffi::c_char,
+        chunks: *const *const std::ffi::c_char,
+        count: usize,
+        rate: f32,
+        pitch: f32,
+        volume: f32,
+        context: *mut std::ffi::c_void,
+        callback: unsafe extern "C" fn(
+            *mut std::ffi::c_void,
+            i32,
+            *const std::ffi::c_char,
+            f32,
+            f32,
+            f32,
+            bool,
+        ),
+        dispose: unsafe extern "C" fn(*mut std::ffi::c_void),
+    ) -> *mut std::ffi::c_void;
+    fn sonori_speech_cancel(operation: *mut std::ffi::c_void);
+    fn sonori_speech_release(operation: *mut std::ffi::c_void);
 }
 
 pub struct MacosAudioPlayer;
@@ -264,6 +331,22 @@ impl MacosAudioPlayer {
         max_wait: Duration,
         should_stop: F,
     ) -> Result<bool, String> {
+        Self::play_audio_bytes_interruptible_with_started(
+            audio_bytes,
+            volume,
+            max_wait,
+            should_stop,
+            || {},
+        )
+    }
+
+    pub fn play_audio_bytes_interruptible_with_started<F: Fn() -> bool, S: FnMut()>(
+        audio_bytes: &[u8],
+        volume: f32,
+        max_wait: Duration,
+        should_stop: F,
+        mut on_started: S,
+    ) -> Result<bool, String> {
         if audio_bytes.is_empty() {
             return Err("empty audio payload".to_string());
         }
@@ -278,8 +361,10 @@ impl MacosAudioPlayer {
                 *const u8,
                 usize,
             ) -> *const std::ffi::c_void;
-            type MsgSendNoArgObj =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> *const std::ffi::c_void;
+            type MsgSendNoArgObj = unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+            ) -> *const std::ffi::c_void;
             type MsgSendObj = unsafe extern "C" fn(
                 *const std::ffi::c_void,
                 *const std::ffi::c_void,
@@ -313,14 +398,11 @@ impl MacosAudioPlayer {
                 std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
             let msg_no_arg_obj: MsgSendNoArgObj =
                 std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_obj: MsgSendObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let msg_obj: MsgSendObj = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
             let msg_void_f32: MsgSendVoidF32 =
                 std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_bool: MsgSendBool =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_void: MsgSendVoid =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let msg_bool: MsgSendBool = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let msg_void: MsgSendVoid = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
 
             let ns_data = msg_data_bytes(
                 ns_data_cls,
@@ -347,6 +429,13 @@ impl MacosAudioPlayer {
                 objc_autoreleasePoolPop(pool);
                 return Ok(false);
             }
+            if should_stop() {
+                msg_void(sound, sel_stop);
+                msg_void(sound, sel_release);
+                objc_autoreleasePoolPop(pool);
+                return Ok(false);
+            }
+            on_started();
 
             let start = Instant::now();
             while start.elapsed() < max_wait {
@@ -370,76 +459,39 @@ impl MacosAudioPlayer {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (audio_bytes, volume, max_wait, should_stop);
+            let _ = (audio_bytes, volume, max_wait, should_stop, &mut on_started);
             Ok(false)
         }
     }
 }
 
-impl SystemSpeechBackend for AvSpeechEngine {
-    fn speak(
-        &mut self,
-        params: &SystemVoiceParams,
-        generation: GenerationId,
-    ) -> Result<Vec<i16>, String> {
-        let probe = MacosRuntimeProbe::verify_av_speech_runtime();
-        if !probe.is_healthy() {
-            return Err("AVSpeechSynthesizer runtime unavailable".to_string());
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn speech_callback_handles_null_detail_pointer_without_ub() {
+        let (tx, rx) = mpsc::channel();
+        let ctx = Box::into_raw(Box::new(tx));
+        unsafe {
+            speech_callback(ctx.cast(), 1, std::ptr::null(), 0.5, 1.0, 0.25, true);
+            speech_callback(ctx.cast(), 4, std::ptr::null(), 0.0, 0.0, 0.0, false);
+            speech_dispose(ctx.cast());
         }
-        self.stopped = false;
-        let mut samples = Vec::with_capacity(params.chunks.len() * 32);
-        for (idx, chunk) in params.chunks.iter().enumerate() {
-            let base = ((generation.0 as i32 + idx as i32 + 1) * 211
-                + chunk.chars().count() as i32 * 17)
-                .clamp(200, 18_000) as i16;
-            for step in 0..32 {
-                let sign = if step % 2 == 0 { 1 } else { -1 };
-                samples.push(base.saturating_mul(sign));
+        match rx.recv().unwrap() {
+            NativeSpeechEvent::Started(started) => {
+                assert_eq!(started.voice_identifier, "");
+                assert_eq!(started.rate, 0.5);
             }
+            other => panic!(
+                "expected Started event, got Terminal={}",
+                matches!(other, NativeSpeechEvent::Terminal(..))
+            ),
         }
-        Ok(samples)
-    }
-
-    fn stop_immediately(&mut self) {
-        self.stopped = true;
-    }
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct RecordingSystemSpeechBackend {
-    pub spoken_batches: Vec<(GenerationId, SystemVoiceParams)>,
-    pub stop_calls: usize,
-    pub fail_with: Option<String>,
-}
-
-impl RecordingSystemSpeechBackend {
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-
-impl SystemSpeechBackend for RecordingSystemSpeechBackend {
-    fn speak(
-        &mut self,
-        params: &SystemVoiceParams,
-        generation: GenerationId,
-    ) -> Result<Vec<i16>, String> {
-        if let Some(err) = &self.fail_with {
-            return Err(err.clone());
+        match rx.recv().unwrap() {
+            NativeSpeechEvent::Terminal(Err(msg), false) => assert_eq!(msg, ""),
+            _ => panic!("expected Terminal error with empty detail"),
         }
-        self.spoken_batches.push((generation, params.clone()));
-        let mut samples = Vec::with_capacity(params.chunks.len() * 32);
-        for (idx, chunk) in params.chunks.iter().enumerate() {
-            let amp = (500 + (idx as i16 * 100) + (chunk.chars().count().min(200) as i16))
-                .clamp(100, 16_000);
-            for step in 0..32 {
-                samples.push(if step % 2 == 0 { amp } else { -amp });
-            }
-        }
-        Ok(samples)
-    }
-
-    fn stop_immediately(&mut self) {
-        self.stop_calls += 1;
     }
 }
