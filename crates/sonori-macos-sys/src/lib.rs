@@ -2,6 +2,7 @@ pub mod appkit;
 pub mod audio_player;
 pub mod capsule;
 pub mod focus;
+pub mod fsevents;
 pub mod http;
 pub mod isolation;
 pub mod keychain;
@@ -24,6 +25,7 @@ pub use focus::{
     FocusPlan, FocusStep, IsolatedSessionFocusBackend, MacosSessionFocusBackend,
     SessionFocusBackend,
 };
+pub use fsevents::{open_child_regular_file_nofollow, open_regular_file_nofollow, MacosFsEventWatcher};
 pub use http::MacosHttpClient;
 pub use isolation::{sha256_digest, sha256_hex_lower, sha256_hex_upper, VerificationSession};
 pub use keychain::{

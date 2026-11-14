@@ -1,16 +1,26 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    is_canonical_platform, BulletinSettings, PlatformDescriptor, PlaybackPolicySettings,
-    SourcePreferences, SpeakerDeliveryConfig, SpeakerDeliveryOverride, SpeakerIdentity,
-    SpeakerProfile, SummaryForm, SummaryProvider,
+    canonical_platforms, is_canonical_platform, BulletinSettings, PlatformDescriptor,
+    PlaybackPolicySettings, SourcePreferences, SpeakerDeliveryConfig, SpeakerDeliveryOverride,
+    SpeakerIdentity, SpeakerProfile, SummaryForm, SummaryProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
 pub fn is_platform_enabled(platform: &PlatformDescriptor, prefs: &SourcePreferences) -> bool {
     !prefs.hook_disabled_sources.contains(&platform.id)
         && (!platform.requires_opt_in || prefs.hook_enabled_sources.contains(&platform.id))
+}
+
+pub fn is_platform_id_enabled(platform_id: &str, prefs: &SourcePreferences) -> bool {
+    static PLATFORMS: OnceLock<Vec<PlatformDescriptor>> = OnceLock::new();
+    PLATFORMS
+        .get_or_init(canonical_platforms)
+        .iter()
+        .find(|p| p.id == platform_id)
+        .is_some_and(|p| is_platform_enabled(p, prefs))
 }
 
 pub fn platform_awaits_opt_in(platform: &PlatformDescriptor, prefs: &SourcePreferences) -> bool {

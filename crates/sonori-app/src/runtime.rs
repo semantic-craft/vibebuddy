@@ -3,6 +3,11 @@ use crate::credentials::spawn_credential_worker;
 use crate::editorial::{
     spawn_editorial_worker, EditorialCommand, VoiceDispatchTarget,
 };
+use crate::source_watchers::{
+    is_platform_watcher_managed, spawn_source_watch_coordinator, SourceCoordinatorCommand,
+    SourceCoordinatorState, SourceRootsOverride, SourceRunState,
+};
+use sonori_domain::is_platform_id_enabled;
 use sonori_contract::{
     BulletinContent, ConversationKey, EditorialRequest, GenerationId, IngestEvent,
     JumpFailureReason, PlaybackTransition, SessionLocator, SpeakerIdentity, SummaryForm,
@@ -94,6 +99,8 @@ pub enum RuntimeEvent {
         conversation_key: ConversationKey,
         failure: Option<JumpFailureReason>,
     },
+    SourceStatusUpdated { platform_id: String, epoch: u64, state: SourceRunState },
+    SourceIngest { platform_id: String, epoch: u64, events: Vec<IngestEvent> },
     PlaybackTransition(PlaybackTransition),
 }
 
@@ -115,7 +122,10 @@ pub struct AsyncResidentRuntime {
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
     event_tx: mpsc::Sender<RuntimeEvent>,
     event_rx: mpsc::Receiver<RuntimeEvent>,
-    source_prefs: Arc<Mutex<sonori_contract::SourcePreferences>>,
+    source_state: Arc<Mutex<SourceCoordinatorState>>,
+    source_coord_tx: mpsc::Sender<SourceCoordinatorCommand>,
+    source_coord_join: Option<JoinHandle<()>>,
+    source_roots: SourceRootsOverride,
     bound_hook_port: Option<u16>,
     is_isolated: bool,
     data_directory: Option<PathBuf>,
@@ -124,6 +134,13 @@ pub struct AsyncResidentRuntime {
 
 impl AsyncResidentRuntime {
     pub fn start(config: AsyncResidentRuntimeConfig) -> Self {
+        Self::start_with_roots(config, SourceRootsOverride::default())
+    }
+
+    pub fn start_with_roots(
+        config: AsyncResidentRuntimeConfig,
+        roots_override: SourceRootsOverride,
+    ) -> Self {
         let shutdown = Arc::new(AtomicBool::new(false));
         let audio_cancel_epoch = Arc::new(AtomicU64::new(0));
         let cancelled_reports = Arc::new(Mutex::new(BTreeSet::new()));
@@ -131,9 +148,13 @@ impl AsyncResidentRuntime {
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
         let (audio_tx, audio_rx) = mpsc::channel::<AudioWorkerCommand>();
+        let (source_coord_tx, source_coord_rx) = mpsc::channel::<SourceCoordinatorCommand>();
         let key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
-        let source_prefs = Arc::new(Mutex::new(config.source_preferences.clone()));
+        let source_state = Arc::new(Mutex::new(SourceCoordinatorState {
+            prefs: config.source_preferences.clone(),
+            epochs: BTreeMap::from([("grok-bot".to_string(), 1)]),
+        }));
 
         let mut workers = Vec::new();
         let mut bound_hook_port = None;
@@ -164,7 +185,7 @@ impl AsyncResidentRuntime {
                         }
                     }
                     let preview_mode = config.preview_mode;
-                    let hook_prefs = Arc::clone(&source_prefs);
+                    let hook_source_state = Arc::clone(&source_state);
                     let hook_is_isolated = config.is_isolated;
                     let hook_data_dir = config.data_directory.clone();
                     if let Ok(handle) = thread::Builder::new()
@@ -206,7 +227,7 @@ impl AsyncResidentRuntime {
                                             .map(|raw| raw.trim().to_string())
                                             .filter(|token| !token.is_empty())
                                             .collect();
-                                        let live_prefs = hook_prefs.lock().unwrap().clone();
+                                        let live_prefs = hook_source_state.lock().unwrap().prefs.clone();
                                         if let Ok((_, events)) = endpoint.handle_stream(
                                             &mut stream,
                                             &live_prefs,
@@ -278,6 +299,16 @@ impl AsyncResidentRuntime {
             workers.push(handle);
         }
 
+        let source_coord_join = spawn_source_watch_coordinator(
+            Arc::clone(&shutdown), config.is_isolated, roots_override.clone(),
+            Arc::clone(&source_state), source_coord_rx, event_tx.clone(),
+        )
+        .map_err(|err| {
+            let state = SourceRunState::Failed { detail: format!("无法启动来源协调线程: {err}") };
+            let _ = event_tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: "grok-bot".to_string(), epoch: 1, state });
+        })
+        .ok();
+
         Self {
             shutdown,
             audio_cancel_epoch,
@@ -287,7 +318,10 @@ impl AsyncResidentRuntime {
             audio_tx,
             event_tx,
             event_rx,
-            source_prefs,
+            source_state,
+            source_coord_tx,
+            source_coord_join,
+            source_roots: roots_override,
             bound_hook_port,
             is_isolated: config.is_isolated,
             data_directory: config.data_directory,
@@ -307,10 +341,29 @@ impl AsyncResidentRuntime {
         self.bound_hook_port
     }
 
-    pub fn update_source_preferences(&self, prefs: sonori_contract::SourcePreferences) {
-        if let Ok(mut guard) = self.source_prefs.lock() {
-            *guard = prefs;
-        }
+    pub fn source_epoch(&self, platform_id: &str) -> u64 {
+        self.source_state.lock().ok().and_then(|s| s.epochs.get(platform_id).copied()).unwrap_or(0)
+    }
+
+    pub fn manages_source(&self, platform_id: &str) -> bool {
+        is_platform_watcher_managed(platform_id, self.is_isolated, &self.source_roots)
+    }
+
+    pub fn update_source_preferences(&self, prefs: sonori_contract::SourcePreferences) -> bool {
+        let now_enabled = is_platform_id_enabled("grok-bot", &prefs);
+        let transitioned = self.source_state.lock().is_ok_and(|mut s| {
+            let was = is_platform_id_enabled("grok-bot", &s.prefs);
+            s.prefs = prefs;
+            if was != now_enabled {
+                let entry = s.epochs.entry("grok-bot".to_string()).or_insert(0);
+                *entry = entry.saturating_add(1);
+                true
+            } else {
+                false
+            }
+        });
+        let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Reconcile);
+        transitioned
     }
 
     pub fn dispatch(&self, cmd: RuntimeCommand) {
@@ -432,6 +485,7 @@ impl AsyncResidentRuntime {
                 let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
                 let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
                 let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
+                let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
             }
         }
     }
@@ -450,6 +504,12 @@ impl AsyncResidentRuntime {
         let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
         let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
         let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
+        let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
+        if self.source_coord_join.take().is_some_and(|h| h.join().is_err()) {
+            let epoch = self.source_epoch("grok-bot");
+            let state = SourceRunState::Failed { detail: "来源协调线程异常退出".to_string() };
+            let _ = self.event_tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: "grok-bot".to_string(), epoch, state });
+        }
         let handles: Vec<_> = self.workers.drain(..).collect();
         if handles.is_empty() {
             return;

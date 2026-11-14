@@ -1,4 +1,4 @@
-use crate::projection::DEFAULT_SYSTEM_VOICE;
+use crate::projection::{effective_platform_link, DEFAULT_SYSTEM_VOICE};
 use crate::snapshot::PersonaChipSnapshot;
 use crate::snapshot_bulletin::{project_bulletin_settings, BulletinSettingsSnapshot};
 use crate::state::{BrandTileSpec, HostRuntimeCore, SettingsTabId, StatusFilterId};
@@ -186,6 +186,7 @@ pub(crate) fn project_settings(
         .iter()
         .map(|p| {
             let desc = canonical.iter().find(|c| c.id == p.id);
+            let (link, link_label, _) = effective_platform_link(&core.session, p);
             PlatformDetailSettingSnapshot {
                 id: p.id.clone(),
                 name: p.name.clone(),
@@ -195,8 +196,8 @@ pub(crate) fn project_settings(
                 awaits_opt_in: p.awaits_opt_in,
                 speaker_policy: desc.map(|d| d.speaker_policy).unwrap_or(SpeakerPolicy::Project),
                 default_voice_id: p.default_voice_id.clone(),
-                link: p.link,
-                link_label: p.link.label(),
+                link,
+                link_label,
                 is_inspected: core.workbench.inspected_platform_id.as_deref() == Some(&p.id),
             }
         })
@@ -243,13 +244,14 @@ pub(crate) fn project_settings(
                 .iter()
                 .filter(|r| r.agent.source == p.id)
                 .count();
+            let (link, _, health_status) = effective_platform_link(&core.session, p);
             PlatformEvidenceRowSnapshot {
                 platform_id: p.id.clone(),
                 platform_name: p.name.clone(),
                 enabled: p.enabled,
-                link: p.link,
+                link,
                 received_reports: count,
-                health_status: if p.link.is_connected() { "正常" } else { "待接入" }.to_string(),
+                health_status,
             }
         })
         .collect();
@@ -322,7 +324,8 @@ pub(crate) fn project_onboarding(
         .platforms
         .iter()
         .map(|p| {
-            let hook_state = match p.link {
+            let (link, _, _) = effective_platform_link(&core.session, p);
+            let hook_state = match link {
                 PlatformLink::Watching | PlatformLink::External => OnboardingHookState::Listener,
                 PlatformLink::HookInstalled => OnboardingHookState::Installed,
                 PlatformLink::HookReceived { .. } => OnboardingHookState::PluginReceived,

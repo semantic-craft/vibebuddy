@@ -1,4 +1,6 @@
-use crate::projection::{build_persona_chips, speaker_display_name, DEFAULT_SYSTEM_VOICE};
+use crate::projection::{
+    build_persona_chips, effective_platform_link, speaker_display_name, DEFAULT_SYSTEM_VOICE,
+};
 use crate::snapshot::PersonaChipSnapshot;
 use crate::state::{
     BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
@@ -157,14 +159,15 @@ pub(crate) fn project_lineup_wall(
                 .iter()
                 .filter(|s| s.identity.source == p.id)
                 .count();
+            let (link, link_label, _) = effective_platform_link(&core.session, p);
             LineupPlatformRowSnapshot {
                 id: p.id.clone(),
                 name: p.name.clone(),
                 brand_tile: BrandTileSpec::for_platform(&p.id),
                 enabled: p.enabled,
                 awaits_opt_in: p.awaits_opt_in,
-                link: p.link,
-                link_label: p.link.label(),
+                link,
+                link_label,
                 speaker_count,
                 default_voice_id: p.default_voice_id.clone(),
                 is_selected: selected_platform == Some(p.id.as_str()),

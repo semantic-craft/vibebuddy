@@ -4,10 +4,12 @@ pub mod bootstrap;
 pub mod cli;
 pub mod credentials;
 pub mod editorial;
+pub mod grok_watcher;
 pub mod lifecycle;
 pub mod runtime;
 pub mod session;
 pub mod smoke;
+pub mod source_watchers;
 
 #[cfg(test)]
 mod tests;
@@ -26,3 +28,4 @@ pub use runtime::{
 };
 pub use session::LiveHostSession;
 pub use smoke::{SmokeReport, SmokeRunner};
+pub use source_watchers::{SourceRootsOverride, SourceRunState};

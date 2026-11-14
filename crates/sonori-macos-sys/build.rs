@@ -34,6 +34,8 @@ fn main() {
         "native/audio_player.h",
         "native/network.m",
         "native/network.h",
+        "native/fsevents.m",
+        "native/fsevents.h",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
@@ -52,6 +54,7 @@ fn main() {
         compile_objc("native/speech.m", &out, &target),
         compile_objc("native/audio_player.m", &out, &target),
         compile_objc("native/network.m", &out, &target),
+        compile_objc("native/fsevents.m", &out, &target),
     ];
     let _ = std::fs::remove_file(&archive);
     let mut ar = Command::new("ar");
@@ -66,4 +69,6 @@ fn main() {
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=sonori_speech");
     println!("cargo:rustc-link-lib=framework=AVFoundation");
+    println!("cargo:rustc-link-lib=framework=CoreServices");
+    println!("cargo:rustc-link-lib=framework=CoreFoundation");
 }
