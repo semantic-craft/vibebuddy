@@ -122,9 +122,7 @@ public struct CapsuleContentView: View {
     }
 
     private var surfaceColor: Color {
-        colorScheme == .dark
-            ? Color(.sRGB, red: 0.150, green: 0.141, blue: 0.130, opacity: 0.96)
-            : Color(.sRGB, red: 0.953, green: 0.941, blue: 0.918, opacity: 0.96)
+        CalmNativeTheme.Surface.card(colorScheme).opacity(0.96)
     }
 
     public var body: some View {

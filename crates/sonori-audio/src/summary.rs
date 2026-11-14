@@ -1,20 +1,11 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    FailureNoticeReason, GenerationId, SpeakerIdentity, SummaryForm, SummaryProvider,
-    VoiceProvider,
+    FailureNoticeReason, SpeakerIdentity, SummaryForm, SummaryProvider, VoiceProvider,
 };
 use sonori_macos_sys::TextLanguageCheck;
 use std::collections::VecDeque;
 
 use crate::notices::spoken_failure_notice;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SynthesisRequest {
-    pub provider: VoiceProvider,
-    pub voice_id: String,
-    pub text: String,
-    pub generation: GenerationId,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "error", content = "detail", rename_all = "camelCase")]

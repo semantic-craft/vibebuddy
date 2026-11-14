@@ -388,5 +388,28 @@
         "queue"
       ]
     }
+  ],
+  "personaInheritanceVectors": [
+    {
+      "description": "project speaker inherits platform persona when own override is unset while keeping global untouched",
+      "globalPersonaId": "serious",
+      "speakerPersonas": [
+        { "speaker": { "source": "codex", "sessionId": "__platform__" }, "personaId": "sajiao" }
+      ],
+      "target": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolvedPersona": "sajiao",
+      "expectedGlobalPersona": "serious"
+    },
+    {
+      "description": "project speaker explicit standard persona overrides global and platform persona without changing global",
+      "globalPersonaId": "serious",
+      "speakerPersonas": [
+        { "speaker": { "source": "codex", "sessionId": "__platform__" }, "personaId": "sajiao" },
+        { "speaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" }, "personaId": "standard" }
+      ],
+      "target": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+      "expectedResolvedPersona": "standard",
+      "expectedGlobalPersona": "serious"
+    }
   ]
 }

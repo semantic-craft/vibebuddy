@@ -25,7 +25,8 @@ mod tests {
     use sonori_contract::{
         canonical_platforms, CoreReducer, DomainCommand, DomainEffect, GenerationId, IngestEvent,
         PlatformDescriptor, PlaybackTransition, ReportPlaybackState, RetentionLimits,
-        SourcePreferences, SpeakerIdentity, SpeakerProfile, VoiceResolution, VoiceSource,
+        SourcePreferences, SpeakerIdentity, SpeakerProfile, UserIntent, VoiceResolution,
+        VoiceSource,
     };
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -302,6 +303,25 @@ mod tests {
         voice_inheritance_vectors: Vec<VoiceInheritanceVector>,
         intake_lifecycle_vectors: Vec<IntakeLifecycleVector>,
         persistence_sanitization_vectors: Vec<PersistenceSanitizationVector>,
+        persona_inheritance_vectors: Vec<PersonaInheritanceVector>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PersonaAssignmentVector {
+        speaker: SpeakerIdentity,
+        persona_id: Option<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PersonaInheritanceVector {
+        description: String,
+        global_persona_id: Option<String>,
+        speaker_personas: Vec<PersonaAssignmentVector>,
+        target: SpeakerIdentity,
+        expected_resolved_persona: Option<String>,
+        expected_global_persona: Option<String>,
     }
 
     #[derive(Debug, Deserialize)]
@@ -454,6 +474,37 @@ mod tests {
             for forbidden in vec.forbidden_substrings_in_serialized {
                 assert!(!serialized.contains(&forbidden), "{forbidden:?} in {}", vec.description);
             }
+        }
+
+        for vec in golden.persona_inheritance_vectors {
+            let mut state = CoreState::default();
+            state.apply(
+                DomainCommand::Intent(UserIntent::SetGlobalPersona {
+                    persona_id: vec.global_persona_id,
+                }),
+                100,
+            );
+            for assign in vec.speaker_personas {
+                state.apply(
+                    DomainCommand::Intent(UserIntent::SetSpeakerPersona {
+                        speaker: assign.speaker,
+                        persona_id: assign.persona_id,
+                    }),
+                    101,
+                );
+            }
+            assert_eq!(
+                state.settings.resolve_persona_id(&vec.target),
+                vec.expected_resolved_persona,
+                "{}",
+                vec.description
+            );
+            assert_eq!(
+                state.settings.playback.global_persona_id,
+                vec.expected_global_persona,
+                "{}",
+                vec.description
+            );
         }
     }
 }

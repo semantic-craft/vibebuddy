@@ -6,12 +6,13 @@ public enum ShellWindowId: String, Codable, CaseIterable, Hashable, Sendable {
     case lineup, settings, onboarding, menuPanelPreview
     public var isShellWindow: Bool { self != .menuPanelPreview }
     public var axIdentifier: String { self == .settings ? "settingsWindow" : rawValue }
+    public var allowsZoom: Bool { self != .settings }
     public var defaultContentSize: CGSize {
         switch self {
-        case .lineup: return CGSize(width: 1180, height: 740)
-        case .settings: return CGSize(width: 820, height: 620)
-        case .onboarding: return CGSize(width: 720, height: 620)
-        case .menuPanelPreview: return CGSize(width: 300, height: 420)
+        case .lineup: return CalmNativeTheme.Size.lineupWindow
+        case .settings: return CalmNativeTheme.Size.settingsWindow
+        case .onboarding: return CalmNativeTheme.Size.onboardingWindow
+        case .menuPanelPreview: return CalmNativeTheme.Size.menuPanelPreview
         }
     }
     public var defaultWindowTitle: String {
@@ -336,7 +337,8 @@ public struct ComboSampleSnapshot: Codable, Equatable, Sendable {
     public let sampleText: String; public let charCount: Int; public let synthesisInstruction: String; public let axPreviewId: String
 }
 public struct VoiceDrawerSnapshot: Codable, Equatable, Sendable {
-    public let isOpen: Bool; public let targetSpeaker: SpeakerIdentity?; public let speakerTitle: String
+    public let isOpen: Bool; public let targetSpeaker: SpeakerIdentity?; public let targetBrandTile: BrandTileSpec
+    public let speakerTitle: String
     public let scopeCaption: String; public let activeTab: DrawerTabId; public let tabs: [DrawerTabId]
     public let expandedComboField: DrawerComboField?; public let comboRows: [ComboRowSnapshot]
     public let voicePicker: VoicePickerSnapshot; public let personaOptions: [PersonaChipSnapshot]
@@ -364,7 +366,8 @@ public struct PlatformsSettingsSnapshot: Codable, Equatable, Sendable {
 public struct ProviderRowSnapshot: Codable, Equatable, Sendable {
     public let provider: VoiceProviderId; public let slug: String; public let brandTile: BrandTileSpec
     public let requiresApiKey: Bool; public let connectionState: ProviderConnectionState; public let statusText: String
-    public let primaryAction: ProviderAction?; public let hasStoredKey: Bool; public let showsOverflowMenu: Bool; public let defaultVoiceId: String
+    public let primaryAction: ProviderAction?; public let hasStoredKey: Bool; public let showsOverflowMenu: Bool
+    public let defaultVoiceId: String; public let lastError: String?
 }
 public struct VoicesSettingsSnapshot: Codable, Equatable, Sendable {
     public let providers: [ProviderRowSnapshot]; public let summaryProvider: SummaryProvider
@@ -385,7 +388,8 @@ public struct PlatformEvidenceRowSnapshot: Codable, Equatable, Sendable {
 }
 public struct StatusSettingsSnapshot: Codable, Equatable, Sendable {
     public let activeFilter: StatusFilterId; public let retainedReportsCount: Int; public let maxSessionsLimit: Int
-    public let maxReportsPerSession: Int; public let boundHookPort: UInt16?; public let platformEvidence: [PlatformEvidenceRowSnapshot]
+    public let maxReportsPerSession: Int; public let boundHookPort: UInt16?
+    public let platformEvidence: [PlatformEvidenceRowSnapshot]; public let lastError: String?
 }
 public struct ShellSettingsSnapshot: Codable, Equatable, Sendable {
     public let windowTitle: String; public let activeTab: SettingsTabId; public let sidebarItems: [SettingsSidebarItemSnapshot]

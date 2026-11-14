@@ -269,3 +269,54 @@ fn session_only_delivery_override_resolves_when_project_and_platform_are_unset()
         Some(sonori_contract::SummaryForm::Standard)
     );
 }
+
+#[test]
+fn set_speaker_persona_is_isolated_from_global_and_supports_reset_to_inherited() {
+    let mut core = CoreState::default();
+    let target = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/sonori".to_string(),
+    };
+    let peer = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/other".to_string(),
+    };
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetGlobalPersona {
+            persona_id: Some("serious".to_string()),
+        }),
+        10,
+    );
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetSpeakerPersona {
+            speaker: target.clone(),
+            persona_id: Some("huola".to_string()),
+        }),
+        11,
+    );
+
+    assert_eq!(core.settings.playback.global_persona_id.as_deref(), Some("serious"));
+    assert_eq!(core.settings.resolve_persona_id(&target).as_deref(), Some("huola"));
+    assert_eq!(core.settings.resolve_persona_id(&peer).as_deref(), Some("serious"));
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetSpeakerPersona {
+            speaker: target.clone(),
+            persona_id: Some("standard".to_string()),
+        }),
+        12,
+    );
+    assert_eq!(core.settings.resolve_persona_id(&target).as_deref(), Some("standard"));
+    assert_eq!(core.settings.playback.global_persona_id.as_deref(), Some("serious"));
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetSpeakerPersona {
+            speaker: target.clone(),
+            persona_id: None,
+        }),
+        13,
+    );
+    assert_eq!(core.settings.resolve_persona_id(&target).as_deref(), Some("serious"));
+    assert!(!core.settings.speaker_delivery.contains_key(&target));
+}

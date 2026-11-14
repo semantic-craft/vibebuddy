@@ -8,22 +8,10 @@ use crate::snapshot_settings::{project_onboarding, project_settings};
 use crate::state::{HostRuntimeCore, SuzuBellState};
 use sonori_contract::{
     canonical_platforms, persona_display_title, AxIdentifier, BroadcastMode, PlaybackPhase,
-    QuietMode, QuickPresetId, ReportPlaybackState, SpeakerIdentity, VoiceProvider,
+    QuietMode, QuickPresetId, ReportPlaybackState, SpeakerIdentity,
 };
 
 pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
-
-pub(crate) const ALL_PROVIDERS: [VoiceProvider; 9] = [
-    VoiceProvider::EdgeTTS,
-    VoiceProvider::Openai,
-    VoiceProvider::Qwen,
-    VoiceProvider::Doubao,
-    VoiceProvider::Gemini,
-    VoiceProvider::Grok,
-    VoiceProvider::Minimax,
-    VoiceProvider::Mimo,
-    VoiceProvider::Deepseek,
-];
 
 pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let store = core.session.core.app_store_snapshot(DEFAULT_SYSTEM_VOICE);

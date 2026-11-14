@@ -282,6 +282,7 @@ pub fn apply_credential_action(
             if trimmed.is_empty() {
                 return Err("voice key cannot be empty".to_string());
             }
+            core.session.credential_errors.remove(&provider);
             core.session.provider_states.insert(
                 provider,
                 ProviderConnectionState::Verified { env_managed: false },
@@ -295,6 +296,7 @@ pub fn apply_credential_action(
             wait_for_worker = true;
         }
         CredentialAction::DeleteVoiceKey { provider } => {
+            core.session.credential_errors.remove(&provider);
             core.session
                 .provider_states
                 .insert(provider, ProviderConnectionState::NotConnected);
@@ -311,6 +313,7 @@ pub fn apply_credential_action(
             core.session.apply_user_intent(UserIntent::SelectSummaryProvider { provider });
             core.workbench.summary_connected = true;
             let voice_slot = sonori_audio::summary_provider_voice_slot(provider);
+            core.session.credential_errors.remove(&voice_slot);
             core.session
                 .runtime
                 .dispatch(RuntimeCommand::SaveProviderSecret {
@@ -324,6 +327,7 @@ pub fn apply_credential_action(
                 core.workbench.summary_connected = false;
             }
             let voice_slot = sonori_audio::summary_provider_voice_slot(provider);
+            core.session.credential_errors.remove(&voice_slot);
             core.session
                 .runtime
                 .dispatch(RuntimeCommand::DeleteProviderSecret {

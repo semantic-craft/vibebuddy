@@ -28,6 +28,8 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         XCTAssertTrue(lineupWin1 === lineupWin2)
         XCTAssertEqual(lineupWin1.contentRect(forFrameRect: lineupWin1.frame).size, NSSize(width: 1180, height: 740))
         XCTAssertEqual(lineupWin1.accessibilityIdentifier(), "lineup")
+        XCTAssertTrue(lineupWin1.styleMask.contains(.resizable))
+        XCTAssertEqual(lineupWin1.standardWindowButton(.zoomButton)?.isEnabled, true)
 
         let shouldClose = delegate.windowShouldClose(lineupWin1)
         XCTAssertFalse(shouldClose)
@@ -42,6 +44,8 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         let settingsWin = delegate.ensureShellWindow(for: .settings)
         XCTAssertEqual(settingsWin.contentRect(forFrameRect: settingsWin.frame).size, NSSize(width: 820, height: 620))
         XCTAssertEqual(settingsWin.accessibilityIdentifier(), "settingsWindow")
+        XCTAssertFalse(settingsWin.styleMask.contains(.resizable))
+        XCTAssertEqual(settingsWin.standardWindowButton(.zoomButton)?.isEnabled, false)
 
         let onboardingWin = delegate.ensureShellWindow(for: .onboarding)
         XCTAssertEqual(onboardingWin.contentRect(forFrameRect: onboardingWin.frame).size, NSSize(width: 720, height: 620))

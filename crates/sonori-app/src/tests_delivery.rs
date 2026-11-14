@@ -234,3 +234,181 @@ fn speaker_audition_uses_resolved_platform_and_project_rate_and_volume() {
     }
     session.shutdown();
 }
+
+#[test]
+fn credential_read_and_delete_errors_surface_explicitly() {
+    use sonori_contract::{ProviderConnectionState, VoiceProvider};
+    use sonori_macos_sys::{
+        CredentialSlot, CredentialVault, KeychainBackend, KeychainRecord,
+        ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED, ERR_SEC_ITEM_NOT_FOUND,
+    };
+    use std::collections::BTreeMap;
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::sync::atomic::AtomicBool;
+    use std::time::Duration;
+
+    struct FailingVaultBackend {
+        values: Mutex<BTreeMap<String, String>>,
+    }
+
+    impl KeychainBackend for FailingVaultBackend {
+        fn copy_matching(&self, service: &str, _account: &str) -> Result<KeychainRecord, i32> {
+            if service.ends_with(".openai") {
+                Err(ERR_SEC_INTERACTION_NOT_ALLOWED)
+            } else if service.ends_with(".gemini") {
+                std::thread::sleep(Duration::from_millis(80));
+                Err(ERR_SEC_ITEM_NOT_FOUND)
+            } else if let Some(val) = self.values.lock().unwrap().get(service) {
+                Ok(KeychainRecord {
+                    value: val.clone(),
+                    label: Some(CredentialSlot::EXPECTED_LABEL.to_string()),
+                })
+            } else {
+                Err(ERR_SEC_ITEM_NOT_FOUND)
+            }
+        }
+
+        fn upsert(&self, _s: &str, _a: &str, _l: &str, _v: &str) -> Result<(), i32> {
+            Ok(())
+        }
+
+        fn delete(&self, service: &str, _account: &str) -> Result<(), i32> {
+            if service.ends_with(".grok") {
+                Err(ERR_SEC_AUTH_FAILED)
+            } else {
+                self.values.lock().unwrap().remove(service);
+                Ok(())
+            }
+        }
+    }
+
+    let mut initial = BTreeMap::new();
+    initial.insert(
+        CredentialSlot::Voice(VoiceProvider::Grok).service(),
+        "xai-persisted".to_string(),
+    );
+    let backend = Arc::new(FailingVaultBackend {
+        values: Mutex::new(initial),
+    });
+    let vault = CredentialVault::with_backend(backend, Duration::from_millis(20));
+
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let (cmd_tx, cmd_rx) = mpsc::channel();
+    let (ev_tx, ev_rx) = mpsc::channel();
+    let cache = Arc::new(Mutex::new(BTreeMap::new()));
+    let worker = crate::credentials::spawn_credential_worker_with_vault(
+        Arc::clone(&shutdown),
+        cmd_rx,
+        ev_tx,
+        cache,
+        vault,
+        false,
+        true,
+    )
+    .unwrap();
+
+    cmd_tx
+        .send(RuntimeCommand::DeleteProviderSecret {
+            provider: VoiceProvider::Grok,
+        })
+        .unwrap();
+    cmd_tx.send(RuntimeCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+
+    let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: None,
+        hook_token_file: None,
+        data_directory: None,
+        preview_mode: true,
+        source_preferences: Default::default(),
+    });
+    let mut session = LiveHostSession::new(CoreState::default(), runtime, None);
+    while let Ok(ev) = ev_rx.try_recv() {
+        session.apply_runtime_event(ev, 200);
+    }
+
+    assert_eq!(
+        session.provider_states.get(&VoiceProvider::Openai),
+        Some(&ProviderConnectionState::KeychainReadDenied)
+    );
+    assert_eq!(
+        session.provider_states.get(&VoiceProvider::Gemini),
+        Some(&ProviderConnectionState::KeychainTimedOut)
+    );
+    assert_eq!(
+        session.provider_states.get(&VoiceProvider::Grok),
+        Some(&ProviderConnectionState::Verified { env_managed: false })
+    );
+    assert!(session.credential_errors.contains_key(&VoiceProvider::Openai));
+    assert!(session.credential_errors.contains_key(&VoiceProvider::Gemini));
+    assert!(session.credential_errors.contains_key(&VoiceProvider::Grok));
+    assert!(session.last_error.is_some());
+    session.shutdown();
+}
+
+#[test]
+fn hook_bind_and_install_failures_surface_in_last_error() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let busy_port = listener.local_addr().unwrap().port();
+    let root = std::env::temp_dir().join(format!("sonori-err-vis-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let gemini_dir = root.join(".gemini/config");
+    std::fs::create_dir_all(&gemini_dir).unwrap();
+    std::fs::write(gemini_dir.join("hooks.json"), "{ not valid json").unwrap();
+
+    let mut core = CoreState::default();
+    let _ = sonori_domain::set_platform_enabled(
+        "antigravity",
+        true,
+        &mut core.settings.preferences,
+    );
+    let state_path = root.join("state.json");
+    let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: Some(busy_port),
+        hook_token_file: None,
+        data_directory: Some(root.clone()),
+        preview_mode: false,
+        source_preferences: core.settings.preferences.clone(),
+    });
+    let mut session = LiveHostSession::new(core, runtime, Some(state_path));
+
+    assert!(session.drain_runtime_events());
+    let bind_err = session.last_error.clone().expect("bind failure expected");
+    assert!(bind_err.contains(&busy_port.to_string()));
+
+    session.apply_user_intent(UserIntent::SetAutomaticSpeech { enabled: false });
+    assert_eq!(session.last_error.as_deref(), Some(bind_err.as_str()));
+
+    drop(listener);
+    let runtime2 = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: None,
+        hook_token_file: None,
+        data_directory: Some(root.clone()),
+        preview_mode: true,
+        source_preferences: session.core.settings.preferences.clone(),
+    });
+    let mut install_session = LiveHostSession::new(
+        CoreState::default(),
+        runtime2,
+        Some(root.join("state2.json")),
+    );
+    install_session.apply_user_intent(UserIntent::SetPlatformEnabled {
+        platform_id: "antigravity".to_string(),
+        enabled: true,
+    });
+    install_session.apply_user_intent(UserIntent::InstallPlatformHook {
+        platform_id: "antigravity".to_string(),
+    });
+    let install_err = install_session
+        .last_error
+        .clone()
+        .expect("hook install error should survive PersistSettingsOnly");
+    assert!(install_err.contains("antigravity"));
+
+    install_session.shutdown();
+    session.shutdown();
+    let _ = std::fs::remove_dir_all(&root);
+}

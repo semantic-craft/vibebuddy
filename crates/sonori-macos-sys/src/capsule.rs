@@ -213,6 +213,10 @@ impl HostShellMachine {
         self.window_instance_ids.get(&window).copied()
     }
 
+    pub fn window_allows_zoom(&self, window: ShellWindowId) -> bool {
+        window.allows_zoom()
+    }
+
     pub fn step(&mut self, transition: HostTransition) -> ActivationPolicy {
         match transition {
             HostTransition::OpenWindow { window } => {

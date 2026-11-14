@@ -20,9 +20,13 @@ pub struct LiveHostSession {
     pub core: CoreState,
     pub machine: HostShellMachine,
     pub provider_states: BTreeMap<VoiceProvider, ProviderConnectionState>,
+    pub credential_errors: BTreeMap<VoiceProvider, String>,
     pub runtime: AsyncResidentRuntime,
     pub state_json_path: Option<PathBuf>,
     pub last_error: Option<String>,
+    persistence_error: Option<String>,
+    hook_bind_error: Option<String>,
+    hook_install_error: Option<String>,
 }
 
 impl LiveHostSession {
@@ -40,10 +44,28 @@ impl LiveHostSession {
             core,
             machine,
             provider_states: BTreeMap::new(),
+            credential_errors: BTreeMap::new(),
             runtime,
             state_json_path,
             last_error: None,
+            persistence_error: None,
+            hook_bind_error: None,
+            hook_install_error: None,
         }
+    }
+
+    pub fn set_persistence_error(&mut self, error: Option<String>) {
+        self.persistence_error = error;
+        self.sync_last_error();
+    }
+
+    fn sync_last_error(&mut self) {
+        self.last_error = self
+            .hook_bind_error
+            .clone()
+            .or_else(|| self.hook_install_error.clone())
+            .or_else(|| self.persistence_error.clone())
+            .or_else(|| self.credential_errors.values().next().cloned());
     }
 
     pub fn audition_command_for_speaker(
@@ -187,8 +209,8 @@ impl LiveHostSession {
             } else if matches!(effect, DomainEffect::PersistSettingsOnly) {
                 if let Some(path) = &self.state_json_path {
                     match StateBootstrap::save_domain_settings_atomically(path, &self.core.settings) {
-                        Ok(()) => self.last_error = None,
-                        Err(err) => self.last_error = Some(err),
+                        Ok(()) => self.set_persistence_error(None),
+                        Err(err) => self.set_persistence_error(Some(err)),
                     }
                 }
             }
@@ -213,6 +235,12 @@ impl LiveHostSession {
                     rate: 1.0,
                     volume: 1.0,
                 });
+            }
+            UserIntent::TriggerVoiceProviderAction {
+                provider: _,
+                action: ProviderAction::RetryRead,
+            } => {
+                self.runtime.dispatch(RuntimeCommand::RefreshCredentials);
             }
             UserIntent::PreviewAnnouncementSample => {
                 let speaker = SpeakerIdentity::platform_speaker("codex");
@@ -250,7 +278,14 @@ impl LiveHostSession {
                 if let Some(pid) = PlatformId::from_slug(platform_id) {
                     if let Some(safe_home) = self.safe_hook_home_dir() {
                         let installer = HookInstaller::new(safe_home);
-                        let _ = installer.install(pid, EMBEDDED_HOOK_SCRIPT);
+                        match installer.install(pid, EMBEDDED_HOOK_SCRIPT) {
+                            Ok(()) => self.hook_install_error = None,
+                            Err(err) => {
+                                self.hook_install_error =
+                                    Some(format!("安装 {platform_id} Hook 失败: {err:?}"));
+                            }
+                        }
+                        self.sync_last_error();
                     }
                 }
             }
@@ -258,7 +293,14 @@ impl LiveHostSession {
                 if let Some(pid) = PlatformId::from_slug(platform_id) {
                     if let Some(safe_home) = self.safe_hook_home_dir() {
                         let installer = HookInstaller::new(safe_home);
-                        let _ = installer.uninstall(pid);
+                        match installer.uninstall(pid) {
+                            Ok(()) => self.hook_install_error = None,
+                            Err(err) => {
+                                self.hook_install_error =
+                                    Some(format!("卸载 {platform_id} Hook 失败: {err:?}"));
+                            }
+                        }
+                        self.sync_last_error();
                     }
                 }
             }
@@ -310,7 +352,13 @@ impl LiveHostSession {
             .unwrap_or_default()
             .as_secs() as i64;
         for ev in events {
-            match ev {
+            self.apply_runtime_event(ev, now_secs);
+        }
+        true
+    }
+
+    pub(crate) fn apply_runtime_event(&mut self, ev: RuntimeEvent, now_secs: i64) {
+        match ev {
                 RuntimeEvent::HookIngest(ingest_events) => {
                     for ingest in ingest_events {
                         if ingest.is_opening {
@@ -320,23 +368,38 @@ impl LiveHostSession {
                         self.apply_domain_effects(effects);
                     }
                 }
+                RuntimeEvent::HookBindFailed { port, error } => {
+                    self.hook_bind_error = Some(format!(
+                        "本机 Hook 端口 127.0.0.1:{port} 绑定失败: {error}"
+                    ));
+                    self.sync_last_error();
+                }
                 RuntimeEvent::CredentialStatusUpdated {
                     provider,
                     connected,
                     env_managed,
+                    state,
                     error,
                 } => {
-                    let st = if connected {
-                        ProviderConnectionState::Verified { env_managed }
-                    } else if error.is_some() {
-                        ProviderConnectionState::TestFailed {
-                            reason: SpeechErrorCode::Credentials,
-                            env_managed,
+                    let st = state.unwrap_or_else(|| {
+                        if connected {
+                            ProviderConnectionState::Verified { env_managed }
+                        } else if error.is_some() {
+                            ProviderConnectionState::TestFailed {
+                                reason: SpeechErrorCode::Credentials,
+                                env_managed,
+                            }
+                        } else {
+                            ProviderConnectionState::NotConnected
                         }
-                    } else {
-                        ProviderConnectionState::NotConnected
-                    };
+                    });
                     self.provider_states.insert(provider, st);
+                    if let Some(err) = error {
+                        self.credential_errors.insert(provider, err);
+                    } else {
+                        self.credential_errors.remove(&provider);
+                    }
+                    self.sync_last_error();
                 }
                 RuntimeEvent::ProviderAuditionFinished { provider, error } => {
                     let env_managed = self.provider_states
@@ -385,9 +448,7 @@ impl LiveHostSession {
                     let effects = self.core.apply(DomainCommand::Playback(tr), now_secs);
                     self.apply_domain_effects(effects);
                 }
-            }
         }
-        true
     }
 
     pub fn shutdown(&mut self) {

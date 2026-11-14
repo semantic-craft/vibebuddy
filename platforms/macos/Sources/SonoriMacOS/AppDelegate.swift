@@ -339,14 +339,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             return existing
         }
         let size = kind.defaultContentSize
+        var styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
+        if kind.allowsZoom {
+            styleMask.insert(.resizable)
+        }
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: styleMask,
             backing: .buffered,
             defer: false
         )
         window.title = kind.defaultWindowTitle
         window.setContentSize(size)
+        window.standardWindowButton(.zoomButton)?.isEnabled = kind.allowsZoom
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.setAccessibilityIdentifier(kind.axIdentifier)

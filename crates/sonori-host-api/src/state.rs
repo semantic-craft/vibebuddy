@@ -5,7 +5,7 @@ use sonori_app::{
 };
 use sonori_contract::{
     OnboardingStep, ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeakerProfile,
-    VoiceProvider,
+    SummaryProvider, VoiceProvider,
 };
 use sonori_domain::CoreState;
 use sonori_macos_sys::VerificationSession;
@@ -322,7 +322,7 @@ impl HostRuntimeCore {
         });
 
         let mut session = LiveHostSession::new(core, runtime, state_json_path);
-        session.last_error = load_error;
+        session.set_persistence_error(load_error);
         if args.is_isolated() {
             let ready = ProviderConnectionState::IsolatedReady { env_managed: false };
             session.provider_states.insert(VoiceProvider::EdgeTTS, ready.clone());
@@ -356,23 +356,18 @@ impl HostRuntimeCore {
             .provider_states
             .get(&slot)
             .is_some_and(ProviderConnectionState::has_stored_key)
-            || [
-                VoiceProvider::Openai,
-                VoiceProvider::Gemini,
-                VoiceProvider::Grok,
-                VoiceProvider::Deepseek,
-                VoiceProvider::Qwen,
-            ]
-            .into_iter()
-            .any(|p| {
-                matches!(
-                    self.session.provider_states.get(&p),
-                    Some(
-                        ProviderConnectionState::Verified { .. }
-                            | ProviderConnectionState::SavedUntested { .. }
+            || SummaryProvider::ALL
+                .into_iter()
+                .map(sonori_audio::summary_provider_voice_slot)
+                .any(|p| {
+                    matches!(
+                        self.session.provider_states.get(&p),
+                        Some(
+                            ProviderConnectionState::Verified { .. }
+                                | ProviderConnectionState::SavedUntested { .. }
+                        )
                     )
-                )
-            });
+                });
     }
 
     pub fn poll_and_advance(&mut self) -> u64 {

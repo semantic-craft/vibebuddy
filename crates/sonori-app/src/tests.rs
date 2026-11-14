@@ -68,11 +68,11 @@ fn cli_args_parses_all_verification_and_preview_flags() {
 }
 
 #[test]
-fn smoke_runner_passes_all_40_required_golden_checks() {
+fn smoke_runner_passes_all_required_golden_checks() {
     let raw = include_str!("../../../Tests/golden/host_smoke_invariants.json");
     let golden: GoldenSmokeFile = serde_json::from_str(raw).expect("valid golden json");
     let report = SmokeRunner::execute(4242, "SonoriUISmoke-test");
-    assert_eq!(golden.required_smoke_checks.len(), 40);
+    assert_eq!(golden.required_smoke_checks.len(), 39);
     for check in &golden.required_smoke_checks {
         assert_eq!(
             report.checks.get(check).map(String::as_str),
@@ -353,7 +353,7 @@ fn one_shot_and_bounded_hold_lifecycle_clean_up_isolated_session() {
     assert_eq!(smoke_files.len(), 1);
     let report_raw = fs::read_to_string(&smoke_files[0]).unwrap();
     let report: SmokeReport = serde_json::from_str(&report_raw).unwrap();
-    assert_eq!(report.checks.len(), 40);
+    assert_eq!(report.checks.len(), 39);
     assert!(report.checks.values().all(|v| v == "passed"));
 
     let leftover_sessions: Vec<PathBuf> = fs::read_dir(&test_tmp)

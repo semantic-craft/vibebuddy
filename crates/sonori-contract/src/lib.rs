@@ -42,7 +42,9 @@ mod tests {
     fn activation_policy_compute_matches_golden_cases() {
         let raw = include_str!("../../../Tests/golden/host_smoke_invariants.json");
         let golden: GoldenHostFile = serde_json::from_str(raw).expect("valid host golden json");
-        assert_eq!(golden.required_smoke_checks.len(), 40);
+        assert_eq!(golden.required_smoke_checks.len(), 39);
+        assert!(ShellWindowId::Lineup.allows_zoom());
+        assert!(!ShellWindowId::Settings.allows_zoom());
         for case in golden.activation_policy_cases {
             let has_shell = case.visible_windows.iter().any(|w| w.is_shell_window());
             assert_eq!(

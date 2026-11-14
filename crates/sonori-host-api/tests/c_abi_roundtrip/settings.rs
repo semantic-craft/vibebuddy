@@ -191,3 +191,71 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn set_speaker_persona_updates_drawer_and_hook_bind_failure_surfaces_over_c_abi() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let busy_port = listener.local_addr().unwrap().port();
+    let config = CString::new(
+        json!({"uiSmokeTest": true, "lineupPreview": true, "hookPort": busy_port}).to_string(),
+    )
+    .unwrap();
+    let runtime = unsafe { sonori_runtime_create_with_cli_json(config.as_ptr()) };
+    assert!(!runtime.is_null());
+
+    let initial = read_snapshot(runtime);
+    assert!(
+        initial
+            .settings
+            .status
+            .last_error
+            .as_deref()
+            .is_some_and(|e| e.contains(&busy_port.to_string())),
+        "expected hook bind error on busy port {busy_port}, got {:?}",
+        initial.settings.status.last_error
+    );
+    assert_eq!(initial.voice_drawer.target_brand_tile.id, "codex");
+
+    assert_eq!(
+        dispatch_json(
+            runtime,
+            json!({"intent": "setGlobalPersona", "persona_id": "serious"})
+        ),
+        SONORI_STATUS_OK
+    );
+    let after_global = read_snapshot(runtime);
+    assert_eq!(
+        after_global
+            .voice_drawer
+            .persona_options
+            .iter()
+            .find(|c| c.is_selected)
+            .map(|c| c.id.as_str()),
+        Some("serious")
+    );
+
+    let target = json!({"source": "codex", "sessionId": "project:/Users/dev/sonori"});
+    assert_eq!(
+        dispatch_json(
+            runtime,
+            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": "sajiao"})
+        ),
+        SONORI_STATUS_OK
+    );
+    let after_speaker = read_snapshot(runtime);
+    assert_eq!(
+        after_speaker.settings.personas.global_persona_id.as_deref(),
+        Some("serious")
+    );
+    assert_eq!(
+        after_speaker
+            .voice_drawer
+            .persona_options
+            .iter()
+            .find(|c| c.is_selected)
+            .map(|c| c.id.as_str()),
+        Some("sajiao")
+    );
+
+    unsafe { sonori_runtime_destroy(runtime) };
+}

@@ -7,8 +7,9 @@ use sonori_contract::{
     canonical_platforms, is_canonical_platform, AppStoreSnapshot, BroadcastMode, CoreReducer,
     DomainCommand, DomainEffect, EditorialRequest, GenerationId, IngestEvent, PlatformLink,
     PlatformSnapshotEntry, PlaybackPhase, PlaybackTransition, QuietMode, QuickPresetId,
-    ReportPlaybackState, RetentionLimits, SpeakerIdentity, SpeakerPolicy, SpeakerProfile,
-    SpeakerSnapshotEntry, SummaryForm, UserIntent, ViewModelSnapshot, VoiceResolution,
+    ReportPlaybackState, RetentionLimits, SpeakerDeliveryOverride, SpeakerIdentity, SpeakerPolicy,
+    SpeakerProfile, SpeakerSnapshotEntry, SummaryForm, UserIntent, ViewModelSnapshot,
+    VoiceResolution,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -474,6 +475,27 @@ impl CoreReducer for CoreState {
                         .map(|id| id.trim().to_string())
                         .filter(|id| !id.is_empty() && id != "standard");
                     effects.push(DomainEffect::PersistSettingsOnly);
+                }
+                UserIntent::SetSpeakerPersona {
+                    speaker,
+                    persona_id,
+                } => {
+                    if is_canonical_platform(&speaker.source) {
+                        self.ensure_speaker_provisioned(&speaker);
+                        let cleaned = persona_id
+                            .map(|id| id.trim().to_string())
+                            .filter(|id| !id.is_empty());
+                        self.settings.delivery_mut(speaker.clone()).persona_id = cleaned;
+                        if self
+                            .settings
+                            .speaker_delivery
+                            .get(&speaker)
+                            .is_some_and(SpeakerDeliveryOverride::is_empty)
+                        {
+                            self.settings.speaker_delivery.remove(&speaker);
+                        }
+                        effects.push(DomainEffect::PersistSettingsOnly);
+                    }
                 }
                 UserIntent::InstallPlatformHook { .. }
                 | UserIntent::UninstallPlatformHook { .. } => {

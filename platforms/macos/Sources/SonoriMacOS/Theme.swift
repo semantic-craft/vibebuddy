@@ -59,6 +59,7 @@ public enum CalmNativeTheme {
         public static let settingsSidebarWidth: CGFloat = 170
         public static let onboardingWindow = CGSize(width: 720, height: 620)
         public static let onboardingSourceLabelWidth: CGFloat = 110
+        public static let menuPanelPreview = CGSize(width: 300, height: 420)
     }
 
     public static func color(hex: String) -> Color {
@@ -72,23 +73,6 @@ public enum CalmNativeTheme {
             return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
         }
         return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
-    }
-
-    public static func brandSpec(forPlatform platformId: String) -> BrandTileSpec {
-        switch platformId {
-        case "deepseek-harness":
-            return BrandTileSpec(id: "deepseek-harness", label: "DeepSeek Harness", hexColor: "#3B5384", iconKind: "appIcon", iconToken: "deepseek-harness")
-        case "codex":
-            return BrandTileSpec(id: "codex", label: "Codex", hexColor: "#23211E", iconKind: "svgPath", iconToken: "Paths.openai")
-        case "antigravity":
-            return BrandTileSpec(id: "antigravity", label: "Antigravity", hexColor: "#3B5B7C", iconKind: "appIcon", iconToken: "antigravity")
-        case "grok-bot":
-            return BrandTileSpec(id: "grok-bot", label: "Grok Bot", hexColor: "#397B84", iconKind: "appIcon", iconToken: "grok-bot")
-        case "herdr":
-            return BrandTileSpec(id: "herdr", label: "Herdr", hexColor: "#2E7D6B", iconKind: "appIcon", iconToken: "herdr")
-        default:
-            return BrandTileSpec(id: platformId, label: platformId, hexColor: "#6E6A63", iconKind: "svgPath", iconToken: "Paths.apple")
-        }
     }
 }
 

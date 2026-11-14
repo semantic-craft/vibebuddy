@@ -264,8 +264,21 @@ public struct ShellSettingsView: View {
                             Text("\(card.statusText) · 默认音色 \(card.defaultVoiceId)")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
+                            if let error = card.lastError, !error.isEmpty {
+                                Text(error)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.red)
+                                    .accessibilityIdentifier("sonori.settings.voices.error.\(card.slug)")
+                            }
                         }
                         Spacer()
+                        if card.primaryAction == .retryRead {
+                            Button("重新读取") {
+                                bridge.send(.triggerVoiceProviderAction(provider: card.provider, action: .retryRead))
+                            }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("sonori.settings.voices.retry.\(card.slug)")
+                        }
                         Button("试听") {
                             bridge.send(.triggerVoiceProviderAction(provider: card.provider, action: .test))
                         }
@@ -377,8 +390,23 @@ public struct ShellSettingsView: View {
                 Text("收件箱保留 \(vm.status.retainedReportsCount) 条")
                 Text("会话上限 \(vm.status.maxSessionsLimit)")
                 Text("单会话上限 \(vm.status.maxReportsPerSession)")
+                Text(vm.status.boundHookPort.map { "监听端口 127.0.0.1:\($0)" } ?? "本地监听未绑定")
             }
             .font(.system(size: 12, weight: .medium).monospacedDigit())
+            if let error = vm.status.lastError, !error.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                    Text(error)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base).fill(CalmNativeTheme.Surface.card(colorScheme)))
+                .accessibilityIdentifier("sonori.settings.status.lastError")
+            }
             Picker(
                 "筛选",
                 selection: Binding(get: { vm.status.activeFilter }, set: { bridge.send(.selectStatusFilter($0)) })

@@ -32,6 +32,7 @@ public enum HostIntent: Equatable, Sendable {
     case selectSummaryProvider(SummaryProvider)
     case selectSummaryForm(SummaryForm)
     case setGlobalPersona(String?)
+    case setSpeakerPersona(speaker: SpeakerIdentity, personaId: String?)
     case previewPersona(String)
     case installPlatformHook(platformId: String)
     case uninstallPlatformHook(platformId: String)
@@ -149,6 +150,8 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "selectSummaryForm", "form": form.rawValue]
         case .setGlobalPersona(let id):
             return ["intent": "setGlobalPersona", "persona_id": id ?? NSNull()]
+        case .setSpeakerPersona(let speaker, let id):
+            return ["intent": "setSpeakerPersona", "speaker": Self.speakerDict(speaker), "persona_id": id ?? NSNull()]
         case .previewPersona(let id):
             return ["intent": "previewPersona", "persona_id": id]
         case .installPlatformHook(let id):
