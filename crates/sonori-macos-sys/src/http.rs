@@ -1,5 +1,7 @@
-use crate::appkit::*;
 use std::collections::BTreeMap;
+use std::ffi::{CStr, CString};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 pub struct MacosHttpClient;
 
@@ -11,253 +13,309 @@ impl MacosHttpClient {
         body: &[u8],
         timeout_secs: f64,
     ) -> Result<(u16, BTreeMap<String, String>, Vec<u8>), String> {
+        Self::execute_interruptible(url, method, headers, body, timeout_secs, || false)
+    }
+
+    pub fn execute_interruptible<F: Fn() -> bool>(
+        url: &str,
+        method: &str,
+        headers: &[(String, String)],
+        body: &[u8],
+        timeout_secs: f64,
+        should_stop: F,
+    ) -> Result<(u16, BTreeMap<String, String>, Vec<u8>), String> {
+        if should_stop() {
+            return Err("http request cancelled".to_string());
+        }
         #[cfg(target_os = "macos")]
-        unsafe {
-            type MsgSendCstr = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_char,
-            ) -> *const std::ffi::c_void;
-            type MsgSendObj = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-            ) -> *const std::ffi::c_void;
-            type MsgSendReqInit = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                usize,
-                f64,
-            ) -> *const std::ffi::c_void;
-            type MsgSendVoidObj =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, *const std::ffi::c_void);
-            type MsgSendVoidTwoObj = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-            );
-            type MsgSendDataBytes = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const u8,
-                usize,
-            ) -> *const std::ffi::c_void;
-            type MsgSendSyncReq = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                *mut *const std::ffi::c_void,
-                *mut *const std::ffi::c_void,
-            ) -> *const std::ffi::c_void;
-            type MsgSendNoArgObj =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> *const std::ffi::c_void;
-            type MsgSendNoArgCstr =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> *const std::ffi::c_char;
-            type MsgSendNoArgIsize =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> isize;
-            type MsgSendNoArgUsize =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> usize;
-            type MsgSendNoArgBytes =
-                unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> *const u8;
-            type MsgSendIndexObj = unsafe extern "C" fn(
-                *const std::ffi::c_void,
-                *const std::ffi::c_void,
-                usize,
-            ) -> *const std::ffi::c_void;
-
-            let pool = objc_autoreleasePoolPush();
-            let ns_str_cls = objc_getClass(b"NSString\0".as_ptr().cast());
-            let ns_url_cls = objc_getClass(b"NSURL\0".as_ptr().cast());
-            let ns_req_cls = objc_getClass(b"NSMutableURLRequest\0".as_ptr().cast());
-            let ns_data_cls = objc_getClass(b"NSData\0".as_ptr().cast());
-            let ns_conn_cls = objc_getClass(b"NSURLConnection\0".as_ptr().cast());
-
-            if ns_str_cls.is_null()
-                || ns_url_cls.is_null()
-                || ns_req_cls.is_null()
-                || ns_data_cls.is_null()
-                || ns_conn_cls.is_null()
-            {
-                objc_autoreleasePoolPop(pool);
-                return Err("Foundation networking classes unavailable".to_string());
-            }
-
-            let sel_str_utf8 = sel_registerName(b"stringWithUTF8String:\0".as_ptr().cast());
-            let sel_url_str = sel_registerName(b"URLWithString:\0".as_ptr().cast());
-            let sel_req_init = sel_registerName(
-                b"requestWithURL:cachePolicy:timeoutInterval:\0"
-                    .as_ptr()
-                    .cast(),
-            );
-            let sel_set_method = sel_registerName(b"setHTTPMethod:\0".as_ptr().cast());
-            let sel_set_header =
-                sel_registerName(b"setValue:forHTTPHeaderField:\0".as_ptr().cast());
-            let sel_data_bytes = sel_registerName(b"dataWithBytes:length:\0".as_ptr().cast());
-            let sel_set_body = sel_registerName(b"setHTTPBody:\0".as_ptr().cast());
-            let sel_send_sync = sel_registerName(
-                b"sendSynchronousRequest:returningResponse:error:\0"
-                    .as_ptr()
-                    .cast(),
-            );
-            let sel_loc_desc = sel_registerName(b"localizedDescription\0".as_ptr().cast());
-            let sel_utf8 = sel_registerName(b"UTF8String\0".as_ptr().cast());
-            let sel_status_code = sel_registerName(b"statusCode\0".as_ptr().cast());
-            let sel_all_headers = sel_registerName(b"allHeaderFields\0".as_ptr().cast());
-            let sel_all_keys = sel_registerName(b"allKeys\0".as_ptr().cast());
-            let sel_count = sel_registerName(b"count\0".as_ptr().cast());
-            let sel_obj_at = sel_registerName(b"objectAtIndex:\0".as_ptr().cast());
-            let sel_obj_for = sel_registerName(b"objectForKey:\0".as_ptr().cast());
-            let sel_description = sel_registerName(b"description\0".as_ptr().cast());
-            let sel_length = sel_registerName(b"length\0".as_ptr().cast());
-            let sel_bytes = sel_registerName(b"bytes\0".as_ptr().cast());
-
-            let msg_cstr: MsgSendCstr =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_obj: MsgSendObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_req_init: MsgSendReqInit =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_void_obj: MsgSendVoidObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_void_two_obj: MsgSendVoidTwoObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_data_bytes: MsgSendDataBytes =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_sync_req: MsgSendSyncReq =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_no_arg_obj: MsgSendNoArgObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_no_arg_cstr: MsgSendNoArgCstr =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_no_arg_isize: MsgSendNoArgIsize =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_no_arg_usize: MsgSendNoArgUsize =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_no_arg_bytes: MsgSendNoArgBytes =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_index_obj: MsgSendIndexObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-
-            let make_nsstr = |s: &str| -> Option<*const std::ffi::c_void> {
-                let clean = s.replace('\0', "");
-                let c = std::ffi::CString::new(clean).ok()?;
-                let ptr = msg_cstr(ns_str_cls, sel_str_utf8, c.as_ptr());
-                if ptr.is_null() {
-                    None
-                } else {
-                    Some(ptr)
-                }
-            };
-
-            let read_nsstr = |obj: *const std::ffi::c_void| -> Option<String> {
-                if obj.is_null() {
-                    return None;
-                }
-                let desc = msg_no_arg_obj(obj, sel_description);
-                let target = if desc.is_null() { obj } else { desc };
-                let c_ptr = msg_no_arg_cstr(target, sel_utf8);
-                if c_ptr.is_null() {
-                    None
-                } else {
-                    Some(std::ffi::CStr::from_ptr(c_ptr).to_string_lossy().into_owned())
-                }
-            };
-
-            let Some(ns_url_str) = make_nsstr(url) else {
-                objc_autoreleasePoolPop(pool);
-                return Err("invalid URL string".to_string());
-            };
-            let ns_url = msg_obj(ns_url_cls, sel_url_str, ns_url_str);
-            if ns_url.is_null() {
-                objc_autoreleasePoolPop(pool);
-                return Err(format!("NSURL rejected url: {url}"));
-            }
-
-            let req = msg_req_init(ns_req_cls, sel_req_init, ns_url, 1usize, timeout_secs.max(1.0));
-            if req.is_null() {
-                objc_autoreleasePoolPop(pool);
-                return Err("NSMutableURLRequest creation failed".to_string());
-            }
-
-            if let Some(ns_method) = make_nsstr(method) {
-                msg_void_obj(req, sel_set_method, ns_method);
-            }
-
+        {
+            let c_url = CString::new(url).map_err(|_| "invalid URL string".to_string())?;
+            let c_method = CString::new(method).map_err(|_| "invalid HTTP method".to_string())?;
+            let mut c_headers_storage = Vec::with_capacity(headers.len());
             for (k, v) in headers {
-                if let (Some(nk), Some(nv)) = (make_nsstr(k), make_nsstr(v)) {
-                    msg_void_two_obj(req, sel_set_header, nv, nk);
-                }
+                let ck = CString::new(k.replace('\0', ""))
+                    .map_err(|_| "invalid header name".to_string())?;
+                let cv = CString::new(v.replace('\0', ""))
+                    .map_err(|_| "invalid header value".to_string())?;
+                c_headers_storage.push((ck, cv));
             }
+            let c_headers: Vec<SonoriHttpHeader> = c_headers_storage
+                .iter()
+                .map(|(k, v)| SonoriHttpHeader {
+                    name: k.as_ptr(),
+                    value: v.as_ptr(),
+                })
+                .collect();
 
-            if !body.is_empty() {
-                let ns_body = msg_data_bytes(ns_data_cls, sel_data_bytes, body.as_ptr(), body.len());
-                if !ns_body.is_null() {
-                    msg_void_obj(req, sel_set_body, ns_body);
-                }
-            }
-
-            let mut resp_ptr: *const std::ffi::c_void = std::ptr::null();
-            let mut err_ptr: *const std::ffi::c_void = std::ptr::null();
-            let data_ptr = msg_sync_req(
-                ns_conn_cls,
-                sel_send_sync,
-                req,
-                &mut resp_ptr,
-                &mut err_ptr,
-            );
-
-            if !err_ptr.is_null() {
-                let desc_obj = msg_no_arg_obj(err_ptr, sel_loc_desc);
-                let msg = read_nsstr(desc_obj).unwrap_or_else(|| "NSURLConnection error".to_string());
-                objc_autoreleasePoolPop(pool);
-                return Err(msg);
-            }
-
-            let status_code = if resp_ptr.is_null() {
-                200u16
-            } else {
-                msg_no_arg_isize(resp_ptr, sel_status_code).clamp(0, 999) as u16
+            let (tx, rx) =
+                mpsc::channel::<Result<(u16, BTreeMap<String, String>, Vec<u8>), String>>();
+            let context = Box::into_raw(Box::new(tx));
+            let mut err_buf = [0u8; 512];
+            let handle = unsafe {
+                sonori_http_start(
+                    c_url.as_ptr(),
+                    c_method.as_ptr(),
+                    c_headers.as_ptr(),
+                    c_headers.len(),
+                    if body.is_empty() {
+                        std::ptr::null()
+                    } else {
+                        body.as_ptr()
+                    },
+                    body.len(),
+                    timeout_secs,
+                    context.cast(),
+                    http_callback,
+                    http_dispose,
+                    err_buf.as_mut_ptr().cast(),
+                    err_buf.len(),
+                )
             };
+            if handle.is_null() {
+                drop(unsafe {
+                    Box::from_raw(
+                        context
+                            .cast::<mpsc::Sender<Result<(u16, BTreeMap<String, String>, Vec<u8>), String>>>(),
+                    )
+                });
+                let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
+                    .to_string_lossy()
+                    .into_owned();
+                return Err(if message.is_empty() {
+                    "NSURLSession request failed to start".to_string()
+                } else {
+                    message
+                });
+            }
 
-            let mut out_headers = BTreeMap::new();
-            if !resp_ptr.is_null() {
-                let hdr_dict = msg_no_arg_obj(resp_ptr, sel_all_headers);
-                if !hdr_dict.is_null() {
-                    let keys_arr = msg_no_arg_obj(hdr_dict, sel_all_keys);
-                    if !keys_arr.is_null() {
-                        let count = msg_no_arg_usize(keys_arr, sel_count);
-                        for i in 0..count {
-                            let k_obj = msg_index_obj(keys_arr, sel_obj_at, i);
-                            let v_obj = msg_obj(hdr_dict, sel_obj_for, k_obj);
-                            if let (Some(k_str), Some(v_str)) = (read_nsstr(k_obj), read_nsstr(v_obj)) {
-                                out_headers.insert(k_str.to_ascii_lowercase(), v_str);
+            let op = NativeHttpOperation(handle);
+            let mut cancelling = false;
+            let mut cancel_deadline: Option<Instant> = None;
+            loop {
+                if !cancelling && should_stop() {
+                    unsafe { sonori_http_cancel(op.0) };
+                    cancelling = true;
+                    cancel_deadline = Some(Instant::now() + Duration::from_millis(120));
+                }
+
+                match rx.recv_timeout(Duration::from_millis(10)) {
+                    Ok(Ok(response)) => {
+                        if cancelling || should_stop() {
+                            return Err("http request cancelled".to_string());
+                        }
+                        return Ok(response);
+                    }
+                    Ok(Err(err)) => return Err(err),
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        return Err("http request callback disconnected".to_string());
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        if let Some(deadline) = cancel_deadline {
+                            if Instant::now() >= deadline {
+                                return Err("http request cancelled".to_string());
                             }
                         }
                     }
                 }
             }
-
-            let out_bytes = if data_ptr.is_null() {
-                Vec::new()
-            } else {
-                let len = msg_no_arg_usize(data_ptr, sel_length);
-                let ptr = msg_no_arg_bytes(data_ptr, sel_bytes);
-                if len == 0 || ptr.is_null() {
-                    Vec::new()
-                } else {
-                    std::slice::from_raw_parts(ptr, len).to_vec()
-                }
-            };
-
-            objc_autoreleasePoolPop(pool);
-            Ok((status_code, out_headers, out_bytes))
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (url, method, headers, body, timeout_secs);
+            let _ = (url, method, headers, body, timeout_secs, should_stop);
             Err("MacosHttpClient is only supported on macOS".to_string())
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+struct SonoriHttpHeader {
+    name: *const std::ffi::c_char,
+    value: *const std::ffi::c_char,
+}
+
+#[cfg(target_os = "macos")]
+struct NativeHttpOperation(*mut std::ffi::c_void);
+
+#[cfg(target_os = "macos")]
+impl Drop for NativeHttpOperation {
+    fn drop(&mut self) {
+        unsafe {
+            sonori_http_cancel(self.0);
+            sonori_http_release(self.0);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" fn http_callback(
+    context: *mut std::ffi::c_void,
+    status: u16,
+    headers: *const SonoriHttpHeader,
+    header_count: usize,
+    body: *const u8,
+    body_len: usize,
+    cancelled: bool,
+    timed_out: bool,
+    error_message: *const std::ffi::c_char,
+) {
+    type Outcome = Result<(u16, BTreeMap<String, String>, Vec<u8>), String>;
+    let sender = &*context.cast::<mpsc::Sender<Outcome>>();
+    let result = if cancelled {
+        Err("http request cancelled".to_string())
+    } else if timed_out {
+        let msg = cstr_to_string(error_message, "HTTP request timed out");
+        Err(format!("timedOut: {msg}"))
+    } else if !error_message.is_null() {
+        Err(cstr_to_string(error_message, "NSURLSession error"))
+    } else {
+        let mut out_headers = BTreeMap::new();
+        if !headers.is_null() && header_count > 0 {
+            let slice = std::slice::from_raw_parts(headers, header_count);
+            for hdr in slice {
+                if !hdr.name.is_null() && !hdr.value.is_null() {
+                    let k = CStr::from_ptr(hdr.name)
+                        .to_string_lossy()
+                        .to_ascii_lowercase();
+                    let v = CStr::from_ptr(hdr.value).to_string_lossy().into_owned();
+                    out_headers.insert(k, v);
+                }
+            }
+        }
+        let out_bytes = if body.is_null() || body_len == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(body, body_len).to_vec()
+        };
+        Ok((status, out_headers, out_bytes))
+    };
+    let _ = sender.send(result);
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn cstr_to_string(ptr: *const std::ffi::c_char, default: &str) -> String {
+    if ptr.is_null() {
+        default.to_string()
+    } else {
+        let s = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+        if s.is_empty() {
+            default.to_string()
+        } else {
+            s
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" fn http_dispose(context: *mut std::ffi::c_void) {
+    type Outcome = Result<(u16, BTreeMap<String, String>, Vec<u8>), String>;
+    drop(Box::from_raw(context.cast::<mpsc::Sender<Outcome>>()));
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn sonori_http_start(
+        url: *const std::ffi::c_char,
+        method: *const std::ffi::c_char,
+        headers: *const SonoriHttpHeader,
+        header_count: usize,
+        body: *const u8,
+        body_len: usize,
+        timeout_secs: f64,
+        context: *mut std::ffi::c_void,
+        callback: unsafe extern "C" fn(
+            *mut std::ffi::c_void,
+            u16,
+            *const SonoriHttpHeader,
+            usize,
+            *const u8,
+            usize,
+            bool,
+            bool,
+            *const std::ffi::c_char,
+        ),
+        dispose: unsafe extern "C" fn(*mut std::ffi::c_void),
+        error_buf: *mut std::ffi::c_char,
+        error_buf_len: usize,
+    ) -> *mut std::ffi::c_void;
+    fn sonori_http_cancel(handle: *mut std::ffi::c_void);
+    fn sonori_http_release(handle: *mut std::ffi::c_void);
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[test]
+    fn http_client_blocks_redirects_and_lowercases_headers() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        let hits = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let (mut stream, _) = listener.accept().unwrap();
+                hits.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let redirect_url = format!("http://127.0.0.1:{port}/redirected");
+                let resp = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: {redirect_url}\r\nX-Test-Header: MixedCase\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnope"
+                );
+                stream.write_all(resp.as_bytes()).unwrap();
+            });
+            let url = format!("http://127.0.0.1:{port}/start");
+            let (status, headers, body) =
+                MacosHttpClient::execute(&url, "GET", &[], &[], 3.0).expect("302 response");
+            assert_eq!(status, 302);
+            assert_eq!(body, b"nope");
+            assert_eq!(
+                headers.get("x-test-header").map(String::as_str),
+                Some("MixedCase")
+            );
+            assert!(headers.contains_key("location"));
+        });
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn http_client_cancels_stalled_request_when_should_stop_flips() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        let release_server = std::sync::Arc::new(AtomicBool::new(false));
+        let release_clone = release_server.clone();
+        let server_thread = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            for _ in 0..50 {
+                if release_clone.load(Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let stop = AtomicBool::new(false);
+        let t0 = Instant::now();
+        let res = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(60));
+                stop.store(true, Ordering::SeqCst);
+            });
+            let url = format!("http://127.0.0.1:{port}/slow");
+            MacosHttpClient::execute_interruptible(&url, "POST", &[], b"{}", 15.0, || {
+                stop.load(Ordering::SeqCst)
+            })
+        });
+        let elapsed = t0.elapsed();
+        release_server.store(true, Ordering::SeqCst);
+        let _ = server_thread.join();
+        assert!(res.is_err(), "expected cancellation error, got {res:?}");
+        assert!(
+            elapsed < Duration::from_millis(400),
+            "cancellation took too long: {elapsed:?}"
+        );
     }
 }

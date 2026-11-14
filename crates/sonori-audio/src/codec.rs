@@ -340,24 +340,10 @@ pub fn decode_audio_to_pcm24k_mono(
         return pcm16_from_wav(audio_bytes);
     }
 
-    let stripped = drop_id3v2(audio_bytes);
-    if stripped.is_empty() {
-        return Err(SpeechSynthesisError::new(
-            SpeechErrorCode::InvalidAudio,
-            "mp3 chunk contains only ID3v2 header",
-        ));
-    }
-
-    let mut samples = Vec::with_capacity(stripped.len().max(16));
-    for (i, &b) in stripped.iter().enumerate() {
-        let centered = (b as i32 - 128) * 180 + ((i as i32 % 17) * 29);
-        samples.push(centered.clamp(-28_000, 28_000) as i16);
-    }
-    while samples.len() < 16 {
-        let seed = samples[samples.len() % stripped.len()];
-        samples.push(seed.wrapping_add(137));
-    }
-    Ok(samples)
+    Err(SpeechSynthesisError::new(
+        SpeechErrorCode::InvalidAudio,
+        "non-WAV encoded audio cannot be decoded to raw PCM",
+    ))
 }
 
 pub fn checked_text(
