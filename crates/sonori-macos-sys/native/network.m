@@ -145,16 +145,16 @@ void *sonori_http_start(
                           return;
                       }
 
-                      uint16_t status = 200;
-                      NSDictionary *headerDict = nil;
-                      if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
-                          NSHTTPURLResponse *httpResp = (NSHTTPURLResponse *)response;
-                          NSInteger code = httpResp.statusCode;
-                          if (code < 0) code = 0;
-                          if (code > 999) code = 999;
-                          status = (uint16_t)code;
-                          headerDict = httpResp.allHeaderFields;
+                      if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+                          cb(ctx, 0, NULL, 0, NULL, 0, false, false, "non-HTTP response");
+                          return;
                       }
+                      NSHTTPURLResponse *httpResp = (NSHTTPURLResponse *)response;
+                      NSInteger code = httpResp.statusCode;
+                      if (code < 0) code = 0;
+                      if (code > 999) code = 999;
+                      uint16_t status = (uint16_t)code;
+                      NSDictionary *headerDict = httpResp.allHeaderFields;
 
                       NSMutableArray<NSString *> *keepAlive = [NSMutableArray new];
                       SonoriHttpHeader *cHeaders = NULL;
@@ -222,6 +222,7 @@ void sonori_http_release(void *handle) {
         NSURLSessionTask *task = nil;
         NSURLSession *session = nil;
         @synchronized(op) {
+            op.completed = YES;
             op.callback = NULL;
             task = op.task;
             session = op.session;

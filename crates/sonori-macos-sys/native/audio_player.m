@@ -29,14 +29,15 @@ static void sonori_write_error(char *buf, size_t buf_len, NSString *message) {
 }
 
 - (void)emitTerminal:(BOOL)finished detail:(NSString *)detail {
+    SonoriAudioPlayerOperation *strongSelf = self;
     SonoriAudioPlayerCallback cb = NULL;
     void *ctx = NULL;
-    @synchronized(self) {
-        if (self.terminal) return;
-        self.terminal = YES;
-        cb = self.callback;
-        ctx = self.context;
-        self.callback = NULL;
+    @synchronized(strongSelf) {
+        if (strongSelf.terminal) return;
+        strongSelf.terminal = YES;
+        cb = strongSelf.callback;
+        ctx = strongSelf.context;
+        strongSelf.callback = NULL;
     }
     if (cb) {
         const char *utf8 = detail ? detail.UTF8String : NULL;
@@ -46,12 +47,16 @@ static void sonori_write_error(char *buf, size_t buf_len, NSString *message) {
 
 - (void)audioPlayerDidFinishPlaying:(AVAudioPlayer *)player successfully:(BOOL)flag {
     (void)player;
-    [self emitTerminal:flag detail:flag ? nil : @"audio playback finished unsuccessfully"];
+    @autoreleasepool {
+        [self emitTerminal:flag detail:flag ? nil : @"audio playback finished unsuccessfully"];
+    }
 }
 
 - (void)audioPlayerDecodeErrorDidOccur:(AVAudioPlayer *)player error:(NSError *)error {
     (void)player;
-    [self emitTerminal:NO detail:error.localizedDescription ?: @"audio decode error"];
+    @autoreleasepool {
+        [self emitTerminal:NO detail:error.localizedDescription ?: @"audio decode error"];
+    }
 }
 @end
 

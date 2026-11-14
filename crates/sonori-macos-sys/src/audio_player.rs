@@ -130,10 +130,13 @@ impl MacosAudioPlayer {
                     } else {
                         rx.recv_timeout(Duration::from_millis(25))
                     };
-                    if let Ok(result) = grace {
-                        return result;
+                    match grace {
+                        Ok(result) => return result,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            return Err("audio player callback disconnected".to_string());
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => return Ok(true),
                     }
-                    return Ok(true);
                 }
 
                 if Instant::now() >= deadline {
@@ -157,7 +160,6 @@ struct NativeAudioPlayerOperation(*mut std::ffi::c_void);
 impl Drop for NativeAudioPlayerOperation {
     fn drop(&mut self) {
         unsafe {
-            sonori_audio_player_stop(self.0);
             sonori_audio_player_release(self.0);
         }
     }

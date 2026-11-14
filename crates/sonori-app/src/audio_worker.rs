@@ -73,11 +73,11 @@ pub fn execute_http_wire_request(
         .iter()
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let body_bytes = spec
-        .body_json
-        .as_ref()
-        .and_then(|j| serde_json::to_vec(j).ok())
-        .unwrap_or_default();
+    let body_bytes = match &spec.body_json {
+        Some(j) => serde_json::to_vec(j)
+            .map_err(|_| SpeechErrorCode::Configuration.as_str().to_string())?,
+        None => Vec::new(),
+    };
     let (status, resp_headers, raw_body) = MacosHttpClient::execute_interruptible(
         url,
         &spec.method,
@@ -116,6 +116,16 @@ fn execute_cloud_tts_job<F: Fn() -> bool>(
         1.0
     } else {
         job.rate.clamp(0.5, 2.0)
+    };
+    let player_rate = match provider {
+        VoiceProvider::Gemini | VoiceProvider::Mimo => resolved_rate,
+        VoiceProvider::Openai
+        | VoiceProvider::Grok
+        | VoiceProvider::Minimax
+        | VoiceProvider::Doubao
+        | VoiceProvider::Deepseek
+        | VoiceProvider::Qwen
+        | VoiceProvider::EdgeTTS => 1.0,
     };
     let volume_percent = (job.volume.clamp(0.0, 2.0) * 100.0).round() as u8;
     for text in chunks {
@@ -157,7 +167,7 @@ fn execute_cloud_tts_job<F: Fn() -> bool>(
         }
         let audio =
             parse_provider_response(provider, &response).map_err(|e| e.code.as_str().to_string())?;
-        if (job.should_stop)() || !play(&audio, resolved_rate)? {
+        if (job.should_stop)() || !play(&audio, player_rate)? {
             return Ok(false);
         }
     }
@@ -615,5 +625,93 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn cloud_playback_applies_speed_exactly_once_for_server_vs_client_rate_providers() {
+        let wav = sonori_audio::wrap_pcm16_as_wav(&[0i16; 240], 24_000);
+        let wav_b64 = base64_encode(&wav);
+
+        let openai_job = SynthesisJob {
+            provider: Some(VoiceProvider::Openai),
+            voice_id: "alloy",
+            text: "Speed once test.",
+            rate: 1.5,
+            volume: 0.0,
+            generation: GenerationId(20),
+            api_key: Some("fixture-key"),
+            is_isolated: false,
+            should_stop: &|| false,
+        };
+        let mut wire_speed = None;
+        let mut openai_player_rate = None;
+        assert_eq!(
+            execute_cloud_tts_job(
+                VoiceProvider::Openai,
+                &openai_job,
+                |spec, _| {
+                    wire_speed = spec
+                        .body_json
+                        .as_ref()
+                        .and_then(|j| j.get("speed"))
+                        .and_then(|v| v.as_f64());
+                    Ok(ProviderWireResponse {
+                        http_status: 200,
+                        date_header: None,
+                        body_text: None,
+                        body_base64: Some(wav_b64.clone()),
+                        ws_text_events: vec![],
+                        ws_binary_frames_base64: vec![],
+                    })
+                },
+                |_, rate| {
+                    openai_player_rate = Some(rate);
+                    Ok(true)
+                }
+            ),
+            Ok(true)
+        );
+        assert_eq!(wire_speed, Some(1.5));
+        assert_eq!(openai_player_rate, Some(1.0));
+
+        let gemini_job = SynthesisJob {
+            provider: Some(VoiceProvider::Gemini),
+            voice_id: "Kore",
+            text: "Client rate test.",
+            rate: 1.5,
+            volume: 0.0,
+            generation: GenerationId(21),
+            api_key: Some("fixture-key"),
+            is_isolated: false,
+            should_stop: &|| false,
+        };
+        let gemini_json = serde_json::json!({
+            "status": "completed",
+            "outputs": [{"content": [{"mime_type": "audio/wav", "data": wav_b64}]}]
+        })
+        .to_string();
+        let mut gemini_player_rate = None;
+        assert_eq!(
+            execute_cloud_tts_job(
+                VoiceProvider::Gemini,
+                &gemini_job,
+                |_, _| {
+                    Ok(ProviderWireResponse {
+                        http_status: 200,
+                        date_header: None,
+                        body_text: Some(gemini_json.clone()),
+                        body_base64: None,
+                        ws_text_events: vec![],
+                        ws_binary_frames_base64: vec![],
+                    })
+                },
+                |_, rate| {
+                    gemini_player_rate = Some(rate);
+                    Ok(true)
+                }
+            ),
+            Ok(true)
+        );
+        assert_eq!(gemini_player_rate, Some(1.5));
     }
 }

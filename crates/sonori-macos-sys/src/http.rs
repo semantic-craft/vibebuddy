@@ -33,9 +33,9 @@ impl MacosHttpClient {
             let c_method = CString::new(method).map_err(|_| "invalid HTTP method".to_string())?;
             let mut c_headers_storage = Vec::with_capacity(headers.len());
             for (k, v) in headers {
-                let ck = CString::new(k.replace('\0', ""))
+                let ck = CString::new(k.as_str())
                     .map_err(|_| "invalid header name".to_string())?;
-                let cv = CString::new(v.replace('\0', ""))
+                let cv = CString::new(v.as_str())
                     .map_err(|_| "invalid header value".to_string())?;
                 c_headers_storage.push((ck, cv));
             }
@@ -141,7 +141,6 @@ struct NativeHttpOperation(*mut std::ffi::c_void);
 impl Drop for NativeHttpOperation {
     fn drop(&mut self) {
         unsafe {
-            sonori_http_cancel(self.0);
             sonori_http_release(self.0);
         }
     }
@@ -317,5 +316,13 @@ mod tests {
             elapsed < Duration::from_millis(400),
             "cancellation took too long: {elapsed:?}"
         );
+    }
+
+    #[test]
+    fn http_client_rejects_nul_bytes_in_headers() {
+        let bad_name = vec![("X-Bad\0Name".to_string(), "ok".to_string())];
+        assert!(MacosHttpClient::execute("http://127.0.0.1:1/", "GET", &bad_name, &[], 1.0).is_err());
+        let bad_val = vec![("X-Good".to_string(), "bad\0value".to_string())];
+        assert!(MacosHttpClient::execute("http://127.0.0.1:1/", "GET", &bad_val, &[], 1.0).is_err());
     }
 }
