@@ -120,6 +120,7 @@ fn silent_bulletin_emits_zero_tts_and_keeps_slip_visited_after_jump() {
                 headline: "sonori · 全部测试通过待合并".to_string(),
                 lead: "单元验证已完成，等待确认合并。".to_string(),
                 highlights: vec!["风险：无".to_string()],
+                spoken: None,
             },
         },
         112,
@@ -284,4 +285,60 @@ fn domain_settings_persists_bulletin_preferences_without_leaking_slips_or_locato
             grow_downward: false,
         }
     );
+}
+
+#[test]
+fn legacy_grok_summary_provider_deserializes_as_none_and_triage_setting_persists() {
+    let grok_json = r#"{"schemaVersion":3,"summaryProvider":"grok"}"#;
+    let migrated = DomainSettings::from_raw_state_json(grok_json).expect("legacy grok migrates");
+    assert_eq!(migrated.summary_provider, None);
+    assert_eq!(migrated.summary_provider(), sonori_contract::SummaryProvider::Openai);
+
+    let null_json = r#"{"schemaVersion":3,"summaryProvider":null}"#;
+    let nulls = DomainSettings::from_raw_state_json(null_json).expect("null migrates");
+    assert_eq!(nulls.summary_provider, None);
+
+    let valid_json = r#"{"schemaVersion":3,"summaryProvider":"deepseek"}"#;
+    let valid = DomainSettings::from_raw_state_json(valid_json).expect("deepseek loads");
+    assert_eq!(valid.summary_provider, Some(sonori_contract::SummaryProvider::Deepseek));
+
+    let mut state = CoreState::default();
+    state.apply(
+        DomainCommand::Intent(UserIntent::SetBroadcastMode {
+            mode: BroadcastMode::VoiceAndBulletin,
+        }),
+        399,
+    );
+    let effects = state.apply(
+        DomainCommand::Intent(UserIntent::SetDecisionTriageEnabled { enabled: true }),
+        400,
+    );
+    assert!(state.settings.bulletin.decision_triage_enabled);
+    assert!(effects.contains(&DomainEffect::PersistSettingsOnly));
+
+    state.apply(
+        DomainCommand::Intent(UserIntent::SetGlobalPersona {
+            persona_id: Some("huola".to_string()),
+        }),
+        401,
+    );
+    let ingest_effects = state.apply(
+        DomainCommand::Ingest(make_event(
+            "rep-persona",
+            "/Users/dev/sonori",
+            "sess-persona",
+            "全部测试通过，是否合并？",
+            None,
+            402,
+        )),
+        402,
+    );
+    let editorial = ingest_effects
+        .iter()
+        .find_map(|eff| match eff {
+            DomainEffect::PrepareEditorial(req) => Some(req),
+            _ => None,
+        })
+        .expect("editorial prepared");
+    assert_eq!(editorial.persona_id.as_deref(), Some("huola"));
 }

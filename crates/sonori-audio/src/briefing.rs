@@ -1,6 +1,42 @@
 use crate::summary::SummaryJob;
+use crate::triage::{plan_locally, EditorialPlan};
 use sonori_contract::SummaryForm;
 use sonori_macos_sys::TextLanguageCheck;
+
+pub const EDITORIAL_PAYLOAD_MARKER: &str = "\n\n=== 回报材料 ===\n";
+
+pub fn split_editorial_prompt(prompt: &str) -> (Option<&str>, &str) {
+    match prompt.split_once(EDITORIAL_PAYLOAD_MARKER) {
+        Some((system, user)) if !system.trim().is_empty() => (Some(system.trim()), user.trim()),
+        _ => (None, prompt),
+    }
+}
+
+pub fn persona_editorial_cue(persona_id: Option<&str>, custom_hint: &str) -> String {
+    let custom = custom_hint.trim();
+    let base = match persona_id.map(str::trim).filter(|s| !s.is_empty()) {
+        None | Some("standard") | Some("default") => "",
+        Some("serious") => "人设语气：沉稳克制、条理明晰，保持新闻编辑般的可靠感，同时维持自然口语流畅度。",
+        Some("sajiao") => "人设语气：带点软糯撒娇求夸的小语气，轻松亲近、尾音活泼，但不含糊结论与风险。",
+        Some("coquettish") => "人设语气：清甜轻快、带一点小俏皮的搭档口吻，点到为止，结论照样干净利落。",
+        Some("sultry") => "人设语气：慵懒松弛、温和带点轻熟俏皮的私聊口吻，语速从容不拖沓。",
+        Some("huola") => "人设语气：直率火辣、热情果断、带点打趣的热切口吻，直击重点不绕弯。",
+        Some("shape.action") | Some("shape-action") => "人设语气：行动优先，第一句话就直接点明用户接下来能做的动作或要拍板的选项。",
+        Some(other) => {
+            if custom.is_empty() {
+                return format!("人设语气：体现「{other}」性格色彩的自然中文口语，事实务必准确。");
+            }
+            ""
+        }
+    };
+
+    match (base.is_empty(), custom.is_empty()) {
+        (true, true) => "人设语气：像并肩推进工作的中文伙伴兼案头编辑，自然、清醒、干脆。".to_string(),
+        (false, true) => base.to_string(),
+        (true, false) => format!("人设语气：{custom}"),
+        (false, false) => format!("{base} 补充风格：{custom}"),
+    }
+}
 
 pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
     let workspace_hint = if job.speaker_title.trim().is_empty() {
@@ -8,15 +44,19 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
     } else {
         job.speaker_title.trim()
     };
-    let persona_hint = if job.persona_prompt.trim().is_empty() {
-        "标准整点新闻主播，沉稳克制、条理清晰"
+    let computed_plan;
+    let plan: &EditorialPlan = if let Some(ref existing) = job.triage_plan {
+        existing
     } else {
-        job.persona_prompt.trim()
+        let raw_ctx = (!job.task_context.trim().is_empty()).then_some(job.task_context.as_str());
+        computed_plan = plan_locally(&job.raw_body, raw_ctx, false);
+        &computed_plan
     };
-    let context_hint = if job.task_context.trim().is_empty() {
-        "单轮会话"
-    } else {
-        job.task_context.trim()
+
+    let persona_cue = persona_editorial_cue(job.persona_id.as_deref(), &job.persona_prompt);
+    let context_line = match plan.pruned_context.as_deref() {
+        Some(ctx) => format!("对话脉络：{ctx}\n"),
+        None => String::new(),
     };
     let primary = TextLanguageCheck::normalize_primary_subtag(&job.target_lang).unwrap_or_default();
 
@@ -27,36 +67,43 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
             SummaryForm::Detailed => "5文以内かつ合計800文字以内",
         };
         return format!(
-            "工作区线索：{workspace_hint}\n目标语言：{}\n篇幅档位：{:?}\n人设提示：{persona_hint}\n对话脉络：{context_hint}\n\
-日本語のニュース速報形式で、{ja_budget}で簡潔に伝えてください。\
-リポジトリのディレクトリ名・ファイル名・拡張子・コード識別子や、エージェント名（Antigravity、反重力、Codex、Claude、Gemini、Agent、アシスタント等）、一人称・二人称、「速報：」などの機械的な前置きは一切読み上げないでください。\
-何の取り組みか、目指している目的（立项初衷）、会話全体の進捗状況、直近で完了したステップ（または確認待ち事項）を自然な話し言葉のプレーンテキストのみで出力してください（Markdown・コードブロック・箇条書き厳禁）。\n\n本轮回报原文：\n{}",
-            job.target_lang, job.form, job.raw_body
+            "あなたは作業パートナー兼デスク編集者です。次の報告を {ja_budget} の自然な日本語の話し言葉で出力してください。\n\
+{}\n{}\n\
+ディレクトリ名・ファイル名・コード識別子やAIアシスタント名（Antigravity、Codex、Claude、Gemini、Agent等）は読み上げず、「速報：」などの前置きやMarkdown・JSONは出力しないでください。確認待ちがあれば文末で確認を促してください。{EDITORIAL_PAYLOAD_MARKER}\
+工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
+            plan.angle.guidance(),
+            plan.pace.guidance(),
+            job.target_lang,
+            job.raw_body
         );
     }
 
     let length_budget = match job.form {
-        SummaryForm::Short => "2至3句自然口语播报（中文约75至135字；简单事项可2句收束，严禁超过3句）",
-        SummaryForm::Standard => "2至3句自然口语播报（中文约90至175字，严禁超过3句）",
-        SummaryForm::Detailed => "3至5句自然口语播报（中文约150至320字，严禁超过6句）",
+        SummaryForm::Short => "篇幅紧凑自然（通常 1 至 3 句，中文约 40 至 140 字，说清重点即可，不硬凑字数）",
+        SummaryForm::Standard => "篇幅适中连贯（2 至 4 句自然口语，中文约 70 至 200 字，交代结论与依据）",
+        SummaryForm::Detailed => "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）",
+    };
+    let mission_cue = if plan.include_mission {
+        "背景承接：当前为启动或阶段总结节点，可顺带一句话点明整体推进脉络或立意。"
+    } else {
+        "背景承接：已进入后续推进回合，直接切入本轮新结论、卡点或待确认问题，勿复述早期背景。"
     };
 
     format!(
-        "工作区线索：{workspace_hint}\n目标语言：{}\n篇幅档位：{:?}\n人设提示：{persona_hint}\n对话脉络：{context_hint}\n\n\
-请融合新闻联播快讯的全局立意与 BBC、NPR 整点简讯的克制口语叙事，将以下跨轮次工作脉络与本轮回报改写为 {length_budget}。\n\
-播报内容必须自然串联四项核心要素（严禁机械列序号）：\n\
-1. 正在做什么事：结合工作区线索与对话脉络，用平实具体的工程或业务口语点明当前推进的事项，让听众一听即知所属工作线，但严禁念出原始目录名、仓库英文名、文件名、扩展名、函数或类型标识符及命令行参数。\n\
-2. 追求的目标或目的：点明这项工作要解决什么问题或达成什么效果（优先锚定对话脉络中的「立项初衷」，即便本轮指令只是「继续」也要交代初衷）。\n\
-3. 现在做得怎么样了：结合「会话轮次」与「已完成脉络」，概括跨轮次的整体推进阶段与态势。\n\
-4. 完成了哪一步：明确刚刚落地的具体步骤与真实核验结果；若对话脉络含「待确认事项」，须在末句清晰点明等待拍板的问题。\n\
-播报禁忌：\n\
-- 严禁出现任何平台或智能体称谓（Antigravity、反重力、Codex、Claude、Gemini、Agent、智能体、助手），严禁使用第一或第二人称代词（我、我们、你、您）。\n\
-- 严禁前置「快讯：」「简报：」「本台消息」「某某快讯」等机械标签。\n\
-- 起句须随语境自然变化（如「围绕……」「针对……」「面向……的改造工作」「在……方面」等），避免固定套用同一句式。\n\
-- 严格区分「计划设想」与「已验证事实」，不夸大未实际跑通的验证。\n\
-- 只输出可直接朗读的纯文本播报稿（严格使用目标语言），严禁包含 Markdown 标题、粗体、反引号、代码块、列表符号或 JSON。\n\n\
-本轮回报原文：\n{}",
-        job.target_lang, job.form, job.raw_body
+        "你是用户并肩推进工作时的中文口语搭档兼案头编辑。请将回报材料转成好听、自然、直接能念出来的纯文本口播稿。\n\
+{length_budget}\n\
+{persona_cue}\n\
+{}\n{}\n{mission_cue}\n\
+表达准则：\n\
+- 第一句直接给出结论、发现或待决策问题；禁用「我已为您……」「很高兴为您……」「本台消息」「简报如下」「快讯：」等客服腔或播音腔套话。\n\
+- 若需要用户确认或做选择，结尾可以自然带上一句「等你拍板」或直接抛给用户决定。\n\
+- 将原始目录名、文件名、函数/类型标识符与命令参数转译为自然业务或工程意思，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手。\n\
+- 严格区分已验证事实与设想，仅输出纯文本播报稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
+工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
+        plan.angle.guidance(),
+        plan.pace.guidance(),
+        job.target_lang,
+        job.raw_body
     )
 }
 

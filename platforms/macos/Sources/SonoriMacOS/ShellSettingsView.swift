@@ -255,6 +255,7 @@ public struct ShellSettingsView: View {
                     }
                 }
             }
+            GeminiDecisionTriageBar(bridge: bridge, settings: vm.announce.bulletin)
             ForEach(vm.voices.providers, id: \.provider) { card in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
@@ -379,7 +380,11 @@ public struct ShellSettingsView: View {
                 )
             )
             .textFieldStyle(.roundedBorder)
-            BulletinSettingsSection(bridge: bridge, settings: vm.announce.bulletin)
+            BulletinSettingsSection(
+                bridge: bridge,
+                settings: vm.announce.bulletin,
+                summaryProvider: vm.voices.summaryProvider
+            )
         }
     }
 

@@ -543,7 +543,7 @@ fn openai_summary_defaults_fallback_resolution_and_dev_env_gate_behave_determini
     assert_eq!(session.core.settings.summary_form(), SummaryForm::Short);
 
     session.apply_user_intent(UserIntent::SelectSummaryProvider {
-        provider: SummaryProvider::Grok,
+        provider: SummaryProvider::Deepseek,
     });
     session.apply_user_intent(UserIntent::SelectSummaryForm {
         form: SummaryForm::Standard,
@@ -552,7 +552,7 @@ fn openai_summary_defaults_fallback_resolution_and_dev_env_gate_behave_determini
 
     let mut reloaded = CoreState::default();
     assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
-    assert_eq!(reloaded.settings.summary_provider, Some(SummaryProvider::Grok));
+    assert_eq!(reloaded.settings.summary_provider, Some(SummaryProvider::Deepseek));
     assert_eq!(reloaded.settings.summary_form, Some(SummaryForm::Standard));
     let _ = fs::remove_dir_all(&tmp_dir);
 

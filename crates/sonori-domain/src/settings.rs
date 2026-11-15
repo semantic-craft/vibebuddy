@@ -65,7 +65,11 @@ pub struct DomainSettings {
     pub pinned_speakers: BTreeSet<SpeakerIdentity>,
     #[serde(default, skip_serializing_if = "BulletinSettings::is_default")]
     pub bulletin: BulletinSettings,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_summary_provider"
+    )]
     pub summary_provider: Option<SummaryProvider>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary_form: Option<SummaryForm>,
@@ -262,6 +266,20 @@ impl DomainSettings {
         });
 
         self
+    }
+}
+
+fn deserialize_summary_provider<'de, D>(
+    deserializer: D,
+) -> Result<Option<SummaryProvider>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::IntoDeserializer;
+    match Option::<String>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(raw) if raw.eq_ignore_ascii_case("grok") => Ok(None),
+        Some(raw) => SummaryProvider::deserialize(raw.into_deserializer()).map(Some),
     }
 }
 

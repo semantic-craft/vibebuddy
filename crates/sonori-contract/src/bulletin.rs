@@ -89,6 +89,7 @@ pub struct BulletinSettings {
     #[serde(default)] pub anchor: CornerAnchor,
     #[serde(default)] pub style_preset: BulletinStylePreset,
     #[serde(default, skip_serializing_if = "String::is_empty")] pub style_prompt: String,
+    #[serde(default)] pub decision_triage_enabled: bool,
 }
 
 impl BulletinSettings {
@@ -170,6 +171,7 @@ pub struct BulletinContent {
     pub headline: String,
     pub lead: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub highlights: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub spoken: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +204,7 @@ pub struct EditorialRequest {
     pub speaker: SpeakerIdentity,
     pub raw_text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub task_context: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub persona_id: Option<String>,
     pub style_preset: BulletinStylePreset,
     pub style_prompt: String,
     pub generation: GenerationId,

@@ -636,6 +636,8 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
             project_name: "sonori",
             raw_text: "完成了。",
             turn_context: Some("任务完成"),
+            persona_id: None,
+            triage_plan: None,
             summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
             summary_key: Some("invalid-non-isolated-key"),
@@ -664,6 +666,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
         audio_tx,
         event_tx,
         key_cache,
+        Arc::new(AtomicBool::new(false)),
         false,
     )
     .expect("spawn editorial worker");
@@ -680,6 +683,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
                 },
                 raw_text: "完成了。".to_string(),
                 task_context: Some("任务完成".to_string()),
+                persona_id: None,
                 style_preset: BulletinStylePreset::Wire,
                 style_prompt: String::new(),
                 generation: GenerationId(1),

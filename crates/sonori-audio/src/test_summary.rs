@@ -259,6 +259,8 @@ fn golden_language_keychain_summary_and_failure_notice_vectors_pass() {
             raw_body: "Detailed technical report body that should not leak into rewrite.".into(),
             task_context: "SecretTaskContextToken".into(),
             persona_prompt: "SecretPersonaStyleToken".into(),
+            persona_id: None,
+            triage_plan: None,
             reading_mode_original_language: case.reading_mode_original_language,
             target_lang: case.target_language.clone(),
             voice_locale: Some("ja-JP".into()),
@@ -393,6 +395,8 @@ fn summary_cache_never_caches_failures_and_manual_retry_bypasses_cache() {
         raw_body: "すべてのテストが正常に完了しました。".into(),
         task_context: "ctx".into(),
         persona_prompt: "persona".into(),
+        persona_id: None,
+        triage_plan: None,
         reading_mode_original_language: false,
         target_lang: "ja".into(),
         voice_locale: Some("ja-JP".into()),
@@ -480,6 +484,8 @@ fn reading_original_language_falls_back_to_validated_raw_body_when_summary_fails
         raw_body: "すべてのテストが正常に完了しました。".into(),
         task_context: "ctx".into(),
         persona_prompt: "persona".into(),
+        persona_id: None,
+        triage_plan: None,
         reading_mode_original_language: true,
         target_lang: "ja".into(),
         voice_locale: Some("ja-JP".into()),
@@ -542,19 +548,27 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
     assert!(!broadcast.contains("第四句"));
     assert!(SummaryLengthValidator::japanese_sentence_count(&broadcast) <= 3);
 
-    let (url, headers, raw_body) =
-        build_summary_http_request(SummaryProvider::Openai, "sk-test", "播报提示词");
+    let (url, headers, raw_body) = build_summary_http_request(
+        SummaryProvider::Openai,
+        "sk-test",
+        "系统规约\n\n=== 回报材料 ===\n播报提示词",
+    );
     assert_eq!(url, "https://api.openai.com/v1/chat/completions");
     assert!(headers
         .iter()
         .any(|(k, v)| k == "Authorization" && v == "Bearer sk-test"));
     let parsed: serde_json::Value = serde_json::from_slice(&raw_body).expect("valid json payload");
     assert_eq!(parsed["model"], "gpt-5.6-luna");
+    assert_eq!(parsed["store"], false);
     assert_eq!(parsed["reasoning_effort"], "low");
     assert_eq!(parsed["max_completion_tokens"], 1024);
+    assert_eq!(parsed["messages"][0]["role"], "developer");
+    assert_eq!(parsed["messages"][0]["content"], "系统规约");
+    assert_eq!(parsed["messages"][1]["role"], "user");
+    assert_eq!(parsed["messages"][1]["content"], "播报提示词");
     assert!(parsed.get("temperature").is_none());
 
-    let sample_job = SummaryJob {
+    let mut sample_job = SummaryJob {
         report_id: "rep-briefing".into(),
         speaker_title: "sonori".into(),
         is_opening: false,
@@ -562,6 +576,8 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
         raw_body: "已完成第三步验证。".into(),
         task_context: "会话轮次=第3轮 | 立项初衷=重塑新闻播报简讯体验 | 已完成脉络=第1轮:梳理协议；第2轮:流式解析 | 本轮指令=继续".into(),
         persona_prompt: String::new(),
+        persona_id: Some("coquettish".into()),
+        triage_plan: None,
         reading_mode_original_language: false,
         target_lang: "zh-CN".into(),
         voice_locale: Some("zh-CN".into()),
@@ -571,22 +587,118 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
         cancelled: false,
     };
     let prompt = SummaryPipeline::build_initial_prompt(&sample_job);
-    assert!(prompt.contains("立项初衷=重塑新闻播报简讯体验"));
-    assert!(prompt.contains("正在做什么事"));
-    assert!(prompt.contains("严禁出现任何平台或智能体称谓"));
+    let (sys, user) = crate::briefing::split_editorial_prompt(&prompt);
+    let sys_text = sys.expect("system split present");
+    assert!(sys_text.contains("清甜轻快"));
+    assert!(!sys_text.contains("新闻联播"));
+    assert!(!user.contains("立项初衷=重塑新闻播报简讯体验"));
+    assert!(user.contains("会话轮次=第3轮"));
+
+    sample_job.task_context = "会话轮次=第1轮 | 立项初衷=重塑简报语气 | 本轮指令=启动".into();
+    let turn1_prompt = SummaryPipeline::build_initial_prompt(&sample_job);
+    assert!(turn1_prompt.contains("立项初衷=重塑简报语气"));
 }
 #[test]
-fn deepseek_editorial_requests_use_flash_without_reasoning() {
-    use crate::summary::{build_summary_http_request, parse_summary_http_response};
-    let (url, headers, body) =
-        build_summary_http_request(SummaryProvider::Deepseek, "fixture-key", "简报与语音摘要");
-    assert_eq!(url, "https://api.deepseek.com/chat/completions");
-    assert!(headers.contains(&("Authorization".into(), "Bearer fixture-key".into())));
-    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(body["model"], "deepseek-flash");
-    assert_eq!(body["thinking"]["type"], "disabled");
-    let response = parse_summary_http_response(SummaryProvider::Deepseek, 200,
-        br#"{"choices":[{"finish_reason":"stop","message":{"content":"Ready.","reasoning_content":"Do not read."}}]}"#);
-    assert_eq!(response.text.as_deref(), Some("Ready."));
-    assert_eq!(response.finish_reason.as_deref(), Some("stop"));
+fn deepseek_gemini_and_qwen_requests_and_responses_follow_provider_specs() {
+    use crate::summary::{
+        build_summary_http_request, extract_valid_text, parse_summary_http_response,
+        SummaryError, SummaryLengthValidator,
+    };
+
+    let (ds_url, ds_headers, ds_body) = build_summary_http_request(
+        SummaryProvider::Deepseek,
+        "fixture-key",
+        "编辑规则\n\n=== 回报材料 ===\n简报与语音摘要",
+    );
+    assert_eq!(ds_url, "https://api.deepseek.com/chat/completions");
+    assert!(ds_headers.contains(&("Authorization".into(), "Bearer fixture-key".into())));
+    let ds_json: serde_json::Value = serde_json::from_slice(&ds_body).unwrap();
+    assert_eq!(ds_json["model"], "deepseek-flash");
+    assert_eq!(ds_json["thinking"]["type"], "disabled");
+    assert_eq!(ds_json["temperature"], 0.7);
+    assert_eq!(ds_json["messages"][0]["role"], "system");
+    assert_eq!(ds_json["messages"][1]["role"], "user");
+    let ds_resp = parse_summary_http_response(
+        SummaryProvider::Deepseek,
+        200,
+        br#"{"choices":[{"finish_reason":"stop","message":{"content":"Ready.","reasoning_content":"Do not read."}}]}"#,
+    );
+    assert_eq!(ds_resp.text.as_deref(), Some("Ready."));
+    assert_eq!(ds_resp.finish_reason.as_deref(), Some("stop"));
+
+    let (gm_url, gm_headers, gm_body) = build_summary_http_request(
+        SummaryProvider::Gemini,
+        "gm-key",
+        "案头指令\n\n=== 回报材料 ===\n测试已跑通。",
+    );
+    assert_eq!(gm_url, "https://generativelanguage.googleapis.com/v1/interactions");
+    assert!(gm_headers.contains(&("x-goog-api-key".into(), "gm-key".into())));
+    assert!(gm_headers.contains(&("Api-Revision".into(), "2026-05-20".into())));
+    let gm_json: serde_json::Value = serde_json::from_slice(&gm_body).unwrap();
+    assert_eq!(gm_json["model"], "gemini-3.5-flash-lite");
+    assert_eq!(gm_json["store"], false);
+    assert_eq!(gm_json["stream"], false);
+    assert_eq!(gm_json["system_instruction"], "案头指令");
+    assert_eq!(gm_json["input"], "测试已跑通。");
+    assert_eq!(gm_json["generation_config"]["thinking_level"], "low");
+    assert_eq!(gm_json["generation_config"]["max_output_tokens"], 1024);
+    assert!(gm_json.get("temperature").is_none());
+
+    let gm_steps_resp = parse_summary_http_response(
+        SummaryProvider::Gemini,
+        200,
+        r#"{
+            "status": "COMPLETED",
+            "steps": [
+                { "type": "thought", "content": [{ "type": "thought", "text": "internal thought" }] },
+                { "type": "model_output", "content": [{ "type": "text", "text": "核心测试全过，等你拍板。" }] }
+            ]
+        }"#.as_bytes(),
+    );
+    assert_eq!(gm_steps_resp.finish_reason.as_deref(), Some("stop"));
+    assert_eq!(gm_steps_resp.text.as_deref(), Some("核心测试全过，等你拍板。"));
+
+    let gm_incomplete = parse_summary_http_response(
+        SummaryProvider::Gemini,
+        200,
+        r#"{ "status": "REQUIRES_CONTINUATION", "steps": [{ "type": "model_output", "content": [{ "type": "text", "text": "截断" }] }] }"#.as_bytes(),
+    );
+    assert!(matches!(
+        extract_valid_text(&gm_incomplete),
+        Err(SummaryError::Truncated(_))
+    ));
+
+    let gm_candidates = parse_summary_http_response(
+        SummaryProvider::Gemini,
+        200,
+        r#"{ "candidates": [{ "finishReason": "STOP", "content": { "parts": [{ "thought": true, "text": "skip" }, { "text": "干净结论。" }] } }] }"#.as_bytes(),
+    );
+    assert_eq!(gm_candidates.text.as_deref(), Some("干净结论。"));
+
+    let (qw_url, _, qw_body) = build_summary_http_request(
+        SummaryProvider::Qwen,
+        "qw-key",
+        "系统\n\n=== 回报材料 ===\n内容",
+    );
+    assert_eq!(
+        qw_url,
+        "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+    );
+    let qw_json: serde_json::Value = serde_json::from_slice(&qw_body).unwrap();
+    assert_eq!(qw_json["model"], "qwen-turbo");
+    assert_eq!(qw_json["temperature"], 0.7);
+    assert_eq!(qw_json["messages"][0]["role"], "system");
+
+    assert!(SummaryLengthValidator::validate(
+        "第一句。第二句。第三句。第四句。第五句。",
+        "zh-CN",
+        SummaryForm::Short
+    )
+    .is_ok());
+    assert!(SummaryLengthValidator::validate(
+        "一文目です。二文目です。三文目です。",
+        "ja",
+        SummaryForm::Short
+    )
+    .is_err());
 }

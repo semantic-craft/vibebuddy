@@ -7,6 +7,7 @@ pub mod notices;
 pub mod providers;
 pub mod queue;
 pub mod summary;
+pub mod triage;
 
 #[cfg(test)]
 mod test_playback;
@@ -24,3 +25,4 @@ pub use notices::*;
 pub use providers::*;
 pub use queue::*;
 pub use summary::*;
+pub use triage::*;

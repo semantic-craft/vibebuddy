@@ -43,6 +43,7 @@ public enum HostIntent: Equatable, Sendable {
     case setBulletinCapacity(BulletinCapacity)
     case setBulletinAnchor(CornerAnchor)
     case setBulletinStyle(preset: BulletinStylePreset, prompt: String)
+    case setDecisionTriageEnabled(Bool)
     case activateBulletinSlip(ConversationKey)
     case dismissBulletinSlip(ConversationKey)
     case clearVisitedBulletins
@@ -172,6 +173,8 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "setBulletinAnchor", "anchor": Self.anchorDict(a)]
         case .setBulletinStyle(let preset, let prompt):
             return ["intent": "setBulletinStyle", "preset": preset.rawValue, "prompt": prompt]
+        case .setDecisionTriageEnabled(let enabled):
+            return ["intent": "setDecisionTriageEnabled", "enabled": enabled]
         case .activateBulletinSlip(let k):
             return ["intent": "activateBulletinSlip", "conversation_key": Self.convDict(k)]
         case .dismissBulletinSlip(let k):

@@ -61,16 +61,14 @@ pub enum SummaryProvider {
     Qwen,
     Openai,
     Deepseek,
-    Grok,
 }
 
 impl SummaryProvider {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 4] = [
         Self::Gemini,
         Self::Qwen,
         Self::Openai,
         Self::Deepseek,
-        Self::Grok,
     ];
 }
 

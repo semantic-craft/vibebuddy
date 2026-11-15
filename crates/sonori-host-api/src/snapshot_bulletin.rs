@@ -25,6 +25,9 @@ pub struct BulletinSettingsSnapshot {
     pub style_preset: BulletinStylePreset,
     pub style_prompt: String,
     pub style_chips: Vec<BulletinStyleChipSnapshot>,
+    pub decision_triage_enabled: bool,
+    pub gemini_decision_key_configured: bool,
+    pub gemini_decision_status_text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +90,12 @@ pub(crate) fn project_bulletin_settings(core: &HostRuntimeCore) -> BulletinSetti
         is_selected: b.style_preset == preset,
     })
     .collect();
+    let gemini_state = core
+        .session
+        .provider_states
+        .get(&sonori_contract::VoiceProvider::Gemini)
+        .cloned()
+        .unwrap_or(sonori_contract::ProviderConnectionState::NotConnected);
     BulletinSettingsSnapshot {
         mode: b.mode,
         surface: b.surface,
@@ -95,6 +104,9 @@ pub(crate) fn project_bulletin_settings(core: &HostRuntimeCore) -> BulletinSetti
         style_preset: b.style_preset,
         style_prompt: b.style_prompt.clone(),
         style_chips,
+        decision_triage_enabled: b.decision_triage_enabled,
+        gemini_decision_key_configured: gemini_state.has_stored_key(),
+        gemini_decision_status_text: gemini_state.status_text().to_string(),
     }
 }
 
