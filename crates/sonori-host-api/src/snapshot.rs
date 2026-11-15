@@ -5,7 +5,7 @@ use crate::state::SuzuBellState;
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
     ActivationPolicy, BroadcastMode, PlaybackPhase, QuietMode, ReportPlaybackState, ShellWindowId,
-    SpeakerIdentity,
+    SpeakerIdentity, StyleCategory,
 };
 use sonori_macos_sys::CapsulePanelState;
 
@@ -17,6 +17,15 @@ pub struct PersonaChipSnapshot {
     pub subtitle: String,
     pub is_selected: bool,
     pub ax_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StyleGroupSnapshot {
+    pub category: StyleCategory,
+    pub title: String,
+    pub subtitle: String,
+    pub items: Vec<PersonaChipSnapshot>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

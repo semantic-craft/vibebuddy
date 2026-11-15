@@ -17,6 +17,8 @@ pub mod source_watchers;
 mod tests;
 #[cfg(test)]
 mod tests_delivery;
+#[cfg(test)]
+mod tests_styles;
 
 pub use audio_worker::{
     spawn_audio_worker, AudioWorkerCommand, PlaybackCancellation, SynthesisJob,

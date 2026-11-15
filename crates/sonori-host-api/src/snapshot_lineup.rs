@@ -1,7 +1,7 @@
 use crate::projection::{
-    build_persona_chips, effective_platform_link, speaker_display_name, DEFAULT_SYSTEM_VOICE,
+    build_style_groups, effective_platform_link, speaker_display_name, DEFAULT_SYSTEM_VOICE,
 };
-use crate::snapshot::PersonaChipSnapshot;
+use crate::snapshot::StyleGroupSnapshot;
 use crate::state::{
     BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
 };
@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use sonori_app::{LiveHostSession, StateBootstrap};
 use sonori_contract::{
     persona_display_title, AppStoreSnapshot, AxIdentifier, OverriddenField, PlatformLink,
-    QuickPresetId, SpeakerDeliveryConfig, SpeakerIdentity, SummaryForm, VoiceProvider,
-    VoiceResolution, VoiceSource,
+    SpeakerDeliveryConfig, SpeakerIdentity, SummaryForm, VoiceProvider, VoiceResolution,
+    VoiceSource,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,16 +103,6 @@ pub struct VoicePickerSnapshot {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct QuickPresetCardSnapshot {
-    pub id: QuickPresetId,
-    pub slug: String,
-    pub title: String,
-    pub subtitle: String,
-    pub ax_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ComboSampleSnapshot {
     pub sample_text: String,
     pub char_count: usize,
@@ -133,13 +123,12 @@ pub struct VoiceDrawerSnapshot {
     pub expanded_combo_field: Option<DrawerComboField>,
     pub combo_rows: Vec<ComboRowSnapshot>,
     pub voice_picker: VoicePickerSnapshot,
-    pub persona_options: Vec<PersonaChipSnapshot>,
+    pub style_groups: Vec<StyleGroupSnapshot>,
     pub delivery_cue: String,
     pub reading_shape: SummaryForm,
     pub rate_milli: u16,
     pub volume_milli: u16,
     pub is_muted: bool,
-    pub quick_presets: Vec<QuickPresetCardSnapshot>,
     pub sample: ComboSampleSnapshot,
 }
 
@@ -210,11 +199,8 @@ pub(crate) fn project_lineup_wall(
         if entry.overrides_defaults {
             overridden_fields.push(OverriddenField::Voice);
         }
-        if card_ov.is_some_and(|o| o.persona_id.is_some()) {
+        if card_ov.is_some_and(|o| o.persona_id.is_some() || o.custom_delivery_cue.is_some()) {
             overridden_fields.push(OverriddenField::Persona);
-        }
-        if card_ov.is_some_and(|o| o.delivery_id.is_some() || o.custom_delivery_cue.is_some()) {
-            overridden_fields.push(OverriddenField::Delivery);
         }
         let last_rep = core
             .session
@@ -287,26 +273,27 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             .global_persona_id
             .as_deref(),
     );
+    let resolved_persona = core.session.core.settings.resolve_persona_id(&target);
     let own_persona = own_ov.and_then(|o| o.persona_id.as_deref());
-    let (persona_summary_label, persona_source_badge, persona_overridden) =
-        match (own_persona, cfg.persona_id.as_deref()) {
-            (Some(p), _) => (persona_display_title(Some(p)).to_string(), "当前覆盖", true),
-            (None, Some(p)) => (
-                format!("继承平台（{}）", persona_display_title(Some(p))),
-                "继承平台",
-                false,
-            ),
-            (None, None) => (format!("跟随全局（{global_persona_title}）"), "跟随全局", false),
-        };
-    let own_delivery = own_ov
-        .is_some_and(|o| o.delivery_id.is_some() || o.custom_delivery_cue.is_some());
-    let has_any_delivery = cfg.delivery_id.is_some() || !cfg.custom_delivery_cue.is_empty();
-    let delivery_source_badge = if own_delivery {
+    let own_cue = own_ov.is_some_and(|o| o.custom_delivery_cue.is_some());
+    let persona_overridden = own_persona.is_some() || own_cue;
+    let base_persona_label = match (own_persona, cfg.persona_id.as_deref()) {
+        (Some(p), _) => persona_display_title(Some(p)).to_string(),
+        (None, _) if own_cue => persona_display_title(resolved_persona.as_deref()).to_string(),
+        (None, Some(p)) => format!("继承平台（{}）", persona_display_title(Some(p))),
+        (None, None) => format!("跟随全局（{global_persona_title}）"),
+    };
+    let persona_summary_label = if cfg.custom_delivery_cue.is_empty() {
+        base_persona_label
+    } else {
+        format!("{base_persona_label} · {}", cfg.custom_delivery_cue)
+    };
+    let persona_source_badge = if persona_overridden {
         "当前覆盖"
-    } else if has_any_delivery {
+    } else if cfg.persona_id.is_some() || !cfg.custom_delivery_cue.is_empty() {
         "继承平台"
     } else {
-        "跟随人设"
+        "跟随全局"
     };
     let own_shape = own_ov.is_some_and(|o| o.reading_shape.is_some());
     let shape_source_badge = if own_shape {
@@ -330,7 +317,7 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         },
         ComboRowSnapshot {
             field: DrawerComboField::Persona,
-            title: "人设".to_string(),
+            title: "播报风格".to_string(),
             summary_label: persona_summary_label,
             source_badge: persona_source_badge.to_string(),
             is_overridden: persona_overridden,
@@ -339,28 +326,9 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             ax_toggle_id: AxIdentifier::COMBO_PERSONA_TOGGLE.to_string(),
         },
         ComboRowSnapshot {
-            field: DrawerComboField::Delivery,
-            title: "演绎".to_string(),
-            summary_label: if !cfg.custom_delivery_cue.is_empty() {
-                cfg.custom_delivery_cue.clone()
-            } else if let Some(id) = cfg.delivery_id.as_ref() {
-                match persona_display_title(Some(id)) {
-                    "自定义" => id.clone(),
-                    localized => localized.to_string(),
-                }
-            } else {
-                "跟随人设".to_string()
-            },
-            source_badge: delivery_source_badge.to_string(),
-            is_overridden: own_delivery,
-            is_expanded: expanded == Some(DrawerComboField::Delivery),
-            ax_row_id: AxIdentifier::COMBO_DELIVERY.to_string(),
-            ax_toggle_id: AxIdentifier::COMBO_DELIVERY_TOGGLE.to_string(),
-        },
-        ComboRowSnapshot {
             field: DrawerComboField::Shape,
-            title: "内容".to_string(),
-            summary_label: format!("{:?}", core.session.core.settings.reading_shape(&target)),
+            title: "播报篇幅".to_string(),
+            summary_label: core.session.core.settings.reading_shape(&target).title().to_string(),
             source_badge: shape_source_badge.to_string(),
             is_overridden: own_shape,
             is_expanded: expanded == Some(DrawerComboField::Shape),
@@ -402,19 +370,11 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         })
         .collect();
 
-    let quick_presets = QuickPresetId::ALL
-        .iter()
-        .map(|&id| QuickPresetCardSnapshot {
-            id,
-            slug: id.slug().to_string(),
-            title: id.title().to_string(),
-            subtitle: id.subtitle().to_string(),
-            ax_id: id.ax_id().to_string(),
-        })
-        .collect();
-
-    let resolved_persona = core.session.core.settings.resolve_persona_id(&target);
-    let sample_text = "Codex 已完成当前代码切片，全部自动化检查与黄金测试向量均已通过。".to_string();
+    let active_style = sonori_contract::BroadcastStyle::from_persisted_opt(resolved_persona.as_deref());
+    let sample_text = active_style.preview_sample().to_string();
+    let delivery_cue = own_ov
+        .and_then(|o| o.custom_delivery_cue.clone())
+        .unwrap_or_else(|| cfg.custom_delivery_cue.clone());
     VoiceDrawerSnapshot {
         is_open: core.workbench.drawer_open,
         target_speaker: Some(target.clone()),
@@ -440,19 +400,19 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             can_reset_to_inherited: voice_overridden,
             items: catalog,
         },
-        persona_options: build_persona_chips(resolved_persona.as_deref()),
-        delivery_cue: cfg.custom_delivery_cue,
+        style_groups: build_style_groups(resolved_persona.as_deref()),
+        delivery_cue,
         reading_shape: core.session.core.settings.reading_shape(&target),
         rate_milli: cfg.rate_milli,
         volume_milli: cfg.volume_milli,
         is_muted: cfg.muted,
-        quick_presets,
         sample: ComboSampleSnapshot {
             char_count: sample_text.chars().count(),
             sample_text,
             synthesis_instruction: format!(
-                "voice={} rate={:.2}x volume={}%",
+                "voice={} style={} rate={:.2}x volume={}%",
                 res.voice_id,
+                active_style.slug(),
                 cfg.rate_milli as f32 / 1000.0,
                 cfg.volume_milli / 10
             ),

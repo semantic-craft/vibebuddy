@@ -1,4 +1,4 @@
-use crate::{PrefixMode, SummaryForm};
+use crate::{BroadcastStyle, PrefixMode, SummaryForm};
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -8,7 +8,6 @@ pub struct SpeakerDeliveryConfig {
     pub volume_milli: u16,
     pub muted: bool,
     pub persona_id: Option<String>,
-    pub delivery_id: Option<String>,
     pub custom_delivery_cue: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reading_shape: Option<SummaryForm>,
@@ -21,7 +20,6 @@ impl Default for SpeakerDeliveryConfig {
             volume_milli: 1000,
             muted: false,
             persona_id: None,
-            delivery_id: None,
             custom_delivery_cue: String::new(),
             reading_shape: None,
         }
@@ -39,8 +37,8 @@ pub struct SpeakerDeliveryOverride {
     pub muted: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub persona_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub delivery_id: Option<String>,
+    #[serde(default, rename = "deliveryId", skip_serializing)]
+    pub legacy_delivery_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_delivery_cue: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -53,13 +51,44 @@ impl SpeakerDeliveryOverride {
             && self.volume_milli.is_none()
             && self.muted.is_none()
             && self.persona_id.is_none()
-            && self.delivery_id.is_none()
+            && self.legacy_delivery_id.is_none()
             && self.custom_delivery_cue.is_none()
             && self.reading_shape.is_none()
     }
 
+    pub fn sanitize(&mut self) {
+        self.rate_milli = self.rate_milli.map(|v| v.clamp(500, 2000));
+        self.volume_milli = self.volume_milli.map(|v| v.min(2000));
+        let legacy = self.legacy_delivery_id.take();
+        let legacy_norm = BroadcastStyle::normalize_override_slug(legacy.as_deref());
+        let persona_norm = BroadcastStyle::normalize_override_slug(self.persona_id.as_deref());
+        self.persona_id = if legacy_norm.as_deref().is_some_and(|s| s != "standard") {
+            legacy_norm
+        } else {
+            persona_norm.or(legacy_norm)
+        };
+        self.custom_delivery_cue = self.custom_delivery_cue.take().map(|c| {
+            c.trim()
+                .chars()
+                .filter(|ch| !ch.is_control() || *ch == ' ')
+                .take(crate::MAX_BULLETIN_STYLE_PROMPT_CHARS)
+                .collect()
+        });
+    }
+
     pub fn resolve_with(&self, fallback: Option<&Self>) -> SpeakerDeliveryConfig {
         let base = SpeakerDeliveryConfig::default();
+        let can_inherit_cue = self.persona_id.is_none()
+            || fallback.is_some_and(|f| self.persona_id == f.persona_id);
+        let raw_cue = self
+            .custom_delivery_cue
+            .as_deref()
+            .or_else(|| {
+                can_inherit_cue
+                    .then(|| fallback.and_then(|f| f.custom_delivery_cue.as_deref()))
+                    .flatten()
+            })
+            .unwrap_or(&base.custom_delivery_cue);
         SpeakerDeliveryConfig {
             rate_milli: self
                 .rate_milli
@@ -77,15 +106,7 @@ impl SpeakerDeliveryOverride {
                 .persona_id
                 .clone()
                 .or_else(|| fallback.and_then(|f| f.persona_id.clone())),
-            delivery_id: self
-                .delivery_id
-                .clone()
-                .or_else(|| fallback.and_then(|f| f.delivery_id.clone())),
-            custom_delivery_cue: self
-                .custom_delivery_cue
-                .clone()
-                .or_else(|| fallback.and_then(|f| f.custom_delivery_cue.clone()))
-                .unwrap_or(base.custom_delivery_cue),
+            custom_delivery_cue: raw_cue.trim().to_string(),
             reading_shape: self
                 .reading_shape
                 .or_else(|| fallback.and_then(|f| f.reading_shape)),
@@ -215,10 +236,8 @@ impl PlaybackPolicySettings {
         self.quiet_hours_start = self.quiet_hours_start.min(23);
         self.quiet_hours_end = self.quiet_hours_end.min(23);
         self.custom_prefix = self.custom_prefix.trim().to_string();
-        self.global_persona_id = self
-            .global_persona_id
-            .map(|id| id.trim().to_string())
-            .filter(|id| !id.is_empty() && id != "standard");
+        self.global_persona_id =
+            BroadcastStyle::normalize_global_slug(self.global_persona_id.as_deref());
         self
     }
 
@@ -245,44 +264,6 @@ impl PlaybackPolicySettings {
         let local_secs = now_secs.saturating_add(i64::from(local_utc_offset_secs));
         let hour = local_secs.div_euclid(3600).rem_euclid(24) as u8;
         self.is_quiet_hour(hour)
-    }
-}
-
-pub fn persona_display_title(persona_id: Option<&str>) -> &'static str {
-    match persona_id.map(str::trim) {
-        None | Some("" | "standard") => "标准",
-        Some("serious") => "新闻联播",
-        Some("sajiao") => "撒娇",
-        Some("coquettish") => "娇媚",
-        Some("sultry") => "妩媚",
-        Some("huola") => "火辣",
-        Some(_) => "自定义",
-    }
-}
-
-pub fn resolve_voice_style_instructions(
-    persona_id: Option<&str>,
-    delivery_id: Option<&str>,
-    custom_cue: &str,
-) -> Option<String> {
-    let style_id = delivery_id
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or_else(|| persona_id.map(str::trim).filter(|s| !s.is_empty()));
-    let base = match style_id {
-        Some("serious") => "请以中国中央电视台《新闻联播》资深男女主播的播音腔调朗读：字正腔圆、端庄大气、胸腔共鸣饱满、吐字铿锵有力、节奏稳健庄重、抑扬顿挫富有权威感。",
-        Some("sajiao") => "请用软糯亲昵、轻快活泼带一点撒娇尾音的语气朗读。",
-        Some("coquettish") => "请用清甜灵动、俏皮自然的口吻朗读。",
-        Some("sultry") => "请用慵懒松弛、温润柔和的轻熟口吻朗读。",
-        Some("huola") => "请用直率热情、干脆爽利、节奏明快的口吻朗读。",
-        None | Some("standard" | "default") | Some(_) => "",
-    };
-    let custom = custom_cue.trim();
-    match (base.is_empty(), custom.is_empty()) {
-        (true, true) => None,
-        (true, false) => Some(custom.to_string()),
-        (false, true) => Some(base.to_string()),
-        (false, false) => Some(format!("{base} 补充演绎要求：{custom}")),
     }
 }
 

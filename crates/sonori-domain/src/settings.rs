@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    canonical_platforms, is_canonical_platform, BulletinSettings, PlatformDescriptor,
-    PlaybackPolicySettings, SourcePreferences, SpeakerDeliveryConfig, SpeakerDeliveryOverride,
-    SpeakerIdentity, SpeakerProfile, SummaryForm, SummaryProvider,
+    canonical_platforms, is_canonical_platform, BroadcastStyle, BulletinSettings,
+    PlatformDescriptor, PlaybackPolicySettings, SourcePreferences, SpeakerDeliveryConfig,
+    SpeakerDeliveryOverride, SpeakerIdentity, SpeakerProfile, SummaryForm, SummaryProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -147,18 +147,23 @@ impl DomainSettings {
             .flatten();
 
         let inherited = match (proj_ov, plat_ov) {
-            (Some(proj), Some(plat)) => SpeakerDeliveryOverride {
-                rate_milli: proj.rate_milli.or(plat.rate_milli),
-                volume_milli: proj.volume_milli.or(plat.volume_milli),
-                muted: proj.muted.or(plat.muted),
-                persona_id: proj.persona_id.clone().or_else(|| plat.persona_id.clone()),
-                delivery_id: proj.delivery_id.clone().or_else(|| plat.delivery_id.clone()),
-                custom_delivery_cue: proj
-                    .custom_delivery_cue
-                    .clone()
-                    .or_else(|| plat.custom_delivery_cue.clone()),
-                reading_shape: proj.reading_shape.or(plat.reading_shape),
-            },
+            (Some(proj), Some(plat)) => {
+                let inherit_plat_cue =
+                    proj.persona_id.is_none() || proj.persona_id == plat.persona_id;
+                SpeakerDeliveryOverride {
+                    rate_milli: proj.rate_milli.or(plat.rate_milli),
+                    volume_milli: proj.volume_milli.or(plat.volume_milli),
+                    muted: proj.muted.or(plat.muted),
+                    persona_id: proj.persona_id.clone().or_else(|| plat.persona_id.clone()),
+                    legacy_delivery_id: None,
+                    custom_delivery_cue: proj.custom_delivery_cue.clone().or_else(|| {
+                        inherit_plat_cue
+                            .then(|| plat.custom_delivery_cue.clone())
+                            .flatten()
+                    }),
+                    reading_shape: proj.reading_shape.or(plat.reading_shape),
+                }
+            }
             (Some(proj), None) => proj.clone(),
             (None, Some(plat)) => plat.clone(),
             (None, None) => SpeakerDeliveryOverride::default(),
@@ -252,16 +257,19 @@ impl DomainSettings {
                     && (sp.is_platform_speaker() || sp.is_project_speaker())
             })
             .collect();
+        let legacy_preset = self.bulletin.legacy_style_preset.take();
         self.bulletin = self.bulletin.sanitized();
         self.playback = self.playback.sanitized();
+        if self.playback.global_persona_id.is_none()
+            && matches!(
+                legacy_preset.as_deref().map(str::trim),
+                Some("actionBrief" | "action_brief")
+            )
+        {
+            self.playback.global_persona_id = Some(BroadcastStyle::ShapeAction.slug().to_string());
+        }
         self.speaker_delivery.retain(|speaker, config| {
-            config.rate_milli = config.rate_milli.map(|v| v.clamp(500, 2000));
-            config.volume_milli = config.volume_milli.map(|v| v.min(2000));
-            config.custom_delivery_cue = config
-                .custom_delivery_cue
-                .take()
-                .map(|c| c.trim().to_string())
-                .filter(|c| !c.is_empty());
+            config.sanitize();
             is_canonical_platform(&speaker.source) && !config.is_empty()
         });
 

@@ -575,8 +575,8 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
         manual_retry: false,
         raw_body: "已完成第三步验证。".into(),
         task_context: "会话轮次=第3轮 | 立项初衷=重塑新闻播报简讯体验 | 已完成脉络=第1轮:梳理协议；第2轮:流式解析 | 本轮指令=继续".into(),
-        persona_prompt: String::new(),
-        persona_id: Some("coquettish".into()),
+        persona_prompt: "先说风险代价".into(),
+        persona_id: Some("reviewer".into()),
         triage_plan: None,
         reading_mode_original_language: false,
         target_lang: "zh-CN".into(),
@@ -589,10 +589,17 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
     let prompt = SummaryPipeline::build_initial_prompt(&sample_job);
     let (sys, user) = crate::briefing::split_editorial_prompt(&prompt);
     let sys_text = sys.expect("system split present");
-    assert!(sys_text.contains("清甜轻快"));
+    assert!(sys_text.contains("毒舌主审"));
+    assert!(sys_text.contains("先说风险代价"));
     assert!(!sys_text.contains("新闻联播"));
     assert!(!user.contains("立项初衷=重塑新闻播报简讯体验"));
     assert!(user.contains("会话轮次=第3轮"));
+
+    sample_job.persona_id = Some("coquettish".into());
+    sample_job.persona_prompt.clear();
+    let retired_prompt = SummaryPipeline::build_initial_prompt(&sample_job);
+    assert!(retired_prompt.contains(crate::tiers::BroadcastTier::WireFlash.display_name()));
+    assert!(!retired_prompt.contains("清甜"));
 
     sample_job.task_context = "会话轮次=第1轮 | 立项初衷=重塑简报语气 | 本轮指令=启动".into();
     let turn1_prompt = SummaryPipeline::build_initial_prompt(&sample_job);
@@ -701,4 +708,62 @@ fn deepseek_gemini_and_qwen_requests_and_responses_follow_provider_specs() {
         SummaryForm::Short
     )
     .is_err());
+}
+
+#[test]
+fn summary_cache_canonicalizes_style_and_trimmed_prompt_and_separates_providers() {
+    assert_eq!(crate::summary::SummaryCache::SCHEMA_VERSION, "v8");
+    let mut pipeline = SummaryPipeline::new();
+    let mut job = SummaryJob {
+        report_id: "rep-canon-1".into(),
+        speaker_title: "Codex".into(),
+        is_opening: false,
+        manual_retry: false,
+        raw_body: "すべてのテストが正常に完了しました。".into(),
+        task_context: String::new(),
+        persona_prompt: "  簡潔に  ".into(),
+        persona_id: None,
+        triage_plan: None,
+        reading_mode_original_language: false,
+        target_lang: "ja".into(),
+        voice_locale: Some("ja-JP".into()),
+        form: SummaryForm::Short,
+        primary_provider: SummaryProvider::Qwen,
+        fallback_provider: None,
+        cancelled: false,
+    };
+    let ok_env = SummaryCompletionEnvelope {
+        http_status: 200,
+        finish_reason: Some("stop".into()),
+        has_tool_calls: false,
+        text: Some("テストが正常に完了しました。".into()),
+    };
+    let mut transport = MockTransport::new(
+        vec![ok_env.clone()],
+        vec![ok_env.clone(), ok_env],
+    );
+
+    let first = pipeline.execute(&job, &mut transport);
+    assert!(matches!(first, SummaryOutcome::Ready { from_cache: false, primary_calls: 1, .. }));
+
+    job.persona_id = Some("standard".into());
+    job.persona_prompt = "簡潔に".into();
+    let hit_standard = pipeline.execute(&job, &mut transport);
+    assert!(matches!(hit_standard, SummaryOutcome::Ready { from_cache: true, primary_calls: 0, .. }));
+
+    job.persona_id = Some("sultry".into());
+    let hit_retired = pipeline.execute(&job, &mut transport);
+    assert!(matches!(hit_retired, SummaryOutcome::Ready { from_cache: true, primary_calls: 0, .. }));
+
+    job.primary_provider = SummaryProvider::Openai;
+    let miss_provider = pipeline.execute(&job, &mut transport);
+    assert!(matches!(miss_provider, SummaryOutcome::Ready { from_cache: false, primary_calls: 1, .. }));
+
+    job.triage_plan = Some(crate::triage::plan_locally(
+        "报错已解决，卡点已解，全绿顺利通过！",
+        Some("会话轮次=第2轮 | 本轮指令=排查报错"),
+        false,
+    ));
+    let miss_tier = pipeline.execute(&job, &mut transport);
+    assert!(matches!(miss_tier, SummaryOutcome::Ready { from_cache: false, primary_calls: 1, .. }));
 }

@@ -1,6 +1,6 @@
 use crate::snapshot::{
     MenuBarSnapshot, NowPlayingSnapshot, PersonaChipSnapshot, RecentDeliverySnapshot,
-    WorkbenchSnapshot,
+    StyleGroupSnapshot, WorkbenchSnapshot,
 };
 use crate::snapshot_bulletin::project_bulletin_overlay;
 use crate::snapshot_lineup::{project_lineup_wall, project_voice_drawer};
@@ -8,9 +8,9 @@ use crate::snapshot_settings::{project_onboarding, project_settings};
 use crate::state::{HostRuntimeCore, SuzuBellState};
 use sonori_app::{LiveHostSession, SourceRunState};
 use sonori_contract::{
-    canonical_platforms, persona_display_title, AxIdentifier, BroadcastMode, PlatformLink,
-    PlatformSnapshotEntry, PlaybackPhase, QuietMode, QuickPresetId, ReportPlaybackState,
-    SpeakerIdentity,
+    canonical_platforms, compose_style_custom_hint, persona_display_title, AxIdentifier,
+    BroadcastMode, BroadcastStyle, PlatformLink, PlatformSnapshotEntry, PlaybackPhase, QuietMode,
+    ReportPlaybackState, SpeakerIdentity, StyleCategory,
 };
 
 pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
@@ -89,7 +89,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         broadcast_mode,
         unread_bulletin_count,
         global_persona_id,
-        persona_chips: persona_chips.clone(),
+        persona_chips,
         ax_menu_icon: AxIdentifier::MENU_ICON.to_string(),
         ax_menu_phase: AxIdentifier::MENU_PHASE.to_string(),
     };
@@ -98,7 +98,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let recent_deliveries = project_recent_deliveries(core);
     let lineup_wall = project_lineup_wall(core, &store);
     let voice_drawer = project_voice_drawer(core);
-    let settings = project_settings(core, &store, &persona_chips);
+    let settings = project_settings(core, &store);
     let onboarding = project_onboarding(core, &store);
 
     WorkbenchSnapshot {
@@ -120,30 +120,40 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
 }
 
 pub(crate) fn build_persona_chips(selected_id: Option<&str>) -> Vec<PersonaChipSnapshot> {
-    let mut chips = vec![PersonaChipSnapshot {
-        id: "standard".to_string(),
-        title: "标准".to_string(),
-        subtitle: "默认平实播报".to_string(),
-        is_selected: selected_id.is_none() || selected_id == Some("standard"),
-        ax_id: AxIdentifier::PERSONA_ROW_NONE.to_string(),
-    }];
-    for preset in [
-        QuickPresetId::Serious,
-        QuickPresetId::Sajiao,
-        QuickPresetId::Coquettish,
-        QuickPresetId::Sultry,
-        QuickPresetId::Huola,
-    ] {
-        let slug = preset.slug();
-        chips.push(PersonaChipSnapshot {
-            id: slug.to_string(),
-            title: preset.title().to_string(),
-            subtitle: preset.subtitle().to_string(),
-            is_selected: selected_id == Some(slug),
-            ax_id: preset.ax_id().to_string(),
-        });
-    }
-    chips
+    let effective = BroadcastStyle::from_persisted_opt(selected_id);
+    BroadcastStyle::ALL
+        .into_iter()
+        .map(|style| PersonaChipSnapshot {
+            id: style.slug().to_string(),
+            title: style.title().to_string(),
+            subtitle: style.subtitle().to_string(),
+            is_selected: style == effective,
+            ax_id: style.ax_id().to_string(),
+        })
+        .collect()
+}
+
+pub(crate) fn build_style_groups(selected_id: Option<&str>) -> Vec<StyleGroupSnapshot> {
+    let effective = BroadcastStyle::from_persisted_opt(selected_id);
+    StyleCategory::ALL
+        .into_iter()
+        .map(|category| StyleGroupSnapshot {
+            category,
+            title: category.title().to_string(),
+            subtitle: category.subtitle().to_string(),
+            items: BroadcastStyle::ALL
+                .into_iter()
+                .filter(|style| style.category() == category)
+                .map(|style| PersonaChipSnapshot {
+                    id: style.slug().to_string(),
+                    title: style.title().to_string(),
+                    subtitle: style.subtitle().to_string(),
+                    is_selected: style == effective,
+                    ax_id: style.ax_id().to_string(),
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 pub(crate) fn speaker_display_name(speaker: &SpeakerIdentity) -> String {
@@ -181,9 +191,13 @@ fn project_now_playing(
         let res = core.session.core.resolve_voice(&rep.agent, DEFAULT_SYSTEM_VOICE);
         let persona_id = core.session.core.settings.resolve_persona_id(&rep.agent);
         let cfg = core.session.core.settings.resolve_delivery(&rep.agent);
+        let combined_cue = compose_style_custom_hint(
+            &core.session.core.settings.bulletin.style_prompt,
+            &cfg.custom_delivery_cue,
+        );
         let mut parts = vec![persona_display_title(persona_id.as_deref()).to_string()];
-        if !cfg.custom_delivery_cue.is_empty() {
-            parts.push(cfg.custom_delivery_cue);
+        if !combined_cue.is_empty() {
+            parts.push(combined_cue);
         }
         if cfg.rate_milli != 1000 {
             parts.push(format!("{:.1}x", cfg.rate_milli as f32 / 1000.0));

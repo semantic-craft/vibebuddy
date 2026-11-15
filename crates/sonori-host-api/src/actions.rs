@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use sonori_app::RuntimeCommand;
 use sonori_contract::{
     CoreReducer, DomainCommand, HostTransition, IngestEvent, OnboardingStep, PlaybackTransition,
-    ProviderConnectionState, QuietMode, SettingsPanelId, ShellShortcut,
-    SpeakerIdentity, SummaryForm, SummaryProvider, UserIntent, VoiceProvider,
+    ProviderConnectionState, QuietMode, SettingsPanelId, ShellShortcut, SpeakerIdentity,
+    SummaryProvider, UserIntent, VoiceProvider,
 };
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -35,14 +35,6 @@ pub enum WorkbenchUiIntent {
     },
     SetDrawerVoiceSearch {
         query: String,
-    },
-    SetCustomDeliveryCue {
-        speaker: SpeakerIdentity,
-        cue: String,
-    },
-    SelectReadingShape {
-        speaker: SpeakerIdentity,
-        shape: SummaryForm,
     },
     SelectSettingsTab {
         tab: SettingsTabId,
@@ -115,8 +107,12 @@ pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelop
             sync_user_intent_to_workbench(core, &intent);
             if matches!(intent, UserIntent::PreviewAnnouncementSample) {
                 if let Some(speaker) = core.workbench.selected_speaker.clone() {
-                    core.session
-                        .audition_speaker(&speaker, "已完成当前任务，测试全部通过。".to_string());
+                    let sample_text = sonori_contract::BroadcastStyle::from_persisted_opt(
+                        core.session.core.settings.resolve_persona_id(&speaker).as_deref(),
+                    )
+                    .preview_sample()
+                    .to_string();
+                    core.session.audition_speaker(&speaker, sample_text);
                 } else {
                     core.session.apply_user_intent(intent);
                 }
@@ -184,12 +180,6 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
         }
         WorkbenchUiIntent::SetDrawerVoiceSearch { query } => {
             core.workbench.drawer_voice_search = query;
-        }
-        WorkbenchUiIntent::SetCustomDeliveryCue { speaker, cue } => {
-            core.session.apply_user_intent(UserIntent::SetCustomDeliveryCue { speaker, cue });
-        }
-        WorkbenchUiIntent::SelectReadingShape { speaker, shape } => {
-            core.session.apply_user_intent(UserIntent::SelectReadingShape { speaker, shape });
         }
         WorkbenchUiIntent::SelectSettingsTab { tab } => {
             core.workbench.active_settings_tab = tab;

@@ -9,7 +9,6 @@ public enum HostIntent: Equatable, Sendable {
     case pinSpeaker(speaker: SpeakerIdentity, pinned: Bool)
     case setSpeakerVoice(speaker: SpeakerIdentity, voiceId: String)
     case followPlatformVoice(SpeakerIdentity)
-    case applyQuickPreset(speaker: SpeakerIdentity, preset: QuickPresetId)
     case setSpeakerRate(speaker: SpeakerIdentity, rateMilli: UInt16)
     case setSpeakerVolume(speaker: SpeakerIdentity, volumeMilli: UInt16)
     case setSpeakerMuted(speaker: SpeakerIdentity, muted: Bool)
@@ -42,7 +41,7 @@ public enum HostIntent: Equatable, Sendable {
     case setBulletinSurface(BulletinSurface)
     case setBulletinCapacity(BulletinCapacity)
     case setBulletinAnchor(CornerAnchor)
-    case setBulletinStyle(preset: BulletinStylePreset, prompt: String)
+    case setBulletinStyle(prompt: String)
     case setDecisionTriageEnabled(Bool)
     case activateBulletinSlip(ConversationKey)
     case dismissBulletinSlip(ConversationKey)
@@ -105,8 +104,6 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "setSpeakerVoice", "speaker": Self.speakerDict(s), "voice_id": v]
         case .followPlatformVoice(let s):
             return ["intent": "followPlatformVoice", "speaker": Self.speakerDict(s)]
-        case .applyQuickPreset(let s, let preset):
-            return ["intent": "applyQuickPreset", "speaker": Self.speakerDict(s), "preset": preset.rawValue]
         case .setSpeakerRate(let s, let r):
             return ["intent": "setSpeakerRate", "speaker": Self.speakerDict(s), "rate_milli": r]
         case .setSpeakerVolume(let s, let v):
@@ -171,8 +168,8 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "setBulletinCapacity", "capacity": c.rawValue]
         case .setBulletinAnchor(let a):
             return ["intent": "setBulletinAnchor", "anchor": Self.anchorDict(a)]
-        case .setBulletinStyle(let preset, let prompt):
-            return ["intent": "setBulletinStyle", "preset": preset.rawValue, "prompt": prompt]
+        case .setBulletinStyle(let prompt):
+            return ["intent": "setBulletinStyle", "prompt": prompt]
         case .setDecisionTriageEnabled(let enabled):
             return ["intent": "setDecisionTriageEnabled", "enabled": enabled]
         case .activateBulletinSlip(let k):

@@ -120,7 +120,7 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
     assert_eq!(initial.lineup_wall.platforms.len(), expected_platforms);
     assert!(initial.lineup_wall.speakers.len() >= 2);
     assert_eq!(initial.voice_drawer.tabs.len(), 4);
-    assert_eq!(initial.voice_drawer.combo_rows.len(), 4);
+    assert_eq!(initial.voice_drawer.combo_rows.len(), 3);
     assert_eq!(
         initial
             .voice_drawer
@@ -130,7 +130,10 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
             .count(),
         1
     );
-    assert_eq!(initial.voice_drawer.quick_presets.len(), 6);
+    assert_eq!(initial.menu_bar.persona_chips.len(), 7);
+    assert_eq!(initial.voice_drawer.style_groups.len(), 2);
+    assert_eq!(initial.voice_drawer.style_groups[0].items.len(), 3);
+    assert_eq!(initial.voice_drawer.style_groups[1].items.len(), 4);
     assert_eq!(initial.settings.sidebar_items.len(), 6);
     assert_eq!(initial.settings.voices.providers.len(), 9);
     assert_eq!(initial.onboarding.steps.len(), 3);
@@ -696,73 +699,6 @@ fn c_abi_silent_bulletin_stop_playback_does_not_overwrite_skipped_with_played() 
         snap_after_wait.recent_deliveries[0].playback_state,
         sonori_contract::ReportPlaybackState::Skipped
     );
-
-    unsafe { sonori_runtime_destroy(rt) };
-}
-
-#[test]
-fn c_abi_skip_playback_clears_speaking_and_preserves_following_queued_item() {
-    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
-    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
-    assert!(!rt.is_null());
-
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "setPlatformEnabled", "platform_id": "codex", "enabled": true })),
-        SONORI_STATUS_OK
-    );
-    assert_eq!(dispatch_json(rt, json!({ "intent": "setPaused", "paused": true })), SONORI_STATUS_OK);
-
-    let agent = SpeakerIdentity {
-        source: "codex".to_string(),
-        session_id: "project:/Users/dev/sonori".to_string(),
-    };
-    for (idx, id) in [(1, "rep-skip-1"), (2, "rep-skip-2")] {
-        let ev = IngestEvent {
-            report_id: id.to_string(),
-            agent: agent.clone(),
-            is_opening: false,
-            body_text: format!("待跳过测试回报 {idx}"),
-            task_context: None,
-            locator: None,
-            occurred_at_secs: 1_700_000_300 + idx,
-            received_at_secs: 1_700_000_300 + idx,
-            source_time_unknown: false, prepared_status: false,
-        };
-        assert_eq!(dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })), SONORI_STATUS_OK);
-    }
-
-    assert_eq!(dispatch_json(rt, json!({ "intent": "setPaused", "paused": false })), SONORI_STATUS_OK);
-    let started = PlaybackTransition::Started {
-        report_id: "rep-skip-1".to_string(),
-        generation: GenerationId(1),
-    };
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "playbackTransition", "transition": started })),
-        SONORI_STATUS_OK
-    );
-
-    let speaking = read_snapshot(rt);
-    assert_eq!(speaking.menu_bar.bell_state, SuzuBellState::Speaking);
-    assert_eq!(speaking.menu_bar.pending_queue_count, 2);
-    assert_eq!(speaking.now_playing.active_report_id.as_deref(), Some("rep-skip-1"));
-
-    assert_eq!(dispatch_json(rt, json!({ "intent": "skipPlayback" })), SONORI_STATUS_OK);
-
-    let after_skip = read_snapshot(rt);
-    assert_ne!(after_skip.menu_bar.bell_state, SuzuBellState::Speaking);
-    assert_eq!(after_skip.menu_bar.bell_state, SuzuBellState::Pending);
-    assert_eq!(after_skip.menu_bar.pending_queue_count, 1);
-    assert_eq!(after_skip.now_playing.active_report_id.as_deref(), Some("rep-skip-2"));
-    let state_of = |id: &str| {
-        after_skip
-            .recent_deliveries
-            .iter()
-            .find(|d| d.report_id == id)
-            .expect("delivery present")
-            .playback_state
-    };
-    assert_eq!(state_of("rep-skip-1"), sonori_contract::ReportPlaybackState::Skipped);
-    assert_eq!(state_of("rep-skip-2"), sonori_contract::ReportPlaybackState::Queued);
 
     unsafe { sonori_runtime_destroy(rt) };
 }

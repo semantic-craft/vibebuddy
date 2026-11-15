@@ -1,19 +1,10 @@
 use crate::state::{BrandTileSpec, HostRuntimeCore};
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    BroadcastMode, BulletinCapacity, BulletinStage, BulletinStylePreset, BulletinSurface,
+    persona_display_title, BroadcastMode, BulletinCapacity, BulletinStage, BulletinSurface,
     ConversationKey, CornerAnchor, JumpFailureReason, QuietMode, SlipReadState, SpeakerIdentity,
 };
 use std::collections::BTreeMap;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BulletinStyleChipSnapshot {
-    pub preset: BulletinStylePreset,
-    pub title: String,
-    pub directive_hint: String,
-    pub is_selected: bool,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,9 +13,7 @@ pub struct BulletinSettingsSnapshot {
     pub surface: BulletinSurface,
     pub capacity: BulletinCapacity,
     pub anchor: CornerAnchor,
-    pub style_preset: BulletinStylePreset,
-    pub style_prompt: String,
-    pub style_chips: Vec<BulletinStyleChipSnapshot>,
+    pub current_style_title: String,
     pub decision_triage_enabled: bool,
     pub gemini_decision_key_configured: bool,
     pub gemini_decision_status_text: String,
@@ -76,20 +65,19 @@ pub struct BulletinOverlaySnapshot {
 
 pub(crate) fn project_bulletin_settings(core: &HostRuntimeCore) -> BulletinSettingsSnapshot {
     let b = &core.session.core.settings.bulletin;
-    let style_chips = [
-        (BulletinStylePreset::Wire, "电报快讯"),
-        (BulletinStylePreset::ActionBrief, "行动督办"),
-        (BulletinStylePreset::WarmDesk, "案头简报"),
-        (BulletinStylePreset::Custom, "自定义文风"),
-    ]
-    .into_iter()
-    .map(|(preset, title)| BulletinStyleChipSnapshot {
-        preset,
-        title: title.to_string(),
-        directive_hint: preset.directive().to_string(),
-        is_selected: b.style_preset == preset,
-    })
-    .collect();
+    let base_title = persona_display_title(
+        core.session
+            .core
+            .settings
+            .playback
+            .global_persona_id
+            .as_deref(),
+    );
+    let current_style_title = if b.style_prompt.trim().is_empty() {
+        base_title.to_string()
+    } else {
+        format!("{base_title} · 含补充要求")
+    };
     let gemini_state = core
         .session
         .provider_states
@@ -101,9 +89,7 @@ pub(crate) fn project_bulletin_settings(core: &HostRuntimeCore) -> BulletinSetti
         surface: b.surface,
         capacity: b.capacity,
         anchor: b.anchor,
-        style_preset: b.style_preset,
-        style_prompt: b.style_prompt.clone(),
-        style_chips,
+        current_style_title,
         decision_triage_enabled: b.decision_triage_enabled,
         gemini_decision_key_configured: gemini_state.has_stored_key(),
         gemini_decision_status_text: gemini_state.status_text().to_string(),

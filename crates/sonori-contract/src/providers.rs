@@ -54,6 +54,16 @@ pub enum SummaryForm {
     Detailed,
 }
 
+impl SummaryForm {
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Short => "简短",
+            Self::Standard => "标准",
+            Self::Detailed => "详尽",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SummaryProvider {
