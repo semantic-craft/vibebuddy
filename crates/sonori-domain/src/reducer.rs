@@ -157,15 +157,20 @@ impl CoreState {
     }
 
     fn ensure_speaker_provisioned(&mut self, agent: &SpeakerIdentity) {
+        if !is_canonical_platform(&agent.source) {
+            return;
+        }
         let platform_id = SpeakerIdentity::platform_speaker(&agent.source);
         self.settings
             .speakers
             .entry(platform_id.clone())
             .or_insert_with(|| SpeakerProfile::new(platform_id));
-        self.settings
-            .speakers
-            .entry(agent.clone())
-            .or_insert_with(|| SpeakerProfile::new(agent.clone()));
+        if DomainSettings::should_provision_speaker_profile(agent) {
+            self.settings
+                .speakers
+                .entry(agent.clone())
+                .or_insert_with(|| SpeakerProfile::new(agent.clone()));
+        }
     }
 
     fn is_duplicate_event(&self, event: &IngestEvent) -> bool {

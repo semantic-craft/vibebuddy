@@ -204,6 +204,32 @@ fn has_parent_conversation_id(obj: &Map<String, Value>) -> bool {
     direct || nested
 }
 
+fn valid_workspace_path(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    let path = trimmed.strip_prefix("file://").unwrap_or(trimmed);
+    (path.starts_with('/') && path.len() <= MAX_SESSION_ID_BYTES).then_some(path)
+}
+
+fn extract_antigravity_cwd(obj: &Map<String, Value>) -> Option<&str> {
+    let containers = [
+        Some(obj),
+        obj.get("trajectoryMetadata").and_then(Value::as_object),
+        obj.get("metadata").and_then(Value::as_object),
+    ];
+    for container in containers.into_iter().flatten() {
+        for key in ["cwd", "workspace", "workspacePath"] {
+            if let Some(path) = container
+                .get(key)
+                .and_then(Value::as_str)
+                .and_then(valid_workspace_path)
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn decode_antigravity_object(
     obj: &Map<String, Value>,
     event_query: &str,
@@ -256,14 +282,7 @@ pub(crate) fn decode_antigravity_object(
         (None, None) => String::new(),
     };
 
-    let cwd_project = obj
-        .get("cwd")
-        .or_else(|| obj.get("workspace"))
-        .or_else(|| obj.get("workspacePath"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|c| c.starts_with('/') && c.len() <= MAX_SESSION_ID_BYTES)
-        .or(arc.workspace_cwd.as_deref());
+    let cwd_project = extract_antigravity_cwd(obj).or(arc.workspace_cwd.as_deref());
     let speaker_session = match cwd_project {
         Some(cwd) => format!("project:{cwd}"),
         None => conversation_id.to_string(),

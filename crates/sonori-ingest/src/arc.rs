@@ -9,6 +9,7 @@ use std::io::{self, BufRead, BufReader, Cursor};
 use std::path::{Path, PathBuf};
 
 pub const MAX_RECORD_LINE_BYTES: usize = 256 * 1024;
+const MAX_FULL_RECORD_LINE_BYTES: usize = 1024 * 1024;
 const STREAM_BUF_CAPACITY: usize = 64 * 1024;
 const MAX_MISSION_CHARS: usize = 220;
 const MAX_MILESTONE_CHARS: usize = 90;
@@ -203,7 +204,12 @@ pub(crate) fn is_path_symlink_in_context(path: &Path, ctx: &HookDecodeContext) -
     (path.exists() || fs::symlink_metadata(path).is_ok()) && has_symlink_component(&ctx.home_dir, path)
 }
 
-fn for_each_jsonl_object(path: &Path, ctx: &HookDecodeContext, mut on_obj: impl FnMut(&Map<String, Value>)) -> bool {
+fn for_each_jsonl_object_bounded(
+    path: &Path,
+    ctx: &HookDecodeContext,
+    max_line_bytes: usize,
+    mut on_obj: impl FnMut(&Map<String, Value>),
+) -> bool {
     if is_path_symlink_in_context(path, ctx) { return false; }
     let mut reader: Box<dyn BufRead + '_> = if let Some(mem) = ctx.in_memory_transcripts.get(path) {
         Box::new(Cursor::new(mem.as_slice()))
@@ -214,7 +220,7 @@ fn for_each_jsonl_object(path: &Path, ctx: &HookDecodeContext, mut on_obj: impl 
         Box::new(BufReader::with_capacity(STREAM_BUF_CAPACITY, file))
     };
     let mut line_buf = Vec::with_capacity(8 * 1024);
-    while let Ok(Some(oversized)) = read_bounded_jsonl_line(&mut reader, &mut line_buf, MAX_RECORD_LINE_BYTES) {
+    while let Ok(Some(oversized)) = read_bounded_jsonl_line(&mut reader, &mut line_buf, max_line_bytes) {
         if !oversized && !line_buf.is_empty() {
             if let Ok(Value::Object(obj)) = serde_json::from_slice::<Value>(&line_buf) {
                 on_obj(&obj);
@@ -224,6 +230,10 @@ fn for_each_jsonl_object(path: &Path, ctx: &HookDecodeContext, mut on_obj: impl 
     true
 }
 
+fn for_each_jsonl_object(path: &Path, ctx: &HookDecodeContext, on_obj: impl FnMut(&Map<String, Value>)) -> bool {
+    for_each_jsonl_object_bounded(path, ctx, MAX_RECORD_LINE_BYTES, on_obj)
+}
+
 pub fn scan_antigravity_transcript(compact_path: &Path, full_path: &Path, ctx: &HookDecodeContext) -> Option<ConversationArc> {
     let mut arc = ConversationArc::default();
     let mut turn_reply_segments: Vec<(Option<i64>, String, bool)> = Vec::new();
@@ -231,10 +241,14 @@ pub fn scan_antigravity_transcript(compact_path: &Path, full_path: &Path, ctx: &
 
     let opened = for_each_jsonl_object(compact_path, ctx, |obj| {
         let Some(record_type) = obj.get("type").and_then(Value::as_str) else { return };
+        if arc.workspace_cwd.is_none() && matches!(record_type, "USER_INPUT" | "SYSTEM") {
+            if let Some(raw) = obj.get("content").and_then(Value::as_str) {
+                arc.workspace_cwd = extract_workspace_from_user_info(raw);
+            }
+        }
         let source = obj.get("source").and_then(Value::as_str).unwrap_or("");
         if record_type == "USER_INPUT" && source == "USER_EXPLICIT" {
             let raw = obj.get("content").and_then(Value::as_str).unwrap_or("");
-            if arc.workspace_cwd.is_none() { arc.workspace_cwd = extract_workspace_from_user_info(raw); }
             let prev = (!turn_reply_segments.is_empty())
                 .then(|| turn_reply_segments.iter().map(|(_, c, _)| c.as_str()).collect::<Vec<_>>().join("\n"));
             let cleaned = clean_user_prompt(raw).map(|s| clamp_chars(&s, MAX_MISSION_CHARS));
@@ -272,10 +286,17 @@ pub fn scan_antigravity_transcript(compact_path: &Path, full_path: &Path, ctx: &
 
     let truncated_steps: BTreeSet<i64> = turn_reply_segments.iter().filter(|(_, _, t)| *t).filter_map(|(s, _, _)| *s).collect();
     let mut full_by_step: BTreeMap<i64, String> = BTreeMap::new();
-    if !truncated_steps.is_empty() {
-        for_each_jsonl_object(full_path, ctx, |o| {
+    if !truncated_steps.is_empty() || arc.workspace_cwd.is_none() {
+        for_each_jsonl_object_bounded(full_path, ctx, MAX_FULL_RECORD_LINE_BYTES, |o| {
             if let (Some(s), Some(c)) = (o.get("step_index").and_then(Value::as_i64), o.get("content").and_then(Value::as_str)) {
                 if truncated_steps.contains(&s) { full_by_step.insert(s, c.to_string()); }
+            }
+            if arc.workspace_cwd.is_none()
+                && o.get("type").and_then(Value::as_str).is_some_and(|t| matches!(t, "USER_INPUT" | "SYSTEM"))
+            {
+                if let Some(c) = o.get("content").and_then(Value::as_str) {
+                    arc.workspace_cwd = extract_workspace_from_user_info(c);
+                }
             }
         });
     }

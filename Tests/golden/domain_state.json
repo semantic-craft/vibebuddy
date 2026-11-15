@@ -387,6 +387,22 @@
         "reports",
         "queue"
       ]
+    },
+    {
+      "description": "purges unconfigured raw session UUID speakers while keeping platform, project, and configured speakers",
+      "rawJson": "{\"schemaVersion\":5,\"preferences\":{\"hookEnabledSources\":[\"antigravity\"],\"hookDisabledSources\":[]},\"platformDefaults\":{},\"speakers\":[{\"identity\":{\"source\":\"antigravity\",\"sessionId\":\"__platform__\"},\"overridesDefaults\":false},{\"identity\":{\"source\":\"antigravity\",\"sessionId\":\"project:/Users/dev/sonori\"},\"overridesDefaults\":false},{\"identity\":{\"source\":\"antigravity\",\"sessionId\":\"12c3364d-6a8f-4458-847d-105e6f1e3685\"},\"overridesDefaults\":false}],\"pinnedSpeakers\":[]}",
+      "expectedSchemaVersion": 5,
+      "expectedEnabledSources": ["antigravity"],
+      "expectedDisabledSources": [],
+      "expectedPlatformDefaults": {},
+      "expectedPinnedSpeakers": [],
+      "expectedSpeakers": [
+        { "source": "antigravity", "sessionId": "__platform__" },
+        { "source": "antigravity", "sessionId": "project:/Users/dev/sonori" }
+      ],
+      "forbiddenSubstringsInSerialized": [
+        "12c3364d-6a8f-4458-847d-105e6f1e3685"
+      ]
     }
   ],
   "personaInheritanceVectors": [
