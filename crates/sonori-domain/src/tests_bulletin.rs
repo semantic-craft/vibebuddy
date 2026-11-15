@@ -1,9 +1,8 @@
 use crate::{CoreState, DomainSettings};
 use sonori_contract::{
-    BroadcastMode, BulletinCapacity, BulletinContent, BulletinStage, BulletinStylePreset,
-    BulletinSurface, ConversationKey, CoreReducer, CornerAnchor, DomainCommand, DomainEffect,
-    GenerationId, IngestEvent, ReportPlaybackState, SessionLocator, SlipReadState, SpeakerIdentity,
-    UserIntent,
+    BroadcastMode, BulletinCapacity, BulletinContent, BulletinStage, BulletinSurface,
+    ConversationKey, CoreReducer, CornerAnchor, DomainCommand, DomainEffect, GenerationId,
+    IngestEvent, ReportPlaybackState, SessionLocator, SlipReadState, SpeakerIdentity, UserIntent,
 };
 
 fn make_event(
@@ -48,8 +47,17 @@ fn silent_bulletin_emits_zero_tts_and_keeps_slip_visited_after_jump() {
     );
     state.apply(
         DomainCommand::Intent(UserIntent::SetBulletinStyle {
-            preset: BulletinStylePreset::Custom,
             prompt: "突出未决风险".to_string(),
+        }),
+        100,
+    );
+    state.apply(
+        DomainCommand::Intent(UserIntent::SetCustomDeliveryCue {
+            speaker: SpeakerIdentity {
+                source: "codex".to_string(),
+                session_id: "project:/Users/dev/sonori".to_string(),
+            },
+            cue: "先列代价".to_string(),
         }),
         100,
     );
@@ -79,6 +87,7 @@ fn silent_bulletin_emits_zero_tts_and_keeps_slip_visited_after_jump() {
             assert!(!req.speak_audio);
             assert!(req.refine_bulletin);
             assert_eq!(req.style_prompt, "突出未决风险");
+            assert_eq!(req.custom_delivery_cue, "先列代价");
             assert_eq!(req.conversation_key.session_key, "sess-alpha");
         }
         other => panic!("unexpected effect: {other:?}"),

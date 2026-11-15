@@ -4,12 +4,11 @@ use crate::settings::{
 };
 use crate::speaker::{dropped_report_ids, RetainedReport};
 use sonori_contract::{
-    canonical_platforms, is_canonical_platform, AppStoreSnapshot, BroadcastMode, CoreReducer,
-    DomainCommand, DomainEffect, EditorialRequest, GenerationId, IngestEvent, PlatformLink,
-    PlatformSnapshotEntry, PlaybackPhase, PlaybackTransition, QuietMode, QuickPresetId,
+    canonical_platforms, is_canonical_platform, AppStoreSnapshot, BroadcastMode, BroadcastStyle,
+    CoreReducer, DomainCommand, DomainEffect, EditorialRequest, GenerationId, IngestEvent,
+    PlatformLink, PlatformSnapshotEntry, PlaybackPhase, PlaybackTransition, QuietMode,
     ReportPlaybackState, RetentionLimits, SpeakerDeliveryOverride, SpeakerIdentity, SpeakerPolicy,
-    SpeakerProfile, SpeakerSnapshotEntry, SummaryForm, UserIntent, ViewModelSnapshot,
-    VoiceResolution,
+    SpeakerProfile, SpeakerSnapshotEntry, UserIntent, ViewModelSnapshot, VoiceResolution,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -315,15 +314,18 @@ impl CoreReducer for CoreState {
                         let conversation_key = admitted_locator
                             .map(|l| l.conversation_key)
                             .unwrap_or_else(|| BulletinBoard::effective_locator(&event).conversation_key);
+                        let delivery = self.settings.resolve_delivery(&event.agent);
                         effects.push(DomainEffect::PrepareEditorial(EditorialRequest {
                             report_id: event.report_id.clone(),
                             conversation_key,
                             speaker: resolved_speaker,
                             raw_text: event.body_text.clone(),
                             task_context: event.task_context.clone(),
-                            persona_id: self.settings.resolve_persona_id(&event.agent),
-                            style_preset: self.settings.bulletin.style_preset,
+                            persona_id: delivery
+                                .persona_id
+                                .or_else(|| self.settings.playback.global_persona_id.clone()),
                             style_prompt: self.settings.bulletin.style_prompt.clone(),
+                            custom_delivery_cue: delivery.custom_delivery_cue,
                             generation: gen,
                             refine_bulletin: !event.is_opening && !event.prepared_status,
                             speak_audio,
@@ -474,9 +476,8 @@ impl CoreReducer for CoreState {
                     effects.push(DomainEffect::PersistSettingsOnly);
                 }
                 UserIntent::SetGlobalPersona { persona_id } => {
-                    self.settings.playback.global_persona_id = persona_id
-                        .map(|id| id.trim().to_string())
-                        .filter(|id| !id.is_empty() && id != "standard");
+                    self.settings.playback.global_persona_id =
+                        BroadcastStyle::normalize_global_slug(persona_id.as_deref());
                     effects.push(DomainEffect::PersistSettingsOnly);
                 }
                 UserIntent::SetSpeakerPersona {
@@ -485,10 +486,13 @@ impl CoreReducer for CoreState {
                 } => {
                     if is_canonical_platform(&speaker.source) {
                         self.ensure_speaker_provisioned(&speaker);
-                        let cleaned = persona_id
-                            .map(|id| id.trim().to_string())
-                            .filter(|id| !id.is_empty());
-                        self.settings.delivery_mut(speaker.clone()).persona_id = cleaned;
+                        let reset_override = persona_id.as_deref().is_none_or(|s| s.trim().is_empty());
+                        let cleaned = BroadcastStyle::normalize_override_slug(persona_id.as_deref());
+                        let entry = self.settings.delivery_mut(speaker.clone());
+                        entry.persona_id = cleaned;
+                        if reset_override {
+                            entry.custom_delivery_cue = None;
+                        }
                         if self
                             .settings
                             .speaker_delivery
@@ -512,19 +516,6 @@ impl CoreReducer for CoreState {
                 UserIntent::DeferOnboarding => {
                     self.settings.playback.onboarding_deferred = true;
                     effects.push(DomainEffect::PersistSettingsOnly);
-                }
-                UserIntent::ApplyQuickPreset { speaker, preset } => {
-                    if is_canonical_platform(&speaker.source) {
-                        self.ensure_speaker_provisioned(&speaker);
-                        let config = self.settings.delivery_mut(speaker);
-                        if preset == QuickPresetId::ShapeAction {
-                            config.reading_shape = Some(SummaryForm::Short);
-                        } else {
-                            config.persona_id = Some(preset.slug().to_string());
-                            config.delivery_id = Some(preset.slug().to_string());
-                        }
-                        effects.push(DomainEffect::PersistSettingsOnly);
-                    }
                 }
                 UserIntent::SetSpeakerRate { speaker, rate_milli } => {
                     if is_canonical_platform(&speaker.source) {
@@ -553,8 +544,16 @@ impl CoreReducer for CoreState {
                     if is_canonical_platform(&speaker.source) {
                         self.ensure_speaker_provisioned(&speaker);
                         let trimmed = cue.trim().to_string();
-                        self.settings.delivery_mut(speaker).custom_delivery_cue =
+                        self.settings.delivery_mut(speaker.clone()).custom_delivery_cue =
                             (!trimmed.is_empty()).then_some(trimmed);
+                        if self
+                            .settings
+                            .speaker_delivery
+                            .get(&speaker)
+                            .is_some_and(SpeakerDeliveryOverride::is_empty)
+                        {
+                            self.settings.speaker_delivery.remove(&speaker);
+                        }
                         effects.push(DomainEffect::PersistSettingsOnly);
                     }
                 }
@@ -643,8 +642,7 @@ impl CoreReducer for CoreState {
                 UserIntent::SetBulletinSurface { surface } => { self.settings.bulletin.surface = surface; effects.push(DomainEffect::PersistSettingsOnly); }
                 UserIntent::SetBulletinCapacity { capacity } => { self.settings.bulletin.capacity = capacity; effects.push(DomainEffect::PersistSettingsOnly); }
                 UserIntent::SetBulletinAnchor { anchor } => { self.settings.bulletin.anchor = anchor.sanitized(); effects.push(DomainEffect::PersistSettingsOnly); }
-                UserIntent::SetBulletinStyle { preset, prompt } => {
-                    self.settings.bulletin.style_preset = preset;
+                UserIntent::SetBulletinStyle { prompt } => {
                     self.settings.bulletin.style_prompt = prompt;
                     self.settings.bulletin = self.settings.bulletin.clone().sanitized();
                     effects.push(DomainEffect::PersistSettingsOnly);

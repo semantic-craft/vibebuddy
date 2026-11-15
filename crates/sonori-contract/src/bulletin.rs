@@ -65,21 +65,6 @@ impl CornerAnchor {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum BulletinStylePreset { #[default] Wire, ActionBrief, WarmDesk, Custom }
-
-impl BulletinStylePreset {
-    pub const fn directive(self) -> &'static str {
-        match self {
-            Self::Wire => "通讯社电报快讯风格，直陈项目结论与关键改动，客观克制。",
-            Self::ActionBrief => "行动督办风格，优先点明需要确认的问题、风险或下一步操作。",
-            Self::WarmDesk => "案头简报风格，自然平实，用精炼口吻交代进展与验证状态。",
-            Self::Custom => "遵循用户自定义文风要求，同时保持事实准确。",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct BulletinSettings {
@@ -87,7 +72,8 @@ pub struct BulletinSettings {
     #[serde(default)] pub surface: BulletinSurface,
     #[serde(default)] pub capacity: BulletinCapacity,
     #[serde(default)] pub anchor: CornerAnchor,
-    #[serde(default)] pub style_preset: BulletinStylePreset,
+    #[serde(default, rename = "stylePreset", skip_serializing)]
+    pub legacy_style_preset: Option<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")] pub style_prompt: String,
     #[serde(default)] pub decision_triage_enabled: bool,
 }
@@ -96,6 +82,7 @@ impl BulletinSettings {
     pub fn is_default(&self) -> bool { self == &Self::default() }
     pub fn sanitized(mut self) -> Self {
         self.anchor = self.anchor.sanitized();
+        self.legacy_style_preset = None;
         self.style_prompt = self
             .style_prompt
             .trim()
@@ -205,8 +192,8 @@ pub struct EditorialRequest {
     pub raw_text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub task_context: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub persona_id: Option<String>,
-    pub style_preset: BulletinStylePreset,
     pub style_prompt: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")] pub custom_delivery_cue: String,
     pub generation: GenerationId,
     pub refine_bulletin: bool,
     pub speak_audio: bool,

@@ -190,77 +190,9 @@ impl PlatformLink {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum QuickPresetId {
-    Serious,
-    Sajiao,
-    Coquettish,
-    Sultry,
-    Huola,
-    #[serde(rename = "shape.action")]
-    ShapeAction,
-}
-
-impl QuickPresetId {
-    pub const ALL: [Self; 6] = [
-        Self::Serious,
-        Self::Sajiao,
-        Self::Coquettish,
-        Self::Sultry,
-        Self::Huola,
-        Self::ShapeAction,
-    ];
-
-    pub fn slug(self) -> &'static str {
-        match self {
-            Self::Serious => "serious",
-            Self::Sajiao => "sajiao",
-            Self::Coquettish => "coquettish",
-            Self::Sultry => "sultry",
-            Self::Huola => "huola",
-            Self::ShapeAction => "shape.action",
-        }
-    }
-
-    pub fn ax_id(self) -> &'static str {
-        match self {
-            Self::Serious => "preset.serious",
-            Self::Sajiao => "preset.sajiao",
-            Self::Coquettish => "preset.coquettish",
-            Self::Sultry => "preset.sultry",
-            Self::Huola => "preset.huola",
-            Self::ShapeAction => "preset.shape.action",
-        }
-    }
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Serious => "严肃播报",
-            Self::Sajiao => "撒娇少女",
-            Self::Coquettish => "清甜",
-            Self::Sultry => "微醺",
-            Self::Huola => "火辣少妇",
-            Self::ShapeAction => "行动优先",
-        }
-    }
-
-    pub fn subtitle(self) -> &'static str {
-        match self {
-            Self::Serious => "中国《新闻联播》风格：字正腔圆、庄重铿锵、宏阔权威",
-            Self::Sajiao => "软糯黏人，爱撒娇求夸，带一点小得意",
-            Self::Coquettish => "清甜轻快，带一点小俏皮",
-            Self::Sultry => "慵懒温柔，略带俏皮暧昧",
-            Self::Huola => "热情直接，火辣泼辣，带一点调情",
-            Self::ShapeAction => "只改播报内容：第一句就是你下一步能做的事",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum OverriddenField {
     Voice,
     Persona,
-    Delivery,
     ReadingMode,
     PromptRule,
 }
@@ -269,8 +201,7 @@ impl OverriddenField {
     pub fn label(self) -> &'static str {
         match self {
             Self::Voice => "音色",
-            Self::Persona => "人设",
-            Self::Delivery => "演绎",
+            Self::Persona => "播报风格",
             Self::ReadingMode => "朗读方式",
             Self::PromptRule => "提示规则",
         }

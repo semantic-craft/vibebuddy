@@ -158,9 +158,9 @@ fn platform_delivery_inherits_to_project_speakers_and_deserializes_null_entries(
             speaker: platform.clone(),
             volume_milli: 650,
         },
-        UserIntent::ApplyQuickPreset {
+        UserIntent::SetSpeakerPersona {
             speaker: platform.clone(),
-            preset: sonori_contract::QuickPresetId::Serious,
+            persona_id: Some("serious".to_string()),
         },
         UserIntent::SetCustomDeliveryCue {
             speaker: platform.clone(),
@@ -178,7 +178,6 @@ fn platform_delivery_inherits_to_project_speakers_and_deserializes_null_entries(
     assert_eq!(inherited.rate_milli, 1350);
     assert_eq!(inherited.volume_milli, 650);
     assert_eq!(inherited.persona_id.as_deref(), Some("serious"));
-    assert_eq!(inherited.delivery_id.as_deref(), Some("serious"));
     assert_eq!(inherited.custom_delivery_cue, "轻声");
     assert_eq!(
         inherited.reading_shape,
@@ -242,9 +241,9 @@ fn session_only_delivery_override_resolves_when_project_and_platform_are_unset()
             speaker: session_speaker.clone(),
             muted: true,
         },
-        UserIntent::ApplyQuickPreset {
+        UserIntent::SetSpeakerPersona {
             speaker: session_speaker.clone(),
-            preset: sonori_contract::QuickPresetId::Huola,
+            persona_id: Some("huola".to_string()),
         },
         UserIntent::SetCustomDeliveryCue {
             speaker: session_speaker.clone(),
@@ -263,12 +262,54 @@ fn session_only_delivery_override_resolves_when_project_and_platform_are_unset()
     assert_eq!(resolved.volume_milli, 550);
     assert!(resolved.muted);
     assert_eq!(resolved.persona_id.as_deref(), Some("huola"));
-    assert_eq!(resolved.delivery_id.as_deref(), Some("huola"));
     assert_eq!(resolved.custom_delivery_cue, "干脆");
     assert_eq!(
         resolved.reading_shape,
         Some(sonori_contract::SummaryForm::Standard)
     );
+}
+
+#[test]
+fn retired_coquettish_and_sultry_fall_back_to_standard_and_legacy_presets_migrate() {
+    let legacy_json = r#"{
+        "schemaVersion": 5,
+        "bulletin": {
+            "stylePreset": "actionBrief",
+            "stylePrompt": " 先说风险 "
+        },
+        "playback": {
+            "globalPersonaId": "coquettish"
+        },
+        "speakerDelivery": [
+            {
+                "speaker": { "source": "codex", "sessionId": "__platform__" },
+                "personaId": "sultry",
+                "deliveryId": "sultry"
+            },
+            {
+                "speaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+                "deliveryId": "huola"
+            }
+        ]
+    }"#;
+    let migrated = DomainSettings::from_raw_state_json(legacy_json).expect("legacy json migrates");
+    assert_eq!(migrated.playback.global_persona_id.as_deref(), Some("shape.action"));
+    assert_eq!(migrated.bulletin.style_prompt, "先说风险");
+
+    let platform = SpeakerIdentity::platform_speaker("codex");
+    let project = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/sonori".to_string(),
+    };
+    assert!(!migrated.speaker_delivery.contains_key(&platform));
+    assert_eq!(migrated.resolve_persona_id(&platform).as_deref(), Some("shape.action"));
+    assert_eq!(migrated.resolve_persona_id(&project).as_deref(), Some("huola"));
+
+    let serialized = serde_json::to_string(&migrated).expect("serialize migrated");
+    assert!(!serialized.contains("stylePreset"));
+    assert!(!serialized.contains("deliveryId"));
+    assert!(!serialized.contains("coquettish"));
+    assert!(!serialized.contains("sultry"));
 }
 
 #[test]
@@ -312,6 +353,13 @@ fn set_speaker_persona_is_isolated_from_global_and_supports_reset_to_inherited()
     assert_eq!(core.settings.playback.global_persona_id.as_deref(), Some("serious"));
 
     core.apply(
+        DomainCommand::Intent(UserIntent::SetCustomDeliveryCue {
+            speaker: target.clone(),
+            cue: "简短直接".to_string(),
+        }),
+        12,
+    );
+    core.apply(
         DomainCommand::Intent(UserIntent::SetSpeakerPersona {
             speaker: target.clone(),
             persona_id: None,
@@ -319,5 +367,6 @@ fn set_speaker_persona_is_isolated_from_global_and_supports_reset_to_inherited()
         13,
     );
     assert_eq!(core.settings.resolve_persona_id(&target).as_deref(), Some("serious"));
+    assert!(core.settings.resolve_delivery(&target).custom_delivery_cue.is_empty());
     assert!(!core.settings.speaker_delivery.contains_key(&target));
 }

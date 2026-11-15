@@ -1,8 +1,8 @@
 use crate::bulletin::{
-    BroadcastMode, BulletinCapacity, BulletinContent, BulletinStylePreset, BulletinSurface,
-    ConversationKey, CornerAnchor, EditorialRequest, JumpFailureReason, SessionLocator,
+    BroadcastMode, BulletinCapacity, BulletinContent, BulletinSurface, ConversationKey,
+    CornerAnchor, EditorialRequest, JumpFailureReason, SessionLocator,
 };
-use crate::platforms::{PlatformLink, QuickPresetId, SpeakerIdentity, VoiceResolution};
+use crate::platforms::{PlatformLink, SpeakerIdentity, VoiceResolution};
 use crate::providers::{PrefixMode, ProviderAction, SummaryForm, SummaryProvider, VoiceProvider};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -145,10 +145,6 @@ pub enum UserIntent {
     PinSpeaker { speaker: SpeakerIdentity, pinned: bool },
     SetSpeakerVoice { speaker: SpeakerIdentity, voice_id: String },
     FollowPlatformVoice { speaker: SpeakerIdentity },
-    ApplyQuickPreset {
-        speaker: SpeakerIdentity,
-        preset: QuickPresetId,
-    },
     SetSpeakerRate {
         speaker: SpeakerIdentity,
         rate_milli: u16,
@@ -219,7 +215,7 @@ pub enum UserIntent {
     SetBulletinSurface { surface: BulletinSurface },
     SetBulletinCapacity { capacity: BulletinCapacity },
     SetBulletinAnchor { anchor: CornerAnchor },
-    SetBulletinStyle { preset: BulletinStylePreset, prompt: String },
+    SetBulletinStyle { prompt: String },
     SetDecisionTriageEnabled { enabled: bool },
     ActivateBulletinSlip { conversation_key: ConversationKey },
     DismissBulletinSlip { conversation_key: ConversationKey },
@@ -289,7 +285,7 @@ impl SettingsPanelId {
         match self {
             Self::General => "通用",
             Self::Voices => "声音与摘要",
-            Self::Personas => "人设",
+            Self::Personas => "播报风格",
             Self::Sources => "来源",
         }
     }
@@ -322,8 +318,6 @@ impl AxIdentifier {
     pub const COMBO_VOICE_TOGGLE: &'static str = "combo.voice.toggle";
     pub const COMBO_PERSONA: &'static str = "combo.persona";
     pub const COMBO_PERSONA_TOGGLE: &'static str = "combo.persona.toggle";
-    pub const COMBO_DELIVERY: &'static str = "combo.delivery";
-    pub const COMBO_DELIVERY_TOGGLE: &'static str = "combo.delivery.toggle";
     pub const COMBO_SHAPE: &'static str = "combo.shape";
     pub const COMBO_SHAPE_TOGGLE: &'static str = "combo.shape.toggle";
     pub const FOLLOW_VOICE: &'static str = "followVoice";

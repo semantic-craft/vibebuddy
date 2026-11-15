@@ -12,12 +12,14 @@ pub mod delivery;
 pub mod intents;
 pub mod platforms;
 pub mod providers;
+pub mod style;
 
 pub use bulletin::*;
 pub use delivery::*;
 pub use intents::*;
 pub use platforms::*;
 pub use providers::*;
+pub use style::*;
 
 #[cfg(test)]
 mod tests {
@@ -60,12 +62,61 @@ mod tests {
     fn settings_panel_titles_and_ax_identifiers_match_spec() {
         assert_eq!(SettingsPanelId::General.title(), "通用");
         assert_eq!(SettingsPanelId::Voices.title(), "声音与摘要");
-        assert_eq!(SettingsPanelId::Personas.title(), "人设");
+        assert_eq!(SettingsPanelId::Personas.title(), "播报风格");
         assert_eq!(SettingsPanelId::Sources.title(), "来源");
         assert_eq!(ShellWindowId::Lineup.ax_identifier(), "lineup");
         assert_eq!(
             ShellWindowId::Settings.ax_identifier(),
             AxIdentifier::SETTINGS_WINDOW
+        );
+    }
+
+    #[test]
+    fn broadcast_style_normalizers_retire_legacy_presets_and_dedupe_custom_hints() {
+        assert_eq!(BroadcastStyle::ALL.len(), 7);
+        assert_eq!(StyleCategory::Editorial.title(), "纪实文体");
+        assert_eq!(StyleCategory::Character.title(), "角色口吻");
+        assert_eq!(BroadcastStyle::normalize_global_slug(None), None);
+        assert_eq!(BroadcastStyle::normalize_global_slug(Some("standard")), None);
+        assert_eq!(BroadcastStyle::normalize_global_slug(Some("coquettish")), None);
+        assert_eq!(BroadcastStyle::normalize_global_slug(Some("sultry")), None);
+        assert_eq!(
+            BroadcastStyle::normalize_global_slug(Some("actionBrief")),
+            Some("shape.action".to_string())
+        );
+        assert_eq!(
+            BroadcastStyle::normalize_override_slug(Some("standard")),
+            Some("standard".to_string())
+        );
+        assert_eq!(BroadcastStyle::normalize_override_slug(Some("coquettish")), None);
+        assert_eq!(BroadcastStyle::normalize_override_slug(Some("sultry")), None);
+        assert_eq!(
+            BroadcastStyle::normalize_override_slug(Some("reviewer")),
+            Some("reviewer".to_string())
+        );
+        assert_eq!(
+            BroadcastStyle::normalize_override_slug(Some("butler")),
+            Some("butler".to_string())
+        );
+        assert_eq!(persona_display_title(Some("coquettish")), "标准");
+        assert_eq!(persona_display_title(Some("reviewer")), "毒舌主审");
+        assert_eq!(
+            compose_style_custom_hint("  少用感叹号 ", " 突出代价 "),
+            "少用感叹号；突出代价"
+        );
+        assert_eq!(
+            compose_style_custom_hint("先说结论", " 先说结论 "),
+            "先说结论"
+        );
+        let legacy_intent: UserIntent = serde_json::from_str(
+            r#"{"intent":"setBulletinStyle","preset":"custom","prompt":"突出未决风险"}"#,
+        )
+        .expect("legacy setBulletinStyle deserializes");
+        assert_eq!(
+            legacy_intent,
+            UserIntent::SetBulletinStyle {
+                prompt: "突出未决风险".to_string()
+            }
         );
     }
 
