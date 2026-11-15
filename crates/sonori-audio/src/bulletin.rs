@@ -1,13 +1,13 @@
-use crate::briefing::{
-    persona_editorial_cue, sanitize_spoken_briefing, EDITORIAL_PAYLOAD_MARKER,
-};
+use crate::briefing::{sanitize_spoken_briefing, EDITORIAL_PAYLOAD_MARKER};
+use crate::style_specs::{explicit_style_spec, xinwen_lianbo_spec};
 use crate::summary::{SummaryCompletionEnvelope, SummaryError, SummaryPipeline, SummaryTransport};
-use crate::tiers::{is_auto_news_desk_persona, pinned_tier_for_persona, BroadcastTier};
+use crate::tiers::{
+    effective_cache_tier, pinned_tier_for_persona, spoken_sanitize_limits, BroadcastTier,
+};
 use crate::triage::{plan_locally, EditorialPlan};
 use sonori_contract::{
-    BulletinContent, BulletinStylePreset, SummaryForm, SummaryProvider,
-    MAX_BULLETIN_HEADLINE_CHARS, MAX_BULLETIN_HIGHLIGHTS, MAX_BULLETIN_HIGHLIGHT_CHARS,
-    MAX_BULLETIN_LEAD_CHARS,
+    BroadcastStyle, BulletinContent, SummaryForm, SummaryProvider, MAX_BULLETIN_HEADLINE_CHARS,
+    MAX_BULLETIN_HIGHLIGHTS, MAX_BULLETIN_HIGHLIGHT_CHARS, MAX_BULLETIN_LEAD_CHARS,
 };
 use sonori_macos_sys::TextLanguageCheck;
 use std::collections::VecDeque;
@@ -17,10 +17,10 @@ pub struct BulletinCacheKey {
     pub report_id: String,
     pub target_lang: String,
     pub form: SummaryForm,
-    pub style_preset: BulletinStylePreset,
     pub style_prompt: String,
-    pub persona_id: Option<String>,
+    pub style: BroadcastStyle,
     pub tier: Option<BroadcastTier>,
+    pub provider: SummaryProvider,
     pub include_mission: Option<bool>,
     pub speak_audio: bool,
 }
@@ -36,7 +36,6 @@ pub struct BulletinJob {
     pub speak_audio: bool,
     pub target_lang: String,
     pub form: SummaryForm,
-    pub style_preset: BulletinStylePreset,
     pub style_prompt: String,
     pub provider: SummaryProvider,
 }
@@ -65,13 +64,33 @@ fn strip_label_prefix<'a>(line: &'a str, labels: &[&str]) -> Option<&'a str> {
 impl BulletinPipeline {
     pub const CACHE_CAPACITY: usize = 128;
 
+    pub const fn spoken_limits(form: SummaryForm) -> (usize, usize) {
+        match form {
+            SummaryForm::Short => (2, 140),
+            SummaryForm::Standard => (4, 240),
+            SummaryForm::Detailed => (6, 340),
+        }
+    }
+
+    const fn max_highlights(form: SummaryForm) -> usize {
+        match form {
+            SummaryForm::Short => 1,
+            SummaryForm::Standard => MAX_BULLETIN_HIGHLIGHTS,
+            SummaryForm::Detailed => 3,
+        }
+    }
+
+    const fn form_directive(form: SummaryForm) -> &'static str {
+        match form {
+            SummaryForm::Short => "篇幅档位：简短（导语 1 句核心结论、要点至多 1 条、口播 1-2 句 120 字内）",
+            SummaryForm::Standard => "篇幅档位：标准（导语 1-2 句、要点 1-2 条、口播 2-3 句 200 字内）",
+            SummaryForm::Detailed => {
+                "篇幅档位：详尽（导语 2 句、要点 2-3 条覆盖背景与风险边界、口播 3-5 句 320 字内）"
+            }
+        }
+    }
+
     pub fn build_prompt(job: &BulletinJob) -> String {
-        let custom = job.style_prompt.trim();
-        let style_block = if custom.is_empty() {
-            job.style_preset.directive().to_string()
-        } else {
-            format!("{} 附加偏好：{}", job.style_preset.directive(), custom)
-        };
         let computed_plan;
         let plan: &EditorialPlan = if let Some(ref existing) = job.triage_plan {
             existing
@@ -79,64 +98,83 @@ impl BulletinPipeline {
             computed_plan = plan_locally(&job.raw_body, job.task_context.as_deref(), false);
             &computed_plan
         };
-        let persona_cue = persona_editorial_cue(job.persona_id.as_deref(), "");
         let context_line = match plan.pruned_context.as_deref() {
             Some(ctx) => format!("对话脉络：{ctx}\n"),
             None => String::new(),
         };
+        let style = BroadcastStyle::from_persisted_opt(job.persona_id.as_deref());
         let effective_tier = pinned_tier_for_persona(job.persona_id.as_deref()).unwrap_or(plan.tier);
-        let uses_news_tier_voice = is_auto_news_desk_persona(job.persona_id.as_deref())
-            || pinned_tier_for_persona(job.persona_id.as_deref()).is_some();
+        let active_spec = explicit_style_spec(style).or_else(|| {
+            (effective_tier == BroadcastTier::XinwenLianbo).then_some(xinwen_lianbo_spec())
+        });
+        let custom = job.style_prompt.trim();
 
-        if uses_news_tier_voice && effective_tier == BroadcastTier::XinwenLianbo {
-            let mission_cue = if plan.include_mission {
-                "背景承接：当前为重要启动节点或阶段性收官汇总，导语须高屋建瓴点明工程总体目标与全局进展，展现扎实推进态势。"
+        if let Some(spec) = active_spec {
+            let style_block = if custom.is_empty() {
+                spec.bulletin_style_directive.to_string()
             } else {
-                "背景承接：当前为后续推进回合，按《新闻联播》简讯快报规格直奔本轮最新进展、关键突破或待审定事项，不重复开题立意。"
+                format!("{}\n补充风格要求：{custom}", spec.bulletin_style_directive)
+            };
+            let mission_cue = if plan.include_mission {
+                spec.bulletin_mission_turn1
+            } else {
+                spec.bulletin_mission_followup
             };
             let spoken_line_spec = if job.speak_audio {
-                "\n口播：<中国《新闻联播》整点口播稿，端庄大气、字正腔圆、第三人称客观播报，待决策时以「仍有待进一步审定部署」收束，不使用「本台消息：」前缀，不超过220字>"
+                spec.bulletin_spoken_spec
             } else {
                 ""
             };
             return format!(
-                "你是中国中央电视台《新闻联播》桌面要闻总编室主任。请将回报材料编撰为庄重严谨、字正腔圆的《新闻联播》风格纯文本简报。\n\
+                "{}\n\
+{}\n\
 文风要求：{style_block}\n\
-{persona_cue}\n\
+{}\n\
 {}\n{}\n{mission_cue}\n\
-表达禁忌：全程采用客观庄重的第三人称广播书面语与四字格节奏（如「据最新工作进展显示」「各项重点改造全面落地」「整体运行平稳有序」），严禁出现「我」「你」「咱们」「搞定」「等你拍板」「我已为您……」及带冒号的「本台消息：」「快讯：」标签；待决策事项以「仍有待进一步审定部署」收束；将原始目录名、仓库英文名、文件名、代码标识符转为自然中文意思，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与计划设想，禁止代码块、反引号或 JSON。\n\
+表达禁忌：{}\n\
 输出格式（只输出以下标签行）：\n\
-标题：<36字以内《新闻联播》要闻式单行标题，凝练庄重，直接点明核心进展或待审定事项>\n\
-导语：<1至3句庄重凝练的新闻联播体卡片导语，不超过160字>\n\
-要点：<可选，一句话说明待审定事项、风险排查或关键边界，不超过56字；无则省略此行>{spoken_line_spec}{EDITORIAL_PAYLOAD_MARKER}\
+{}{spoken_line_spec}{EDITORIAL_PAYLOAD_MARKER}\
 工作区线索：{}\n目标语言：{}\n{context_line}原始回报：\n{}",
+                spec.bulletin_role_frame,
+                Self::form_directive(job.form),
+                spec.spoken_style_cue,
                 plan.angle.guidance(),
                 plan.pace.guidance(),
+                spec.bulletin_rules,
+                spec.bulletin_format_lines,
                 job.project_name,
                 job.target_lang,
                 job.raw_body
             );
         }
 
-        if uses_news_tier_voice {
-            let mission_cue = if plan.include_mission {
-                "背景承接：当前为启动或阶段汇总节点，可一句话带出立意或整体进展。"
-            } else {
-                "背景承接：当前为后续推进回合，直奔本轮结论、卡点或待决问题，不重复开题立意。"
-            };
-            let spoken_line_spec = if job.speak_audio {
-                format!(
-                    "\n口播：<可选，用于语音直读的口播稿，符合{}风格，{}，无则省略此行>",
-                    effective_tier.display_name(),
-                    effective_tier.length_budget_directive()
-                )
-            } else {
-                String::new()
-            };
-            return format!(
-                "你是桌面工程简报的案头编辑与导播。请将回报材料整理为符合台阶风格的纯文本简报（当前台阶：{}）。\n\
-文风要求：{style_block}\n\
+        let style_block = if custom.is_empty() {
+            effective_tier.bulletin_editorial_directive().to_string()
+        } else {
+            format!(
+                "{}\n补充风格要求：{custom}",
+                effective_tier.bulletin_editorial_directive()
+            )
+        };
+        let mission_cue = if plan.include_mission {
+            "背景承接：当前为启动或阶段汇总节点，可一句话带出立意或整体进展。"
+        } else {
+            "背景承接：当前为后续推进回合，直奔本轮结论、卡点或待决问题，不重复开题立意。"
+        };
+        let spoken_line_spec = if job.speak_audio {
+            format!(
+                "\n口播：<可选，用于语音直读的口播稿，符合{}风格，{}，无则省略此行>",
+                effective_tier.display_name(),
+                effective_tier.length_budget_directive()
+            )
+        } else {
+            String::new()
+        };
+
+        format!(
+            "你是桌面工程简报的案头编辑与导播。请将回报材料整理为符合台阶风格的纯文本简报（当前台阶：{}）。\n\
 {}\n\
+文风要求：{style_block}\n\
 {}\n\
 {}\n{}\n{mission_cue}\n\
 表达禁忌：直陈要点与真实结果，杜绝固定模板与机械开头，禁用「我已为您……」「很高兴为您……」「本台消息」「快讯：」等套话；将原始目录名、仓库英文名、文件名、代码标识符转为自然中文意思，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与计划设想，禁止代码块、反引号或 JSON。\n\
@@ -145,38 +183,9 @@ impl BulletinPipeline {
 导语：<1至3句清晰可读的卡片导语，不超过160字>\n\
 要点：<可选，一句话说明待确认事项、风险或关键边界，不超过56字；无则省略此行>{spoken_line_spec}{EDITORIAL_PAYLOAD_MARKER}\
 工作区线索：{}\n目标语言：{}\n{context_line}原始回报：\n{}",
-                effective_tier.display_name(),
-                effective_tier.bulletin_editorial_directive(),
-                effective_tier.length_budget_directive(),
-                plan.angle.guidance(),
-                plan.pace.guidance(),
-                job.project_name,
-                job.target_lang,
-                job.raw_body
-            );
-        }
-        let mission_cue = if plan.include_mission {
-            "背景承接：当前为启动或阶段汇总节点，可一句话带出立意或整体进展。"
-        } else {
-            "背景承接：当前为后续推进回合，直奔本轮结论、卡点或待决问题，不重复开题立意。"
-        };
-        let spoken_line_spec = if job.speak_audio {
-            "\n口播：<可选，用于语音直读的自然口语版；标题与导语保持简明易扫读，口播可自然融入人设口吻并在待拍板时带一句「等你拍板」，不超过220字>"
-        } else {
-            ""
-        };
-
-        format!(
-            "你是桌面工程简报的中文案头编辑与搭档。请将回报材料整理为简洁清晰的纯文本简报。\n\
-文风要求：{style_block}\n\
-{persona_cue}\n\
-{}\n{}\n{mission_cue}\n\
-表达禁忌：直陈要点与真实结果，禁用「我已为您……」「很高兴为您……」「本台消息」「快讯：」等套话；将原始目录名、仓库英文名、文件名、代码标识符转为自然中文意思，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与计划设想，禁止代码块、反引号或 JSON。\n\
-输出格式（只输出以下标签行）：\n\
-标题：<36字以内单行标题，直接点明结论或待决事项>\n\
-导语：<1至3句清晰可读的卡片导语，不超过160字>\n\
-要点：<可选，一句话说明待确认事项、风险或关键边界，不超过56字；无则省略此行>{spoken_line_spec}{EDITORIAL_PAYLOAD_MARKER}\
-工作区线索：{}\n目标语言：{}\n{context_line}原始回报：\n{}",
+            effective_tier.display_name(),
+            Self::form_directive(job.form),
+            effective_tier.spoken_editorial_directive(),
             plan.angle.guidance(),
             plan.pace.guidance(),
             job.project_name,
@@ -208,11 +217,14 @@ impl BulletinPipeline {
         _project_name: &str,
         raw_completion: &str,
         target_lang: &str,
+        form: SummaryForm,
     ) -> Result<BulletinContent, SummaryError> {
         let mut headline = None;
         let mut lead = None;
         let mut highlights = Vec::new();
         let mut spoken = None;
+        let max_hl = Self::max_highlights(form);
+        let (max_spoken_sentences, max_spoken_chars) = Self::spoken_limits(form);
 
         for line in raw_completion.lines() {
             let clean = line.trim().replace("**", "").replace('`', "");
@@ -223,12 +235,13 @@ impl BulletinPipeline {
             } else if let Some(l) = strip_label_prefix(clean, &["导语：", "导语:", "Lead:"]) {
                 if !l.is_empty() { lead = Some(clamp_chars(l, MAX_BULLETIN_LEAD_CHARS)); }
             } else if let Some(pt) = strip_label_prefix(clean, &["要点：", "要点:", "Highlight:"]) {
-                if !pt.is_empty() && highlights.len() < MAX_BULLETIN_HIGHLIGHTS {
+                if !pt.is_empty() && highlights.len() < max_hl {
                     highlights.push(clamp_chars(pt, MAX_BULLETIN_HIGHLIGHT_CHARS));
                 }
             } else if let Some(sp) = strip_label_prefix(clean, &["口播：", "口播:", "Spoken:"]) {
                 if !sp.is_empty() {
-                    let sanitized = sanitize_spoken_briefing(sp, 4, 240);
+                    let sanitized =
+                        sanitize_spoken_briefing(sp, max_spoken_sentences, max_spoken_chars);
                     if !sanitized.is_empty() {
                         spoken = Some(sanitized);
                     }
@@ -267,17 +280,17 @@ impl BulletinPipeline {
         job: &BulletinJob,
         transport: &mut dyn SummaryTransport,
     ) -> Result<BulletinContent, SummaryError> {
-        let effective_tier = pinned_tier_for_persona(job.persona_id.as_deref())
-            .or_else(|| job.triage_plan.as_ref().map(|p| p.tier))
-            .unwrap_or(BroadcastTier::WireFlash);
         let key = BulletinCacheKey {
             report_id: job.report_id.clone(),
             target_lang: job.target_lang.clone(),
             form: job.form,
-            style_preset: job.style_preset,
-            style_prompt: job.style_prompt.clone(),
-            persona_id: job.persona_id.clone(),
-            tier: Some(effective_tier),
+            style_prompt: job.style_prompt.trim().to_string(),
+            style: BroadcastStyle::from_persisted_opt(job.persona_id.as_deref()),
+            tier: effective_cache_tier(
+                job.persona_id.as_deref(),
+                job.triage_plan.as_ref().map(|p| p.tier),
+            ),
+            provider: job.provider,
             include_mission: job.triage_plan.as_ref().map(|p| p.include_mission),
             speak_audio: job.speak_audio,
         };
@@ -285,10 +298,19 @@ impl BulletinPipeline {
             return Ok(cached.clone());
         }
         let raw = Self::extract_envelope_text(&transport.complete(job.provider, &Self::build_prompt(job), false))?;
-        let parsed = Self::parse_labeled_bulletin(&job.project_name, &raw, &job.target_lang)?;
+        let parsed = Self::parse_labeled_bulletin(&job.project_name, &raw, &job.target_lang, job.form)?;
         if self.cache.len() >= Self::CACHE_CAPACITY { self.cache.pop_front(); }
         self.cache.push_back((key, parsed.clone()));
         Ok(parsed)
+    }
+
+    fn spoken_source(content: &BulletinContent) -> &str {
+        content
+            .spoken
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&content.lead)
     }
 
     pub fn compose_spoken_script_for_tier(
@@ -296,18 +318,28 @@ impl BulletinPipeline {
         content: &BulletinContent,
         tier: BroadcastTier,
     ) -> String {
-        let source = content
-            .spoken
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(&content.lead);
         let (max_sentences, max_chars) = tier.sanitize_limits();
-        sanitize_spoken_briefing(source, max_sentences, max_chars)
+        sanitize_spoken_briefing(Self::spoken_source(content), max_sentences, max_chars)
     }
 
-    pub fn compose_spoken_script(project_name: &str, content: &BulletinContent) -> String {
-        Self::compose_spoken_script_for_tier(project_name, content, BroadcastTier::XinwenLianbo)
+    pub fn compose_spoken_script(
+        _project_name: &str,
+        content: &BulletinContent,
+        form: SummaryForm,
+    ) -> String {
+        let (max_sentences, max_chars) = Self::spoken_limits(form);
+        sanitize_spoken_briefing(Self::spoken_source(content), max_sentences, max_chars)
+    }
+
+    pub fn compose_spoken_script_for_persona_and_tier(
+        _project_name: &str,
+        content: &BulletinContent,
+        persona_id: Option<&str>,
+        tier: BroadcastTier,
+        form: SummaryForm,
+    ) -> String {
+        let (max_sentences, max_chars) = spoken_sanitize_limits(persona_id, tier, form);
+        sanitize_spoken_briefing(Self::spoken_source(content), max_sentences, max_chars)
     }
 }
 
@@ -357,7 +389,6 @@ mod tests {
             speak_audio: true,
             target_lang: "zh-CN".to_string(),
             form: SummaryForm::Standard,
-            style_preset: BulletinStylePreset::Custom,
             style_prompt: "先写风险与待确认事项".to_string(),
             provider: SummaryProvider::Gemini,
         };
@@ -370,12 +401,14 @@ mod tests {
         );
         assert_eq!(transport.prompts_seen.len(), 1);
         let (sys, user) = split_editorial_prompt(&transport.prompts_seen[0]);
-        assert!(sys.expect("system split").contains("先写风险与待确认事项"));
-        assert!(sys.expect("persona split").contains("直率火辣"));
-        assert!(sys.expect("spoken split").contains("口播："));
+        let sys_str = sys.expect("system split");
+        assert!(sys_str.contains("先写风险与待确认事项"));
+        assert!(sys_str.contains("干练掌柜"));
+        assert!(sys_str.contains("直率火辣"));
+        assert!(sys_str.contains("口播："));
         assert!(!user.contains("立项初衷="));
 
-        let spoken = BulletinPipeline::compose_spoken_script("sonori", &first);
+        let spoken = BulletinPipeline::compose_spoken_script("sonori", &first, SummaryForm::Standard);
         assert!(!spoken.contains("sonori"));
         assert!(!spoken.contains("快讯"));
         assert!(spoken.contains("等你拍板"));
@@ -384,6 +417,7 @@ mod tests {
             "sonori",
             "桌面播报的链路改造已完成首阶段。全部回归检查均已通过。",
             "zh-CN",
+            SummaryForm::Standard,
         )
         .expect("unlabeled fallback");
         assert_eq!(fallback.headline, "桌面播报的链路改造已完成首阶段");
@@ -418,7 +452,6 @@ mod tests {
             speak_audio: true,
             target_lang: "zh-CN".to_string(),
             form: SummaryForm::Standard,
-            style_preset: BulletinStylePreset::Wire,
             style_prompt: String::new(),
             provider: SummaryProvider::Openai,
         };
@@ -442,7 +475,100 @@ mod tests {
         let _ = pipeline.refine(&job, &mut transport).expect("huola bulletin");
         assert_eq!(transport.prompts_seen.len(), 2);
         let (huola_sys, _) = split_editorial_prompt(&transport.prompts_seen[1]);
-        assert!(huola_sys.expect("huola system").contains("直率火辣"));
+        let huola_sys = huola_sys.expect("huola system");
+        assert!(huola_sys.contains("干练掌柜"));
+        assert!(huola_sys.contains("直率火辣"));
+    }
+
+    #[test]
+    fn all_seven_broadcast_styles_build_distinct_bulletin_frames() {
+        let mut seen = std::collections::BTreeSet::new();
+        for style in sonori_contract::BroadcastStyle::ALL {
+            let job = BulletinJob {
+                report_id: format!("rep-{}", style.slug()),
+                project_name: "sonori".to_string(),
+                raw_body: "已完成测试，等待确认。".to_string(),
+                task_context: None,
+                persona_id: Some(style.slug().to_string()),
+                triage_plan: None,
+                speak_audio: true,
+                target_lang: "zh-CN".to_string(),
+                form: SummaryForm::Standard,
+                style_prompt: String::new(),
+                provider: SummaryProvider::Openai,
+            };
+            let prompt = BulletinPipeline::build_prompt(&job);
+            let (sys, _) = split_editorial_prompt(&prompt);
+            let sys = sys.expect("system prompt").to_string();
+            assert!(
+                seen.insert(sys),
+                "duplicate bulletin system prompt for {:?}",
+                style
+            );
+        }
+        assert_eq!(seen.len(), 7);
+    }
+
+    #[test]
+    fn bulletin_honors_summary_form_budgets_and_canonicalizes_cache_key() {
+        let raw_reply = "标题：链路收口完成\n导语：核心流程已完成验证。次要分支一并核对完毕。\n要点：第一条风险提示\n要点：第二条边界说明\n要点：第三条补充背景\n口播：第一句交代结论。第二句说明耗时。第三句提示风险。第四句补充背景。第五句留作扩展。";
+
+        let short_parsed =
+            BulletinPipeline::parse_labeled_bulletin("sonori", raw_reply, "zh-CN", SummaryForm::Short)
+                .expect("short bulletin");
+        let detailed_parsed = BulletinPipeline::parse_labeled_bulletin(
+            "sonori",
+            raw_reply,
+            "zh-CN",
+            SummaryForm::Detailed,
+        )
+        .expect("detailed bulletin");
+        assert_eq!(short_parsed.highlights.len(), 1);
+        assert_eq!(detailed_parsed.highlights.len(), 3);
+        let short_spoken = short_parsed.spoken.as_deref().expect("short spoken");
+        let detailed_spoken = detailed_parsed.spoken.as_deref().expect("detailed spoken");
+        assert!(!short_spoken.contains("第三句"));
+        assert!(detailed_spoken.contains("第五句"));
+
+        let mut pipeline = BulletinPipeline::default();
+        let mut transport = StubTransport {
+            prompts_seen: Vec::new(),
+            reply: raw_reply.to_string(),
+        };
+        let mut job = BulletinJob {
+            report_id: "rep-cache-canon".to_string(),
+            project_name: "sonori".to_string(),
+            raw_body: "完成测试。".to_string(),
+            task_context: None,
+            persona_id: None,
+            triage_plan: None,
+            speak_audio: true,
+            target_lang: "zh-CN".to_string(),
+            form: SummaryForm::Short,
+            style_prompt: "  保留数字  ".to_string(),
+            provider: SummaryProvider::Openai,
+        };
+        let _ = pipeline.refine(&job, &mut transport).expect("initial refine");
+        assert_eq!(transport.prompts_seen.len(), 1);
+        assert!(transport.prompts_seen[0].contains("篇幅档位：简短"));
+
+        job.persona_id = Some("standard".to_string());
+        job.style_prompt = "保留数字".to_string();
+        let _ = pipeline.refine(&job, &mut transport).expect("canonical standard hit");
+        assert_eq!(transport.prompts_seen.len(), 1);
+
+        job.persona_id = Some("coquettish".to_string());
+        let _ = pipeline.refine(&job, &mut transport).expect("retired alias hit");
+        assert_eq!(transport.prompts_seen.len(), 1);
+
+        job.provider = SummaryProvider::Gemini;
+        let _ = pipeline.refine(&job, &mut transport).expect("provider miss");
+        assert_eq!(transport.prompts_seen.len(), 2);
+
+        job.form = SummaryForm::Detailed;
+        let _ = pipeline.refine(&job, &mut transport).expect("form miss");
+        assert_eq!(transport.prompts_seen.len(), 3);
+        assert!(transport.prompts_seen[2].contains("篇幅档位：详尽"));
     }
 
     #[test]
@@ -458,14 +584,15 @@ mod tests {
             speak_audio: true,
             target_lang: "zh-CN".to_string(),
             form: SummaryForm::Standard,
-            style_preset: BulletinStylePreset::ActionBrief,
-            style_prompt: String::new(),
+            style_prompt: "保留定量数字".to_string(),
             provider: SummaryProvider::Openai,
         };
         let prompt_exec = BulletinPipeline::build_prompt(&job_exec);
         assert!(prompt_exec.contains(BroadcastTier::ExecutiveBrief.display_name()));
+        assert!(prompt_exec.contains("补充风格要求：保留定量数字"));
 
-        let plan_upbeat = plan_locally("终于跑通，全部测试通过！", Some("会话轮次=第2轮 | 本轮指令=排障"), false);
+        let plan_upbeat =
+            plan_locally("终于跑通，全部测试通过！", Some("会话轮次=第2轮 | 本轮指令=排障"), false);
         let mut job_upbeat = job_exec.clone();
         job_upbeat.triage_plan = Some(plan_upbeat);
         let prompt_upbeat = BulletinPipeline::build_prompt(&job_upbeat);
@@ -477,7 +604,11 @@ mod tests {
             highlights: vec![],
             spoken: None,
         };
-        let wire_spoken = BulletinPipeline::compose_spoken_script_for_tier("sonori", &content, BroadcastTier::WireFlash);
+        let wire_spoken = BulletinPipeline::compose_spoken_script_for_tier(
+            "sonori",
+            &content,
+            BroadcastTier::WireFlash,
+        );
         let (wire_sent, wire_chars) = BroadcastTier::WireFlash.sanitize_limits();
         assert!(wire_spoken.chars().count() <= wire_chars);
         assert!(wire_spoken.split('。').filter(|s| !s.is_empty()).count() <= wire_sent);

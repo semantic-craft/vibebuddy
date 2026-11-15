@@ -9,9 +9,9 @@ use sonori_app::{
 };
 use sonori_audio::SummaryPipeline;
 use sonori_contract::{
-    BroadcastMode, BulletinStylePreset, ConversationKey, CoreReducer, DomainCommand, DomainEffect,
-    EditorialRequest, GenerationId, IngestEvent, SpeakerIdentity, SummaryForm, SummaryProvider,
-    UserIntent, VoiceProvider,
+    BroadcastMode, ConversationKey, CoreReducer, DomainCommand, DomainEffect, EditorialRequest,
+    GenerationId, IngestEvent, SpeakerIdentity, SummaryForm, SummaryProvider, UserIntent,
+    VoiceProvider,
 };
 use sonori_domain::CoreState;
 use std::collections::{BTreeMap, BTreeSet};
@@ -637,6 +637,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
             raw_text: "完成了。",
             turn_context: Some("任务完成"),
             persona_id: None,
+            custom_style_hint: "",
             triage_plan: None,
             summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
@@ -684,8 +685,8 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
                 raw_text: "完成了。".to_string(),
                 task_context: Some("任务完成".to_string()),
                 persona_id: None,
-                style_preset: BulletinStylePreset::Wire,
                 style_prompt: String::new(),
+                custom_delivery_cue: String::new(),
                 generation: GenerationId(1),
                 refine_bulletin: true,
                 speak_audio: true,

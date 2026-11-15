@@ -3,11 +3,13 @@ use crate::runtime::RuntimeEvent;
 use sonori_audio::{
     build_summary_http_request, is_auto_news_desk_persona, parse_summary_http_response,
     pinned_tier_for_persona, plan_locally, resolve_editorial_plan, resolve_project_name,
-    sanitize_spoken_briefing, summary_provider_voice_slot, BroadcastTier, BulletinJob,
-    BulletinPipeline, EditorialPlan, SummaryCompletionEnvelope, SummaryJob, SummaryOutcome,
-    SummaryPipeline, SummaryTransport,
+    sanitize_spoken_briefing, spoken_sanitize_limits, summary_provider_voice_slot, BroadcastTier,
+    BulletinJob, BulletinPipeline, EditorialPlan, SummaryCompletionEnvelope, SummaryJob,
+    SummaryOutcome, SummaryPipeline, SummaryTransport,
 };
-use sonori_contract::{EditorialRequest, SummaryForm, SummaryProvider, VoiceProvider};
+use sonori_contract::{
+    compose_style_custom_hint, EditorialRequest, SummaryForm, SummaryProvider, VoiceProvider,
+};
 use sonori_macos_sys::MacosHttpClient;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -89,13 +91,20 @@ pub fn resolve_spoken_tts_instructions(
     existing: Option<String>,
     tier: BroadcastTier,
 ) -> Option<String> {
-    existing.or_else(|| {
-        if is_auto_news_desk_persona(persona_id) || pinned_tier_for_persona(persona_id).is_some() {
-            Some(tier.vocal_instructions().to_string())
-        } else {
-            None
+    let uses_tier_voice =
+        is_auto_news_desk_persona(persona_id) || pinned_tier_for_persona(persona_id).is_some();
+    match existing {
+        Some(ext) => {
+            if uses_tier_voice
+                && (ext.starts_with("补充演绎要求：") || ext.starts_with("补充风格要求："))
+            {
+                Some(format!("{} {ext}", tier.vocal_instructions()))
+            } else {
+                Some(ext)
+            }
         }
-    })
+        None => uses_tier_voice.then(|| tier.vocal_instructions().to_string()),
+    }
 }
 
 pub struct NewsBroadcastInput<'a> {
@@ -104,6 +113,7 @@ pub struct NewsBroadcastInput<'a> {
     pub raw_text: &'a str,
     pub turn_context: Option<&'a str>,
     pub persona_id: Option<&'a str>,
+    pub custom_style_hint: &'a str,
     pub triage_plan: Option<&'a EditorialPlan>,
     pub summary_provider: SummaryProvider,
     pub summary_form: SummaryForm,
@@ -121,7 +131,8 @@ pub fn prepare_news_broadcast_text(
         .cloned()
         .unwrap_or_else(|| plan_locally(input.raw_text, input.turn_context, input.prepared_status));
     let effective_tier = pinned_tier_for_persona(input.persona_id).unwrap_or(plan.tier);
-    let (max_sentences, max_chars) = effective_tier.sanitize_limits();
+    let (max_sentences, max_chars) =
+        spoken_sanitize_limits(input.persona_id, effective_tier, input.summary_form);
 
     if !input.is_isolated && !input.prepared_status {
         if let Some(key) = input.summary_key.filter(|k| !k.trim().is_empty()) {
@@ -133,7 +144,7 @@ pub fn prepare_news_broadcast_text(
                 manual_retry: false,
                 raw_body: input.raw_text.to_string(),
                 task_context,
-                persona_prompt: String::new(),
+                persona_prompt: input.custom_style_hint.trim().to_string(),
                 persona_id: input.persona_id.map(str::to_string),
                 triage_plan: Some(plan),
                 reading_mode_original_language: false,
@@ -220,9 +231,12 @@ pub fn spawn_editorial_worker(
                             )
                         };
 
-                        let effective_tier =
-                            pinned_tier_for_persona(request.persona_id.as_deref()).unwrap_or(plan.tier);
-
+                        let effective_tier = pinned_tier_for_persona(request.persona_id.as_deref())
+                            .unwrap_or(plan.tier);
+                        let combined_style_hint = compose_style_custom_hint(
+                            &request.style_prompt,
+                            &request.custom_delivery_cue,
+                        );
                         let mut spoken_override = None;
                         if request.refine_bulletin && !request.prepared_status && !is_isolated {
                             if let Some(key) = summary_key.as_deref().filter(|k| !k.trim().is_empty()) {
@@ -236,17 +250,20 @@ pub fn spawn_editorial_worker(
                                     speak_audio: voice_target.is_some(),
                                     target_lang: "zh-CN".to_string(),
                                     form: summary_form,
-                                    style_preset: request.style_preset,
-                                    style_prompt: request.style_prompt.clone(),
+                                    style_prompt: combined_style_hint.clone(),
                                     provider: effective_provider,
                                 };
                                 let mut transport = LiveHttpSummaryTransport { api_key: key.to_string() };
                                 if let Ok(content) = pipeline.refine(&job, &mut transport) {
-                                    spoken_override = Some(BulletinPipeline::compose_spoken_script_for_tier(
-                                        &project_name,
-                                        &content,
-                                        effective_tier,
-                                    ));
+                                    spoken_override = Some(
+                                        BulletinPipeline::compose_spoken_script_for_persona_and_tier(
+                                            &project_name,
+                                            &content,
+                                            request.persona_id.as_deref(),
+                                            effective_tier,
+                                            summary_form,
+                                        ),
+                                    );
                                     let _ = event_tx.send(RuntimeEvent::BulletinRefined {
                                         conversation_key: request.conversation_key.clone(),
                                         report_id: request.report_id.clone(),
@@ -273,6 +290,7 @@ pub fn spawn_editorial_worker(
                                         raw_text: &request.raw_text,
                                         turn_context: request.task_context.as_deref(),
                                         persona_id: request.persona_id.as_deref(),
+                                        custom_style_hint: &combined_style_hint,
                                         triage_plan: Some(&plan),
                                         summary_provider: effective_provider,
                                         summary_form,

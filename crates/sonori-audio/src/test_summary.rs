@@ -575,8 +575,8 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
         manual_retry: false,
         raw_body: "已完成第三步验证。".into(),
         task_context: "会话轮次=第3轮 | 立项初衷=重塑新闻播报简讯体验 | 已完成脉络=第1轮:梳理协议；第2轮:流式解析 | 本轮指令=继续".into(),
-        persona_prompt: String::new(),
-        persona_id: Some("coquettish".into()),
+        persona_prompt: "先说风险代价".into(),
+        persona_id: Some("reviewer".into()),
         triage_plan: None,
         reading_mode_original_language: false,
         target_lang: "zh-CN".into(),
@@ -589,10 +589,17 @@ fn news_broadcast_omits_slug_prefixes_and_caps_at_three_sentences() {
     let prompt = SummaryPipeline::build_initial_prompt(&sample_job);
     let (sys, user) = crate::briefing::split_editorial_prompt(&prompt);
     let sys_text = sys.expect("system split present");
-    assert!(sys_text.contains("清甜轻快"));
+    assert!(sys_text.contains("毒舌主审"));
+    assert!(sys_text.contains("先说风险代价"));
     assert!(!sys_text.contains("新闻联播"));
     assert!(!user.contains("立项初衷=重塑新闻播报简讯体验"));
     assert!(user.contains("会话轮次=第3轮"));
+
+    sample_job.persona_id = Some("coquettish".into());
+    sample_job.persona_prompt.clear();
+    let retired_prompt = SummaryPipeline::build_initial_prompt(&sample_job);
+    assert!(retired_prompt.contains(crate::tiers::BroadcastTier::WireFlash.display_name()));
+    assert!(!retired_prompt.contains("清甜"));
 
     sample_job.task_context = "会话轮次=第1轮 | 立项初衷=重塑简报语气 | 本轮指令=启动".into();
     let turn1_prompt = SummaryPipeline::build_initial_prompt(&sample_job);

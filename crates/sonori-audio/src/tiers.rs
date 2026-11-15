@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use sonori_contract::{BroadcastStyle, StyleCategory, SummaryForm};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -120,15 +121,12 @@ impl BroadcastTier {
             Self::UpbeatBreakthrough => {
                 "请以朝气昂扬、精神饱满的晨间科技捷报主播腔调播报，吐字清脆有力，语调明快上扬，透出攻克难关的喜悦与干劲，节奏利落不拖沓。"
             }
-            Self::XinwenLianbo => {
-                "请以中国中央电视台《新闻联播》资深男女主播的播音腔调朗读：字正腔圆、端庄大气、胸腔共鸣饱满、吐字铿锵有力、节奏稳健庄重、抑扬顿挫富有权威感。"
-            }
+            Self::XinwenLianbo => match BroadcastStyle::Serious.vocal_instruction() {
+                Some(instr) => instr,
+                None => "",
+            },
         }
     }
-}
-
-pub fn is_auto_news_desk_persona(persona_id: Option<&str>) -> bool {
-    matches!(persona_id.map(str::trim), None | Some("" | "standard" | "default"))
 }
 
 pub fn pinned_tier_for_persona(persona_id: Option<&str>) -> Option<BroadcastTier> {
@@ -140,11 +138,57 @@ pub fn pinned_tier_for_persona(persona_id: Option<&str>) -> Option<BroadcastTier
         "serious" | "xinwen_lianbo" => Some(BroadcastTier::XinwenLianbo),
         "upbeat" | "upbeat_breakthrough" | "breakthrough" => Some(BroadcastTier::UpbeatBreakthrough),
         "wire" | "wire_flash" => Some(BroadcastTier::WireFlash),
-        "shape.action" | "shape-action" | "action" | "actionBrief" | "executive_brief" => {
-            Some(BroadcastTier::ExecutiveBrief)
-        }
+        "shape.action" | "shape-action" | "action" | "actionBrief" | "action_brief"
+        | "executive_brief" => Some(BroadcastTier::ExecutiveBrief),
         "desk" | "evening_desk" | "warmDesk" => Some(BroadcastTier::EveningDesk),
         _ => None,
+    }
+}
+
+pub fn is_auto_news_desk_persona(persona_id: Option<&str>) -> bool {
+    pinned_tier_for_persona(persona_id).is_none()
+        && BroadcastStyle::from_persisted_opt(persona_id) == BroadcastStyle::Standard
+}
+
+pub fn effective_cache_tier(
+    persona_id: Option<&str>,
+    plan_tier: Option<BroadcastTier>,
+) -> Option<BroadcastTier> {
+    let style = BroadcastStyle::from_persisted_opt(persona_id);
+    if style.category() == StyleCategory::Character {
+        return None;
+    }
+    Some(
+        pinned_tier_for_persona(persona_id)
+            .or(plan_tier)
+            .unwrap_or(BroadcastTier::WireFlash),
+    )
+}
+
+pub fn spoken_sanitize_limits(
+    persona_id: Option<&str>,
+    tier: BroadcastTier,
+    form: SummaryForm,
+) -> (usize, usize) {
+    let uses_tier_limits =
+        is_auto_news_desk_persona(persona_id) || pinned_tier_for_persona(persona_id).is_some();
+    match form {
+        SummaryForm::Detailed => (6, 340),
+        SummaryForm::Short => {
+            if uses_tier_limits {
+                let (s, c) = tier.sanitize_limits();
+                (s.min(2), c.min(140))
+            } else {
+                (2, 140)
+            }
+        }
+        SummaryForm::Standard => {
+            if uses_tier_limits {
+                tier.sanitize_limits()
+            } else {
+                (4, 240)
+            }
+        }
     }
 }
 
@@ -200,7 +244,14 @@ mod tests {
         assert!(is_auto_news_desk_persona(Some("")));
         assert!(is_auto_news_desk_persona(Some("standard")));
         assert!(is_auto_news_desk_persona(Some("default")));
+        assert!(is_auto_news_desk_persona(Some("coquettish")));
+        assert!(is_auto_news_desk_persona(Some("sultry")));
         assert!(!is_auto_news_desk_persona(Some("serious")));
+        assert!(!is_auto_news_desk_persona(Some("shape.action")));
+        assert!(!is_auto_news_desk_persona(Some("upbeat")));
         assert!(!is_auto_news_desk_persona(Some("huola")));
+        assert!(!is_auto_news_desk_persona(Some("sajiao")));
+        assert!(!is_auto_news_desk_persona(Some("reviewer")));
+        assert!(!is_auto_news_desk_persona(Some("butler")));
     }
 }

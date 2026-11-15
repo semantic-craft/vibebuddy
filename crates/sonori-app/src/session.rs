@@ -112,11 +112,12 @@ impl LiveHostSession {
     ) -> RuntimeCommand {
         let config = self.core.settings.resolve_delivery(speaker);
         let persona_id = self.core.settings.resolve_persona_id(speaker);
-        let instructions = sonori_contract::resolve_voice_style_instructions(
-            persona_id.as_deref(),
-            config.delivery_id.as_deref(),
+        let combined_cue = sonori_contract::compose_style_custom_hint(
+            &self.core.settings.bulletin.style_prompt,
             &config.custom_delivery_cue,
         );
+        let instructions =
+            sonori_contract::resolve_voice_style_instructions(persona_id.as_deref(), &combined_cue);
         let (provider, voice_id) = self.resolve_speaker_voice(speaker);
         RuntimeCommand::AuditionVoice {
             speaker: speaker.clone(),
@@ -131,24 +132,17 @@ impl LiveHostSession {
 
     pub fn preview_persona_command(&self, persona_id: &str) -> RuntimeCommand {
         let speaker = SpeakerIdentity::platform_speaker("codex");
-        let sample_text = match persona_id {
-            "sajiao" => "主人，人家已经乖乖把所有测试都跑完啦，快夸夸我嘛！",
-            "serious" => "据最新工作进展显示，当前工程各项重点改动已全面落地，全套自动化核验均顺利通过，整体运行平稳有序。",
-            "coquettish" => "任务搞定啦，全部测试都顺顺利利通过啰！",
-            "sultry" => "慢慢把你的任务都处理好了，来听听结果吧。",
-            "huola" => "三下五除二给你整明白了，干脆利落，直接验收吧！",
-            _ => "已完成当前任务，测试全部通过。",
-        };
+        let style = sonori_contract::BroadcastStyle::from_persisted_opt(Some(persona_id));
         let config = self.core.settings.resolve_delivery(&speaker);
         let (provider, voice_id) = self.resolve_speaker_voice(&speaker);
         let instructions =
-            sonori_contract::resolve_voice_style_instructions(Some(persona_id), None, "");
+            sonori_contract::resolve_voice_style_instructions(Some(style.slug()), "");
         RuntimeCommand::AuditionVoice {
             speaker,
             provider,
             voice_id,
             instructions,
-            text: sample_text.to_string(),
+            text: style.preview_sample().to_string(),
             rate: config.rate_milli as f32 / 1000.0,
             volume: config.volume_milli as f32 / 1000.0,
         }
@@ -201,11 +195,12 @@ impl LiveHostSession {
             return None;
         }
         let persona_id = self.core.settings.resolve_persona_id(speaker);
-        let instructions = sonori_contract::resolve_voice_style_instructions(
-            persona_id.as_deref(),
-            config.delivery_id.as_deref(),
+        let combined_cue = sonori_contract::compose_style_custom_hint(
+            &self.core.settings.bulletin.style_prompt,
             &config.custom_delivery_cue,
         );
+        let instructions =
+            sonori_contract::resolve_voice_style_instructions(persona_id.as_deref(), &combined_cue);
         let (provider, voice_id) = self.resolve_speaker_voice(speaker);
         Some(VoiceDispatchTarget {
             provider,
@@ -219,7 +214,17 @@ impl LiveHostSession {
     pub(crate) fn runtime_command_for_effect(&self, effect: &DomainEffect) -> Option<RuntimeCommand> {
         match effect {
             DomainEffect::SynthesizeAndSpeak { report_id, speaker, text, task_context, generation, prepared_status } => {
-                let target = self.voice_dispatch_target(speaker)?;
+                let effective_agent = self
+                    .core
+                    .ephemeral
+                    .reports
+                    .iter()
+                    .rev()
+                    .find(|r| r.report_id == *report_id)
+                    .map(|r| &r.agent)
+                    .unwrap_or(speaker);
+                let target = self.voice_dispatch_target(effective_agent)?;
+                let delivery = self.core.settings.resolve_delivery(effective_agent);
                 Some(RuntimeCommand::SynthesizeAndPlay {
                     report_id: report_id.clone(),
                     speaker: speaker.clone(),
@@ -228,12 +233,14 @@ impl LiveHostSession {
                     instructions: target.instructions,
                     text: text.clone(),
                     task_context: task_context.clone(),
-                    persona_id: self.core.settings.resolve_persona_id(speaker),
+                    persona_id: self.core.settings.resolve_persona_id(effective_agent),
+                    style_prompt: self.core.settings.bulletin.style_prompt.clone(),
+                    custom_delivery_cue: delivery.custom_delivery_cue,
                     rate: target.rate,
                     volume: target.volume,
                     generation: *generation,
                     summary_provider: self.core.settings.summary_provider(),
-                    summary_form: self.core.settings.reading_shape(speaker),
+                    summary_form: self.core.settings.reading_shape(effective_agent),
                     prepared_status: *prepared_status,
                 })
             }
@@ -248,6 +255,8 @@ impl LiveHostSession {
                     text: format!("播报失败：{:?}", reason),
                     task_context: None,
                     persona_id: None,
+                    style_prompt: String::new(),
+                    custom_delivery_cue: String::new(),
                     rate: target.rate,
                     volume: target.volume,
                     generation: GenerationId(self.core.ephemeral.generation),

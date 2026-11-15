@@ -1,7 +1,8 @@
+use crate::style_specs::{explicit_style_spec, xinwen_lianbo_spec};
 use crate::summary::SummaryJob;
-use crate::tiers::{is_auto_news_desk_persona, pinned_tier_for_persona, BroadcastTier};
+use crate::tiers::{pinned_tier_for_persona, BroadcastTier};
 use crate::triage::{plan_locally, EditorialPlan};
-use sonori_contract::SummaryForm;
+use sonori_contract::{BroadcastStyle, SummaryForm};
 use sonori_macos_sys::TextLanguageCheck;
 
 pub const EDITORIAL_PAYLOAD_MARKER: &str = "\n\n=== 回报材料 ===\n";
@@ -13,35 +14,12 @@ pub fn split_editorial_prompt(prompt: &str) -> (Option<&str>, &str) {
     }
 }
 
-pub fn is_xinwen_lianbo_persona(persona_id: Option<&str>) -> bool {
-    matches!(persona_id.map(str::trim), Some("serious"))
-}
-
-pub fn persona_editorial_cue(persona_id: Option<&str>, custom_hint: &str) -> String {
-    let custom = custom_hint.trim();
-    let base = match persona_id.map(str::trim).filter(|s| !s.is_empty()) {
-        None | Some("standard") | Some("default") => "",
-        Some("serious") => "播音人设：中国中央电视台《新闻联播》资深主播与主任编辑——端庄宏阔、字正腔圆、庄重铿锵、客观权威，用凝练典雅的广播书面语播报进展。",
-        Some("sajiao") => "人设语气：带点软糯撒娇求夸的小语气，轻松亲近、尾音活泼，但不含糊结论与风险。",
-        Some("coquettish") => "人设语气：清甜轻快、带一点小俏皮的搭档口吻，点到为止，结论照样干净利落。",
-        Some("sultry") => "人设语气：慵懒松弛、温和带点轻熟俏皮的私聊口吻，语速从容不拖沓。",
-        Some("huola") => "人设语气：直率火辣、热情果断、带点打趣的热切口吻，直击重点不绕弯。",
-        Some("reviewer") => "人设语气：代码评审专家与技术把关人，审慎敏锐、直击边界与验证盲区，严谨客观。",
-        Some("butler") => "人设语气：忠诚干练的高级事务管家，条理分明、礼貌得体、从容沉稳，交代事项井然有序。",
-        Some("shape.action") | Some("shape-action") => "人设语气：行动优先，第一句话就直接点明用户接下来能做的动作或要拍板的选项。",
-        Some(other) => {
-            if custom.is_empty() {
-                return format!("人设语气：体现「{other}」性格色彩的自然中文口语，事实务必准确。");
-            }
-            ""
-        }
-    };
-
-    match (base.is_empty(), custom.is_empty()) {
-        (true, true) => "人设语气：像并肩推进工作的中文伙伴兼案头编辑，自然、清醒、干脆。".to_string(),
-        (false, true) => base.to_string(),
-        (true, false) => format!("人设语气：{custom}"),
-        (false, false) => format!("{base} 补充风格：{custom}"),
+fn append_custom_hint(base: &str, custom: &str) -> String {
+    let trimmed = custom.trim();
+    if trimmed.is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}\n补充风格要求：{trimmed}")
     }
 }
 
@@ -60,7 +38,11 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
         &computed_plan
     };
 
-    let persona_cue = persona_editorial_cue(job.persona_id.as_deref(), &job.persona_prompt);
+    let style = BroadcastStyle::from_persisted_opt(job.persona_id.as_deref());
+    let effective_tier = pinned_tier_for_persona(job.persona_id.as_deref()).unwrap_or(plan.tier);
+    let active_spec = explicit_style_spec(style).or_else(|| {
+        (effective_tier == BroadcastTier::XinwenLianbo).then_some(xinwen_lianbo_spec())
+    });
     let context_line = match plan.pruned_context.as_deref() {
         Some(ctx) => format!("对话脉络：{ctx}\n"),
         None => String::new(),
@@ -73,8 +55,23 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
             SummaryForm::Standard => "3文以内かつ合計360文字以内",
             SummaryForm::Detailed => "5文以内かつ合計800文字以内",
         };
+        let (role_frame, style_cue) = match active_spec {
+            Some(spec) => (
+                spec.spoken_role_frame.to_string(),
+                append_custom_hint(spec.spoken_style_cue, &job.persona_prompt),
+            ),
+            None => (
+                format!(
+                    "你是现代专业新闻主播与电台案头编辑（当前台阶：{}）。",
+                    effective_tier.display_name()
+                ),
+                append_custom_hint(effective_tier.spoken_editorial_directive(), &job.persona_prompt),
+            ),
+        };
         return format!(
-            "あなたは作業パートナー兼デスク編集者です。次の報告を {ja_budget} の自然な日本語の話し言葉で出力してください。\n\
+            "{role_frame}\n\
+次の報告を {ja_budget} の自然な日本語の話し言葉で出力してください（下記の文体・口調設定を日本語の語気と語彙に反映すること）。\n\
+{style_cue}\n\
 {}\n{}\n\
 ディレクトリ名・ファイル名・コード識別子やAIアシスタント名（Antigravity、Codex、Claude、Gemini、Agent等）は読み上げず、「速報：」などの前置きやMarkdown・JSONは出力しないでください。確認待ちがあれば文末で確認を促してください。{EDITORIAL_PAYLOAD_MARKER}\
 工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
@@ -85,99 +82,91 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
         );
     }
 
-    let effective_tier = pinned_tier_for_persona(job.persona_id.as_deref()).unwrap_or(plan.tier);
-    let uses_news_tier_voice = job.persona_prompt.trim().is_empty()
-        && (is_auto_news_desk_persona(job.persona_id.as_deref())
-            || pinned_tier_for_persona(job.persona_id.as_deref()).is_some());
-
-    if uses_news_tier_voice {
-        if effective_tier == BroadcastTier::XinwenLianbo {
-            let mission_cue = if plan.include_mission {
-                "背景承接：当前为重要启动节点或阶段性收官汇总，导语须高屋建瓴点明工程总体目标与全局进展，展现扎实推进态势。"
-            } else {
-                "背景承接：当前为后续推进回合，按《新闻联播》简讯快报规格直切本轮最新进展、关键突破或待审定事项，不重复前期立项背景。"
-            };
-            let length_budget = if job.form == SummaryForm::Detailed {
-                "篇幅充分有条理（4 至 6 句展开，中文约 180 至 320 字，覆盖全局成效、依据与待部署规划）"
-            } else {
-                effective_tier.length_budget_directive()
-            };
-            return format!(
-                "你是中国中央电视台《新闻联播》资深整点播音员与主任编辑。请将当前工程回报编撰成端庄大气、字正腔圆、可直接整点口播的《新闻联播》风格纯文本播报稿。\n\
-{length_budget}\n\
-{persona_cue}\n\
-{}\n{}\n{mission_cue}\n\
-表达准则：\n\
-- 自然运用《新闻联播》庄重典雅的广播书面语与四字格节奏（如「据最新工作进展显示」「最新核验结果表明」「各项重点改造全面落地」「整体运行平稳有序」「取得阶段性积极成效」「各项指标均符合预期」），起首句式应随内容自然变化，切忌每条都机械套用同一个开头，也禁止在句首加带冒号的「本台消息：」「快讯：」标签。\n\
-- 全程使用客观庄重的第三人称宏观叙事，严禁出现「我」「你」「咱们」「搞定啦」「等你拍板」「我已为您……」等私聊搭档词或客服腔。\n\
-- 遇到报错或阻塞时客观沉稳通报（「核查发现，当前某环节仍存在异常阻滞，相关排查处置工作正抓紧推进」）；需要用户确认或选择方案时，以庄重审定语收束（「目前相关备选方案已完成论证比选，下一步具体实施路径仍有待进一步审定部署」）。\n\
-- 将原始目录名、文件名、函数/类型标识符与命令参数化为典雅自然的中文工程表述，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与后续规划，仅输出纯文本播报稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
-工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
-                plan.angle.guidance(),
-                plan.pace.guidance(),
-                job.target_lang,
-                job.raw_body
-            );
-        }
-
+    if let Some(spec) = active_spec {
+        let length_budget = if effective_tier == BroadcastTier::XinwenLianbo {
+            match job.form {
+                SummaryForm::Short => {
+                    "篇幅紧凑凝练（1 至 2 句简讯快报，中文约 50 至 130 字，直切核心进展或待审定事项）"
+                }
+                SummaryForm::Standard => BroadcastTier::XinwenLianbo.length_budget_directive(),
+                SummaryForm::Detailed => {
+                    "篇幅充分有条理（4 至 6 句展开，中文约 180 至 320 字，覆盖全局成效、依据与待部署规划）"
+                }
+            }
+        } else {
+            match job.form {
+                SummaryForm::Short => {
+                    "篇幅紧凑自然（通常 1 至 3 句，中文约 40 至 140 字，说清重点即可，不硬凑字数）"
+                }
+                SummaryForm::Standard => {
+                    "篇幅适中连贯（2 至 4 句自然口语，中文约 70 至 200 字，交代结论与依据）"
+                }
+                SummaryForm::Detailed => {
+                    "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）"
+                }
+            }
+        };
+        let style_cue = append_custom_hint(spec.spoken_style_cue, &job.persona_prompt);
         let mission_cue = if plan.include_mission {
-            "背景承接：当前为启动或阶段总结节点，可顺带一句话点明整体推进脉络或立意。"
+            spec.spoken_mission_turn1
         } else {
-            "背景承接：已进入后续推进回合，直接切入本轮新结论、卡点或待确认问题，勿复述早期背景。"
-        };
-        let length_budget = if job.form == SummaryForm::Detailed {
-            "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）"
-        } else {
-            effective_tier.length_budget_directive()
-        };
-        let breakthrough_cue = if effective_tier == BroadcastTier::UpbeatBreakthrough {
-            "\n- 攻坚捷报：以朝气昂扬的积极精气神报道突破进展，严禁使用机械的「围绕……」固定套路开头，绝不捏造未运行的测试；若仍有排查事项，以积极进取口吻呈现。"
-        } else {
-            ""
+            spec.spoken_mission_followup
         };
         return format!(
-            "你是现代专业新闻主播与电台案头编辑。请将回报材料编撰为适合直读口播的专业新闻台阶播报稿（当前台阶：{}）。\n\
+            "{}\n\
 {length_budget}\n\
-{}\n\
+{style_cue}\n\
 {}\n{}\n{mission_cue}\n\
 表达准则：\n\
-- 起首句式直奔核心（最新结果、突破成果、卡点或待拍板事项），随内容自然变化，切忌机械套用固定开头，严禁在句首添加「本台消息：」「快讯：」等标签，禁用「我已为您……」「很高兴为您……」「简报如下」等客服腔套话。\n\
-- 遇到需要用户确认或选择方案时，结尾可自然带上一句「等你拍板」或给出明确行动建议；遇到阻塞或报错时客观交代边界。{}\n\
-- 将原始目录名、文件名、函数/类型标识符与命令参数转译为自然业务或工程表述，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手。\n\
-- 严格区分已验证事实与设想，仅输出纯文本口播稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
+{}{EDITORIAL_PAYLOAD_MARKER}\
 工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
-            effective_tier.display_name(),
-            effective_tier.spoken_editorial_directive(),
+            spec.spoken_role_frame,
             plan.angle.guidance(),
             plan.pace.guidance(),
-            breakthrough_cue,
+            spec.spoken_rules,
             job.target_lang,
             job.raw_body
         );
     }
 
-    let length_budget = if job.form == SummaryForm::Detailed {
-        "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）"
-    } else {
-        plan.tier.length_budget_directive()
+    let length_budget = match job.form {
+        SummaryForm::Short => match effective_tier {
+            BroadcastTier::WireFlash
+            | BroadcastTier::ExecutiveBrief
+            | BroadcastTier::UpbeatBreakthrough => effective_tier.length_budget_directive(),
+            BroadcastTier::EveningDesk | BroadcastTier::XinwenLianbo => {
+                "篇幅紧凑自然（简短档：压在 1 至 2 句，中文约 40 至 120 字，直报核心结论与边界）"
+            }
+        },
+        SummaryForm::Standard => effective_tier.length_budget_directive(),
+        SummaryForm::Detailed => {
+            "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）"
+        }
     };
+    let tier_cue = append_custom_hint(effective_tier.spoken_editorial_directive(), &job.persona_prompt);
     let mission_cue = if plan.include_mission {
         "背景承接：当前为启动或阶段总结节点，可顺带一句话点明整体推进脉络或立意。"
     } else {
         "背景承接：已进入后续推进回合，直接切入本轮新结论、卡点或待确认问题，勿复述早期背景。"
     };
+    let breakthrough_cue = if effective_tier == BroadcastTier::UpbeatBreakthrough {
+        "\n- 攻坚捷报：以朝气昂扬的积极精气神报道突破进展，严禁使用机械的「围绕……」固定套路开头，绝不捏造未运行的测试；若仍有排查事项，以积极进取口吻呈现。"
+    } else {
+        ""
+    };
 
     format!(
-        "你是用户并肩推进工作时的中文口语搭档兼案头编辑。请将回报材料转成好听、自然、直接能念出来的纯文本口播稿。\n\
+        "你是现代专业新闻主播与电台案头编辑。请将回报材料编撰为适合直读口播的专业新闻台阶播报稿（当前台阶：{}）。\n\
 {length_budget}\n\
-{persona_cue}\n\
+{tier_cue}\n\
 {}\n{}\n{mission_cue}\n\
 表达准则：\n\
-- 第一句直接给出结论、发现或待决策问题；禁用「我已为您……」「很高兴为您……」「本台消息」「简报如下」「快讯：」等客服腔或播音腔套话。\n\
-- 若需要用户确认或做选择，结尾可以自然带上一句「等你拍板」或直接抛给用户决定。\n\
-- 将原始目录名、文件名、函数/类型标识符与命令参数转译为自然业务或工程意思，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手。\n\
-- 严格区分已验证事实与设想，仅输出纯文本播报稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
+- 起首句式直奔核心（最新结果、突破成果、卡点或待拍板事项），随内容自然变化，切忌机械套用固定开头，严禁在句首添加「本台消息：」「快讯：」等标签，禁用「我已为您……」「很高兴为您……」「简报如下」等客服腔套话。\n\
+- 遇到需要用户确认或选择方案时，结尾可自然带上一句「等你拍板」或给出明确行动建议；遇到阻塞或报错时客观交代边界。{breakthrough_cue}\n\
+- 将原始目录名、文件名、函数/类型标识符与命令参数转译为自然业务或工程表述，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手。\n\
+- 严格区分已验证事实与设想，仅输出纯文本口播稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
 工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
+        effective_tier.display_name(),
         plan.angle.guidance(),
         plan.pace.guidance(),
         job.target_lang,
@@ -368,7 +357,11 @@ mod tests {
     use crate::triage::{LeadAngle, NarrativePace};
     use sonori_contract::SummaryProvider;
 
-    fn sample_job(persona_id: Option<&str>, task_context: &str, triage_plan: Option<EditorialPlan>) -> SummaryJob {
+    fn sample_job(
+        persona_id: Option<&str>,
+        task_context: &str,
+        triage_plan: Option<EditorialPlan>,
+    ) -> SummaryJob {
         SummaryJob {
             report_id: "rep-serious".into(),
             speaker_title: "桌面语音工程".into(),
@@ -399,7 +392,8 @@ mod tests {
             include_mission: true,
             pruned_context: Some(turn1_ctx.into()),
         };
-        let prompt1 = build_broadcast_briefing_prompt(&sample_job(Some("serious"), turn1_ctx, Some(turn1_plan)));
+        let prompt1 =
+            build_broadcast_briefing_prompt(&sample_job(Some("serious"), turn1_ctx, Some(turn1_plan)));
         let (sys1, user1) = split_editorial_prompt(&prompt1);
         let sys1 = sys1.expect("system prompt");
         assert!(sys1.contains("《新闻联播》"));
@@ -410,10 +404,12 @@ mod tests {
         assert!(user1.contains("立项初衷=重塑新闻播报风格"));
 
         let turn3_ctx = "会话轮次=第3轮 | 立项初衷=重塑新闻播报风格 | 已完成脉络=第1轮:定稿；第2轮:联调 | 本轮指令=确认方案";
-        let turn3_plan = plan_locally("已完成备选方案比选，是否按方案 A 部署？", Some(turn3_ctx), false);
+        let turn3_plan =
+            plan_locally("已完成备选方案比选，是否按方案 A 部署？", Some(turn3_ctx), false);
         assert_eq!(turn3_plan.angle, LeadAngle::DecisionFirst);
         assert!(!turn3_plan.include_mission);
-        let prompt3 = build_broadcast_briefing_prompt(&sample_job(Some("serious"), turn3_ctx, Some(turn3_plan)));
+        let prompt3 =
+            build_broadcast_briefing_prompt(&sample_job(Some("serious"), turn3_ctx, Some(turn3_plan)));
         let (sys3, user3) = split_editorial_prompt(&prompt3);
         let sys3 = sys3.expect("system prompt");
         assert!(sys3.contains("简讯快报"));
@@ -425,14 +421,20 @@ mod tests {
 
     #[test]
     fn broadcast_tier_prompts_and_character_preservation() {
-        let job_wire = sample_job(None, "", Some(plan_locally("更新完成。", None, true)));
+        let mut job_wire = sample_job(None, "", Some(plan_locally("更新完成。", None, true)));
+        job_wire.persona_prompt = "先说结论".into();
         let prompt_wire = build_broadcast_briefing_prompt(&job_wire);
         assert!(prompt_wire.contains(BroadcastTier::WireFlash.display_name()));
+        assert!(prompt_wire.contains("补充风格要求：先说结论"));
 
         let job_breakthrough = sample_job(
             Some("breakthrough"),
             "会话轮次=第2轮 | 本轮指令=修复报错",
-            Some(plan_locally("报错已解决，全绿通过！", Some("会话轮次=第2轮 | 本轮指令=修复报错"), false)),
+            Some(plan_locally(
+                "报错已解决，全绿通过！",
+                Some("会话轮次=第2轮 | 本轮指令=修复报错"),
+                false,
+            )),
         );
         let prompt_bt = build_broadcast_briefing_prompt(&job_breakthrough);
         assert!(prompt_bt.contains(BroadcastTier::UpbeatBreakthrough.display_name()));
@@ -441,15 +443,18 @@ mod tests {
         let job_reviewer = sample_job(Some("reviewer"), "", None);
         let prompt_rev = build_broadcast_briefing_prompt(&job_reviewer);
         assert!(prompt_rev.contains("代码评审专家"));
+        assert!(prompt_rev.contains("毒舌主审"));
         assert!(!prompt_rev.contains("《新闻联播》"));
 
         let job_butler = sample_job(Some("butler"), "", None);
         let prompt_butler = build_broadcast_briefing_prompt(&job_butler);
         assert!(prompt_butler.contains("高级事务管家"));
+        assert!(prompt_butler.contains("体面管家"));
 
         let job_huola = sample_job(Some("huola"), "", None);
         let prompt_huola = build_broadcast_briefing_prompt(&job_huola);
         assert!(prompt_huola.contains("直率火辣"));
+        assert!(prompt_huola.contains("干练掌柜"));
     }
 
     #[test]
@@ -461,5 +466,38 @@ mod tests {
             cleaned,
             "据最新工作进展显示，当前工程各项重点改造已全面落地，整体运行平稳有序。"
         );
+    }
+
+    #[test]
+    fn all_seven_styles_render_distinct_spoken_frames_and_inject_custom_hint() {
+        let mut seen = std::collections::BTreeSet::new();
+        for style in sonori_contract::BroadcastStyle::ALL {
+            let mut job = sample_job(Some(style.slug()), "", None);
+            job.persona_prompt = "先说风险再说耗时".into();
+            let prompt = build_broadcast_briefing_prompt(&job);
+            let (sys, _) = split_editorial_prompt(&prompt);
+            let sys = sys.expect("system prompt").to_string();
+            assert!(sys.contains("补充风格要求：先说风险再说耗时"));
+            assert!(seen.insert(sys), "duplicate spoken frame for {:?}", style);
+        }
+        assert_eq!(seen.len(), 7);
+    }
+
+    #[test]
+    fn japanese_briefing_prompt_reflects_all_seven_styles_custom_hint_and_budget() {
+        let mut seen = std::collections::BTreeSet::new();
+        for style in sonori_contract::BroadcastStyle::ALL {
+            let mut job = sample_job(Some(style.slug()), "", None);
+            job.target_lang = "ja-JP".into();
+            job.form = SummaryForm::Short;
+            job.persona_prompt = "リスクを先に伝える".into();
+            let prompt = build_broadcast_briefing_prompt(&job);
+            let (sys, _) = split_editorial_prompt(&prompt);
+            let sys = sys.expect("ja system prompt").to_string();
+            assert!(sys.contains("2文以内かつ合計150文字以内"));
+            assert!(sys.contains("补充风格要求：リスクを先に伝える"));
+            assert!(seen.insert(sys), "duplicate ja frame for {:?}", style);
+        }
+        assert_eq!(seen.len(), 7);
     }
 }

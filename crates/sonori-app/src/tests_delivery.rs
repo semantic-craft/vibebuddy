@@ -51,8 +51,8 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         raw_text: "完成检查".to_string(),
         task_context: None,
         persona_id: None,
-        style_preset: session.core.settings.bulletin.style_preset,
         style_prompt: String::new(),
+        custom_delivery_cue: String::new(),
         generation: GenerationId(1),
         refine_bulletin: true,
         speak_audio: true,
@@ -441,10 +441,10 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
 #[test]
 fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
     use sonori_audio::{build_provider_request, ProviderSynthesisConfig};
-    use sonori_contract::{persona_display_title, QuickPresetId, VoiceProvider};
+    use sonori_contract::{persona_display_title, BroadcastStyle, VoiceProvider};
 
     assert_eq!(persona_display_title(Some("serious")), "新闻联播");
-    assert!(QuickPresetId::Serious.subtitle().contains("中国《新闻联播》"));
+    assert!(BroadcastStyle::Serious.subtitle().contains("中国《新闻联播》"));
 
     let core = CoreState::default();
     let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
@@ -520,6 +520,71 @@ fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
     let gemini_ann = &gemini_spec.body_json.as_ref().unwrap()["input"][0]["content"][0]["annotations"][0];
     assert_eq!(gemini_ann["type"], "speech_metadata");
     assert_eq!(gemini_ann["style"], preview_instructions);
+
+    let mut preview_samples = std::collections::BTreeSet::new();
+    for style in BroadcastStyle::ALL {
+        match session.preview_persona_command(style.slug()) {
+            RuntimeCommand::AuditionVoice {
+                text,
+                instructions,
+                ..
+            } => {
+                assert!(preview_samples.insert(text));
+                assert_eq!(instructions.is_some(), style != BroadcastStyle::Standard);
+            }
+            other => panic!("expected AuditionVoice, got {other:?}"),
+        }
+    }
+    for retired in ["coquettish", "sultry"] {
+        match session.preview_persona_command(retired) {
+            RuntimeCommand::AuditionVoice {
+                text,
+                instructions,
+                ..
+            } => {
+                assert_eq!(text, BroadcastStyle::Standard.preview_sample());
+                assert!(instructions.is_none());
+            }
+            other => panic!("expected AuditionVoice, got {other:?}"),
+        }
+    }
+
+    let speaker = SpeakerIdentity::platform_speaker("codex");
+    session.apply_user_intent(UserIntent::SetBulletinStyle {
+        prompt: "先报耗时".to_string(),
+    });
+    session.apply_user_intent(UserIntent::SetSpeakerPersona {
+        speaker: speaker.clone(),
+        persona_id: Some("butler".to_string()),
+    });
+    session.apply_user_intent(UserIntent::SetCustomDeliveryCue {
+        speaker: speaker.clone(),
+        cue: "语速从容".to_string(),
+    });
+    let voice_effect = DomainEffect::SynthesizeAndSpeak {
+        report_id: "rep-custom".to_string(),
+        speaker,
+        text: "测试全绿".to_string(),
+        task_context: None,
+        generation: GenerationId(2),
+        prepared_status: false,
+    };
+    match session.runtime_command_for_effect(&voice_effect).unwrap() {
+        RuntimeCommand::SynthesizeAndPlay {
+            persona_id,
+            style_prompt,
+            custom_delivery_cue,
+            instructions: Some(instr),
+            ..
+        } => {
+            assert_eq!(persona_id.as_deref(), Some("butler"));
+            assert_eq!(style_prompt, "先报耗时");
+            assert_eq!(custom_delivery_cue, "语速从容");
+            assert!(instr.contains("私邸管家"));
+            assert!(instr.contains("先报耗时；语速从容"));
+        }
+        other => panic!("expected SynthesizeAndPlay, got {other:?}"),
+    }
 
     session.shutdown();
 }
