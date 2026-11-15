@@ -420,7 +420,15 @@ impl CoreReducer for CoreState {
                 | UserIntent::PreviewAnnouncementSample
                 | UserIntent::TriggerVoiceProviderAction { .. }
                 | UserIntent::TriggerSummaryAction { .. }
-                | UserIntent::PreviewPersona { .. } => {}
+                | UserIntent::PreviewPersona { .. }
+                | UserIntent::CheckForUpdates
+                | UserIntent::DownloadUpdate
+                | UserIntent::InstallUpdateAndRelaunch
+                | UserIntent::DismissUpdateError => {}
+                UserIntent::SetAutoCheckUpdates { enabled } => {
+                    self.settings.playback.auto_check_updates = enabled;
+                    effects.push(DomainEffect::PersistSettingsOnly);
+                }
                 UserIntent::SelectSummaryProvider { provider } => {
                     self.settings.summary_provider = Some(provider);
                     effects.push(DomainEffect::PersistSettingsOnly);

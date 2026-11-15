@@ -201,6 +201,8 @@ pub struct PlaybackPolicySettings {
     pub onboarding_completed: bool,
     #[serde(default)]
     pub onboarding_deferred: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
 }
 
 impl Default for PlaybackPolicySettings {
@@ -221,6 +223,7 @@ impl Default for PlaybackPolicySettings {
             global_persona_id: None,
             onboarding_completed: false,
             onboarding_deferred: false,
+            auto_check_updates: true,
         }
     }
 }
