@@ -49,6 +49,11 @@ public enum HostIntent: Equatable, Sendable {
     case clearAllBulletins
     case setBulletinOverflowExpanded(Bool)
     case setNotchTrayExpanded(Bool)
+    case setAutoCheckUpdates(Bool)
+    case checkForUpdates
+    case downloadUpdate
+    case installUpdateAndRelaunch
+    case dismissUpdateError
 
     case selectLineupPlatform(String?)
     case setLineupLifecycleFilter(LineupLifecycleFilter)
@@ -206,6 +211,16 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "selectReadingShape", "speaker": Self.speakerDict(s), "shape": shape.rawValue]
         case .selectSettingsTab(let t):
             return ["intent": "selectSettingsTab", "tab": t.rawValue]
+        case .setAutoCheckUpdates(let e):
+            return ["intent": "setAutoCheckUpdates", "enabled": e]
+        case .checkForUpdates:
+            return ["intent": "checkForUpdates"]
+        case .downloadUpdate:
+            return ["intent": "downloadUpdate"]
+        case .installUpdateAndRelaunch:
+            return ["intent": "installUpdateAndRelaunch"]
+        case .dismissUpdateError:
+            return ["intent": "dismissUpdateError"]
         case .inspectSettingsPlatform(let id):
             return ["intent": "inspectSettingsPlatform", "platformId": id ?? NSNull()]
         case .selectStatusFilter(let f):

@@ -381,14 +381,30 @@ fn c_abi_credential_vault_actions_and_error_codes() {
         ),
         SONORI_STATUS_OK
     );
-    let snap2 = read_snapshot(rt);
-    let grok_after = snap2
+    let mut grok_after = snap1
         .settings
         .voices
         .providers
         .iter()
         .find(|p| p.provider == VoiceProvider::Grok)
+        .cloned()
         .expect("grok row");
+    for _ in 0..50 {
+        let snap2 = read_snapshot(rt);
+        let candidate = snap2
+            .settings
+            .voices
+            .providers
+            .iter()
+            .find(|p| p.provider == VoiceProvider::Grok)
+            .expect("grok row")
+            .clone();
+        if candidate.connection_state == ProviderConnectionState::NotConnected {
+            grok_after = candidate;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert_eq!(grok_after.connection_state, ProviderConnectionState::NotConnected);
 
     assert_eq!(

@@ -40,6 +40,9 @@ public struct MenuBarPanelView: View {
             nowPlayingCard(vm: vm, currentSnapshot: currentSnapshot)
             globalPersonaSection(currentSnapshot: currentSnapshot)
             recentDeliveriesSection(vm: vm)
+            if let pill = currentSnapshot.menuBar.updatePill {
+                updatePillRow(pill: pill)
+            }
             Divider().opacity(0.4)
             bottomActionsSection(vm: vm)
         }
@@ -247,6 +250,38 @@ public struct MenuBarPanelView: View {
         } else {
             bridge.send(.openWindow(kind))
         }
+    }
+
+    @ViewBuilder
+    private func updatePillRow(pill: MenuBarUpdatePillSnapshot) -> some View {
+        Button {
+            openShellWindow(.settings)
+            bridge.send(.selectSettingsTab(.about))
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(pill.isReadyToInstall ? .green : .accentColor)
+                Text(pill.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(pill.actionLabel)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(pill.isReadyToInstall ? .green : .secondary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(0.06))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(pill.axId)
     }
 
     private func phaseDotColor(for state: SuzuBellState) -> Color {

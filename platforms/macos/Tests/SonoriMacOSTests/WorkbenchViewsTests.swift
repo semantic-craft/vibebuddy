@@ -117,7 +117,7 @@ final class WorkbenchViewsTests: XCTestCase {
 
         let initialSettings = ShellSettingsViewModel(snapshot: bridge.snapshot.settings)
         XCTAssertEqual(initialSettings.windowSize, CGSize(width: 820, height: 620))
-        XCTAssertEqual(initialSettings.sidebarItems.count, 6)
+        XCTAssertEqual(initialSettings.sidebarItems.count, 7)
         XCTAssertEqual(initialSettings.voices.providers.count, 9)
 
         bridge.send(.setLaunchAtLogin(true))

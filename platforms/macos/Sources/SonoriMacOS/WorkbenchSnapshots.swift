@@ -204,8 +204,8 @@ public enum SummaryForm: String, Codable, CaseIterable, Equatable, Sendable {
         }
     }
 }
-public enum SettingsTabId: String, Codable, CaseIterable, Equatable, Sendable { case general, platforms, voices, personas, announce, status }
-public enum SettingsPanelId: String, Codable, CaseIterable, Equatable, Sendable { case general, voices, personas, sources }
+public enum SettingsTabId: String, Codable, CaseIterable, Equatable, Sendable { case general, platforms, voices, personas, announce, status, about }
+public enum SettingsPanelId: String, Codable, CaseIterable, Equatable, Sendable { case general, voices, personas, sources, about }
 public enum ShellShortcut: String, Codable, CaseIterable, Equatable, Sendable { case search, lineupToggle, settingsOpen, playbackTogglePause, playbackSkip, playbackQuiet }
 public enum SpeakerPolicy: String, Codable, CaseIterable, Equatable, Sendable { case platform, project }
 public enum ProviderAction: String, Codable, CaseIterable, Equatable, Sendable { case connect, test, retest, retryRead }
@@ -266,7 +266,9 @@ public struct MenuBarSnapshot: Codable, Equatable, Sendable {
     public let manualDnd: Bool; public let quietMode: QuietMode
     public let broadcastMode: BroadcastMode; public let unreadBulletinCount: Int
     public let globalPersonaId: String?
-    public let personaChips: [PersonaChipSnapshot]; public let axMenuIcon: String; public let axMenuPhase: String
+    public let personaChips: [PersonaChipSnapshot]
+    public let updatePill: MenuBarUpdatePillSnapshot?
+    public let axMenuIcon: String; public let axMenuPhase: String
 }
 public struct NowPlayingSnapshot: Codable, Equatable, Sendable {
     public let phase: PlaybackPhase; public let isSpeaking: Bool; public let isPaused: Bool
@@ -397,6 +399,7 @@ public struct ShellSettingsSnapshot: Codable, Equatable, Sendable {
     public let general: GeneralSettingsSnapshot; public let platforms: PlatformsSettingsSnapshot
     public let voices: VoicesSettingsSnapshot; public let personas: PersonasSettingsSnapshot
     public let announce: AnnounceSettingsSnapshot; public let status: StatusSettingsSnapshot
+    public let about: AboutSettingsSnapshot
 }
 public struct OnboardingSourceRowSnapshot: Codable, Equatable, Sendable {
     public let platformId: String; public let platformName: String; public let brandTile: BrandTileSpec
@@ -414,6 +417,7 @@ public struct WorkbenchSnapshot: Codable, Equatable, Sendable {
     public let nowPlaying: NowPlayingSnapshot; public let recentDeliveries: [RecentDeliverySnapshot]
     public let capsule: CapsulePanelState; public let bulletin: BulletinOverlaySnapshot; public let lineupWall: LineupWallSnapshot
     public let voiceDrawer: VoiceDrawerSnapshot; public let settings: ShellSettingsSnapshot; public let onboarding: OnboardingSnapshot
+    public let relaunchRequested: Bool?
 }
 
 public struct BulletinSettingsSnapshot: Codable, Equatable, Sendable {

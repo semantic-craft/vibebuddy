@@ -183,6 +183,7 @@ public enum SuzuGlyph {
 public struct StatusBarMenuActions {
     public var onOpenLineup: @MainActor () -> Void
     public var onOpenSettings: @MainActor () -> Void
+    public var onOpenAbout: @MainActor () -> Void
     public var onToggleQuiet: @MainActor () -> Void
     public var onDismissPanel: @MainActor () -> Void
     public var onQuit: @MainActor () -> Void
@@ -190,12 +191,14 @@ public struct StatusBarMenuActions {
     public init(
         onOpenLineup: @escaping @MainActor () -> Void = {},
         onOpenSettings: @escaping @MainActor () -> Void = {},
+        onOpenAbout: @escaping @MainActor () -> Void = {},
         onToggleQuiet: @escaping @MainActor () -> Void = {},
         onDismissPanel: @escaping @MainActor () -> Void = {},
         onQuit: @escaping @MainActor () -> Void = {}
     ) {
         self.onOpenLineup = onOpenLineup
         self.onOpenSettings = onOpenSettings
+        self.onOpenAbout = onOpenAbout
         self.onToggleQuiet = onToggleQuiet
         self.onDismissPanel = onDismissPanel
         self.onQuit = onQuit
@@ -267,6 +270,15 @@ public final class SuzuStatusController: NSObject {
                 modifiers: [.command],
                 identifier: "sonori.statusMenu.settings",
                 action: #selector(handleContextMenuOpenSettings(_:))
+            )
+        )
+        menu.addItem(
+            makeMenuItem(
+                title: "关于 Sonori…",
+                key: "",
+                modifiers: [],
+                identifier: "sonori.statusMenu.about",
+                action: #selector(handleContextMenuOpenAbout(_:))
             )
         )
         let quietItem = makeMenuItem(
@@ -395,6 +407,7 @@ public final class SuzuStatusController: NSObject {
 
     @objc private func handleContextMenuOpenLineup(_ sender: Any?) { menuActions.onOpenLineup() }
     @objc private func handleContextMenuOpenSettings(_ sender: Any?) { menuActions.onOpenSettings() }
+    @objc private func handleContextMenuOpenAbout(_ sender: Any?) { menuActions.onOpenAbout() }
     @objc private func handleContextMenuToggleQuiet(_ sender: Any?) { menuActions.onToggleQuiet() }
     @objc private func handleContextMenuQuit(_ sender: Any?) { menuActions.onQuit() }
 }

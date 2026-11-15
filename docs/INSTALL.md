@@ -18,7 +18,9 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 
 ## 升级
 
-退出 Sonori，用新版 App 替换 Applications 中旧 App，再打开。不要同时运行两个副本。应用保留 `com.sonori.agentvoice` 标识和 `~/Library/Application Support/Sonori` 数据目录；升级前可自行备份此目录。旧格式迁移在 Sonori 内完成，读取失败不会用空数据覆盖。升级后核对来源、声音和登录项状态。当前无自动更新服务。
+退出 Sonori，用新版 App 替换 Applications 中旧 App，再打开。不要同时运行两个副本。应用保留 `com.sonori.agentvoice` 标识和 `~/Library/Application Support/Sonori` 数据目录；升级前可自行备份此目录。旧格式迁移在 Sonori 内完成，读取失败不会用空数据覆盖。升级后核对来源、声音和登录项状态。
+
+应用内置 GitHub Releases 自动检查与更新功能。更新流程仅使用 HTTPS 安全连接，下载后核对 SHA-256 摘要，解包后校验 Developer ID 代码签名、公证有效性与 Bundle Identifier 一致性，并在当前应用同级目录下保留最近两版 `.Sonori-backups` 备份。安装在 `/Applications` 或 `~/Applications` 且持有 Developer ID 签名的正式版本支持在应用内一键下载、原子替换并重启。未安装路径、双重安装冲突、Ad-hoc 签名或本地 Apple Development 开发构建会锁定应用内自动替换，明确提示前往 GitHub Releases 下载或执行 `build-app.sh` 脚本更新，避免意外覆盖开发环境。
 
 ## 卸载
 

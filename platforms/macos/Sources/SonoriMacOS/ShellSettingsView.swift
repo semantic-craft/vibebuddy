@@ -12,6 +12,7 @@ public struct ShellSettingsViewModel: Equatable, Sendable {
     public let personas: PersonasSettingsSnapshot
     public let announce: AnnounceSettingsSnapshot
     public let status: StatusSettingsSnapshot
+    public let about: AboutSettingsSnapshot
     public let filteredEvidence: [PlatformEvidenceRowSnapshot]
 
     public init(snapshot: ShellSettingsSnapshot) {
@@ -28,6 +29,7 @@ public struct ShellSettingsViewModel: Equatable, Sendable {
         self.personas = snapshot.personas
         self.announce = snapshot.announce
         self.status = snapshot.status
+        self.about = snapshot.about
         self.filteredEvidence = snapshot.status.platformEvidence.filter { row in
             switch snapshot.status.activeFilter {
             case .all:
@@ -73,6 +75,8 @@ public struct ShellSettingsView: View {
                         announcePane(vm: vm)
                     case .status:
                         statusPane(vm: vm)
+                    case .about:
+                        AboutSettingsView(bridge: bridge)
                     }
                 }
                 .padding(CalmNativeTheme.Space.xl)

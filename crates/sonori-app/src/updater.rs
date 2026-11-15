@@ -469,7 +469,6 @@ pub fn spawn_updater_worker(
             phase: UpdatePhase::Idle,
             last_checked_secs: None,
         };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
 
         let transport: Box<dyn UpdateTransport> = if is_isolated { Box::new(IsolatedStubTransport) } else { Box::new(SafeHttpsTransport) };
         let mut next_periodic = if !is_isolated && state.auto_check_enabled && state.eligibility.allows_network_check() {
@@ -501,7 +500,6 @@ pub fn spawn_updater_worker(
                 Ok(UpdaterCommand::SetAutoCheckUpdates(enabled)) => {
                     state.auto_check_enabled = enabled;
                     if enabled && next_periodic.is_none() && !is_isolated { next_periodic = Some(Instant::now() + Duration::from_secs(15)); }
-                    let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
                 }
                 Ok(UpdaterCommand::DismissUpdateError) => {
                     if matches!(state.phase, UpdatePhase::Failed { .. }) {
