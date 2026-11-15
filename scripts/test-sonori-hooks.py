@@ -1,3 +1,6 @@
+import sys
+sys.dont_write_bytecode = True
+
 import importlib.util
 import json
 from pathlib import Path
@@ -5,7 +8,6 @@ import tempfile
 import unittest
 import os
 import subprocess
-import sys
 
 spec = importlib.util.spec_from_file_location("installer", Path(__file__).with_name("sonori-hooks.py"))
 installer = importlib.util.module_from_spec(spec)

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Architecture boundary, file-budget & baseline gate for Sonori (Pure Rust Kernel + Native macOS Host).
 
-Enforces six non-negotiable invariants across every agent session:
+Enforces seven non-negotiable invariants across every agent session:
 1. Layer boundary rules (`sonori-contract` is the leaf constitution; `sonori-domain` stays a pure reducer).
 2. Zero GPUI or WebView dependencies (`gpui`, `gpui-kit`, `gpui-tray`, `gpui-component` are forbidden).
 3. Zero glue code (`WKWebView`, `loadHTMLString`, `WebKit`, `/usr/bin/curl` are forbidden).
 4. Workspace-wide single-file line budget (`MAX_RUST_FILE_LINES = 800` across crates, `MAX_SWIFT_FILE_LINES = 500` across `platforms/macos`).
 5. `cargo test --workspace` compiles cleanly and passes all tests above the floor baseline.
 6. Overlay panel host gate (`ResidentOverlayPanel` is the sole `NSPanel` subclass; `hidesOnDeactivate = true` is forbidden).
+7. Repository hygiene gate (zero orphan/legacy tracking, forbidden paths, line limits and link integrity on markdown files).
 """
 from __future__ import annotations
 
@@ -16,6 +17,9 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import urllib.parse
+
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,6 +30,7 @@ REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Package.swift",
     "platforms/macos/Sources/CSonoriHostAPI/include/sonori_client.h",
     "platforms/macos/Sources/CSonoriHostAPI/include/module.modulemap",
+    "platforms/macos/Sources/CSonoriHostAPI/shim.c",
     "platforms/macos/Sources/SonoriMacOS/WorkbenchSnapshots.swift",
     "platforms/macos/Sources/SonoriMacOS/HostIntent.swift",
     "platforms/macos/Sources/SonoriMacOS/SonoriBridge.swift",
@@ -44,12 +49,16 @@ REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Sources/SonoriMacOS/AboutSettingsView.swift",
     "platforms/macos/Sources/SonoriMacOS/ProcessLifecycle.swift",
     "platforms/macos/Sources/SonoriMacOS/UpdateSnapshots.swift",
+    "platforms/macos/Sources/SonoriMacOS/BrandPaths.swift",
+    "platforms/macos/Sources/SonoriMacOS/BulletinSettingsSection.swift",
+    "platforms/macos/Sources/SonoriMacOS/BulletinViews.swift",
+    "platforms/macos/Sources/SonoriMacOS/SVGPathShape.swift",
     "platforms/macos/Sources/Sonori/main.swift",
 )
 
-FLOOR_PASSED_TESTS = 50
+FLOOR_PASSED_TESTS = 170
 FLOOR_GOLDEN_FILES = 6
-FLOOR_GOLDEN_VECTORS = 168
+FLOOR_GOLDEN_VECTORS = 169
 
 FORBIDDEN_IN_WORKSPACE = {
     "gpui",
@@ -148,6 +157,17 @@ def check_architecture_boundaries() -> set[str]:
             f"[FAIL] Missing required platforms/macos files: {missing_macos}"
         )
 
+    actual_swift = {
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "platforms" / "macos" / "Sources").rglob("*.swift")
+        if ".build" not in p.parts
+    }
+    unlisted_swift = actual_swift - set(REQUIRED_MACOS_HOST_FILES)
+    if unlisted_swift:
+        raise SystemExit(
+            f"[FAIL] Unlisted platforms/macos Swift files: {sorted(unlisted_swift)}"
+        )
+
     for swift_file in sorted((ROOT / "platforms" / "macos").rglob("*.swift")):
         if ".build" in swift_file.parts:
             continue
@@ -230,8 +250,6 @@ def check_file_line_budgets(enforced_crates: set[str]) -> tuple[int, int]:
 def count_golden_vectors() -> tuple[int, int]:
     golden_dir = ROOT / "Tests" / "golden"
     if not golden_dir.is_dir():
-        golden_dir = ROOT / "tests" / "golden"
-    if not golden_dir.is_dir():
         raise SystemExit("[FAIL] Missing Tests/golden directory")
     files = sorted(golden_dir.glob("*.json"))
     if not files:
@@ -295,7 +313,151 @@ def check_baseline(
     )
 
 
+FORBIDDEN_REPO_PATHS = (
+    "LESSONS.md",
+    "lessons.md",
+    "CLAUDE.md",
+    ".claude/CLAUDE.md",
+    "paseo.json",
+    "progress",
+    "docs/HANDOFF.md",
+    "docs/agents",
+    "Resources/AppIcon.png",
+)
+
+
+def check_repository_hygiene(root: Path = ROOT) -> None:
+    root = root.resolve()
+    for rel in FORBIDDEN_REPO_PATHS:
+        target = root / rel
+        if target.exists():
+            raise SystemExit(f"[FAIL] Forbidden legacy or orphan path exists: {rel}")
+
+    if (root / "Resources").exists():
+        resources_files = sorted(
+            p.relative_to(root).as_posix()
+            for p in (root / "Resources").rglob("*")
+            if p.is_file()
+        )
+        if resources_files != ["Resources/AppIcon.icns"]:
+            raise SystemExit(
+                f"[FAIL] Unexpected files in Resources directory: {resources_files} (only Resources/AppIcon.icns is allowed)"
+            )
+
+    git_dir = root / ".git"
+    if git_dir.exists():
+        proc = subprocess.run(
+            ["git", "-C", str(root), "ls-files"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        tracked_files = proc.stdout.splitlines()
+        forbidden_prefixes = (
+            "dist/",
+            "target/",
+            ".build/",
+            "platforms/macos/.build/",
+            ".swiftpm/",
+            ".vscode/",
+            ".idea/",
+            ".cursor/",
+            ".claude/",
+        )
+        forbidden_basenames = {".DS_Store", ".env", ".envrc"}
+        for f in tracked_files:
+            parts = Path(f).parts
+            if (
+                any(f.startswith(pfx) for pfx in forbidden_prefixes)
+                or "__pycache__" in parts
+                or f.endswith(".pyc")
+                or f.endswith(".xcuserstate")
+                or Path(f).name in forbidden_basenames
+            ):
+                raise SystemExit(f"[FAIL] Tracked file violates repository hygiene: {f}")
+
+        proc_md = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "*.md"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        md_paths = set()
+        for line in proc_md.stdout.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            md_file = root / line
+            if not md_file.is_file():
+                raise SystemExit(f"[FAIL] Tracked markdown file missing on disk: {line}")
+            md_paths.add(md_file.resolve())
+        md_files = sorted(md_paths)
+    else:
+        md_files = sorted(p.resolve() for p in root.rglob("*.md") if p.is_file())
+
+    inline_link_pattern = re.compile(
+        r"\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*(?:<([^>\n]+)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+[^)]*)?\)"
+    )
+    ref_link_pattern = re.compile(
+        r"^\s*\[[^\]]+\]:\s*<?([^\s>]+)>?",
+        re.MULTILINE,
+    )
+
+    for md_file in md_files:
+        rel_to_root = md_file.resolve().relative_to(root)
+        if len(rel_to_root.parts) == 1 or (len(rel_to_root.parts) > 1 and rel_to_root.parts[0] == "docs"):
+            lines = len(md_file.read_text(encoding="utf-8").splitlines())
+            if lines > 200:
+                raise SystemExit(
+                    f"[FAIL] Markdown file exceeds 200 lines: {rel_to_root} ({lines} lines)"
+                )
+
+        content = md_file.read_text(encoding="utf-8")
+        content_no_code = re.sub(r"<!--[\s\S]*?-->", "", content)
+        content_no_code = re.sub(r"```[\s\S]*?```", "", content_no_code)
+        content_no_code = re.sub(r"~~~[\s\S]*?~~~", "", content_no_code)
+        content_no_code = re.sub(r"`[^`]*`", "", content_no_code)
+
+        targets = []
+        for match in inline_link_pattern.finditer(content_no_code):
+            target = match.group(1) or match.group(2)
+            if target:
+                targets.append(target.strip())
+        for match in ref_link_pattern.finditer(content_no_code):
+            target = match.group(1)
+            if target:
+                targets.append(target.strip())
+
+        for target in targets:
+            if any(target.startswith(scheme) for scheme in ("http://", "https://", "mailto:")):
+                continue
+            if target.startswith("#"):
+                continue
+            if target.startswith("/"):
+                raise SystemExit(
+                    f"[FAIL] Root-leading absolute markdown link in {rel_to_root}: {target}"
+                )
+            target_path = target.split("#", 1)[0]
+            if not target_path:
+                continue
+            decoded = urllib.parse.unquote(target_path)
+            resolved = (md_file.parent / decoded).resolve()
+            try:
+                resolved.relative_to(root)
+            except ValueError:
+                raise SystemExit(
+                    f"[FAIL] Markdown link escapes repository root in {rel_to_root}: {target}"
+                )
+            if not resolved.exists():
+                raise SystemExit(
+                    f"[FAIL] Broken markdown link in {rel_to_root}: {target} -> {resolved}"
+                )
+
+    print("repository-hygiene: PASS")
+
+
 def main() -> int:
+    check_repository_hygiene()
     enforced_crates = check_architecture_boundaries()
     files_over_budget, _ = check_file_line_budgets(enforced_crates)
     golden_files, golden_vectors = count_golden_vectors()

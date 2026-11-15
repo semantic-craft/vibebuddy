@@ -7,14 +7,14 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 ## 安装
 
 1. 解压安装包，将 `Sonori.app` 拖入 `/Applications`（或自己的 `~/Applications`），再从该目录打开。安装包附带 `.sha256` 校验文件，可用系统 `shasum -a 256 -c <校验文件>` 核对下载完整性。
-2. 首次打开出现「开始使用 Sonori」。尚未接入时可选择「稍后设置」，以后从「设置 › 通用 › 重新打开安装引导」继续。已有用户升级不强制重新引导。
+2. 首次打开出现「开始使用 Sonori」。尚未接入时可选择「稍后再说」，以后从阵容窗口（⌘L）的「接入引导」继续。已有用户升级不强制重新引导。
 3. 在引导的平台详情里安装 Hook：Codex 写 `~/.codex/hooks.json`，Antigravity 写 `~/.gemini/config/hooks.json`（桌面 App 需 2.6.0 及以上），都只增删 Sonori 自己的条目并先备份；DeepSeek Harness 在启用后只读监听 `~/.dsh/sessions` 的新增内容，无需插件。Sonori 由 Rust 读取 V4 JSONL，压缩块通过已安装 DSH Desktop 随附 Node 的内置 node:zlib（5 秒有界超时子进程）解压，不启动模型、不加载 DSH 配置或凭据；正文只在内存中处理。启用或重启前的任务不补播，监听期间新增完成的顶层回合或需确认事件才播报。旧 DSH 插件的 HTTP 请求返回 410，可从 DSH 移除。Antigravity 按钩子路径读一次该轮记录；Codex 仍走 Hook。
 4. 选择一个已确认智能体的系统声音并试听。只有你确认听到后才保存选择。系统声音免 API Key；云端声音以后在阵容与服务商设置中配置自己的凭据。
 5. 新开一个会话并完成一条任务（装 Hook 前已开着的会话不会触发）。引导收到所选智能体的新回报后显示完成按钮。新回报接收与播放状态分别记录；队列暂停时需按继续。
 
 ## 登录时启动
 
-安装到 Applications 后，在「设置 › 通用」打开「登录时启动 Sonori」。状态从 macOS 的 `SMAppService` 读取；若显示等待批准，点击「打开系统登录项设置」由你完成批准。关闭开关后回读系统状态，失败会明确显示，不伪装已关闭。隔离验收实例与未安装的开发产物不会注册登录项；preview 包正常安装后可由用户显式开启。
+安装到 Applications 后，在「设置 › 通用」打开「登录时自动启动 Sonori」。状态从 macOS 的 `SMAppService` 读取；若显示等待批准，在系统设置的「通用 › 登录项」批准 Sonori。关闭开关后回读系统状态，失败会明确显示，不伪装已关闭。隔离验收实例与未安装的开发产物不会注册登录项；preview 包正常安装后可由用户显式开启。
 
 ## 升级
 
@@ -24,7 +24,7 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 
 ## 卸载
 
-先在「设置 › 通用 › 升级与卸载」点击「关闭登录项并退出」。只有系统确认登录项已关闭才退出；若失败，先在系统设置的「通用 › 登录项」确认移除 Sonori。然后把 Applications 中的 Sonori.app 移到废纸篓。
+先在「设置 › 通用」关闭「登录时自动启动 Sonori」（必要时在系统设置的「通用 › 登录项」确认移除 Sonori）。在菜单栏点击「退出 Sonori」，然后把 Applications 中的 Sonori.app 移到废纸篓。
 
 卸载 App 默认保留说话者、声音配置及 Sonori 自己的凭据；回报与队列只在进程内存中，退出即清空，便于重装。若你决定清空数据，可在 Finder 的「前往文件夹」打开 `~/Library/Application Support/Sonori`，先备份再移至废纸篓；偏好位于 `~/Library/Preferences/com.sonori.agentvoice.plist`。需要清理凭据时，在「钥匙串访问」中仅处理 Sonori 的 `com.sonori.agentvoice.text-service` 和 `com.sonori.agentvoice.voice.<provider>` 条目，不涉及其他 App。
 
@@ -51,7 +51,7 @@ python3 scripts/finish-app-registration.py --installed ~/Applications/Sonori.app
 
 已经明确退休的回滚包可逐个追加 `--retired-app ~/Applications/.Sonori-backups/<日期>/Sonori.app`；未明确归属的备份不要传入。运行中的验收包保持注册：显式安装收尾返回 2 提示稍后重试；构建钩子只提示，不把成功构建标为失败。进程检查失败则不修改注册。构建脚本中的注册收尾错误仅告警，不改变已成功的编译/签名结果；直接运行收尾命令仍返回非零以便排查。编译、签名或验签本身失败仍会中止构建。此注册收尾命令不负责复制或安装；更新 App 使用下方 `app-lifecycle.py install` 流程。
 
-本机开发安装继续沿用 PR #63 的固定 Apple Development 身份，普通 preview 构建仍为 ad hoc。不要为去重修改现有安装的 bundle ID 或重签；测试与回滚证据仍保留。脚本离线回归：`python3 scripts/test-app-registration.py`。
+本机开发安装沿用固定 Apple Development 身份，普通 preview 构建仍为 ad hoc。不要为去重修改现有安装的 bundle ID 或重签；测试与回滚证据仍保留。脚本离线回归：`python3 scripts/test-app-registration.py`。
 
 
 ## 开发、验收与本机更新的统一入口
@@ -79,7 +79,7 @@ python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app"
 python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app" --apply
 ```
 
-安装入口拒绝 ad hoc 签名的包：ad hoc 的指定要求就是每次构建都会变的 cdhash，钥匙串和隐私授权认不出新包，每次安装后都会要求输入登录密码（#156、2026-10-19）。已安装包是证书签名时，换了签名身份的候选包也会被拒绝。不通过安装命令重签。不带 `SONORI_SIGN_IDENTITY` 的普通构建仍是 ad hoc，用于打包与验证。
+安装入口拒绝 ad hoc 签名的包：ad hoc 的指定要求就是每次构建都会变的 cdhash，钥匙串和隐私授权认不出新包，每次安装后都会要求输入登录密码。已安装包是证书签名时，换了签名身份的候选包也会被拒绝。不通过安装命令重签。不带 `SONORI_SIGN_IDENTITY` 的普通构建仍是 ad hoc，用于打包与验证。
 默认不安装，`--apply` 才复制。另一标准安装位置已有包（含软链）时拒绝，迁移需单独处理；路径别名规范化后检查运行状态。运行中的目标拒绝替换；旧包先保存为 `.Sonori-backups/<UUID>.zip`，不再新增可注册的回滚 App 目录。
 新包先暂存并验签，注册失败恢复旧包；不会修改应用数据或偏好，不自动开启登录项。
 安装成功后注销源构建包入口，清理失败明确报错（此时新版可能已经安装，不能把错误当作没有安装）。

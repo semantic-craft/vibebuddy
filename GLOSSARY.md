@@ -5,7 +5,7 @@ Sonori 收下各智能体的完成回报，按为它们配置的声音播报。�
 ## 回报与收件
 
 **平台（Platform）**：
-产生回报的一种智能体工具，如 Codex、DeepSeek Harness、Antigravity、Herdr。用户可逐个启用或停用。
+产生回报的一种智能体工具，如 Codex、DeepSeek Harness、Antigravity、Grok Bot、Herdr。用户可逐个启用或停用。
 _Avoid_：来源（指平台时）、provider
 
 **会话（Session）**：
@@ -13,7 +13,7 @@ _Avoid_：来源（指平台时）、provider
 _Avoid_：agent（指会话时）、connection
 
 **回报（Report）**：
-智能体开始、完成任务或等待确认时交回的内容，收下后仅在内存中保留，可按设置播报。
+智能体完成任务或等待确认时交回的内容，收下后仅在内存中保留，可按设置播报。
 _Avoid_：消息、通知、completion
 
 **回报收件（Report intake）**：

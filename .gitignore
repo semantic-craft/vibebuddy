@@ -4,6 +4,12 @@
 .env
 .envrc
 *.xcuserstate
+*.pyc
+
+.vscode/
+.idea/
+.cursor/
+.claude/
 
 dist/
 

@@ -85,10 +85,82 @@ impl TempDirGuard {
     }
 }
 
+pub(crate) fn cleanup_staged_bundle(staged_bundle_path: &Path) {
+    for ancestor in staged_bundle_path.ancestors() {
+        let is_stage_dir = ancestor
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s.starts_with("stage-"))
+            .unwrap_or(false);
+        if is_stage_dir {
+            if let Some(parent) = ancestor.parent() {
+                let is_sonori_update_parent = parent
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.starts_with("sonori-update-"))
+                    .unwrap_or(false);
+                if is_sonori_update_parent {
+                    let _ = fs::remove_dir_all(ancestor);
+                    let _ = fs::remove_dir(parent);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+pub(crate) fn reap_dead_pid_stages_in(temp_base: &Path) {
+    let uid = unsafe { updater_bundle::getuid() };
+    let user_tmp = temp_base.join(format!("sonori-update-{}", uid));
+    if let Ok(entries) = fs::read_dir(&user_tmp) {
+        let current_pid = std::process::id() as i32;
+        for entry in entries.flatten() {
+            let entry_path = entry.path();
+            let file_name = match entry_path.file_name().and_then(|n| n.to_str()) {
+                Some(s) => s,
+                None => continue,
+            };
+            if !file_name.starts_with("stage-") {
+                continue;
+            }
+            let mut parts = file_name.split('-');
+            let _ = parts.next();
+            let pid: i32 = match parts.next().and_then(|p| p.parse().ok()) {
+                Some(p) => p,
+                None => continue,
+            };
+            if pid > 0 && pid != current_pid {
+                let ret = unsafe { kill(pid, 0) };
+                if ret < 0 && std::io::Error::last_os_error().raw_os_error() == Some(3) {
+                    let _ = fs::remove_dir_all(&entry_path);
+                }
+            }
+        }
+    }
+    let _ = fs::remove_dir(&user_tmp);
+}
+
 impl Drop for TempDirGuard {
     fn drop(&mut self) {
         if self.active {
             let _ = fs::remove_dir_all(&self.path);
+            if let Some(parent) = self.path.parent() {
+                if parent
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.starts_with("sonori-update-"))
+                    .unwrap_or(false)
+                {
+                    let _ = fs::remove_dir(parent);
+                    if let Some(grandparent) = parent.parent() {
+                        reap_dead_pid_stages_in(grandparent);
+                    }
+                }
+            }
         }
     }
 }
@@ -258,9 +330,35 @@ pub fn download_and_stage_release(
     should_stop: &dyn Fn() -> bool,
     on_verifying: &dyn Fn(),
 ) -> Result<UpdatePhase, String> {
+    download_and_stage_release_in(
+        transport,
+        installed_bundle_path,
+        &std::env::temp_dir(),
+        target_version,
+        archive_asset,
+        checksum_asset,
+        release_notes,
+        release_url,
+        should_stop,
+        on_verifying,
+    )
+}
+
+pub(crate) fn download_and_stage_release_in(
+    transport: &dyn UpdateTransport,
+    installed_bundle_path: &Path,
+    temp_base: &Path,
+    target_version: &str,
+    archive_asset: &ReleaseAssetInfo,
+    checksum_asset: &ReleaseAssetInfo,
+    release_notes: &str,
+    release_url: &str,
+    should_stop: &dyn Fn() -> bool,
+    on_verifying: &dyn Fn(),
+) -> Result<UpdatePhase, String> {
     let dest_req = get_designated_requirement(installed_bundle_path)?;
     let uid = unsafe { updater_bundle::getuid() };
-    let user_tmp = std::env::temp_dir().join(format!("sonori-update-{}", uid));
+    let user_tmp = temp_base.join(format!("sonori-update-{}", uid));
 
     #[cfg(unix)]
     {
@@ -284,7 +382,10 @@ pub fn download_and_stage_release(
 
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let stage_dir = user_tmp.join(format!("stage-{}-{}", std::process::id(), nanos));
-    fs::create_dir(&stage_dir).map_err(|e| format!("创建解压临时目录失败：{}", e))?;
+    if let Err(e) = fs::create_dir(&stage_dir) {
+        let _ = fs::remove_dir(&user_tmp);
+        return Err(format!("创建解压临时目录失败：{}", e));
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -425,9 +526,7 @@ pub fn prepare_relaunch_and_spawn_helper(installed_path: &Path, staged_bundle_pa
 
     cmd.spawn().map_err(|e| format!("启动安装替换程序失败：{}", e))?;
 
-    if let Some(tp) = staged_bundle_path.parent().and_then(Path::parent) {
-        let _ = fs::remove_dir_all(tp);
-    }
+    cleanup_staged_bundle(staged_bundle_path);
     same_vol_guard.disarm();
     Ok(())
 }
@@ -449,6 +548,9 @@ pub fn spawn_updater_worker(
     event_tx: mpsc::Sender<crate::runtime::RuntimeEvent>,
 ) -> JoinHandle<()> {
     thread::Builder::new().name("sonori-updater-worker".to_string()).spawn(move || {
+        if !is_isolated {
+            reap_dead_pid_stages_in(&std::env::temp_dir());
+        }
         let (channel, eligibility, bundle_path) = detect_bundle_environment(is_isolated);
         let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x86_64" };
         let mut state = UpdateSnapshotState {
@@ -510,10 +612,16 @@ pub fn spawn_updater_worker(
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
+        if let UpdatePhase::ReadyToInstall { ref staged_bundle_path, .. } = state.phase {
+            cleanup_staged_bundle(Path::new(staged_bundle_path));
+        }
     }).expect("spawn updater worker")
 }
 
 fn run_check(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>, should_stop: &dyn Fn() -> bool) {
+    if let UpdatePhase::ReadyToInstall { ref staged_bundle_path, .. } = state.phase {
+        cleanup_staged_bundle(Path::new(staged_bundle_path));
+    }
     state.phase = UpdatePhase::Checking;
     let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
@@ -529,7 +637,13 @@ fn run_check(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotSta
     let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
 }
 
-fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>, should_stop: &dyn Fn() -> bool) {
+pub(crate) fn run_download_in(
+    transport: &dyn UpdateTransport,
+    temp_base: &Path,
+    state: &mut UpdateSnapshotState,
+    event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>,
+    should_stop: &dyn Fn() -> bool,
+) {
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
     if !state.eligibility.is_in_app_install_eligible() {
         state.phase = UpdatePhase::Failed {
@@ -555,9 +669,10 @@ fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshot
             }
         };
 
-        match download_and_stage_release(
-            transport.as_ref(),
+        match download_and_stage_release_in(
+            transport,
             Path::new(&state.bundle_path),
+            temp_base,
             &target_version,
             &archive_asset,
             &checksum_asset,
@@ -573,6 +688,10 @@ fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshot
     }
 }
 
+fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>, should_stop: &dyn Fn() -> bool) {
+    run_download_in(transport.as_ref(), &std::env::temp_dir(), state, event_tx, should_stop);
+}
+
 fn run_install(state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>) {
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
     if let UpdatePhase::ReadyToInstall { target_version, staged_bundle_path, .. } = state.phase.clone() {
@@ -581,6 +700,7 @@ fn run_install(state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::r
         match prepare_relaunch_and_spawn_helper(Path::new(&state.bundle_path), Path::new(&staged_bundle_path)) {
             Ok(()) => { let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateRelaunchReady); }
             Err(err) => {
+                cleanup_staged_bundle(Path::new(&staged_bundle_path));
                 state.phase = UpdatePhase::Failed { message: err, retryable: false, occurred_at_secs: now_secs };
                 let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
             }
