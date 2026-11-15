@@ -1,8 +1,8 @@
 use crate::briefing::{
-    is_xinwen_lianbo_persona, persona_editorial_cue, sanitize_spoken_briefing,
-    EDITORIAL_PAYLOAD_MARKER,
+    persona_editorial_cue, sanitize_spoken_briefing, EDITORIAL_PAYLOAD_MARKER,
 };
 use crate::summary::{SummaryCompletionEnvelope, SummaryError, SummaryPipeline, SummaryTransport};
+use crate::tiers::{is_auto_news_desk_persona, pinned_tier_for_persona, BroadcastTier};
 use crate::triage::{plan_locally, EditorialPlan};
 use sonori_contract::{
     BulletinContent, BulletinStylePreset, SummaryForm, SummaryProvider,
@@ -20,6 +20,7 @@ pub struct BulletinCacheKey {
     pub style_preset: BulletinStylePreset,
     pub style_prompt: String,
     pub persona_id: Option<String>,
+    pub tier: Option<BroadcastTier>,
     pub include_mission: Option<bool>,
     pub speak_audio: bool,
 }
@@ -83,7 +84,11 @@ impl BulletinPipeline {
             Some(ctx) => format!("对话脉络：{ctx}\n"),
             None => String::new(),
         };
-        if is_xinwen_lianbo_persona(job.persona_id.as_deref()) {
+        let effective_tier = pinned_tier_for_persona(job.persona_id.as_deref()).unwrap_or(plan.tier);
+        let uses_news_tier_voice = is_auto_news_desk_persona(job.persona_id.as_deref())
+            || pinned_tier_for_persona(job.persona_id.as_deref()).is_some();
+
+        if uses_news_tier_voice && effective_tier == BroadcastTier::XinwenLianbo {
             let mission_cue = if plan.include_mission {
                 "背景承接：当前为重要启动节点或阶段性收官汇总，导语须高屋建瓴点明工程总体目标与全局进展，展现扎实推进态势。"
             } else {
@@ -105,6 +110,44 @@ impl BulletinPipeline {
 导语：<1至3句庄重凝练的新闻联播体卡片导语，不超过160字>\n\
 要点：<可选，一句话说明待审定事项、风险排查或关键边界，不超过56字；无则省略此行>{spoken_line_spec}{EDITORIAL_PAYLOAD_MARKER}\
 工作区线索：{}\n目标语言：{}\n{context_line}原始回报：\n{}",
+                plan.angle.guidance(),
+                plan.pace.guidance(),
+                job.project_name,
+                job.target_lang,
+                job.raw_body
+            );
+        }
+
+        if uses_news_tier_voice {
+            let mission_cue = if plan.include_mission {
+                "背景承接：当前为启动或阶段汇总节点，可一句话带出立意或整体进展。"
+            } else {
+                "背景承接：当前为后续推进回合，直奔本轮结论、卡点或待决问题，不重复开题立意。"
+            };
+            let spoken_line_spec = if job.speak_audio {
+                format!(
+                    "\n口播：<可选，用于语音直读的口播稿，符合{}风格，{}，无则省略此行>",
+                    effective_tier.display_name(),
+                    effective_tier.length_budget_directive()
+                )
+            } else {
+                String::new()
+            };
+            return format!(
+                "你是桌面工程简报的案头编辑与导播。请将回报材料整理为符合台阶风格的纯文本简报（当前台阶：{}）。\n\
+文风要求：{style_block}\n\
+{}\n\
+{}\n\
+{}\n{}\n{mission_cue}\n\
+表达禁忌：直陈要点与真实结果，杜绝固定模板与机械开头，禁用「我已为您……」「很高兴为您……」「本台消息」「快讯：」等套话；将原始目录名、仓库英文名、文件名、代码标识符转为自然中文意思，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与计划设想，禁止代码块、反引号或 JSON。\n\
+输出格式（只输出以下标签行）：\n\
+标题：<36字以内单行标题，直接点明核心结论或待决事项>\n\
+导语：<1至3句清晰可读的卡片导语，不超过160字>\n\
+要点：<可选，一句话说明待确认事项、风险或关键边界，不超过56字；无则省略此行>{spoken_line_spec}{EDITORIAL_PAYLOAD_MARKER}\
+工作区线索：{}\n目标语言：{}\n{context_line}原始回报：\n{}",
+                effective_tier.display_name(),
+                effective_tier.bulletin_editorial_directive(),
+                effective_tier.length_budget_directive(),
                 plan.angle.guidance(),
                 plan.pace.guidance(),
                 job.project_name,
@@ -224,6 +267,9 @@ impl BulletinPipeline {
         job: &BulletinJob,
         transport: &mut dyn SummaryTransport,
     ) -> Result<BulletinContent, SummaryError> {
+        let effective_tier = pinned_tier_for_persona(job.persona_id.as_deref())
+            .or_else(|| job.triage_plan.as_ref().map(|p| p.tier))
+            .unwrap_or(BroadcastTier::WireFlash);
         let key = BulletinCacheKey {
             report_id: job.report_id.clone(),
             target_lang: job.target_lang.clone(),
@@ -231,6 +277,7 @@ impl BulletinPipeline {
             style_preset: job.style_preset,
             style_prompt: job.style_prompt.clone(),
             persona_id: job.persona_id.clone(),
+            tier: Some(effective_tier),
             include_mission: job.triage_plan.as_ref().map(|p| p.include_mission),
             speak_audio: job.speak_audio,
         };
@@ -244,14 +291,23 @@ impl BulletinPipeline {
         Ok(parsed)
     }
 
-    pub fn compose_spoken_script(_project_name: &str, content: &BulletinContent) -> String {
+    pub fn compose_spoken_script_for_tier(
+        _project_name: &str,
+        content: &BulletinContent,
+        tier: BroadcastTier,
+    ) -> String {
         let source = content
             .spoken
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or(&content.lead);
-        sanitize_spoken_briefing(source, 4, 240)
+        let (max_sentences, max_chars) = tier.sanitize_limits();
+        sanitize_spoken_briefing(source, max_sentences, max_chars)
+    }
+
+    pub fn compose_spoken_script(project_name: &str, content: &BulletinContent) -> String {
+        Self::compose_spoken_script_for_tier(project_name, content, BroadcastTier::XinwenLianbo)
     }
 }
 
@@ -292,6 +348,7 @@ mod tests {
             task_context: Some("会话轮次=第3轮 | 立项初衷=重构简报 | 本轮指令=加静音模式".to_string()),
             persona_id: Some("huola".to_string()),
             triage_plan: Some(EditorialPlan {
+                tier: BroadcastTier::ExecutiveBrief,
                 angle: LeadAngle::DecisionFirst,
                 pace: NarrativePace::Terse,
                 include_mission: false,
@@ -352,6 +409,7 @@ mod tests {
             task_context: Some("会话轮次=第3轮 | 立项初衷=统一风格 | 本轮指令=联调".to_string()),
             persona_id: Some("serious".to_string()),
             triage_plan: Some(EditorialPlan {
+                tier: BroadcastTier::XinwenLianbo,
                 angle: LeadAngle::DecisionFirst,
                 pace: NarrativePace::Conversational,
                 include_mission: false,
@@ -385,5 +443,43 @@ mod tests {
         assert_eq!(transport.prompts_seen.len(), 2);
         let (huola_sys, _) = split_editorial_prompt(&transport.prompts_seen[1]);
         assert!(huola_sys.expect("huola system").contains("直率火辣"));
+    }
+
+    #[test]
+    fn executive_brief_and_upbeat_breakthrough_bulletins_and_cache_key_tier() {
+        let plan_exec = plan_locally("已完成对比，请确认方案 A 还是方案 B？", None, false);
+        let job_exec = BulletinJob {
+            report_id: "rep-tier-1".to_string(),
+            project_name: "sonori".to_string(),
+            raw_body: "已完成对比，请确认方案 A 还是方案 B？".to_string(),
+            task_context: None,
+            persona_id: None,
+            triage_plan: Some(plan_exec),
+            speak_audio: true,
+            target_lang: "zh-CN".to_string(),
+            form: SummaryForm::Standard,
+            style_preset: BulletinStylePreset::ActionBrief,
+            style_prompt: String::new(),
+            provider: SummaryProvider::Openai,
+        };
+        let prompt_exec = BulletinPipeline::build_prompt(&job_exec);
+        assert!(prompt_exec.contains(BroadcastTier::ExecutiveBrief.display_name()));
+
+        let plan_upbeat = plan_locally("终于跑通，全部测试通过！", Some("会话轮次=第2轮 | 本轮指令=排障"), false);
+        let mut job_upbeat = job_exec.clone();
+        job_upbeat.triage_plan = Some(plan_upbeat);
+        let prompt_upbeat = BulletinPipeline::build_prompt(&job_upbeat);
+        assert!(prompt_upbeat.contains(BroadcastTier::UpbeatBreakthrough.display_name()));
+
+        let content = BulletinContent {
+            headline: "标题".to_string(),
+            lead: "导语第一句。导语第二句。导语第三句。导语第四句。".to_string(),
+            highlights: vec![],
+            spoken: None,
+        };
+        let wire_spoken = BulletinPipeline::compose_spoken_script_for_tier("sonori", &content, BroadcastTier::WireFlash);
+        let (wire_sent, wire_chars) = BroadcastTier::WireFlash.sanitize_limits();
+        assert!(wire_spoken.chars().count() <= wire_chars);
+        assert!(wire_spoken.split('。').filter(|s| !s.is_empty()).count() <= wire_sent);
     }
 }

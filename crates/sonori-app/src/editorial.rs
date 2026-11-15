@@ -1,8 +1,9 @@
 use crate::audio_worker::{AudioWorkerCommand, PlaybackCancellation};
 use crate::runtime::RuntimeEvent;
 use sonori_audio::{
-    build_summary_http_request, parse_summary_http_response, plan_locally, resolve_editorial_plan,
-    resolve_project_name, sanitize_spoken_briefing, summary_provider_voice_slot, BulletinJob,
+    build_summary_http_request, is_auto_news_desk_persona, parse_summary_http_response,
+    pinned_tier_for_persona, plan_locally, resolve_editorial_plan, resolve_project_name,
+    sanitize_spoken_briefing, summary_provider_voice_slot, BroadcastTier, BulletinJob,
     BulletinPipeline, EditorialPlan, SummaryCompletionEnvelope, SummaryJob, SummaryOutcome,
     SummaryPipeline, SummaryTransport,
 };
@@ -83,6 +84,20 @@ pub fn resolve_effective_summary_credentials(
     None
 }
 
+pub fn resolve_spoken_tts_instructions(
+    persona_id: Option<&str>,
+    existing: Option<String>,
+    tier: BroadcastTier,
+) -> Option<String> {
+    existing.or_else(|| {
+        if is_auto_news_desk_persona(persona_id) || pinned_tier_for_persona(persona_id).is_some() {
+            Some(tier.vocal_instructions().to_string())
+        } else {
+            None
+        }
+    })
+}
+
 pub struct NewsBroadcastInput<'a> {
     pub report_id: &'a str,
     pub project_name: &'a str,
@@ -101,12 +116,15 @@ pub fn prepare_news_broadcast_text(
     pipeline: &mut SummaryPipeline,
     input: &NewsBroadcastInput<'_>,
 ) -> String {
+    let plan = input
+        .triage_plan
+        .cloned()
+        .unwrap_or_else(|| plan_locally(input.raw_text, input.turn_context, input.prepared_status));
+    let effective_tier = pinned_tier_for_persona(input.persona_id).unwrap_or(plan.tier);
+    let (max_sentences, max_chars) = effective_tier.sanitize_limits();
+
     if !input.is_isolated && !input.prepared_status {
         if let Some(key) = input.summary_key.filter(|k| !k.trim().is_empty()) {
-            let plan = input
-                .triage_plan
-                .cloned()
-                .unwrap_or_else(|| plan_locally(input.raw_text, input.turn_context, input.prepared_status));
             let task_context = plan.pruned_context.clone().unwrap_or_default();
             let job = SummaryJob {
                 report_id: input.report_id.to_string(),
@@ -130,11 +148,11 @@ pub fn prepare_news_broadcast_text(
                 api_key: key.to_string(),
             };
             if let SummaryOutcome::Ready { text, .. } = pipeline.execute(&job, &mut transport) {
-                return sanitize_spoken_briefing(&text, 6, 260);
+                return sanitize_spoken_briefing(&text, max_sentences, max_chars);
             }
         }
     }
-    sanitize_spoken_briefing(input.raw_text, 4, 240)
+    sanitize_spoken_briefing(input.raw_text, max_sentences, max_chars)
 }
 
 pub fn spawn_editorial_worker(
@@ -202,6 +220,9 @@ pub fn spawn_editorial_worker(
                             )
                         };
 
+                        let effective_tier =
+                            pinned_tier_for_persona(request.persona_id.as_deref()).unwrap_or(plan.tier);
+
                         let mut spoken_override = None;
                         if request.refine_bulletin && !request.prepared_status && !is_isolated {
                             if let Some(key) = summary_key.as_deref().filter(|k| !k.trim().is_empty()) {
@@ -221,9 +242,10 @@ pub fn spawn_editorial_worker(
                                 };
                                 let mut transport = LiveHttpSummaryTransport { api_key: key.to_string() };
                                 if let Ok(content) = pipeline.refine(&job, &mut transport) {
-                                    spoken_override = Some(BulletinPipeline::compose_spoken_script(
+                                    spoken_override = Some(BulletinPipeline::compose_spoken_script_for_tier(
                                         &project_name,
                                         &content,
+                                        effective_tier,
                                     ));
                                     let _ = event_tx.send(RuntimeEvent::BulletinRefined {
                                         conversation_key: request.conversation_key.clone(),
@@ -266,12 +288,17 @@ pub fn spawn_editorial_worker(
                             {
                                 continue;
                             }
+                            let instructions = resolve_spoken_tts_instructions(
+                                request.persona_id.as_deref(),
+                                vt.instructions,
+                                effective_tier,
+                            );
                             let _ = audio_tx.send(AudioWorkerCommand::PlayPrepared {
                                 report_id: request.report_id,
                                 speaker: request.speaker,
                                 provider: vt.provider,
                                 voice_id: vt.voice_id,
-                                instructions: vt.instructions,
+                                instructions,
                                 spoken_text,
                                 rate: vt.rate,
                                 volume: vt.volume,

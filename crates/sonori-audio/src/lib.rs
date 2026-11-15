@@ -7,6 +7,7 @@ pub mod notices;
 pub mod providers;
 pub mod queue;
 pub mod summary;
+pub mod tiers;
 pub mod triage;
 
 #[cfg(test)]
@@ -25,4 +26,5 @@ pub use notices::*;
 pub use providers::*;
 pub use queue::*;
 pub use summary::*;
+pub use tiers::*;
 pub use triage::*;

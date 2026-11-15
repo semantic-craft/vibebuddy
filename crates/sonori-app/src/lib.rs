@@ -23,7 +23,9 @@ pub use audio_worker::{
 };
 pub use bootstrap::StateBootstrap;
 pub use cli::{CliArgs, RuntimeHoldPolicy};
-pub use editorial::{EditorialCommand, NewsBroadcastInput, VoiceDispatchTarget};
+pub use editorial::{
+    resolve_spoken_tts_instructions, EditorialCommand, NewsBroadcastInput, VoiceDispatchTarget,
+};
 pub use lifecycle::LifecycleManager;
 pub use runtime::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, RuntimeCommand, RuntimeEvent,

@@ -1,4 +1,5 @@
 use crate::summary::SummaryJob;
+use crate::tiers::{is_auto_news_desk_persona, pinned_tier_for_persona, BroadcastTier};
 use crate::triage::{plan_locally, EditorialPlan};
 use sonori_contract::SummaryForm;
 use sonori_macos_sys::TextLanguageCheck;
@@ -25,6 +26,8 @@ pub fn persona_editorial_cue(persona_id: Option<&str>, custom_hint: &str) -> Str
         Some("coquettish") => "人设语气：清甜轻快、带一点小俏皮的搭档口吻，点到为止，结论照样干净利落。",
         Some("sultry") => "人设语气：慵懒松弛、温和带点轻熟俏皮的私聊口吻，语速从容不拖沓。",
         Some("huola") => "人设语气：直率火辣、热情果断、带点打趣的热切口吻，直击重点不绕弯。",
+        Some("reviewer") => "人设语气：代码评审专家与技术把关人，审慎敏锐、直击边界与验证盲区，严谨客观。",
+        Some("butler") => "人设语气：忠诚干练的高级事务管家，条理分明、礼貌得体、从容沉稳，交代事项井然有序。",
         Some("shape.action") | Some("shape-action") => "人设语气：行动优先，第一句话就直接点明用户接下来能做的动作或要拍板的选项。",
         Some(other) => {
             if custom.is_empty() {
@@ -82,19 +85,25 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
         );
     }
 
-    let length_budget = match job.form {
-        SummaryForm::Short => "篇幅紧凑自然（通常 1 至 3 句，中文约 40 至 140 字，说清重点即可，不硬凑字数）",
-        SummaryForm::Standard => "篇幅适中连贯（2 至 4 句自然口语，中文约 70 至 200 字，交代结论与依据）",
-        SummaryForm::Detailed => "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）",
-    };
-    if is_xinwen_lianbo_persona(job.persona_id.as_deref()) {
-        let mission_cue = if plan.include_mission {
-            "背景承接：当前为重要启动节点或阶段性收官汇总，导语须高屋建瓴点明工程总体目标与全局进展，展现扎实推进态势。"
-        } else {
-            "背景承接：当前为后续推进回合，按《新闻联播》简讯快报规格直切本轮最新进展、关键突破或待审定事项，不重复前期立项背景。"
-        };
-        return format!(
-            "你是中国中央电视台《新闻联播》资深整点播音员与主任编辑。请将当前工程回报编撰成端庄大气、字正腔圆、可直接整点口播的《新闻联播》风格纯文本播报稿。\n\
+    let effective_tier = pinned_tier_for_persona(job.persona_id.as_deref()).unwrap_or(plan.tier);
+    let uses_news_tier_voice = job.persona_prompt.trim().is_empty()
+        && (is_auto_news_desk_persona(job.persona_id.as_deref())
+            || pinned_tier_for_persona(job.persona_id.as_deref()).is_some());
+
+    if uses_news_tier_voice {
+        if effective_tier == BroadcastTier::XinwenLianbo {
+            let mission_cue = if plan.include_mission {
+                "背景承接：当前为重要启动节点或阶段性收官汇总，导语须高屋建瓴点明工程总体目标与全局进展，展现扎实推进态势。"
+            } else {
+                "背景承接：当前为后续推进回合，按《新闻联播》简讯快报规格直切本轮最新进展、关键突破或待审定事项，不重复前期立项背景。"
+            };
+            let length_budget = if job.form == SummaryForm::Detailed {
+                "篇幅充分有条理（4 至 6 句展开，中文约 180 至 320 字，覆盖全局成效、依据与待部署规划）"
+            } else {
+                effective_tier.length_budget_directive()
+            };
+            return format!(
+                "你是中国中央电视台《新闻联播》资深整点播音员与主任编辑。请将当前工程回报编撰成端庄大气、字正腔圆、可直接整点口播的《新闻联播》风格纯文本播报稿。\n\
 {length_budget}\n\
 {persona_cue}\n\
 {}\n{}\n{mission_cue}\n\
@@ -104,12 +113,54 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
 - 遇到报错或阻塞时客观沉稳通报（「核查发现，当前某环节仍存在异常阻滞，相关排查处置工作正抓紧推进」）；需要用户确认或选择方案时，以庄重审定语收束（「目前相关备选方案已完成论证比选，下一步具体实施路径仍有待进一步审定部署」）。\n\
 - 将原始目录名、文件名、函数/类型标识符与命令参数化为典雅自然的中文工程表述，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与后续规划，仅输出纯文本播报稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
 工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
+                plan.angle.guidance(),
+                plan.pace.guidance(),
+                job.target_lang,
+                job.raw_body
+            );
+        }
+
+        let mission_cue = if plan.include_mission {
+            "背景承接：当前为启动或阶段总结节点，可顺带一句话点明整体推进脉络或立意。"
+        } else {
+            "背景承接：已进入后续推进回合，直接切入本轮新结论、卡点或待确认问题，勿复述早期背景。"
+        };
+        let length_budget = if job.form == SummaryForm::Detailed {
+            "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）"
+        } else {
+            effective_tier.length_budget_directive()
+        };
+        let breakthrough_cue = if effective_tier == BroadcastTier::UpbeatBreakthrough {
+            "\n- 攻坚捷报：以朝气昂扬的积极精气神报道突破进展，严禁使用机械的「围绕……」固定套路开头，绝不捏造未运行的测试；若仍有排查事项，以积极进取口吻呈现。"
+        } else {
+            ""
+        };
+        return format!(
+            "你是现代专业新闻主播与电台案头编辑。请将回报材料编撰为适合直读口播的专业新闻台阶播报稿（当前台阶：{}）。\n\
+{length_budget}\n\
+{}\n\
+{}\n{}\n{mission_cue}\n\
+表达准则：\n\
+- 起首句式直奔核心（最新结果、突破成果、卡点或待拍板事项），随内容自然变化，切忌机械套用固定开头，严禁在句首添加「本台消息：」「快讯：」等标签，禁用「我已为您……」「很高兴为您……」「简报如下」等客服腔套话。\n\
+- 遇到需要用户确认或选择方案时，结尾可自然带上一句「等你拍板」或给出明确行动建议；遇到阻塞或报错时客观交代边界。{}\n\
+- 将原始目录名、文件名、函数/类型标识符与命令参数转译为自然业务或工程表述，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手。\n\
+- 严格区分已验证事实与设想，仅输出纯文本口播稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
+工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
+            effective_tier.display_name(),
+            effective_tier.spoken_editorial_directive(),
             plan.angle.guidance(),
             plan.pace.guidance(),
+            breakthrough_cue,
             job.target_lang,
             job.raw_body
         );
     }
+
+    let length_budget = if job.form == SummaryForm::Detailed {
+        "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）"
+    } else {
+        plan.tier.length_budget_directive()
+    };
     let mission_cue = if plan.include_mission {
         "背景承接：当前为启动或阶段总结节点，可顺带一句话点明整体推进脉络或立意。"
     } else {
@@ -342,6 +393,7 @@ mod tests {
     fn serious_persona_uses_authentic_xinwen_lianbo_turn1_and_followup_prompts() {
         let turn1_ctx = "会话轮次=第1轮 | 立项初衷=重塑新闻播报风格 | 本轮指令=启动改造";
         let turn1_plan = EditorialPlan {
+            tier: BroadcastTier::XinwenLianbo,
             angle: LeadAngle::ProgressSummary,
             pace: NarrativePace::Conversational,
             include_mission: true,
@@ -369,6 +421,35 @@ mod tests {
         assert!(!sys3.contains("带上一句「等你拍板」"));
         assert!(!user3.contains("立项初衷="));
         assert!(!user3.contains("已完成脉络="));
+    }
+
+    #[test]
+    fn broadcast_tier_prompts_and_character_preservation() {
+        let job_wire = sample_job(None, "", Some(plan_locally("更新完成。", None, true)));
+        let prompt_wire = build_broadcast_briefing_prompt(&job_wire);
+        assert!(prompt_wire.contains(BroadcastTier::WireFlash.display_name()));
+
+        let job_breakthrough = sample_job(
+            Some("breakthrough"),
+            "会话轮次=第2轮 | 本轮指令=修复报错",
+            Some(plan_locally("报错已解决，全绿通过！", Some("会话轮次=第2轮 | 本轮指令=修复报错"), false)),
+        );
+        let prompt_bt = build_broadcast_briefing_prompt(&job_breakthrough);
+        assert!(prompt_bt.contains(BroadcastTier::UpbeatBreakthrough.display_name()));
+        assert!(prompt_bt.contains("攻坚捷报"));
+
+        let job_reviewer = sample_job(Some("reviewer"), "", None);
+        let prompt_rev = build_broadcast_briefing_prompt(&job_reviewer);
+        assert!(prompt_rev.contains("代码评审专家"));
+        assert!(!prompt_rev.contains("《新闻联播》"));
+
+        let job_butler = sample_job(Some("butler"), "", None);
+        let prompt_butler = build_broadcast_briefing_prompt(&job_butler);
+        assert!(prompt_butler.contains("高级事务管家"));
+
+        let job_huola = sample_job(Some("huola"), "", None);
+        let prompt_huola = build_broadcast_briefing_prompt(&job_huola);
+        assert!(prompt_huola.contains("直率火辣"));
     }
 
     #[test]
