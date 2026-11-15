@@ -1,3 +1,4 @@
+use crate::tiers::BroadcastTier;
 use serde::{Deserialize, Serialize};
 use sonori_macos_sys::MacosHttpClient;
 
@@ -54,6 +55,7 @@ impl NarrativePace {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditorialPlan {
+    pub tier: BroadcastTier,
     pub angle: LeadAngle,
     pub pace: NarrativePace,
     pub include_mission: bool,
@@ -115,70 +117,122 @@ fn parse_turn_number(task_context: Option<&str>) -> u32 {
 fn detect_blocker_signal(raw_text: &str) -> bool {
     let mut scrubbed = raw_text.to_ascii_lowercase();
     for benign in [
-        "0 failed",
-        "0 error",
-        "0 errors",
-        "no error",
-        "no errors",
-        "without error",
-        "无报错",
-        "无错误",
-        "无异常",
-        "没有报错",
-        "没有错误",
-        "没有异常",
-        "未报错",
-        "未出错",
+        "0 failed", "0 error", "0 errors", "no error", "no errors", "without error", "无报错",
+        "无错误", "无异常", "没有报错", "没有错误", "没有异常", "未报错", "未出错",
+        "已修复报错", "报错已修复", "已修复失败", "失败已修复", "已修复阻塞", "阻塞已修复",
+        "已修复异常", "异常已修复", "已修复超时", "超时已修复", "已修复错误", "错误已修复",
+        "修复了报错", "修复了阻塞", "修复了超时", "修复了异常", "修复了死锁", "解决了报错",
+        "解决了阻塞", "解决了超时", "不再报错", "不再阻塞", "不再超时", "不再失败",
+        "报错已解决", "错误已解决", "异常已解决", "问题已解决", "阻塞已解除", "卡点已解",
+        "死锁已排清", "彻底修复", "已修复", "已解决", "顺利攻克", "彻底攻克",
     ] {
         scrubbed = scrubbed.replace(benign, " ");
     }
     [
-        "失败",
-        "报错",
-        "错误",
-        "阻塞",
-        "卡住",
-        "无法",
-        "崩溃",
-        "异常",
-        "超时",
-        "拒绝",
-        "panic",
-        "failed",
-        "failure",
-        "error:",
-        "blocked",
-        "timeout",
-        "exception",
+        "失败", "报错", "错误", "阻塞", "卡住", "无法", "崩溃", "异常", "超时", "拒绝", "panic",
+        "failed", "failure", "error:", "blocked", "timeout", "exception",
     ]
     .iter()
     .any(|kw| scrubbed.contains(kw))
 }
 
 fn detect_decision_signal(raw_text: &str, has_pending_context: bool) -> bool {
-    if has_pending_context {
-        return true;
-    }
-    if raw_text.contains('？') || raw_text.contains('?') {
+    if has_pending_context || raw_text.contains('？') || raw_text.contains('?') {
         return true;
     }
     let lower = raw_text.to_ascii_lowercase();
     [
-        "请确认",
-        "等你拍板",
-        "是否",
-        "要不要",
-        "选哪",
-        "哪个方案",
-        "怎么处理",
-        "批准",
-        "approve",
-        "confirm",
-        "which option",
-        "should i",
+        "请确认", "等你拍板", "是否", "要不要", "选哪", "哪个方案", "怎么处理", "批准",
+        "approve", "confirm", "which option", "should i",
     ]
     .iter()
     .any(|kw| lower.contains(kw))
+}
+
+pub fn measure_substantive_prose(raw_text: &str) -> (usize, usize) {
+    let mut chars = 0;
+    let mut lines = 0;
+    let mut in_fence = false;
+
+    for raw_line in raw_text.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || trimmed.is_empty() {
+            continue;
+        }
+
+        if trimmed.len() >= 3 && trimmed.chars().all(|c| matches!(c, '=' | '-' | '*' | '#' | '_' | '/' | '+')) {
+            continue;
+        }
+
+        const SKIP_PREFIXES: [&str; 18] = [
+            "$ ", "> ", "running ", "test ", "Compiling ", "Finished ", "Checking ", "Blocking ",
+            "error[", "warning:", "--> ", "at ", "test result:", "PASS ", "FAIL ", "Doc-tests ",
+            "stack backtrace:", "failures:",
+        ];
+        if SKIP_PREFIXES.iter().any(|p| trimmed.starts_with(p))
+            || (trimmed.starts_with("thread '") && trimmed.contains("' panicked at"))
+        {
+            continue;
+        }
+
+        chars += trimmed.chars().count();
+        lines += 1;
+    }
+
+    (chars, lines)
+}
+
+pub fn detect_pass_signal(raw_text: &str) -> bool {
+    let lower = raw_text.to_ascii_lowercase();
+    for neg in ["未通过", "未跑通", "未能通过", "未解决", "未修复", "0 passed", "0/0 passed"] {
+        if lower.contains(neg) {
+            return false;
+        }
+    }
+    const PASS_KEYWORDS: [&str; 13] = [
+        "全部通过", "均已通过", "测试通过", "验证通过", "回归通过", "全绿", "跑通", "顺利通过",
+        "已修复", "已解决", "all tests passed", "passed", "exit 0",
+    ];
+    PASS_KEYWORDS.iter().any(|kw| lower.contains(kw))
+}
+
+pub fn detect_breakthrough_turnaround(raw_text: &str, task_context: Option<&str>) -> bool {
+    if !detect_pass_signal(raw_text) {
+        return false;
+    }
+    const TURNAROUND_PHRASES: [&str; 9] = [
+        "终于跑通", "彻底攻克", "彻底修复", "卡点已解", "死锁已排清", "报错已解决",
+        "顺利攻克", "关键突破", "迎来突破",
+    ];
+    if TURNAROUND_PHRASES.iter().any(|kw| raw_text.contains(kw)) {
+        return true;
+    }
+    let turn_number = parse_turn_number(task_context);
+    let ctx = task_context.unwrap_or("");
+    const PRIOR_DEBUG_KEYWORDS: [&str; 14] = [
+        "报错", "失败", "异常", "阻塞", "卡住", "卡点", "死锁", "超时", "修复", "排障", "排查",
+        "重试", "fix", "bug",
+    ];
+    let ctx_has_debug_keywords = PRIOR_DEBUG_KEYWORDS
+        .iter()
+        .any(|kw| ctx.to_ascii_lowercase().contains(&kw.to_ascii_lowercase()));
+    let in_segments = context_field(
+        task_context,
+        &[
+            "已完成脉络=", "已完成脉络:", "已完成脉络：", "本轮指令=", "本轮指令:", "本轮指令：",
+        ],
+    )
+    .map(|seg| {
+        PRIOR_DEBUG_KEYWORDS
+            .iter()
+            .any(|kw| seg.to_ascii_lowercase().contains(&kw.to_ascii_lowercase()))
+    })
+    .unwrap_or(false);
+    (turn_number >= 2 && ctx_has_debug_keywords) || in_segments
 }
 
 pub fn plan_locally(
@@ -190,41 +244,68 @@ pub fn plan_locally(
     let has_pending_context =
         context_field(task_context, &["待确认事项=", "待确认事项:", "待确认事项："]).is_some();
     let trimmed = raw_text.trim();
-    let chars = trimmed.chars().count();
-    let lines = trimmed.lines().filter(|l| !l.trim().is_empty()).count();
+    let (prose_chars, prose_lines) = measure_substantive_prose(trimmed);
+
+    if prepared_status {
+        let pruned_context = prune_task_context(task_context, false);
+        return EditorialPlan {
+            tier: BroadcastTier::WireFlash,
+            angle: LeadAngle::FindingFirst,
+            pace: NarrativePace::Terse,
+            include_mission: false,
+            pruned_context,
+        };
+    }
 
     let has_decision = detect_decision_signal(trimmed, has_pending_context);
     let has_blocker = detect_blocker_signal(trimmed);
-    let is_major_milestone = !has_decision
+
+    const MILESTONE_KEYWORDS: [&str; 6] = [
+        "里程碑",
+        "阶段性",
+        "全量",
+        "全面重构",
+        "架构演进",
+        "阶段总结",
+    ];
+    let milestone_kw = MILESTONE_KEYWORDS.iter().any(|kw| trimmed.contains(kw));
+    let strong_milestone_kw = trimmed.contains("里程碑总结")
+        || trimmed.contains("阶段性总结")
+        || (milestone_kw && prose_chars >= 180);
+
+    let is_milestone_wrapup = !has_decision
         && !has_blocker
-        && (chars >= 180
-            || ["里程碑", "阶段性", "全量", "全面重构", "架构演进", "阶段总结"]
-                .iter()
-                .any(|kw| trimmed.contains(kw)));
+        && ((turn_number >= 2 && ((prose_chars >= 200 && detect_pass_signal(trimmed)) || milestone_kw))
+            || (turn_number == 1 && strong_milestone_kw));
 
-    let angle = if has_decision {
-        LeadAngle::DecisionFirst
+    let is_breakthrough = !has_decision
+        && !has_blocker
+        && !is_milestone_wrapup
+        && detect_breakthrough_turnaround(trimmed, task_context);
+
+    let (tier, angle, pace) = if has_decision {
+        let pace = if prose_chars <= 80 { NarrativePace::Terse } else { NarrativePace::Conversational };
+        (BroadcastTier::ExecutiveBrief, LeadAngle::DecisionFirst, pace)
     } else if has_blocker {
-        LeadAngle::BlockerFirst
-    } else if turn_number <= 1 || is_major_milestone {
-        LeadAngle::ProgressSummary
+        let pace = if prose_chars >= 180 { NarrativePace::Thorough } else { NarrativePace::Conversational };
+        (BroadcastTier::EveningDesk, LeadAngle::BlockerFirst, pace)
+    } else if is_milestone_wrapup {
+        (BroadcastTier::XinwenLianbo, LeadAngle::ProgressSummary, NarrativePace::Thorough)
+    } else if is_breakthrough {
+        (BroadcastTier::UpbeatBreakthrough, LeadAngle::FindingFirst, NarrativePace::Conversational)
+    } else if prose_chars >= 150 || prose_lines >= 4 {
+        let angle = if turn_number <= 1 { LeadAngle::ProgressSummary } else { LeadAngle::FindingFirst };
+        (BroadcastTier::EveningDesk, angle, NarrativePace::Thorough)
     } else {
-        LeadAngle::FindingFirst
+        let angle = if turn_number <= 1 { LeadAngle::ProgressSummary } else { LeadAngle::FindingFirst };
+        (BroadcastTier::WireFlash, angle, NarrativePace::Terse)
     };
 
-    let pace = if prepared_status || (!is_major_milestone && chars <= 80 && lines <= 2) {
-        NarrativePace::Terse
-    } else if chars >= 240 || lines >= 5 {
-        NarrativePace::Thorough
-    } else {
-        NarrativePace::Conversational
-    };
-
-    // Suppress repeated Turn-1 mission recap on Turn >= 2 follow-ups unless wrapping a milestone.
-    let include_mission = turn_number <= 1 || matches!(angle, LeadAngle::ProgressSummary);
+    let include_mission = turn_number <= 1 || is_milestone_wrapup;
     let pruned_context = prune_task_context(task_context, include_mission);
 
     EditorialPlan {
+        tier,
         angle,
         pace,
         include_mission,
@@ -253,23 +334,15 @@ pub fn build_decision_triage_request(
         "model": GEMINI_DECISION_MODEL,
         "input": input,
         "questions": {
-            "lead_angle": {
+            "broadcast_tier": {
                 "type": "choice",
-                "instructions": "选择最适合本条桌面简报或语音播报的开篇切入角度。",
+                "instructions": "选择最适合本条工程回报的新闻台阶播报风格。",
                 "criteria": {
-                    "decision_first": "需要用户确认、选择方案或等待拍板的事项",
-                    "finding_first": "直接给判断结论、刚完成步骤或简短应答",
-                    "progress_summary": "首轮立项起步或跨多步交付的阶段性里程碑汇总",
-                    "blocker_first": "包含报错、测试失败、阻塞卡点或异常风险"
-                }
-            },
-            "pace": {
-                "type": "choice",
-                "instructions": "依据信息密度判断合适的叙述节奏。",
-                "criteria": {
-                    "terse": "一句话可说清的短应答、状态回执或单一结论",
-                    "conversational": "常规同步，2 至 3 句自然口语",
-                    "thorough": "多步骤、含关键细节或多项待决的复杂回报"
+                    "wire_flash": "极简快讯：1句快速应答、单一动作完成、常规状态回执或短小测试通过",
+                    "executive_brief": "高管督办：存在待用户决策、方案选择、拍板确认或明确行动建议",
+                    "upbeat_breakthrough": "晨间捷报：攻坚克难转折、卡点/报错彻底排清、关键攻坚重大突破",
+                    "evening_desk": "电台特写：存在阻塞报错需要讲清原委，或多步骤/深度的叙述展开",
+                    "xinwen_lianbo": "整点要闻：阶段性收官、全量重大里程碑总结或宏阔成果汇总"
                 }
             },
             "include_mission": {
@@ -295,11 +368,87 @@ pub fn parse_decision_triage_response(
     }
     let val: serde_json::Value = serde_json::from_slice(raw_body).ok()?;
     let answers = val.get("answers")?;
-    let angle = match answers.pointer("/lead_angle/choice").and_then(|v| v.as_str())? {
-        "decision_first" => LeadAngle::DecisionFirst,
-        "finding_first" => LeadAngle::FindingFirst,
-        "progress_summary" => LeadAngle::ProgressSummary,
-        "blocker_first" => LeadAngle::BlockerFirst,
+
+    let include_mission = answers
+        .pointer("/include_mission/noul")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0)
+        >= 0.5;
+    let pruned_context = prune_task_context(task_context, include_mission);
+
+    if let Some(tier_slug) = answers.pointer("/broadcast_tier/choice").and_then(|v| v.as_str()) {
+        let confidence = answers
+            .pointer("/broadcast_tier/confidence")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0);
+        let mut tier = BroadcastTier::from_choice_slug(tier_slug)?;
+        if confidence < 0.75 {
+            tier = match tier {
+                BroadcastTier::UpbeatBreakthrough => BroadcastTier::WireFlash,
+                BroadcastTier::XinwenLianbo => BroadcastTier::EveningDesk,
+                other => other,
+            };
+        }
+
+        let explicit_angle = answers
+            .pointer("/lead_angle/choice")
+            .and_then(|v| v.as_str())
+            .and_then(|s| match s {
+                "decision_first" => Some(LeadAngle::DecisionFirst),
+                "finding_first" => Some(LeadAngle::FindingFirst),
+                "progress_summary" => Some(LeadAngle::ProgressSummary),
+                "blocker_first" => Some(LeadAngle::BlockerFirst),
+                _ => None,
+            });
+
+        let explicit_pace = answers
+            .pointer("/pace/choice")
+            .and_then(|v| v.as_str())
+            .and_then(|s| match s {
+                "terse" => Some(NarrativePace::Terse),
+                "conversational" => Some(NarrativePace::Conversational),
+                "thorough" => Some(NarrativePace::Thorough),
+                _ => None,
+            });
+
+        let (angle, pace) = match tier {
+            BroadcastTier::WireFlash => (
+                explicit_angle.unwrap_or(LeadAngle::FindingFirst),
+                explicit_pace.unwrap_or(NarrativePace::Terse),
+            ),
+            BroadcastTier::ExecutiveBrief => (
+                explicit_angle.unwrap_or(LeadAngle::DecisionFirst),
+                explicit_pace.unwrap_or(NarrativePace::Conversational),
+            ),
+            BroadcastTier::UpbeatBreakthrough => (
+                explicit_angle.unwrap_or(LeadAngle::FindingFirst),
+                explicit_pace.unwrap_or(NarrativePace::Conversational),
+            ),
+            BroadcastTier::EveningDesk => (
+                explicit_angle.unwrap_or(LeadAngle::FindingFirst),
+                explicit_pace.unwrap_or(NarrativePace::Thorough),
+            ),
+            BroadcastTier::XinwenLianbo => (
+                explicit_angle.unwrap_or(LeadAngle::ProgressSummary),
+                explicit_pace.unwrap_or(NarrativePace::Thorough),
+            ),
+        };
+
+        return Some(EditorialPlan {
+            tier,
+            angle,
+            pace,
+            include_mission,
+            pruned_context,
+        });
+    }
+
+    let angle_str = answers.pointer("/lead_angle/choice").and_then(|v| v.as_str())?;
+    let (tier, angle) = match angle_str {
+        "decision_first" => (BroadcastTier::ExecutiveBrief, LeadAngle::DecisionFirst),
+        "finding_first" => (BroadcastTier::WireFlash, LeadAngle::FindingFirst),
+        "progress_summary" => (BroadcastTier::XinwenLianbo, LeadAngle::ProgressSummary),
+        "blocker_first" => (BroadcastTier::EveningDesk, LeadAngle::BlockerFirst),
         _ => return None,
     };
     let pace = match answers.pointer("/pace/choice").and_then(|v| v.as_str())? {
@@ -308,12 +457,9 @@ pub fn parse_decision_triage_response(
         "thorough" => NarrativePace::Thorough,
         _ => return None,
     };
-    let include_mission = answers
-        .pointer("/include_mission/noul")
-        .and_then(|v| v.as_f64())?
-        >= 0.5;
-    let pruned_context = prune_task_context(task_context, include_mission);
+
     Some(EditorialPlan {
+        tier,
         angle,
         pace,
         include_mission,
@@ -376,6 +522,7 @@ mod tests {
     fn turn_two_plus_prunes_mission_and_history_for_decision_error_and_ack() {
         let ctx = "会话轮次=第3轮 | 立项初衷=重构桌面语音播报链路 | 已完成脉络=第1轮:协议定稿；第2轮:状态机 | 本轮指令=确认方案 | 执行动作=cargo test";
         let ask = plan_locally("全部单元测试跑通，是否按方案 A 合入？", Some(ctx), false);
+        assert_eq!(ask.tier, BroadcastTier::ExecutiveBrief);
         assert_eq!(ask.angle, LeadAngle::DecisionFirst);
         assert!(!ask.include_mission);
         assert_eq!(
@@ -384,11 +531,13 @@ mod tests {
         );
 
         let err = plan_locally("编译失败，host_api 结构体缺少字段。", Some(ctx), false);
+        assert_eq!(err.tier, BroadcastTier::EveningDesk);
         assert_eq!(err.angle, LeadAngle::BlockerFirst);
         assert!(!err.include_mission);
         assert!(!err.pruned_context.as_deref().unwrap_or("").contains("立项初衷="));
 
         let ack = plan_locally("已更新配置并校验通过。", Some(ctx), true);
+        assert_eq!(ack.tier, BroadcastTier::WireFlash);
         assert_eq!(ack.angle, LeadAngle::FindingFirst);
         assert_eq!(ack.pace, NarrativePace::Terse);
         assert!(!ack.include_mission);
@@ -398,6 +547,7 @@ mod tests {
     fn turn_one_and_major_milestone_preserve_mission_context() {
         let turn1_ctx = "会话轮次=第1轮 | 立项初衷=重塑简报语气 | 本轮指令=开始调研";
         let kickoff = plan_locally("先盘点现有提示词模板和长度限制。", Some(turn1_ctx), false);
+        assert_eq!(kickoff.tier, BroadcastTier::WireFlash);
         assert_eq!(kickoff.angle, LeadAngle::ProgressSummary);
         assert!(kickoff.include_mission);
         assert!(kickoff
@@ -412,6 +562,7 @@ mod tests {
             Some(turn4_ctx),
             false,
         );
+        assert_eq!(milestone.tier, BroadcastTier::XinwenLianbo);
         assert_eq!(milestone.angle, LeadAngle::ProgressSummary);
         assert!(milestone.include_mission);
         assert!(milestone
@@ -419,6 +570,25 @@ mod tests {
             .as_deref()
             .unwrap_or("")
             .contains("已完成脉络="));
+    }
+
+    #[test]
+    fn substantive_prose_and_breakthrough_triage() {
+        let logs = "完成了核心逻辑修复。\n```bash\n$ cargo test -p sonori-audio\nrunning 18 tests\ntest triage::tests::roundtrip ... ok\ntest result: ok. 18 passed\n```\n全部通过。";
+        let (chars, lines) = measure_substantive_prose(logs);
+        assert!(chars < 40);
+        assert_eq!(lines, 2);
+
+        let turn2_ctx = "会话轮次=第2轮 | 本轮指令=排查死锁报错 | 执行动作=debug";
+        let breakthrough = plan_locally("终于跑通，死锁已排清，全部测试通过！", Some(turn2_ctx), false);
+        assert_eq!(breakthrough.tier, BroadcastTier::UpbeatBreakthrough);
+        assert_eq!(breakthrough.angle, LeadAngle::FindingFirst);
+
+        assert_eq!(plan_locally("已修复超时，测试通过。", None, false).tier, BroadcastTier::WireFlash);
+        assert_eq!(
+            plan_locally("已修复报错，全部测试通过！", Some("会话轮次=第2轮 | 本轮指令=排查报错"), false).tier,
+            BroadcastTier::UpbeatBreakthrough
+        );
     }
 
     #[test]
@@ -430,9 +600,17 @@ mod tests {
         assert!(headers.contains(&("x-goog-api-key".to_string(), "gm-key".to_string())));
         let json: serde_json::Value = serde_json::from_slice(&body).expect("valid decision json");
         assert_eq!(json["model"], "gemini-decision-1");
-        assert_eq!(json["questions"]["lead_angle"]["type"], "choice");
-        assert_eq!(json["questions"]["pace"]["type"], "choice");
+        assert_eq!(json["questions"]["broadcast_tier"]["type"], "choice");
         assert_eq!(json["questions"]["include_mission"]["type"], "noul");
+
+        let tier_resp = br#"{
+            "answers": {
+                "broadcast_tier": { "type": "choice", "choice": "upbeat_breakthrough", "confidence": 0.65 },
+                "include_mission": { "type": "noul", "noul": 0.14, "confidence": 0.91 }
+            }
+        }"#;
+        let parsed_downgrade = parse_decision_triage_response(200, tier_resp, Some(ctx)).unwrap();
+        assert_eq!(parsed_downgrade.tier, BroadcastTier::WireFlash);
 
         let resp = br#"{
             "answers": {
@@ -442,6 +620,7 @@ mod tests {
             }
         }"#;
         let parsed = parse_decision_triage_response(200, resp, Some(ctx)).expect("parsed decision");
+        assert_eq!(parsed.tier, BroadcastTier::ExecutiveBrief);
         assert_eq!(parsed.angle, LeadAngle::DecisionFirst);
         assert_eq!(parsed.pace, NarrativePace::Terse);
         assert!(!parsed.include_mission);
@@ -540,6 +719,7 @@ mod tests {
         assert_eq!(
             live_plan,
             EditorialPlan {
+                tier: BroadcastTier::EveningDesk,
                 angle: LeadAngle::BlockerFirst,
                 pace: NarrativePace::Thorough,
                 include_mission: false,

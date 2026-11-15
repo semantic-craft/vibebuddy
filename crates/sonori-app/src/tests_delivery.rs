@@ -523,3 +523,89 @@ fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
 
     session.shutdown();
 }
+
+#[test]
+fn five_broadcast_tiers_triage_prompt_and_tts_instructions_matrix() {
+    use crate::editorial::resolve_spoken_tts_instructions;
+    use sonori_audio::{
+        build_broadcast_briefing_prompt, plan_locally, BroadcastTier, SummaryJob,
+    };
+    use sonori_contract::SummaryForm;
+
+    let make_job = |text: &str, ctx: Option<&str>, persona: Option<&str>| {
+        let plan = plan_locally(text, ctx, false);
+        SummaryJob {
+            report_id: "test-tier".to_string(),
+            speaker_title: "sonori".to_string(),
+            is_opening: false,
+            manual_retry: false,
+            raw_body: text.to_string(),
+            task_context: ctx.unwrap_or("").to_string(),
+            persona_prompt: String::new(),
+            persona_id: persona.map(str::to_string),
+            triage_plan: Some(plan),
+            reading_mode_original_language: false,
+            target_lang: "zh-CN".to_string(),
+            voice_locale: Some("zh-CN".to_string()),
+            form: SummaryForm::Standard,
+            primary_provider: sonori_contract::SummaryProvider::Openai,
+            fallback_provider: None,
+            cancelled: false,
+        }
+    };
+
+    let wire_job = make_job("修改已提交。", None, None);
+    assert_eq!(wire_job.triage_plan.as_ref().unwrap().tier, BroadcastTier::WireFlash);
+    let wire_prompt = build_broadcast_briefing_prompt(&wire_job);
+    assert!(wire_prompt.contains(BroadcastTier::WireFlash.display_name()));
+    let wire_instr = resolve_spoken_tts_instructions(None, None, BroadcastTier::WireFlash);
+    assert!(wire_instr.unwrap().contains("专业新闻主播与电台导播"));
+
+    let exec_job = make_job("发现两个候选方案，请确认要采用哪一个？", None, None);
+    assert_eq!(exec_job.triage_plan.as_ref().unwrap().tier, BroadcastTier::ExecutiveBrief);
+    let exec_prompt = build_broadcast_briefing_prompt(&exec_job);
+    assert!(exec_prompt.contains(BroadcastTier::ExecutiveBrief.display_name()));
+    let exec_instr = resolve_spoken_tts_instructions(Some("action"), None, BroadcastTier::ExecutiveBrief);
+    assert!(exec_instr.unwrap().contains("专业新闻主播与电台导播"));
+
+    let bt_job = make_job(
+        "报错已解决，卡点已解，全绿顺利通过！",
+        Some("会话轮次=第2轮 | 本轮指令=排查报错"),
+        None,
+    );
+    assert_eq!(bt_job.triage_plan.as_ref().unwrap().tier, BroadcastTier::UpbeatBreakthrough);
+    let bt_prompt = build_broadcast_briefing_prompt(&bt_job);
+    assert!(bt_prompt.contains(BroadcastTier::UpbeatBreakthrough.display_name()));
+    let bt_instr = resolve_spoken_tts_instructions(Some("upbeat"), None, BroadcastTier::UpbeatBreakthrough);
+    assert!(bt_instr.unwrap().contains("晨间科技捷报主播腔调"));
+
+    let desk_job = make_job(
+        "构建阻塞报错：连接后端服务超时，目前正在逐步排查网络路由与端口监听配置，已定位到初步诱因，但仍需进一步核验。",
+        None,
+        None,
+    );
+    assert_eq!(desk_job.triage_plan.as_ref().unwrap().tier, BroadcastTier::EveningDesk);
+    let desk_prompt = build_broadcast_briefing_prompt(&desk_job);
+    assert!(desk_prompt.contains(BroadcastTier::EveningDesk.display_name()));
+    let desk_instr = resolve_spoken_tts_instructions(Some("desk"), None, BroadcastTier::EveningDesk);
+    assert!(desk_instr.unwrap().contains("专业新闻主播与电台导播"));
+
+    let milestone_text = "里程碑总结：四家撰稿模型的请求体改造、预分诊开关、人设语调注入以及全量离线黄金测试均已完成验证，各模块行数与无障碍指标均在预算内，整体架构演进顺利收口。";
+    let lianbo_job = make_job(milestone_text, Some("会话轮次=第4轮 | 立项初衷=重构播报"), None);
+    assert_eq!(lianbo_job.triage_plan.as_ref().unwrap().tier, BroadcastTier::XinwenLianbo);
+    let lianbo_prompt = build_broadcast_briefing_prompt(&lianbo_job);
+    assert!(lianbo_prompt.contains("《新闻联播》"));
+    assert!(lianbo_prompt.contains("四字格节奏"));
+    let lianbo_instr = resolve_spoken_tts_instructions(Some("serious"), None, BroadcastTier::XinwenLianbo);
+    assert!(lianbo_instr.unwrap().contains("《新闻联播》资深男女主播"));
+
+    let huola_instr_none = resolve_spoken_tts_instructions(Some("huola"), None, BroadcastTier::XinwenLianbo);
+    assert_eq!(huola_instr_none, None);
+
+    let huola_instr_custom = resolve_spoken_tts_instructions(
+        Some("huola"),
+        Some("火辣热情口吻".to_string()),
+        BroadcastTier::UpbeatBreakthrough,
+    );
+    assert_eq!(huola_instr_custom.as_deref(), Some("火辣热情口吻"));
+}
