@@ -35,6 +35,7 @@ pub enum RuntimeCommand {
         provider: VoiceProvider,
     },
     RefreshCredentials,
+    SetDecisionTriageEnabled(bool),
     SynthesizeAndPlay {
         report_id: String,
         speaker: SpeakerIdentity,
@@ -42,6 +43,7 @@ pub enum RuntimeCommand {
         voice_id: String,
         text: String,
         task_context: Option<String>,
+        persona_id: Option<String>,
         rate: f32,
         volume: f32,
         generation: GenerationId,
@@ -118,6 +120,7 @@ pub struct AsyncResidentRuntime {
     shutdown: Arc<AtomicBool>,
     audio_cancel_epoch: Arc<AtomicU64>,
     cancelled_reports: Arc<Mutex<BTreeSet<String>>>,
+    decision_triage_enabled: Arc<AtomicBool>,
     cred_tx: mpsc::Sender<RuntimeCommand>,
     editorial_tx: mpsc::Sender<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
@@ -145,6 +148,7 @@ impl AsyncResidentRuntime {
         let shutdown = Arc::new(AtomicBool::new(false));
         let audio_cancel_epoch = Arc::new(AtomicU64::new(0));
         let cancelled_reports = Arc::new(Mutex::new(BTreeSet::new()));
+        let decision_triage_enabled = Arc::new(AtomicBool::new(false));
         let (event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
@@ -285,6 +289,7 @@ impl AsyncResidentRuntime {
             audio_tx.clone(),
             event_tx.clone(),
             Arc::clone(&key_cache),
+            Arc::clone(&decision_triage_enabled),
             config.is_isolated,
         ) {
             workers.push(ed_handle);
@@ -318,6 +323,7 @@ impl AsyncResidentRuntime {
             shutdown,
             audio_cancel_epoch,
             cancelled_reports,
+            decision_triage_enabled,
             cred_tx,
             editorial_tx,
             audio_tx,
@@ -336,6 +342,14 @@ impl AsyncResidentRuntime {
 
     pub fn is_isolated(&self) -> bool {
         self.is_isolated
+    }
+
+    pub fn set_decision_triage_enabled(&self, enabled: bool) {
+        self.decision_triage_enabled.store(enabled, Ordering::SeqCst);
+    }
+
+    pub fn is_decision_triage_enabled(&self) -> bool {
+        self.decision_triage_enabled.load(Ordering::SeqCst)
     }
 
     pub fn data_directory(&self) -> Option<&Path> {
@@ -377,6 +391,9 @@ impl AsyncResidentRuntime {
             | RuntimeCommand::RefreshCredentials => {
                 let _ = self.cred_tx.send(cmd);
             }
+            RuntimeCommand::SetDecisionTriageEnabled(enabled) => {
+                self.set_decision_triage_enabled(enabled);
+            }
             RuntimeCommand::SynthesizeAndPlay {
                 report_id,
                 speaker,
@@ -384,6 +401,7 @@ impl AsyncResidentRuntime {
                 voice_id,
                 text,
                 task_context,
+                persona_id,
                 rate,
                 volume,
                 generation,
@@ -401,6 +419,7 @@ impl AsyncResidentRuntime {
                     speaker,
                     raw_text: text,
                     task_context,
+                    persona_id,
                     style_preset: sonori_contract::BulletinStylePreset::Wire,
                     style_prompt: String::new(),
                     generation,
@@ -556,6 +575,7 @@ impl AsyncResidentRuntime {
             voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
             text: "异步运行时自检通过。".to_string(),
             task_context: None,
+            persona_id: None,
             rate: 1.0,
             volume: 1.0,
             generation: GenerationId(1),

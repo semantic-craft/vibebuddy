@@ -21,7 +21,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
     for intent in [
         UserIntent::SetSpeakerRate { speaker: speaker.clone(), rate_milli: 1350 },
         UserIntent::SetSpeakerVolume { speaker: speaker.clone(), volume_milli: 650 },
-        UserIntent::SelectSummaryProvider { provider: SummaryProvider::Grok },
+        UserIntent::SelectSummaryProvider { provider: SummaryProvider::Deepseek },
         UserIntent::SelectSummaryForm { form: SummaryForm::Detailed },
     ] {
         session.apply_user_intent(intent);
@@ -38,7 +38,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         RuntimeCommand::SynthesizeAndPlay { rate, volume, summary_provider, summary_form, .. } => {
             assert_eq!(rate, 1.35);
             assert_eq!(volume, 0.65);
-            assert_eq!(summary_provider, SummaryProvider::Grok);
+            assert_eq!(summary_provider, SummaryProvider::Deepseek);
             assert_eq!(summary_form, SummaryForm::Detailed);
         }
         other => panic!("expected speech dispatch, got {other:?}"),
@@ -50,6 +50,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         speaker: speaker.clone(),
         raw_text: "完成检查".to_string(),
         task_context: None,
+        persona_id: None,
         style_preset: session.core.settings.bulletin.style_preset,
         style_prompt: String::new(),
         generation: GenerationId(1),
@@ -60,7 +61,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
     match session.runtime_command_for_effect(&DomainEffect::PrepareEditorial(request.clone())).unwrap() {
         RuntimeCommand::RunEditorial { summary_form, summary_provider, voice_target: Some(target), .. } => {
             assert_eq!(summary_form, SummaryForm::Standard);
-            assert_eq!(summary_provider, SummaryProvider::Grok);
+            assert_eq!(summary_provider, SummaryProvider::Deepseek);
             assert_eq!(target.rate, 1.35);
             assert_eq!(target.volume, 0.65);
         }

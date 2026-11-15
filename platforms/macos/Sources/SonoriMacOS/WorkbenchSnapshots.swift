@@ -211,14 +211,13 @@ public enum ShellShortcut: String, Codable, CaseIterable, Equatable, Sendable { 
 public enum SpeakerPolicy: String, Codable, CaseIterable, Equatable, Sendable { case platform, project }
 public enum ProviderAction: String, Codable, CaseIterable, Equatable, Sendable { case connect, test, retest, retryRead }
 public enum SummaryProvider: String, Codable, CaseIterable, Equatable, Sendable {
-    case gemini, qwen, openai, deepseek, grok
+    case gemini, qwen, openai, deepseek
     public var title: String {
         switch self {
         case .gemini: return "Gemini"
         case .qwen: return "Qwen"
         case .openai: return "OpenAI"
         case .deepseek: return "DeepSeek"
-        case .grok: return "Grok"
         }
     }
 }
@@ -423,6 +422,9 @@ public struct BulletinSettingsSnapshot: Codable, Equatable, Sendable {
     public let mode: BroadcastMode; public let surface: BulletinSurface; public let capacity: BulletinCapacity
     public let anchor: CornerAnchor; public let stylePreset: BulletinStylePreset
     public let stylePrompt: String; public let styleChips: [BulletinStyleChipSnapshot]
+    public let decisionTriageEnabled: Bool
+    public let geminiDecisionKeyConfigured: Bool
+    public let geminiDecisionStatusText: String
 }
 public struct BulletinSlipSnapshot: Codable, Equatable, Identifiable, Sendable {
     public let conversationKey: ConversationKey; public let reportId: String; public let speaker: SpeakerIdentity

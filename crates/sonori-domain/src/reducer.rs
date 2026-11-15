@@ -321,6 +321,7 @@ impl CoreReducer for CoreState {
                             speaker: resolved_speaker,
                             raw_text: event.body_text.clone(),
                             task_context: event.task_context.clone(),
+                            persona_id: self.settings.resolve_persona_id(&event.agent),
                             style_preset: self.settings.bulletin.style_preset,
                             style_prompt: self.settings.bulletin.style_prompt.clone(),
                             generation: gen,
@@ -646,6 +647,10 @@ impl CoreReducer for CoreState {
                     self.settings.bulletin.style_preset = preset;
                     self.settings.bulletin.style_prompt = prompt;
                     self.settings.bulletin = self.settings.bulletin.clone().sanitized();
+                    effects.push(DomainEffect::PersistSettingsOnly);
+                }
+                UserIntent::SetDecisionTriageEnabled { enabled } => {
+                    self.settings.bulletin.decision_triage_enabled = enabled;
                     effects.push(DomainEffect::PersistSettingsOnly);
                 }
                 UserIntent::ActivateBulletinSlip { conversation_key } => {

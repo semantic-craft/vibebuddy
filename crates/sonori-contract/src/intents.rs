@@ -220,6 +220,7 @@ pub enum UserIntent {
     SetBulletinCapacity { capacity: BulletinCapacity },
     SetBulletinAnchor { anchor: CornerAnchor },
     SetBulletinStyle { preset: BulletinStylePreset, prompt: String },
+    SetDecisionTriageEnabled { enabled: bool },
     ActivateBulletinSlip { conversation_key: ConversationKey },
     DismissBulletinSlip { conversation_key: ConversationKey },
     ClearVisitedBulletins,
@@ -371,6 +372,8 @@ impl AxIdentifier {
     pub const SETTINGS_BULLETIN_CAPACITY: &'static str = "sonori.settings.announce.bulletinCapacity";
     pub const SETTINGS_BULLETIN_STYLE: &'static str = "sonori.settings.announce.bulletinStyle";
     pub const SETTINGS_BULLETIN_PROMPT: &'static str = "sonori.settings.announce.bulletinPrompt";
+    pub const SETTINGS_DECISION_TRIAGE: &'static str = "sonori.settings.announce.decisionTriage";
+    pub const SETTINGS_DECISION_KEY: &'static str = "sonori.settings.announce.decisionKey";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

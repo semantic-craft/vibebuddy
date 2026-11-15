@@ -1,17 +1,15 @@
 use crate::audio_worker::{AudioWorkerCommand, PlaybackCancellation};
 use crate::runtime::RuntimeEvent;
 use sonori_audio::{
-    build_summary_http_request, parse_summary_http_response, resolve_project_name,
-    sanitize_spoken_briefing, summary_provider_voice_slot, BulletinJob, BulletinPipeline,
-    SummaryCompletionEnvelope, SummaryJob, SummaryLengthValidator, SummaryOutcome, SummaryPipeline,
-    SummaryTransport,
+    build_summary_http_request, parse_summary_http_response, plan_locally, resolve_editorial_plan,
+    resolve_project_name, sanitize_spoken_briefing, summary_provider_voice_slot, BulletinJob,
+    BulletinPipeline, EditorialPlan, SummaryCompletionEnvelope, SummaryJob, SummaryOutcome,
+    SummaryPipeline, SummaryTransport,
 };
-use sonori_contract::{
-    EditorialRequest, SummaryForm, SummaryProvider, VoiceProvider,
-};
+use sonori_contract::{EditorialRequest, SummaryForm, SummaryProvider, VoiceProvider};
 use sonori_macos_sys::MacosHttpClient;
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -68,7 +66,6 @@ pub fn resolve_effective_summary_credentials(
     for fallback in [
         SummaryProvider::Openai,
         SummaryProvider::Gemini,
-        SummaryProvider::Grok,
         SummaryProvider::Deepseek,
         SummaryProvider::Qwen,
     ] {
@@ -90,6 +87,8 @@ pub struct NewsBroadcastInput<'a> {
     pub project_name: &'a str,
     pub raw_text: &'a str,
     pub turn_context: Option<&'a str>,
+    pub persona_id: Option<&'a str>,
+    pub triage_plan: Option<&'a EditorialPlan>,
     pub summary_provider: SummaryProvider,
     pub summary_form: SummaryForm,
     pub summary_key: Option<&'a str>,
@@ -103,12 +102,11 @@ pub fn prepare_news_broadcast_text(
 ) -> String {
     if !input.is_isolated && !input.prepared_status {
         if let Some(key) = input.summary_key.filter(|k| !k.trim().is_empty()) {
-            let task_context = input
-                .turn_context
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("单轮会话")
-                .to_string();
+            let plan = input
+                .triage_plan
+                .cloned()
+                .unwrap_or_else(|| plan_locally(input.raw_text, input.turn_context, input.prepared_status));
+            let task_context = plan.pruned_context.clone().unwrap_or_default();
             let job = SummaryJob {
                 report_id: input.report_id.to_string(),
                 speaker_title: input.project_name.to_string(),
@@ -117,6 +115,8 @@ pub fn prepare_news_broadcast_text(
                 raw_body: input.raw_text.to_string(),
                 task_context,
                 persona_prompt: String::new(),
+                persona_id: input.persona_id.map(str::to_string),
+                triage_plan: Some(plan),
                 reading_mode_original_language: false,
                 target_lang: "zh-CN".to_string(),
                 voice_locale: Some("zh-CN".to_string()),
@@ -129,19 +129,11 @@ pub fn prepare_news_broadcast_text(
                 api_key: key.to_string(),
             };
             if let SummaryOutcome::Ready { text, .. } = pipeline.execute(&job, &mut transport) {
-                return sanitize_spoken_briefing(
-                    &text,
-                    SummaryLengthValidator::MAX_NEWS_SENTENCES,
-                    260,
-                );
+                return sanitize_spoken_briefing(&text, 6, 260);
             }
         }
     }
-    sanitize_spoken_briefing(
-        input.raw_text,
-        SummaryLengthValidator::MAX_NEWS_SENTENCES,
-        240,
-    )
+    sanitize_spoken_briefing(input.raw_text, 4, 240)
 }
 
 pub fn spawn_editorial_worker(
@@ -150,6 +142,7 @@ pub fn spawn_editorial_worker(
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
     event_tx: mpsc::Sender<RuntimeEvent>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    decision_triage_enabled: Arc<AtomicBool>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
     let PlaybackCancellation {
@@ -177,16 +170,38 @@ pub fn spawn_editorial_worker(
                             continue;
                         }
                         let project_name = resolve_project_name(&request.speaker);
-                        let resolved = {
+                        let (resolved, gemini_decision_key) = {
                             let guard = key_cache.lock().unwrap();
-                            resolve_effective_summary_credentials(summary_provider, &guard)
+                            let cred = resolve_effective_summary_credentials(summary_provider, &guard);
+                            let gm = guard
+                                .get(&VoiceProvider::Gemini)
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty());
+                            (cred, gm)
                         };
                         let (effective_provider, summary_key) = match resolved {
                             Some((prov, key)) => (prov, Some(key)),
                             None => (summary_provider, None),
                         };
-                        let mut spoken_override = None;
 
+                        let plan = if request.prepared_status || is_isolated {
+                            plan_locally(
+                                &request.raw_text,
+                                request.task_context.as_deref(),
+                                request.prepared_status,
+                            )
+                        } else {
+                            resolve_editorial_plan(
+                                &request.raw_text,
+                                request.task_context.as_deref(),
+                                request.prepared_status,
+                                &project_name,
+                                decision_triage_enabled.load(Ordering::SeqCst),
+                                gemini_decision_key.as_deref(),
+                            )
+                        };
+
+                        let mut spoken_override = None;
                         if request.refine_bulletin && !request.prepared_status && !is_isolated {
                             if let Some(key) = summary_key.as_deref().filter(|k| !k.trim().is_empty()) {
                                 let job = BulletinJob {
@@ -194,6 +209,9 @@ pub fn spawn_editorial_worker(
                                     project_name: project_name.clone(),
                                     raw_body: request.raw_text.clone(),
                                     task_context: request.task_context.clone(),
+                                    persona_id: request.persona_id.clone(),
+                                    triage_plan: Some(plan.clone()),
+                                    speak_audio: voice_target.is_some(),
                                     target_lang: "zh-CN".to_string(),
                                     form: summary_form,
                                     style_preset: request.style_preset,
@@ -202,10 +220,9 @@ pub fn spawn_editorial_worker(
                                 };
                                 let mut transport = LiveHttpSummaryTransport { api_key: key.to_string() };
                                 if let Ok(content) = pipeline.refine(&job, &mut transport) {
-                                    spoken_override = Some(sanitize_spoken_briefing(
-                                        &content.lead,
-                                        SummaryLengthValidator::MAX_NEWS_SENTENCES,
-                                        240,
+                                    spoken_override = Some(BulletinPipeline::compose_spoken_script(
+                                        &project_name,
+                                        &content,
                                     ));
                                     let _ = event_tx.send(RuntimeEvent::BulletinRefined {
                                         conversation_key: request.conversation_key.clone(),
@@ -232,6 +249,8 @@ pub fn spawn_editorial_worker(
                                         project_name: &project_name,
                                         raw_text: &request.raw_text,
                                         turn_context: request.task_context.as_deref(),
+                                        persona_id: request.persona_id.as_deref(),
+                                        triage_plan: Some(&plan),
                                         summary_provider: effective_provider,
                                         summary_form,
                                         summary_key: summary_key.as_deref(),

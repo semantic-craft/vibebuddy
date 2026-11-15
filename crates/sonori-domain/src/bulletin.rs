@@ -150,6 +150,7 @@ impl BulletinBoard {
             headline: truncate_chars(&head_raw, MAX_BULLETIN_HEADLINE_CHARS),
             lead: truncate_chars(&lead_raw, MAX_BULLETIN_LEAD_CHARS),
             highlights,
+            spoken: None,
         }
     }
 

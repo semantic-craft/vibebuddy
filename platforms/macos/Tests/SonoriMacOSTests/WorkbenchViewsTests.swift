@@ -123,10 +123,20 @@ final class WorkbenchViewsTests: XCTestCase {
         )
         try bridge.dispatchCredentialAction(.deleteVoiceKey(provider: .openai))
 
+        XCTAssertEqual(SummaryProvider.allCases.count, 4)
         bridge.send(.selectSummaryProvider(.gemini))
         bridge.send(.selectSummaryForm(.detailed))
         XCTAssertEqual(bridge.snapshot.settings.voices.summaryProvider, .gemini)
         XCTAssertEqual(bridge.snapshot.settings.voices.summaryForm, .detailed)
+
+        XCTAssertFalse(bridge.snapshot.settings.announce.bulletin.decisionTriageEnabled)
+        XCTAssertFalse(bridge.snapshot.settings.announce.bulletin.geminiDecisionKeyConfigured)
+        bridge.send(.setDecisionTriageEnabled(true))
+        XCTAssertTrue(bridge.snapshot.settings.announce.bulletin.decisionTriageEnabled)
+        try bridge.dispatchCredentialAction(.saveVoiceKey(provider: .gemini, secret: "gm-test-key"))
+        XCTAssertTrue(bridge.snapshot.settings.announce.bulletin.geminiDecisionKeyConfigured)
+        try bridge.dispatchCredentialAction(.deleteVoiceKey(provider: .gemini))
+        XCTAssertFalse(bridge.snapshot.settings.announce.bulletin.geminiDecisionKeyConfigured)
 
         bridge.send(.selectSettingsTab(.announce))
         bridge.send(.setQuietHours(enabled: true, startHour: 22, endHour: 7))

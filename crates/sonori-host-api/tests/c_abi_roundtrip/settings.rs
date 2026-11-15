@@ -15,8 +15,9 @@ fn delivery_and_summary_preferences_survive_runtime_reload() {
         json!({"intent": "setSpeakerMuted", "speaker": speaker, "muted": true}),
         json!({"intent": "selectReadingShape", "speaker": speaker, "shape": "detailed"}),
         json!({"intent": "setCustomDeliveryCue", "speaker": speaker, "cue": "轻声"}),
-        json!({"intent": "selectSummaryProvider", "provider": "grok"}),
+        json!({"intent": "selectSummaryProvider", "provider": "deepseek"}),
         json!({"intent": "selectSummaryForm", "form": "detailed"}),
+        json!({"intent": "setDecisionTriageEnabled", "enabled": true}),
     ] { assert_eq!(dispatch_json(runtime, intent), SONORI_STATUS_OK); }
     unsafe { sonori_runtime_destroy(runtime) };
     let runtime = unsafe { sonori_runtime_create_with_cli_json(config.as_ptr()) };
@@ -28,8 +29,19 @@ fn delivery_and_summary_preferences_survive_runtime_reload() {
     assert!(snapshot.voice_drawer.is_muted);
     assert_eq!(snapshot.voice_drawer.reading_shape, sonori_contract::SummaryForm::Detailed);
     assert_eq!(snapshot.voice_drawer.delivery_cue, "轻声");
-    assert_eq!(snapshot.settings.voices.summary_provider, sonori_contract::SummaryProvider::Grok);
+    assert_eq!(snapshot.settings.voices.summary_provider, sonori_contract::SummaryProvider::Deepseek);
     assert_eq!(snapshot.settings.voices.summary_form, sonori_contract::SummaryForm::Detailed);
+    assert!(snapshot.settings.announce.bulletin.decision_triage_enabled);
+    assert!(!snapshot.settings.announce.bulletin.gemini_decision_key_configured);
+    assert_eq!(
+        cred_action_json(
+            runtime,
+            json!({"action": "saveVoiceKey", "provider": "gemini", "secret": "gm-decision-test"})
+        ),
+        SONORI_STATUS_OK
+    );
+    let after_key = read_snapshot(runtime);
+    assert!(after_key.settings.announce.bulletin.gemini_decision_key_configured);
     unsafe { sonori_runtime_destroy(runtime) };
     std::fs::remove_dir_all(root).unwrap();
 }

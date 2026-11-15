@@ -39,6 +39,7 @@ impl LiveHostSession {
         state_json_path: Option<PathBuf>,
     ) -> Self {
         core.ephemeral.local_utc_offset_secs = sonori_macos_sys::local_utc_offset_secs();
+        runtime.set_decision_triage_enabled(core.settings.bulletin.decision_triage_enabled);
         let mut machine = HostShellMachine::default();
         machine.step(HostTransition::SetShowMenuBar {
             show: core.settings.playback.show_menu_bar,
@@ -187,6 +188,7 @@ impl LiveHostSession {
                     voice_id: target.voice_id,
                     text: text.clone(),
                     task_context: task_context.clone(),
+                    persona_id: self.core.settings.resolve_persona_id(speaker),
                     rate: target.rate,
                     volume: target.volume,
                     generation: *generation,
@@ -204,6 +206,7 @@ impl LiveHostSession {
                     voice_id: target.voice_id,
                     text: format!("播报失败：{:?}", reason),
                     task_context: None,
+                    persona_id: None,
                     rate: target.rate,
                     volume: target.volume,
                     generation: GenerationId(self.core.ephemeral.generation),
@@ -353,6 +356,10 @@ impl LiveHostSession {
             } => {
                 self.runtime.dispatch(RuntimeCommand::StopPlayback);
                 self.machine.step(HostTransition::HideCapsule);
+            }
+            UserIntent::SetDecisionTriageEnabled { enabled } => {
+                self.runtime
+                    .dispatch(RuntimeCommand::SetDecisionTriageEnabled(*enabled));
             }
             UserIntent::OpenWindow { window } => {
                 self.machine.step(HostTransition::OpenWindow {
