@@ -141,6 +141,7 @@ fn sync_user_intent_to_workbench(core: &mut HostRuntimeCore, intent: &UserIntent
                 SettingsPanelId::Voices => SettingsTabId::Voices,
                 SettingsPanelId::Personas => SettingsTabId::Personas,
                 SettingsPanelId::Sources => SettingsTabId::Platforms,
+                SettingsPanelId::About => SettingsTabId::About,
             };
         }
         UserIntent::CompleteOnboarding => {

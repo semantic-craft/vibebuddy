@@ -27,6 +27,8 @@ pub struct LiveHostSession {
     pub runtime: AsyncResidentRuntime,
     pub state_json_path: Option<PathBuf>,
     pub last_error: Option<String>,
+    pub update_state: sonori_contract::UpdateSnapshotState,
+    pub relaunch_requested: bool,
     persistence_error: Option<String>,
     hook_bind_error: Option<String>,
     hook_install_error: Option<String>,
@@ -51,6 +53,19 @@ impl LiveHostSession {
                 source_states.insert(platform_id.to_string(), state);
             }
         }
+        let (channel, eligibility, bundle_path) = crate::updater::detect_bundle_environment(runtime.is_isolated());
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x86_64" };
+        let update_state = sonori_contract::UpdateSnapshotState {
+            auto_check_enabled: core.settings.playback.auto_check_updates,
+            eligibility,
+            channel,
+            current_version: env!("CARGO_PKG_VERSION").to_string(),
+            current_build: sonori_contract::SONORI_BUILD_NUMBER.to_string(),
+            current_architecture: arch.to_string(),
+            bundle_path,
+            phase: sonori_contract::UpdatePhase::Idle,
+            last_checked_secs: None,
+        };
         Self {
             core,
             machine,
@@ -61,6 +76,8 @@ impl LiveHostSession {
             runtime,
             state_json_path,
             last_error: None,
+            update_state,
+            relaunch_requested: false,
             persistence_error: None,
             hook_bind_error: None,
             hook_install_error: None,
@@ -433,6 +450,25 @@ impl LiveHostSession {
                     window: *window,
                 });
             }
+            UserIntent::CheckForUpdates => {
+                self.runtime.dispatch(RuntimeCommand::CheckForUpdates);
+            }
+            UserIntent::DownloadUpdate => {
+                self.runtime.dispatch(RuntimeCommand::DownloadUpdate);
+            }
+            UserIntent::InstallUpdateAndRelaunch => {
+                self.runtime.dispatch(RuntimeCommand::InstallUpdateAndRelaunch);
+            }
+            UserIntent::SetAutoCheckUpdates { enabled } => {
+                self.update_state.auto_check_enabled = *enabled;
+                self.runtime.dispatch(RuntimeCommand::SetAutoCheckUpdates(*enabled));
+            }
+            UserIntent::DismissUpdateError => {
+                if matches!(self.update_state.phase, sonori_contract::UpdatePhase::Failed { .. }) {
+                    self.update_state.phase = sonori_contract::UpdatePhase::Idle;
+                }
+                self.runtime.dispatch(RuntimeCommand::DismissUpdateError);
+            }
             _ => {}
         }
         let toggle = match &intent {
@@ -568,6 +604,12 @@ impl LiveHostSession {
                 RuntimeEvent::PlaybackTransition(tr) => {
                     let effects = self.core.apply(DomainCommand::Playback(tr), now_secs);
                     self.apply_domain_effects(effects);
+                }
+                RuntimeEvent::UpdateStateChanged(state) => {
+                    self.update_state = state;
+                }
+                RuntimeEvent::UpdateRelaunchReady => {
+                    self.relaunch_requested = true;
                 }
         }
     }

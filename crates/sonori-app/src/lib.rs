@@ -12,6 +12,7 @@ pub mod runtime;
 pub mod session;
 pub mod smoke;
 pub mod source_watchers;
+pub mod updater;
 
 #[cfg(test)]
 mod tests;
@@ -35,3 +36,7 @@ pub use runtime::{
 pub use session::LiveHostSession;
 pub use smoke::{SmokeReport, SmokeRunner};
 pub use source_watchers::{SourceRootsOverride, SourceRunState};
+pub use updater::{
+    spawn_updater_worker, IsolatedStubTransport, SafeHttpsTransport, UpdateTransport,
+    UpdaterCommand,
+};

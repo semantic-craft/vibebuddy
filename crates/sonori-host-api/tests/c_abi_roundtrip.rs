@@ -134,7 +134,7 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
     assert_eq!(initial.voice_drawer.style_groups.len(), 2);
     assert_eq!(initial.voice_drawer.style_groups[0].items.len(), 3);
     assert_eq!(initial.voice_drawer.style_groups[1].items.len(), 4);
-    assert_eq!(initial.settings.sidebar_items.len(), 6);
+    assert_eq!(initial.settings.sidebar_items.len(), 7);
     assert_eq!(initial.settings.voices.providers.len(), 9);
     assert_eq!(initial.onboarding.steps.len(), 3);
     assert_eq!(initial.onboarding.sources.len(), expected_platforms);
@@ -312,7 +312,29 @@ fn c_abi_intent_roundtrip_bell_states_and_monotonic_revision() {
     );
     assert_eq!(snap_ui.voice_drawer.active_tab, DrawerTabId::Announce);
     assert_eq!(snap_ui.settings.active_tab, SettingsTabId::Status);
+    assert_eq!(snap_ui.settings.about.app_name, "Sonori");
+    assert_eq!(snap_ui.settings.about.version, "0.18.0");
+    assert_eq!(snap_ui.settings.about.build, "37");
+    assert_eq!(snap_ui.settings.about.license_spdx, "MIT");
+    assert!(snap_ui.settings.about.update.auto_check_enabled);
     assert_eq!(snap_ui.onboarding.current_step, OnboardingStep::Voice);
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "selectSettingsTab", "tab": "about" })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setAutoCheckUpdates", "enabled": false })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "checkForUpdates" })),
+        SONORI_STATUS_OK
+    );
+
+    let snap_about = read_snapshot(rt);
+    assert_eq!(snap_about.settings.active_tab, SettingsTabId::About);
+    assert!(!snap_about.settings.about.update.auto_check_enabled);
 
     unsafe { sonori_runtime_destroy(rt) };
 }
