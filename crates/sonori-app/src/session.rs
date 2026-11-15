@@ -605,8 +605,7 @@ impl LiveHostSession {
                     let effects = self.core.apply(DomainCommand::Playback(tr), now_secs);
                     self.apply_domain_effects(effects);
                 }
-                RuntimeEvent::UpdateStateChanged(mut state) => {
-                    state.auto_check_enabled = self.update_state.auto_check_enabled;
+                RuntimeEvent::UpdateStateChanged(state) => {
                     self.update_state = state;
                 }
                 RuntimeEvent::UpdateRelaunchReady => {

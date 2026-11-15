@@ -21,9 +21,9 @@ AppKit 管理窗口生命周期与不抢焦点的胶囊；SwiftUI 渲染阵容�
 
 ## 软件更新与关于系统
 
-- `sonori-contract::update` 定义版本代数类型（`SemanticVersion`）、安装渠道（`InstallChannel`）、安装资格（`InstallEligibility`）与更新状态机（`UpdatePhase`）。
-- `sonori-app::updater` 实现独立后台更新器。网络请求限制 HTTPS 与 GitHub 官方域名；下载后先核验 SHA-256，解包后严格校验 Developer ID 证书机构、公证与 Designated Requirement 连续性，并在同级 `.Sonori-backups` 归档旧版本后执行原子目录替换。
-- `platforms/macos` 原生宿主：主菜单「关于 Sonori」「检查更新…」与菜单栏浮动胶囊直达关于面板。`AboutSettingsView` 投影版本、程序包路径、渠道资格与更新日志，对本地 Apple Development 签名或非标准安装路径提供明确只读说明。
+- `sonori-contract::update` 定义版本代数类型 `SemanticVersion`、安装渠道 `InstallChannel`、安装资格 `InstallEligibility` 与更新状态机 `UpdatePhase`。
+- `sonori-app::updater` 实现独立后台更新器。网络请求限制 HTTPS 与 GitHub 官方域名；解包前先核验 SHA-256，解包后严格校验 Developer ID 证书机构、公证与指定要求连续性，在同级 `.Sonori-backups` 生成 `.zip` 备份并保留最近 3 份后执行同卷原子替换。
+- `platforms/macos` 原生宿主通过主菜单「关于 Sonori」「检查更新…」、状态栏右键菜单与菜单栏面板顶部更新提示条直达关于面板。`AboutSettingsView` 投影版本、程序包路径、渠道资格、开源许可与更新进度，对只读目录、本地 Apple Development 签名或非标准安装路径提供明确说明与版本页入口。
 
 ## 工程约束
 

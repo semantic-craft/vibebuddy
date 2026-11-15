@@ -119,6 +119,9 @@ pub enum InstallEligibility {
     IneligibleAdHocSignature {
         install_path: String,
     },
+    IneligibleReadOnlyVolume {
+        install_path: String,
+    },
 }
 
 impl InstallEligibility {
@@ -138,6 +141,7 @@ impl InstallEligibility {
             Self::IneligibleDualDailyInstall { .. } => "存在冲突的日常安装",
             Self::IneligibleLocalDevelopmentSignature { .. } => "本地开发签名",
             Self::IneligibleAdHocSignature { .. } => "非公证发行签名",
+            Self::IneligibleReadOnlyVolume { .. } => "当前安装目录只读或无写入权限",
         }
     }
 
@@ -170,6 +174,12 @@ impl InstallEligibility {
             Self::IneligibleAdHocSignature { install_path } => {
                 format!(
                     "当前安装（{}）非 Developer ID 签名。为保障系统安全与钥匙串凭据稳定，已禁止自动原地替换。",
+                    install_path
+                )
+            }
+            Self::IneligibleReadOnlyVolume { install_path } => {
+                format!(
+                    "当前安装（{}）位于只读宗卷或当前用户无写入权限的目录中，已禁用原地自动替换。请手动下载安装包更新。",
                     install_path
                 )
             }

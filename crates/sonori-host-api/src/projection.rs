@@ -88,7 +88,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         sonori_contract::UpdatePhase::ReadyToInstall { target_version, .. } => {
             Some(crate::snapshot::MenuBarUpdatePillSnapshot {
                 title: format!("新版本 v{} 就绪", target_version),
-                action_label: "重启更新".to_string(),
+                action_label: "前往安装".to_string(),
                 is_ready_to_install: true,
                 ax_id: AxIdentifier::MENU_UPDATE_PILL.to_string(),
             })

@@ -24,6 +24,7 @@ fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
         data_directory: None,
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(core, runtime, None);
     session.apply_user_intent(UserIntent::PreviewPersona {
@@ -181,6 +182,7 @@ fn session_speaker_mute_and_overrides_apply_cleanly_in_voice_and_bulletin_modes(
         data_directory: None,
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     core.apply(
         DomainCommand::Intent(UserIntent::SetPlatformEnabled {

@@ -390,6 +390,7 @@ fn start_isolated_herdr_session(sock_path: &Path) -> LiveHostSession {
             data_directory: None,
             preview_mode: false,
             source_preferences: Default::default(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             herdr_socket_path: Some(sock_path.to_path_buf()),

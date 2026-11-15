@@ -23,6 +23,7 @@ public enum InstallEligibilitySnapshot: Codable, Equatable, Sendable {
     case ineligibleDualDailyInstall(currentPath: String, conflictingPath: String)
     case ineligibleLocalDevelopmentSignature(installPath: String)
     case ineligibleAdHocSignature(installPath: String)
+    case ineligibleReadOnlyVolume(installPath: String)
 
     private enum CodingKeys: String, CodingKey {
         case status, channel, installPath, currentPath, conflictingPath
@@ -49,8 +50,10 @@ public enum InstallEligibilitySnapshot: Codable, Equatable, Sendable {
             self = .ineligibleLocalDevelopmentSignature(installPath: try c.decode(String.self, forKey: .installPath))
         case "ineligibleAdHocSignature":
             self = .ineligibleAdHocSignature(installPath: try c.decode(String.self, forKey: .installPath))
+        case "ineligibleReadOnlyVolume":
+            self = .ineligibleReadOnlyVolume(installPath: (try? c.decode(String.self, forKey: .installPath)) ?? "")
         default:
-            self = .ineligibleIsolatedQa
+            self = .ineligibleUninstalledLocation(currentPath: "")
         }
     }
 
@@ -76,6 +79,9 @@ public enum InstallEligibilitySnapshot: Codable, Equatable, Sendable {
         case .ineligibleAdHocSignature(let p):
             try c.encode("ineligibleAdHocSignature", forKey: .status)
             try c.encode(p, forKey: .installPath)
+        case .ineligibleReadOnlyVolume(let p):
+            try c.encode("ineligibleReadOnlyVolume", forKey: .status)
+            try c.encode(p, forKey: .installPath)
         }
     }
 
@@ -99,6 +105,7 @@ public enum InstallEligibilitySnapshot: Codable, Equatable, Sendable {
         case .ineligibleDualDailyInstall: return "存在冲突的日常安装"
         case .ineligibleLocalDevelopmentSignature: return "本地开发签名"
         case .ineligibleAdHocSignature: return "非公证发行签名"
+        case .ineligibleReadOnlyVolume: return "当前安装目录只读或无写入权限"
         }
     }
 
@@ -116,6 +123,8 @@ public enum InstallEligibilitySnapshot: Codable, Equatable, Sendable {
             return "当前安装（\(path)）为 Apple Development 本地开发签名。若直接替换为 Developer ID 发行版，macOS 安全子系统会使钥匙串访问权限失效并频繁弹窗。请使用 build-app.sh 或手动重装。"
         case .ineligibleAdHocSignature(let path):
             return "当前安装（\(path)）非 Developer ID 签名。为保障系统安全与钥匙串凭据稳定，已禁止自动原地替换。"
+        case .ineligibleReadOnlyVolume(let path):
+            return "当前安装（\(path)）位于只读宗卷或当前用户无写入权限的目录中，已禁用原地自动替换。请手动下载安装包更新。"
         }
     }
 }

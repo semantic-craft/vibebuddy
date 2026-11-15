@@ -25,10 +25,16 @@ fn safe_https_transport_host_allowlist_and_redirect_rules() {
     assert!(SafeHttpsTransport::validate_url("https://github.com/semantic-craft/sonori/releases/download/v0.18.0/Sonori.zip").is_ok());
     assert!(SafeHttpsTransport::validate_url("https://objects.githubusercontent.com/github-production-release-asset/abc").is_ok());
     assert!(SafeHttpsTransport::validate_url("https://release-assets.githubusercontent.com/asset").is_ok());
+    assert!(SafeHttpsTransport::validate_url("https://github.com:443/releases/latest").is_ok());
+    assert!(SafeHttpsTransport::validate_url("https://github.com./releases/latest").is_ok());
 
     assert!(SafeHttpsTransport::validate_url("http://github.com/something").is_err());
     assert!(SafeHttpsTransport::validate_url("https://evil.com/malware.zip").is_err());
     assert!(SafeHttpsTransport::validate_url("ftp://github.com/file").is_err());
+    assert!(SafeHttpsTransport::validate_url("https://user:pass@github.com/something").is_err());
+    assert!(SafeHttpsTransport::validate_url("https://github.com/something#fragment").is_err());
+    assert!(SafeHttpsTransport::validate_url("https://github.com:8080/something").is_err());
+    assert!(SafeHttpsTransport::validate_url("https://github.com:443:443/something").is_err());
 
     let redir_abs = SafeHttpsTransport::resolve_redirect("github.com", "https://objects.githubusercontent.com/file.zip").unwrap();
     assert_eq!(redir_abs, "https://objects.githubusercontent.com/file.zip");
@@ -38,6 +44,7 @@ fn safe_https_transport_host_allowlist_and_redirect_rules() {
 
     assert!(SafeHttpsTransport::resolve_redirect("github.com", "http://objects.githubusercontent.com/file.zip").is_err());
     assert!(SafeHttpsTransport::resolve_redirect("github.com", "https://attacker.com/file.zip").is_err());
+    assert!(SafeHttpsTransport::resolve_redirect("github.com", "//evil.com/payload.zip").is_err());
 }
 
 struct MockTransport {
@@ -172,6 +179,7 @@ fn sha256_mismatch_fails_cleanly_before_extraction() {
         "notes",
         "https://github.com/semantic-craft/sonori/releases",
         &|| false,
+        &|| (),
     );
 
     assert!(res.is_err());
@@ -192,4 +200,126 @@ fn install_eligibility_classification_logic() {
     assert!(!elig_live.status_label().is_empty());
     assert!(!elig_live.detail_explanation().is_empty());
     assert!(!chan_live.title().is_empty());
+}
+
+#[test]
+fn spawn_updater_worker_respects_auto_check_initial_false() {
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let (_cmd_tx, cmd_rx) = mpsc::channel();
+    let (event_tx, event_rx) = mpsc::channel();
+    let handle = spawn_updater_worker(true, false, Arc::clone(&shutdown), cmd_rx, event_tx);
+    let ev = event_rx.recv_timeout(Duration::from_millis(50));
+    assert!(ev.is_err());
+    shutdown.store(true, Ordering::SeqCst);
+    let _ = handle.join();
+}
+
+#[test]
+fn run_download_emits_downloading_before_verifying() {
+    let dummy_archive = b"dummy zip payload".to_vec();
+    let actual_hash = sonori_macos_sys::sha256_hex_lower(&dummy_archive);
+    let mock = MockTransport {
+        release_json: Vec::new(),
+        checksum_content: format!("{}  Sonori.zip\n", actual_hash).into_bytes(),
+        archive_bytes: dummy_archive,
+        fetch_calls: AtomicUsize::new(0),
+    };
+    let (event_tx, event_rx) = mpsc::channel();
+    let mut state = UpdateSnapshotState {
+        auto_check_enabled: true,
+        eligibility: InstallEligibility::Eligible {
+            channel: InstallChannel::DeveloperIdRelease,
+            install_path: "/Applications/Sonori.app".to_string(),
+        },
+        channel: InstallChannel::DeveloperIdRelease,
+        current_version: "0.18.0".to_string(),
+        current_build: "37".to_string(),
+        current_architecture: "arm64".to_string(),
+        bundle_path: "/System/Applications/Calculator.app".to_string(),
+        phase: UpdatePhase::UpdateAvailable {
+            checked_at_secs: 100,
+            target_version: "0.19.0".to_string(),
+            published_at: None,
+            release_notes: "notes".to_string(),
+            release_url: "url".to_string(),
+            archive_asset: ReleaseAssetInfo {
+                name: "Sonori.zip".to_string(),
+                download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip".to_string(),
+                byte_size: 100,
+            },
+            checksum_asset: ReleaseAssetInfo {
+                name: "Sonori.zip.sha256".to_string(),
+                download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip.sha256".to_string(),
+                byte_size: 64,
+            },
+        },
+        last_checked_secs: None,
+    };
+
+    let boxed_mock: Box<dyn UpdateTransport> = Box::new(mock);
+    run_download(&boxed_mock, &mut state, &event_tx, &|| false);
+
+    let mut phases = Vec::new();
+    while let Ok(crate::runtime::RuntimeEvent::UpdateStateChanged(st)) = event_rx.try_recv() {
+        phases.push(st.phase);
+    }
+    assert!(phases.len() >= 2);
+    assert!(matches!(phases[0], UpdatePhase::Downloading { .. }));
+    assert!(matches!(phases[1], UpdatePhase::Verifying { .. }));
+}
+
+#[test]
+fn symlink_candidate_or_parent_dir_is_rejected() {
+    let temp_root = std::env::temp_dir().join(format!("sonori-test-symlink-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_root);
+    fs::create_dir_all(&temp_root).unwrap();
+
+    let fake_source = temp_root.join("source_dir");
+    fs::create_dir_all(&fake_source).unwrap();
+    let real_bundle = fake_source.join("RealApp.app");
+    fs::create_dir_all(&real_bundle).unwrap();
+    let sym_bundle = fake_source.join("Sonori.app");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&real_bundle, &sym_bundle).unwrap();
+
+    let zip_file = temp_root.join("archive.zip");
+    let _ = Command::new("/usr/bin/ditto")
+        .args(["-c", "-k"])
+        .arg(&fake_source)
+        .arg(&zip_file)
+        .status();
+
+    if let Ok(zip_bytes) = fs::read(&zip_file) {
+        let hash = sonori_macos_sys::sha256_hex_lower(&zip_bytes);
+        let mock = MockTransport {
+            release_json: Vec::new(),
+            checksum_content: format!("{}  archive.zip\n", hash).into_bytes(),
+            archive_bytes: zip_bytes,
+            fetch_calls: AtomicUsize::new(0),
+        };
+        let fake_archive = ReleaseAssetInfo {
+            name: "archive.zip".to_string(),
+            download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/archive.zip".to_string(),
+            byte_size: 100,
+        };
+        let fake_checksum = ReleaseAssetInfo {
+            name: "archive.zip.sha256".to_string(),
+            download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/archive.zip.sha256".to_string(),
+            byte_size: 64,
+        };
+        let dummy_dest = temp_root.join("dummy-dest.app");
+        let res = download_and_stage_release(
+            &mock,
+            &dummy_dest,
+            "0.19.0",
+            &fake_archive,
+            &fake_checksum,
+            "notes",
+            "https://github.com/semantic-craft/sonori/releases",
+            &|| false,
+            &|| (),
+        );
+        assert!(res.is_err());
+    }
+    let _ = fs::remove_dir_all(&temp_root);
 }

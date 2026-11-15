@@ -59,9 +59,11 @@ public final class SonoriBridge: ObservableObject {
 
     public func startPolling(interval: TimeInterval = 0.05) {
         stopPolling()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in _ = try? self?.pollOnce() }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
     }
 
     public func stopPolling() { pollTimer?.invalidate(); pollTimer = nil }

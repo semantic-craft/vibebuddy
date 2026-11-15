@@ -112,6 +112,7 @@ public struct ShellSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("sonori.settings.tab.\(item.id.rawValue)")
+                .accessibilityValue(item.isSelected ? "已选中" : "未选中")
             }
             Spacer()
         }

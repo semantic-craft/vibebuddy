@@ -15,6 +15,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         data_directory: None,
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(core, runtime, None);
     let speaker = SpeakerIdentity::platform_speaker("codex");
@@ -116,6 +117,7 @@ fn state_bootstrap_persists_playback_policy_to_state_json_and_surfaces_load_save
         data_directory: Some(root.clone()),
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(core, runtime, Some(state_path.clone()));
     for intent in [
@@ -179,6 +181,7 @@ fn state_bootstrap_persists_playback_policy_to_state_json_and_surfaces_load_save
         data_directory: None,
         preview_mode: true,
         source_preferences: corrupt_core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut failing_session = LiveHostSession::new(corrupt_core, runtime2, Some(unsaveable_path));
     failing_session.apply_user_intent(UserIntent::SetAutomaticSpeech { enabled: false });
@@ -206,6 +209,7 @@ fn speaker_audition_uses_resolved_platform_and_project_rate_and_volume() {
         data_directory: None,
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(core, runtime, None);
     session.apply_user_intent(UserIntent::SetSpeakerRate {
@@ -335,6 +339,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         data_directory: None,
         preview_mode: true,
         source_preferences: Default::default(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(CoreState::default(), runtime, None);
     while let Ok(ev) = ev_rx.try_recv() {
@@ -396,6 +401,7 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
         data_directory: Some(root.clone()),
         preview_mode: false,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(core, runtime, Some(state_path));
 
@@ -414,6 +420,7 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
         data_directory: Some(root.clone()),
         preview_mode: true,
         source_preferences: session.core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut install_session = LiveHostSession::new(
         CoreState::default(),

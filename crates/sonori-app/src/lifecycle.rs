@@ -109,6 +109,7 @@ impl LifecycleManager {
             data_directory: args.data_directory.clone(),
             preview_mode: args.hook_preview || args.lineup_preview || args.onboarding_preview,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: core.settings.playback.auto_check_updates,
         });
 
         let mut host = LiveHostSession::new(core, runtime, state_json_path);

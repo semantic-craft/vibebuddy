@@ -227,6 +227,7 @@ fn async_resident_runtime_processes_loopback_hook_and_synthesis_off_thread() {
         data_directory: Some(tmp_dir.clone()),
         preview_mode: true,
         source_preferences: sonori_contract::SourcePreferences::default(),
+        auto_check_updates: true,
     });
     let port = rt.bound_hook_port().expect("ephemeral hook port bound");
 
@@ -281,6 +282,7 @@ fn runtime_hook_authentication_uses_only_current_configured_file_tokens() {
         data_directory: Some(tmp_dir.clone()),
         preview_mode: true,
         source_preferences: sonori_contract::SourcePreferences::default(),
+        auto_check_updates: true,
     });
     let port = rt.bound_hook_port().expect("ephemeral loopback hook port");
     let post_hook = |token: &str, turn_id: &str| {
@@ -387,6 +389,7 @@ fn live_host_session_silent_bulletin_bypasses_tts_and_runs_isolated_focus() {
         data_directory: None,
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(core, rt, None);
     session.apply_user_intent(sonori_contract::UserIntent::SetBroadcastMode {
@@ -456,6 +459,7 @@ fn install_hook_intent_writes_real_script_and_live_platform_toggle_admits_hooks(
         data_directory: Some(tmp.clone()),
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let port = rt.bound_hook_port().expect("ephemeral hook port");
     let mut session = LiveHostSession::new(core, rt, None);
@@ -537,6 +541,7 @@ fn openai_summary_defaults_fallback_resolution_and_dev_env_gate_behave_determini
         data_directory: None,
         preview_mode: true,
         source_preferences: core.settings.preferences.clone(),
+        auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(core, rt, Some(state_path.clone()));
     assert_eq!(session.core.settings.summary_provider(), SummaryProvider::Openai);

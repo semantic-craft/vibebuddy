@@ -1,10 +1,13 @@
+#[path = "updater_bundle.rs"]
+mod updater_bundle;
+pub use updater_bundle::*;
+
 use sonori_contract::{
-    InstallChannel, InstallEligibility, ReleaseAssetInfo, SemanticVersion, UpdatePhase,
+    InstallChannel, ReleaseAssetInfo, SemanticVersion, UpdatePhase,
     UpdateSnapshotState, SONORI_BUILD_NUMBER,
 };
 use sonori_macos_sys::MacosHttpClient;
-use std::collections::BTreeMap;
-use std::ffi::{CStr, OsStr};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,53 +21,77 @@ const GITHUB_DOWNLOAD_PREFIX: &str = "https://github.com/semantic-craft/sonori/r
 const MAX_REDIRECT_HOPS: usize = 5;
 const MAX_JSON_BYTES: usize = 512 * 1024;
 const MAX_ZIP_BYTES: usize = 200 * 1024 * 1024;
-const CS_DARWIN_USER_TEMP_DIR: i32 = 65537;
-
-#[repr(C)]
-struct Passwd {
-    pw_name: *mut i8,
-    pw_passwd: *mut i8,
-    pw_uid: u32,
-    pw_gid: u32,
-    pw_change: i64,
-    pw_class: *mut i8,
-    pw_gecos: *mut i8,
-    pw_dir: *mut i8,
-    pw_shell: *mut i8,
-    pw_expire: i64,
-}
-
-extern "C" {
-    fn getuid() -> u32;
-    fn getpwuid(uid: u32) -> *mut Passwd;
-    fn confstr(name: i32, buf: *mut i8, len: usize) -> usize;
-}
 
 const STATIC_SWAP_SCRIPT: &str = r#"
-pid="$1"; dest="$2"; candidate="$3"; stage_dir="$4"; lock_dir="$5"
+pid="$1"; dest="$2"; candidate="$3"; stage_dir="$4"; lock_file="$5"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 i=0
 while [ $i -lt 150 ]; do
     kill -0 "$pid" 2>/dev/null || break
-    sleep 0.1; i=$((i + 1))
+    sleep 0.1
+    i=$((i + 1))
 done
-if kill -0 "$pid" 2>/dev/null; then rm -rf "$stage_dir"; exit 1; fi
-trap 'rmdir "$lock_dir" 2>/dev/null || true' EXIT
-locked=0; i=0
-while [ $i -lt 30 ]; do
-    if mkdir "$lock_dir" 2>/dev/null; then locked=1; break; fi
-    sleep 0.1; i=$((i + 1))
-done
-if [ $locked -ne 1 ]; then rm -rf "$stage_dir"; exit 1; fi
-if [ -e "$dest" ]; then mv "$dest" "$stage_dir/previous.bundle" || { rm -rf "$stage_dir"; exit 1; }; fi
-if ! mv "$candidate" "$dest"; then
-    if [ -d "$stage_dir/previous.bundle" ]; then mv "$stage_dir/previous.bundle" "$dest"; fi
-    rm -rf "$stage_dir"; exit 1
+if kill -0 "$pid" 2>/dev/null; then
+    "$LSREGISTER" -u "$candidate" 2>/dev/null || true
+    rm -rf "$stage_dir"
+    exit 1
 fi
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$dest" 2>/dev/null || true
-rm -rf "$stage_dir"
-rmdir "$lock_dir" 2>/dev/null || true
+
+/usr/bin/lockf -t 10 "$lock_file" /bin/sh -c '
+    dest="$1"; candidate="$2"; stage_dir="$3"
+    LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+    prev="$stage_dir/previous.bundle"
+    if [ -e "$dest" ]; then
+        mv "$dest" "$prev" || {
+            "$LSREGISTER" -u "$candidate" 2>/dev/null || true
+            rm -rf "$stage_dir"
+            exit 1
+        }
+    fi
+    if ! mv "$candidate" "$dest"; then
+        if [ -e "$prev" ]; then
+            if ! mv "$prev" "$dest"; then
+                mv "$prev" "$dest.rollback-failed" 2>/dev/null || true
+            fi
+        fi
+        "$LSREGISTER" -u "$candidate" 2>/dev/null || true
+        exit 1
+    fi
+    "$LSREGISTER" -u "$candidate" 2>/dev/null || true
+    "$LSREGISTER" -u "$prev" 2>/dev/null || true
+    rm -rf "$stage_dir"
+    "$LSREGISTER" -f "$dest" 2>/dev/null || true
+' -- "$dest" "$candidate" "$stage_dir" || {
+    "$LSREGISTER" -u "$candidate" 2>/dev/null || true
+    rm -rf "$stage_dir"
+    exit 1
+}
+
 /usr/bin/open "$dest"
 "#;
+
+struct TempDirGuard {
+    path: PathBuf,
+    active: bool,
+}
+
+impl TempDirGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, active: true }
+    }
+
+    fn disarm(&mut self) {
+        self.active = false;
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
 
 pub trait UpdateTransport: Send + Sync {
     fn fetch(&self, url: &str, accept: &str, max_bytes: usize, should_stop: &dyn Fn() -> bool) -> Result<(u16, Vec<u8>), String>;
@@ -75,26 +102,56 @@ pub struct SafeHttpsTransport;
 impl SafeHttpsTransport {
     pub fn validate_url(url: &str) -> Result<(String, String), String> {
         if !url.starts_with("https://") {
-            return Err(format!("insecure URL scheme in '{}': only https:// allowed", url));
+            return Err(format!("不安全的 URL 协议：'{}'，仅允许使用 https://", url));
+        }
+        if url.contains('#') {
+            return Err("URL 包含非法片段字符 '#'".to_string());
         }
         let rest = &url["https://".len()..];
         let end = rest.find('/').or_else(|| rest.find('?')).unwrap_or(rest.len());
         let host_port = &rest[..end];
-        let host = host_port.split(':').next().unwrap_or(host_port).to_ascii_lowercase();
+
+        if host_port.contains('@') || host_port.contains('#') || host_port.chars().any(|c| c.is_whitespace()) {
+            return Err("URL 主机部分包含非法字符（'@'、'#' 或空白字符）".to_string());
+        }
+
+        let parts: Vec<&str> = host_port.split(':').collect();
+        let raw_host = match parts.len() {
+            1 => parts[0],
+            2 => {
+                if parts[1] != "443" {
+                    return Err(format!("不支持的端口 '{}'：仅允许 443 端口", parts[1]));
+                }
+                parts[0]
+            }
+            _ => return Err("URL 包含多个端口冒号".to_string()),
+        };
+
+        let mut host = raw_host.to_ascii_lowercase();
+        if host.ends_with('.') {
+            host.pop();
+        }
+
         match host.as_str() {
-            "api.github.com" | "github.com" | "objects.githubusercontent.com" | "release-assets.githubusercontent.com" => Ok((host, url.to_string())),
-            _ => Err(format!("host '{}' is not in GitHub release allowlist", host)),
+            "api.github.com"
+            | "github.com"
+            | "objects.githubusercontent.com"
+            | "release-assets.githubusercontent.com" => Ok((host, url.to_string())),
+            _ => Err(format!("域名 '{}' 不在 GitHub 官方发行版白名单中", host)),
         }
     }
 
     pub fn resolve_redirect(current_host: &str, location: &str) -> Result<String, String> {
         let trimmed = location.trim();
+        if trimmed.starts_with("//") {
+            return Err("禁止协议相对重定向 (//)".to_string());
+        }
         let target = if trimmed.starts_with('/') {
             format!("https://{}{}", current_host, trimmed)
         } else if trimmed.starts_with("https://") {
             trimmed.to_string()
         } else {
-            return Err(format!("invalid or insecure redirect location: '{}'", trimmed));
+            return Err(format!("无效或不安全的重定向地址：'{}'", trimmed));
         };
         Self::validate_url(&target)?;
         Ok(target)
@@ -105,20 +162,20 @@ impl UpdateTransport for SafeHttpsTransport {
     fn fetch(&self, url: &str, accept: &str, max_bytes: usize, should_stop: &dyn Fn() -> bool) -> Result<(u16, Vec<u8>), String> {
         let mut current_url = url.to_string();
         for _ in 0..=MAX_REDIRECT_HOPS {
-            if should_stop() { return Err("update fetch cancelled".to_string()); }
+            if should_stop() { return Err("更新下载已被取消".to_string()); }
             let (host, _) = Self::validate_url(&current_url)?;
             let headers = [("User-Agent".to_string(), format!("Sonori/{}", env!("CARGO_PKG_VERSION"))), ("Accept".to_string(), accept.to_string())];
             let (status, resp_headers, body) = MacosHttpClient::execute_interruptible(&current_url, "GET", &headers, &[], 20.0, should_stop)?;
-            if body.len() > max_bytes { return Err(format!("response size {} exceeded limit {}", body.len(), max_bytes)); }
+            if body.len() > max_bytes { return Err(format!("响应体积 {} 超过上限 {}", body.len(), max_bytes)); }
             if (200..=299).contains(&status) { return Ok((status, body)); }
             if matches!(status, 301 | 302 | 303 | 307 | 308) {
-                let location = resp_headers.get("location").or_else(|| resp_headers.get("Location")).ok_or_else(|| format!("status {} missing location", status))?;
+                let location = resp_headers.get("location").or_else(|| resp_headers.get("Location")).ok_or_else(|| format!("状态码 {} 缺少重定向 Location 头", status))?;
                 current_url = Self::resolve_redirect(&host, location)?;
                 continue;
             }
-            return Err(format!("HTTP error {}: {}", status, String::from_utf8_lossy(&body)));
+            return Err(format!("HTTP 请求失败，状态码 {}：{}", status, String::from_utf8_lossy(&body)));
         }
-        Err("too many redirects (> 5)".to_string())
+        Err("重定向次数过多（超过 5 次）".to_string())
     }
 }
 
@@ -128,102 +185,6 @@ impl UpdateTransport for IsolatedStubTransport {
     fn fetch(&self, _url: &str, _accept: &str, _max_bytes: usize, _should_stop: &dyn Fn() -> bool) -> Result<(u16, Vec<u8>), String> {
         Err("网络请求在隔离验收模式下已禁用".to_string())
     }
-}
-
-fn is_symlink(path: &Path) -> bool {
-    fs::symlink_metadata(path).map(|m| m.file_type().is_symlink()).unwrap_or(false)
-}
-
-fn is_same_path(a: &Path, b: &Path) -> bool {
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(ca), Ok(cb)) => ca == cb,
-        _ => a == b,
-    }
-}
-
-fn run_cmd_ok(prog: &str, args: &[&str], extra: &[&OsStr]) -> Result<(), String> {
-    let mut cmd = Command::new(prog);
-    cmd.args(args);
-    for a in extra { cmd.arg(a); }
-    let st = cmd.status().map_err(|e| format!("failed to run {}: {}", prog, e))?;
-    if st.success() { Ok(()) } else { Err(format!("{} command failed", prog)) }
-}
-
-pub fn find_bundle_ancestor(exe: &Path) -> Option<PathBuf> {
-    let mut curr = exe.parent();
-    while let Some(dir) = curr {
-        if dir.extension() == Some(OsStr::new("app")) && dir.join("Contents/Info.plist").exists() {
-            return Some(dir.to_path_buf());
-        }
-        curr = dir.parent();
-    }
-    None
-}
-
-pub fn inspect_bundle_signature(bundle: &Path) -> InstallChannel {
-    let text = Command::new("/usr/bin/codesign").args(["-dv", "--verbose=4"]).arg(bundle).output()
-        .map(|o| format!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
-        .unwrap_or_default();
-    if text.contains("Authority=Developer ID Application:") {
-        InstallChannel::DeveloperIdRelease
-    } else if text.contains("Authority=Apple Development:") {
-        InstallChannel::LocalDevelopment
-    } else {
-        InstallChannel::AdHocOrPreview
-    }
-}
-
-pub fn get_designated_requirement(bundle: &Path) -> Result<String, String> {
-    let output = Command::new("/usr/bin/codesign").args(["-d", "-r-"]).arg(bundle).output()
-        .map_err(|e| format!("codesign -d -r- error: {}", e))?;
-    let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-    for line in text.lines() {
-        if let Some(pos) = line.find("designated => ") {
-            let req = line[pos + "designated => ".len()..].trim();
-            if req.is_empty() || req.starts_with("cdhash") {
-                return Err("missing designated requirement or ad-hoc cdhash signature".to_string());
-            }
-            return Ok(req.to_string());
-        }
-    }
-    Err("no designated requirement found".to_string())
-}
-
-pub fn detect_bundle_environment(is_isolated: bool) -> (InstallChannel, InstallEligibility, String) {
-    let current_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("Sonori"));
-    let bundle_path_opt = find_bundle_ancestor(&current_exe);
-    let bundle_path = bundle_path_opt.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| current_exe.to_string_lossy().to_string());
-    if is_isolated {
-        return (InstallChannel::IsolatedQa, InstallEligibility::IneligibleIsolatedQa, bundle_path);
-    }
-    let bundle_dir = match bundle_path_opt {
-        Some(dir) => dir,
-        None => return (InstallChannel::AdHocOrPreview, InstallEligibility::IneligibleUninstalledLocation { current_path: bundle_path.clone() }, bundle_path),
-    };
-
-    let channel = inspect_bundle_signature(&bundle_dir);
-    let sys_app = PathBuf::from("/Applications/Sonori.app");
-    let user_app = std::env::var_os("HOME").map(PathBuf::from).map(|h| h.join("Applications/Sonori.app"));
-    let sys_exists = sys_app.exists() && !is_symlink(&sys_app);
-    let user_exists = user_app.as_ref().is_some_and(|p| p.exists() && !is_symlink(p));
-
-    if sys_exists && user_exists {
-        let conflicting = if is_same_path(&bundle_dir, &sys_app) { user_app.unwrap().to_string_lossy().to_string() } else { sys_app.to_string_lossy().to_string() };
-        return (channel, InstallEligibility::IneligibleDualDailyInstall { current_path: bundle_path.clone(), conflicting_path: conflicting }, bundle_path);
-    }
-
-    let is_at_daily = (sys_exists && is_same_path(&bundle_dir, &sys_app)) || (user_exists && user_app.as_ref().is_some_and(|p| is_same_path(&bundle_dir, p)));
-    if !is_at_daily {
-        return (channel, InstallEligibility::IneligibleUninstalledLocation { current_path: bundle_path.clone() }, bundle_path);
-    }
-
-    let eligibility = match channel {
-        InstallChannel::DeveloperIdRelease => InstallEligibility::Eligible { channel, install_path: bundle_path.clone() },
-        InstallChannel::LocalDevelopment => InstallEligibility::IneligibleLocalDevelopmentSignature { install_path: bundle_path.clone() },
-        InstallChannel::AdHocOrPreview => InstallEligibility::IneligibleAdHocSignature { install_path: bundle_path.clone() },
-        InstallChannel::IsolatedQa => InstallEligibility::IneligibleIsolatedQa,
-    };
-    (channel, eligibility, bundle_path)
 }
 
 #[derive(serde::Deserialize)]
@@ -241,8 +202,8 @@ struct GhReleaseResponse {
 }
 
 pub fn parse_latest_release(body: &[u8], current_ver: SemanticVersion, now_secs: i64) -> Result<UpdatePhase, String> {
-    let release: GhReleaseResponse = serde_json::from_slice(body).map_err(|e| format!("parse GitHub release: {}", e))?;
-    if release.draft || release.prerelease { return Err("draft/prerelease skipped".to_string()); }
+    let release: GhReleaseResponse = serde_json::from_slice(body).map_err(|e| format!("解析 GitHub 发行版响应失败：{}", e))?;
+    if release.draft || release.prerelease { return Err("已跳过草稿或预发布版本".to_string()); }
     let remote_ver = SemanticVersion::parse(&release.tag_name)?;
     if remote_ver <= current_ver {
         return Ok(UpdatePhase::UpToDate { checked_at_secs: now_secs, latest_version: remote_ver.to_string() });
@@ -250,19 +211,28 @@ pub fn parse_latest_release(body: &[u8], current_ver: SemanticVersion, now_secs:
 
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x86_64" };
     let zip_candidates = [format!("Sonori-{}-{}-release.zip", remote_ver, arch), format!("Sonori-v{}-{}-release.zip", remote_ver, arch)];
-    let archive = release.assets.iter().find(|a| zip_candidates.iter().any(|c| *c == a.name)).ok_or_else(|| format!("asset for arch '{}' not found", arch))?;
+    let archive = release.assets.iter().find(|a| zip_candidates.iter().any(|c| *c == a.name)).ok_or_else(|| format!("未找到适用于架构 '{}' 的安装包资源", arch))?;
     let checksum_name = format!("{}.sha256", archive.name);
-    let checksum = release.assets.iter().find(|a| a.name == checksum_name).ok_or_else(|| format!("checksum '{}' not found", checksum_name))?;
+    let checksum = release.assets.iter().find(|a| a.name == checksum_name).ok_or_else(|| format!("未找到校验文件 '{}'", checksum_name))?;
 
     if !archive.browser_download_url.starts_with(GITHUB_DOWNLOAD_PREFIX) || !checksum.browser_download_url.starts_with(GITHUB_DOWNLOAD_PREFIX) {
-        return Err("download URLs must begin with official GitHub release path".to_string());
+        return Err("下载链接必须以官方 GitHub 发行版路径开头".to_string());
+    }
+
+    let mut notes = release.body.unwrap_or_default();
+    if notes.len() > 8192 {
+        let mut end = 8192;
+        while end > 0 && !notes.is_char_boundary(end) {
+            end -= 1;
+        }
+        notes.truncate(end);
     }
 
     Ok(UpdatePhase::UpdateAvailable {
         checked_at_secs: now_secs,
         target_version: remote_ver.to_string(),
         published_at: release.published_at,
-        release_notes: release.body.unwrap_or_default(),
+        release_notes: notes,
         release_url: release.html_url,
         archive_asset: ReleaseAssetInfo { name: archive.name.clone(), download_url: archive.browser_download_url.clone(), byte_size: archive.size },
         checksum_asset: ReleaseAssetInfo { name: checksum.name.clone(), download_url: checksum.browser_download_url.clone(), byte_size: checksum.size },
@@ -270,9 +240,9 @@ pub fn parse_latest_release(body: &[u8], current_ver: SemanticVersion, now_secs:
 }
 
 pub fn parse_sha256_content(bytes: &[u8]) -> Result<String, String> {
-    let token = String::from_utf8_lossy(bytes).split_whitespace().next().ok_or("empty checksum")?.to_string();
+    let token = String::from_utf8_lossy(bytes).split_whitespace().next().ok_or("校验文件内容为空")?.to_string();
     if token.len() != 64 || !token.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(format!("invalid sha256 checksum: '{}'", token));
+        return Err(format!("无效的 SHA-256 校验值：'{}'", token));
     }
     Ok(token.to_ascii_lowercase())
 }
@@ -286,55 +256,88 @@ pub fn download_and_stage_release(
     release_notes: &str,
     release_url: &str,
     should_stop: &dyn Fn() -> bool,
+    on_verifying: &dyn Fn(),
 ) -> Result<UpdatePhase, String> {
     let dest_req = get_designated_requirement(installed_bundle_path)?;
-    let uid = unsafe { getuid() };
+    let uid = unsafe { updater_bundle::getuid() };
     let user_tmp = std::env::temp_dir().join(format!("sonori-update-{}", uid));
-    fs::create_dir_all(&user_tmp).map_err(|e| format!("cannot create user temp dir: {}", e))?;
+
     #[cfg(unix)]
-    { use std::os::unix::fs::PermissionsExt; let _ = fs::set_permissions(&user_tmp, fs::Permissions::from_mode(0o700)); }
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(meta) = fs::symlink_metadata(&user_tmp) {
+            if meta.file_type().is_symlink() {
+                return Err("临时目录安全检查失败：目标路径不能为符号链接".to_string());
+            }
+            if meta.uid() != uid {
+                return Err("临时目录所有权不匹配，拒绝使用".to_string());
+            }
+        }
+    }
+
+    fs::create_dir_all(&user_tmp).map_err(|e| format!("无法创建用户临时目录：{}", e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&user_tmp, fs::Permissions::from_mode(0o700));
+    }
 
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let stage_dir = user_tmp.join(format!("stage-{}-{}", std::process::id(), nanos));
-    fs::create_dir(&stage_dir).map_err(|e| format!("cannot create stage dir: {}", e))?;
+    fs::create_dir(&stage_dir).map_err(|e| format!("创建解压临时目录失败：{}", e))?;
     #[cfg(unix)]
-    { use std::os::unix::fs::PermissionsExt; let _ = fs::set_permissions(&stage_dir, fs::Permissions::from_mode(0o700)); }
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&stage_dir, fs::Permissions::from_mode(0o700));
+    }
+    let mut stage_guard = TempDirGuard::new(stage_dir.clone());
 
     let (_, sha_bytes) = transport.fetch(&checksum_asset.download_url, "application/octet-stream", MAX_JSON_BYTES, should_stop)?;
     let expected_hash = parse_sha256_content(&sha_bytes)?;
     let (_, zip_bytes) = transport.fetch(&archive_asset.download_url, "application/octet-stream", MAX_ZIP_BYTES, should_stop)?;
+
+    on_verifying();
+
     let actual_hash = sonori_macos_sys::sha256_hex_lower(&zip_bytes);
     if actual_hash != expected_hash {
-        let _ = fs::remove_dir_all(&stage_dir);
         return Err(format!("SHA-256 校验失败：期望 {}，实际 {}", expected_hash, actual_hash));
     }
 
     let zip_file = stage_dir.join("release.zip");
-    fs::write(&zip_file, &zip_bytes).map_err(|e| format!("write release zip: {}", e))?;
+    fs::write(&zip_file, &zip_bytes).map_err(|e| format!("写入更新压缩包失败：{}", e))?;
     let extract_dir = stage_dir.join("extracted");
-    fs::create_dir(&extract_dir).map_err(|e| format!("create extract dir: {}", e))?;
+    fs::create_dir(&extract_dir).map_err(|e| format!("创建解压目标目录失败：{}", e))?;
     if run_cmd_ok("/usr/bin/ditto", &["-x", "-k"], &[zip_file.as_os_str(), extract_dir.as_os_str()]).is_err() {
-        let _ = fs::remove_dir_all(&stage_dir);
-        return Err("ditto extraction failed".to_string());
+        return Err("解压安装包失败".to_string());
     }
 
     let mut candidate_opt = None;
-    if extract_dir.join("Sonori.app").is_dir() {
-        candidate_opt = Some(extract_dir.join("Sonori.app"));
+    let direct_app = extract_dir.join("Sonori.app");
+    if direct_app.is_dir() && !is_symlink(&direct_app) {
+        candidate_opt = Some(direct_app);
     } else if let Ok(entries) = fs::read_dir(&extract_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() && path.join("Sonori.app").is_dir() {
-                candidate_opt = Some(path.join("Sonori.app"));
-                break;
+            if !is_symlink(&path) && path.is_dir() {
+                let sub_app = path.join("Sonori.app");
+                if sub_app.is_dir() && !is_symlink(&sub_app) {
+                    candidate_opt = Some(sub_app);
+                    break;
+                }
             }
         }
     }
 
     let candidate_app = match candidate_opt {
-        Some(p) if !is_symlink(&p) => p,
-        _ => { let _ = fs::remove_dir_all(&stage_dir); return Err("Sonori.app bundle not found in archive".to_string()); }
+        Some(p) => p,
+        None => return Err("压缩包中未找到有效的 Sonori.app 应用程序包".to_string()),
     };
+
+    let canon_extract = extract_dir.canonicalize().map_err(|e| format!("解压目录路径规范化失败：{}", e))?;
+    let canon_candidate = candidate_app.canonicalize().map_err(|e| format!("候选应用路径规范化失败：{}", e))?;
+    if !canon_candidate.starts_with(&canon_extract) {
+        return Err("候选应用程序包路径超出解压根目录（符号链接逃逸防护）".to_string());
+    }
 
     let plutil_out = Command::new("/usr/bin/plutil").args(["-convert", "json", "-o", "-"]).arg(candidate_app.join("Contents/Info.plist")).output().map_err(|e| e.to_string())?;
     let plist_json: serde_json::Value = serde_json::from_slice(&plutil_out.stdout).map_err(|e| e.to_string())?;
@@ -342,18 +345,18 @@ pub fn download_and_stage_release(
         || plist_json["CFBundleExecutable"].as_str() != Some("Sonori")
         || plist_json["CFBundleShortVersionString"].as_str() != Some(target_version)
     {
-        let _ = fs::remove_dir_all(&stage_dir);
-        return Err("candidate Info.plist verification failed".to_string());
+        return Err("候选安装包 Info.plist 校验失败".to_string());
     }
 
     if run_cmd_ok("/usr/bin/codesign", &["--verify", "--strict"], &[candidate_app.as_os_str()]).is_err()
         || inspect_bundle_signature(&candidate_app) != InstallChannel::DeveloperIdRelease
-        || get_designated_requirement(&candidate_app).map_err(|e| { let _ = fs::remove_dir_all(&stage_dir); e })? != dest_req
+        || get_designated_requirement(&candidate_app)? != dest_req
         || run_cmd_ok("/usr/sbin/spctl", &["--assess", "--type", "execute"], &[candidate_app.as_os_str()]).is_err()
     {
-        let _ = fs::remove_dir_all(&stage_dir);
-        return Err("candidate signature/Gatekeeper verification failed".to_string());
+        return Err("候选安装包签名或 Gatekeeper 校验失败".to_string());
     }
+
+    stage_guard.disarm();
 
     Ok(UpdatePhase::ReadyToInstall {
         target_version: target_version.to_string(),
@@ -363,56 +366,32 @@ pub fn download_and_stage_release(
     })
 }
 
-pub fn build_login_environment() -> BTreeMap<String, String> {
-    let mut env = BTreeMap::new();
-    let uid = unsafe { getuid() };
-    let pw = unsafe { getpwuid(uid) };
-    if !pw.is_null() {
-        unsafe {
-            let u = CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned();
-            env.insert("USER".to_string(), u.clone());
-            env.insert("LOGNAME".to_string(), u);
-            env.insert("HOME".to_string(), CStr::from_ptr((*pw).pw_dir).to_string_lossy().into_owned());
-            env.insert("SHELL".to_string(), CStr::from_ptr((*pw).pw_shell).to_string_lossy().into_owned());
-        }
-    } else {
-        for k in ["USER", "LOGNAME", "HOME", "SHELL"] {
-            if let Ok(v) = std::env::var(k) { env.insert(k.to_string(), v); }
-        }
-    }
-    let mut tmp_buf = [0i8; 1024];
-    let conf_len = unsafe { confstr(CS_DARWIN_USER_TEMP_DIR, tmp_buf.as_mut_ptr(), tmp_buf.len()) };
-    let tmp = if conf_len > 0 { unsafe { CStr::from_ptr(tmp_buf.as_ptr()) }.to_string_lossy().into_owned() } else { std::env::temp_dir().to_string_lossy().into_owned() };
-    env.insert("TMPDIR".to_string(), tmp);
-    env.insert("PATH".to_string(), "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
-    if let Ok(out) = Command::new("/bin/launchctl").args(["getenv", "SSH_AUTH_SOCK"]).output() {
-        let sock = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !sock.is_empty() { env.insert("SSH_AUTH_SOCK".to_string(), sock); }
-    }
-    env
-}
-
 pub fn prepare_relaunch_and_spawn_helper(installed_path: &Path, staged_bundle_path: &Path) -> Result<(), String> {
     if !installed_path.is_dir() || is_symlink(installed_path) || !staged_bundle_path.is_dir() || is_symlink(staged_bundle_path) {
-        return Err("invalid bundle directories for relaunch swap".to_string());
+        return Err("用于重启替换的应用程序包目录无效".to_string());
     }
     if get_designated_requirement(installed_path)? != get_designated_requirement(staged_bundle_path)? {
-        return Err("candidate requirement mismatch before swap".to_string());
+        return Err("替换前候选包签名 designated requirement 不匹配".to_string());
     }
 
-    let dest_parent = installed_path.parent().ok_or("installed_path missing parent")?;
+    let dest_parent = installed_path.parent().ok_or("已安装路径缺少父级目录")?;
     let pid = std::process::id();
     let same_vol_stage = dest_parent.join(format!(".sonori-update-stage-{}", pid));
     let _ = fs::remove_dir_all(&same_vol_stage);
     fs::create_dir_all(&same_vol_stage).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&same_vol_stage, fs::Permissions::from_mode(0o700));
+    }
+    let mut same_vol_guard = TempDirGuard::new(same_vol_stage.clone());
 
     let same_vol_candidate = same_vol_stage.join("Sonori.app");
     run_cmd_ok("/usr/bin/ditto", &[], &[staged_bundle_path.as_os_str(), same_vol_candidate.as_os_str()])?;
     run_cmd_ok("/usr/bin/codesign", &["--verify", "--strict"], &[same_vol_candidate.as_os_str()])?;
-    if let Some(tp) = staged_bundle_path.parent().and_then(Path::parent) { let _ = fs::remove_dir_all(tp); }
 
     let backup_dir = dest_parent.join(".Sonori-backups");
-    if is_symlink(&backup_dir) { return Err(".Sonori-backups cannot be a symlink".to_string()); }
+    if is_symlink(&backup_dir) { return Err(".Sonori-backups 不能为符号链接".to_string()); }
     fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
 
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
@@ -430,12 +409,26 @@ pub fn prepare_relaunch_and_spawn_helper(installed_path: &Path, staged_bundle_pa
         }
     }
 
-    let lock_dir = dest_parent.join(format!(".sonori-update-lock-{}", pid));
+    let lock_file = dest_parent.join(".sonori-install.lock");
     let login_env = build_login_environment();
-    Command::new("/bin/sh").arg("-c").arg(STATIC_SWAP_SCRIPT).arg("--")
-        .arg(pid.to_string()).arg(installed_path).arg(&same_vol_candidate).arg(&same_vol_stage).arg(&lock_dir)
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg("-c").arg(STATIC_SWAP_SCRIPT).arg("--")
+        .arg(pid.to_string()).arg(installed_path).arg(&same_vol_candidate).arg(&same_vol_stage).arg(&lock_file)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .env_clear().envs(&login_env).spawn().map_err(|e| format!("spawn swap helper: {}", e))?;
+        .env_clear().envs(&login_env);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+
+    cmd.spawn().map_err(|e| format!("启动安装替换程序失败：{}", e))?;
+
+    if let Some(tp) = staged_bundle_path.parent().and_then(Path::parent) {
+        let _ = fs::remove_dir_all(tp);
+    }
+    same_vol_guard.disarm();
     Ok(())
 }
 
@@ -476,7 +469,6 @@ pub fn spawn_updater_worker(
         } else {
             None
         };
-        let mut last_trigger = Instant::now() - Duration::from_secs(10);
 
         while !shutdown.load(Ordering::SeqCst) {
             if let Some(deadline) = next_periodic {
@@ -490,8 +482,15 @@ pub fn spawn_updater_worker(
 
             match cmd_rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(UpdaterCommand::CheckForUpdates) => {
-                    if last_trigger.elapsed() >= Duration::from_secs(5) && !matches!(state.phase, UpdatePhase::Checking | UpdatePhase::Downloading { .. } | UpdatePhase::Verifying { .. } | UpdatePhase::Installing { .. }) {
-                        last_trigger = Instant::now();
+                    if state.eligibility.allows_network_check()
+                        && !matches!(
+                            state.phase,
+                            UpdatePhase::Checking
+                                | UpdatePhase::Downloading { .. }
+                                | UpdatePhase::Verifying { .. }
+                                | UpdatePhase::Installing { .. }
+                        )
+                    {
                         run_check(&transport, &mut state, &event_tx, &|| shutdown.load(Ordering::SeqCst));
                     }
                 }
@@ -544,9 +543,29 @@ fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshot
     if let UpdatePhase::UpdateAvailable { target_version, archive_asset, checksum_asset, release_notes, release_url, .. } = state.phase.clone() {
         state.phase = UpdatePhase::Downloading { target_version: target_version.clone() };
         let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
-        state.phase = UpdatePhase::Verifying { target_version: target_version.clone() };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
-        match download_and_stage_release(transport.as_ref(), Path::new(&state.bundle_path), &target_version, &archive_asset, &checksum_asset, &release_notes, &release_url, should_stop) {
+
+        let target_ver_for_cb = target_version.clone();
+        let tx = event_tx.clone();
+        let state_for_cb = Arc::new(std::sync::Mutex::new(state.clone()));
+        let state_for_cb_inner = Arc::clone(&state_for_cb);
+        let on_verifying = move || {
+            if let Ok(mut st) = state_for_cb_inner.lock() {
+                st.phase = UpdatePhase::Verifying { target_version: target_ver_for_cb.clone() };
+                let _ = tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(st.clone()));
+            }
+        };
+
+        match download_and_stage_release(
+            transport.as_ref(),
+            Path::new(&state.bundle_path),
+            &target_version,
+            &archive_asset,
+            &checksum_asset,
+            &release_notes,
+            &release_url,
+            should_stop,
+            &on_verifying,
+        ) {
             Ok(phase) => state.phase = phase,
             Err(err) => { state.phase = UpdatePhase::Failed { message: err, retryable: true, occurred_at_secs: now_secs }; }
         }

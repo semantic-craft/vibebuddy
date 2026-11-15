@@ -103,7 +103,11 @@ impl CliArgs {
     }
 
     pub fn is_isolated(&self) -> bool {
-        self.ui_smoke_test || self.installation_check
+        self.ui_smoke_test
+            || self.installation_check
+            || self.lineup_preview
+            || self.onboarding_preview
+            || self.hook_preview
     }
 
     pub fn hold_duration(&self) -> Option<Duration> {

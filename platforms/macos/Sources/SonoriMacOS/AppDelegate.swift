@@ -21,7 +21,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var windowViewBuilders: [ShellWindowId: @MainActor (SonoriBridge) -> NSView] = [:]
     private var previouslyVisibleShellWindows: Set<ShellWindowId> = []
     private var previousKeyWindow: ShellWindowId?
-    private var didTriggerRelaunchTermination: Bool = false
+    private var didRequestRelaunchTermination: Bool = false
+    public var onRequestTerminate: @MainActor () -> Void = { NSApplication.shared.terminate(nil) }
+    private weak var checkUpdatesMenuItem: NSMenuItem?
 
     public init(
         bridge: SonoriBridge,
@@ -104,10 +106,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func reconcile(with snapshot: WorkbenchSnapshot) {
-        if (snapshot.relaunchRequested ?? false) && !didTriggerRelaunchTermination {
-            didTriggerRelaunchTermination = true
-            NSApplication.shared.terminate(nil)
+        if (snapshot.relaunchRequested ?? false) && !didRequestRelaunchTermination {
+            didRequestRelaunchTermination = true
+            onRequestTerminate()
+            return
         }
+
+        checkUpdatesMenuItem?.isEnabled = snapshot.settings.about.update.eligibility.allowsNetworkCheck
 
         let hasShellWindow = snapshot.visibleWindows.contains(where: \.isShellWindow)
         let desiredPolicy: NSApplication.ActivationPolicy =
@@ -230,6 +235,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         let checkItem = NSMenuItem(title: "检查更新…", action: #selector(handleMenuCheckUpdates(_:)), keyEquivalent: "")
         checkItem.identifier = NSUserInterfaceItemIdentifier("sonori.mainMenu.checkUpdates")
         checkItem.target = self
+        checkUpdatesMenuItem = checkItem
         appMenu.addItem(checkItem)
         appMenu.addItem(.separator())
         appMenu.addItem(makeShortcutItem(title: "设置…", key: ",", modifiers: [.command], action: #selector(handleShortcutSettingsOpen(_:))))
@@ -329,13 +335,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func openSettingsAbout() {
-        openAndFocusShellWindow(.settings)
+        bridge.send(.selectSettingsPanel(.about))
         bridge.send(.selectSettingsTab(.about))
+        openAndFocusShellWindow(.settings)
+    }
+
+    public func checkForUpdatesFromMenu() {
+        handleMenuCheckUpdates(nil)
     }
 
     @objc private func handleMenuAbout(_ sender: Any?) { openSettingsAbout() }
     @objc private func handleMenuCheckUpdates(_ sender: Any?) {
-        openSettingsAbout()
+        bridge.send(.selectSettingsPanel(.about))
+        bridge.send(.selectSettingsTab(.about))
+        openAndFocusShellWindow(.settings)
         bridge.send(.checkForUpdates)
     }
 

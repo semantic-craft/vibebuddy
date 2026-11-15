@@ -373,10 +373,10 @@ impl AxIdentifier {
     pub const SETTINGS_DECISION_TRIAGE: &'static str = "sonori.settings.announce.decisionTriage";
     pub const SETTINGS_DECISION_KEY: &'static str = "sonori.settings.announce.decisionKey";
     pub const ABOUT_TAB: &'static str = "sonori.settings.about";
-    pub const UPDATE_CHECK_BUTTON: &'static str = "sonori.update.check";
-    pub const UPDATE_DOWNLOAD_BUTTON: &'static str = "sonori.update.download";
-    pub const UPDATE_INSTALL_BUTTON: &'static str = "sonori.update.install";
-    pub const UPDATE_AUTO_CHECK_TOGGLE: &'static str = "sonori.update.autoCheck";
+    pub const UPDATE_CHECK_BUTTON: &'static str = "sonori.settings.about.checkButton";
+    pub const UPDATE_DOWNLOAD_BUTTON: &'static str = "sonori.settings.about.downloadButton";
+    pub const UPDATE_INSTALL_BUTTON: &'static str = "sonori.settings.about.installButton";
+    pub const UPDATE_AUTO_CHECK_TOGGLE: &'static str = "sonori.settings.about.autoCheckToggle";
     pub const MENU_UPDATE_PILL: &'static str = "sonori.menu.updatePill";
 }
 

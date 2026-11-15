@@ -326,6 +326,7 @@ impl HostRuntimeCore {
             data_directory: args.data_directory.clone(),
             preview_mode: args.hook_preview || args.lineup_preview || args.onboarding_preview,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: core.settings.playback.auto_check_updates,
         }, roots_override);
 
         let mut session = LiveHostSession::new(core, runtime, state_json_path);

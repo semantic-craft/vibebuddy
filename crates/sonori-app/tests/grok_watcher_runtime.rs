@@ -131,6 +131,7 @@ fn resident_grok_enable_disable_rebaseline() {
             data_directory: None,
             preview_mode: false,
             source_preferences: Default::default(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             grok_bot_dir: Some(grok_dir.clone()),
@@ -350,6 +351,7 @@ fn transcript_before_roster_is_ingested_once_roster_lands() {
             data_directory: None,
             preview_mode: false,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             grok_bot_dir: Some(grok_dir.clone()),
@@ -398,6 +400,7 @@ fn isolated_mode_without_override_and_symlinked_dir_are_hermetic_and_safe() {
             data_directory: None,
             preview_mode: false,
             source_preferences: Default::default(),
+            auto_check_updates: true,
         },
         SourceRootsOverride::default(),
     );
@@ -420,6 +423,7 @@ fn isolated_mode_without_override_and_symlinked_dir_are_hermetic_and_safe() {
             data_directory: None,
             preview_mode: false,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             grok_bot_dir: Some(link_dir),

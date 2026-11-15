@@ -118,6 +118,7 @@ pub enum RuntimeEvent {
     UpdateRelaunchReady,
 }
 
+#[derive(Debug, Clone)]
 pub struct AsyncResidentRuntimeConfig {
     pub is_isolated: bool,
     pub hook_port: Option<u16>,
@@ -125,6 +126,21 @@ pub struct AsyncResidentRuntimeConfig {
     pub data_directory: Option<PathBuf>,
     pub preview_mode: bool,
     pub source_preferences: sonori_contract::SourcePreferences,
+    pub auto_check_updates: bool,
+}
+
+impl Default for AsyncResidentRuntimeConfig {
+    fn default() -> Self {
+        Self {
+            is_isolated: false,
+            hook_port: None,
+            hook_token_file: None,
+            data_directory: None,
+            preview_mode: false,
+            source_preferences: sonori_contract::SourcePreferences::default(),
+            auto_check_updates: true,
+        }
+    }
 }
 
 pub struct AsyncResidentRuntime {
@@ -320,7 +336,7 @@ impl AsyncResidentRuntime {
 
         let updater_handle = crate::updater::spawn_updater_worker(
             config.is_isolated,
-            true,
+            config.auto_check_updates,
             Arc::clone(&shutdown),
             updater_rx,
             event_tx.clone(),
@@ -607,11 +623,8 @@ impl AsyncResidentRuntime {
     pub fn verify_non_blocking_probe() -> bool {
         let mut rt = Self::start(AsyncResidentRuntimeConfig {
             is_isolated: true,
-            hook_port: None,
-            hook_token_file: None,
-            data_directory: None,
             preview_mode: true,
-            source_preferences: sonori_contract::SourcePreferences::default(),
+            ..Default::default()
         });
         rt.dispatch(RuntimeCommand::SaveProviderSecret {
             provider: VoiceProvider::Openai,
