@@ -343,8 +343,13 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             title: "演绎".to_string(),
             summary_label: if !cfg.custom_delivery_cue.is_empty() {
                 cfg.custom_delivery_cue.clone()
+            } else if let Some(id) = cfg.delivery_id.as_ref() {
+                match persona_display_title(Some(id)) {
+                    "自定义" => id.clone(),
+                    localized => localized.to_string(),
+                }
             } else {
-                cfg.delivery_id.clone().unwrap_or_else(|| "跟随人设".to_string())
+                "跟随人设".to_string()
             },
             source_badge: delivery_source_badge.to_string(),
             is_overridden: own_delivery,

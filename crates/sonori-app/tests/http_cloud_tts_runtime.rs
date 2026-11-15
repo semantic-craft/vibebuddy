@@ -124,6 +124,7 @@ fn main() {
             let job = SynthesisJob {
                 provider: Some(VoiceProvider::Openai),
                 voice_id: "alloy",
+                instructions: None,
                 text: &text_worker,
                 rate: 1.35,
                 volume: 0.0,
@@ -199,6 +200,7 @@ fn main() {
                 speaker: SpeakerIdentity::platform_speaker("codex"),
                 provider: Some(VoiceProvider::Openai),
                 voice_id: "alloy".to_string(),
+                instructions: None,
                 text: "Audition success check.".to_string(),
                 rate: 1.0,
                 volume: 0.0,
@@ -247,6 +249,7 @@ fn main() {
                 let job = SynthesisJob {
                     provider: Some(VoiceProvider::Openai),
                     voice_id: "com.apple.voice.compact.en-US.Samantha",
+                    instructions: None,
                     text: "Must not fall back to system speech.",
                     rate: 1.0,
                     volume: 0.0,
@@ -295,6 +298,7 @@ fn main() {
                     speaker: SpeakerIdentity::platform_speaker("codex"),
                     provider: Some(VoiceProvider::Openai),
                     voice_id: "alloy".to_string(),
+                    instructions: None,
                     text: "Audition failure check.".to_string(),
                     rate: 1.0,
                     volume: 0.0,
@@ -340,6 +344,7 @@ fn main() {
             let job = SynthesisJob {
                 provider: Some(VoiceProvider::Openai),
                 voice_id: "alloy",
+                instructions: None,
                 text: "Corrupt bytes check.",
                 rate: 1.0,
                 volume: 0.0,
@@ -423,6 +428,7 @@ fn main() {
             let job = SynthesisJob {
                 provider: Some(VoiceProvider::Openai),
                 voice_id: "alloy",
+                instructions: None,
                 text: "Cancel stalled request.",
                 rate: 1.0,
                 volume: 0.0,

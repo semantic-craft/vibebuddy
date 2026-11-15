@@ -126,6 +126,21 @@ def recover(root):
             print(f'Recovery retained {directory}: {error}', flush=True)
             if failure is None:
                 failure = error
+    for smoke in root.parent.glob('sonori-m1-smoke-*.json'):
+        if smoke.is_symlink() or not smoke.is_file():
+            continue
+        pid_text = smoke.name.removeprefix('sonori-m1-smoke-').removesuffix('.json')
+        if not pid_text.isdigit():
+            continue
+        pid = int(pid_text)
+        if pid <= 0:
+            continue
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            smoke.unlink(missing_ok=True)
+        except PermissionError:
+            pass
     if failure is not None:
         raise failure
 

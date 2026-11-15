@@ -18,6 +18,7 @@ use std::time::Duration;
 pub struct VoiceDispatchTarget {
     pub provider: Option<VoiceProvider>,
     pub voice_id: String,
+    pub instructions: Option<String>,
     pub rate: f32,
     pub volume: f32,
 }
@@ -270,6 +271,7 @@ pub fn spawn_editorial_worker(
                                 speaker: request.speaker,
                                 provider: vt.provider,
                                 voice_id: vt.voice_id,
+                                instructions: vt.instructions,
                                 spoken_text,
                                 rate: vt.rate,
                                 volume: vt.volume,

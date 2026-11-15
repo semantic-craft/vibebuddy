@@ -30,6 +30,7 @@ fn main() {
         let job = SynthesisJob {
             provider: None,
             voice_id: "not-an-installed-voice",
+            instructions: None,
             text: "Should fail without firing started.",
             rate: 1.0,
             volume: 0.0,
@@ -57,6 +58,7 @@ fn main() {
         let job = SynthesisJob {
             provider: Some(VoiceProvider::Openai),
             voice_id: "com.apple.voice.compact.en-US.Samantha",
+            instructions: None,
             text: "Cloud failure never falls back to system speech.",
             rate: 1.0,
             volume: 0.0,
@@ -84,6 +86,7 @@ fn main() {
         let job = SynthesisJob {
             provider: None,
             voice_id: "com.apple.voice.compact.en-US.Samantha",
+            instructions: None,
             text: "System speech speaks once.",
             rate: 1.2,
             volume: 0.0,

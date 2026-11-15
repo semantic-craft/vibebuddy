@@ -321,7 +321,9 @@ pub fn parse_decision_triage_response(
     })
 }
 
-pub fn resolve_editorial_plan(
+pub fn resolve_editorial_plan_with_endpoint(
+    endpoint_url: &str,
+    timeout_secs: f64,
     raw_text: &str,
     task_context: Option<&str>,
     prepared_status: bool,
@@ -336,14 +338,34 @@ pub fn resolve_editorial_plan(
     if !decision_triage_enabled {
         return local;
     }
-    let (url, headers, body) =
+    let (_, headers, body) =
         build_decision_triage_request(key, raw_text, task_context, speaker_title);
-    match MacosHttpClient::execute(&url, "POST", &headers, &body, DECISION_TRIAGE_TIMEOUT_SECS) {
+    match MacosHttpClient::execute(endpoint_url, "POST", &headers, &body, timeout_secs) {
         Ok((status, _, resp_body)) => {
             parse_decision_triage_response(status, &resp_body, task_context).unwrap_or(local)
         }
         Err(_) => local,
     }
+}
+
+pub fn resolve_editorial_plan(
+    raw_text: &str,
+    task_context: Option<&str>,
+    prepared_status: bool,
+    speaker_title: &str,
+    decision_triage_enabled: bool,
+    gemini_api_key: Option<&str>,
+) -> EditorialPlan {
+    resolve_editorial_plan_with_endpoint(
+        GEMINI_DECISIONS_URL,
+        DECISION_TRIAGE_TIMEOUT_SECS,
+        raw_text,
+        task_context,
+        prepared_status,
+        speaker_title,
+        decision_triage_enabled,
+        gemini_api_key,
+    )
 }
 
 #[cfg(test)]
@@ -433,5 +455,126 @@ mod tests {
 
         let fallback = resolve_editorial_plan("已补齐验证。", Some(ctx), false, "sonori", false, None);
         assert_eq!(fallback.angle, LeadAngle::FindingFirst);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn decision_triage_live_loopback_200_and_timeout_fallback() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::time::{Duration, Instant};
+
+        fn read_http_request(stream: &mut TcpStream) -> (String, Vec<u8>) {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            let header_end;
+            loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    return (String::new(), Vec::new());
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    header_end = pos + 4;
+                    break;
+                }
+            }
+            let headers = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+            let content_len = headers
+                .lines()
+                .find_map(|line| {
+                    let (k, v) = line.split_once(':')?;
+                    k.trim()
+                        .eq_ignore_ascii_case("content-length")
+                        .then(|| v.trim().parse::<usize>().ok())
+                        .flatten()
+                })
+                .unwrap_or(0);
+            while buf.len() < header_end + content_len {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+            }
+            let body = buf[header_end..buf.len().min(header_end + content_len)].to_vec();
+            (headers, body)
+        }
+
+        let ctx = "会话轮次=第3轮 | 立项初衷=重塑播报 | 已完成脉络=第1轮:A；第2轮:B | 本轮指令=联调";
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        let srv = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept client");
+            let (headers, body) = read_http_request(&mut stream);
+            assert!(headers.starts_with("POST /v1beta/decisions "));
+            assert!(headers
+                .to_ascii_lowercase()
+                .contains("x-goog-api-key: gm-live-key"));
+            let req_json: serde_json::Value =
+                serde_json::from_slice(&body).expect("valid decision json");
+            assert_eq!(req_json["model"], "gemini-decision-1");
+
+            let resp_body = br#"{"answers":{"lead_angle":{"type":"choice","choice":"blocker_first","confidence":0.95},"pace":{"type":"choice","choice":"thorough","confidence":0.90},"include_mission":{"type":"noul","noul":0.12,"confidence":0.93}}}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                resp_body.len()
+            );
+            stream.write_all(resp.as_bytes()).unwrap();
+            stream.write_all(resp_body).unwrap();
+        });
+
+        let endpoint = format!("http://127.0.0.1:{port}/v1beta/decisions");
+        let live_plan = resolve_editorial_plan_with_endpoint(
+            &endpoint,
+            2.0,
+            "普通推进说明。",
+            Some(ctx),
+            false,
+            "sonori",
+            true,
+            Some("gm-live-key"),
+        );
+        srv.join().unwrap();
+        assert_eq!(
+            live_plan,
+            EditorialPlan {
+                angle: LeadAngle::BlockerFirst,
+                pace: NarrativePace::Thorough,
+                include_mission: false,
+                pruned_context: Some("会话轮次=第3轮 | 本轮指令=联调".to_string()),
+            }
+        );
+
+        let slow_listener = TcpListener::bind("127.0.0.1:0").expect("bind slow loopback");
+        let slow_port = slow_listener.local_addr().unwrap().port();
+        let slow_srv = std::thread::spawn(move || {
+            let (mut stream, _) = slow_listener.accept().expect("accept slow client");
+            let _ = read_http_request(&mut stream);
+            std::thread::sleep(Duration::from_millis(500));
+        });
+
+        let slow_endpoint = format!("http://127.0.0.1:{slow_port}/v1beta/decisions");
+        let raw_text = "普通推进说明，已完成联调。";
+        let expected_local = plan_locally(raw_text, Some(ctx), false);
+        let started = Instant::now();
+        let timed_out_plan = resolve_editorial_plan_with_endpoint(
+            &slow_endpoint,
+            0.2,
+            raw_text,
+            Some(ctx),
+            false,
+            "sonori",
+            true,
+            Some("gm-timeout-key"),
+        );
+        let elapsed = started.elapsed();
+        slow_srv.join().unwrap();
+        assert!(
+            elapsed < Duration::from_secs_f64(1.2),
+            "timeout fallback took too long: {elapsed:?}"
+        );
+        assert_eq!(timed_out_plan, expected_local);
     }
 }

@@ -177,6 +177,16 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(smoke.exists())
         unregister.assert_called_once_with(directory / 'Sonori QA.app')
 
+    def test_recovery_sweeps_dead_smoke_report_without_session_directory(self):
+        sessions = self.root / 'sessions'; sessions.mkdir()
+        dead_smoke = self.root / 'sonori-m1-smoke-999999.json'
+        dead_smoke.write_text('{}')
+        live_smoke = self.root / f'sonori-m1-smoke-{os.getpid()}.json'
+        live_smoke.write_text('{}')
+        life.recover(sessions)
+        self.assertFalse(dead_smoke.exists())
+        self.assertTrue(live_smoke.exists())
+
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister', side_effect=RuntimeError('denied'))
     def test_failed_cleanup_retains_owned_record_for_retry(self, unregister, stopped):

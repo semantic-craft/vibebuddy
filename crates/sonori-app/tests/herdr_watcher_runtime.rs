@@ -696,6 +696,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
             voice_target: Some(VoiceDispatchTarget {
                 provider: None,
                 voice_id: "Tingting".to_string(),
+                instructions: None,
                 rate: 1.0,
                 volume: 1.0,
             }),

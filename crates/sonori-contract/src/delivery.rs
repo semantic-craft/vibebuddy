@@ -251,12 +251,38 @@ impl PlaybackPolicySettings {
 pub fn persona_display_title(persona_id: Option<&str>) -> &'static str {
     match persona_id.map(str::trim) {
         None | Some("" | "standard") => "标准",
-        Some("serious") => "严厉",
+        Some("serious") => "新闻联播",
         Some("sajiao") => "撒娇",
         Some("coquettish") => "娇媚",
         Some("sultry") => "妩媚",
         Some("huola") => "火辣",
         Some(_) => "自定义",
+    }
+}
+
+pub fn resolve_voice_style_instructions(
+    persona_id: Option<&str>,
+    delivery_id: Option<&str>,
+    custom_cue: &str,
+) -> Option<String> {
+    let style_id = delivery_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| persona_id.map(str::trim).filter(|s| !s.is_empty()));
+    let base = match style_id {
+        Some("serious") => "请以中国中央电视台《新闻联播》资深男女主播的播音腔调朗读：字正腔圆、端庄大气、胸腔共鸣饱满、吐字铿锵有力、节奏稳健庄重、抑扬顿挫富有权威感。",
+        Some("sajiao") => "请用软糯亲昵、轻快活泼带一点撒娇尾音的语气朗读。",
+        Some("coquettish") => "请用清甜灵动、俏皮自然的口吻朗读。",
+        Some("sultry") => "请用慵懒松弛、温润柔和的轻熟口吻朗读。",
+        Some("huola") => "请用直率热情、干脆爽利、节奏明快的口吻朗读。",
+        None | Some("standard" | "default") | Some(_) => "",
+    };
+    let custom = custom_cue.trim();
+    match (base.is_empty(), custom.is_empty()) {
+        (true, true) => None,
+        (true, false) => Some(custom.to_string()),
+        (false, true) => Some(base.to_string()),
+        (false, false) => Some(format!("{base} 补充演绎要求：{custom}")),
     }
 }
 

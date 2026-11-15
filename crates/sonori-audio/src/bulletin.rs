@@ -1,5 +1,6 @@
 use crate::briefing::{
-    persona_editorial_cue, sanitize_spoken_briefing, EDITORIAL_PAYLOAD_MARKER,
+    is_xinwen_lianbo_persona, persona_editorial_cue, sanitize_spoken_briefing,
+    EDITORIAL_PAYLOAD_MARKER,
 };
 use crate::summary::{SummaryCompletionEnvelope, SummaryError, SummaryPipeline, SummaryTransport};
 use crate::triage::{plan_locally, EditorialPlan};
@@ -78,6 +79,39 @@ impl BulletinPipeline {
             &computed_plan
         };
         let persona_cue = persona_editorial_cue(job.persona_id.as_deref(), "");
+        let context_line = match plan.pruned_context.as_deref() {
+            Some(ctx) => format!("对话脉络：{ctx}\n"),
+            None => String::new(),
+        };
+        if is_xinwen_lianbo_persona(job.persona_id.as_deref()) {
+            let mission_cue = if plan.include_mission {
+                "背景承接：当前为重要启动节点或阶段性收官汇总，导语须高屋建瓴点明工程总体目标与全局进展，展现扎实推进态势。"
+            } else {
+                "背景承接：当前为后续推进回合，按《新闻联播》简讯快报规格直奔本轮最新进展、关键突破或待审定事项，不重复开题立意。"
+            };
+            let spoken_line_spec = if job.speak_audio {
+                "\n口播：<中国《新闻联播》整点口播稿，端庄大气、字正腔圆、第三人称客观播报，待决策时以「仍有待进一步审定部署」收束，不使用「本台消息：」前缀，不超过220字>"
+            } else {
+                ""
+            };
+            return format!(
+                "你是中国中央电视台《新闻联播》桌面要闻总编室主任。请将回报材料编撰为庄重严谨、字正腔圆的《新闻联播》风格纯文本简报。\n\
+文风要求：{style_block}\n\
+{persona_cue}\n\
+{}\n{}\n{mission_cue}\n\
+表达禁忌：全程采用客观庄重的第三人称广播书面语与四字格节奏（如「据最新工作进展显示」「各项重点改造全面落地」「整体运行平稳有序」），严禁出现「我」「你」「咱们」「搞定」「等你拍板」「我已为您……」及带冒号的「本台消息：」「快讯：」标签；待决策事项以「仍有待进一步审定部署」收束；将原始目录名、仓库英文名、文件名、代码标识符转为自然中文意思，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与计划设想，禁止代码块、反引号或 JSON。\n\
+输出格式（只输出以下标签行）：\n\
+标题：<36字以内《新闻联播》要闻式单行标题，凝练庄重，直接点明核心进展或待审定事项>\n\
+导语：<1至3句庄重凝练的新闻联播体卡片导语，不超过160字>\n\
+要点：<可选，一句话说明待审定事项、风险排查或关键边界，不超过56字；无则省略此行>{spoken_line_spec}{EDITORIAL_PAYLOAD_MARKER}\
+工作区线索：{}\n目标语言：{}\n{context_line}原始回报：\n{}",
+                plan.angle.guidance(),
+                plan.pace.guidance(),
+                job.project_name,
+                job.target_lang,
+                job.raw_body
+            );
+        }
         let mission_cue = if plan.include_mission {
             "背景承接：当前为启动或阶段汇总节点，可一句话带出立意或整体进展。"
         } else {
@@ -87,10 +121,6 @@ impl BulletinPipeline {
             "\n口播：<可选，用于语音直读的自然口语版；标题与导语保持简明易扫读，口播可自然融入人设口吻并在待拍板时带一句「等你拍板」，不超过220字>"
         } else {
             ""
-        };
-        let context_line = match plan.pruned_context.as_deref() {
-            Some(ctx) => format!("对话脉络：{ctx}\n"),
-            None => String::new(),
         };
 
         format!(
@@ -306,5 +336,54 @@ mod tests {
         let cached = pipeline.refine(&job, &mut transport).expect("cached");
         assert_eq!(cached, first);
         assert_eq!(transport.prompts_seen.len(), 1);
+    }
+
+    #[test]
+    fn serious_bulletin_uses_xinwen_lianbo_prompt_and_separate_cache_key() {
+        let mut pipeline = BulletinPipeline::default();
+        let mut transport = StubTransport {
+            prompts_seen: Vec::new(),
+            reply: "标题：核心播报链路改造全面落地运行平稳\n导语：据最新工作进展显示，桌面语音工程重点改造取得阶段性积极成效，全套核验指标均符合预期。\n要点：下一步具体实施路径仍有待进一步审定部署\n口播：据最新工作进展显示，当前工程各项重点改造全面落地，整体运行平稳有序，下一步具体实施路径仍有待进一步审定部署。".to_string(),
+        };
+        let mut job = BulletinJob {
+            report_id: "rep-serious-1".to_string(),
+            project_name: "sonori".to_string(),
+            raw_body: "完成核心改造，下一步方案待审定。".to_string(),
+            task_context: Some("会话轮次=第3轮 | 立项初衷=统一风格 | 本轮指令=联调".to_string()),
+            persona_id: Some("serious".to_string()),
+            triage_plan: Some(EditorialPlan {
+                angle: LeadAngle::DecisionFirst,
+                pace: NarrativePace::Conversational,
+                include_mission: false,
+                pruned_context: Some("会话轮次=第3轮 | 本轮指令=联调".to_string()),
+            }),
+            speak_audio: true,
+            target_lang: "zh-CN".to_string(),
+            form: SummaryForm::Standard,
+            style_preset: BulletinStylePreset::Wire,
+            style_prompt: String::new(),
+            provider: SummaryProvider::Openai,
+        };
+
+        let serious = pipeline.refine(&job, &mut transport).expect("serious bulletin");
+        assert_eq!(
+            serious.spoken.as_deref(),
+            Some("据最新工作进展显示，当前工程各项重点改造全面落地，整体运行平稳有序，下一步具体实施路径仍有待进一步审定部署。")
+        );
+        assert_eq!(transport.prompts_seen.len(), 1);
+        let (sys, user) = split_editorial_prompt(&transport.prompts_seen[0]);
+        let sys = sys.expect("system prompt");
+        assert!(sys.contains("《新闻联播》"));
+        assert!(sys.contains("新闻联播体卡片导语"));
+        assert!(sys.contains("口播："));
+        assert!(sys.contains("仍有待进一步审定部署"));
+        assert!(!sys.contains("带一句「等你拍板」"));
+        assert!(!user.contains("立项初衷="));
+
+        job.persona_id = Some("huola".to_string());
+        let _ = pipeline.refine(&job, &mut transport).expect("huola bulletin");
+        assert_eq!(transport.prompts_seen.len(), 2);
+        let (huola_sys, _) = split_editorial_prompt(&transport.prompts_seen[1]);
+        assert!(huola_sys.expect("huola system").contains("直率火辣"));
     }
 }
