@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Offline regression checks: no real LaunchServices, processes or user data."""
+import sys
+sys.dont_write_bytecode = True
+
 import importlib.util
 import os
 from pathlib import Path
 import plistlib
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -154,12 +156,13 @@ class BuildHookTests(unittest.TestCase):
         self.tool("ditto", '#!/bin/bash\nexec /bin/cp -R "$1" "$2"\n')
         self.tool("python3", "#!" + sys.executable + '''
 import os, sys
-if sys.argv[1:2] == ['scripts/cleanup_app_registrations.py']:
+clean_args = [a for a in sys.argv[1:] if not a.startswith('-')]
+if clean_args[:1] == ['scripts/cleanup_app_registrations.py']:
     import shutil
     if '--remove' in sys.argv and os.path.isdir(sys.argv[-1]):
         shutil.rmtree(sys.argv[-1])
     sys.exit(0)
-if sys.argv[1:2] == ['scripts/finish-app-registration.py']:
+if clean_args[:1] == ['scripts/finish-app-registration.py']:
     with open(os.environ['FIXTURE_HOOK_LOG'], 'a') as out:
         out.write(sys.argv[-1] + '\\n')
     print('Registration cleanup incomplete: fixture failure', file=sys.stderr)

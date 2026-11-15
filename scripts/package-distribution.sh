@@ -51,7 +51,7 @@ stage=$(mktemp -d "${TMPDIR:-/tmp}/sonori-package.XXXXXX")
 cleanup_stage() {
   local status=$?
   trap - EXIT
-  if ! python3 "scripts/cleanup_app_registrations.py" --remove "$stage"; then
+  if ! python3 -B "scripts/cleanup_app_registrations.py" --remove "$stage"; then
     echo "cleanup: retained $stage; unregister failed or the build is running" >&2
     [[ "$status" != 0 ]] || status=1
   fi

@@ -42,7 +42,7 @@ else
   codesign --force --sign - "$app_dir"
 fi
 codesign --verify --strict "$app_dir"
-if [[ -z "${SONORI_APP_DIR:-}" ]] && ! python3 scripts/finish-app-registration.py --generated standard; then
+if [[ -z "${SONORI_APP_DIR:-}" ]] && ! python3 -B scripts/finish-app-registration.py --generated standard; then
   echo "warning: App built and signed; launch-entry cleanup incomplete. Retry registration cleanup after validation." >&2
 fi
 echo "$app_dir"

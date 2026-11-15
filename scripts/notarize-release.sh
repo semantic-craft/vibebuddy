@@ -19,7 +19,7 @@ identity=$(security find-identity -v -p codesigning | sed -nE 's/.*"(Developer I
 [[ -n "$identity" ]] || { echo 'No Developer ID Application identity in the keychain.' >&2; exit 2; }
 
 work="$PWD/dist/notarize"
-python3 scripts/cleanup_app_registrations.py --remove "$work"
+python3 -B scripts/cleanup_app_registrations.py --remove "$work"
 mkdir -p "$work"
 app="$work/Sonori.app"
 ditto "$source_app" "$app"

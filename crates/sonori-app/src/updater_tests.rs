@@ -143,6 +143,10 @@ fn parse_latest_release_identifies_assets_and_up_to_date_states() {
 
 #[test]
 fn sha256_mismatch_fails_cleanly_before_extraction() {
+    let temp_root = std::env::temp_dir().join(format!("sonori-test-sha256-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_root);
+    fs::create_dir_all(&temp_root).unwrap();
+
     let dummy_archive = b"simulated zip archive payload".to_vec();
     let actual_hash = sonori_macos_sys::sha256_hex_lower(&dummy_archive);
     let wrong_hash = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -169,10 +173,11 @@ fn sha256_mismatch_fails_cleanly_before_extraction() {
         byte_size: 64,
     };
 
-    let dummy_dest = std::env::temp_dir().join("dummy-sonori-dest.app");
-    let res = download_and_stage_release(
+    let installed_app = Path::new("/System/Applications/Calculator.app");
+    let res = download_and_stage_release_in(
         &mock,
-        &dummy_dest,
+        installed_app,
+        &temp_root,
         "0.19.0",
         &fake_archive,
         &fake_checksum,
@@ -184,7 +189,8 @@ fn sha256_mismatch_fails_cleanly_before_extraction() {
 
     assert!(res.is_err());
     let err = res.err().unwrap();
-    assert!(err.contains("SHA-256 校验失败") || err.contains("codesign") || err.contains("designated"));
+    assert!(err.contains("SHA-256 校验失败"), "Unexpected error: {}", err);
+    let _ = fs::remove_dir_all(&temp_root);
 }
 
 #[test]
@@ -216,6 +222,10 @@ fn spawn_updater_worker_respects_auto_check_initial_false() {
 
 #[test]
 fn run_download_emits_downloading_before_verifying() {
+    let temp_root = std::env::temp_dir().join(format!("sonori-test-download-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_root);
+    fs::create_dir_all(&temp_root).unwrap();
+
     let dummy_archive = b"dummy zip payload".to_vec();
     let actual_hash = sonori_macos_sys::sha256_hex_lower(&dummy_archive);
     let mock = MockTransport {
@@ -256,8 +266,7 @@ fn run_download_emits_downloading_before_verifying() {
         last_checked_secs: None,
     };
 
-    let boxed_mock: Box<dyn UpdateTransport> = Box::new(mock);
-    run_download(&boxed_mock, &mut state, &event_tx, &|| false);
+    run_download_in(&mock, &temp_root, &mut state, &event_tx, &|| false);
 
     let mut phases = Vec::new();
     while let Ok(crate::runtime::RuntimeEvent::UpdateStateChanged(st)) = event_rx.try_recv() {
@@ -266,6 +275,10 @@ fn run_download_emits_downloading_before_verifying() {
     assert!(phases.len() >= 2);
     assert!(matches!(phases[0], UpdatePhase::Downloading { .. }));
     assert!(matches!(phases[1], UpdatePhase::Verifying { .. }));
+
+    let uid = unsafe { updater_bundle::getuid() };
+    assert!(!temp_root.join(format!("sonori-update-{}", uid)).exists());
+    let _ = fs::remove_dir_all(&temp_root);
 }
 
 #[test]
@@ -307,10 +320,11 @@ fn symlink_candidate_or_parent_dir_is_rejected() {
             download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/archive.zip.sha256".to_string(),
             byte_size: 64,
         };
-        let dummy_dest = temp_root.join("dummy-dest.app");
-        let res = download_and_stage_release(
+        let installed_app = Path::new("/System/Applications/Calculator.app");
+        let res = download_and_stage_release_in(
             &mock,
-            &dummy_dest,
+            installed_app,
+            &temp_root,
             "0.19.0",
             &fake_archive,
             &fake_checksum,
@@ -320,6 +334,83 @@ fn symlink_candidate_or_parent_dir_is_rejected() {
             &|| (),
         );
         assert!(res.is_err());
+        let err = res.err().unwrap();
+        assert!(
+            err.contains("未找到有效的 Sonori.app") || err.contains("符号链接"),
+            "Unexpected error: {}",
+            err
+        );
     }
+    let _ = fs::remove_dir_all(&temp_root);
+}
+
+#[test]
+fn cleanup_staged_bundle_removes_nested_archive_stage_and_empty_parent() {
+    let temp_root = std::env::temp_dir().join(format!("sonori-test-nested-stage-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_root);
+
+    let uid = unsafe { updater_bundle::getuid() };
+    let user_tmp = temp_root.join(format!("sonori-update-{}", uid));
+    let stage_dir = user_tmp.join("stage-999999-1");
+    let nested_app = stage_dir.join("extracted/Sonori-0.19.0/Sonori.app");
+    fs::create_dir_all(&nested_app).unwrap();
+    let zip_file = stage_dir.join("release.zip");
+    fs::write(&zip_file, b"test zip payload").unwrap();
+
+    assert!(nested_app.exists());
+    assert!(zip_file.exists());
+
+    cleanup_staged_bundle(&nested_app);
+
+    assert!(!stage_dir.exists());
+    assert!(!user_tmp.exists());
+
+    let _ = fs::remove_dir_all(&temp_root);
+}
+
+#[test]
+fn staging_failure_cleans_up_empty_user_update_temp_dir() {
+    let temp_root = std::env::temp_dir().join(format!("sonori-test-clean-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_root);
+    fs::create_dir_all(&temp_root).unwrap();
+
+    let dummy_archive = b"dummy zip payload".to_vec();
+    let wrong_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+    let mock = MockTransport {
+        release_json: Vec::new(),
+        checksum_content: format!("{}  Sonori.zip\n", wrong_hash).into_bytes(),
+        archive_bytes: dummy_archive,
+        fetch_calls: AtomicUsize::new(0),
+    };
+    let fake_archive = ReleaseAssetInfo {
+        name: "Sonori.zip".to_string(),
+        download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip".to_string(),
+        byte_size: 100,
+    };
+    let fake_checksum = ReleaseAssetInfo {
+        name: "Sonori.zip.sha256".to_string(),
+        download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip.sha256".to_string(),
+        byte_size: 64,
+    };
+
+    let installed_app = Path::new("/System/Applications/Calculator.app");
+    let res = download_and_stage_release_in(
+        &mock,
+        installed_app,
+        &temp_root,
+        "0.19.0",
+        &fake_archive,
+        &fake_checksum,
+        "notes",
+        "https://github.com/semantic-craft/sonori/releases",
+        &|| false,
+        &|| (),
+    );
+    assert!(res.is_err());
+
+    let uid = unsafe { updater_bundle::getuid() };
+    let user_tmp = temp_root.join(format!("sonori-update-{}", uid));
+    assert!(!user_tmp.exists());
+
     let _ = fs::remove_dir_all(&temp_root);
 }

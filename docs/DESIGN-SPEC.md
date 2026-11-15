@@ -1,13 +1,13 @@
 # Sonori 现行设计规范
 
-菜单栏常驻的小工具：任务完成或需要确认时按说话者规则提示或朗读。架构边界见 [ARCHITECTURE](ARCHITECTURE.md)，实现入口见 [AGENTS](../AGENTS.md)。本页替代早期 UI v1 方案与原型快照。
+菜单栏常驻的小工具：任务完成或需要确认时按说话者规则提示或朗读。架构边界见 [ARCHITECTURE](ARCHITECTURE.md)，实现入口见 [AGENTS](../AGENTS.md)。
 
 ## 界面与行为
 
 - 菜单栏面板：当前播报、播报模式切换（语音／静音简报／语音+简报）、暂停／跳过／勿扰、待播或待阅数和最近 3 条回报。进入静音简报模式时，菜单栏铃铛切换为带简报角标的专属图形并显示待阅数。关闭窗口不退出。
 - 静音简报与便签栈（`BulletinPanel`）：支持「灵动岛微章」（贴合 MacBook 刘海下沿或外接屏顶边居中，点按展开便签栈）与「屏幕角落便签栈」（四角预设或自由拖拽停靠）互切，均保持不抢焦点（`canBecomeKey == false`）。每个会话最多占一张便签，同会话新回合原地翻新，同屏上限 3 至 4 张，超出部分折入 `+N 待阅` 角标；点击便签跳回原会话并将便签置为「已跳转」留存，不自动消失，点按右上角确认钮才归档。
-- 阵容（⌘L）：平台与项目说话者列表，行内静音，右侧复用 `LineupVoiceDrawer`。详情分声音、播报、对话、高级；音色、播报风格、播报篇幅三行逐项展开。
-- 设置（⌘,）：复用独立窗口，平台页可直接打开同一说话者编辑器。平台默认与阵容共用配置，项目可覆盖。
+- 阵容（⌘L）：平台与项目说话者列表，行内静音，右侧复用 `LineupVoiceDrawerView`。详情分声音、播报、对话、高级；音色、播报风格、播报篇幅三行逐项展开。
+- 设置（⌘,）：复用独立窗口，平台页可直接打开同一说话者编辑器。平台默认与阵容共用配置，项目可覆盖。「关于」页提供程序版本、开源许可与软件更新状态。
 - 打开阵容或设置时显示 Dock 图标，全部关窗恢复菜单栏常驻；顶部胶囊不抢焦点。
 - 「当前组合」置顶并默认展开音色选择；播报风格按「纪实文体」与「角色口吻」分组点选并附补充风格要求，点击即刻生效，不设二次确认。即时设置显示当前值及继承来源（「跟随」）；平台行写「平台默认」，项目行才写「跟随平台默认」。
 - 可见状态文字、按钮动作与 AX 值由同一个模型值推出；一行一个主动作，禁用控件写明原因。每个动作有自己的结果：失败写原因并给下一步，跨页结果走底部「操作结果」浮层并自清。接收、合成、播放各自报告状态。
@@ -18,11 +18,11 @@
 - **密度：**
   - 行高 ≥32pt，紧凑列表 ≥28pt。
   - 行内水平内边距 8，图标和文字之间 8。
-  - 分组间距 12，弹窗外边距 12–16。
+  - 分组间距 12，弹窗外边距 12 至 16。
 - **控件：** 统一 `.controlSize(.regular)`（macOS 约 22pt 高）。外层用 `frame(minHeight: 28)` 把点击区补足到 28；图标按钮做成 28×28 的方形点击区。
 - **圆角：**
   - 小控件 / 徽标：4。
-  - 行、输入框：6（GB 的 base）。
+  - 行、输入框：6。
   - 卡片：8。
   - 弹窗内分组：12。
   - 胶囊：`Capsule()`。
@@ -44,13 +44,13 @@
 
 ## AX：标识符、标签、给其他 agent 的约定
 - **identifier 命名：** `sonori.<区域>.<元素>[.<id>]`，例如：
-  - `sonori.lineup.row.<speakerID>`
-  - `sonori.lineup.row.<speakerID>.mute`
-  - `sonori.autoReceive.toggle`
+  - `sonori.lineup.preview.<sessionId>`
   - `sonori.settings.platform.<platform>`
-  - `sonori.capsule.open`
+  - `sonori.settings.about.checkButton`
+  - `sonori.capsule.panel`
+  - `sonori.bulletin.notchBadge`
   
-  identifier 在 `platforms/macos/Sources/SonoriMacOS/` 对应原生视图定义，测试与自动化使用同一标识。
+  identifier 在 `platforms/macos/Sources/SonoriMacOS/` 对应原生视图定义，测试与自动化使用同一标识。`.accessibilityIdentifier` 仅放在无障碍叶子元素上，绝不放在会遮蔽子元素标识的 `Group` 或外层包装容器上。
 - **label：** 每个纯图标按钮必须有 `.accessibilityLabel`，写成「动作 + 对象」，比如「静音 Alice」。状态用 `.accessibilityValue` 表达（「已开启」「正在说话」）。整行用 `.accessibilityElement(children: .combine)`。
 - **不只靠颜色：** 说话中、错误这类状态，除了颜色还要有图标或文字。
 - **键盘：** 所有可点元素都能用 Tab 聚焦，并支持 `.keyboardShortcut` / `.onKeyPress`（↑↓ 选行，空格切换）。

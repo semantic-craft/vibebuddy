@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Behavior regressions use temporary fake bundles; never install the real App."""
+import sys
+sys.dont_write_bytecode = True
+
 import importlib.util
 import json
 import os

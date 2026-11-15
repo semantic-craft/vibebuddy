@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Offline regression checks for scripts/check: its steps run on stub tools, never real keys."""
+import sys
+sys.dont_write_bytecode = True
+
 import importlib.util
 import os
 from pathlib import Path
@@ -39,6 +42,7 @@ class CheckTests(unittest.TestCase):
             self.assertIn("PATH", seen)
             self.assertEqual({"SONORI_DEVELOPMENT_CREDENTIALS", "XAI_API_KEY", "GEMINI_API_KEY"} & seen, set())
             steps = commands.read_text().splitlines()
+            self.assertIn("python3 -I -B scripts/check-architecture.py", steps)
             self.assertIn("swift test --package-path platforms/macos", steps)
             self.assertIn("cargo build --release -p sonori-host-api", steps)
 
@@ -67,6 +71,111 @@ class CheckTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as hide_ctx:
                 gate.check_macos_overlay_panel_invariants(Path(temp))
             self.assertIn("hidesOnDeactivate = true", str(hide_ctx.exception))
+
+    def test_repository_hygiene_passes_on_valid_structure(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "docs").mkdir()
+            (root / "README.md").write_text("# Test\n[Guide](docs/GUIDE.md)\n", encoding="utf-8")
+            (root / "docs" / "GUIDE.md").write_text("# Guide\n[Back](../README.md)\n", encoding="utf-8")
+            gate.check_repository_hygiene(root)
+
+    def test_repository_hygiene_fails_on_forbidden_path(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "LESSONS.md").write_text("# Forbidden\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn("LESSONS.md", str(ctx.exception))
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "Resources").mkdir()
+            (root / "Resources" / "AppIcon.png").write_bytes(b"fake png")
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn("Resources/AppIcon.png", str(ctx.exception))
+
+    def test_repository_hygiene_fails_on_broken_relative_link(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "README.md").write_text("[Missing](docs/NONEXISTENT.md)\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn("Broken markdown link", str(ctx.exception))
+
+    def test_repository_hygiene_fails_when_docs_markdown_exceeds_200_lines(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "docs").mkdir()
+            long_content = "\n".join(f"line {i}" for i in range(205)) + "\n"
+            (root / "docs" / "LONG.md").write_text(long_content, encoding="utf-8")
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn("exceeds 200 lines", str(ctx.exception))
+
+    def test_repository_hygiene_git_catches_forbidden_tracked_files_and_untracked_nested_long_markdown(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True)
+
+            (root / "README.md").write_text("# Ok\n", encoding="utf-8")
+            (root / ".env").write_text("SECRET=1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-f", ".env"], cwd=root, check=True, capture_output=True)
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn(".env", str(ctx.exception))
+
+            subprocess.run(["git", "rm", "-f", ".env"], cwd=root, check=True, capture_output=True)
+
+            (root / "bad.pyc").write_bytes(b"pyc")
+            subprocess.run(["git", "add", "-f", "bad.pyc"], cwd=root, check=True, capture_output=True)
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn("bad.pyc", str(ctx.exception))
+
+            subprocess.run(["git", "rm", "-f", "bad.pyc"], cwd=root, check=True, capture_output=True)
+
+            (root / "docs" / "sub").mkdir(parents=True)
+            long_content = "\n".join(f"line {i}" for i in range(205)) + "\n"
+            (root / "docs" / "sub" / "LONG.md").write_text(long_content, encoding="utf-8")
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn("exceeds 200 lines", str(ctx.exception))
+
+    def test_repository_hygiene_markdown_links_with_parentheses_and_url_encoding(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "docs").mkdir()
+            (root / "docs" / "spec_(v1).md").write_text("# Spec\n", encoding="utf-8")
+            (root / "docs" / "my file.md").write_text("# File\n", encoding="utf-8")
+            (root / "README.md").write_text(
+                "# Test\n"
+                "- [Spec](docs/spec_(v1).md)\n"
+                "- [Encoded](docs/my%20file.md)\n"
+                "- [Angle](<docs/my file.md>)\n"
+                "<!-- [Ignored Comment](docs/nonexistent.md) -->\n"
+                "`[Ignored Code](docs/nonexistent.md)`\n",
+                encoding="utf-8",
+            )
+            gate.check_repository_hygiene(root)
+
+    def test_repository_hygiene_fails_on_root_escaping_link(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "README.md").write_text("[Escapes](../outside.md)\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn("escapes repository root", str(ctx.exception))
 
 
 if __name__ == "__main__":

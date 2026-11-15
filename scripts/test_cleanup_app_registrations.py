@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+import sys
+sys.dont_write_bytecode = True
+
 import importlib.util
 from pathlib import Path
 import subprocess
