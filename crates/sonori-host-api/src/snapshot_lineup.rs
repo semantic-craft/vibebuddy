@@ -1,5 +1,6 @@
 use crate::projection::{
-    build_style_groups, effective_platform_link, speaker_display_name, DEFAULT_SYSTEM_VOICE,
+    build_style_groups, disambiguated_lineup_display_names, effective_platform_link,
+    speaker_display_name, DEFAULT_SYSTEM_VOICE,
 };
 use crate::snapshot::StyleGroupSnapshot;
 use crate::state::{
@@ -8,9 +9,9 @@ use crate::state::{
 use serde::{Deserialize, Serialize};
 use sonori_app::{LiveHostSession, StateBootstrap};
 use sonori_contract::{
-    persona_display_title, AppStoreSnapshot, AxIdentifier, OverriddenField, PlatformLink,
-    SpeakerDeliveryConfig, SpeakerIdentity, SummaryForm, VoiceProvider, VoiceResolution,
-    VoiceSource,
+    canonical_platforms, persona_display_title, AppStoreSnapshot, AxIdentifier, OverriddenField,
+    PlatformLink, SpeakerDeliveryConfig, SpeakerIdentity, SpeakerPolicy, SpeakerSnapshotEntry,
+    SummaryForm, VoiceProvider, VoiceResolution, VoiceSource,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,120 +133,257 @@ pub struct VoiceDrawerSnapshot {
     pub sample: ComboSampleSnapshot,
 }
 
+struct LineupCandidate {
+    platform_order_idx: usize,
+    platform_enabled: bool,
+    entry: SpeakerSnapshotEntry,
+    lifecycle: LineupLifecycleFilter,
+}
+
+fn speaker_project_path(identity: &SpeakerIdentity) -> Option<&str> {
+    if let Some(path) = identity.session_id.strip_prefix("project:") {
+        return Some(path);
+    }
+    if let Some((_, right)) = identity.session_id.split_once('|') {
+        if let Some(path) = right.strip_prefix("path:") {
+            return Some(path);
+        }
+    }
+    None
+}
+
+pub(crate) fn speaker_lifecycle(
+    core: &HostRuntimeCore,
+    identity: &SpeakerIdentity,
+    is_pinned: bool,
+) -> LineupLifecycleFilter {
+    if identity.is_platform_speaker() || is_pinned || core.is_isolated {
+        return LineupLifecycleFilter::Active;
+    }
+    let has_report = core.session.core.ephemeral.reports.iter().any(|r| {
+        &r.agent == identity || core.session.core.resolve_speaker(&r.agent) == *identity
+    });
+    if has_report {
+        return LineupLifecycleFilter::Active;
+    }
+    if let Some(path) = speaker_project_path(identity) {
+        if path.starts_with('/') && !std::path::Path::new(path).exists() {
+            return LineupLifecycleFilter::Inactive;
+        }
+    }
+    LineupLifecycleFilter::Active
+}
+
+fn build_speaker_card(
+    core: &HostRuntimeCore,
+    entry: SpeakerSnapshotEntry,
+    display_name: String,
+) -> LineupSpeakerCardSnapshot {
+    let (prov, _) = StateBootstrap::split_voice_token(&entry.voice_resolution.voice_id);
+    let voice_chip_label = match &entry.voice_resolution.source {
+        VoiceSource::Own => format!("自定义 · {}", entry.voice_resolution.voice_id),
+        VoiceSource::PlatformDefault => format!("跟随平台 · {}", entry.voice_resolution.voice_id),
+        VoiceSource::Speaker(parent) => {
+            format!("继承 {} · {}", parent.source, entry.voice_resolution.voice_id)
+        }
+    };
+    let card_ov = core
+        .session
+        .core
+        .settings
+        .speaker_delivery
+        .get(&entry.identity);
+    let mut overridden_fields = Vec::new();
+    if entry.overrides_defaults {
+        overridden_fields.push(OverriddenField::Voice);
+    }
+    if card_ov.is_some_and(|o| o.persona_id.is_some() || o.custom_delivery_cue.is_some()) {
+        overridden_fields.push(OverriddenField::Persona);
+    }
+    let last_rep = core
+        .session
+        .core
+        .ephemeral
+        .reports
+        .iter()
+        .rev()
+        .find(|r| {
+            r.agent == entry.identity
+                || core.session.core.resolve_speaker(&r.agent) == entry.identity
+        });
+    let cfg = core.session.core.settings.resolve_delivery(&entry.identity);
+    let scope_badge = if entry.identity.is_platform_speaker() {
+        "平台默认".to_string()
+    } else if entry.identity.is_project_speaker() {
+        "项目".to_string()
+    } else {
+        "会话".to_string()
+    };
+    let brand_tile = BrandTileSpec::for_platform(&entry.identity.source);
+    let is_selected = core.workbench.selected_speaker.as_ref() == Some(&entry.identity);
+    LineupSpeakerCardSnapshot {
+        identity: entry.identity,
+        resolved_speaker: entry.resolved_speaker,
+        display_name,
+        scope_badge,
+        brand_tile,
+        voice_resolution: entry.voice_resolution,
+        voice_chip_label,
+        provider_tile: BrandTileSpec::for_voice_provider(prov),
+        is_pinned: entry.is_pinned,
+        is_muted: cfg.muted,
+        overrides_defaults: entry.overrides_defaults,
+        overridden_fields,
+        rate_milli: cfg.rate_milli,
+        volume_milli: cfg.volume_milli,
+        last_report_excerpt: last_rep.map(|r| r.body_text.chars().take(80).collect()),
+        last_occurred_at_secs: last_rep.map(|r| r.occurred_at_secs),
+        is_selected,
+    }
+}
+
 pub(crate) fn project_lineup_wall(
     core: &HostRuntimeCore,
     store: &AppStoreSnapshot,
 ) -> LineupWallSnapshot {
     let selected_platform = core.workbench.selected_lineup_platform.as_deref();
     let query = core.workbench.lineup_search_query.trim().to_lowercase();
+    let canonical = canonical_platforms();
 
-    let platforms = store
-        .platforms
-        .iter()
-        .map(|p| {
-            let speaker_count = store
-                .speakers
-                .iter()
-                .filter(|s| s.identity.source == p.id)
-                .count();
-            let (link, link_label, _) = effective_platform_link(&core.session, p);
-            LineupPlatformRowSnapshot {
-                id: p.id.clone(),
-                name: p.name.clone(),
-                brand_tile: BrandTileSpec::for_platform(&p.id),
-                enabled: p.enabled,
-                awaits_opt_in: p.awaits_opt_in,
-                link,
-                link_label,
-                speaker_count,
-                default_voice_id: p.default_voice_id.clone(),
-                is_selected: selected_platform == Some(p.id.as_str()),
+    let mut candidates = Vec::new();
+    let mut platforms = Vec::with_capacity(store.platforms.len());
+
+    for (platform_order_idx, p) in store.platforms.iter().enumerate() {
+        let speaker_policy = canonical
+            .iter()
+            .find(|c| c.id == p.id)
+            .map(|c| c.speaker_policy)
+            .unwrap_or(SpeakerPolicy::Platform);
+        let plat_id = SpeakerIdentity::platform_speaker(&p.id);
+        let plat_entry = store
+            .speakers
+            .iter()
+            .find(|s| s.identity == plat_id)
+            .cloned()
+            .unwrap_or_else(|| SpeakerSnapshotEntry {
+                identity: plat_id.clone(),
+                resolved_speaker: core.session.core.resolve_speaker(&plat_id),
+                voice_resolution: core.session.core.resolve_voice(&plat_id, DEFAULT_SYSTEM_VOICE),
+                is_pinned: core.session.core.settings.pinned_speakers.contains(&plat_id),
+                overrides_defaults: false,
+            });
+
+        let mut platform_entries = vec![plat_entry];
+        if speaker_policy == SpeakerPolicy::Project {
+            for s in &store.speakers {
+                if s.identity.source == p.id && s.identity.is_project_speaker() {
+                    platform_entries.push(s.clone());
+                }
             }
-        })
-        .collect();
-
-    let mut muted_count = 0usize;
-    let mut speakers = Vec::new();
-    for entry in &store.speakers {
-        let cfg = core.session.core.settings.resolve_delivery(&entry.identity);
-        if cfg.muted {
-            muted_count += 1;
         }
-        if selected_platform.is_some_and(|plat| entry.identity.source != plat) {
+
+        let mut active_for_platform = 0usize;
+        for entry in platform_entries {
+            let lifecycle = speaker_lifecycle(core, &entry.identity, entry.is_pinned);
+            if lifecycle == LineupLifecycleFilter::Active {
+                active_for_platform += 1;
+            }
+            candidates.push(LineupCandidate {
+                platform_order_idx,
+                platform_enabled: p.enabled,
+                entry,
+                lifecycle,
+            });
+        }
+
+        let (link, link_label, _) = effective_platform_link(&core.session, p);
+        platforms.push(LineupPlatformRowSnapshot {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            brand_tile: BrandTileSpec::for_platform(&p.id),
+            enabled: p.enabled,
+            awaits_opt_in: p.awaits_opt_in,
+            link,
+            link_label,
+            speaker_count: if p.enabled { active_for_platform } else { 0 },
+            default_voice_id: p.default_voice_id.clone(),
+            is_selected: selected_platform == Some(p.id.as_str()),
+        });
+    }
+
+    let all_identities: Vec<SpeakerIdentity> =
+        candidates.iter().map(|c| c.entry.identity.clone()).collect();
+    let display_names = disambiguated_lineup_display_names(&all_identities);
+
+    let mut active_speaker_count = 0usize;
+    let mut inactive_speaker_count = 0usize;
+    let mut filtered = Vec::new();
+    for cand in candidates {
+        let in_platform_scope = match selected_platform {
+            Some(plat) => cand.entry.identity.source == plat,
+            None => cand.platform_enabled,
+        };
+        if !in_platform_scope {
             continue;
         }
-        let display_name = speaker_display_name(&entry.identity);
+        let display_name = display_names
+            .get(&cand.entry.identity)
+            .cloned()
+            .unwrap_or_else(|| speaker_display_name(&cand.entry.identity));
         if !query.is_empty()
             && !display_name.to_lowercase().contains(&query)
-            && !entry.voice_resolution.voice_id.to_lowercase().contains(&query)
+            && !cand.entry.voice_resolution.voice_id.to_lowercase().contains(&query)
         {
             continue;
         }
-        let (prov, _) = StateBootstrap::split_voice_token(&entry.voice_resolution.voice_id);
-        let voice_chip_label = match &entry.voice_resolution.source {
-            VoiceSource::Own => format!("自定义 · {}", entry.voice_resolution.voice_id),
-            VoiceSource::PlatformDefault => format!("跟随平台 · {}", entry.voice_resolution.voice_id),
-            VoiceSource::Speaker(parent) => {
-                format!("继承 {} · {}", parent.source, entry.voice_resolution.voice_id)
-            }
-        };
-        let card_ov = core
-            .session
-            .core
-            .settings
-            .speaker_delivery
-            .get(&entry.identity);
-        let mut overridden_fields = Vec::new();
-        if entry.overrides_defaults {
-            overridden_fields.push(OverriddenField::Voice);
+        match cand.lifecycle {
+            LineupLifecycleFilter::Active => active_speaker_count += 1,
+            LineupLifecycleFilter::Inactive => inactive_speaker_count += 1,
         }
-        if card_ov.is_some_and(|o| o.persona_id.is_some() || o.custom_delivery_cue.is_some()) {
-            overridden_fields.push(OverriddenField::Persona);
+        if cand.lifecycle == core.workbench.lineup_lifecycle_filter {
+            let name_lower = display_name.to_lowercase();
+            filtered.push((cand, display_name, name_lower));
         }
-        let last_rep = core
-            .session
-            .core
-            .ephemeral
-            .reports
-            .iter()
-            .rev()
-            .find(|r| r.agent == entry.identity);
-        speakers.push(LineupSpeakerCardSnapshot {
-            identity: entry.identity.clone(),
-            resolved_speaker: entry.resolved_speaker.clone(),
-            display_name,
-            scope_badge: if entry.identity.is_platform_speaker() {
-                "平台默认".to_string()
-            } else if entry.identity.is_project_speaker() {
-                "项目".to_string()
-            } else {
-                "会话".to_string()
-            },
-            brand_tile: BrandTileSpec::for_platform(&entry.identity.source),
-            voice_resolution: entry.voice_resolution.clone(),
-            voice_chip_label,
-            provider_tile: BrandTileSpec::for_voice_provider(prov),
-            is_pinned: entry.is_pinned,
-            is_muted: cfg.muted,
-            overrides_defaults: entry.overrides_defaults,
-            overridden_fields,
-            rate_milli: cfg.rate_milli,
-            volume_milli: cfg.volume_milli,
-            last_report_excerpt: last_rep.map(|r| r.body_text.chars().take(80).collect()),
-            last_occurred_at_secs: last_rep.map(|r| r.occurred_at_secs),
-            is_selected: core.workbench.selected_speaker.as_ref() == Some(&entry.identity),
-        });
+    }
+
+    filtered.sort_by(|a, b| {
+        let a_scope = if a.0.entry.identity.is_platform_speaker() { 0u8 } else { 1u8 };
+        let b_scope = if b.0.entry.identity.is_platform_speaker() { 0u8 } else { 1u8 };
+        (
+            a.0.platform_order_idx,
+            a_scope,
+            !a.0.entry.is_pinned,
+            &a.2,
+            &a.0.entry.identity.session_id,
+        )
+            .cmp(&(
+                b.0.platform_order_idx,
+                b_scope,
+                !b.0.entry.is_pinned,
+                &b.2,
+                &b.0.entry.identity.session_id,
+            ))
+    });
+
+    let mut muted_count = 0usize;
+    let mut speakers = Vec::with_capacity(filtered.len());
+    for (cand, display_name, _) in filtered {
+        let card = build_speaker_card(core, cand.entry, display_name);
+        if card.is_muted {
+            muted_count += 1;
+        }
+        speakers.push(card);
     }
 
     LineupWallSnapshot {
         window_title: "阵容".to_string(),
-        subtitle: format!("{} 个声音配置 · {} 个项目已静音", store.speakers.len(), muted_count),
+        subtitle: format!("{} 个声音配置 · {} 个项目已静音", speakers.len(), muted_count),
         selected_platform_id: core.workbench.selected_lineup_platform.clone(),
         lifecycle_filter: core.workbench.lineup_lifecycle_filter,
         search_query: core.workbench.lineup_search_query.clone(),
         is_search_focused: core.session.machine.is_search_focused,
-        active_speaker_count: store.speakers.len(),
-        inactive_speaker_count: 0,
+        active_speaker_count,
+        inactive_speaker_count,
         muted_speaker_count: muted_count,
         pending_queue_count: store.pending_queue_count,
         platforms,

@@ -41,6 +41,9 @@ mod settings;
 #[path = "c_abi_roundtrip/deepseek.rs"]
 mod deepseek;
 
+#[path = "c_abi_roundtrip/lineup.rs"]
+mod lineup;
+
 #[test]
 fn c_abi_version_and_null_pointer_safety() {
     assert_eq!(sonori_host_api_version(), SONORI_HOST_API_VERSION);
