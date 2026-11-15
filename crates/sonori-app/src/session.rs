@@ -111,12 +111,44 @@ impl LiveHostSession {
         text: String,
     ) -> RuntimeCommand {
         let config = self.core.settings.resolve_delivery(speaker);
+        let persona_id = self.core.settings.resolve_persona_id(speaker);
+        let instructions = sonori_contract::resolve_voice_style_instructions(
+            persona_id.as_deref(),
+            config.delivery_id.as_deref(),
+            &config.custom_delivery_cue,
+        );
         let (provider, voice_id) = self.resolve_speaker_voice(speaker);
         RuntimeCommand::AuditionVoice {
             speaker: speaker.clone(),
             provider,
             voice_id,
+            instructions,
             text,
+            rate: config.rate_milli as f32 / 1000.0,
+            volume: config.volume_milli as f32 / 1000.0,
+        }
+    }
+
+    pub fn preview_persona_command(&self, persona_id: &str) -> RuntimeCommand {
+        let speaker = SpeakerIdentity::platform_speaker("codex");
+        let sample_text = match persona_id {
+            "sajiao" => "主人，人家已经乖乖把所有测试都跑完啦，快夸夸我嘛！",
+            "serious" => "据最新工作进展显示，当前工程各项重点改动已全面落地，全套自动化核验均顺利通过，整体运行平稳有序。",
+            "coquettish" => "任务搞定啦，全部测试都顺顺利利通过啰！",
+            "sultry" => "慢慢把你的任务都处理好了，来听听结果吧。",
+            "huola" => "三下五除二给你整明白了，干脆利落，直接验收吧！",
+            _ => "已完成当前任务，测试全部通过。",
+        };
+        let config = self.core.settings.resolve_delivery(&speaker);
+        let (provider, voice_id) = self.resolve_speaker_voice(&speaker);
+        let instructions =
+            sonori_contract::resolve_voice_style_instructions(Some(persona_id), None, "");
+        RuntimeCommand::AuditionVoice {
+            speaker,
+            provider,
+            voice_id,
+            instructions,
+            text: sample_text.to_string(),
             rate: config.rate_milli as f32 / 1000.0,
             volume: config.volume_milli as f32 / 1000.0,
         }
@@ -168,10 +200,17 @@ impl LiveHostSession {
         if config.muted {
             return None;
         }
+        let persona_id = self.core.settings.resolve_persona_id(speaker);
+        let instructions = sonori_contract::resolve_voice_style_instructions(
+            persona_id.as_deref(),
+            config.delivery_id.as_deref(),
+            &config.custom_delivery_cue,
+        );
         let (provider, voice_id) = self.resolve_speaker_voice(speaker);
         Some(VoiceDispatchTarget {
             provider,
             voice_id,
+            instructions,
             rate: config.rate_milli as f32 / 1000.0,
             volume: config.volume_milli as f32 / 1000.0,
         })
@@ -186,6 +225,7 @@ impl LiveHostSession {
                     speaker: speaker.clone(),
                     provider: target.provider,
                     voice_id: target.voice_id,
+                    instructions: target.instructions,
                     text: text.clone(),
                     task_context: task_context.clone(),
                     persona_id: self.core.settings.resolve_persona_id(speaker),
@@ -204,6 +244,7 @@ impl LiveHostSession {
                     speaker: speaker.clone(),
                     provider: target.provider,
                     voice_id: target.voice_id,
+                    instructions: None,
                     text: format!("播报失败：{:?}", reason),
                     task_context: None,
                     persona_id: None,
@@ -272,6 +313,7 @@ impl LiveHostSession {
                     speaker: SpeakerIdentity::platform_speaker("codex"),
                     provider: Some(*provider),
                     voice_id: Self::default_voice_for_provider(*provider).to_string(),
+                    instructions: None,
                     text: "你好，这是 Sonori 服务商连接测试。".to_string(),
                     rate: 1.0,
                     volume: 1.0,
@@ -288,16 +330,8 @@ impl LiveHostSession {
                 self.audition_speaker(&speaker, "Codex 已完成当前任务，测试全部通过。".to_string());
             }
             UserIntent::PreviewPersona { persona_id } => {
-                let speaker = SpeakerIdentity::platform_speaker("codex");
-                let sample_text = match persona_id.as_str() {
-                    "sajiao" => "主人，人家已经乖乖把所有测试都跑完啦，快夸夸我嘛！",
-                    "serious" => "报告：当前代码改动已完成并通过全部自动化检查。",
-                    "coquettish" => "任务搞定啦，全部测试都顺顺利利通过啰！",
-                    "sultry" => "慢慢把你的任务都处理好了，来听听结果吧。",
-                    "huola" => "三下五除二给你整明白了，干脆利落，直接验收吧！",
-                    _ => "已完成当前任务，测试全部通过。",
-                };
-                self.audition_speaker(&speaker, sample_text.to_string());
+                self.runtime
+                    .dispatch(self.preview_persona_command(persona_id));
             }
             UserIntent::ToggleQuiet { enabled } => {
                 self.machine

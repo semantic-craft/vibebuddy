@@ -26,6 +26,7 @@ pub enum AudioWorkerCommand {
         speaker: SpeakerIdentity,
         provider: Option<VoiceProvider>,
         voice_id: String,
+        instructions: Option<String>,
         spoken_text: String,
         rate: f32,
         volume: f32,
@@ -36,6 +37,7 @@ pub enum AudioWorkerCommand {
         speaker: SpeakerIdentity,
         provider: Option<VoiceProvider>,
         voice_id: String,
+        instructions: Option<String>,
         text: String,
         rate: f32,
         volume: f32,
@@ -48,6 +50,7 @@ pub enum AudioWorkerCommand {
 pub struct SynthesisJob<'a, F: Fn() -> bool> {
     pub provider: Option<VoiceProvider>,
     pub voice_id: &'a str,
+    pub instructions: Option<&'a str>,
     pub text: &'a str,
     pub rate: f32,
     pub volume: f32,
@@ -245,6 +248,7 @@ where
                         speaker: _,
                         provider,
                         voice_id,
+                        instructions,
                         spoken_text,
                         rate,
                         volume,
@@ -274,6 +278,7 @@ where
                         let job = SynthesisJob {
                             provider,
                             voice_id: &voice_id,
+                            instructions: instructions.as_deref(),
                             text: &spoken_text,
                             rate,
                             volume,
@@ -326,6 +331,7 @@ where
                         speaker: _,
                         provider,
                         voice_id,
+                        instructions,
                         text,
                         rate,
                         volume,
@@ -351,6 +357,7 @@ where
                         let job = SynthesisJob {
                             provider,
                             voice_id: &voice_id,
+                            instructions: instructions.as_deref(),
                             text: &text,
                             rate,
                             volume,
@@ -408,6 +415,7 @@ mod tests {
         let job = SynthesisJob {
             provider: Some(VoiceProvider::Deepseek),
             voice_id: "tide",
+            instructions: None,
             text: &text,
             rate: 1.6,
             volume: 1.0,
@@ -495,6 +503,7 @@ mod tests {
             let job = SynthesisJob {
                 provider,
                 voice_id: "zh-CN-XiaoxiaoNeural",
+                instructions: None,
                 text,
                 rate: 1.0,
                 volume: 0.0,
@@ -537,6 +546,7 @@ mod tests {
                 speaker: SpeakerIdentity::platform_speaker("codex"),
                 provider: None,
                 voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
+                instructions: None,
                 spoken_text: "   ".to_string(),
                 rate: 1.0,
                 volume: 0.0,
@@ -550,6 +560,7 @@ mod tests {
                 speaker: SpeakerIdentity::platform_speaker("codex"),
                 provider: Some(VoiceProvider::Openai),
                 voice_id: "alloy".to_string(),
+                instructions: None,
                 spoken_text: "Hello world".to_string(),
                 rate: 1.0,
                 volume: 0.0,
@@ -592,6 +603,7 @@ mod tests {
         let openai_job = SynthesisJob {
             provider: Some(VoiceProvider::Openai),
             voice_id: "alloy",
+            instructions: None,
             text: "Speed once test.",
             rate: 1.5,
             volume: 0.0,
@@ -634,6 +646,7 @@ mod tests {
         let gemini_job = SynthesisJob {
             provider: Some(VoiceProvider::Gemini),
             voice_id: "Kore",
+            instructions: None,
             text: "Client rate test.",
             rate: 1.5,
             volume: 0.0,

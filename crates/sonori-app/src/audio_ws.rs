@@ -241,7 +241,7 @@ pub(crate) fn execute_cloud_tts_job_with_clock<F: Fn() -> bool>(
                 target_language: "zh-CN".to_string(),
                 catalog_voice_language: Some("zh-CN".to_string()),
                 model: None,
-                instructions: None,
+                instructions: job.instructions.map(str::to_string),
                 speed: resolved_rate,
                 pitch_steps: 0,
                 volume_percent,
@@ -458,6 +458,7 @@ mod tests {
         let job = SynthesisJob {
             provider: Some(VoiceProvider::EdgeTTS),
             voice_id: "zh-CN-XiaoxiaoNeural",
+            instructions: None,
             text: "First check",
             rate: 1.25,
             volume: 1.0,
@@ -643,6 +644,7 @@ mod tests {
         let job = SynthesisJob {
             provider: Some(VoiceProvider::Qwen),
             voice_id: "Cherry",
+            instructions: None,
             text: &long_text,
             rate: 1.5,
             volume: 1.0,

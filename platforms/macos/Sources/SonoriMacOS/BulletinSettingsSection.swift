@@ -5,7 +5,6 @@ public struct GeminiDecisionTriageBar: View {
     public let settings: BulletinSettingsSnapshot
     @State private var isEditingKey = false
     @State private var keyDraft = ""
-    @Environment(\.colorScheme) private var colorScheme
 
     public init(bridge: SonoriBridge, settings: BulletinSettingsSnapshot) {
         self.bridge = bridge
@@ -14,6 +13,7 @@ public struct GeminiDecisionTriageBar: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            Divider().padding(.vertical, 2)
             Toggle(
                 "云端智能预分诊（Gemini Decision API）",
                 isOn: Binding(
@@ -29,7 +29,7 @@ public struct GeminiDecisionTriageBar: View {
             .accessibilityIdentifier("sonori.settings.announce.decisionTriage")
 
             Text("开启且已配置 Gemini Key 时先以 1.5s 超时裁决切入角与脉络裁剪；超时或关闭时自动 0ms 本地判定")
-                .font(.system(size: 11))
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 8) {
@@ -38,7 +38,7 @@ public struct GeminiDecisionTriageBar: View {
                         ? "Gemini 密钥已就绪（\(settings.geminiDecisionStatusText)）"
                         : "未配置 Gemini API Key（复用 Gemini 密钥槽）"
                 )
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(settings.geminiDecisionKeyConfigured ? Color.green : .secondary)
                 .accessibilityIdentifier("sonori.settings.announce.decisionKeyStatus")
 
@@ -52,7 +52,7 @@ public struct GeminiDecisionTriageBar: View {
                     isEditingKey.toggle()
                     keyDraft = ""
                 }
-                .controlSize(.small)
+                .controlSize(.regular)
                 .accessibilityIdentifier("sonori.settings.announce.decisionKey")
 
                 if settings.geminiDecisionKeyConfigured {
@@ -60,7 +60,7 @@ public struct GeminiDecisionTriageBar: View {
                         _ = try? bridge.dispatchCredentialAction(.deleteVoiceKey(provider: .gemini))
                         isEditingKey = false
                     }
-                    .controlSize(.small)
+                    .controlSize(.regular)
                 }
             }
 
@@ -68,7 +68,7 @@ public struct GeminiDecisionTriageBar: View {
                 HStack(spacing: 8) {
                     SecureField("输入 Gemini API Key", text: $keyDraft)
                         .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
+                        .controlSize(.regular)
                     Button("保存") {
                         let trimmed = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
@@ -76,16 +76,11 @@ public struct GeminiDecisionTriageBar: View {
                         isEditingKey = false
                         keyDraft = ""
                     }
-                    .controlSize(.small)
+                    .controlSize(.regular)
                     .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
-                .fill(CalmNativeTheme.Surface.card(colorScheme))
-        )
     }
 }
 

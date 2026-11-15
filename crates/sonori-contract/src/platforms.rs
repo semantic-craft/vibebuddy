@@ -245,7 +245,7 @@ impl QuickPresetId {
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Self::Serious => "新闻播音员：正式、克制、吐字清晰",
+            Self::Serious => "中国《新闻联播》风格：字正腔圆、庄重铿锵、宏阔权威",
             Self::Sajiao => "软糯黏人，爱撒娇求夸，带一点小得意",
             Self::Coquettish => "清甜轻快，带一点小俏皮",
             Self::Sultry => "慵懒温柔，略带俏皮暧昧",

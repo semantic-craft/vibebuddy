@@ -340,6 +340,7 @@ fn main() {
             let job = SynthesisJob {
                 provider: Some(VoiceProvider::Qwen),
                 voice_id: "Cherry",
+                instructions: None,
                 text: "Qwen runtime playback check.",
                 rate: 1.4,
                 volume: 0.0,
@@ -431,6 +432,7 @@ fn main() {
             let job = SynthesisJob {
                 provider: Some(VoiceProvider::EdgeTTS),
                 voice_id: "zh-CN-XiaoxiaoNeural",
+                instructions: None,
                 text: "Edge skew retry check.",
                 rate: 1.2,
                 volume: 0.0,
@@ -498,6 +500,7 @@ fn main() {
             let job = SynthesisJob {
                 provider: Some(VoiceProvider::EdgeTTS),
                 voice_id: "zh-CN-XiaoxiaoNeural",
+                instructions: None,
                 text: "Truncated stream.",
                 rate: 1.0,
                 volume: 0.0,
@@ -575,6 +578,7 @@ fn main() {
             let job = SynthesisJob {
                 provider: Some(VoiceProvider::Qwen),
                 voice_id: "Cherry",
+                instructions: None,
                 text: "Stalled WS.",
                 rate: 1.0,
                 volume: 0.0,

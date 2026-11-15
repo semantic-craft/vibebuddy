@@ -437,3 +437,89 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
     session.shutdown();
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
+    use sonori_audio::{build_provider_request, ProviderSynthesisConfig};
+    use sonori_contract::{persona_display_title, QuickPresetId, VoiceProvider};
+
+    assert_eq!(persona_display_title(Some("serious")), "新闻联播");
+    assert!(QuickPresetId::Serious.subtitle().contains("中国《新闻联播》"));
+
+    let core = CoreState::default();
+    let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        hook_port: None,
+        hook_token_file: None,
+        data_directory: None,
+        preview_mode: true,
+        source_preferences: core.settings.preferences.clone(),
+    });
+    let mut session = LiveHostSession::new(core, runtime, None);
+    session.apply_user_intent(UserIntent::PreviewPersona {
+        persona_id: "serious".to_string(),
+    });
+
+    let (preview_text, preview_instructions) = match session.preview_persona_command("serious") {
+        RuntimeCommand::AuditionVoice {
+            text,
+            instructions: Some(instr),
+            ..
+        } => {
+            assert_eq!(
+                text,
+                "据最新工作进展显示，当前工程各项重点改动已全面落地，全套自动化核验均顺利通过，整体运行平稳有序。"
+            );
+            assert!(instr.contains("《新闻联播》"));
+            (text, instr)
+        }
+        other => panic!("expected AuditionVoice with instructions, got {other:?}"),
+    };
+
+    let openai_spec = build_provider_request(&ProviderSynthesisConfig {
+        provider: VoiceProvider::Openai,
+        voice_id: "marin".to_string(),
+        text: preview_text.clone(),
+        api_key: Some("sk-test".to_string()),
+        target_language: "zh-CN".to_string(),
+        catalog_voice_language: Some("zh-CN".to_string()),
+        model: None,
+        instructions: Some(preview_instructions.clone()),
+        speed: 1.0,
+        pitch_steps: 0,
+        volume_percent: 100,
+        qwen_endpoint: None,
+        request_id: None,
+        edge_now_unix_secs: None,
+        edge_clock_skew_secs: None,
+    })
+    .expect("openai wire spec");
+    assert_eq!(
+        openai_spec.body_json.as_ref().unwrap()["instructions"],
+        serde_json::Value::String(preview_instructions.clone())
+    );
+
+    let gemini_spec = build_provider_request(&ProviderSynthesisConfig {
+        provider: VoiceProvider::Gemini,
+        voice_id: "Kore".to_string(),
+        text: preview_text,
+        api_key: Some("gm-test".to_string()),
+        target_language: "zh-CN".to_string(),
+        catalog_voice_language: Some("zh-CN".to_string()),
+        model: None,
+        instructions: Some(preview_instructions.clone()),
+        speed: 1.0,
+        pitch_steps: 0,
+        volume_percent: 100,
+        qwen_endpoint: None,
+        request_id: None,
+        edge_now_unix_secs: None,
+        edge_clock_skew_secs: None,
+    })
+    .expect("gemini wire spec");
+    let gemini_ann = &gemini_spec.body_json.as_ref().unwrap()["input"][0]["content"][0]["annotations"][0];
+    assert_eq!(gemini_ann["type"], "speech_metadata");
+    assert_eq!(gemini_ann["style"], preview_instructions);
+
+    session.shutdown();
+}

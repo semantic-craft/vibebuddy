@@ -12,11 +12,15 @@ pub fn split_editorial_prompt(prompt: &str) -> (Option<&str>, &str) {
     }
 }
 
+pub fn is_xinwen_lianbo_persona(persona_id: Option<&str>) -> bool {
+    matches!(persona_id.map(str::trim), Some("serious"))
+}
+
 pub fn persona_editorial_cue(persona_id: Option<&str>, custom_hint: &str) -> String {
     let custom = custom_hint.trim();
     let base = match persona_id.map(str::trim).filter(|s| !s.is_empty()) {
         None | Some("standard") | Some("default") => "",
-        Some("serious") => "人设语气：沉稳克制、条理明晰，保持新闻编辑般的可靠感，同时维持自然口语流畅度。",
+        Some("serious") => "播音人设：中国中央电视台《新闻联播》资深主播与主任编辑——端庄宏阔、字正腔圆、庄重铿锵、客观权威，用凝练典雅的广播书面语播报进展。",
         Some("sajiao") => "人设语气：带点软糯撒娇求夸的小语气，轻松亲近、尾音活泼，但不含糊结论与风险。",
         Some("coquettish") => "人设语气：清甜轻快、带一点小俏皮的搭档口吻，点到为止，结论照样干净利落。",
         Some("sultry") => "人设语气：慵懒松弛、温和带点轻熟俏皮的私聊口吻，语速从容不拖沓。",
@@ -83,6 +87,29 @@ pub fn build_broadcast_briefing_prompt(job: &SummaryJob) -> String {
         SummaryForm::Standard => "篇幅适中连贯（2 至 4 句自然口语，中文约 70 至 200 字，交代结论与依据）",
         SummaryForm::Detailed => "篇幅充分有条理（3 至 6 句展开，中文约 140 至 340 字，覆盖结论、依据与风险边界）",
     };
+    if is_xinwen_lianbo_persona(job.persona_id.as_deref()) {
+        let mission_cue = if plan.include_mission {
+            "背景承接：当前为重要启动节点或阶段性收官汇总，导语须高屋建瓴点明工程总体目标与全局进展，展现扎实推进态势。"
+        } else {
+            "背景承接：当前为后续推进回合，按《新闻联播》简讯快报规格直切本轮最新进展、关键突破或待审定事项，不重复前期立项背景。"
+        };
+        return format!(
+            "你是中国中央电视台《新闻联播》资深整点播音员与主任编辑。请将当前工程回报编撰成端庄大气、字正腔圆、可直接整点口播的《新闻联播》风格纯文本播报稿。\n\
+{length_budget}\n\
+{persona_cue}\n\
+{}\n{}\n{mission_cue}\n\
+表达准则：\n\
+- 自然运用《新闻联播》庄重典雅的广播书面语与四字格节奏（如「据最新工作进展显示」「最新核验结果表明」「各项重点改造全面落地」「整体运行平稳有序」「取得阶段性积极成效」「各项指标均符合预期」），起首句式应随内容自然变化，切忌每条都机械套用同一个开头，也禁止在句首加带冒号的「本台消息：」「快讯：」标签。\n\
+- 全程使用客观庄重的第三人称宏观叙事，严禁出现「我」「你」「咱们」「搞定啦」「等你拍板」「我已为您……」等私聊搭档词或客服腔。\n\
+- 遇到报错或阻塞时客观沉稳通报（「核查发现，当前某环节仍存在异常阻滞，相关排查处置工作正抓紧推进」）；需要用户确认或选择方案时，以庄重审定语收束（「目前相关备选方案已完成论证比选，下一步具体实施路径仍有待进一步审定部署」）。\n\
+- 将原始目录名、文件名、函数/类型标识符与命令参数化为典雅自然的中文工程表述，不提 Antigravity、Codex、Claude、Gemini、Agent、智能体、助手；严格区分已验证事实与后续规划，仅输出纯文本播报稿，禁用 Markdown、列表符号、反引号或 JSON。{EDITORIAL_PAYLOAD_MARKER}\
+工作区线索：{workspace_hint}\n目标语言：{}\n{context_line}本轮回报原文：\n{}",
+            plan.angle.guidance(),
+            plan.pace.guidance(),
+            job.target_lang,
+            job.raw_body
+        );
+    }
     let mission_cue = if plan.include_mission {
         "背景承接：当前为启动或阶段总结节点，可顺带一句话点明整体推进脉络或立意。"
     } else {
@@ -282,4 +309,76 @@ fn contains_cjk(text: &str) -> bool {
             || ('\u{3400}'..='\u{9FFF}').contains(&c)
             || ('\u{AC00}'..='\u{D7AF}').contains(&c)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::triage::{LeadAngle, NarrativePace};
+    use sonori_contract::SummaryProvider;
+
+    fn sample_job(persona_id: Option<&str>, task_context: &str, triage_plan: Option<EditorialPlan>) -> SummaryJob {
+        SummaryJob {
+            report_id: "rep-serious".into(),
+            speaker_title: "桌面语音工程".into(),
+            is_opening: false,
+            manual_retry: false,
+            raw_body: "已完成核心链路改造，备选方案待确认。".into(),
+            task_context: task_context.into(),
+            persona_prompt: String::new(),
+            persona_id: persona_id.map(str::to_string),
+            triage_plan,
+            reading_mode_original_language: false,
+            target_lang: "zh-CN".into(),
+            voice_locale: Some("zh-CN".into()),
+            form: SummaryForm::Standard,
+            primary_provider: SummaryProvider::Openai,
+            fallback_provider: None,
+            cancelled: false,
+        }
+    }
+
+    #[test]
+    fn serious_persona_uses_authentic_xinwen_lianbo_turn1_and_followup_prompts() {
+        let turn1_ctx = "会话轮次=第1轮 | 立项初衷=重塑新闻播报风格 | 本轮指令=启动改造";
+        let turn1_plan = EditorialPlan {
+            angle: LeadAngle::ProgressSummary,
+            pace: NarrativePace::Conversational,
+            include_mission: true,
+            pruned_context: Some(turn1_ctx.into()),
+        };
+        let prompt1 = build_broadcast_briefing_prompt(&sample_job(Some("serious"), turn1_ctx, Some(turn1_plan)));
+        let (sys1, user1) = split_editorial_prompt(&prompt1);
+        let sys1 = sys1.expect("system prompt");
+        assert!(sys1.contains("《新闻联播》"));
+        assert!(sys1.contains("四字格节奏"));
+        assert!(sys1.contains("严禁出现"));
+        assert!(sys1.contains("第三人称宏观叙事"));
+        assert!(!sys1.contains("带上一句「等你拍板」"));
+        assert!(user1.contains("立项初衷=重塑新闻播报风格"));
+
+        let turn3_ctx = "会话轮次=第3轮 | 立项初衷=重塑新闻播报风格 | 已完成脉络=第1轮:定稿；第2轮:联调 | 本轮指令=确认方案";
+        let turn3_plan = plan_locally("已完成备选方案比选，是否按方案 A 部署？", Some(turn3_ctx), false);
+        assert_eq!(turn3_plan.angle, LeadAngle::DecisionFirst);
+        assert!(!turn3_plan.include_mission);
+        let prompt3 = build_broadcast_briefing_prompt(&sample_job(Some("serious"), turn3_ctx, Some(turn3_plan)));
+        let (sys3, user3) = split_editorial_prompt(&prompt3);
+        let sys3 = sys3.expect("system prompt");
+        assert!(sys3.contains("简讯快报"));
+        assert!(sys3.contains("仍有待进一步审定部署"));
+        assert!(!sys3.contains("带上一句「等你拍板」"));
+        assert!(!user3.contains("立项初衷="));
+        assert!(!user3.contains("已完成脉络="));
+    }
+
+    #[test]
+    fn sanitize_spoken_briefing_strips_mechanical_prefix_and_keeps_xinwen_prose() {
+        let raw = "本台消息：据最新工作进展显示，当前工程各项重点改造已全面落地，整体运行平稳有序。";
+        let cleaned = sanitize_spoken_briefing(raw, 4, 200);
+        assert!(!cleaned.contains("本台消息："));
+        assert_eq!(
+            cleaned,
+            "据最新工作进展显示，当前工程各项重点改造已全面落地，整体运行平稳有序。"
+        );
+    }
 }
