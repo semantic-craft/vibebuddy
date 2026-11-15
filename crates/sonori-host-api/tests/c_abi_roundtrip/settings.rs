@@ -191,7 +191,7 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
         SONORI_STATUS_OK
     );
     let audible = read_snapshot(runtime);
-    assert!(audible.now_playing.voice_summary.contains("撒娇"));
+    assert!(audible.now_playing.voice_summary.contains("元气捧场"));
     assert!(audible.now_playing.voice_summary.contains("1.3x"));
     assert!(!audible.capsule.is_visible);
     unsafe { sonori_runtime_destroy(runtime) };
@@ -272,4 +272,176 @@ fn set_speaker_persona_updates_drawer_and_hook_bind_failure_surfaces_over_c_abi(
     );
 
     unsafe { sonori_runtime_destroy(runtime) };
+}
+
+#[test]
+fn c_abi_skip_playback_clears_speaking_and_preserves_following_queued_item() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "setPlatformEnabled", "platform_id": "codex", "enabled": true })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(dispatch_json(rt, json!({ "intent": "setPaused", "paused": true })), SONORI_STATUS_OK);
+
+    let agent = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/sonori".to_string(),
+    };
+    for (idx, id) in [(1, "rep-skip-1"), (2, "rep-skip-2")] {
+        let ev = IngestEvent {
+            report_id: id.to_string(),
+            agent: agent.clone(),
+            is_opening: false,
+            body_text: format!("待跳过测试回报 {idx}"),
+            task_context: None,
+            locator: None,
+            occurred_at_secs: 1_700_000_300 + idx,
+            received_at_secs: 1_700_000_300 + idx,
+            source_time_unknown: false,
+            prepared_status: false,
+        };
+        assert_eq!(dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })), SONORI_STATUS_OK);
+    }
+
+    assert_eq!(dispatch_json(rt, json!({ "intent": "setPaused", "paused": false })), SONORI_STATUS_OK);
+    let started = PlaybackTransition::Started {
+        report_id: "rep-skip-1".to_string(),
+        generation: GenerationId(1),
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "playbackTransition", "transition": started })),
+        SONORI_STATUS_OK
+    );
+
+    let speaking = read_snapshot(rt);
+    assert_eq!(speaking.menu_bar.bell_state, SuzuBellState::Speaking);
+    assert_eq!(speaking.menu_bar.pending_queue_count, 2);
+    assert_eq!(speaking.now_playing.active_report_id.as_deref(), Some("rep-skip-1"));
+
+    assert_eq!(dispatch_json(rt, json!({ "intent": "skipPlayback" })), SONORI_STATUS_OK);
+
+    let after_skip = read_snapshot(rt);
+    assert_ne!(after_skip.menu_bar.bell_state, SuzuBellState::Speaking);
+    assert_eq!(after_skip.menu_bar.bell_state, SuzuBellState::Pending);
+    assert_eq!(after_skip.menu_bar.pending_queue_count, 1);
+    assert_eq!(after_skip.now_playing.active_report_id.as_deref(), Some("rep-skip-2"));
+    let state_of = |id: &str| {
+        after_skip
+            .recent_deliveries
+            .iter()
+            .find(|d| d.report_id == id)
+            .expect("delivery present")
+            .playback_state
+    };
+    assert_eq!(state_of("rep-skip-1"), sonori_contract::ReportPlaybackState::Skipped);
+    assert_eq!(state_of("rep-skip-2"), sonori_contract::ReportPlaybackState::Queued);
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+
+#[test]
+fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
+    let root = std::env::temp_dir().join(format!("sonori-cabi-styles-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("state.json"),
+        json!({
+            "schemaVersion": 5,
+            "playback": { "globalPersonaId": "coquettish" },
+            "bulletin": { "stylePreset": "actionBrief", "stylePrompt": "先报耗时" }
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let cfg = CString::new(
+        json!({"uiSmokeTest": true, "lineupPreview": true, "dataDirectory": root}).to_string(),
+    )
+    .unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    let migrated = read_snapshot(rt);
+    assert_eq!(
+        migrated.settings.personas.global_persona_id.as_deref(),
+        Some("shape.action")
+    );
+    assert_eq!(migrated.settings.personas.style_prompt, "先报耗时");
+    assert_eq!(
+        migrated.settings.announce.bulletin.current_style_title,
+        "行动急电 · 含补充要求"
+    );
+    assert_eq!(migrated.settings.personas.style_groups.len(), 2);
+    assert_eq!(migrated.settings.personas.style_groups[0].title, "纪实文体");
+    assert_eq!(migrated.settings.personas.style_groups[1].title, "角色口吻");
+    let editorial_ids: Vec<&str> = migrated.settings.personas.style_groups[0]
+        .items
+        .iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    let character_ids: Vec<&str> = migrated.settings.personas.style_groups[1]
+        .items
+        .iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(editorial_ids, ["standard", "serious", "shape.action"]);
+    assert_eq!(character_ids, ["huola", "sajiao", "reviewer", "butler"]);
+
+    let target = json!({"source": "codex", "sessionId": "project:/Users/dev/sonori"});
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": "reviewer"})
+        ),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setCustomDeliveryCue", "speaker": target, "cue": "直指回归代价"})
+        ),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setBulletinStyle", "prompt": "保留耗时数字"})
+        ),
+        SONORI_STATUS_OK
+    );
+    let updated = read_snapshot(rt);
+    assert_eq!(updated.settings.personas.style_prompt, "保留耗时数字");
+    let persona_row = updated
+        .voice_drawer
+        .combo_rows
+        .iter()
+        .find(|r| r.field == DrawerComboField::Persona)
+        .expect("persona row");
+    assert!(persona_row.is_overridden);
+    assert!(persona_row.summary_label.contains("毒舌主审"));
+    assert!(persona_row.summary_label.contains("直指回归代价"));
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": null})
+        ),
+        SONORI_STATUS_OK
+    );
+    let reset = read_snapshot(rt);
+    assert!(reset.voice_drawer.delivery_cue.is_empty());
+    let reset_row = reset
+        .voice_drawer
+        .combo_rows
+        .iter()
+        .find(|r| r.field == DrawerComboField::Persona)
+        .expect("persona row");
+    assert!(!reset_row.is_overridden);
+
+    unsafe { sonori_runtime_destroy(rt) };
+    let _ = std::fs::remove_dir_all(&root);
 }

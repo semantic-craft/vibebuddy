@@ -120,7 +120,7 @@ public struct MenuBarPanelView: View {
     private func globalPersonaSection(currentSnapshot: WorkbenchSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("全局人设")
+                Text("播报风格")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()

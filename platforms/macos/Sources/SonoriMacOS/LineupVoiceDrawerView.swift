@@ -13,6 +13,7 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
     public let comboRows: [ComboRowSnapshot]
     public let voicePicker: VoicePickerSnapshot
     public let personaOptions: [PersonaChipSnapshot]
+    public let styleGroups: [StyleGroupSnapshot]
     public let deliveryCue: String
     public let readingShape: SummaryForm
     public let rateMultiplier: Double
@@ -20,7 +21,6 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
     public let volumePercent: Double
     public let volumePercentText: String
     public let isMuted: Bool
-    public let quickPresets: [QuickPresetCardSnapshot]
     public let sample: ComboSampleSnapshot
     public var isDeepSeekVoice: Bool { voicePicker.currentVoiceId.hasPrefix("deepseek:") }
 
@@ -37,6 +37,7 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
         self.comboRows = snapshot.comboRows
         self.voicePicker = snapshot.voicePicker
         self.personaOptions = snapshot.personaOptions
+        self.styleGroups = snapshot.styleGroups
         self.deliveryCue = snapshot.deliveryCue
         self.readingShape = snapshot.readingShape
         let rate = Double(snapshot.rateMilli) / 1000.0
@@ -46,7 +47,6 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
         self.volumePercent = vol
         self.volumePercentText = "\(snapshot.volumeMilli / 10)%"
         self.isMuted = snapshot.isMuted
-        self.quickPresets = snapshot.quickPresets
         self.sample = snapshot.sample
     }
 }
@@ -120,7 +120,6 @@ public struct LineupVoiceDrawerView: View {
                 }
             }
             slidersCard(vm: vm)
-            quickPresetsGrid(vm: vm)
             samplePreviewCard(vm: vm)
         }
     }
@@ -212,7 +211,7 @@ public struct LineupVoiceDrawerView: View {
                 }
             }
         case .persona:
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if vm.comboRows.first(where: { $0.field == .persona })?.isOverridden == true {
                     Button("恢复默认") {
                         bridge.send(.setSpeakerPersona(speaker: vm.targetSpeaker, personaId: nil))
@@ -220,32 +219,39 @@ public struct LineupVoiceDrawerView: View {
                     .controlSize(.small)
                     .accessibilityIdentifier("followPersona")
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(vm.personaOptions) { chip in
-                            Button(chip.title) {
-                                bridge.send(.setSpeakerPersona(speaker: vm.targetSpeaker, personaId: chip.id))
+                ForEach(vm.styleGroups) { group in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(group.title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(group.items) { chip in
+                                    Button(chip.title) {
+                                        bridge.send(.setSpeakerPersona(speaker: vm.targetSpeaker, personaId: chip.id))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 12, weight: chip.isSelected ? .semibold : .regular))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(Color.primary.opacity(chip.isSelected ? 0.16 : 0.06)))
+                                    .accessibilityIdentifier(chip.axId)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 11, weight: chip.isSelected ? .semibold : .regular))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(Color.primary.opacity(chip.isSelected ? 0.16 : 0.06)))
-                            .accessibilityIdentifier(chip.axId)
                         }
                     }
                 }
-            }
-        case .delivery:
-            TextField(
-                "自定义指令（例如：语调克制、先说结论）",
-                text: Binding(
-                    get: { vm.deliveryCue },
-                    set: { bridge.send(.setCustomDeliveryCue(speaker: vm.targetSpeaker, cue: $0)) }
+                TextField(
+                    "补充风格要求（例如：语调克制、先说结论）",
+                    text: Binding(
+                        get: { vm.deliveryCue },
+                        set: { bridge.send(.setCustomDeliveryCue(speaker: vm.targetSpeaker, cue: $0)) }
+                    )
                 )
-            )
-            .textFieldStyle(.roundedBorder)
-            .controlSize(.small)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .accessibilityIdentifier("sonori.drawer.persona.customCue")
+            }
         case .shape:
             HStack(spacing: 6) {
                 ForEach(SummaryForm.allCases, id: \.self) { form in
@@ -299,43 +305,6 @@ public struct LineupVoiceDrawerView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg).fill(CalmNativeTheme.Surface.card(colorScheme)))
-    }
-
-    private func quickPresetsGrid(vm: LineupVoiceDrawerViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("快捷预设")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                ForEach(vm.quickPresets, id: \.id) { card in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(card.title)
-                                .font(.system(size: 12, weight: .semibold))
-                            Spacer()
-                            Button("填入") {
-                                bridge.send(.applyQuickPreset(speaker: vm.targetSpeaker, preset: card.id))
-                            }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.primary.opacity(0.10)))
-                            .accessibilityIdentifier(card.axId)
-                        }
-                        Text(card.subtitle)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    .padding(8)
-                    .background(
-                        RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base)
-                            .fill(CalmNativeTheme.Surface.card(colorScheme))
-                    )
-                }
-            }
-        }
     }
 
     private func samplePreviewCard(vm: LineupVoiceDrawerViewModel) -> some View {

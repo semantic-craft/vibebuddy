@@ -99,7 +99,6 @@ pub enum DrawerTabId {
 pub enum DrawerComboField {
     Voice,
     Persona,
-    Delivery,
     Shape,
 }
 
@@ -129,7 +128,7 @@ impl SettingsTabId {
             Self::General => "通用",
             Self::Platforms => "平台",
             Self::Voices => "声音与摘要",
-            Self::Personas => "人设",
+            Self::Personas => "播报风格",
             Self::Announce => "播报",
             Self::Status => "状态",
         }

@@ -92,8 +92,8 @@ public enum CornerAnchor: Codable, Equatable, Sendable {
     }
 }
 
-public enum BulletinStylePreset: String, Codable, CaseIterable, Equatable, Sendable {
-    case wire, actionBrief, warmDesk, custom
+public enum StyleCategory: String, Codable, CaseIterable, Equatable, Sendable {
+    case editorial, character
 }
 public enum BulletinStage: String, Codable, Equatable, Sendable { case instant, refined }
 public enum SlipReadState: String, Codable, Equatable, Sendable { case unread, visited }
@@ -179,7 +179,7 @@ public enum PlaybackPhase: Codable, Equatable, Sendable {
 }
 
 public enum ReportPlaybackState: String, Codable, CaseIterable, Equatable, Sendable { case queued, playing, played, skipped, failed }
-public enum OverriddenField: String, Codable, CaseIterable, Equatable, Sendable { case voice, persona, delivery, readingMode, promptRule }
+public enum OverriddenField: String, Codable, CaseIterable, Equatable, Sendable { case voice, persona, readingMode, promptRule }
 public enum LineupLifecycleFilter: String, Codable, CaseIterable, Equatable, Sendable { case active, inactive }
 public enum DrawerTabId: String, Codable, CaseIterable, Equatable, Sendable {
     case voice, announce, sessions, advanced
@@ -192,9 +192,8 @@ public enum DrawerTabId: String, Codable, CaseIterable, Equatable, Sendable {
         }
     }
 }
-public enum DrawerComboField: String, Codable, CaseIterable, Equatable, Sendable { case voice, persona, delivery, shape }
+public enum DrawerComboField: String, Codable, CaseIterable, Equatable, Sendable { case voice, persona, shape }
 public enum VoiceProviderId: String, Codable, CaseIterable, Equatable, Sendable { case grok, qwen, openai, doubao, minimax, gemini, mimo, deepseek, edgeTTS }
-public enum QuickPresetId: String, Codable, CaseIterable, Equatable, Sendable { case serious, sajiao, coquettish, sultry, huola, shapeAction = "shape.action" }
 public enum SummaryForm: String, Codable, CaseIterable, Equatable, Sendable {
     case short, standard, detailed
     public var title: String {
@@ -256,6 +255,10 @@ public enum OnboardingHookState: String, Codable, CaseIterable, Equatable, Senda
 
 public struct PersonaChipSnapshot: Codable, Equatable, Identifiable, Sendable {
     public let id: String; public let title: String; public let subtitle: String; public let isSelected: Bool; public let axId: String
+}
+public struct StyleGroupSnapshot: Codable, Equatable, Identifiable, Sendable {
+    public let category: StyleCategory; public let title: String; public let subtitle: String; public let items: [PersonaChipSnapshot]
+    public var id: String { category.rawValue }
 }
 public struct MenuBarSnapshot: Codable, Equatable, Sendable {
     public let bellState: SuzuBellState; public let statusHeadline: String; public let pendingQueueCount: Int
@@ -329,9 +332,6 @@ public struct VoicePickerSnapshot: Codable, Equatable, Sendable {
     public let searchQuery: String; public let currentVoiceId: String; public let canResetToInherited: Bool
     public let items: [VoiceCatalogItemSnapshot]
 }
-public struct QuickPresetCardSnapshot: Codable, Equatable, Sendable {
-    public let id: QuickPresetId; public let slug: String; public let title: String; public let subtitle: String; public let axId: String
-}
 public struct ComboSampleSnapshot: Codable, Equatable, Sendable {
     public let sampleText: String; public let charCount: Int; public let synthesisInstruction: String; public let axPreviewId: String
 }
@@ -341,8 +341,9 @@ public struct VoiceDrawerSnapshot: Codable, Equatable, Sendable {
     public let scopeCaption: String; public let activeTab: DrawerTabId; public let tabs: [DrawerTabId]
     public let expandedComboField: DrawerComboField?; public let comboRows: [ComboRowSnapshot]
     public let voicePicker: VoicePickerSnapshot; public let personaOptions: [PersonaChipSnapshot]
+    public let styleGroups: [StyleGroupSnapshot]
     public let deliveryCue: String; public let readingShape: SummaryForm; public let rateMilli: UInt16
-    public let volumeMilli: UInt16; public let isMuted: Bool; public let quickPresets: [QuickPresetCardSnapshot]
+    public let volumeMilli: UInt16; public let isMuted: Bool
     public let sample: ComboSampleSnapshot
 }
 public struct ProviderConnectionState: Codable, Equatable, Sendable {
@@ -374,6 +375,7 @@ public struct VoicesSettingsSnapshot: Codable, Equatable, Sendable {
 }
 public struct PersonasSettingsSnapshot: Codable, Equatable, Sendable {
     public let globalPersonaId: String?; public let personas: [PersonaChipSnapshot]
+    public let styleGroups: [StyleGroupSnapshot]; public let stylePrompt: String
 }
 public struct AnnounceSettingsSnapshot: Codable, Equatable, Sendable {
     public let announcesTurnStart: Bool; public let announcesTurnFinish: Bool; public let prefixMode: PrefixMode
@@ -414,14 +416,9 @@ public struct WorkbenchSnapshot: Codable, Equatable, Sendable {
     public let voiceDrawer: VoiceDrawerSnapshot; public let settings: ShellSettingsSnapshot; public let onboarding: OnboardingSnapshot
 }
 
-public struct BulletinStyleChipSnapshot: Codable, Equatable, Identifiable, Sendable {
-    public let preset: BulletinStylePreset; public let title: String; public let directiveHint: String; public let isSelected: Bool
-    public var id: String { preset.rawValue }
-}
 public struct BulletinSettingsSnapshot: Codable, Equatable, Sendable {
     public let mode: BroadcastMode; public let surface: BulletinSurface; public let capacity: BulletinCapacity
-    public let anchor: CornerAnchor; public let stylePreset: BulletinStylePreset
-    public let stylePrompt: String; public let styleChips: [BulletinStyleChipSnapshot]
+    public let anchor: CornerAnchor; public let currentStyleTitle: String
     public let decisionTriageEnabled: Bool
     public let geminiDecisionKeyConfigured: Bool
     public let geminiDecisionStatusText: String

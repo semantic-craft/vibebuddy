@@ -324,24 +324,47 @@ public struct ShellSettingsView: View {
     }
 
     private func personasPane(vm: ShellSettingsViewModel) -> some View {
-        VStack(alignment: .leading, spacing: CalmNativeTheme.Space.sm) {
-            Text("语气与播报人设").font(.system(size: 16, weight: .semibold))
-            ForEach(vm.personas.personas) { card in
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(card.title).font(.system(size: 13, weight: .semibold))
-                        Text(card.subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: CalmNativeTheme.Space.md) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("播报风格").font(.system(size: 16, weight: .semibold))
+                Text("纪实文体决定客观体裁，角色口吻赋予鲜明人设；同一风格同时驱动语音口播与屏幕便签。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(vm.personas.styleGroups) { group in
+                VStack(alignment: .leading, spacing: CalmNativeTheme.Space.xs) {
+                    Text(group.title).font(.system(size: 15, weight: .semibold))
+                    Text(group.subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
+                    ForEach(group.items) { card in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(card.title).font(.system(size: 13, weight: .semibold))
+                                Text(card.subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("试听") { bridge.send(.previewPersona(card.id)) }.controlSize(.regular)
+                            Button(card.isSelected ? "已启用" : "设为全局") {
+                                bridge.send(.setGlobalPersona(card.id == "standard" ? nil : card.id))
+                            }
+                            .controlSize(.regular)
+                            .accessibilityIdentifier("sonori.settings.persona.\(card.id)")
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg).fill(CalmNativeTheme.Surface.card(colorScheme)))
                     }
-                    Spacer()
-                    Button("试听") { bridge.send(.previewPersona(card.id)) }.controlSize(.small)
-                    Button(card.isSelected ? "已启用" : "设为全局") {
-                        bridge.send(.setGlobalPersona(card.id == "standard" ? nil : card.id))
-                    }
-                    .controlSize(.small)
-                    .accessibilityIdentifier("sonori.settings.persona.\(card.id)")
                 }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg).fill(CalmNativeTheme.Surface.card(colorScheme)))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("全局补充风格要求").font(.system(size: 13, weight: .semibold))
+                TextField(
+                    "补充风格要求（例如：先报阻塞点与待拍板事项）",
+                    text: Binding(
+                        get: { vm.personas.stylePrompt },
+                        set: { bridge.send(.setBulletinStyle(prompt: $0)) }
+                    )
+                )
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("sonori.settings.persona.stylePrompt")
             }
         }
     }

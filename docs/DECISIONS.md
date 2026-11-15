@@ -35,7 +35,7 @@
 
 所有智能体平台（`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）对齐 Antigravity 原生通知模型：**全面取消回合开始与新会话自我介绍播报**，仅在会话／回合完成或需要用户确认时播报。`HookInstaller` 只注册 `Stop` 事件并自动清理历史 `UserPromptSubmit` 与 `PreInvocation`；所有解码器（Codex、Antigravity、DSH、Grok Bot、Herdr）及 `LiveHostSession::apply_ingest_batch` 不再产出或放行 `is_opening` 开场事件。
 
-选音色沿语言 › 服务商 › 音色，已连接的服务商紧随系统声音排在未连接服务商之前，搜索框支持跨全部服务商匹配服务商名与音色；未连接的服务可浏览并原位弹窗连接。人设、声音、演绎与正文形态独立；平台详情和阵容共用 `LineupVoiceDrawerView` 编辑器。完成回报采用**平时 0 开销、结束瞬间全对话零留存 O(1) 流式脉络提取 + 0ms 本地预分诊（可选 Gemini Decision API）与自由口语搭档编稿**：不在内存或磁盘保留完整对话；仅在 `Stop` 钩子或 DSH 新帧到达时用有界单行读取器（`read_bounded_jsonl_line`，单行缓冲上限 256 KiB）流式扫描会话，只把第 1 轮立项初衷、至多 3 条前序阶段脉络、本轮指令、关键动作、待确认问题与最终回复聚合成 `< 4 KiB` 的 `ConversationArc`，扫描结束立即释放缓冲。文本摘要／撰稿引擎对齐四家（OpenAI `gpt-5.6-luna`、`Gemini` `gemini-3.5-flash-lite` 走 `/v1/interactions`、`DeepSeek` `deepseek-flash`、`Qwen` `qwen-turbo`；Grok 仅保留语音 TTS 槽位，旧配置中的 `"grok"` 自动回退到 `Openai`），全部通过真实 system/developer 角色字段分离编稿指令与汇报材料。`triage` 预分诊在未开启云端开关、无 Gemini 密钥或 `v1beta/decisions` 1.5s 超时时自动运行 0ms 本地规则：第 2 轮及之后的确认、报错、判断或短回执默认剥离 `立项初衷=` 与 `已完成脉络=`，仅在首轮或重大里程碑汇总时保留；标准与性格人设提示词采用自然搭档口语并注入说话者人设，禁用「我已为您……」「本台消息」「快讯：」等套话，待确认时允许自然口语收尾（如「等你拍板」）；`serious`（「严肃播报」）则在撰稿提示词与云端 TTS 演绎指令（`instructions`）双端统一采用地道中国《新闻联播》播音风格，使用庄重第三人称广播书面语与四字格节奏，禁口语搭档词，待决策时以「仍有待进一步审定部署」收束。日语短讯保持上限 160 字、2 句与一次纯文本重写不变；其余语种短/中/长句数上限放宽为 6 / 8 / 12 句。
+选音色沿语言 › 服务商 › 音色，已连接的服务商紧随系统声音排在未连接服务商之前，搜索框支持跨全部服务商匹配服务商名与音色；未连接的服务可浏览并原位弹窗连接。音色、播报风格（含补充风格要求）与播报篇幅独立；平台详情和阵容共用 `LineupVoiceDrawerView` 编辑器。完成回报采用**平时 0 开销、结束瞬间全对话零留存 O(1) 流式脉络提取 + 0ms 本地预分诊（可选 Gemini Decision API）与七档全文体播报编稿**：不在内存或磁盘保留完整对话；仅在 `Stop` 钩子或 DSH 新帧到达时用有界单行读取器（`read_bounded_jsonl_line`，单行缓冲上限 256 KiB）流式扫描会话，只把第 1 轮立项初衷、至多 3 条前序阶段脉络、本轮指令、关键动作、待确认问题与最终回复聚合成 `< 4 KiB` 的 `ConversationArc`，扫描结束立即释放缓冲。文本摘要／撰稿引擎对齐四家（OpenAI `gpt-5.6-luna`、`Gemini` `gemini-3.5-flash-lite` 走 `/v1/interactions`、`DeepSeek` `deepseek-flash`、`Qwen` `qwen-turbo`；Grok 仅保留语音 TTS 槽位，旧配置中的 `"grok"` 自动回退到 `Openai`），全部通过真实 system/developer 角色字段分离编稿指令与汇报材料。`triage` 预分诊在未开启云端开关、无 Gemini 密钥或 `v1beta/decisions` 1.5s 超时时自动运行 0ms 本地规则：第 2 轮及之后的确认、报错、判断或短回执默认剥离 `立项初衷=` 与 `已完成脉络=`，仅在首轮或重大里程碑汇总时保留。播报风格收口为七档封闭枚举 `BroadcastStyle`，按「纪实文体」（`standard` 标准、`serious` 新闻联播、`shape.action` 行动急电）与「角色口吻」（`huola` 干练掌柜、`sajiao` 元气捧场、`reviewer` 毒舌主审、`butler` 体面管家）两组统一管理，全面下线 `coquettish`／`sultry`、旧快捷预设卡片、单独的简报文风预设（`BulletinStylePreset`）及重复的抽屉演绎行；每一档风格各自持有独立的口播外层角色框架、屏幕便签三栏体裁规则与云端 TTS 声线指令（`serious` 严格保持中国《新闻联播》播音书面语与四字格规范），全局与说话者级补充风格要求经 `compose_style_custom_hint` 合并后同时注入语音口播、简报撰稿与云端 TTS。日语短讯保持上限 160 字、2 句与一次纯文本重写不变；其余语种短/中/长句数上限放宽为 6 / 8 / 12 句。
 
 `sonori-macos-sys` 原生语音与网络桥接职责如下：系统声音由 `AvSpeechEngine`（`SonoriSpeechOperation <AVSpeechSynthesizerDelegate>`）配合 `NativeEventLoopBridge::pump_main_run_loop_briefly`（`CFRunLoopRunInMode`）驱动；HTTP 云端 TTS 由 `MacosHttpClient`（`SonoriHttpOperation <NSURLSessionTaskDelegate>` / `NSURLSessionDataTask`，禁用重定向）合成并交由 `MacosAudioPlayer`（`SonoriAudioPlayerOperation <AVAudioPlayerDelegate>`）播放；Qwen 与 EdgeTTS 流式／实时合成使用 `MacosWebSocket`（`NSURLSessionWebSocketTask`，`audio_ws.rs` 对 EdgeTTS 附带 `EdgeSecMsGecClock` 时钟偏移 403 单次重试）。**云端 TTS 失败绝不静默降级为系统声音**：`execute_cloud_tts_job` 遇 HTTP、WebSocket 或音频错误直接上报失败，不回退到 `AvSpeechEngine`。
 
@@ -47,7 +47,7 @@ DeepSeek 在语音播报、试听、语音摘要与静音简报撰稿中共用�
 
 ## 2026-10-20 · #273 平台声音只有一份配置
 
-设置 › 平台与阵容 › 平台说话者共同读写 `DomainSettings.platform_defaults` 与 `DomainSettings.speaker_delivery`，经 `CoreState::resolve_voice` 与 `DomainSettings::resolve_delivery` 单一路径计算音色与演绎，不再持有可覆盖平台默认音色的第二份状态；修改语速、音量或应用含音色的快捷预设也经同一原子保存路径写入。人设与演绎继续独立。项目默认跟随平台，只有主动选择才自定；移除自动错开开关与分配逻辑，项目可只恢复音色跟随而保留人设与朗读设置。已入队的声音快照维持不变。
+设置 › 平台与阵容 › 平台说话者共同读写 `DomainSettings.platform_defaults` 与 `DomainSettings.speaker_delivery`，经 `CoreState::resolve_voice` 与 `DomainSettings::resolve_delivery` 单一路径计算音色与播报风格，不再持有可覆盖平台默认音色的第二份状态；修改语速、音量或选择播报风格也经同一原子保存路径写入。音色与播报风格继续独立。项目默认跟随平台，只有主动选择才自定；移除自动错开开关与分配逻辑，项目可只恢复音色跟随而保留播报风格与朗读设置。已入队的声音快照维持不变。
 
 依据：用户指出两个平台入口一边千问、一边 MiniMax，并确认“平台声音只保留一份配置，两个入口保持同步；项目默认跟随平台，需要时再单独设置”。
 
@@ -69,7 +69,7 @@ Herdr 是终端里跑多个编码智能体的工作区，只提供窗格状态�
 
 ## 2026-10-21 · 平台详情直接设置说话者声音
 
-设置 › 平台的详情页在「接收」正下方置顶「默认音色与朗读」，默认展开「选择默认音色」并带跨服务商搜索与试听，「恢复默认」为按钮，不再藏在页面底部或开关后面。下方「说话者」段列出该平台的平台说话者与项目说话者（Grok Bot 每个 Bot、Herdr 每个智能体 × 项目），每行显示「人设 · 音色」，点开即阵容侧栏同一个 `LineupVoiceDrawerView`（以表单弹出），可选音色、人设、演绎和朗读方式。
+设置 › 平台的详情页在「接收」正下方置顶「默认音色与朗读」，默认展开「选择默认音色」并带跨服务商搜索与试听，「恢复默认」为按钮，不再藏在页面底部或开关后面。下方「说话者」段列出该平台的平台说话者与项目说话者（Grok Bot 每个 Bot、Herdr 每个智能体 × 项目），每行显示「播报风格 · 音色」，点开即阵容侧栏同一个 `LineupVoiceDrawerView`（以表单弹出），可选音色、播报风格（含补充要求）和播报篇幅。
 
 依据：用户在平台详情找不到人设与服务商音色设置（#371）。两个入口写同一份核心状态，避免双份所有权。
 
@@ -77,7 +77,7 @@ Herdr 是终端里跑多个编码智能体的工作区，只提供窗格状态�
 
 用户反映说话者详情（阵容侧栏与平台详情弹出的同一个 `LineupVoiceDrawerView`）不知道该点哪里，且二次确认多余（#371）。
 
-做法：顶部分段控件分「声音／播报／对话／高级」，「对话」只在平台与项目说话者显示。「当前组合」置顶，恢复默认放到标题右侧；音色、人设、播报内容、演绎四行收起时只显示「标签 当前值 来源角标」，整行是按钮，一次只展开一行，默认展开第一行「音色」及其内部的「选择音色」。下方「快捷预设（可选）」卡片点击即刻生效，不再弹二次确认条；语速与音量滑块直接显示等宽数值与单位（`1.0×`、`100%`）。
+做法：顶部分段控件分「声音／播报／对话／高级」，「对话」只在平台与项目说话者显示。「当前组合」置顶，恢复默认放到标题右侧；音色、播报风格、播报篇幅三行收起时只显示「标签 当前值 来源角标」，整行是按钮，一次只展开一行，默认展开第一行「音色」及其内部的「选择音色」。展开「播报风格」可按「纪实文体／角色口吻」点选风格并填写补充要求，点击即刻生效，不设二次确认；语速与音量滑块直接显示等宽数值与单位（`1.0×`、`100%`）。
 
 依据：优先直达音色配置并消除可逆操作的二次确认（#371）；Apple HIG 设置行「名称 · 当前值」。组合行不用两层系统 `DisclosureGroup`，避免 AXPress 下内外层折叠状态互相干扰。
 

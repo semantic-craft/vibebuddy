@@ -135,19 +135,16 @@ public struct BulletinSettingsSection: View {
             }
             .pickerStyle(.segmented).accessibilityIdentifier("sonori.settings.announce.bulletinCapacity")
 
-            HStack(spacing: 6) {
-                ForEach(settings.styleChips) { chip in
-                    Button(chip.title) { bridge.send(.setBulletinStyle(preset: chip.preset, prompt: settings.stylePrompt)) }
-                        .controlSize(.regular).font(.system(size: 13, weight: chip.isSelected ? .semibold : .regular))
+            HStack(spacing: 8) {
+                Text("播报风格：\(settings.currentStyleTitle)")
+                    .font(.system(size: 13))
+                Spacer()
+                Button("前往播报风格设置…") {
+                    bridge.send(.selectSettingsTab(.personas))
                 }
+                .controlSize(.regular)
+                .accessibilityIdentifier("sonori.settings.announce.openStyleSettings")
             }
-            .accessibilityIdentifier("sonori.settings.announce.bulletinStyle")
-
-            TextField(
-                "自定义文风提示词（例如：先说阻塞点与待拍板事项）",
-                text: Binding(get: { settings.stylePrompt }, set: { bridge.send(.setBulletinStyle(preset: .custom, prompt: $0)) })
-            )
-            .textFieldStyle(.roundedBorder).accessibilityIdentifier("sonori.settings.announce.bulletinPrompt")
 
             GeminiDecisionTriageBar(bridge: bridge, settings: settings)
         }
