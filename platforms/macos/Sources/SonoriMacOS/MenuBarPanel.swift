@@ -21,16 +21,20 @@ public struct MenuBarPanelViewModel: Equatable, Sendable {
     public let showsEmptyState: Bool
 
     public init(snapshot: WorkbenchSnapshot) {
-        self.phaseIdentifier = snapshot.menuBar.axMenuPhase
-        self.pauseIdentifier = snapshot.nowPlaying.axPauseId
-        self.skipIdentifier = snapshot.nowPlaying.axSkipId
-        self.quietIdentifier = snapshot.nowPlaying.axQuietId
-        self.statusHeadline = snapshot.menuBar.statusHeadline
-        self.pendingBadgeText = snapshot.menuBar.pendingBadgeText
-        self.pauseButtonTitle = snapshot.nowPlaying.isPaused ? "继续" : "暂停"
-        self.isQuietActive = snapshot.menuBar.manualDnd || snapshot.menuBar.quietMode != .off
-        self.visibleDeliveries = Array(snapshot.recentDeliveries.prefix(3))
-        self.showsEmptyState = snapshot.recentDeliveries.isEmpty
+        self.init(surface: MenuBarPanelSurfaceState(snapshot: snapshot))
+    }
+
+    public init(surface: MenuBarPanelSurfaceState) {
+        self.phaseIdentifier = surface.menuBar.axMenuPhase
+        self.pauseIdentifier = surface.nowPlaying.axPauseId
+        self.skipIdentifier = surface.nowPlaying.axSkipId
+        self.quietIdentifier = surface.nowPlaying.axQuietId
+        self.statusHeadline = surface.menuBar.statusHeadline
+        self.pendingBadgeText = surface.menuBar.pendingBadgeText
+        self.pauseButtonTitle = surface.nowPlaying.isPaused ? "继续" : "暂停"
+        self.isQuietActive = surface.menuBar.manualDnd || surface.menuBar.quietMode != .off
+        self.visibleDeliveries = Array(surface.recentDeliveries.prefix(3))
+        self.showsEmptyState = surface.recentDeliveries.isEmpty
     }
 }
 
@@ -55,6 +59,8 @@ public final class MenuBarPanel: ResidentOverlayPanel {
     private var isTransientMonitoringActive = false
     private var monitoringGeneration: UInt64 = 0
     private var snapshotCancellable: AnyCancellable?
+    private var needsApplyBeforePresent = false
+    private var lastAppliedMenuBarState: MenuBarPanelSurfaceState?
 
     public init(bridge: SonoriBridge, onRequestQuit: (@MainActor () -> Void)? = nil) {
         self.bridge = bridge
@@ -69,10 +75,18 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         self.contentView = host
         self.apply(snapshot: bridge.snapshot, visibleFrame: NSScreen.main?.visibleFrame)
 
-        snapshotCancellable = bridge.$snapshot.sink { [weak self] snap in
+        snapshotCancellable = bridge.menuBarPanelStore.$value.dropFirst().sink { [weak self] nextState in
             guard let self else { return }
+            if self.lastAppliedMenuBarState == nextState {
+                self.needsApplyBeforePresent = false
+                return
+            }
+            guard self.isVisible else {
+                self.needsApplyBeforePresent = true
+                return
+            }
             let frame = self.statusBarWindowProvider?()?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
-            self.apply(snapshot: snap, visibleFrame: frame)
+            self.apply(snapshot: self.bridge.snapshot, visibleFrame: frame)
         }
     }
 
@@ -105,7 +119,27 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         )
     }
 
+    public func applyIfNeededBeforePresent(visibleFrame: NSRect? = nil) {
+        guard needsApplyBeforePresent else { return }
+        let frame = visibleFrame ?? statusBarWindowProvider?()?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+        apply(snapshot: bridge.snapshot, visibleFrame: frame)
+    }
+
+    internal func applyIfNeededBeforePresent(snapshot: WorkbenchSnapshot, visibleFrame: NSRect? = nil) {
+        let targetState = MenuBarPanelSurfaceState(snapshot: snapshot)
+        guard needsApplyBeforePresent || lastAppliedMenuBarState != targetState else { return }
+        let frame = visibleFrame ?? statusBarWindowProvider?()?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+        apply(snapshot: snapshot, visibleFrame: frame)
+    }
+
+    override public func presentOverlay(makeKeyPanel: Bool) {
+        applyIfNeededBeforePresent()
+        super.presentOverlay(makeKeyPanel: makeKeyPanel)
+    }
+
     public func apply(snapshot: WorkbenchSnapshot, visibleFrame: NSRect? = NSScreen.main?.visibleFrame) {
+        lastAppliedMenuBarState = MenuBarPanelSurfaceState(snapshot: snapshot)
+        needsApplyBeforePresent = false
         hostingView.rootView = makeRootView(snapshot: snapshot)
         hostingView.invalidateIntrinsicContentSize()
         hostingView.layoutSubtreeIfNeeded()

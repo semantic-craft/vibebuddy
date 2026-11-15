@@ -125,15 +125,17 @@ public struct OnboardingViewModel: Equatable, Sendable {
 }
 
 public struct OnboardingView: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
+    @ObservedObject private var store: SurfaceStore<OnboardingSurfaceState>
     @Environment(\.colorScheme) private var colorScheme
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        self._store = ObservedObject(wrappedValue: bridge.onboardingStore)
     }
 
     public var body: some View {
-        let vm = OnboardingViewModel(workbench: bridge.snapshot)
+        let vm = store.value.model
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.lg) {
             wizardHeader(vm: vm)
             Divider().opacity(CalmNativeTheme.Opacity.border)
@@ -241,7 +243,7 @@ public struct OnboardingView: View {
     }
 
     private func voiceStep(vm: OnboardingViewModel) -> some View {
-        let items = bridge.snapshot.voiceDrawer.voicePicker.items
+        let items = store.value.voiceItems
         return VStack(alignment: .leading, spacing: CalmNativeTheme.Space.md) {
             HStack {
                 Text("当前已选默认音色：\(vm.selectedVoiceId)")

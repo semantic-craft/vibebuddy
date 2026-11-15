@@ -24,7 +24,35 @@ struct SVGPathShape: Shape {
 }
 
 enum SVGPathParser {
+    private static let cacheLock = NSLock()
+    private nonisolated(unsafe) static var cache: [String: Path] = [:]
+
+    static var cachedCount: Int {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return cache.count
+    }
+
     static func path(_ d: String) -> Path {
+        cacheLock.lock()
+        if let cached = cache[d] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+
+        let parsed = parse(d)
+        cacheLock.lock()
+        if let existing = cache[d] {
+            cacheLock.unlock()
+            return existing
+        }
+        cache[d] = parsed
+        cacheLock.unlock()
+        return parsed
+    }
+
+    private static func parse(_ d: String) -> Path {
         var p = Path()
         var s = Scanner(d)
         var cmd: UInt8 = 0

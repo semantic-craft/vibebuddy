@@ -2,12 +2,11 @@ import AppKit
 import SwiftUI
 
 public struct MenuBarPanelView: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
     public var snapshot: WorkbenchSnapshot?
     public var onCopyExcerpt: (String) -> Void
     public var onQuit: () -> Void
     public var onOpenShellWindow: ((ShellWindowId) -> Void)?
-    @Environment(\.colorScheme) private var colorScheme
 
     public init(
         bridge: SonoriBridge,
@@ -23,6 +22,53 @@ public struct MenuBarPanelView: View {
         self.onOpenShellWindow = onOpenShellWindow
     }
 
+    public var body: some View {
+        if let snapshot {
+            MenuBarPanelContentView(
+                bridge: bridge,
+                surface: MenuBarPanelSurfaceState(snapshot: snapshot),
+                onCopyExcerpt: onCopyExcerpt,
+                onQuit: onQuit,
+                onOpenShellWindow: onOpenShellWindow
+            )
+        } else {
+            LiveMenuBarPanelContentView(
+                bridge: bridge,
+                store: bridge.menuBarPanelStore,
+                onCopyExcerpt: onCopyExcerpt,
+                onQuit: onQuit,
+                onOpenShellWindow: onOpenShellWindow
+            )
+        }
+    }
+}
+
+private struct LiveMenuBarPanelContentView: View {
+    let bridge: SonoriBridge
+    @ObservedObject var store: SurfaceStore<MenuBarPanelSurfaceState>
+    let onCopyExcerpt: (String) -> Void
+    let onQuit: () -> Void
+    let onOpenShellWindow: ((ShellWindowId) -> Void)?
+
+    var body: some View {
+        MenuBarPanelContentView(
+            bridge: bridge,
+            surface: store.value,
+            onCopyExcerpt: onCopyExcerpt,
+            onQuit: onQuit,
+            onOpenShellWindow: onOpenShellWindow
+        )
+    }
+}
+
+private struct MenuBarPanelContentView: View {
+    let bridge: SonoriBridge
+    let surface: MenuBarPanelSurfaceState
+    let onCopyExcerpt: (String) -> Void
+    let onQuit: () -> Void
+    let onOpenShellWindow: ((ShellWindowId) -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
+
     private var canvasColor: Color {
         CalmNativeTheme.Surface.canvas(colorScheme)
     }
@@ -31,17 +77,16 @@ public struct MenuBarPanelView: View {
         CalmNativeTheme.Surface.card(colorScheme)
     }
 
-    public var body: some View {
-        let currentSnapshot = snapshot ?? bridge.snapshot
-        let vm = MenuBarPanelViewModel(snapshot: currentSnapshot)
+    var body: some View {
+        let vm = MenuBarPanelViewModel(surface: surface)
         VStack(alignment: .leading, spacing: 10) {
-            statusHeader(vm: vm, currentSnapshot: currentSnapshot)
-            if let pill = currentSnapshot.menuBar.updatePill {
+            statusHeader(vm: vm, menuBar: surface.menuBar)
+            if let pill = surface.menuBar.updatePill {
                 updatePillRow(pill: pill)
             }
-            broadcastModeBar(currentSnapshot: currentSnapshot)
-            nowPlayingCard(vm: vm, currentSnapshot: currentSnapshot)
-            globalPersonaSection(currentSnapshot: currentSnapshot)
+            broadcastModeBar(menuBar: surface.menuBar)
+            nowPlayingCard(vm: vm, np: surface.nowPlaying)
+            globalPersonaSection(menuBar: surface.menuBar)
             recentDeliveriesSection(vm: vm)
             Divider().opacity(0.4)
             bottomActionsSection(vm: vm)
@@ -59,10 +104,10 @@ public struct MenuBarPanelView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func statusHeader(vm: MenuBarPanelViewModel, currentSnapshot: WorkbenchSnapshot) -> some View {
+    private func statusHeader(vm: MenuBarPanelViewModel, menuBar: MenuBarSnapshot) -> some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(phaseDotColor(for: currentSnapshot.menuBar.bellState))
+                .fill(phaseDotColor(for: menuBar.bellState))
                 .frame(width: 7, height: 7)
             Text(vm.statusHeadline)
                 .font(.system(size: 12, weight: .semibold))
@@ -75,10 +120,10 @@ public struct MenuBarPanelView: View {
         }
     }
 
-    private func broadcastModeBar(currentSnapshot: WorkbenchSnapshot) -> some View {
+    private func broadcastModeBar(menuBar: MenuBarSnapshot) -> some View {
         HStack(spacing: 6) {
             ForEach(BroadcastMode.allCases, id: \.self) { mode in
-                let selected = currentSnapshot.menuBar.broadcastMode == mode
+                let selected = menuBar.broadcastMode == mode
                 Button(mode.title) { bridge.send(.setBroadcastMode(mode)) }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
@@ -95,9 +140,8 @@ public struct MenuBarPanelView: View {
         }
     }
 
-    private func nowPlayingCard(vm: MenuBarPanelViewModel, currentSnapshot: WorkbenchSnapshot) -> some View {
-        let np = currentSnapshot.nowPlaying
-        return VStack(alignment: .leading, spacing: 6) {
+    private func nowPlayingCard(vm: MenuBarPanelViewModel, np: NowPlayingSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(np.speakerTitle).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer()
@@ -120,7 +164,7 @@ public struct MenuBarPanelView: View {
         )
     }
 
-    private func globalPersonaSection(currentSnapshot: WorkbenchSnapshot) -> some View {
+    private func globalPersonaSection(menuBar: MenuBarSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("播报风格")
@@ -139,7 +183,7 @@ public struct MenuBarPanelView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(currentSnapshot.menuBar.personaChips) { chip in
+                    ForEach(menuBar.personaChips) { chip in
                         Button(chip.title) {
                             let target: String? = chip.id == "standard" ? nil : chip.id
                             bridge.send(.setGlobalPersona(target))

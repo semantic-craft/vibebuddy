@@ -1,5 +1,6 @@
 import Combine
 import CSonoriHostAPI
+import Darwin
 import Foundation
 
 public enum SonoriBridgeError: Error, Equatable {
@@ -12,8 +13,116 @@ public enum SonoriBridgeError: Error, Equatable {
 }
 
 @MainActor
+public final class SurfaceStore<Value: Equatable>: ObservableObject {
+    @Published public private(set) var value: Value
+    public private(set) var emissionCount: Int = 0
+
+    public init(_ initialValue: Value) {
+        self.value = initialValue
+    }
+
+    public func update(_ next: Value) {
+        guard value != next else { return }
+        value = next
+        emissionCount += 1
+    }
+}
+
+public struct LineupWallSurfaceState: Equatable, Sendable {
+    public let lineupWall: LineupWallSnapshot
+    public let isDrawerOpen: Bool
+    public let statusHeadline: String
+
+    public init(lineupWall: LineupWallSnapshot, isDrawerOpen: Bool, statusHeadline: String) {
+        self.lineupWall = lineupWall
+        self.isDrawerOpen = isDrawerOpen
+        self.statusHeadline = statusHeadline
+    }
+
+    public init(snapshot: WorkbenchSnapshot) {
+        self.lineupWall = snapshot.lineupWall
+        self.isDrawerOpen = snapshot.voiceDrawer.isOpen
+        self.statusHeadline = snapshot.menuBar.statusHeadline
+    }
+}
+
+public struct VoiceDrawerSurfaceState: Equatable, Sendable {
+    public let voiceDrawer: VoiceDrawerSnapshot
+    public let recentDeliveries: [RecentDeliverySnapshot]
+
+    public init(voiceDrawer: VoiceDrawerSnapshot, recentDeliveries: [RecentDeliverySnapshot]) {
+        self.voiceDrawer = voiceDrawer
+        self.recentDeliveries = recentDeliveries
+    }
+
+    public init(snapshot: WorkbenchSnapshot) {
+        self.voiceDrawer = snapshot.voiceDrawer
+        let targetSource = snapshot.voiceDrawer.targetSpeaker?.source ?? "codex"
+        self.recentDeliveries = snapshot.recentDeliveries.filter { $0.speaker.source == targetSource }
+    }
+}
+
+public struct ShellSettingsSurfaceState: Equatable, Sendable {
+    public let settings: ShellSettingsSnapshot
+    public let isVoiceDrawerOpen: Bool
+
+    public init(settings: ShellSettingsSnapshot, isVoiceDrawerOpen: Bool) {
+        self.settings = settings
+        self.isVoiceDrawerOpen = isVoiceDrawerOpen
+    }
+
+    public init(snapshot: WorkbenchSnapshot) {
+        self.settings = snapshot.settings
+        self.isVoiceDrawerOpen = snapshot.voiceDrawer.isOpen
+    }
+}
+
+public struct OnboardingSurfaceState: Equatable, Sendable {
+    public let model: OnboardingViewModel
+    public let voiceItems: [VoiceCatalogItemSnapshot]
+
+    public init(model: OnboardingViewModel, voiceItems: [VoiceCatalogItemSnapshot]) {
+        self.model = model
+        self.voiceItems = voiceItems
+    }
+
+    public init(snapshot: WorkbenchSnapshot) {
+        self.model = OnboardingViewModel(workbench: snapshot)
+        self.voiceItems = snapshot.voiceDrawer.voicePicker.items
+    }
+}
+
+public struct MenuBarPanelSurfaceState: Equatable, Sendable {
+    public let menuBar: MenuBarSnapshot
+    public let nowPlaying: NowPlayingSnapshot
+    public let recentDeliveries: [RecentDeliverySnapshot]
+
+    public init(
+        menuBar: MenuBarSnapshot,
+        nowPlaying: NowPlayingSnapshot,
+        recentDeliveries: [RecentDeliverySnapshot]
+    ) {
+        self.menuBar = menuBar
+        self.nowPlaying = nowPlaying
+        self.recentDeliveries = recentDeliveries
+    }
+
+    public init(snapshot: WorkbenchSnapshot) {
+        self.menuBar = snapshot.menuBar
+        self.nowPlaying = snapshot.nowPlaying
+        self.recentDeliveries = snapshot.recentDeliveries
+    }
+}
+
+@MainActor
 public final class SonoriBridge: ObservableObject {
     @Published public private(set) var snapshot: WorkbenchSnapshot
+    public let lineupStore: SurfaceStore<LineupWallSurfaceState>
+    public let voiceDrawerStore: SurfaceStore<VoiceDrawerSurfaceState>
+    public let settingsStore: SurfaceStore<ShellSettingsSurfaceState>
+    public let onboardingStore: SurfaceStore<OnboardingSurfaceState>
+    public let menuBarPanelStore: SurfaceStore<MenuBarPanelSurfaceState>
+    public let bulletinStore: SurfaceStore<BulletinOverlaySnapshot>
     public private(set) var lastPolledRevision: UInt64 = 0
     public private(set) var snapshotDecodeCount: Int = 0
 
@@ -30,8 +139,15 @@ public final class SonoriBridge: ObservableObject {
             ?? sonori_runtime_create_with_cli_json(nil)
         guard let validPtr = ptr else { throw SonoriBridgeError.runtimeInitializationFailed }
         self.runtime = validPtr
-        self.snapshot = try Self.fetchSnapshot(from: validPtr, decoder: decoder)
-        self.lastPolledRevision = self.snapshot.revision
+        let initial = try Self.fetchSnapshot(from: validPtr, decoder: decoder)
+        self.snapshot = initial
+        self.lineupStore = SurfaceStore(LineupWallSurfaceState(snapshot: initial))
+        self.voiceDrawerStore = SurfaceStore(VoiceDrawerSurfaceState(snapshot: initial))
+        self.settingsStore = SurfaceStore(ShellSettingsSurfaceState(snapshot: initial))
+        self.onboardingStore = SurfaceStore(OnboardingSurfaceState(snapshot: initial))
+        self.menuBarPanelStore = SurfaceStore(MenuBarPanelSurfaceState(snapshot: initial))
+        self.bulletinStore = SurfaceStore(initial.bulletin)
+        self.lastPolledRevision = initial.revision
         self.snapshotDecodeCount = 1
     }
 
@@ -71,13 +187,25 @@ public final class SonoriBridge: ObservableObject {
     @discardableResult
     public func pollOnce(force: Bool = false) throws -> Bool {
         guard let rt = runtime else { return false }
-        let rev = sonori_runtime_poll_revision(rt)
-        guard force || rev != lastPolledRevision else { return false }
+        if !force {
+            let rev = sonori_runtime_poll_revision(rt)
+            guard rev != lastPolledRevision else { return false }
+        }
         let next = try Self.fetchSnapshot(from: rt, decoder: decoder)
         lastPolledRevision = next.revision
         snapshotDecodeCount += 1
-        snapshot = next
+        applySnapshot(next)
         return true
+    }
+
+    private func applySnapshot(_ next: WorkbenchSnapshot) {
+        snapshot = next
+        lineupStore.update(LineupWallSurfaceState(snapshot: next))
+        voiceDrawerStore.update(VoiceDrawerSurfaceState(snapshot: next))
+        settingsStore.update(ShellSettingsSurfaceState(snapshot: next))
+        onboardingStore.update(OnboardingSurfaceState(snapshot: next))
+        menuBarPanelStore.update(MenuBarPanelSurfaceState(snapshot: next))
+        bulletinStore.update(next.bulletin)
     }
 
     public func dispatch(_ intent: HostIntent) throws {
@@ -103,7 +231,7 @@ public final class SonoriBridge: ObservableObject {
     private static func fetchSnapshot(from rt: OpaquePointer, decoder: JSONDecoder) throws -> WorkbenchSnapshot {
         guard let rawPtr = sonori_runtime_snapshot_json(rt) else { throw SonoriBridgeError.snapshotUnavailable }
         defer { sonori_string_free(rawPtr) }
-        let data = Data(String(cString: rawPtr).utf8)
+        let data = Data(bytes: rawPtr, count: strlen(rawPtr))
         do { return try decoder.decode(WorkbenchSnapshot.self, from: data) }
         catch { throw SonoriBridgeError.snapshotDecodeFailed(String(describing: error)) }
     }

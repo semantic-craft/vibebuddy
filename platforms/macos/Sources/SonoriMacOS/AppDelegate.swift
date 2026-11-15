@@ -22,6 +22,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var previouslyVisibleShellWindows: Set<ShellWindowId> = []
     private var previousKeyWindow: ShellWindowId?
     private var didRequestRelaunchTermination: Bool = false
+    private var lastMenuBarSnapshot: MenuBarSnapshot?
+    private var lastCapsuleState: CapsulePanelState?
+    private var lastCapsuleVisibleFrame: NSRect?
+    private var lastBulletinSnapshot: BulletinOverlaySnapshot?
+    private var lastWindowTitles: [ShellWindowId: String] = [:]
     public var onRequestTerminate: @MainActor () -> Void = { NSApplication.shared.terminate(nil) }
     private weak var checkUpdatesMenuItem: NSMenuItem?
 
@@ -125,7 +130,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             _ = activationPolicySink.setActivationPolicy(desiredPolicy)
         }
 
-        statusController.update(with: snapshot.menuBar)
+        if lastMenuBarSnapshot != snapshot.menuBar {
+            lastMenuBarSnapshot = snapshot.menuBar
+            statusController.update(with: snapshot.menuBar)
+        }
 
         let menuPanelOpen = snapshot.menuBar.isPanelOpen || snapshot.visibleWindows.contains(.menuPanelPreview)
         menuBarPanel.isReconcilingVisibility = true
@@ -138,7 +146,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             let shouldBeVisible = snapshot.visibleWindows.contains(kind)
             if shouldBeVisible {
                 let win = ensureShellWindow(for: kind)
-                win.title = windowTitle(for: kind, in: snapshot)
+                let title = windowTitle(for: kind, in: snapshot)
+                if lastWindowTitles[kind] != title {
+                    lastWindowTitles[kind] = title
+                    win.title = title
+                }
                 let wasVisible = previouslyVisibleShellWindows.contains(kind)
                 let keyTransitionedToKind = (snapshot.keyWindow == kind) && (previousKeyWindow != kind)
                 if showWindowsOnScreen {
@@ -160,6 +172,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
 
         if menuPanelOpen {
+            menuBarPanel.applyIfNeededBeforePresent(snapshot: snapshot, visibleFrame: statusScreenFrame)
             if showWindowsOnScreen {
                 positionMenuBarPanel(in: statusScreenFrame)
                 menuBarPanel.presentOverlay(makeKeyPanel: true)
@@ -170,15 +183,23 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             menuBarPanel.orderOut(nil)
         }
 
-        capsulePanel.apply(
-            state: snapshot.capsule,
-            visibleFrame: NSScreen.main?.visibleFrame,
-            showOnScreen: showWindowsOnScreen
-        )
-        bulletinPanel.apply(
-            snapshot: snapshot.bulletin,
-            showOnScreen: showWindowsOnScreen
-        )
+        let capsuleFrame = NSScreen.main?.visibleFrame
+        if lastCapsuleState != snapshot.capsule || (snapshot.capsule.isVisible && lastCapsuleVisibleFrame != capsuleFrame) {
+            lastCapsuleState = snapshot.capsule
+            lastCapsuleVisibleFrame = capsuleFrame
+            capsulePanel.apply(
+                state: snapshot.capsule,
+                visibleFrame: capsuleFrame,
+                showOnScreen: showWindowsOnScreen
+            )
+        }
+        if lastBulletinSnapshot != snapshot.bulletin {
+            lastBulletinSnapshot = snapshot.bulletin
+            bulletinPanel.apply(
+                snapshot: snapshot.bulletin,
+                showOnScreen: showWindowsOnScreen
+            )
+        }
     }
 
     @discardableResult

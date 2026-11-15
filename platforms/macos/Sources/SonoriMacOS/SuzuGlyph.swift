@@ -10,7 +10,17 @@ public enum SuzuGlyph {
     public static let bellRadius: CGFloat = 5.2
     public static let cordBeadY: [CGFloat] = [1.1, 2.9, 4.7]
 
+    private static let imageCacheLock = NSLock()
+    private nonisolated(unsafe) static var cachedImages: [SuzuBellState: NSImage] = [:]
+
     public static func image(for state: SuzuBellState) -> NSImage {
+        imageCacheLock.lock()
+        if let cached = cachedImages[state] {
+            imageCacheLock.unlock()
+            return cached
+        }
+        imageCacheLock.unlock()
+
         let image = NSImage(size: canvasSize, flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             draw(state: state, in: ctx)
@@ -18,6 +28,14 @@ public enum SuzuGlyph {
         }
         image.isTemplate = true
         image.accessibilityDescription = accessibilityValue(for: state, headline: defaultHeadline(for: state), pendingCount: 0)
+
+        imageCacheLock.lock()
+        if let existing = cachedImages[state] {
+            imageCacheLock.unlock()
+            return existing
+        }
+        cachedImages[state] = image
+        imageCacheLock.unlock()
         return image
     }
 
