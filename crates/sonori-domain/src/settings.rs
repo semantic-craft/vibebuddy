@@ -147,18 +147,23 @@ impl DomainSettings {
             .flatten();
 
         let inherited = match (proj_ov, plat_ov) {
-            (Some(proj), Some(plat)) => SpeakerDeliveryOverride {
-                rate_milli: proj.rate_milli.or(plat.rate_milli),
-                volume_milli: proj.volume_milli.or(plat.volume_milli),
-                muted: proj.muted.or(plat.muted),
-                persona_id: proj.persona_id.clone().or_else(|| plat.persona_id.clone()),
-                legacy_delivery_id: None,
-                custom_delivery_cue: proj
-                    .custom_delivery_cue
-                    .clone()
-                    .or_else(|| plat.custom_delivery_cue.clone()),
-                reading_shape: proj.reading_shape.or(plat.reading_shape),
-            },
+            (Some(proj), Some(plat)) => {
+                let inherit_plat_cue =
+                    proj.persona_id.is_none() || proj.persona_id == plat.persona_id;
+                SpeakerDeliveryOverride {
+                    rate_milli: proj.rate_milli.or(plat.rate_milli),
+                    volume_milli: proj.volume_milli.or(plat.volume_milli),
+                    muted: proj.muted.or(plat.muted),
+                    persona_id: proj.persona_id.clone().or_else(|| plat.persona_id.clone()),
+                    legacy_delivery_id: None,
+                    custom_delivery_cue: proj.custom_delivery_cue.clone().or_else(|| {
+                        inherit_plat_cue
+                            .then(|| plat.custom_delivery_cue.clone())
+                            .flatten()
+                    }),
+                    reading_shape: proj.reading_shape.or(plat.reading_shape),
+                }
+            }
             (Some(proj), None) => proj.clone(),
             (None, Some(plat)) => plat.clone(),
             (None, None) => SpeakerDeliveryOverride::default(),

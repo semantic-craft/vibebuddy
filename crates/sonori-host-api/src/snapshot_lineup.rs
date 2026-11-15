@@ -1,8 +1,7 @@
 use crate::projection::{
-    build_persona_chips, build_style_groups, effective_platform_link, speaker_display_name,
-    DEFAULT_SYSTEM_VOICE,
+    build_style_groups, effective_platform_link, speaker_display_name, DEFAULT_SYSTEM_VOICE,
 };
-use crate::snapshot::{PersonaChipSnapshot, StyleGroupSnapshot};
+use crate::snapshot::StyleGroupSnapshot;
 use crate::state::{
     BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
 };
@@ -124,7 +123,6 @@ pub struct VoiceDrawerSnapshot {
     pub expanded_combo_field: Option<DrawerComboField>,
     pub combo_rows: Vec<ComboRowSnapshot>,
     pub voice_picker: VoicePickerSnapshot,
-    pub persona_options: Vec<PersonaChipSnapshot>,
     pub style_groups: Vec<StyleGroupSnapshot>,
     pub delivery_cue: String,
     pub reading_shape: SummaryForm,
@@ -275,11 +273,13 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             .global_persona_id
             .as_deref(),
     );
+    let resolved_persona = core.session.core.settings.resolve_persona_id(&target);
     let own_persona = own_ov.and_then(|o| o.persona_id.as_deref());
     let own_cue = own_ov.is_some_and(|o| o.custom_delivery_cue.is_some());
     let persona_overridden = own_persona.is_some() || own_cue;
     let base_persona_label = match (own_persona, cfg.persona_id.as_deref()) {
         (Some(p), _) => persona_display_title(Some(p)).to_string(),
+        (None, _) if own_cue => persona_display_title(resolved_persona.as_deref()).to_string(),
         (None, Some(p)) => format!("继承平台（{}）", persona_display_title(Some(p))),
         (None, None) => format!("跟随全局（{global_persona_title}）"),
     };
@@ -328,7 +328,7 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         ComboRowSnapshot {
             field: DrawerComboField::Shape,
             title: "播报篇幅".to_string(),
-            summary_label: format!("{:?}", core.session.core.settings.reading_shape(&target)),
+            summary_label: core.session.core.settings.reading_shape(&target).title().to_string(),
             source_badge: shape_source_badge.to_string(),
             is_overridden: own_shape,
             is_expanded: expanded == Some(DrawerComboField::Shape),
@@ -370,8 +370,11 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         })
         .collect();
 
-    let resolved_persona = core.session.core.settings.resolve_persona_id(&target);
-    let sample_text = "Codex 已完成当前代码切片，全部自动化检查与黄金测试向量均已通过。".to_string();
+    let active_style = sonori_contract::BroadcastStyle::from_persisted_opt(resolved_persona.as_deref());
+    let sample_text = active_style.preview_sample().to_string();
+    let delivery_cue = own_ov
+        .and_then(|o| o.custom_delivery_cue.clone())
+        .unwrap_or_else(|| cfg.custom_delivery_cue.clone());
     VoiceDrawerSnapshot {
         is_open: core.workbench.drawer_open,
         target_speaker: Some(target.clone()),
@@ -397,9 +400,8 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             can_reset_to_inherited: voice_overridden,
             items: catalog,
         },
-        persona_options: build_persona_chips(resolved_persona.as_deref()),
         style_groups: build_style_groups(resolved_persona.as_deref()),
-        delivery_cue: cfg.custom_delivery_cue,
+        delivery_cue,
         reading_shape: core.session.core.settings.reading_shape(&target),
         rate_milli: cfg.rate_milli,
         volume_milli: cfg.volume_milli,
@@ -408,8 +410,9 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
             char_count: sample_text.chars().count(),
             sample_text,
             synthesis_instruction: format!(
-                "voice={} rate={:.2}x volume={}%",
+                "voice={} style={} rate={:.2}x volume={}%",
                 res.voice_id,
+                active_style.slug(),
                 cfg.rate_milli as f32 / 1000.0,
                 cfg.volume_milli / 10
             ),

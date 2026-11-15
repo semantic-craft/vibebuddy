@@ -89,7 +89,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         broadcast_mode,
         unread_bulletin_count,
         global_persona_id,
-        persona_chips: persona_chips.clone(),
+        persona_chips,
         ax_menu_icon: AxIdentifier::MENU_ICON.to_string(),
         ax_menu_phase: AxIdentifier::MENU_PHASE.to_string(),
     };
@@ -98,7 +98,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let recent_deliveries = project_recent_deliveries(core);
     let lineup_wall = project_lineup_wall(core, &store);
     let voice_drawer = project_voice_drawer(core);
-    let settings = project_settings(core, &store, &persona_chips);
+    let settings = project_settings(core, &store);
     let onboarding = project_onboarding(core, &store);
 
     WorkbenchSnapshot {

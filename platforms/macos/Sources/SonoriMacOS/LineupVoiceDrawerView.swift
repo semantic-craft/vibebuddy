@@ -12,7 +12,6 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
     public let expandedComboField: DrawerComboField?
     public let comboRows: [ComboRowSnapshot]
     public let voicePicker: VoicePickerSnapshot
-    public let personaOptions: [PersonaChipSnapshot]
     public let styleGroups: [StyleGroupSnapshot]
     public let deliveryCue: String
     public let readingShape: SummaryForm
@@ -36,7 +35,6 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
         self.expandedComboField = snapshot.expandedComboField
         self.comboRows = snapshot.comboRows
         self.voicePicker = snapshot.voicePicker
-        self.personaOptions = snapshot.personaOptions
         self.styleGroups = snapshot.styleGroups
         self.deliveryCue = snapshot.deliveryCue
         self.readingShape = snapshot.readingShape
@@ -231,10 +229,14 @@ public struct LineupVoiceDrawerView: View {
                                         bridge.send(.setSpeakerPersona(speaker: vm.targetSpeaker, personaId: chip.id))
                                     }
                                     .buttonStyle(.plain)
+                                    .focusEffectDisabled()
                                     .font(.system(size: 12, weight: chip.isSelected ? .semibold : .regular))
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(Capsule().fill(Color.primary.opacity(chip.isSelected ? 0.16 : 0.06)))
+                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(chip.isSelected ? 0.35 : 0.0), lineWidth: 1))
+                                    .accessibilityValue(chip.isSelected ? "已选中" : "未选中")
+                                    .accessibilityAddTraits(chip.isSelected ? .isSelected : [])
                                     .accessibilityIdentifier(chip.axId)
                                 }
                             }
@@ -255,14 +257,20 @@ public struct LineupVoiceDrawerView: View {
         case .shape:
             HStack(spacing: 6) {
                 ForEach(SummaryForm.allCases, id: \.self) { form in
+                    let isSelected = vm.readingShape == form
                     Button(form.title) {
                         bridge.send(.selectReadingShape(speaker: vm.targetSpeaker, shape: form))
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: vm.readingShape == form ? .semibold : .regular))
+                    .focusEffectDisabled()
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.primary.opacity(vm.readingShape == form ? 0.16 : 0.06)))
+                    .background(Capsule().fill(Color.primary.opacity(isSelected ? 0.16 : 0.06)))
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(isSelected ? 0.35 : 0.0), lineWidth: 1))
+                    .accessibilityValue(isSelected ? "已选中" : "未选中")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("sonori.drawer.shape.\(form.rawValue)")
                 }
             }
         }
@@ -285,7 +293,7 @@ public struct LineupVoiceDrawerView: View {
             .accessibilityIdentifier("rate")
             .disabled(vm.isDeepSeekVoice)
             if vm.isDeepSeekVoice {
-                Text("DeepSeek 自动识别语种，暂不支持调节语速、音高或演绎。")
+                Text("DeepSeek 自动识别语种，暂不支持调节语速或音高。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
@@ -345,7 +353,7 @@ public struct LineupVoiceDrawerView: View {
                     set: { bridge.send(.setSpeakerMuted(speaker: vm.targetSpeaker, muted: $0)) }
                 )
             )
-            Text("所有智能体仅在会话完成或等待你确认时播报，附带项目名并以两句话内的新闻摘要呈现。")
+            Text("所有智能体仅在会话完成或等待你确认时播报，附带项目名并按所选播报风格呈现摘要。")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }

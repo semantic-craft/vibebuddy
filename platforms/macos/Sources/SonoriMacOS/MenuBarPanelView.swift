@@ -150,6 +150,9 @@ public struct MenuBarPanelView: View {
                             Capsule()
                                 .fill(Color.primary.opacity(chip.isSelected ? 0.15 : 0.06))
                         )
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(chip.isSelected ? 0.35 : 0.0), lineWidth: 1))
+                        .accessibilityValue(chip.isSelected ? "已选中" : "未选中")
+                        .accessibilityAddTraits(chip.isSelected ? .isSelected : [])
                         .accessibilityIdentifier(chip.axId)
                     }
                 }

@@ -1,5 +1,5 @@
 use crate::projection::{build_style_groups, effective_platform_link, DEFAULT_SYSTEM_VOICE};
-use crate::snapshot::{PersonaChipSnapshot, StyleGroupSnapshot};
+use crate::snapshot::StyleGroupSnapshot;
 use crate::snapshot_bulletin::{project_bulletin_settings, BulletinSettingsSnapshot};
 use crate::state::{BrandTileSpec, HostRuntimeCore, SettingsTabId, StatusFilterId};
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,6 @@ pub struct VoicesSettingsSnapshot {
 #[serde(rename_all = "camelCase")]
 pub struct PersonasSettingsSnapshot {
     pub global_persona_id: Option<String>,
-    pub personas: Vec<PersonaChipSnapshot>,
     pub style_groups: Vec<StyleGroupSnapshot>,
     pub style_prompt: String,
 }
@@ -169,7 +168,6 @@ pub struct OnboardingSnapshot {
 pub(crate) fn project_settings(
     core: &HostRuntimeCore,
     store: &AppStoreSnapshot,
-    persona_chips: &[PersonaChipSnapshot],
 ) -> ShellSettingsSnapshot {
     let active_tab = core.workbench.active_settings_tab;
     let sidebar_items = SettingsTabId::ALL
@@ -287,7 +285,6 @@ pub(crate) fn project_settings(
         },
         personas: PersonasSettingsSnapshot {
             global_persona_id: playback.global_persona_id.clone(),
-            personas: persona_chips.to_vec(),
             style_groups: build_style_groups(playback.global_persona_id.as_deref()),
             style_prompt: core.session.core.settings.bulletin.style_prompt.clone(),
         },

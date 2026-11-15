@@ -135,8 +135,10 @@ impl LiveHostSession {
         let style = sonori_contract::BroadcastStyle::from_persisted_opt(Some(persona_id));
         let config = self.core.settings.resolve_delivery(&speaker);
         let (provider, voice_id) = self.resolve_speaker_voice(&speaker);
-        let instructions =
-            sonori_contract::resolve_voice_style_instructions(Some(style.slug()), "");
+        let instructions = sonori_contract::resolve_voice_style_instructions(
+            Some(style.slug()),
+            &self.core.settings.bulletin.style_prompt,
+        );
         RuntimeCommand::AuditionVoice {
             speaker,
             provider,
@@ -266,12 +268,24 @@ impl LiveHostSession {
                 })
             }
             DomainEffect::PrepareEditorial(request) => {
-                let voice_target = request.speak_audio.then(|| self.voice_dispatch_target(&request.speaker)).flatten();
+                let effective_agent = self
+                    .core
+                    .ephemeral
+                    .reports
+                    .iter()
+                    .rev()
+                    .find(|r| r.report_id == request.report_id)
+                    .map(|r| &r.agent)
+                    .unwrap_or(&request.speaker);
+                let voice_target = request
+                    .speak_audio
+                    .then(|| self.voice_dispatch_target(effective_agent))
+                    .flatten();
                 let mut request = request.clone();
                 request.speak_audio = voice_target.is_some();
                 Some(RuntimeCommand::RunEditorial {
                     summary_provider: self.core.settings.summary_provider(),
-                    summary_form: self.core.settings.reading_shape(&request.speaker),
+                    summary_form: self.core.settings.reading_shape(effective_agent),
                     request,
                     voice_target,
                 })
@@ -336,7 +350,12 @@ impl LiveHostSession {
             }
             UserIntent::PreviewAnnouncementSample => {
                 let speaker = SpeakerIdentity::platform_speaker("codex");
-                self.audition_speaker(&speaker, "Codex 已完成当前任务，测试全部通过。".to_string());
+                let sample_text = sonori_contract::BroadcastStyle::from_persisted_opt(
+                    self.core.settings.resolve_persona_id(&speaker).as_deref(),
+                )
+                .preview_sample()
+                .to_string();
+                self.audition_speaker(&speaker, sample_text);
             }
             UserIntent::PreviewPersona { persona_id } => {
                 self.runtime

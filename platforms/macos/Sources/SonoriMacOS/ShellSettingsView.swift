@@ -312,7 +312,7 @@ public struct ShellSettingsView: View {
                         }
                     }
                     if card.provider == .deepseek {
-                        Text("同一密钥用于语音、摘要与简报。音色可选海星（女声）或暗潮（男声），自动识别语种；语速、音高与演绎暂不支持。")
+                        Text("同一密钥用于语音、摘要与简报。音色可选海星（女声）或暗潮（男声），自动识别语种；语速与音高暂不支持。")
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                     }
@@ -342,11 +342,15 @@ public struct ShellSettingsView: View {
                                 Text(card.subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("试听") { bridge.send(.previewPersona(card.id)) }.controlSize(.regular)
+                            Button("试听") { bridge.send(.previewPersona(card.id)) }
+                                .controlSize(.regular)
+                                .accessibilityLabel("试听\(card.title)")
+                                .accessibilityIdentifier("sonori.settings.persona.preview.\(card.id)")
                             Button(card.isSelected ? "已启用" : "设为全局") {
                                 bridge.send(.setGlobalPersona(card.id == "standard" ? nil : card.id))
                             }
                             .controlSize(.regular)
+                            .accessibilityValue(card.isSelected ? "已启用" : "未启用")
                             .accessibilityIdentifier("sonori.settings.persona.\(card.id)")
                         }
                         .padding(10)
@@ -372,7 +376,7 @@ public struct ShellSettingsView: View {
     private func announcePane(vm: ShellSettingsViewModel) -> some View {
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.sm) {
             Text("播报规则与时段").font(.system(size: 16, weight: .semibold))
-            Text("与 Antigravity 原生体验一致：所有智能体均不播放回合开始音，仅在会话结束或等待你确认时播报项目名与两句话内的新闻式摘要。")
+            Text("与 Antigravity 原生体验一致：所有智能体均不播放回合开始音，仅在会话结束或等待你确认时播报项目名与简洁摘要。")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             Toggle("会话结束或需确认时播报", isOn: Binding(get: { vm.announce.announcesTurnFinish }, set: { bridge.send(.setAnnouncesTurnFinish($0)) }))

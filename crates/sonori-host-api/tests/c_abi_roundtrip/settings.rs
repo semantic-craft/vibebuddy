@@ -1,9 +1,31 @@
 use super::*;
+use std::path::{Path, PathBuf};
+
+struct TempDirGuard(PathBuf);
+
+impl TempDirGuard {
+    fn new(prefix: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("{prefix}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 #[test]
 fn delivery_and_summary_preferences_survive_runtime_reload() {
-    let root = std::env::temp_dir().join(format!("sonori-settings-reload-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
+    let guard = TempDirGuard::new("sonori-settings-reload");
+    let root = guard.path();
     let config = CString::new(json!({"uiSmokeTest": true, "hookPreview": true, "dataDirectory": root}).to_string()).unwrap();
     let runtime = unsafe { sonori_runtime_create_with_cli_json(config.as_ptr()) };
     assert!(!runtime.is_null());
@@ -43,17 +65,12 @@ fn delivery_and_summary_preferences_survive_runtime_reload() {
     let after_key = read_snapshot(runtime);
     assert!(after_key.settings.announce.bulletin.gemini_decision_key_configured);
     unsafe { sonori_runtime_destroy(runtime) };
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip() {
-    let root = std::env::temp_dir().join(format!(
-        "sonori-cabi-playback-policy-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
+    let guard = TempDirGuard::new("sonori-cabi-playback-policy");
+    let root = guard.path();
 
     let config = CString::new(
         json!({"uiSmokeTest": true, "hookPreview": true, "dataDirectory": root}).to_string(),
@@ -202,8 +219,6 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
     let corrupt_snap = read_snapshot(corrupt_rt);
     assert!(corrupt_snap.settings.status.last_error.is_some());
     unsafe { sonori_runtime_destroy(corrupt_rt) };
-
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -241,8 +256,9 @@ fn set_speaker_persona_updates_drawer_and_hook_bind_failure_surfaces_over_c_abi(
     assert_eq!(
         after_global
             .voice_drawer
-            .persona_options
+            .style_groups
             .iter()
+            .flat_map(|g| g.items.iter())
             .find(|c| c.is_selected)
             .map(|c| c.id.as_str()),
         Some("serious")
@@ -264,8 +280,9 @@ fn set_speaker_persona_updates_drawer_and_hook_bind_failure_surfaces_over_c_abi(
     assert_eq!(
         after_speaker
             .voice_drawer
-            .persona_options
+            .style_groups
             .iter()
+            .flat_map(|g| g.items.iter())
             .find(|c| c.is_selected)
             .map(|c| c.id.as_str()),
         Some("sajiao")
@@ -344,9 +361,8 @@ fn c_abi_skip_playback_clears_speaking_and_preserves_following_queued_item() {
 
 #[test]
 fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
-    let root = std::env::temp_dir().join(format!("sonori-cabi-styles-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
+    let guard = TempDirGuard::new("sonori-cabi-styles");
+    let root = guard.path();
     std::fs::write(
         root.join("state.json"),
         json!({
@@ -442,6 +458,110 @@ fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
         .expect("persona row");
     assert!(!reset_row.is_overridden);
 
+    let platform = json!({"source": "codex", "sessionId": "__platform__"});
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setSpeakerPersona", "speaker": platform, "persona_id": "serious"})
+        ),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setCustomDeliveryCue", "speaker": platform, "cue": "平台严肃提示"})
+        ),
+        SONORI_STATUS_OK
+    );
+    let inherited = read_snapshot(rt);
+    assert_eq!(inherited.voice_drawer.delivery_cue, "平台严肃提示");
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": "huola"})
+        ),
+        SONORI_STATUS_OK
+    );
+    let cross_persona = read_snapshot(rt);
+    assert_eq!(cross_persona.voice_drawer.delivery_cue, "");
+    assert!(cross_persona.voice_drawer.sample.synthesis_instruction.contains("style=huola"));
+    assert_eq!(
+        cross_persona.voice_drawer.sample.sample_text,
+        sonori_contract::BroadcastStyle::Huola.preview_sample()
+    );
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": null})
+        ),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setCustomDeliveryCue", "speaker": target, "cue": "项目补充 "})
+        ),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setBulletinStyle", "prompt": "全局补充 "})
+        ),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "selectReadingShape", "speaker": target, "shape": "short"})
+        ),
+        SONORI_STATUS_OK
+    );
+    let live_typing = read_snapshot(rt);
+    assert_eq!(live_typing.voice_drawer.delivery_cue, "项目补充 ");
+    assert_eq!(live_typing.settings.personas.style_prompt, "全局补充 ");
+    let own_cue_row = live_typing
+        .voice_drawer
+        .combo_rows
+        .iter()
+        .find(|r| r.field == DrawerComboField::Persona)
+        .expect("persona row");
+    assert_eq!(own_cue_row.source_badge, "当前覆盖");
+    assert_eq!(own_cue_row.summary_label, "新闻联播 · 项目补充");
+    let shape_row = live_typing
+        .voice_drawer
+        .combo_rows
+        .iter()
+        .find(|r| r.field == DrawerComboField::Shape)
+        .expect("shape row");
+    assert_eq!(shape_row.summary_label, "简短");
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({"intent": "setCustomDeliveryCue", "speaker": target, "cue": ""})
+        ),
+        SONORI_STATUS_OK
+    );
+    let cleared = read_snapshot(rt);
+    assert_eq!(cleared.voice_drawer.delivery_cue, "");
+    let cleared_row = cleared
+        .voice_drawer
+        .combo_rows
+        .iter()
+        .find(|r| r.field == DrawerComboField::Persona)
+        .expect("persona row");
+    assert_eq!(cleared_row.source_badge, "当前覆盖");
+    assert_eq!(cleared_row.summary_label, "新闻联播");
+
     unsafe { sonori_runtime_destroy(rt) };
-    let _ = std::fs::remove_dir_all(&root);
+    let reloaded_rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!reloaded_rt.is_null());
+    let after_reload = read_snapshot(reloaded_rt);
+    assert_eq!(after_reload.voice_drawer.delivery_cue, "");
+    assert_eq!(after_reload.settings.personas.style_prompt, "全局补充");
+
+    unsafe { sonori_runtime_destroy(reloaded_rt) };
 }

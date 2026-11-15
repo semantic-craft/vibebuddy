@@ -1,4 +1,3 @@
-use crate::intents::AxIdentifier;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -98,7 +97,7 @@ impl BroadcastStyle {
 
     pub const fn ax_id(self) -> &'static str {
         match self {
-            Self::Standard => AxIdentifier::PERSONA_ROW_NONE,
+            Self::Standard => "preset.standard",
             Self::Serious => "preset.serious",
             Self::ShapeAction => "preset.shape.action",
             Self::Huola => "preset.huola",
@@ -139,7 +138,7 @@ impl BroadcastStyle {
             Self::ShapeAction => "全量检查已绿灯。下一步直接合并，或先核对配置边界。",
             Self::Huola => "这单活儿三下五除二给你盘得明明白白，全套检查一路绿灯，账目清清爽爽，直接拍板收工吧！",
             Self::Sajiao => "好消息来啦！核心改造和全套检查全都顺顺利利跑通啰，就剩一个小选项等你轻轻点个头就好啦！",
-            Self::Reviewer => "测试倒是全绿了，别急着开香槟——配置边界那处默认值还没定死，先想清楚代价再决定合不合。",
+            Self::Reviewer => "测试倒是全绿了，别急着开香槟，配置边界那处默认值还没定死，先想清楚代价再决定合不合。",
             Self::Butler => "向您禀报，核心改动与全量核验均已妥善就绪；唯有一处配置边界尚待确认，谨请您定夺。",
         }
     }
@@ -151,7 +150,7 @@ impl BroadcastStyle {
         match trimmed {
             "standard" | "default" | "coquettish" | "sultry" => Self::Standard,
             "serious" => Self::Serious,
-            "shape.action" | "shape-action" | "action" | "actionBrief" | "action_brief" => {
+            "shape.action" | "shape-action" | "actionBrief" | "action_brief" => {
                 Self::ShapeAction
             }
             "huola" => Self::Huola,
@@ -205,7 +204,7 @@ pub fn resolve_voice_style_instructions(persona_id: Option<&str>, custom_cue: &s
     let custom = custom_cue.trim();
     match (base.is_empty(), custom.is_empty()) {
         (true, true) => None,
-        (true, false) => Some(custom.to_string()),
+        (true, false) => Some(format!("补充风格要求：{custom}")),
         (false, true) => Some(base.to_string()),
         (false, false) => Some(format!("{base} 补充风格要求：{custom}")),
     }

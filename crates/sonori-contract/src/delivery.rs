@@ -60,17 +60,35 @@ impl SpeakerDeliveryOverride {
         self.rate_milli = self.rate_milli.map(|v| v.clamp(500, 2000));
         self.volume_milli = self.volume_milli.map(|v| v.min(2000));
         let legacy = self.legacy_delivery_id.take();
-        self.persona_id = BroadcastStyle::normalize_override_slug(self.persona_id.as_deref())
-            .or_else(|| BroadcastStyle::normalize_override_slug(legacy.as_deref()));
-        self.custom_delivery_cue = self
-            .custom_delivery_cue
-            .take()
-            .map(|c| c.trim().to_string())
-            .filter(|c| !c.is_empty());
+        let legacy_norm = BroadcastStyle::normalize_override_slug(legacy.as_deref());
+        let persona_norm = BroadcastStyle::normalize_override_slug(self.persona_id.as_deref());
+        self.persona_id = if legacy_norm.as_deref().is_some_and(|s| s != "standard") {
+            legacy_norm
+        } else {
+            persona_norm.or(legacy_norm)
+        };
+        self.custom_delivery_cue = self.custom_delivery_cue.take().map(|c| {
+            c.trim()
+                .chars()
+                .filter(|ch| !ch.is_control() || *ch == ' ')
+                .take(crate::MAX_BULLETIN_STYLE_PROMPT_CHARS)
+                .collect()
+        });
     }
 
     pub fn resolve_with(&self, fallback: Option<&Self>) -> SpeakerDeliveryConfig {
         let base = SpeakerDeliveryConfig::default();
+        let can_inherit_cue = self.persona_id.is_none()
+            || fallback.is_some_and(|f| self.persona_id == f.persona_id);
+        let raw_cue = self
+            .custom_delivery_cue
+            .as_deref()
+            .or_else(|| {
+                can_inherit_cue
+                    .then(|| fallback.and_then(|f| f.custom_delivery_cue.as_deref()))
+                    .flatten()
+            })
+            .unwrap_or(&base.custom_delivery_cue);
         SpeakerDeliveryConfig {
             rate_milli: self
                 .rate_milli
@@ -88,11 +106,7 @@ impl SpeakerDeliveryOverride {
                 .persona_id
                 .clone()
                 .or_else(|| fallback.and_then(|f| f.persona_id.clone())),
-            custom_delivery_cue: self
-                .custom_delivery_cue
-                .clone()
-                .or_else(|| fallback.and_then(|f| f.custom_delivery_cue.clone()))
-                .unwrap_or(base.custom_delivery_cue),
+            custom_delivery_cue: raw_cue.trim().to_string(),
             reading_shape: self
                 .reading_shape
                 .or_else(|| fallback.and_then(|f| f.reading_shape)),

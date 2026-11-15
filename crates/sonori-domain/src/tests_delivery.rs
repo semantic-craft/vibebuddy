@@ -288,6 +288,7 @@ fn retired_coquettish_and_sultry_fall_back_to_standard_and_legacy_presets_migrat
             },
             {
                 "speaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+                "personaId": "standard",
                 "deliveryId": "huola"
             }
         ]
@@ -369,4 +370,66 @@ fn set_speaker_persona_is_isolated_from_global_and_supports_reset_to_inherited()
     assert_eq!(core.settings.resolve_persona_id(&target).as_deref(), Some("serious"));
     assert!(core.settings.resolve_delivery(&target).custom_delivery_cue.is_empty());
     assert!(!core.settings.speaker_delivery.contains_key(&target));
+}
+
+#[test]
+fn custom_delivery_cue_isolates_across_personas_and_blocks_inherited_snapback_across_reload() {
+    let mut core = CoreState::default();
+    let platform = SpeakerIdentity::platform_speaker("codex");
+    let project = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/dev/sonori".to_string(),
+    };
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetSpeakerPersona {
+            speaker: platform.clone(),
+            persona_id: Some("serious".to_string()),
+        }),
+        10,
+    );
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetCustomDeliveryCue {
+            speaker: platform.clone(),
+            cue: "四字格收尾".to_string(),
+        }),
+        11,
+    );
+    assert_eq!(core.settings.resolve_delivery(&project).custom_delivery_cue, "四字格收尾");
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetSpeakerPersona {
+            speaker: project.clone(),
+            persona_id: Some("huola".to_string()),
+        }),
+        12,
+    );
+    assert_eq!(core.settings.resolve_delivery(&project).custom_delivery_cue, "");
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetSpeakerPersona {
+            speaker: project.clone(),
+            persona_id: None,
+        }),
+        13,
+    );
+    assert_eq!(core.settings.resolve_delivery(&project).custom_delivery_cue, "四字格收尾");
+
+    core.apply(
+        DomainCommand::Intent(UserIntent::SetCustomDeliveryCue {
+            speaker: project.clone(),
+            cue: "   ".to_string(),
+        }),
+        14,
+    );
+    assert_eq!(
+        core.settings.speaker_delivery.get(&project).and_then(|o| o.custom_delivery_cue.as_deref()),
+        Some("")
+    );
+    assert_eq!(core.settings.resolve_delivery(&project).custom_delivery_cue, "");
+
+    let raw = serde_json::to_string(&core.settings).expect("serialize settings");
+    let reloaded = DomainSettings::from_raw_state_json(&raw).expect("reload settings");
+    assert_eq!(reloaded.resolve_delivery(&project).custom_delivery_cue, "");
+    assert_eq!(reloaded.resolve_delivery(&platform).custom_delivery_cue, "四字格收尾");
 }

@@ -277,7 +277,7 @@ impl CoreReducer for CoreState {
                 let resolved_speaker = self.resolve_speaker(&event.agent);
                 let mode = self.settings.bulletin.mode;
                 let speak_audio = mode.speaks_audio()
-                    && self.is_automatic_speech_allowed(&resolved_speaker, now_secs);
+                    && self.is_automatic_speech_allowed(&event.agent, now_secs);
 
                 if speak_audio {
                     self.ephemeral.queued_report_ids.push(event.report_id.clone());
@@ -543,9 +543,23 @@ impl CoreReducer for CoreState {
                 UserIntent::SetCustomDeliveryCue { speaker, cue } => {
                     if is_canonical_platform(&speaker.source) {
                         self.ensure_speaker_provisioned(&speaker);
-                        let trimmed = cue.trim().to_string();
+                        let cleaned: String = cue
+                            .chars()
+                            .filter(|c| !c.is_control() || *c == ' ')
+                            .take(sonori_contract::MAX_BULLETIN_STYLE_PROMPT_CHARS)
+                            .collect();
+                        self.settings.delivery_mut(speaker.clone()).custom_delivery_cue = None;
+                        let parent_has_cue = !self
+                            .settings
+                            .resolve_delivery(&speaker)
+                            .custom_delivery_cue
+                            .is_empty();
                         self.settings.delivery_mut(speaker.clone()).custom_delivery_cue =
-                            (!trimmed.is_empty()).then_some(trimmed);
+                            if cleaned.trim().is_empty() {
+                                parent_has_cue.then(String::new)
+                            } else {
+                                Some(cleaned)
+                            };
                         if self
                             .settings
                             .speaker_delivery
@@ -643,8 +657,11 @@ impl CoreReducer for CoreState {
                 UserIntent::SetBulletinCapacity { capacity } => { self.settings.bulletin.capacity = capacity; effects.push(DomainEffect::PersistSettingsOnly); }
                 UserIntent::SetBulletinAnchor { anchor } => { self.settings.bulletin.anchor = anchor.sanitized(); effects.push(DomainEffect::PersistSettingsOnly); }
                 UserIntent::SetBulletinStyle { prompt } => {
-                    self.settings.bulletin.style_prompt = prompt;
-                    self.settings.bulletin = self.settings.bulletin.clone().sanitized();
+                    self.settings.bulletin.style_prompt = prompt
+                        .chars()
+                        .filter(|c| !c.is_control() || *c == ' ')
+                        .take(sonori_contract::MAX_BULLETIN_STYLE_PROMPT_CHARS)
+                        .collect();
                     effects.push(DomainEffect::PersistSettingsOnly);
                 }
                 UserIntent::SetDecisionTriageEnabled { enabled } => {

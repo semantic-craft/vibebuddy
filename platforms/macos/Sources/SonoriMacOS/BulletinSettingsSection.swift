@@ -125,7 +125,10 @@ public struct BulletinSettingsSection: View {
                     ForEach(ScreenCorner.allCases, id: \.self) { corner in
                         let sel = settings.anchor == .preset(corner: corner)
                         Button(corner.title) { bridge.send(.setBulletinAnchor(.preset(corner: corner))) }
-                            .controlSize(.regular).font(.system(size: 13, weight: sel ? .semibold : .regular))
+                            .controlSize(.regular)
+                            .font(.system(size: 13, weight: sel ? .semibold : .regular))
+                            .accessibilityValue(sel ? "已选中" : "未选中")
+                            .accessibilityAddTraits(sel ? .isSelected : [])
                     }
                 }
             }

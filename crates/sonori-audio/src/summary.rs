@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    FailureNoticeReason, SpeakerIdentity, SummaryForm, SummaryProvider, VoiceProvider,
+    BroadcastStyle, FailureNoticeReason, SpeakerIdentity, SummaryForm, SummaryProvider,
+    VoiceProvider,
 };
 use sonori_macos_sys::TextLanguageCheck;
 use std::collections::VecDeque;
 
 use crate::notices::spoken_failure_notice;
+use crate::tiers::{effective_cache_tier, BroadcastTier};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "error", content = "detail", rename_all = "camelCase")]
@@ -211,8 +213,10 @@ pub struct SummaryCacheKey {
     pub target_lang: String,
     pub form: SummaryForm,
     pub persona_prompt: String,
-    pub persona_id: Option<String>,
+    pub style: BroadcastStyle,
+    pub tier: Option<BroadcastTier>,
     pub include_mission: Option<bool>,
+    pub provider: SummaryProvider,
 }
 
 #[derive(Debug, Clone)]
@@ -222,30 +226,21 @@ pub struct SummaryCache {
 }
 
 impl Default for SummaryCache {
-    fn default() -> Self {
-        Self::new(Self::DEFAULT_CAPACITY)
-    }
+    fn default() -> Self { Self::new(Self::DEFAULT_CAPACITY) }
 }
 
 impl SummaryCache {
-    pub const SCHEMA_VERSION: &'static str = "v7";
+    pub const SCHEMA_VERSION: &'static str = "v8";
     pub const DEFAULT_CAPACITY: usize = 128;
     pub const CACHE_FAILURES: bool = false;
 
     pub fn new(capacity: usize) -> Self {
-        Self {
-            capacity: capacity.max(1),
-            entries: VecDeque::new(),
-        }
+        Self { capacity: capacity.max(1), entries: VecDeque::new() }
     }
 
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
+    pub fn len(&self) -> usize { self.entries.len() }
 
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
+    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
 
     pub fn get(&self, key: &SummaryCacheKey) -> Option<String> {
         self.entries
@@ -391,9 +386,14 @@ impl SummaryPipeline {
             report_id: job.report_id.clone(),
             target_lang: job.target_lang.clone(),
             form: job.form,
-            persona_prompt: job.persona_prompt.clone(),
-            persona_id: job.persona_id.clone(),
+            persona_prompt: job.persona_prompt.trim().to_string(),
+            style: BroadcastStyle::from_persisted_opt(job.persona_id.as_deref()),
+            tier: effective_cache_tier(
+                job.persona_id.as_deref(),
+                job.triage_plan.as_ref().map(|p| p.tier),
+            ),
             include_mission: job.triage_plan.as_ref().map(|p| p.include_mission),
+            provider: job.primary_provider,
         };
 
         if !job.manual_retry {

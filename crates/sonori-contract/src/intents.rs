@@ -345,8 +345,6 @@ impl AxIdentifier {
     pub const PERSONA_SETTINGS: &'static str = "sonori.persona.settings";
     pub const PERSONA_GLOBAL: &'static str = "sonori.persona.global";
     pub const PERSONA_REVEAL: &'static str = "sonori.persona.reveal";
-    pub const PERSONA_CREATE: &'static str = "sonori.persona.create";
-    pub const PERSONA_ROW_NONE: &'static str = "sonori.persona.row.none";
     pub const SOURCES_SETTINGS: &'static str = "sonori.sources.settings";
     pub const PLATFORMS_BACK: &'static str = "sonori.settings.platforms.back";
     pub const ONBOARDING_CAUTION_BANNER: &'static str = "sonori.onboarding.cautionBanner";
@@ -364,8 +362,7 @@ impl AxIdentifier {
     pub const SETTINGS_BROADCAST_MODE: &'static str = "sonori.settings.announce.broadcastMode";
     pub const SETTINGS_BULLETIN_SURFACE: &'static str = "sonori.settings.announce.bulletinSurface";
     pub const SETTINGS_BULLETIN_CAPACITY: &'static str = "sonori.settings.announce.bulletinCapacity";
-    pub const SETTINGS_BULLETIN_STYLE: &'static str = "sonori.settings.announce.bulletinStyle";
-    pub const SETTINGS_BULLETIN_PROMPT: &'static str = "sonori.settings.announce.bulletinPrompt";
+    pub const SETTINGS_OPEN_STYLE: &'static str = "sonori.settings.announce.openStyleSettings";
     pub const SETTINGS_DECISION_TRIAGE: &'static str = "sonori.settings.announce.decisionTriage";
     pub const SETTINGS_DECISION_KEY: &'static str = "sonori.settings.announce.decisionKey";
 }

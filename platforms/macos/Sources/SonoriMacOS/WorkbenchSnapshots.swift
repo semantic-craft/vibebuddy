@@ -200,7 +200,7 @@ public enum SummaryForm: String, Codable, CaseIterable, Equatable, Sendable {
         switch self {
         case .short: return "简短"
         case .standard: return "标准"
-        case .detailed: return "详细"
+        case .detailed: return "详尽"
         }
     }
 }
@@ -340,7 +340,7 @@ public struct VoiceDrawerSnapshot: Codable, Equatable, Sendable {
     public let speakerTitle: String
     public let scopeCaption: String; public let activeTab: DrawerTabId; public let tabs: [DrawerTabId]
     public let expandedComboField: DrawerComboField?; public let comboRows: [ComboRowSnapshot]
-    public let voicePicker: VoicePickerSnapshot; public let personaOptions: [PersonaChipSnapshot]
+    public let voicePicker: VoicePickerSnapshot
     public let styleGroups: [StyleGroupSnapshot]
     public let deliveryCue: String; public let readingShape: SummaryForm; public let rateMilli: UInt16
     public let volumeMilli: UInt16; public let isMuted: Bool
@@ -374,7 +374,7 @@ public struct VoicesSettingsSnapshot: Codable, Equatable, Sendable {
     public let summaryForm: SummaryForm; public let summaryConnected: Bool; public let summaryStatusText: String
 }
 public struct PersonasSettingsSnapshot: Codable, Equatable, Sendable {
-    public let globalPersonaId: String?; public let personas: [PersonaChipSnapshot]
+    public let globalPersonaId: String?
     public let styleGroups: [StyleGroupSnapshot]; public let stylePrompt: String
 }
 public struct AnnounceSettingsSnapshot: Codable, Equatable, Sendable {

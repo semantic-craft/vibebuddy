@@ -709,3 +709,61 @@ fn deepseek_gemini_and_qwen_requests_and_responses_follow_provider_specs() {
     )
     .is_err());
 }
+
+#[test]
+fn summary_cache_canonicalizes_style_and_trimmed_prompt_and_separates_providers() {
+    assert_eq!(crate::summary::SummaryCache::SCHEMA_VERSION, "v8");
+    let mut pipeline = SummaryPipeline::new();
+    let mut job = SummaryJob {
+        report_id: "rep-canon-1".into(),
+        speaker_title: "Codex".into(),
+        is_opening: false,
+        manual_retry: false,
+        raw_body: "すべてのテストが正常に完了しました。".into(),
+        task_context: String::new(),
+        persona_prompt: "  簡潔に  ".into(),
+        persona_id: None,
+        triage_plan: None,
+        reading_mode_original_language: false,
+        target_lang: "ja".into(),
+        voice_locale: Some("ja-JP".into()),
+        form: SummaryForm::Short,
+        primary_provider: SummaryProvider::Qwen,
+        fallback_provider: None,
+        cancelled: false,
+    };
+    let ok_env = SummaryCompletionEnvelope {
+        http_status: 200,
+        finish_reason: Some("stop".into()),
+        has_tool_calls: false,
+        text: Some("テストが正常に完了しました。".into()),
+    };
+    let mut transport = MockTransport::new(
+        vec![ok_env.clone()],
+        vec![ok_env.clone(), ok_env],
+    );
+
+    let first = pipeline.execute(&job, &mut transport);
+    assert!(matches!(first, SummaryOutcome::Ready { from_cache: false, primary_calls: 1, .. }));
+
+    job.persona_id = Some("standard".into());
+    job.persona_prompt = "簡潔に".into();
+    let hit_standard = pipeline.execute(&job, &mut transport);
+    assert!(matches!(hit_standard, SummaryOutcome::Ready { from_cache: true, primary_calls: 0, .. }));
+
+    job.persona_id = Some("sultry".into());
+    let hit_retired = pipeline.execute(&job, &mut transport);
+    assert!(matches!(hit_retired, SummaryOutcome::Ready { from_cache: true, primary_calls: 0, .. }));
+
+    job.primary_provider = SummaryProvider::Openai;
+    let miss_provider = pipeline.execute(&job, &mut transport);
+    assert!(matches!(miss_provider, SummaryOutcome::Ready { from_cache: false, primary_calls: 1, .. }));
+
+    job.triage_plan = Some(crate::triage::plan_locally(
+        "报错已解决，卡点已解，全绿顺利通过！",
+        Some("会话轮次=第2轮 | 本轮指令=排查报错"),
+        false,
+    ));
+    let miss_tier = pipeline.execute(&job, &mut transport);
+    assert!(matches!(miss_tier, SummaryOutcome::Ready { from_cache: false, primary_calls: 1, .. }));
+}
