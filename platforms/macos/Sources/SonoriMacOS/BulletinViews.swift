@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 public struct BulletinRootView: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
     public let snapshot: BulletinOverlaySnapshot
     public let topCollarHeight: CGFloat
     public var onDragChanged: (CGSize) -> Void

@@ -290,6 +290,29 @@
       "fullLines": [],
       "symlinkPaths": [],
       "expectOutcome": "ignored"
+    },
+    {
+      "id": "agy-stop-truncated-user-input-recovers-cwd-from-full",
+      "event": "Stop",
+      "home": "/Users/test",
+      "payload": {
+        "conversationId": "conv-trunc-cwd-1",
+        "transcriptPath": "/Users/test/.gemini/antigravity/brain/conv-trunc-cwd-1/.system_generated/logs/transcript.jsonl",
+        "terminationReason": "NO_TOOL_CALL"
+      },
+      "compactLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>Extract workspace from full transcript.</USER_REQUEST>\",\"truncated_fields\":[\"content\"]}",
+        "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Workspace recovered cleanly.\"}"
+      ],
+      "fullLines": [
+        "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>Extract workspace from full transcript.</USER_REQUEST>\\n<user_information>\\nCommand Working Directory: /Users/dev/sonori\\n</user_information>\"}"
+      ],
+      "symlinkPaths": [],
+      "expectOutcome": "emitted",
+      "expectedIsOpening": false,
+      "expectedBody": "Workspace recovered cleanly.",
+      "expectedSession": "project:/Users/dev/sonori",
+      "expectedCwd": "/Users/dev/sonori"
     }
   ],
   "dshVectors": [

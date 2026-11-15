@@ -62,14 +62,48 @@ public enum CalmNativeTheme {
         public static let menuPanelPreview = CGSize(width: 300, height: 420)
     }
 
+    private static func hexNibble(_ byte: UInt8) -> UInt32? {
+        switch byte {
+        case 0x30...0x39: return UInt32(byte - 0x30)
+        case 0x41...0x46: return UInt32(byte - 0x41 + 10)
+        case 0x61...0x66: return UInt32(byte - 0x61 + 10)
+        default: return nil
+        }
+    }
+
     public static func color(hex: String) -> Color {
-        let clean = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int: UInt64 = 0
-        Scanner(string: clean).scanHexInt64(&int)
-        if clean.count == 6 {
-            let r = Double((int >> 16) & 0xFF) / 255.0
-            let g = Double((int >> 8) & 0xFF) / 255.0
-            let b = Double(int & 0xFF) / 255.0
+        var value: UInt32 = 0
+        var digitCount = 0
+        var started = false
+        var trailingSpace = false
+
+        for byte in hex.utf8 {
+            if byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D {
+                if started { trailingSpace = true }
+                continue
+            }
+            if !started && byte == 0x23 {
+                started = true
+                continue
+            }
+            if trailingSpace {
+                return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+            }
+            started = true
+            guard let nibble = hexNibble(byte) else {
+                return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+            }
+            digitCount += 1
+            if digitCount > 6 {
+                return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+            }
+            value = (value << 4) | nibble
+        }
+
+        if digitCount == 6 {
+            let r = Double((value >> 16) & 0xFF) / 255.0
+            let g = Double((value >> 8) & 0xFF) / 255.0
+            let b = Double(value & 0xFF) / 255.0
             return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
         }
         return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)

@@ -260,6 +260,7 @@ pub struct HostRuntimeCore {
     pub workbench: WorkbenchState,
     pub verification_session: Option<VerificationSession>,
     pub revision: u64,
+    pub is_isolated: bool,
     pub hook_preview: bool,
     pub data_directory: Option<PathBuf>,
 }
@@ -270,9 +271,10 @@ impl HostRuntimeCore {
     }
 
     pub fn from_cli_args_with_roots(args: CliArgs, roots_override: SourceRootsOverride) -> Result<Self, String> {
+        let is_isolated = args.is_isolated();
         let temp_root = std::env::temp_dir();
         let pid = std::process::id();
-        let verification_session = if args.is_isolated() {
+        let verification_session = if is_isolated {
             VerificationSession::acquire_and_recover(&temp_root, pid, args.data_directory.as_deref()).ok()
         } else {
             None
@@ -348,6 +350,7 @@ impl HostRuntimeCore {
             workbench,
             verification_session,
             revision: 1,
+            is_isolated,
             hook_preview: args.hook_preview,
             data_directory: args.data_directory,
         };

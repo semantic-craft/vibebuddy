@@ -383,6 +383,7 @@ mod tests {
         expected_disabled_sources: Vec<String>,
         expected_platform_defaults: BTreeMap<String, String>,
         expected_pinned_speakers: Vec<SpeakerIdentity>,
+        expected_speakers: Option<Vec<SpeakerIdentity>>,
         forbidden_substrings_in_serialized: Vec<String>,
     }
 
@@ -476,6 +477,10 @@ mod tests {
             assert_eq!(sanitized.platform_defaults, vec.expected_platform_defaults, "{}", vec.description);
             let pinned: Vec<SpeakerIdentity> = sanitized.pinned_speakers.iter().cloned().collect();
             assert_eq!(pinned, vec.expected_pinned_speakers, "{}", vec.description);
+            if let Some(expected_speakers) = vec.expected_speakers {
+                let actual_speakers: Vec<SpeakerIdentity> = sanitized.speakers.keys().cloned().collect();
+                assert_eq!(actual_speakers, expected_speakers, "{}", vec.description);
+            }
             let serialized = serde_json::to_string(&sanitized).expect("serialize sanitized");
             for forbidden in vec.forbidden_substrings_in_serialized {
                 assert!(!serialized.contains(&forbidden), "{forbidden:?} in {}", vec.description);
@@ -512,5 +517,105 @@ mod tests {
                 vec.description
             );
         }
+    }
+
+    #[test]
+    fn ingest_raw_uuid_provisions_platform_only_and_sanitized_drops_orphan_uuids() {
+        let mut state = CoreState::default();
+        set_platform_enabled("antigravity", true, &mut state.settings.preferences);
+        set_platform_enabled("deepseek-harness", true, &mut state.settings.preferences);
+
+        let raw_uuid = SpeakerIdentity {
+            source: "antigravity".to_string(),
+            session_id: "12c3364d-6a8f-4458-847d-105e6f1e3685".to_string(),
+        };
+        let agy_plat = SpeakerIdentity::platform_speaker("antigravity");
+        state.apply(
+            DomainCommand::Ingest(IngestEvent {
+                report_id: "agy-uuid-1".to_string(),
+                agent: raw_uuid.clone(),
+                is_opening: false,
+                body_text: "任务完成。".to_string(),
+                task_context: None,
+                locator: None,
+                occurred_at_secs: 100,
+                received_at_secs: 100,
+                source_time_unknown: false,
+                prepared_status: false,
+            }),
+            100,
+        );
+        assert!(state.settings.speakers.contains_key(&agy_plat));
+        assert!(!state.settings.speakers.contains_key(&raw_uuid));
+
+        let agy_proj = SpeakerIdentity {
+            source: "antigravity".to_string(),
+            session_id: "project:/Users/dev/sonori".to_string(),
+        };
+        let dsh_proj = SpeakerIdentity {
+            source: "deepseek-harness".to_string(),
+            session_id: "project:/Users/dev/dsh".to_string(),
+        };
+        for (idx, agent) in [agy_proj.clone(), dsh_proj.clone()].into_iter().enumerate() {
+            state.apply(
+                DomainCommand::Ingest(IngestEvent {
+                    report_id: format!("proj-{idx}"),
+                    agent,
+                    is_opening: false,
+                    body_text: "完成".to_string(),
+                    task_context: None,
+                    locator: None,
+                    occurred_at_secs: 101 + idx as i64,
+                    received_at_secs: 101 + idx as i64,
+                    source_time_unknown: false,
+                    prepared_status: false,
+                }),
+                101 + idx as i64,
+            );
+        }
+        assert!(state.settings.speakers.contains_key(&agy_proj));
+        assert!(state
+            .settings
+            .speakers
+            .contains_key(&SpeakerIdentity::platform_speaker("deepseek-harness")));
+        assert!(!state.settings.speakers.contains_key(&dsh_proj));
+
+        state.apply(
+            DomainCommand::Intent(UserIntent::SetSpeakerRate {
+                speaker: raw_uuid.clone(),
+                rate_milli: 1250,
+            }),
+            105,
+        );
+        assert!(!state.settings.speakers.contains_key(&raw_uuid));
+        assert_eq!(state.settings.resolve_delivery(&raw_uuid).rate_milli, 1250);
+
+        let raw_with_orphan_and_retired_override = serde_json::json!({
+            "schemaVersion": 5,
+            "speakers": [
+                { "identity": { "source": "antigravity", "sessionId": "__platform__" }, "overridesDefaults": false },
+                { "identity": { "source": "antigravity", "sessionId": "12c3364d-6a8f-4458-847d-105e6f1e3685" }, "overridesDefaults": true },
+                { "identity": { "source": "antigravity", "sessionId": "uuid-with-empty-retired-delivery" }, "overridesDefaults": false },
+                { "identity": { "source": "codex", "sessionId": "sess-merged" }, "projectSpeaker": { "source": "codex", "sessionId": "project:/Users/dev/sonori" }, "overridesDefaults": false },
+                { "identity": { "source": "codex", "sessionId": "sess-custom-voice" }, "overridesDefaults": true, "customVoice": "qwen:cherry" }
+            ],
+            "speakerDelivery": [
+                { "speaker": { "source": "antigravity", "sessionId": "uuid-with-empty-retired-delivery" }, "deliveryId": "coquettish" }
+            ]
+        }).to_string();
+        let sanitized = DomainSettings::from_raw_state_json(&raw_with_orphan_and_retired_override).unwrap();
+        assert!(!sanitized.speakers.contains_key(&raw_uuid));
+        assert!(!sanitized.speakers.contains_key(&SpeakerIdentity {
+            source: "antigravity".to_string(),
+            session_id: "uuid-with-empty-retired-delivery".to_string(),
+        }));
+        assert!(sanitized.speakers.contains_key(&SpeakerIdentity {
+            source: "codex".to_string(),
+            session_id: "sess-merged".to_string(),
+        }));
+        assert!(sanitized.speakers.contains_key(&SpeakerIdentity {
+            source: "codex".to_string(),
+            session_id: "sess-custom-voice".to_string(),
+        }));
     }
 }

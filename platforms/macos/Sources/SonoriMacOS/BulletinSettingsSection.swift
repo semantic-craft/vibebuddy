@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct GeminiDecisionTriageBar: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
     public let settings: BulletinSettingsSnapshot
     @State private var isEditingKey = false
     @State private var keyDraft = ""
@@ -85,7 +85,7 @@ public struct GeminiDecisionTriageBar: View {
 }
 
 public struct BulletinSettingsSection: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
     public let settings: BulletinSettingsSnapshot
     public let summaryProvider: SummaryProvider
 

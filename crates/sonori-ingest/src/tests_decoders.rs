@@ -64,6 +64,8 @@ use std::thread;
         expected_is_opening: Option<bool>,
         expected_body: Option<String>,
         expected_rejection: Option<String>,
+        expected_session: Option<String>,
+        expected_cwd: Option<String>,
     }
 
     #[derive(Debug, Deserialize)]
@@ -258,6 +260,17 @@ use std::thread;
                     assert_eq!(events.len(), 1, "vector {}", vec.id);
                     assert_eq!(events[0].is_opening, vec.expected_is_opening.unwrap());
                     assert_eq!(&events[0].body_text, vec.expected_body.as_ref().unwrap());
+                    if let Some(sess) = &vec.expected_session {
+                        assert_eq!(&events[0].agent.session_id, sess, "vector {}", vec.id);
+                    }
+                    if let Some(cwd) = &vec.expected_cwd {
+                        assert_eq!(
+                            events[0].locator.as_ref().and_then(|l| l.cwd.as_deref()),
+                            Some(cwd.as_str()),
+                            "vector {}",
+                            vec.id
+                        );
+                    }
                 }
                 "ignored" => assert!(matches!(res, Ok(DecodeDecision::Ignored(_))), "vector {} expected ignored, got {:?}", vec.id, res),
                 "error" => {
@@ -689,4 +702,47 @@ use std::thread;
         assert_eq!(dsh_evs.len(), 2);
         let dsh_ctx = dsh_evs[1].task_context.as_deref().expect("dsh turn 2 context");
         assert!(dsh_ctx.contains("会话轮次=第2轮") && dsh_ctx.contains("立项初衷=统一多轮会话简报脉络") && dsh_ctx.contains("已完成脉络=第1轮:已完成首轮状态建模"), "{dsh_ctx}");
+    }
+
+    #[test]
+    fn antigravity_recovers_oversized_full_cwd_and_nested_metadata_paths() {
+        let mut ctx = HookDecodeContext::default();
+        let dir = PathBuf::from("/Users/test/.gemini/antigravity/brain/conv-full-cwd/.system_generated/logs");
+        let (compact_path, full_path) = (dir.join("transcript.jsonl"), dir.join("transcript_full.jsonl"));
+        let pad = "P".repeat(300 * 1024);
+        ctx.in_memory_transcripts.insert(compact_path.clone(), [
+            "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>Inspect large prompt</USER_REQUEST>\",\"truncated_fields\":[\"content\"]}",
+            "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Short\",\"truncated_fields\":[\"content\"]}",
+        ].join("\n").into_bytes());
+        ctx.in_memory_transcripts.insert(full_path, [
+            format!("{{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"<USER_REQUEST>{pad}</USER_REQUEST>\\n<user_information>\\nCommand Working Directory: /Users/dev/sonori\\n</user_information>\"}}"),
+            "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Full planner reply after oversized prompt.\"}".to_string(),
+        ].join("\n").into_bytes());
+        let payload = serde_json::json!({
+            "conversationId": "conv-full-cwd",
+            "transcriptPath": compact_path.to_str().unwrap(),
+            "terminationReason": "NO_TOOL_CALL"
+        });
+        let DecodeDecision::Emitted(evs) = decode_hook_payload(&serde_json::to_vec(&payload).unwrap(), "antigravity", "Stop", &ctx, 1_792_500_400).unwrap() else { panic!("expected emitted") };
+        assert_eq!(evs[0].agent.session_id, "project:/Users/dev/sonori");
+        assert_eq!(evs[0].locator.as_ref().and_then(|l| l.cwd.as_deref()), Some("/Users/dev/sonori"));
+        assert_eq!(evs[0].body_text, "Full planner reply after oversized prompt.");
+
+        let sys_compact = PathBuf::from("/Users/test/.gemini/antigravity/brain/conv-sys/.system_generated/logs/transcript.jsonl");
+        ctx.in_memory_transcripts.insert(sys_compact.clone(), [
+            "{\"step_index\":0,\"type\":\"SYSTEM\",\"source\":\"SYSTEM\",\"content\":\"<user_information>\\nActive Workspaces:\\n- /Users/dev/sys-ws\\n</user_information>\"}",
+            "{\"step_index\":1,\"type\":\"USER_INPUT\",\"source\":\"USER_EXPLICIT\",\"content\":\"Hello\"}",
+            "{\"step_index\":2,\"type\":\"PLANNER_RESPONSE\",\"source\":\"MODEL\",\"content\":\"Done.\"}",
+        ].join("\n").into_bytes());
+        for (extra, expected_cwd) in [
+            (serde_json::json!({"trajectoryMetadata": {"workspacePath": "file:///Users/dev/meta-ws"}}), "/Users/dev/meta-ws"),
+            (serde_json::json!({"metadata": {"workspace": "file:///Users/dev/nested-ws"}}), "/Users/dev/nested-ws"),
+            (serde_json::json!({"metadata": {"cwd": "relative/invalid"}}), "/Users/dev/sys-ws"),
+        ] {
+            let mut p = serde_json::json!({ "conversationId": "conv-sys", "transcriptPath": sys_compact.to_str().unwrap() });
+            for (k, v) in extra.as_object().unwrap() { p.as_object_mut().unwrap().insert(k.clone(), v.clone()); }
+            let DecodeDecision::Emitted(evs) = decode_hook_payload(&serde_json::to_vec(&p).unwrap(), "antigravity", "Stop", &ctx, 1_792_500_401).unwrap() else { panic!("expected emitted") };
+            assert_eq!(evs[0].agent.session_id, format!("project:{expected_cwd}"));
+            assert_eq!(evs[0].locator.as_ref().and_then(|l| l.cwd.as_deref()), Some(expected_cwd));
+        }
     }

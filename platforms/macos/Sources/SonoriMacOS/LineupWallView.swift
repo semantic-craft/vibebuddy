@@ -15,12 +15,16 @@ public struct LineupWallViewModel: Equatable, Sendable {
     public let showsSetupProgressBanner: Bool
     public let connectedPlatformCount: Int
     public let totalPlatformCount: Int
+    public let allSpeakersCount: Int
     public let platforms: [LineupPlatformRowSnapshot]
     public let speakers: [LineupSpeakerCardSnapshot]
     public let isDrawerOpen: Bool
 
     public init(snapshot: WorkbenchSnapshot) {
-        let lw = snapshot.lineupWall
+        self.init(snapshot: snapshot.lineupWall, isDrawerOpen: snapshot.voiceDrawer.isOpen)
+    }
+
+    public init(snapshot lw: LineupWallSnapshot, isDrawerOpen: Bool) {
         self.title = lw.windowTitle
         self.subtitle = lw.subtitle
         self.selectedPlatformId = lw.selectedPlatformId
@@ -33,22 +37,26 @@ public struct LineupWallViewModel: Equatable, Sendable {
         self.connectedPlatformCount = connected
         self.totalPlatformCount = lw.platforms.count
         self.showsSetupProgressBanner = connected < lw.platforms.count
+        let enabledCount = lw.platforms.filter(\.enabled).reduce(0) { $0 + $1.speakerCount }
+        self.allSpeakersCount = (enabledCount == 0 && lw.selectedPlatformId == nil) ? lw.speakers.count : enabledCount
         self.platforms = lw.platforms
         self.speakers = lw.speakers
-        self.isDrawerOpen = snapshot.voiceDrawer.isOpen
+        self.isDrawerOpen = isDrawerOpen
     }
 }
 
 public struct LineupWallView: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
+    @ObservedObject private var store: SurfaceStore<LineupWallSurfaceState>
     @Environment(\.colorScheme) private var colorScheme
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        self._store = ObservedObject(wrappedValue: bridge.lineupStore)
     }
 
     public var body: some View {
-        let vm = LineupWallViewModel(snapshot: bridge.snapshot)
+        let vm = LineupWallViewModel(snapshot: store.value.lineupWall, isDrawerOpen: store.value.isDrawerOpen)
         HStack(spacing: 0) {
             sidebarColumn(vm: vm)
                 .frame(width: vm.sidebarWidth)
@@ -80,7 +88,16 @@ public struct LineupWallView: View {
                     .padding(.horizontal, CalmNativeTheme.Space.sm)
                     .padding(.top, CalmNativeTheme.Space.xs)
                 ForEach(vm.platforms) { row in
-                    platformSidebarRow(row: row)
+                    LineupPlatformRowView(
+                        row: row,
+                        onSelect: { bridge.send(.selectLineupPlatform(row.id)) },
+                        onInspect: {
+                            bridge.send(.openWindow(.settings))
+                            bridge.send(.selectSettingsTab(.platforms))
+                            bridge.send(.inspectSettingsPlatform(row.id))
+                        }
+                    )
+                    .equatable()
                 }
             }
             .padding(CalmNativeTheme.Space.md)
@@ -136,7 +153,7 @@ public struct LineupWallView: View {
                 Text("全部")
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                 Spacer()
-                Text("\(vm.speakers.count)")
+                Text("\(vm.allSpeakersCount)")
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -150,57 +167,6 @@ public struct LineupWallView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("sonori.lineup.platform.all")
-    }
-
-    private func platformSidebarRow(row: LineupPlatformRowSnapshot) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                bridge.send(.selectLineupPlatform(row.id))
-            } label: {
-                HStack(spacing: 10) {
-                    BrandTileView(spec: row.brandTile, size: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.name)
-                            .font(.system(size: 13, weight: row.isSelected ? .semibold : .medium))
-                            .lineLimit(1)
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(row.enabled ? Color.green : Color.secondary.opacity(0.4))
-                                .frame(width: 6, height: 6)
-                            Text(row.linkLabel)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer()
-                    Text("\(row.speakerCount)")
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                bridge.send(.openWindow(.settings))
-                bridge.send(.selectSettingsTab(.platforms))
-                bridge.send(.inspectSettingsPlatform(row.id))
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sonori.lineup.platform.info.\(row.id)")
-        }
-        .padding(.horizontal, 8)
-        .frame(height: CalmNativeTheme.Size.lineupSidebarRowHeight)
-        .background(
-            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base)
-                .fill(Color.primary.opacity(row.isSelected ? CalmNativeTheme.Opacity.selected : 0))
-        )
-        .accessibilityIdentifier("sonori.lineup.platform.\(row.id)")
     }
 
     private func speakerListColumn(vm: LineupWallViewModel) -> some View {
@@ -244,7 +210,7 @@ public struct LineupWallView: View {
                 .accessibilityIdentifier("sonori.lineup.lifecycle")
 
                 Spacer()
-                Text(bridge.snapshot.menuBar.statusHeadline)
+                Text(store.value.statusHeadline)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 Text(vm.pendingBadgeText)
@@ -262,19 +228,89 @@ public struct LineupWallView: View {
             ScrollView {
                 LazyVStack(spacing: CalmNativeTheme.Space.sm) {
                     ForEach(vm.speakers, id: \.identity) { card in
-                        speakerRowCard(card: card)
+                        LineupSpeakerCardRowView(
+                            card: card,
+                            colorScheme: colorScheme,
+                            onSelect: { bridge.send(.selectLineupSpeaker(card.identity)) },
+                            onPreview: { bridge.send(.previewAnnouncementSample) },
+                            onToggleMute: { bridge.send(.setSpeakerMuted(speaker: card.identity, muted: $0)) }
+                        )
+                        .equatable()
                     }
                 }
                 .padding(CalmNativeTheme.Space.md)
             }
         }
     }
+}
 
-    private func speakerRowCard(card: LineupSpeakerCardSnapshot) -> some View {
+private struct LineupPlatformRowView: View, Equatable {
+    let row: LineupPlatformRowSnapshot
+    let onSelect: () -> Void
+    let onInspect: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.row == rhs.row }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onSelect) {
+                HStack(spacing: 10) {
+                    BrandTileView(spec: row.brandTile, size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.name)
+                            .font(.system(size: 13, weight: row.isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(row.enabled ? Color.green : Color.secondary.opacity(0.4))
+                                .frame(width: 6, height: 6)
+                            Text(row.linkLabel)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    Text("\(row.speakerCount)")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onInspect) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("sonori.lineup.platform.info.\(row.id)")
+        }
+        .padding(.horizontal, 8)
+        .frame(height: CalmNativeTheme.Size.lineupSidebarRowHeight)
+        .background(
+            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base)
+                .fill(Color.primary.opacity(row.isSelected ? CalmNativeTheme.Opacity.selected : 0))
+        )
+        .accessibilityIdentifier("sonori.lineup.platform.\(row.id)")
+    }
+}
+
+private struct LineupSpeakerCardRowView: View, Equatable {
+    let card: LineupSpeakerCardSnapshot
+    let colorScheme: ColorScheme
+    let onSelect: () -> Void
+    let onPreview: () -> Void
+    let onToggleMute: (Bool) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.card == rhs.card && lhs.colorScheme == rhs.colorScheme
+    }
+
+    var body: some View {
         HStack(spacing: CalmNativeTheme.Space.md) {
-            Button {
-                bridge.send(.selectLineupSpeaker(card.identity))
-            } label: {
+            Button(action: onSelect) {
                 HStack(spacing: 10) {
                     BrandTileView(spec: card.brandTile, size: 20)
                     VStack(alignment: .leading, spacing: 3) {
@@ -314,25 +350,20 @@ public struct LineupWallView: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                bridge.send(.previewAnnouncementSample)
-            } label: {
+            Button(action: onPreview) {
                 Image(systemName: "play.circle")
                     .font(.system(size: 14))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("试听 \(card.displayName)")
             .accessibilityIdentifier("sonori.lineup.preview.\(card.identity.sessionId)")
 
-            Toggle(
-                "静音",
-                isOn: Binding(
-                    get: { card.isMuted },
-                    set: { bridge.send(.setSpeakerMuted(speaker: card.identity, muted: $0)) }
-                )
+            LineupMuteSwitch(
+                displayName: card.displayName,
+                isMuted: card.isMuted,
+                sessionId: card.identity.sessionId,
+                onToggle: onToggleMute
             )
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.small)
         }
         .padding(10)
         .opacity(card.isMuted ? CalmNativeTheme.Opacity.mutedRow : 1.0)
@@ -349,5 +380,35 @@ public struct LineupWallView: View {
                         )
                 )
         )
+    }
+}
+
+private struct LineupMuteSwitch: View {
+    let displayName: String
+    let isMuted: Bool
+    let sessionId: String
+    let onToggle: (Bool) -> Void
+
+    var body: some View {
+        Button {
+            onToggle(!isMuted)
+        } label: {
+            Capsule(style: .continuous)
+                .fill(isMuted ? Color.accentColor : Color.primary.opacity(0.18))
+                .frame(width: 28, height: 16)
+                .overlay(alignment: isMuted ? .trailing : .leading) {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 12, height: 12)
+                        .padding(2)
+                }
+                .frame(minWidth: 28, minHeight: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel("静音 \(displayName)")
+        .accessibilityValue(isMuted ? "已静音" : "未静音")
+        .accessibilityIdentifier("sonori.lineup.mute.\(sessionId)")
     }
 }

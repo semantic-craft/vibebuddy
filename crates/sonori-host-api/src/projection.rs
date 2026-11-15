@@ -12,6 +12,7 @@ use sonori_contract::{
     BroadcastMode, BroadcastStyle, PlatformLink, PlatformSnapshotEntry, PlaybackPhase, QuietMode,
     ReportPlaybackState, SpeakerIdentity, StyleCategory,
 };
+use std::collections::BTreeMap;
 
 pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
 
@@ -181,11 +182,85 @@ pub(crate) fn speaker_display_name(speaker: &SpeakerIdentity) -> String {
     if speaker.is_platform_speaker() {
         format!("平台 · {}", speaker.source)
     } else if let Some(rest) = speaker.session_id.strip_prefix("project:") {
-        let tail = rest.rsplit('/').next().unwrap_or(rest);
+        let tail = rest.rsplit('/').find(|s| !s.is_empty()).unwrap_or(rest);
         format!("项目 · {tail}")
     } else {
         format!("会话 · {}", speaker.session_id)
     }
+}
+
+fn path_suffix<'a>(parts: &'a [&'a str], len: usize) -> &'a [&'a str] {
+    &parts[parts.len().saturating_sub(len)..]
+}
+
+pub(crate) fn disambiguated_lineup_display_names(
+    identities: &[SpeakerIdentity],
+) -> BTreeMap<SpeakerIdentity, String> {
+    let mut names = BTreeMap::new();
+    let mut groups: BTreeMap<(String, String), Vec<SpeakerIdentity>> = BTreeMap::new();
+    for id in identities {
+        if names.contains_key(id) {
+            continue;
+        }
+        let base = speaker_display_name(id);
+        names.insert(id.clone(), base.clone());
+        groups
+            .entry((id.source.clone(), base))
+            .or_default()
+            .push(id.clone());
+    }
+
+    for ((_, base), group) in groups {
+        if group.len() < 2 {
+            continue;
+        }
+        let parts_list: Vec<Option<Vec<&str>>> = group
+            .iter()
+            .map(|id| {
+                id.session_id.strip_prefix("project:").map(|rest| {
+                    rest.split('/')
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let max_len = parts_list
+            .iter()
+            .filter_map(|p| p.as_ref().map(Vec::len))
+            .max()
+            .unwrap_or(0);
+        if max_len == 0 {
+            continue;
+        }
+
+        for (idx, id) in group.iter().enumerate() {
+            let Some(parts) = &parts_list[idx] else {
+                continue;
+            };
+            if parts.is_empty() {
+                continue;
+            }
+            let chosen = (1..=max_len).find_map(|k| {
+                let candidate = path_suffix(parts, k);
+                let collides = group.iter().enumerate().any(|(other_idx, _)| {
+                    other_idx != idx
+                        && parts_list[other_idx]
+                            .as_deref()
+                            .is_some_and(|other| !other.is_empty() && path_suffix(other, k) == candidate)
+                });
+                (!collides).then(|| candidate.join("/"))
+            });
+            let label = chosen.unwrap_or_else(|| {
+                id.session_id
+                    .strip_prefix("project:")
+                    .unwrap_or(&base)
+                    .to_string()
+            });
+            names.insert(id.clone(), format!("项目 · {label}"));
+        }
+    }
+
+    names
 }
 
 fn project_now_playing(

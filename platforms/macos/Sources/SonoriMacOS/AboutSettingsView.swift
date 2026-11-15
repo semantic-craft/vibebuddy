@@ -2,14 +2,16 @@ import AppKit
 import SwiftUI
 
 public struct AboutSettingsView: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
+    @ObservedObject private var store: SurfaceStore<ShellSettingsSurfaceState>
     @Environment(\.colorScheme) private var colorScheme
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        self._store = ObservedObject(wrappedValue: bridge.settingsStore)
     }
 
-    private var about: AboutSettingsSnapshot { bridge.snapshot.settings.about }
+    private var about: AboutSettingsSnapshot { store.value.settings.about }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.lg) {

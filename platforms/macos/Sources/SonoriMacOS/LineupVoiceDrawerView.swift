@@ -50,15 +50,17 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
 }
 
 public struct LineupVoiceDrawerView: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
+    @ObservedObject private var store: SurfaceStore<VoiceDrawerSurfaceState>
     @Environment(\.colorScheme) private var colorScheme
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        self._store = ObservedObject(wrappedValue: bridge.voiceDrawerStore)
     }
 
     public var body: some View {
-        let vm = LineupVoiceDrawerViewModel(snapshot: bridge.snapshot.voiceDrawer)
+        let vm = LineupVoiceDrawerViewModel(snapshot: store.value.voiceDrawer)
         VStack(alignment: .leading, spacing: 0) {
             drawerHeader(vm: vm)
             Divider().opacity(CalmNativeTheme.Opacity.border)
@@ -360,7 +362,7 @@ public struct LineupVoiceDrawerView: View {
     }
 
     private func sessionsTabContent(vm: LineupVoiceDrawerViewModel) -> some View {
-        let items = bridge.snapshot.recentDeliveries.filter { $0.speaker.source == vm.targetSpeaker.source }
+        let items = store.value.recentDeliveries.filter { $0.speaker.source == vm.targetSpeaker.source }
         return VStack(alignment: .leading, spacing: 8) {
             if items.isEmpty {
                 Text("暂无该平台会话播报记录")

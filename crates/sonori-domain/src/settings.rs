@@ -225,6 +225,11 @@ impl DomainSettings {
             })
             .collect();
 
+        self.speaker_delivery.retain(|speaker, config| {
+            config.sanitize();
+            is_canonical_platform(&speaker.source) && !config.is_empty()
+        });
+
         let mut clean_speakers: BTreeMap<SpeakerIdentity, SpeakerProfile> = BTreeMap::new();
         for (_, mut profile) in self.speakers {
             if !is_canonical_platform(&profile.identity.source) {
@@ -244,6 +249,15 @@ impl DomainSettings {
                 if profile.custom_voice.is_none() {
                     profile.overrides_defaults = false;
                 }
+            }
+            if !profile.identity.is_platform_speaker()
+                && !profile.identity.is_project_speaker()
+                && profile.project_speaker.is_none()
+                && !profile.overrides_defaults
+                && profile.custom_voice.is_none()
+                && !self.speaker_delivery.contains_key(&profile.identity)
+            {
+                continue;
             }
             clean_speakers.insert(profile.identity.clone(), profile);
         }
@@ -268,10 +282,6 @@ impl DomainSettings {
         {
             self.playback.global_persona_id = Some(BroadcastStyle::ShapeAction.slug().to_string());
         }
-        self.speaker_delivery.retain(|speaker, config| {
-            config.sanitize();
-            is_canonical_platform(&speaker.source) && !config.is_empty()
-        });
 
         self
     }

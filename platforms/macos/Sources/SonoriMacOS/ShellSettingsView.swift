@@ -46,17 +46,19 @@ public struct ShellSettingsViewModel: Equatable, Sendable {
 }
 
 public struct ShellSettingsView: View {
-    @ObservedObject public var bridge: SonoriBridge
+    public let bridge: SonoriBridge
+    @ObservedObject private var store: SurfaceStore<ShellSettingsSurfaceState>
     @State private var editingKeyProvider: VoiceProviderId?
     @State private var apiKeyDraft: String = ""
     @Environment(\.colorScheme) private var colorScheme
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        self._store = ObservedObject(wrappedValue: bridge.settingsStore)
     }
 
     public var body: some View {
-        let vm = ShellSettingsViewModel(snapshot: bridge.snapshot.settings)
+        let vm = ShellSettingsViewModel(snapshot: store.value.settings)
         HStack(spacing: 0) {
             sidebarColumn(vm: vm)
             Divider().opacity(CalmNativeTheme.Opacity.border)
@@ -195,7 +197,7 @@ public struct ShellSettingsView: View {
                 .padding(CalmNativeTheme.Space.md)
                 .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg).fill(CalmNativeTheme.Surface.card(colorScheme)))
 
-                if bridge.snapshot.voiceDrawer.isOpen {
+                if store.value.isVoiceDrawerOpen {
                     LineupVoiceDrawerView(bridge: bridge)
                 }
             }
