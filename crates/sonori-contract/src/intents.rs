@@ -223,6 +223,11 @@ pub enum UserIntent {
     ClearAllBulletins,
     SetBulletinOverflowExpanded { expanded: bool },
     SetNotchTrayExpanded { expanded: bool },
+    SetAutoCheckUpdates { enabled: bool },
+    CheckForUpdates,
+    DownloadUpdate,
+    InstallUpdateAndRelaunch,
+    DismissUpdateError,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -278,6 +283,7 @@ pub enum SettingsPanelId {
     Voices,
     Personas,
     Sources,
+    About,
 }
 
 impl SettingsPanelId {
@@ -287,6 +293,7 @@ impl SettingsPanelId {
             Self::Voices => "声音与摘要",
             Self::Personas => "播报风格",
             Self::Sources => "来源",
+            Self::About => "关于",
         }
     }
 }
@@ -365,6 +372,12 @@ impl AxIdentifier {
     pub const SETTINGS_OPEN_STYLE: &'static str = "sonori.settings.announce.openStyleSettings";
     pub const SETTINGS_DECISION_TRIAGE: &'static str = "sonori.settings.announce.decisionTriage";
     pub const SETTINGS_DECISION_KEY: &'static str = "sonori.settings.announce.decisionKey";
+    pub const ABOUT_TAB: &'static str = "sonori.settings.about";
+    pub const UPDATE_CHECK_BUTTON: &'static str = "sonori.settings.about.checkButton";
+    pub const UPDATE_DOWNLOAD_BUTTON: &'static str = "sonori.settings.about.downloadButton";
+    pub const UPDATE_INSTALL_BUTTON: &'static str = "sonori.settings.about.installButton";
+    pub const UPDATE_AUTO_CHECK_TOGGLE: &'static str = "sonori.settings.about.autoCheckToggle";
+    pub const MENU_UPDATE_PILL: &'static str = "sonori.menu.updatePill";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

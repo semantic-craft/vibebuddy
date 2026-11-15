@@ -13,6 +13,7 @@ pub mod intents;
 pub mod platforms;
 pub mod providers;
 pub mod style;
+pub mod update;
 
 pub use bulletin::*;
 pub use delivery::*;
@@ -20,6 +21,7 @@ pub use intents::*;
 pub use platforms::*;
 pub use providers::*;
 pub use style::*;
+pub use update::*;
 
 #[cfg(test)]
 mod tests {

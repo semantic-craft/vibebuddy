@@ -163,6 +163,7 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
             data_directory: None,
             preview_mode: false,
             source_preferences: Default::default(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir),
@@ -324,6 +325,7 @@ fn dsh_watcher_surfaces_failed_without_ready_when_node_helper_is_missing() {
             data_directory: None,
             preview_mode: false,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir),
@@ -377,6 +379,7 @@ fn dsh_watcher_recovers_from_failed_to_ready_when_helper_appears() {
             data_directory: None,
             preview_mode: false,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir.clone()),
@@ -459,6 +462,7 @@ fn dsh_watcher_respawns_mid_batch_without_losing_events() {
             data_directory: None,
             preview_mode: false,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir.clone()),
@@ -521,6 +525,7 @@ fn dsh_watcher_emits_after_atomic_rename_same_or_larger_inode() {
             data_directory: None,
             preview_mode: false,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: true,
         },
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir.clone()),

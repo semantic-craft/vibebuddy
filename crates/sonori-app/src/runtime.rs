@@ -78,6 +78,11 @@ pub enum RuntimeCommand {
     },
     StopPlayback,
     Shutdown,
+    CheckForUpdates,
+    DownloadUpdate,
+    InstallUpdateAndRelaunch,
+    SetAutoCheckUpdates(bool),
+    DismissUpdateError,
 }
 
 #[derive(Debug, Clone)]
@@ -109,8 +114,11 @@ pub enum RuntimeEvent {
     SourceStatusUpdated { platform_id: String, epoch: u64, state: SourceRunState },
     SourceIngest { platform_id: String, epoch: u64, events: Vec<IngestEvent> },
     PlaybackTransition(PlaybackTransition),
+    UpdateStateChanged(sonori_contract::UpdateSnapshotState),
+    UpdateRelaunchReady,
 }
 
+#[derive(Debug, Clone)]
 pub struct AsyncResidentRuntimeConfig {
     pub is_isolated: bool,
     pub hook_port: Option<u16>,
@@ -118,6 +126,21 @@ pub struct AsyncResidentRuntimeConfig {
     pub data_directory: Option<PathBuf>,
     pub preview_mode: bool,
     pub source_preferences: sonori_contract::SourcePreferences,
+    pub auto_check_updates: bool,
+}
+
+impl Default for AsyncResidentRuntimeConfig {
+    fn default() -> Self {
+        Self {
+            is_isolated: false,
+            hook_port: None,
+            hook_token_file: None,
+            data_directory: None,
+            preview_mode: false,
+            source_preferences: sonori_contract::SourcePreferences::default(),
+            auto_check_updates: true,
+        }
+    }
 }
 
 pub struct AsyncResidentRuntime {
@@ -137,6 +160,7 @@ pub struct AsyncResidentRuntime {
     bound_hook_port: Option<u16>,
     is_isolated: bool,
     data_directory: Option<PathBuf>,
+    updater_tx: mpsc::Sender<crate::updater::UpdaterCommand>,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -158,6 +182,7 @@ impl AsyncResidentRuntime {
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
         let (audio_tx, audio_rx) = mpsc::channel::<AudioWorkerCommand>();
         let (source_coord_tx, source_coord_rx) = mpsc::channel::<SourceCoordinatorCommand>();
+        let (updater_tx, updater_rx) = mpsc::channel::<crate::updater::UpdaterCommand>();
         let key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
         let source_state = Arc::new(Mutex::new(SourceCoordinatorState {
@@ -309,6 +334,15 @@ impl AsyncResidentRuntime {
             workers.push(handle);
         }
 
+        let updater_handle = crate::updater::spawn_updater_worker(
+            config.is_isolated,
+            config.auto_check_updates,
+            Arc::clone(&shutdown),
+            updater_rx,
+            event_tx.clone(),
+        );
+        workers.push(updater_handle);
+
         let source_coord_join = spawn_source_watch_coordinator(
             Arc::clone(&shutdown), config.is_isolated, roots_override.clone(),
             Arc::clone(&source_state), source_coord_rx, event_tx.clone(),
@@ -340,6 +374,7 @@ impl AsyncResidentRuntime {
             bound_hook_port,
             is_isolated: config.is_isolated,
             data_directory: config.data_directory,
+            updater_tx,
             workers,
         }
     }
@@ -519,6 +554,21 @@ impl AsyncResidentRuntime {
                 self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);
                 let _ = self.audio_tx.send(AudioWorkerCommand::StopPlayback);
             }
+            RuntimeCommand::CheckForUpdates => {
+                let _ = self.updater_tx.send(crate::updater::UpdaterCommand::CheckForUpdates);
+            }
+            RuntimeCommand::DownloadUpdate => {
+                let _ = self.updater_tx.send(crate::updater::UpdaterCommand::DownloadUpdate);
+            }
+            RuntimeCommand::InstallUpdateAndRelaunch => {
+                let _ = self.updater_tx.send(crate::updater::UpdaterCommand::InstallUpdateAndRelaunch);
+            }
+            RuntimeCommand::SetAutoCheckUpdates(enabled) => {
+                let _ = self.updater_tx.send(crate::updater::UpdaterCommand::SetAutoCheckUpdates(enabled));
+            }
+            RuntimeCommand::DismissUpdateError => {
+                let _ = self.updater_tx.send(crate::updater::UpdaterCommand::DismissUpdateError);
+            }
             RuntimeCommand::Shutdown => {
                 self.shutdown.store(true, Ordering::SeqCst);
                 self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);
@@ -573,11 +623,8 @@ impl AsyncResidentRuntime {
     pub fn verify_non_blocking_probe() -> bool {
         let mut rt = Self::start(AsyncResidentRuntimeConfig {
             is_isolated: true,
-            hook_port: None,
-            hook_token_file: None,
-            data_directory: None,
             preview_mode: true,
-            source_preferences: sonori_contract::SourcePreferences::default(),
+            ..Default::default()
         });
         rt.dispatch(RuntimeCommand::SaveProviderSecret {
             provider: VoiceProvider::Openai,

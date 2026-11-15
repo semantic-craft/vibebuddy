@@ -36,6 +36,9 @@ public struct MenuBarPanelView: View {
         let vm = MenuBarPanelViewModel(snapshot: currentSnapshot)
         VStack(alignment: .leading, spacing: 10) {
             statusHeader(vm: vm, currentSnapshot: currentSnapshot)
+            if let pill = currentSnapshot.menuBar.updatePill {
+                updatePillRow(pill: pill)
+            }
             broadcastModeBar(currentSnapshot: currentSnapshot)
             nowPlayingCard(vm: vm, currentSnapshot: currentSnapshot)
             globalPersonaSection(currentSnapshot: currentSnapshot)
@@ -247,6 +250,43 @@ public struct MenuBarPanelView: View {
         } else {
             bridge.send(.openWindow(kind))
         }
+    }
+
+    @ViewBuilder
+    private func updatePillRow(pill: MenuBarUpdatePillSnapshot) -> some View {
+        Button {
+            bridge.send(.selectSettingsPanel(.about))
+            bridge.send(.selectSettingsTab(.about))
+            openShellWindow(.settings)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(pill.isReadyToInstall ? .green : .accentColor)
+                    .accessibilityHidden(true)
+                Text(pill.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(pill.actionLabel)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(pill.isReadyToInstall ? .green : .secondary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(0.06))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(pill.axId)
+        .accessibilityLabel(pill.title)
+        .accessibilityValue(pill.actionLabel)
     }
 
     private func phaseDotColor(for state: SuzuBellState) -> Color {

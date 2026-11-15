@@ -111,16 +111,18 @@ pub enum SettingsTabId {
     Personas,
     Announce,
     Status,
+    About,
 }
 
 impl SettingsTabId {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::General,
         Self::Platforms,
         Self::Voices,
         Self::Personas,
         Self::Announce,
         Self::Status,
+        Self::About,
     ];
 
     pub fn title(self) -> &'static str {
@@ -131,6 +133,7 @@ impl SettingsTabId {
             Self::Personas => "播报风格",
             Self::Announce => "播报",
             Self::Status => "状态",
+            Self::About => "关于",
         }
     }
 
@@ -142,6 +145,7 @@ impl SettingsTabId {
             Self::Personas => "theatermasks",
             Self::Announce => "megaphone",
             Self::Status => "waveform.path.ecg",
+            Self::About => "info.circle",
         }
     }
 }
@@ -322,6 +326,7 @@ impl HostRuntimeCore {
             data_directory: args.data_directory.clone(),
             preview_mode: args.hook_preview || args.lineup_preview || args.onboarding_preview,
             source_preferences: core.settings.preferences.clone(),
+            auto_check_updates: core.settings.playback.auto_check_updates,
         }, roots_override);
 
         let mut session = LiveHostSession::new(core, runtime, state_json_path);

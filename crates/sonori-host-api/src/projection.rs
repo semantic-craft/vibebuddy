@@ -76,6 +76,25 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
 
     let global_persona_id = core.session.core.settings.playback.global_persona_id.clone();
     let persona_chips = build_persona_chips(global_persona_id.as_deref());
+    let update_pill = match &core.session.update_state.phase {
+        sonori_contract::UpdatePhase::UpdateAvailable { target_version, .. } => {
+            Some(crate::snapshot::MenuBarUpdatePillSnapshot {
+                title: format!("发现新版本 v{}", target_version),
+                action_label: "查看".to_string(),
+                is_ready_to_install: false,
+                ax_id: AxIdentifier::MENU_UPDATE_PILL.to_string(),
+            })
+        }
+        sonori_contract::UpdatePhase::ReadyToInstall { target_version, .. } => {
+            Some(crate::snapshot::MenuBarUpdatePillSnapshot {
+                title: format!("新版本 v{} 就绪", target_version),
+                action_label: "前往安装".to_string(),
+                is_ready_to_install: true,
+                ax_id: AxIdentifier::MENU_UPDATE_PILL.to_string(),
+            })
+        }
+        _ => None,
+    };
 
     let menu_bar = MenuBarSnapshot {
         bell_state,
@@ -90,6 +109,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         unread_bulletin_count,
         global_persona_id,
         persona_chips,
+        update_pill,
         ax_menu_icon: AxIdentifier::MENU_ICON.to_string(),
         ax_menu_phase: AxIdentifier::MENU_PHASE.to_string(),
     };
@@ -116,6 +136,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         voice_drawer,
         settings,
         onboarding,
+        relaunch_requested: core.session.relaunch_requested,
     }
 }
 

@@ -136,6 +136,7 @@ pub struct ShellSettingsSnapshot {
     pub personas: PersonasSettingsSnapshot,
     pub announce: AnnounceSettingsSnapshot,
     pub status: StatusSettingsSnapshot,
+    pub about: sonori_contract::AboutSettingsSnapshot,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,6 +308,20 @@ pub(crate) fn project_settings(
             bound_hook_port: core.session.runtime.bound_hook_port(),
             platform_evidence,
             last_error: core.session.last_error.clone(),
+        },
+        about: sonori_contract::AboutSettingsSnapshot {
+            app_name: "Sonori".to_string(),
+            tagline: "macOS 智能体播报中枢 · 让每一个 Agent 拥有自己的声音".to_string(),
+            copyright: "Copyright © 2026 Xianwei Zhang".to_string(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            build: sonori_contract::SONORI_BUILD_NUMBER.to_string(),
+            architecture: core.session.update_state.current_architecture.clone(),
+            minimum_system_version: "14.0+".to_string(),
+            repo_url: "https://github.com/semantic-craft/sonori".to_string(),
+            releases_url: "https://github.com/semantic-craft/sonori/releases".to_string(),
+            license_spdx: "MIT".to_string(),
+            license_text: include_str!("../../../LICENSE").to_string(),
+            update: core.session.update_state.clone(),
         },
     }
 }

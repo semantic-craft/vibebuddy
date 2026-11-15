@@ -30,6 +30,15 @@ pub struct StyleGroupSnapshot {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MenuBarUpdatePillSnapshot {
+    pub title: String,
+    pub action_label: String,
+    pub is_ready_to_install: bool,
+    pub ax_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MenuBarSnapshot {
     pub bell_state: SuzuBellState,
     pub status_headline: String,
@@ -43,6 +52,8 @@ pub struct MenuBarSnapshot {
     pub unread_bulletin_count: usize,
     pub global_persona_id: Option<String>,
     pub persona_chips: Vec<PersonaChipSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_pill: Option<MenuBarUpdatePillSnapshot>,
     pub ax_menu_icon: String,
     pub ax_menu_phase: String,
 }
@@ -96,4 +107,6 @@ pub struct WorkbenchSnapshot {
     pub voice_drawer: VoiceDrawerSnapshot,
     pub settings: ShellSettingsSnapshot,
     pub onboarding: OnboardingSnapshot,
+    #[serde(default)]
+    pub relaunch_requested: bool,
 }

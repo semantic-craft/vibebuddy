@@ -131,3 +131,12 @@ Desktop 官方 API 在 0.2.1-rc.2 外部访问返回 401，改为文件变化通
 1. **纯 Rust 业务、系统桥与运行时内核（`crates/`）**：`sonori-contract`、`sonori-domain`、`sonori-ingest`、`sonori-audio`、`sonori-macos-sys`、`sonori-app` 承担 100% 平台摄取、说话者归并、音色与演绎继承、摘要与简报管道、钥匙串串行读写、`NLLanguageRecognizer`、`AVSpeechSynthesizerDelegate` + `CFRunLoopRunInMode`、`NSURLSessionDataTask` + `AVAudioPlayerDelegate`、`NSURLSessionWebSocketTask`、CoreServices `FSEventStream` + 逐段 `openat(..., O_NOFOLLOW)` 以及 POSIX `WakePipe` + `poll_fds`；所有 `.rs` 单文件硬上限 `<= 800` 行，零 UI 框架依赖。
 2. **版本化 C ABI 宿主桥（`crates/sonori-host-api/`）**：导出 `include/sonori_client.h` 与 `libsonori_host_api.a`，宿主与内核只经带单调代次（`revision`）的只读投影快照与 `UserIntent` 交互。
 3. **macOS 原生双轨宿主（`platforms/macos/`）**：**AppKit** 负责常驻菜单栏 `NSStatusItem`（六态矢量铃铛 `SuzuGlyph`：`quiet`、`speaking`、`pending`、`paused`、`doNotDisturb`、`silentBulletin`）、不抢焦点的顶部胶囊 `CapsulePanel`、便签栈 `BulletinPanel`、`MenuBarPanel` 及 Dock 显隐策略（`NSApp.setActivationPolicy`）；**SwiftUI** 负责阵容墙 `LineupWallView`、四段折叠声音抽屉 `LineupVoiceDrawerView`、设置窗 `ShellSettingsView` 与首次引导 `OnboardingView`，所有 `.swift` 单文件上限 `<= 500` 行，绝不引入 `WKWebView`/`loadHTMLString` 或重复实现业务逻辑。
+
+## 2026-11-15 · 关于面板与原生 GitHub Releases 自动更新
+
+为满足常驻菜单栏应用独立生命周期管理并避免引入外部更新框架，确立原生更新体系：
+
+1. **零第三方依赖与严格传输边界**。不引入 Sparkle、curl 或外部网络 crate。`sonori-app::updater` 运行独立后台更新工作线程，网络通信复用 `sonori-macos-sys::MacosHttpClient`，主机白名单严格限定 GitHub 官方发布域名与 `443` 端口，最多允许 5 跳 HTTPS 重定向并拒绝用户信息与协议相对路径；在解包前比对 SHA-256 摘要，仅在专属 `0700` 临时目录内解包并拒绝符号链接越界。
+2. **代码签名、公证与指定要求门禁**。通过 `codesign -dv`、`-r-` 与 `spctl` 校验运行中 App 与候选包的签名证据。仅当候选包持有合法 Developer ID 证书、通过公证评估且指定要求与已安装版本一致时才允许原位替换；隔离验收、只读卷、非标准路径、Ad-hoc 或本地 Apple Development 签名自动锁定原位替换并提供明确说明。
+3. **原子安全替换与压缩归档备份**。替换前校验包体与父目录可写性，先将当前 App 打包为 `.Sonori-backups/backup-<timestamp>-<pid>.zip` 并保留最近 3 份备份以规避 LaunchServices 重复注册，再通过 `/usr/bin/lockf` 锁定 `.sonori-install.lock` 执行同卷原子替换、注销暂存包注册并在干净登录环境中重启。
+4. **同源快照与关于页呈现**。更新状态机与持久化的 `auto_check_updates` 开关统一纳入 `WorkbenchSnapshot.settings.about`。设置窗口新增「关于」面板 `AboutSettingsView`，展示程序包路径、版本号、架构、开源许可与更新进度；主菜单「关于 Sonori」「检查更新…」、状态栏右键菜单及菜单栏面板顶部更新提示条同源驱动。
