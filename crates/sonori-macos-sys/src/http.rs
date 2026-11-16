@@ -350,6 +350,132 @@ mod tests {
     }
 
     #[test]
+    fn http_client_reuses_single_tcp_connection_across_five_keep_alive_requests() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let accept_count = std::sync::Arc::new(AtomicUsize::new(0));
+        let served_count = std::sync::Arc::new(AtomicUsize::new(0));
+        let release = std::sync::Arc::new(AtomicBool::new(false));
+
+        let accept_srv = std::sync::Arc::clone(&accept_count);
+        let served_srv = std::sync::Arc::clone(&served_count);
+        let release_srv = std::sync::Arc::clone(&release);
+        let server_thread = std::thread::spawn(move || {
+            std::thread::scope(|s| {
+                while !release_srv.load(Ordering::SeqCst) {
+                    match listener.accept() {
+                        Ok((mut stream, _)) => {
+                            accept_srv.fetch_add(1, Ordering::SeqCst);
+                            let served_conn = std::sync::Arc::clone(&served_srv);
+                            let release_conn = std::sync::Arc::clone(&release_srv);
+                            s.spawn(move || {
+                                let _ = stream.set_nonblocking(false);
+                                let _ = stream.set_read_timeout(Some(Duration::from_millis(25)));
+                                let mut pending = Vec::new();
+                                let mut tmp = [0u8; 512];
+                                while !release_conn.load(Ordering::SeqCst) {
+                                    let header_end = pending
+                                        .windows(4)
+                                        .position(|w| w == b"\r\n\r\n")
+                                        .map(|pos| pos + 4);
+                                    if let Some(end) = header_end {
+                                        pending.drain(..end);
+                                        let idx = served_conn.fetch_add(1, Ordering::SeqCst);
+                                        let body = format!("reply-{idx}");
+                                        let resp = format!(
+                                            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                                            body.len(),
+                                            body
+                                        );
+                                        if stream.write_all(resp.as_bytes()).is_err()
+                                            || stream.flush().is_err()
+                                        {
+                                            break;
+                                        }
+                                        continue;
+                                    }
+                                    match stream.read(&mut tmp) {
+                                        Ok(0) => break,
+                                        Ok(n) => pending.extend_from_slice(&tmp[..n]),
+                                        Err(e)
+                                            if matches!(
+                                                e.kind(),
+                                                std::io::ErrorKind::WouldBlock
+                                                    | std::io::ErrorKind::TimedOut
+                                            ) => {}
+                                        Err(_) => break,
+                                    }
+                                }
+                            });
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+        });
+
+        for i in 0..5 {
+            let url = format!("http://127.0.0.1:{port}/keepalive/{i}");
+            let (status, _, body) =
+                MacosHttpClient::execute(&url, "GET", &[], &[], 3.0).expect("keep-alive 200");
+            assert_eq!(status, 200);
+            assert_eq!(body, format!("reply-{i}").into_bytes());
+        }
+
+        release.store(true, Ordering::SeqCst);
+        server_thread.join().unwrap();
+        assert_eq!(served_count.load(Ordering::SeqCst), 5);
+        assert_eq!(accept_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn http_client_enforces_per_request_timeout_below_session_default() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let release = std::sync::Arc::new(AtomicBool::new(false));
+        let release_srv = std::sync::Arc::clone(&release);
+        let server_thread = std::thread::spawn(move || {
+            let mut stream = loop {
+                if release_srv.load(Ordering::SeqCst) {
+                    return;
+                }
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return,
+                }
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf);
+            while !release_srv.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+
+        let started = Instant::now();
+        let url = format!("http://127.0.0.1:{port}/timeout");
+        let err = MacosHttpClient::execute(&url, "GET", &[], &[], 0.25)
+            .expect_err("stalled request must time out");
+        let elapsed = started.elapsed();
+        release.store(true, Ordering::SeqCst);
+        server_thread.join().unwrap();
+        assert!(err.starts_with("timedOut:"), "expected timedOut error, got {err}");
+        assert!(
+            elapsed < Duration::from_secs(3),
+            "per-request timeout took too long: {elapsed:?}"
+        );
+    }
+
+    #[test]
     fn http_client_rejects_nul_bytes_in_headers() {
         let bad_name = vec![("X-Bad\0Name".to_string(), "ok".to_string())];
         assert!(MacosHttpClient::execute("http://127.0.0.1:1/", "GET", &bad_name, &[], 1.0).is_err());

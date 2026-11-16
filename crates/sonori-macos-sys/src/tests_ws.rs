@@ -373,6 +373,41 @@ fn ws_client_receives_binary_frame_above_one_mib() {
 }
 
 #[test]
+fn ws_client_enforces_connect_timeout_when_upgrade_stalls() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    let release = Arc::new(AtomicBool::new(false));
+    let release_srv = Arc::clone(&release);
+    let srv = std::thread::spawn(move || {
+        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
+            return;
+        };
+        let _ = read_http_upgrade_headers(&mut stream);
+        while !release_srv.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+
+    let started = Instant::now();
+    let url = format!("ws://127.0.0.1:{port}/stall-upgrade");
+    let err = MacosWebSocket::connect(&url, &[], 0.25)
+        .err()
+        .expect("stalled upgrade must time out");
+    let elapsed = started.elapsed();
+    release.store(true, Ordering::SeqCst);
+    srv.join().unwrap();
+    assert!(
+        matches!(err, WsError::TimedOut(_)),
+        "expected WsError::TimedOut, got {err:?}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "WS connect timeout took too long: {elapsed:?}"
+    );
+}
+
+#[test]
 fn ws_client_receive_after_close_fails_fast_without_hanging() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

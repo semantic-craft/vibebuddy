@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
 #import <stdlib.h>
 #import <string.h>
 #import "network.h"
@@ -10,15 +11,37 @@ static void sonori_net_write_error(char *buf, size_t buf_len, NSString *message)
     strlcpy(buf, utf8, buf_len);
 }
 
-static NSURLSessionConfiguration *sonori_ephemeral_config(double req_timeout, double res_timeout) {
+static NSURLSessionConfiguration *sonori_shared_ephemeral_config(void) {
     NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
     config.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
     config.URLCache = nil;
     config.HTTPCookieStorage = nil;
     config.URLCredentialStorage = nil;
-    config.timeoutIntervalForRequest = req_timeout;
-    config.timeoutIntervalForResource = res_timeout;
+    config.HTTPShouldSetCookies = NO;
+    config.HTTPMaximumConnectionsPerHost = 8;
+    config.timeoutIntervalForRequest = 60.0;
+    config.timeoutIntervalForResource = 300.0;
     return config;
+}
+
+static NSURLSession *sonori_shared_http_session(void) {
+    static NSURLSession *session = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSURLSessionConfiguration *config = sonori_shared_ephemeral_config();
+        session = [NSURLSession sessionWithConfiguration:config delegate:nil delegateQueue:nil];
+    });
+    return session;
+}
+
+static NSURLSession *sonori_shared_ws_session(void) {
+    static NSURLSession *session = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSURLSessionConfiguration *config = sonori_shared_ephemeral_config();
+        session = [NSURLSession sessionWithConfiguration:config delegate:nil delegateQueue:nil];
+    });
+    return session;
 }
 
 static NSMutableURLRequest * _Nullable sonori_build_url_request(
@@ -50,6 +73,7 @@ static NSMutableURLRequest * _Nullable sonori_build_url_request(
         sonori_net_write_error(error_buf, error_buf_len, @"NSMutableURLRequest creation failed");
         return nil;
     }
+    req.timeoutInterval = timeout;
     if (method) {
         NSString *methodStr = [NSString stringWithUTF8String:method];
         req.HTTPMethod = methodStr ?: @"GET";
@@ -111,7 +135,6 @@ static bool sonori_extract_http_response(
 }
 
 @interface SonoriHttpOperation : NSObject <NSURLSessionTaskDelegate>
-@property(nonatomic, strong, nullable) NSURLSession *session;
 @property(nonatomic, strong, nullable) NSURLSessionDataTask *task;
 @property(nonatomic) void *context;
 @property(nonatomic) SonoriHttpCompletionCallback callback;
@@ -174,17 +197,13 @@ void *sonori_http_start(
         op.callback = callback;
         op.dispose = dispose;
 
-        NSURLSessionConfiguration *config = sonori_ephemeral_config(timeout, timeout);
-        NSURLSession *session = [NSURLSession sessionWithConfiguration:config
-                                                              delegate:op
-                                                         delegateQueue:nil];
+        NSURLSession *session = sonori_shared_http_session();
         NSURLSessionDataTask *task = [session
             dataTaskWithRequest:req
               completionHandler:^(NSData * _Nullable data,
                                   NSURLResponse * _Nullable response,
                                   NSError * _Nullable error) {
                   @autoreleasepool {
-                      NSURLSession *sessionRef = nil;
                       SonoriHttpCompletionCallback cb = NULL;
                       void *ctx = NULL;
                       @synchronized(op) {
@@ -193,11 +212,8 @@ void *sonori_http_start(
                           cb = op.callback;
                           ctx = op.context;
                           op.callback = NULL;
-                          sessionRef = op.session;
-                          op.session = nil;
                           op.task = nil;
                       }
-                      [sessionRef finishTasksAndInvalidate];
                       if (!cb) return;
 
                       if (error) {
@@ -235,15 +251,14 @@ void *sonori_http_start(
                   }
               }];
         if (!task) {
-            [session invalidateAndCancel];
             op.context = NULL;
             op.dispose = NULL;
             op.callback = NULL;
             sonori_net_write_error(error_buf, error_buf_len, @"NSURLSessionDataTask creation failed");
             return NULL;
         }
-        op.session = session;
         op.task = task;
+        task.delegate = op;
         void *retained = (__bridge_retained void *)op;
         [task resume];
         return retained;
@@ -254,15 +269,13 @@ void sonori_http_cancel(void *handle) {
     if (!handle) return;
     @autoreleasepool {
         SonoriHttpOperation *op = (__bridge SonoriHttpOperation *)handle;
-        NSURLSessionTask *task = nil;
-        NSURLSession *session = nil;
+        NSURLSessionDataTask *task = nil;
         @synchronized(op) {
             if (op.completed) return;
             task = op.task;
-            session = op.session;
+            op.task = nil;
         }
         [task cancel];
-        [session invalidateAndCancel];
     }
 }
 
@@ -270,18 +283,14 @@ void sonori_http_release(void *handle) {
     if (!handle) return;
     @autoreleasepool {
         SonoriHttpOperation *op = (__bridge_transfer SonoriHttpOperation *)handle;
-        NSURLSessionTask *task = nil;
-        NSURLSession *session = nil;
+        NSURLSessionDataTask *task = nil;
         @synchronized(op) {
             op.completed = YES;
             op.callback = NULL;
             task = op.task;
-            session = op.session;
             op.task = nil;
-            op.session = nil;
         }
         [task cancel];
-        [session invalidateAndCancel];
     }
 }
 
@@ -296,7 +305,6 @@ static BOOL sonori_is_timed_out_error(NSError * _Nullable error) {
 }
 
 @interface SonoriWsOperation : NSObject <NSURLSessionWebSocketDelegate>
-@property(nonatomic, strong, nullable) NSURLSession *session;
 @property(nonatomic, strong, nullable) NSURLSessionWebSocketTask *task;
 @property(nonatomic) void *context;
 @property(nonatomic) SonoriWsEventCallback callback;
@@ -401,7 +409,6 @@ didCompleteWithError:(NSError * _Nullable)error {
     (void)session;
     @autoreleasepool {
         SonoriWsOperation *strongSelf = self;
-        NSURLSession *sessionRef = nil;
         SonoriWsEventCallback cb = NULL;
         void *ctx = NULL;
         BOOL wasOpened = NO;
@@ -416,11 +423,8 @@ didCompleteWithError:(NSError * _Nullable)error {
             cb = strongSelf.callback;
             ctx = strongSelf.context;
             strongSelf.callback = NULL;
-            sessionRef = strongSelf.session;
-            strongSelf.session = nil;
             strongSelf.task = nil;
         }
-        [sessionRef finishTasksAndInvalidate];
         if (!cb) return;
 
         if (!wasOpened) {
@@ -502,14 +506,9 @@ void *sonori_ws_connect(
         op.callback = callback;
         op.dispose = dispose;
 
-        double resTimeout = timeout > 60.0 ? timeout : 60.0;
-        NSURLSessionConfiguration *config = sonori_ephemeral_config(timeout, resTimeout);
-        NSURLSession *session = [NSURLSession sessionWithConfiguration:config
-                                                              delegate:op
-                                                         delegateQueue:nil];
+        NSURLSession *session = sonori_shared_ws_session();
         NSURLSessionWebSocketTask *task = [session webSocketTaskWithRequest:req];
         if (!task) {
-            [session invalidateAndCancel];
             op.context = NULL;
             op.dispose = NULL;
             op.callback = NULL;
@@ -518,8 +517,8 @@ void *sonori_ws_connect(
             return NULL;
         }
         task.maximumMessageSize = 4 * 1024 * 1024;
-        op.session = session;
         op.task = task;
+        task.delegate = op;
         void *retained = (__bridge_retained void *)op;
         [task resume];
         return retained;
@@ -663,17 +662,16 @@ void sonori_ws_cancel(void *handle) {
     @autoreleasepool {
         SonoriWsOperation *op = (__bridge SonoriWsOperation *)handle;
         NSURLSessionWebSocketTask *task = nil;
-        NSURLSession *session = nil;
         @synchronized(op) {
             if (op.completed) return;
             op.cancelled = YES;
             task = op.task;
-            session = op.session;
+            op.task = nil;
         }
         if (task) {
             [task cancelWithCloseCode:NSURLSessionWebSocketCloseCodeGoingAway reason:nil];
+            [task cancel];
         }
-        [session invalidateAndCancel];
     }
 }
 
@@ -682,19 +680,16 @@ void sonori_ws_release(void *handle) {
     @autoreleasepool {
         SonoriWsOperation *op = (__bridge_transfer SonoriWsOperation *)handle;
         NSURLSessionWebSocketTask *task = nil;
-        NSURLSession *session = nil;
         @synchronized(op) {
             op.completed = YES;
             op.cancelled = YES;
             op.callback = NULL;
             task = op.task;
-            session = op.session;
             op.task = nil;
-            op.session = nil;
         }
         if (task) {
             [task cancelWithCloseCode:NSURLSessionWebSocketCloseCodeGoingAway reason:nil];
+            [task cancel];
         }
-        [session invalidateAndCancel];
     }
 }
