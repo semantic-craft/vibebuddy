@@ -464,7 +464,7 @@ use std::thread;
             prefs.hook_enabled_sources.insert("codex".to_string());
             let mut known = BTreeSet::new();
             server_ep
-                .serve_once(&listener, &mut prefs, &mut known, 1_792_411_200)
+                .serve_once(&listener, &prefs, &mut known, 1_792_411_200)
                 .expect("serve once")
         });
 

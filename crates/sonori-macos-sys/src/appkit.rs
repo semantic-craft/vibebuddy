@@ -30,18 +30,29 @@ pub struct MacosRuntimeProbe;
 
 #[cfg(target_os = "macos")]
 #[link(name = "objc")]
-#[link(name = "AppKit", kind = "framework")]
-#[link(name = "Foundation", kind = "framework")]
-#[link(name = "NaturalLanguage", kind = "framework")]
-#[link(name = "Security", kind = "framework")]
-#[link(name = "CoreFoundation", kind = "framework")]
-#[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {
     pub(crate) fn objc_getClass(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
     pub(crate) fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
     pub(crate) fn objc_msgSend();
     pub(crate) fn objc_autoreleasePoolPush() -> *mut std::ffi::c_void;
     pub(crate) fn objc_autoreleasePoolPop(pool: *mut std::ffi::c_void);
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {}
+
+#[cfg(target_os = "macos")]
+#[link(name = "Foundation", kind = "framework")]
+unsafe extern "C" {}
+
+#[cfg(target_os = "macos")]
+#[link(name = "NaturalLanguage", kind = "framework")]
+unsafe extern "C" {}
+
+#[cfg(target_os = "macos")]
+#[link(name = "Security", kind = "framework")]
+unsafe extern "C" {
     pub(crate) fn SecItemCopyMatching(
         query: *const std::ffi::c_void,
         result: *mut *const std::ffi::c_void,
@@ -65,6 +76,11 @@ unsafe extern "C" {
     pub(crate) static kSecReturnAttributes: *const std::ffi::c_void;
     pub(crate) static kSecMatchLimit: *const std::ffi::c_void;
     pub(crate) static kSecMatchLimitOne: *const std::ffi::c_void;
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
     pub(crate) static kCFBooleanTrue: *const std::ffi::c_void;
     pub(crate) fn CFRelease(cf: *const std::ffi::c_void);
     static kCFRunLoopDefaultMode: *const std::ffi::c_void;
@@ -75,21 +91,25 @@ unsafe extern "C" {
     ) -> i32;
 }
 
+#[cfg(target_os = "macos")]
+#[link(name = "AVFoundation", kind = "framework")]
+unsafe extern "C" {}
+
 impl MacosRuntimeProbe {
     pub fn verify_appkit_runtime() -> AppKitProbeResult {
         #[cfg(target_os = "macos")]
         unsafe {
-            let has_class = |name: &[u8]| !objc_getClass(name.as_ptr().cast()).is_null();
-            let has_sel = |name: &[u8]| !sel_registerName(name.as_ptr().cast()).is_null();
+            let has_class = |name: &std::ffi::CStr| !objc_getClass(name.as_ptr()).is_null();
+            let has_sel = |name: &std::ffi::CStr| !sel_registerName(name.as_ptr()).is_null();
             AppKitProbeResult {
-                ns_application_class_present: has_class(b"NSApplication\0"),
-                ns_status_bar_class_present: has_class(b"NSStatusBar\0"),
-                ns_panel_class_present: has_class(b"NSPanel\0"),
-                ns_window_class_present: has_class(b"NSWindow\0"),
-                activation_policy_selector_present: has_sel(b"setActivationPolicy:\0"),
-                status_item_selector_present: has_sel(b"statusItemWithLength:\0"),
-                nonactivating_panel_selectors_present: has_sel(b"canBecomeKeyWindow\0")
-                    && has_sel(b"canBecomeMainWindow\0"),
+                ns_application_class_present: has_class(c"NSApplication"),
+                ns_status_bar_class_present: has_class(c"NSStatusBar"),
+                ns_panel_class_present: has_class(c"NSPanel"),
+                ns_window_class_present: has_class(c"NSWindow"),
+                activation_policy_selector_present: has_sel(c"setActivationPolicy:"),
+                status_item_selector_present: has_sel(c"statusItemWithLength:"),
+                nonactivating_panel_selectors_present: has_sel(c"canBecomeKeyWindow")
+                    && has_sel(c"canBecomeMainWindow"),
             }
         }
         #[cfg(not(target_os = "macos"))]
@@ -109,8 +129,8 @@ impl MacosRuntimeProbe {
     pub fn verify_natural_language_and_security_runtime() -> bool {
         #[cfg(target_os = "macos")]
         unsafe {
-            let nl_cls = objc_getClass(b"NLLanguageRecognizer\0".as_ptr().cast());
-            let dom_sel = sel_registerName(b"dominantLanguageForString:\0".as_ptr().cast());
+            let nl_cls = objc_getClass(c"NLLanguageRecognizer".as_ptr());
+            let dom_sel = sel_registerName(c"dominantLanguageForString:".as_ptr());
             let sec_fn = SecItemCopyMatching as *const ();
             !nl_cls.is_null()
                 && !dom_sel.is_null()
@@ -127,14 +147,14 @@ impl MacosRuntimeProbe {
     pub fn verify_av_speech_runtime() -> AvSpeechRuntimeProbe {
         #[cfg(target_os = "macos")]
         unsafe {
-            let has_class = |name: &[u8]| !objc_getClass(name.as_ptr().cast()).is_null();
-            let has_sel = |name: &[u8]| !sel_registerName(name.as_ptr().cast()).is_null();
+            let has_class = |name: &std::ffi::CStr| !objc_getClass(name.as_ptr()).is_null();
+            let has_sel = |name: &std::ffi::CStr| !sel_registerName(name.as_ptr()).is_null();
             AvSpeechRuntimeProbe {
-                has_synthesizer_class: has_class(b"AVSpeechSynthesizer\0"),
-                has_utterance_class: has_class(b"AVSpeechUtterance\0"),
-                has_voice_class: has_class(b"AVSpeechSynthesisVoice\0"),
-                has_speak_utterance_sel: has_sel(b"speakUtterance:\0"),
-                has_stop_speaking_sel: has_sel(b"stopSpeakingAtBoundary:\0"),
+                has_synthesizer_class: has_class(c"AVSpeechSynthesizer"),
+                has_utterance_class: has_class(c"AVSpeechUtterance"),
+                has_voice_class: has_class(c"AVSpeechSynthesisVoice"),
+                has_speak_utterance_sel: has_sel(c"speakUtterance:"),
+                has_stop_speaking_sel: has_sel(c"stopSpeakingAtBoundary:"),
             }
         }
         #[cfg(not(target_os = "macos"))]
@@ -183,9 +203,9 @@ impl AppKitHostBridge {
             type MsgSendIsizeBool =
                 unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, isize) -> i8;
 
-            let ns_app_cls = objc_getClass(b"NSApplication\0".as_ptr().cast());
-            let sel_shared = sel_registerName(b"sharedApplication\0".as_ptr().cast());
-            let sel_set_policy = sel_registerName(b"setActivationPolicy:\0".as_ptr().cast());
+            let ns_app_cls = objc_getClass(c"NSApplication".as_ptr());
+            let sel_shared = sel_registerName(c"sharedApplication".as_ptr());
+            let sel_set_policy = sel_registerName(c"setActivationPolicy:".as_ptr());
             if ns_app_cls.is_null() || sel_shared.is_null() || sel_set_policy.is_null() {
                 return false;
             }
@@ -244,11 +264,11 @@ pub fn local_utc_offset_secs() -> i32 {
         type MsgIsize =
             unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> isize;
         let pool = objc_autoreleasePoolPush();
-        let cls = objc_getClass(b"NSTimeZone\0".as_ptr().cast());
+        let cls = objc_getClass(c"NSTimeZone".as_ptr());
         let mut offset = 0;
         if !cls.is_null() {
-            let sel_local = sel_registerName(b"localTimeZone\0".as_ptr().cast());
-            let sel_secs = sel_registerName(b"secondsFromGMT\0".as_ptr().cast());
+            let sel_local = sel_registerName(c"localTimeZone".as_ptr());
+            let sel_secs = sel_registerName(c"secondsFromGMT".as_ptr());
             let msg_local: MsgNoArg =
                 std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
             let msg_secs: MsgIsize =

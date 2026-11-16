@@ -4,7 +4,7 @@ use crate::types::{
     has_symlink_component, parse_iso8601_secs, DecodeDecision, IngestError, PlatformId,
     MAX_DSH_FRAME_BYTES, MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES, MAX_TURN_ID_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
 use std::fs;
@@ -180,15 +180,18 @@ pub(crate) fn decode_codex_object(
             .unwrap_or(session);
         let native_id = format!("perm:{native}:{tool_name}");
         let body = format!("需要你确认：{tool_name}");
+        let payload = IngestPayload {
+            native_id,
+            is_opening: false,
+            body_text: body,
+            task_context: None,
+            occurred_at_secs: occurred_at,
+        };
         return Ok(DecodeDecision::Emitted(vec![build_ingest_event(
             platform,
             speaker,
             session,
-            native_id,
-            false,
-            body,
-            None,
-            occurred_at,
+            payload,
             received_at_secs,
             ctx,
         )]));
@@ -274,15 +277,18 @@ pub(crate) fn decode_codex_object(
     } else {
         format!("hook:{native}")
     };
+    let payload = IngestPayload {
+        native_id,
+        is_opening: false,
+        body_text: text,
+        task_context,
+        occurred_at_secs: occurred_at,
+    };
     Ok(DecodeDecision::Emitted(vec![build_ingest_event(
         platform,
         speaker,
         session,
-        native_id,
-        false,
-        text,
-        task_context,
-        occurred_at,
+        payload,
         received_at_secs,
         ctx,
     )]))

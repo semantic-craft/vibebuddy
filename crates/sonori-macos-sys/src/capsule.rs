@@ -34,7 +34,7 @@ impl ScreenRect {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapsulePanelState {
     pub is_visible: bool,
@@ -46,19 +46,6 @@ pub struct CapsulePanelState {
     pub dismissal_generation: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_at_secs: Option<i64>,
-}
-
-impl Default for CapsulePanelState {
-    fn default() -> Self {
-        Self {
-            is_visible: false,
-            speaker_title: String::new(),
-            text: String::new(),
-            source_platform: None,
-            dismissal_generation: 0,
-            shown_at_secs: None,
-        }
-    }
 }
 
 impl CapsulePanelState {

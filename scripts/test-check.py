@@ -176,6 +176,15 @@ class CheckTests(unittest.TestCase):
 
             subprocess.run(["git", "rm", "-f", "bad.pyc"], cwd=root, check=True, capture_output=True)
 
+            (root / ".agents").mkdir()
+            (root / ".agents" / "task.json").write_text("{}", encoding="utf-8")
+            subprocess.run(["git", "add", "-f", ".agents/task.json"], cwd=root, check=True, capture_output=True)
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn(".agents/task.json", str(ctx.exception))
+
+            subprocess.run(["git", "rm", "-f", ".agents/task.json"], cwd=root, check=True, capture_output=True)
+
             (root / "docs" / "sub").mkdir(parents=True)
             long_content = "\n".join(f"line {i}" for i in range(205)) + "\n"
             (root / "docs" / "sub" / "LONG.md").write_text(long_content, encoding="utf-8")
@@ -273,6 +282,45 @@ class CheckTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as missing_lints:
                 gate.check_build_and_enum_layout(root)
             self.assertIn("sonori-app/Cargo.toml", str(missing_lints.exception))
+
+    def test_version_sync_gate(self):
+        gate = load_architecture_gate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "Cargo.toml").write_text(
+                '[workspace.package]\nversion = "0.18.0"\n', encoding="utf-8"
+            )
+            update_dir = root / "crates" / "sonori-contract" / "src"
+            update_dir.mkdir(parents=True)
+            (update_dir / "update.rs").write_text(
+                'pub const SONORI_BUILD_NUMBER: &str = "37";\n', encoding="utf-8"
+            )
+            scripts_dir = root / "scripts"
+            scripts_dir.mkdir(parents=True)
+            (scripts_dir / "build-app.sh").write_text(
+                'version="${SONORI_VERSION:-0.18.0}"\nbuild="${SONORI_BUILD:-37}"\n',
+                encoding="utf-8",
+            )
+            gate.check_version_sync(root)
+
+            # Mismatched version
+            (root / "Cargo.toml").write_text(
+                '[workspace.package]\nversion = "0.19.0"\n', encoding="utf-8"
+            )
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_version_sync(root)
+            self.assertIn("Version mismatch", str(ctx.exception))
+
+            # Reset version, mismatched build
+            (root / "Cargo.toml").write_text(
+                '[workspace.package]\nversion = "0.18.0"\n', encoding="utf-8"
+            )
+            (update_dir / "update.rs").write_text(
+                'pub const SONORI_BUILD_NUMBER: &str = "38";\n', encoding="utf-8"
+            )
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_version_sync(root)
+            self.assertIn("Build number mismatch", str(ctx.exception))
 
 
 if __name__ == "__main__":

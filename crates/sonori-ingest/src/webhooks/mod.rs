@@ -103,22 +103,25 @@ pub fn decode_hook_payload(
 }
 
 
-#[allow(clippy::too_many_arguments)]
+pub(crate) struct IngestPayload {
+    pub(crate) native_id: String,
+    pub(crate) is_opening: bool,
+    pub(crate) body_text: String,
+    pub(crate) task_context: Option<String>,
+    pub(crate) occurred_at_secs: Option<i64>,
+}
+
 pub(crate) fn build_ingest_event(
     platform: PlatformId,
     speaker: SpeakerIdentity,
     session_for_id: &str,
-    native_id: String,
-    is_opening: bool,
-    body_text: String,
-    task_context: Option<String>,
-    occurred_at_secs: Option<i64>,
+    payload: IngestPayload,
     received_at_secs: i64,
     ctx: &HookDecodeContext,
 ) -> IngestEvent {
     let scope = platform.account_scope(&ctx.local_scope);
     let report_id =
-        IngestEvent::canonical_report_id(platform.as_str(), &scope, session_for_id, &native_id);
+        IngestEvent::canonical_report_id(platform.as_str(), &scope, session_for_id, &payload.native_id);
     let locator = Some(build_session_locator(
         platform,
         &speaker,
@@ -128,13 +131,13 @@ pub(crate) fn build_ingest_event(
     IngestEvent {
         report_id,
         agent: speaker,
-        is_opening,
-        body_text,
-        task_context,
+        is_opening: payload.is_opening,
+        body_text: payload.body_text,
+        task_context: payload.task_context,
         locator,
-        occurred_at_secs: occurred_at_secs.unwrap_or(received_at_secs),
+        occurred_at_secs: payload.occurred_at_secs.unwrap_or(received_at_secs),
         received_at_secs,
-        source_time_unknown: occurred_at_secs.is_none(),
+        source_time_unknown: payload.occurred_at_secs.is_none(),
         prepared_status: false,
     }
 }

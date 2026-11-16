@@ -3,6 +3,8 @@ use std::ffi::{CStr, CString};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+pub type RawHttpResponse = (u16, BTreeMap<String, String>, Vec<u8>);
+
 pub struct MacosHttpClient;
 
 impl MacosHttpClient {
@@ -12,7 +14,7 @@ impl MacosHttpClient {
         headers: &[(String, String)],
         body: &[u8],
         timeout_secs: f64,
-    ) -> Result<(u16, BTreeMap<String, String>, Vec<u8>), String> {
+    ) -> Result<RawHttpResponse, String> {
         Self::execute_interruptible(url, method, headers, body, timeout_secs, || false)
     }
 
@@ -23,7 +25,7 @@ impl MacosHttpClient {
         body: &[u8],
         timeout_secs: f64,
         should_stop: F,
-    ) -> Result<(u16, BTreeMap<String, String>, Vec<u8>), String> {
+    ) -> Result<RawHttpResponse, String> {
         if should_stop() {
             return Err("http request cancelled".to_string());
         }
@@ -48,7 +50,7 @@ impl MacosHttpClient {
                 .collect();
 
             let (tx, rx) =
-                mpsc::channel::<Result<(u16, BTreeMap<String, String>, Vec<u8>), String>>();
+                mpsc::channel::<Result<RawHttpResponse, String>>();
             let context = Box::into_raw(Box::new(tx));
             let mut err_buf = [0u8; 512];
             let handle = unsafe {
@@ -75,7 +77,7 @@ impl MacosHttpClient {
                 drop(unsafe {
                     Box::from_raw(
                         context
-                            .cast::<mpsc::Sender<Result<(u16, BTreeMap<String, String>, Vec<u8>), String>>>(),
+                            .cast::<mpsc::Sender<Result<RawHttpResponse, String>>>(),
                     )
                 });
                 let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
@@ -208,7 +210,7 @@ unsafe extern "C" fn http_callback(
     timed_out: bool,
     error_message: *const std::ffi::c_char,
 ) {
-    type Outcome = Result<(u16, BTreeMap<String, String>, Vec<u8>), String>;
+    type Outcome = Result<RawHttpResponse, String>;
     let sender = &*context.cast::<mpsc::Sender<Outcome>>();
     let result = if cancelled {
         Err("http request cancelled".to_string())
@@ -245,7 +247,7 @@ pub(crate) unsafe fn cstr_to_string(ptr: *const std::ffi::c_char, default: &str)
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn http_dispose(context: *mut std::ffi::c_void) {
-    type Outcome = Result<(u16, BTreeMap<String, String>, Vec<u8>), String>;
+    type Outcome = Result<RawHttpResponse, String>;
     drop(Box::from_raw(context.cast::<mpsc::Sender<Outcome>>()));
 }
 

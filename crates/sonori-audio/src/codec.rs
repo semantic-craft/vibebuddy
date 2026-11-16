@@ -47,7 +47,7 @@ impl SpeechSynthesisError {
 
 pub fn base64_encode(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
@@ -75,7 +75,7 @@ pub fn base64_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
         .bytes()
         .filter(|b| !b.is_ascii_whitespace())
         .collect();
-    if cleaned.is_empty() || cleaned.len() % 4 != 0 {
+    if cleaned.is_empty() || !cleaned.len().is_multiple_of(4) {
         return Err(SpeechSynthesisError::new(
             SpeechErrorCode::InvalidAudio,
             "invalid base64 length",
@@ -94,7 +94,7 @@ pub fn base64_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
     }
 
     let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
-    for (idx, quad) in cleaned.chunks_exact(4).enumerate() {
+    for (idx, quad) in cleaned.as_chunks::<4>().0.iter().enumerate() {
         let is_last = idx + 1 == cleaned.len() / 4;
         let v0 = val(quad[0]).ok_or_else(|| {
             SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid base64 byte 0")
@@ -149,7 +149,7 @@ pub fn hex_encode_upper(input: &[u8]) -> String {
 
 pub fn hex_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
     let trimmed = input.trim();
-    if trimmed.is_empty() || trimmed.len() % 2 != 0 {
+    if trimmed.is_empty() || !trimmed.len().is_multiple_of(2) {
         return Err(SpeechSynthesisError::new(
             SpeechErrorCode::InvalidAudio,
             "hex audio must be non-empty even length",
@@ -165,7 +165,7 @@ pub fn hex_decode(input: &str) -> Result<Vec<u8>, SpeechSynthesisError> {
     }
     let bytes = trimmed.as_bytes();
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
+    for pair in bytes.as_chunks::<2>().0 {
         let hi = nibble(pair[0]).ok_or_else(|| {
             SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "invalid hex high nibble")
         })?;
@@ -308,7 +308,7 @@ pub fn pcm16_from_wav(wav_bytes: &[u8]) -> Result<Vec<i16>, SpeechSynthesisError
     }
 
     let mut samples = Vec::with_capacity(pcm_bytes.len() / 2);
-    for pair in pcm_bytes.chunks_exact(2) {
+    for pair in pcm_bytes.as_chunks::<2>().0 {
         samples.push(i16::from_le_bytes([pair[0], pair[1]]));
     }
     Ok(samples)

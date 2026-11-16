@@ -338,10 +338,12 @@ pub fn apply_credential_action(
     let drained = core.session.drain_runtime_events_summary();
     core.sync_summary_connection_state();
     core.revision = core.revision.saturating_add(1);
-    let mut plan = crate::snapshot_patch::IntentDirtyPlan::default();
-    plan.settings = true;
-    plan.voice_drawer = true;
-    plan.onboarding = true;
+    let plan = crate::snapshot_patch::IntentDirtyPlan {
+        settings: true,
+        voice_drawer: true,
+        onboarding: true,
+        ..Default::default()
+    };
     crate::snapshot_patch::apply_step_revisions(core, &pre, Some(plan), drained);
     Ok(())
 }

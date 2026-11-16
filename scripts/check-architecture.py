@@ -58,9 +58,9 @@ REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Sources/Sonori/main.swift",
 )
 
-FLOOR_PASSED_TESTS = 170
+FLOOR_PASSED_TESTS = 202
 FLOOR_GOLDEN_FILES = 6
-FLOOR_GOLDEN_VECTORS = 169
+FLOOR_GOLDEN_VECTORS = 171
 
 FORBIDDEN_IN_WORKSPACE = {
     "gpui",
@@ -175,7 +175,7 @@ def check_build_and_enum_layout(
                 "--all-targets",
                 "--",
                 "-D",
-                "clippy::large_enum_variant",
+                "warnings",
             ],
             cwd=root,
             capture_output=True,
@@ -185,7 +185,7 @@ def check_build_and_enum_layout(
             sys.stderr.write(proc.stdout)
             sys.stderr.write(proc.stderr)
             raise SystemExit(
-                "[FAIL] cargo clippy --offline --workspace --all-targets -- -D clippy::large_enum_variant failed"
+                "[FAIL] cargo clippy --offline --workspace --all-targets -- -D warnings failed"
             )
 
     print("build-and-enum-layout: PASS")
@@ -460,6 +460,7 @@ def check_repository_hygiene(root: Path = ROOT) -> None:
             ".idea/",
             ".cursor/",
             ".claude/",
+            ".agents/",
         )
         forbidden_basenames = {".DS_Store", ".env", ".envrc"}
         for f in tracked_files:
@@ -553,7 +554,50 @@ def check_repository_hygiene(root: Path = ROOT) -> None:
     print("repository-hygiene: PASS")
 
 
+def check_version_sync(root: Path = ROOT) -> None:
+    root = root.resolve()
+    cargo_toml_path = root / "Cargo.toml"
+    if not cargo_toml_path.is_file():
+        raise SystemExit("[FAIL] Missing root Cargo.toml for version sync")
+    root_toml = tomllib.loads(cargo_toml_path.read_text(encoding="utf-8"))
+    cargo_version = root_toml.get("workspace", {}).get("package", {}).get("version")
+    if not cargo_version or not re.match(r"^\d+\.\d+\.\d+$", str(cargo_version)):
+        raise SystemExit(f"[FAIL] Invalid or missing Cargo.toml version: {cargo_version}")
+
+    contract_update_path = root / "crates" / "sonori-contract" / "src" / "update.rs"
+    if not contract_update_path.is_file():
+        raise SystemExit("[FAIL] Missing crates/sonori-contract/src/update.rs for build sync")
+    update_text = contract_update_path.read_text(encoding="utf-8")
+    build_num_match = re.search(r'pub const SONORI_BUILD_NUMBER: &str = "(\d+)";', update_text)
+    if not build_num_match:
+        raise SystemExit("[FAIL] Missing or invalid SONORI_BUILD_NUMBER in crates/sonori-contract/src/update.rs")
+    contract_build = build_num_match.group(1)
+
+    build_app_path = root / "scripts" / "build-app.sh"
+    if not build_app_path.is_file():
+        raise SystemExit("[FAIL] Missing scripts/build-app.sh for version sync")
+    build_app_text = build_app_path.read_text(encoding="utf-8")
+    build_app_ver_match = re.search(r'version="\$\{SONORI_VERSION:-([^"]+)\}"', build_app_text)
+    build_app_build_match = re.search(r'build="\$\{SONORI_BUILD:-([^"]+)\}"', build_app_text)
+    if not build_app_ver_match or not build_app_build_match:
+        raise SystemExit("[FAIL] Missing SONORI_VERSION or SONORI_BUILD pattern in scripts/build-app.sh")
+    script_version = build_app_ver_match.group(1)
+    script_build = build_app_build_match.group(1)
+
+    if cargo_version != script_version:
+        raise SystemExit(
+            f"[FAIL] Version mismatch: Cargo.toml ({cargo_version}) != scripts/build-app.sh ({script_version})"
+        )
+    if contract_build != script_build:
+        raise SystemExit(
+            f"[FAIL] Build number mismatch: SONORI_BUILD_NUMBER ({contract_build}) != scripts/build-app.sh ({script_build})"
+        )
+
+    print(f"version-sync: PASS (version={cargo_version}, build={contract_build})")
+
+
 def main() -> int:
+    check_version_sync()
     check_repository_hygiene()
     enforced_crates = check_architecture_boundaries()
     files_over_budget, _ = check_file_line_budgets(enforced_crates)

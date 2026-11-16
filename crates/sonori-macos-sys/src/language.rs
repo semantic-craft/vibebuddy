@@ -48,11 +48,11 @@ impl MacosLanguageRecognizer {
             };
 
             let pool = objc_autoreleasePoolPush();
-            let ns_string_cls = objc_getClass(b"NSString\0".as_ptr().cast());
-            let sel_str_utf8 = sel_registerName(b"stringWithUTF8String:\0".as_ptr().cast());
-            let nl_cls = objc_getClass(b"NLLanguageRecognizer\0".as_ptr().cast());
-            let sel_dom = sel_registerName(b"dominantLanguageForString:\0".as_ptr().cast());
-            let sel_utf8 = sel_registerName(b"UTF8String\0".as_ptr().cast());
+            let ns_string_cls = objc_getClass(c"NSString".as_ptr());
+            let sel_str_utf8 = sel_registerName(c"stringWithUTF8String:".as_ptr());
+            let nl_cls = objc_getClass(c"NLLanguageRecognizer".as_ptr());
+            let sel_dom = sel_registerName(c"dominantLanguageForString:".as_ptr());
+            let sel_utf8 = sel_registerName(c"UTF8String".as_ptr());
 
             if ns_string_cls.is_null() || nl_cls.is_null() {
                 objc_autoreleasePoolPop(pool);

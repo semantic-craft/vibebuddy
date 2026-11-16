@@ -438,7 +438,7 @@ pub fn parse_provider_response(
                     "missing DeepSeek PCM",
                 ));
             };
-            if bytes.is_empty() || bytes.len() % 2 != 0 {
+            if bytes.is_empty() || !bytes.len().is_multiple_of(2) {
                 return Err(SpeechSynthesisError::new(
                     SpeechErrorCode::InvalidAudio,
                     "DeepSeek PCM must be non-empty 16-bit aligned",
@@ -451,7 +451,9 @@ pub fn parse_provider_response(
                 ));
             }
             let samples: Vec<i16> = bytes
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|p| i16::from_le_bytes([p[0], p[1]]))
                 .collect();
             Ok(wrap_pcm16_as_wav(&samples, 24_000))

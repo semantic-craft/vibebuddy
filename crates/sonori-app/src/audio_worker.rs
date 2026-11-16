@@ -700,7 +700,18 @@ mod tests {
             for idx in 0..2 {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut buf = [0u8; 1024];
-                let _ = stream.read(&mut buf);
+                let mut read_bytes = 0;
+                while read_bytes < buf.len() {
+                    match stream.read(&mut buf[read_bytes..]) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            read_bytes += n;
+                            if buf[..read_bytes].windows(4).any(|w| w == b"\r\n\r\n") {
+                                break;
+                            }
+                        }
+                    }
+                }
                 if idx == 0 {
                     let hdr = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -717,6 +728,7 @@ mod tests {
                     stream.write_all(hdr.as_bytes()).unwrap();
                     stream.write_all(json).unwrap();
                 }
+                let _ = stream.flush();
             }
         });
 

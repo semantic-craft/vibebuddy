@@ -1,4 +1,4 @@
-use crate::runtime::{EventSender, RuntimeEvent};
+use crate::runtime::RuntimeEvent;
 use crate::source_watchers::{
     check_real_dir, coalesce_wakeups, emit_state, should_stop, start_fs_watcher, unix_now_secs,
     watch_missing_or_invalid_dir, SourceRunState, WatchMode,
@@ -10,8 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
-use std::sync::mpsc;
 use std::time::SystemTime;
 
 const GROK_LABEL: &str = "缓存目录";
@@ -69,36 +67,42 @@ fn scan_grok_blobs(target_dir: &Path, home_base: Option<&Path>, feed: &mut GrokB
 
 pub(crate) fn run_watcher_loop(
     target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64,
-    stop: &AtomicBool, global: &AtomicBool, wake_tx: &mpsc::SyncSender<()>,
-    wake_rx: &mpsc::Receiver<()>, tx: &EventSender,
+    rt: &crate::source_watchers::WatcherRuntime<'_>,
 ) {
     let (mut mode, mut feed, mut stamps, mut last) = (WatchMode::None, None::<GrokBotFeed>, BTreeMap::new(), None);
-    while !should_stop(stop, global) {
+    let target = crate::source_watchers::WatchTarget {
+        platform_id: "grok-bot",
+        target_dir,
+        home_base,
+        label: GROK_LABEL,
+        epoch,
+    };
+    while !should_stop(rt.stop, rt.global) {
         match check_real_dir(target_dir, home_base, GROK_LABEL) {
             Err(invalid_detail) => {
                 (feed, _) = (None, stamps.clear());
-                if watch_missing_or_invalid_dir("grok-bot", target_dir, home_base, GROK_LABEL, epoch, invalid_detail, &mut mode, &mut last, wake_tx, tx) { continue; }
+                if watch_missing_or_invalid_dir(&target, invalid_detail, &mut mode, &mut last, rt.wake_tx, rt.tx) { continue; }
             }
             Ok(()) if !matches!(mode, WatchMode::Target(_)) => {
                 mode.clear();
-                match start_fs_watcher(target_dir, wake_tx) {
+                match start_fs_watcher(target_dir, rt.wake_tx) {
                     Ok(w) => {
                         if check_real_dir(target_dir, home_base, GROK_LABEL).is_err() { drop(w); continue; }
                         let mut new_feed = GrokBotFeed::new(enable_ms, "local:default");
                         let _ = scan_grok_blobs(target_dir, home_base, &mut new_feed, &mut stamps, true);
                         (feed, mode) = (Some(new_feed), WatchMode::Target(w));
-                        emit_state(tx, "grok-bot", epoch, &mut last, SourceRunState::Ready);
+                        emit_state(rt.tx, "grok-bot", epoch, &mut last, SourceRunState::Ready);
                     }
-                    Err(detail) => emit_state(tx, "grok-bot", epoch, &mut last, SourceRunState::Failed { detail }),
+                    Err(detail) => emit_state(rt.tx, "grok-bot", epoch, &mut last, SourceRunState::Failed { detail }),
                 }
             }
             Ok(()) => if let Some(active_feed) = feed.as_mut() {
                 let events = scan_grok_blobs(target_dir, home_base, active_feed, &mut stamps, false);
-                if !events.is_empty() { let _ = tx.send(RuntimeEvent::SourceIngest { platform_id: "grok-bot".to_string(), epoch, events }); }
+                if !events.is_empty() { let _ = rt.tx.send(RuntimeEvent::SourceIngest { platform_id: "grok-bot".to_string(), epoch, events }); }
             },
         }
-        if should_stop(stop, global) { break; }
-        match wake_rx.recv() { Ok(()) if coalesce_wakeups(wake_rx, stop, global) => {} _ => break }
+        if should_stop(rt.stop, rt.global) { break; }
+        match rt.wake_rx.recv() { Ok(()) if coalesce_wakeups(rt.wake_rx, rt.stop, rt.global) => {} _ => break }
     }
     mode.clear();
 }

@@ -6,21 +6,16 @@ use std::collections::BTreeMap;
 use crate::codec::{checked_text, SpeechSynthesisError};
 use crate::providers::edge::{build_edge_ssml, EdgeSecMsGecClock};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(tag = "mode", rename_all = "camelCase")]
 pub enum QwenEndpointMode {
+    #[default]
     Domestic,
     International,
     Workspace {
         workspace_id: String,
         region: String,
     },
-}
-
-impl Default for QwenEndpointMode {
-    fn default() -> Self {
-        Self::Domestic
-    }
 }
 
 pub fn default_speed() -> f32 {

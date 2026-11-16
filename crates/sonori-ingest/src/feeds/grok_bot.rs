@@ -2,7 +2,7 @@ use crate::types::{
     base32_decode_utf8, base32_encode_lower, IngestError,
     PlatformId, SourceDecoder, MAX_GROK_BOT_BLOB_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sonori_contract::{IngestEvent, SpeakerIdentity};
@@ -209,15 +209,18 @@ impl GrokBotFeed {
                 continue;
             }
             let native_id = format!("bot:{id}");
+            let payload = IngestPayload {
+                native_id,
+                is_opening: false,
+                body_text: body,
+                task_context: None,
+                occurred_at_secs: Some(ts_ms.div_euclid(1000)),
+            };
             emitted.push(build_ingest_event(
                 PlatformId::GrokBot,
                 speaker.clone(),
                 bot,
-                native_id,
-                false,
-                body,
-                None,
-                Some(ts_ms.div_euclid(1000)),
+                payload,
                 received_at_secs,
                 &ctx,
             ));

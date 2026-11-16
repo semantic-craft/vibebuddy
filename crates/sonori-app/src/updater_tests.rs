@@ -174,15 +174,18 @@ fn sha256_mismatch_fails_cleanly_before_extraction() {
     };
 
     let installed_app = Path::new("/System/Applications/Calculator.app");
+    let spec = ReleaseStageSpec {
+        target_version: "0.19.0",
+        archive_asset: &fake_archive,
+        checksum_asset: &fake_checksum,
+        release_notes: "notes",
+        release_url: "https://github.com/semantic-craft/sonori/releases",
+    };
     let res = download_and_stage_release_in(
         &mock,
         installed_app,
         &temp_root,
-        "0.19.0",
-        &fake_archive,
-        &fake_checksum,
-        "notes",
-        "https://github.com/semantic-craft/sonori/releases",
+        &spec,
         &|| false,
         &|| (),
     );
@@ -321,15 +324,18 @@ fn symlink_candidate_or_parent_dir_is_rejected() {
             byte_size: 64,
         };
         let installed_app = Path::new("/System/Applications/Calculator.app");
+        let spec = ReleaseStageSpec {
+            target_version: "0.19.0",
+            archive_asset: &fake_archive,
+            checksum_asset: &fake_checksum,
+            release_notes: "notes",
+            release_url: "https://github.com/semantic-craft/sonori/releases",
+        };
         let res = download_and_stage_release_in(
             &mock,
             installed_app,
             &temp_root,
-            "0.19.0",
-            &fake_archive,
-            &fake_checksum,
-            "notes",
-            "https://github.com/semantic-craft/sonori/releases",
+            &spec,
             &|| false,
             &|| (),
         );
@@ -394,15 +400,18 @@ fn staging_failure_cleans_up_empty_user_update_temp_dir() {
     };
 
     let installed_app = Path::new("/System/Applications/Calculator.app");
+    let spec = ReleaseStageSpec {
+        target_version: "0.19.0",
+        archive_asset: &fake_archive,
+        checksum_asset: &fake_checksum,
+        release_notes: "notes",
+        release_url: "https://github.com/semantic-craft/sonori/releases",
+    };
     let res = download_and_stage_release_in(
         &mock,
         installed_app,
         &temp_root,
-        "0.19.0",
-        &fake_archive,
-        &fake_checksum,
-        "notes",
-        "https://github.com/semantic-craft/sonori/releases",
+        &spec,
         &|| false,
         &|| (),
     );

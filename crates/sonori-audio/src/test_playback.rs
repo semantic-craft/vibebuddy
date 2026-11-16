@@ -117,7 +117,7 @@ fn golden_tts_provider_wire_and_framing_vectors_pass() {
             assert_eq!(err.code, expected_req_err, "{}", case.description);
             continue;
         }
-        let spec = req_res.expect(&format!("valid request in {}", case.description));
+        let spec = req_res.unwrap_or_else(|_| panic!("valid request in {}", case.description));
         assert!(
             !spec.allows_redirects,
             "redirects must be disabled in {}",
@@ -153,7 +153,7 @@ fn golden_tts_provider_wire_and_framing_vectors_pass() {
             let body = spec
                 .body_json
                 .as_ref()
-                .expect(&format!("expected JSON body in {}", case.description));
+                .unwrap_or_else(|| panic!("expected JSON body in {}", case.description));
             for (ptr, expected_val) in &case.expected_body_pointers {
                 let actual_val = body.pointer(ptr).unwrap_or(&serde_json::Value::Null);
                 assert_eq!(
@@ -204,7 +204,7 @@ fn golden_tts_provider_wire_and_framing_vectors_pass() {
                 assert_eq!(err.code, expected_resp_err, "{}", case.description);
             } else {
                 let audio =
-                    parsed.expect(&format!("expected valid audio in {}", case.description));
+                    parsed.unwrap_or_else(|_| panic!("expected valid audio in {}", case.description));
                 if let Some(expected_len) = case.expected_audio_bytes_len {
                     assert_eq!(
                         audio.len(),

@@ -2,7 +2,7 @@ use crate::types::{
     IngestError, PlatformId, SourceDecoder,
     MAX_HERDR_LINE_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sonori_contract::{IngestEvent, SpeakerIdentity};
@@ -196,15 +196,18 @@ impl HerdrFeed {
         {
             ctx.client_env.herdr_socket_path = Some(sock.to_string());
         }
+        let payload = IngestPayload {
+            native_id,
+            is_opening: false,
+            body_text,
+            task_context: None,
+            occurred_at_secs: Some(occurred_at_ms.div_euclid(1000)),
+        };
         let mut ev = build_ingest_event(
             PlatformId::Herdr,
             speaker,
             &pane.terminal,
-            native_id,
-            false,
-            body_text,
-            None,
-            Some(occurred_at_ms.div_euclid(1000)),
+            payload,
             received_at_secs,
             &ctx,
         );

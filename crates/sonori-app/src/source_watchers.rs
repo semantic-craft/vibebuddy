@@ -110,23 +110,43 @@ pub(crate) fn coalesce_wakeups(rx: &mpsc::Receiver<()>, stop: &AtomicBool, globa
         }
     }
 }
+
+pub(crate) struct WatchTarget<'a> {
+    pub(crate) platform_id: &'a str,
+    pub(crate) target_dir: &'a Path,
+    pub(crate) home_base: Option<&'a Path>,
+    pub(crate) label: &'a str,
+    pub(crate) epoch: u64,
+}
+
+pub(crate) struct WatcherRuntime<'a> {
+    pub(crate) stop: &'a AtomicBool,
+    pub(crate) global: &'a AtomicBool,
+    pub(crate) wake_tx: &'a mpsc::SyncSender<()>,
+    pub(crate) wake_rx: &'a mpsc::Receiver<()>,
+    pub(crate) tx: &'a EventSender,
+}
+
 pub(crate) fn watch_missing_or_invalid_dir(
-    platform_id: &str, target_dir: &Path, home_base: Option<&Path>, label: &str, epoch: u64,
-    invalid_detail: Option<String>, mode: &mut WatchMode, last: &mut Option<SourceRunState>,
-    wake_tx: &mpsc::SyncSender<()>, tx: &EventSender,
+    target: &WatchTarget<'_>,
+    invalid_detail: Option<String>,
+    mode: &mut WatchMode,
+    last: &mut Option<SourceRunState>,
+    wake_tx: &mpsc::SyncSender<()>,
+    tx: &EventSender,
 ) -> bool {
-    let ancestor = find_non_symlink_ancestor(target_dir, home_base);
+    let ancestor = find_non_symlink_ancestor(target.target_dir, target.home_base);
     let state = invalid_detail
         .or_else(|| ancestor.is_none().then(|| "无法定位上级目录进行监听".to_string()))
-        .map_or_else(|| SourceRunState::MissingSource { detail: format!("{label}不存在") }, |detail| SourceRunState::Failed { detail });
-    emit_state(tx, platform_id, epoch, last, state);
+        .map_or_else(|| SourceRunState::MissingSource { detail: format!("{}不存在", target.label) }, |detail| SourceRunState::Failed { detail });
+    emit_state(tx, target.platform_id, target.epoch, last, state);
     match ancestor {
         None => { mode.clear(); false }
         Some(anc) if !matches!(&*mode, WatchMode::Ancestor(cur, _) if cur.as_path() == anc) => {
             mode.clear();
             match start_fs_watcher(anc, wake_tx) {
-                Ok(w) => { *mode = WatchMode::Ancestor(anc.to_path_buf(), w); check_real_dir(target_dir, home_base, label).is_ok() }
-                Err(detail) => { emit_state(tx, platform_id, epoch, last, SourceRunState::Failed { detail }); false }
+                Ok(w) => { *mode = WatchMode::Ancestor(anc.to_path_buf(), w); check_real_dir(target.target_dir, target.home_base, target.label).is_ok() }
+                Err(detail) => { emit_state(tx, target.platform_id, target.epoch, last, SourceRunState::Failed { detail }); false }
             }
         }
         Some(_) => false,
@@ -190,11 +210,18 @@ fn reconcile_platform(
                 _ => format!("sonori-source-watcher-{epoch}"),
             };
             if let Some(h) = SourceWatcherHandle::start(platform_id, name, epoch, tx.clone(), move |stop, wake_tx, wake_rx, stop_waker| {
+                let rt = WatcherRuntime {
+                    stop: &stop,
+                    global: &g_shutdown,
+                    wake_tx: &wake_tx,
+                    wake_rx: &wake_rx,
+                    tx: &event_tx,
+                };
                 match platform_id {
-                    "grok-bot" => grok_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, enable_ms, &stop, &g_shutdown, &wake_tx, &wake_rx, &event_tx),
+                    "grok-bot" => grok_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, enable_ms, &rt),
                     "deepseek-harness" => {
                         let nb = node_bin.unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN));
-                        dsh_watcher::run_watcher_loop(&dir, home_base.as_deref(), &nb, epoch, enable_ms, &stop, &g_shutdown, &wake_tx, &wake_rx, &event_tx);
+                        dsh_watcher::run_watcher_loop(&dir, home_base.as_deref(), &nb, epoch, enable_ms, &rt);
                     }
                     "herdr" => herdr_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, &stop, &g_shutdown, &stop_waker, &event_tx),
                     _ => {}

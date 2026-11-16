@@ -391,7 +391,7 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
     std::fs::write(gemini_dir.join("hooks.json"), "{ not valid json").unwrap();
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled(
+    sonori_domain::set_platform_enabled(
         "antigravity",
         true,
         &mut core.settings.preferences,

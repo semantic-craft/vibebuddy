@@ -307,7 +307,7 @@ impl HostRuntimeCore {
             .as_ref()
             .and_then(|path| StateBootstrap::load_from_path_if_exists(path, &mut core).err());
         if args.hook_pipeline_fixture {
-            let _ = sonori_domain::set_platform_enabled(
+            sonori_domain::set_platform_enabled(
                 "antigravity",
                 true,
                 &mut core.settings.preferences,
@@ -477,10 +477,10 @@ impl HostRuntimeCore {
             .map(|r| {
                 let playback = match self.session.core.ephemeral.report_states.get(&r.report_id) {
                     Some(sonori_contract::ReportPlaybackState::Played) => "played",
-                    Some(sonori_contract::ReportPlaybackState::Playing { .. }) => "playing",
+                    Some(sonori_contract::ReportPlaybackState::Playing) => "playing",
                     Some(sonori_contract::ReportPlaybackState::Queued) => "queued",
                     Some(sonori_contract::ReportPlaybackState::Skipped) => "skipped",
-                    Some(sonori_contract::ReportPlaybackState::Failed { .. }) => "failed",
+                    Some(sonori_contract::ReportPlaybackState::Failed) => "failed",
                     None => "queued",
                 };
                 serde_json::json!({

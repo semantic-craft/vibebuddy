@@ -18,15 +18,17 @@ fn report(id: &str) -> IngestEvent {
 
 #[test]
 fn speaker_mute_gates_speech_but_retains_receipts() {
-    for intent in [UserIntent::SetSpeakerMuted { speaker: SpeakerIdentity::platform_speaker("codex"), muted: true }] {
-        let mut core = CoreState::default();
-        assert!(core.apply(DomainCommand::ingest(report("audible")), 100).iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })));
-        core.apply(DomainCommand::Intent(intent), 101);
-        let effects = core.apply(DomainCommand::ingest(report("silent")), 102);
-        assert!(!effects.iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })), "disabled preference still emitted speech");
-        assert!(core.ephemeral.reports.iter().any(|receipt| receipt.report_id == "silent"));
-        assert!(!core.ephemeral.queued_report_ids.contains(&"silent".to_string()));
-    }
+    let intent = UserIntent::SetSpeakerMuted {
+        speaker: SpeakerIdentity::platform_speaker("codex"),
+        muted: true,
+    };
+    let mut core = CoreState::default();
+    assert!(core.apply(DomainCommand::ingest(report("audible")), 100).iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })));
+    core.apply(DomainCommand::Intent(intent), 101);
+    let effects = core.apply(DomainCommand::ingest(report("silent")), 102);
+    assert!(!effects.iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })), "disabled preference still emitted speech");
+    assert!(core.ephemeral.reports.iter().any(|receipt| receipt.report_id == "silent"));
+    assert!(!core.ephemeral.queued_report_ids.contains(&"silent".to_string()));
 }
 
 #[test]
