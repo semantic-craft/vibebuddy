@@ -173,7 +173,7 @@ class LifecycleTests(unittest.TestCase):
         (directory / 'owner.json').write_text(json.dumps({'owner': life.OWNER, 'id': directory.name}))
         (directory / 'Sonori QA.app').mkdir()
         (directory / 'child.pid').write_text('999')
-        smoke = self.root / 'sonori-m1-smoke-999.json'
+        smoke = self.root / 'sonori-smoke-999.json'
         smoke.write_text('{}')
         life.recover(sessions)
         self.assertFalse(directory.exists())
@@ -182,9 +182,9 @@ class LifecycleTests(unittest.TestCase):
 
     def test_recovery_sweeps_dead_smoke_report_without_session_directory(self):
         sessions = self.root / 'sessions'; sessions.mkdir()
-        dead_smoke = self.root / 'sonori-m1-smoke-999999.json'
+        dead_smoke = self.root / 'sonori-smoke-999999.json'
         dead_smoke.write_text('{}')
-        live_smoke = self.root / f'sonori-m1-smoke-{os.getpid()}.json'
+        live_smoke = self.root / f'sonori-smoke-{os.getpid()}.json'
         live_smoke.write_text('{}')
         life.recover(sessions)
         self.assertFalse(dead_smoke.exists())
@@ -245,7 +245,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(metadata['CFBundleDisplayName'], 'Sonori QA')
             self.assertNotIn('XAI_API_KEY', kwargs['env'])
             self.assertEqual(len(kwargs['pass_fds']), 2)
-            (self.root / 'sonori-m1-smoke-123.json').write_text('{}')
+            (self.root / 'sonori-smoke-123.json').write_text('{}')
             class Child:
                 pid = 123
                 def wait(self): return 0
@@ -254,7 +254,7 @@ class LifecycleTests(unittest.TestCase):
         command.side_effect = self.command
         with patch.dict(os.environ, {'TMPDIR': str(self.root)}), patch.object(life.subprocess, 'Popen', side_effect=spawn), patch.object(life, 'unregister') as unregister:
             self.assertEqual(life.run(self.source, 'lineup'), 0)
-        self.assertFalse((self.root / 'sonori-m1-smoke-123.json').exists())
+        self.assertFalse((self.root / 'sonori-smoke-123.json').exists())
         self.assertEqual(captured['argv'][1:], ['--ui-smoke-test', '--qa-lifetime-seconds', '1800', '--lineup-preview'])
         self.assertEqual([p.name for p in sessions.iterdir()], ['qa.lock'])
         unregister.assert_called_once()
@@ -404,7 +404,7 @@ class SmokeEvidenceTests(unittest.TestCase):
         self.domain = self.root / 'SonoriUISmoke-current'
         self.domain.mkdir()
         (self.domain / 'verification-session.json').write_text(json.dumps({'pid': '123'}))
-        self.report = self.root / 'sonori-m1-smoke-123.json'
+        self.report = self.root / 'sonori-smoke-123.json'
 
     def report_with(self, domain, checks):
         self.report.write_text(json.dumps({'processID': 123, 'verificationDomain': domain, 'checks': checks}))

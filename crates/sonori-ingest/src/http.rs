@@ -195,7 +195,6 @@ pub struct HookEndpoint {
     pub tokens: Vec<String>,
     pub context: HookDecodeContext,
     pub preview_mode: bool,
-    pub announces_turn_start: bool,
     pub announces_turn_finish: bool,
 }
 
@@ -205,7 +204,6 @@ impl Default for HookEndpoint {
             tokens: Vec::new(),
             context: HookDecodeContext::default(),
             preview_mode: false,
-            announces_turn_start: false,
             announces_turn_finish: true,
         }
     }

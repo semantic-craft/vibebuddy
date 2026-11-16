@@ -30,7 +30,7 @@ fn binary_smoke_and_sigterm_preview_clean_up_isolated_session() {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .map(|n| n.starts_with("sonori-m1-smoke-") && n.ends_with(".json"))
+                .map(|n| n.starts_with("sonori-smoke-") && n.ends_with(".json"))
                 .unwrap_or(false)
         })
         .collect();
@@ -69,7 +69,7 @@ fn binary_smoke_and_sigterm_preview_clean_up_isolated_session() {
         .spawn()
         .expect("spawn preview process");
     let child_pid = child.id();
-    let expected_report = test_tmp.join(format!("sonori-m1-smoke-{child_pid}.json"));
+    let expected_report = test_tmp.join(format!("sonori-smoke-{child_pid}.json"));
 
     let deadline = Instant::now() + Duration::from_secs(5);
     while !expected_report.exists() && Instant::now() < deadline {

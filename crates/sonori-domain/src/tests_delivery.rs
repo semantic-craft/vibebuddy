@@ -124,17 +124,6 @@ fn playback_policy_gating_suppresses_speech_while_retaining_inbox_and_bulletin()
     assert_suppressed(&mut core, "qh-2330", 23 * 3600 + 1800);
     assert_suppressed(&mut core, "qh-0730", 7 * 3600 + 1800);
     assert_audible(&mut core, "qh-1200", 12 * 3600);
-
-    core.apply(
-        DomainCommand::Intent(UserIntent::SetAnnouncesTurnStart { enabled: true }),
-        27,
-    );
-    core.apply(
-        DomainCommand::Intent(UserIntent::SetIntroducesSessions { enabled: true }),
-        28,
-    );
-    assert!(!core.settings.playback.announces_turn_start);
-    assert!(!core.settings.playback.introduces_sessions);
 }
 
 #[test]
@@ -217,8 +206,6 @@ fn platform_delivery_inherits_to_project_speakers_and_deserializes_null_entries(
     assert!(parsed.playback.quiet_hours_enabled);
     assert_eq!(parsed.playback.quiet_hours_start, 23);
     assert_eq!(parsed.playback.quiet_hours_end, 8);
-    assert!(!parsed.playback.announces_turn_start);
-    assert!(!parsed.playback.introduces_sessions);
 }
 
 #[test]

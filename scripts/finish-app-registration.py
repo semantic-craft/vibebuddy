@@ -5,6 +5,7 @@ from pathlib import Path
 import plistlib
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -19,9 +20,7 @@ def require_sonori(path):
 
 
 def finish(generated=None, installed=None, retired=(), dry_run=False):
-    outputs = [ROOT / "dist/Sonori.app", ROOT / "dist/development/Sonori.app"]
-    if generated:
-        outputs = [outputs[0 if generated == "standard" else 1]]
+    outputs = [ROOT / "dist/Sonori.app"]
     # Refuse symlinked output directories that could point at an installed App.
     for path in outputs:
         if path.resolve() != path:
@@ -70,7 +69,7 @@ def finish(generated=None, installed=None, retired=(), dry_run=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--generated", choices=["standard", "development"], help="Build hook: unregister only this generated output")
+    mode.add_argument("--generated", choices=["standard"], help="Build hook: unregister only this generated output")
     mode.add_argument("--installed", help="Installation/acceptance finish: register this installed App and unregister this checkout's outputs")
     parser.add_argument("--retired-app", action="append", default=[], help="Explicit historical bundle under ~/Applications/.Sonori-backups; no discovery or deletion")
     parser.add_argument("--dry-run", action="store_true")

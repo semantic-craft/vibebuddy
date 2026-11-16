@@ -172,19 +172,14 @@ pub enum UserIntent {
         start_hour: u8,
         end_hour: u8,
     },
-    SetAnnouncesTurnStart { enabled: bool },
     SetAnnouncesTurnFinish { enabled: bool },
     SetPrefixMode {
         mode: PrefixMode,
         custom_prefix: String,
     },
-    SetIntroducesSessions { enabled: bool },
     PreviewAnnouncementSample,
     TriggerVoiceProviderAction {
         provider: VoiceProvider,
-        action: ProviderAction,
-    },
-    TriggerSummaryAction {
         action: ProviderAction,
     },
     SelectSummaryProvider {

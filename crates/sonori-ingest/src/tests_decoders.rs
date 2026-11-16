@@ -419,7 +419,6 @@ use std::thread;
             tokens: vec![token.clone()],
             context: HookDecodeContext::default(),
             preview_mode: false,
-            announces_turn_start: false,
             announces_turn_finish: true,
         };
 
@@ -537,7 +536,7 @@ use std::thread;
         let token = "test-secret-token-1234567890123456".to_string();
         let ep = HookEndpoint {
             tokens: vec![token.clone()], context: ctx.clone(),
-            preview_mode: false, announces_turn_start: false, announces_turn_finish: true,
+            preview_mode: false, announces_turn_finish: true,
         };
         let mut prefs = SourcePreferences::default();
         prefs.hook_enabled_sources.insert("deepseek-harness".to_string());

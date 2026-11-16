@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 import time
 
 LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'

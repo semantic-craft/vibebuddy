@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import secrets
 import shlex
+import sys
+sys.dont_write_bytecode = True
 import tempfile
 
 AGENTS = {"codex": (".codex/hooks.json", ["Stop"]),

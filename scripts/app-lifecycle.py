@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 import tempfile
 import time
 import uuid
@@ -70,7 +71,7 @@ STABLE_BUILD = 'SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh'
 
 def require_stable_signature(source, destination):
     # Ad hoc requirements are the per-build cdhash: every install would ask for the
-    # login keychain password again (#156, 2026-10-19).
+    # login keychain password again.
     candidate = requirement(source)
     if not candidate or candidate.startswith('cdhash'):
         raise ValueError(f'{source} is ad hoc signed; Keychain would ask for the login password after every install. Build it with {STABLE_BUILD}')
@@ -120,16 +121,16 @@ def recover(root):
                 if pid_file.is_file() and not pid_file.is_symlink():
                     pid_text = pid_file.read_text().strip()
                     if pid_text.isdigit():
-                        (root.parent / f'sonori-m1-smoke-{pid_text}.json').unlink(missing_ok=True)
+                        (root.parent / f'sonori-smoke-{pid_text}.json').unlink(missing_ok=True)
                 shutil.rmtree(directory)
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
             print(f'Recovery retained {directory}: {error}', flush=True)
             if failure is None:
                 failure = error
-    for smoke in root.parent.glob('sonori-m1-smoke-*.json'):
+    for smoke in root.parent.glob('sonori-smoke-*.json'):
         if smoke.is_symlink() or not smoke.is_file():
             continue
-        pid_text = smoke.name.removeprefix('sonori-m1-smoke-').removesuffix('.json')
+        pid_text = smoke.name.removeprefix('sonori-smoke-').removesuffix('.json')
         if not pid_text.isdigit():
             continue
         pid = int(pid_text)
@@ -267,7 +268,7 @@ def run(app, preview, minutes=30, open_windows=(), data_directory=None, hook_por
             if child.poll() is None:
                 child.terminate()
                 child.wait()
-            (Path(environment.get('TMPDIR') or tempfile.gettempdir()).resolve() / f'sonori-m1-smoke-{child.pid}.json').unlink(missing_ok=True)
+            (Path(environment.get('TMPDIR') or tempfile.gettempdir()).resolve() / f'sonori-smoke-{child.pid}.json').unlink(missing_ok=True)
 
 
 def finish_install(stage, source, remove_stage):

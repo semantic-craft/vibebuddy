@@ -86,8 +86,6 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
         json!({"intent": "setShowMenuBar", "show": false}),
         json!({"intent": "setAutomaticSpeech", "enabled": false}),
         json!({"intent": "setQuietHours", "enabled": true, "start_hour": 22, "end_hour": 6}),
-        json!({"intent": "setAnnouncesTurnStart", "enabled": true}),
-        json!({"intent": "setIntroducesSessions", "enabled": true}),
         json!({"intent": "setPrefixMode", "mode": "custom", "custom_prefix": "【AI】"}),
         json!({"intent": "setGlobalPersona", "persona_id": "sajiao"}),
         json!({"intent": "completeOnboarding"}),
@@ -123,8 +121,6 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
     assert!(reloaded.settings.announce.quiet_hours_enabled);
     assert_eq!(reloaded.settings.announce.quiet_hours_start, 22);
     assert_eq!(reloaded.settings.announce.quiet_hours_end, 6);
-    assert!(!reloaded.settings.announce.announces_turn_start);
-    assert!(!reloaded.settings.announce.introduces_sessions);
     assert_eq!(
         reloaded.settings.announce.prefix_mode,
         sonori_contract::PrefixMode::Custom

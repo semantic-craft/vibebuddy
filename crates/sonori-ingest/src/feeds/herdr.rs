@@ -149,7 +149,7 @@ impl HerdrFeed {
         }
         let previous = pane.status;
         pane.status = status;
-        let (is_opening, kind, body_text) = match status {
+        let (kind, body_text) = match status {
             HerdrPaneStatus::Working => {
                 pane.in_turn = true;
                 return None;
@@ -159,14 +159,14 @@ impl HerdrFeed {
                     return None;
                 }
                 pane.in_turn = true;
-                (false, "blocked", "在等你确认。".to_string())
+                ("blocked", "在等你确认。".to_string())
             }
             HerdrPaneStatus::Idle | HerdrPaneStatus::Done => {
                 if !pane.in_turn {
                     return None;
                 }
                 pane.in_turn = false;
-                (false, "done", "完成了。".to_string())
+                ("done", "完成了。".to_string())
             }
             HerdrPaneStatus::Unknown => return None,
         };
@@ -201,7 +201,7 @@ impl HerdrFeed {
             speaker,
             &pane.terminal,
             native_id,
-            is_opening,
+            false,
             body_text,
             None,
             Some(occurred_at_ms.div_euclid(1000)),

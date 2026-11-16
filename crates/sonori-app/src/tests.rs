@@ -348,7 +348,7 @@ fn one_shot_and_bounded_hold_lifecycle_clean_up_isolated_session() {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .map(|n| n.starts_with("sonori-m1-smoke-") && n.ends_with(".json"))
+                .map(|n| n.starts_with("sonori-smoke-") && n.ends_with(".json"))
                 .unwrap_or(false)
         })
         .collect();

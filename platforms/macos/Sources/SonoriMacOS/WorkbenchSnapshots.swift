@@ -380,8 +380,8 @@ public struct PersonasSettingsSnapshot: Codable, Equatable, Sendable {
     public let styleGroups: [StyleGroupSnapshot]; public let stylePrompt: String
 }
 public struct AnnounceSettingsSnapshot: Codable, Equatable, Sendable {
-    public let announcesTurnStart: Bool; public let announcesTurnFinish: Bool; public let prefixMode: PrefixMode
-    public let customPrefix: String; public let introducesSessions: Bool; public let quietHoursEnabled: Bool
+    public let announcesTurnFinish: Bool; public let prefixMode: PrefixMode
+    public let customPrefix: String; public let quietHoursEnabled: Bool
     public let quietHoursStart: UInt8; public let quietHoursEnd: UInt8
     public let bulletin: BulletinSettingsSnapshot
 }

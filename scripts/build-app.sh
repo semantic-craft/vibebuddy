@@ -35,7 +35,6 @@ cat > "$app_dir/Contents/Info.plist" <<PLIST
 PLIST
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Contents/Resources/AppIcon.icns"; fi
 cp LICENSE "$app_dir/Contents/Resources/LICENSE"
-if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
 if [[ -n "${SONORI_SIGN_IDENTITY:-}" ]]; then
   codesign --force --sign "$(bash scripts/stable-sign-identity.sh)" "$app_dir"
 else

@@ -18,7 +18,6 @@ pub struct EphemeralInbox {
     pub report_states: BTreeMap<String, ReportPlaybackState>,
     pub queued_report_ids: Vec<String>,
     pub seen_report_ids: BTreeSet<String>,
-    pub introduced_sessions: BTreeSet<SpeakerIdentity>,
     pub bulletin_board: BulletinBoard,
     pub is_paused: bool,
     pub quiet_mode: QuietMode,
@@ -295,7 +294,6 @@ impl CoreReducer for CoreState {
                         self.ephemeral
                             .queued_report_ids
                             .retain(|id| !unplayed_opening_ids.contains(id));
-                        self.ephemeral.introduced_sessions.remove(&event.agent);
                     }
                 }
 
@@ -311,7 +309,6 @@ impl CoreReducer for CoreState {
                     self.ephemeral
                         .report_states
                         .insert(event.report_id.clone(), ReportPlaybackState::Queued);
-                    self.ephemeral.introduced_sessions.insert(event.agent.clone());
                 } else {
                     self.ephemeral
                         .report_states
@@ -446,7 +443,6 @@ impl CoreReducer for CoreState {
                 | UserIntent::SelectSettingsPanel { .. }
                 | UserIntent::PreviewAnnouncementSample
                 | UserIntent::TriggerVoiceProviderAction { .. }
-                | UserIntent::TriggerSummaryAction { .. }
                 | UserIntent::PreviewPersona { .. }
                 | UserIntent::CheckForUpdates
                 | UserIntent::DownloadUpdate
@@ -490,10 +486,6 @@ impl CoreReducer for CoreState {
                     self.settings.playback.quiet_hours_end = end_hour.min(23);
                     effects.push(DomainEffect::PersistSettingsOnly);
                 }
-                UserIntent::SetAnnouncesTurnStart { .. } => {
-                    self.settings.playback.announces_turn_start = false;
-                    effects.push(DomainEffect::PersistSettingsOnly);
-                }
                 UserIntent::SetAnnouncesTurnFinish { enabled } => {
                     self.settings.playback.announces_turn_finish = enabled;
                     effects.push(DomainEffect::PersistSettingsOnly);
@@ -504,10 +496,6 @@ impl CoreReducer for CoreState {
                 } => {
                     self.settings.playback.prefix_mode = mode;
                     self.settings.playback.custom_prefix = custom_prefix.trim().to_string();
-                    effects.push(DomainEffect::PersistSettingsOnly);
-                }
-                UserIntent::SetIntroducesSessions { .. } => {
-                    self.settings.playback.introduces_sessions = false;
                     effects.push(DomainEffect::PersistSettingsOnly);
                 }
                 UserIntent::SetGlobalPersona { persona_id } => {

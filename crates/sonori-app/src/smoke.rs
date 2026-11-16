@@ -441,7 +441,7 @@ impl SmokeRunner {
         temp_root: &Path,
         report: &SmokeReport,
     ) -> Result<PathBuf, String> {
-        let filename = format!("sonori-m1-smoke-{}.json", report.process_id);
+        let filename = format!("sonori-smoke-{}.json", report.process_id);
         let final_path = temp_root.join(&filename);
         let tmp_path = temp_root.join(format!("{filename}.tmp"));
         let bytes = serde_json::to_vec_pretty(report).map_err(|e| e.to_string())?;
