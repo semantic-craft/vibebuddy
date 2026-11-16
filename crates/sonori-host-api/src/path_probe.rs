@@ -13,6 +13,7 @@ struct ProbeState {
     scheduled_gen: u64,
     completed_gen: u64,
     worker_spawned: bool,
+    worker_exited: bool,
     shutdown: bool,
 }
 
@@ -110,6 +111,7 @@ impl PathProber {
                 Err(_) => {
                     if let Ok(mut st) = lock.lock() {
                         st.worker_spawned = false;
+                        st.worker_exited = true;
                         st.completed_gen = st.scheduled_gen;
                         cvar.notify_all();
                     }
@@ -153,10 +155,31 @@ impl PathProber {
             st.shutdown = true;
             cvar.notify_all();
         }
-        if let Ok(mut guard) = self.worker.lock() {
-            if let Some(handle) = guard.take() {
-                let _ = handle.join();
+        let Some(handle) = self.worker.lock().ok().and_then(|mut g| g.take()) else {
+            return;
+        };
+        let exited = if let Ok(mut st) = lock.lock() {
+            let deadline = Instant::now() + Duration::from_millis(100);
+            while !st.worker_exited {
+                let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                    break;
+                };
+                match cvar.wait_timeout(st, rem) {
+                    Ok((g, res)) => {
+                        st = g;
+                        if res.timed_out() {
+                            break;
+                        }
+                    }
+                    Err(_) => return,
+                }
             }
+            st.worker_exited
+        } else {
+            false
+        };
+        if exited {
+            let _ = handle.join();
         }
     }
 }
@@ -167,10 +190,27 @@ impl Drop for PathProber {
     }
 }
 
+struct WorkerExitGuard {
+    shared: Arc<(Mutex<ProbeState>, Condvar)>,
+}
+
+impl Drop for WorkerExitGuard {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.shared;
+        if let Ok(mut st) = lock.lock() {
+            st.worker_exited = true;
+            cvar.notify_all();
+        }
+    }
+}
+
 fn run_probe_worker(
     shared: Arc<(Mutex<ProbeState>, Condvar)>,
     event_tx: Option<EventSender>,
 ) {
+    let _exit_guard = WorkerExitGuard {
+        shared: Arc::clone(&shared),
+    };
     let (lock, cvar) = &*shared;
     loop {
         let (batch, batch_gen) = {
@@ -195,6 +235,9 @@ fn run_probe_worker(
 
         let mut results = Vec::with_capacity(batch.len());
         for path in batch {
+            if lock.lock().map(|st| st.shutdown).unwrap_or(true) {
+                return;
+            }
             let exists = Path::new(&path).exists();
             results.push((path, exists));
         }

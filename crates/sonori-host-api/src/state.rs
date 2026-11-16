@@ -264,9 +264,9 @@ pub struct HostRuntimeCore {
     pub verification_session: Option<VerificationSession>,
     pub path_prober: PathProber,
     pub surface_revs: SurfaceRevisions,
-    pub last_patched_drawer_open: bool,
     pub revision: u64,
     pub is_isolated: bool,
+    pub was_isolated: bool,
     pub hook_preview: bool,
     pub data_directory: Option<PathBuf>,
 }
@@ -352,16 +352,15 @@ impl HostRuntimeCore {
         if args.open_menu_panel { session.open_window(ShellWindowId::MenuPanelPreview); }
 
         let path_prober = PathProber::new(Some(session.runtime.event_sender()));
-        let last_patched_drawer_open = workbench.drawer_open;
         let mut host_core = Self {
             session,
             workbench,
             verification_session,
             path_prober,
             surface_revs: SurfaceRevisions::initial(1),
-            last_patched_drawer_open,
             revision: 1,
             is_isolated,
+            was_isolated: is_isolated,
             hook_preview: args.hook_preview,
             data_directory: args.data_directory,
         };
@@ -389,6 +388,9 @@ impl HostRuntimeCore {
     }
 
     pub fn enqueue_speaker_path(&self, speaker: &SpeakerIdentity) {
+        if self.is_isolated {
+            return;
+        }
         if let Some(path) = speaker_project_path(speaker) {
             if path.starts_with('/') {
                 self.path_prober
@@ -398,6 +400,9 @@ impl HostRuntimeCore {
     }
 
     pub fn enqueue_all_speaker_paths(&self) {
+        if self.is_isolated {
+            return;
+        }
         let paths = self.all_speaker_project_paths();
         if !paths.is_empty() {
             self.path_prober.enqueue_paths(paths);
@@ -405,6 +410,9 @@ impl HostRuntimeCore {
     }
 
     pub fn enqueue_uncached_speaker_paths(&self) {
+        if self.is_isolated {
+            return;
+        }
         let paths = self.all_speaker_project_paths();
         if !paths.is_empty() {
             self.path_prober.enqueue_uncached_paths(paths);
@@ -433,6 +441,12 @@ impl HostRuntimeCore {
     }
 
     pub fn poll_and_advance(&mut self) -> u64 {
+        if !self.is_isolated && self.was_isolated {
+            self.was_isolated = false;
+            self.enqueue_all_speaker_paths();
+            self.path_prober
+                .wait_settled(std::time::Duration::from_millis(200));
+        }
         let pre = crate::snapshot_patch::PreStepSnapshot::capture(self);
         let drained = self.session.drain_runtime_events_summary();
         if drained.affects_host_state(self.is_isolated) {

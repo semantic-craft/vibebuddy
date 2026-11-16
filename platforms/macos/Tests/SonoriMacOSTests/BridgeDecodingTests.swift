@@ -239,4 +239,30 @@ final class BridgeDecodingTests: XCTestCase {
         let card12 = bridge.lineupStore.value.lineupWall.speakers.first { $0.identity == targetSpeaker }
         XCTAssertEqual(card12?.voiceChipLabel.contains("openai:marin"), true)
     }
+
+    func testOnboardingVoiceSelectionUpdatesVoiceItemsSelectedFlagWhenDrawerClosed() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true,"lineupPreview":true}"#)
+        defer { bridge.shutdown() }
+
+        try bridge.dispatch(.setDrawerVoiceSearch("gemini"))
+        try bridge.dispatch(.closeVoiceDrawer)
+        try bridge.dispatch(.closeWindow(.lineup))
+        XCTAssertFalse(bridge.snapshot.voiceDrawer.isOpen)
+
+        try bridge.dispatch(.openWindow(.onboarding))
+        XCTAssertEqual(bridge.onboardingStore.value.voiceItems.count, 10)
+        XCTAssertEqual(
+            bridge.onboardingStore.value.voiceItems.filter(\.isSelected).map(\.voiceId),
+            ["edge-tts:zh-CN-XiaoxiaoNeural"]
+        )
+
+        let codexPlatform = SpeakerIdentity.platformSpeaker("codex")
+        try bridge.dispatch(.setSpeakerVoice(speaker: codexPlatform, voiceId: "openai:marin"))
+        XCTAssertFalse(bridge.snapshot.voiceDrawer.isOpen)
+        XCTAssertEqual(bridge.onboardingStore.value.model.selectedVoiceId, "openai:marin")
+        XCTAssertEqual(
+            bridge.onboardingStore.value.voiceItems.filter(\.isSelected).map(\.voiceId),
+            ["openai:marin"]
+        )
+    }
 }

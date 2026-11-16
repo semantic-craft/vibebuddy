@@ -393,11 +393,20 @@ pub(crate) fn project_lineup_wall(
 }
 
 pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapshot {
-    let target = core
-        .workbench
-        .selected_speaker
-        .clone()
-        .unwrap_or_else(|| SpeakerIdentity::platform_speaker("codex"));
+    let onboarding_closed_drawer = !core.workbench.drawer_open
+        && core
+            .session
+            .machine
+            .visible_windows
+            .contains(&sonori_contract::ShellWindowId::Onboarding);
+    let target = if onboarding_closed_drawer {
+        SpeakerIdentity::platform_speaker("codex")
+    } else {
+        core.workbench
+            .selected_speaker
+            .clone()
+            .unwrap_or_else(|| SpeakerIdentity::platform_speaker("codex"))
+    };
     let res = core.session.core.resolve_voice(&target, DEFAULT_SYSTEM_VOICE);
     let cfg: SpeakerDeliveryConfig = core.session.core.settings.resolve_delivery(&target);
     let own_ov = core.session.core.settings.speaker_delivery.get(&target);
@@ -475,7 +484,12 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         },
     ];
 
-    let search_q = core.workbench.drawer_voice_search.trim().to_lowercase();
+    let raw_search = if onboarding_closed_drawer {
+        ""
+    } else {
+        core.workbench.drawer_voice_search.as_str()
+    };
+    let search_q = raw_search.trim().to_lowercase();
     let catalog = VoiceProvider::ALL
         .iter()
         .flat_map(|&prov| {
@@ -533,7 +547,7 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
         expanded_combo_field: expanded,
         combo_rows,
         voice_picker: VoicePickerSnapshot {
-            search_query: core.workbench.drawer_voice_search.clone(),
+            search_query: raw_search.to_string(),
             current_voice_id: res.voice_id.clone(),
             can_reset_to_inherited: voice_overridden,
             items: catalog,

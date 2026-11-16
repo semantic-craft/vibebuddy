@@ -67,6 +67,7 @@ pub struct SurfaceRevisions {
     pub bulletin: u64,
     pub lineup_wall: u64,
     pub voice_drawer: u64,
+    pub voice_drawer_open: u64,
     pub settings: u64,
     pub onboarding: u64,
 }
@@ -83,6 +84,7 @@ impl SurfaceRevisions {
             bulletin: rev,
             lineup_wall: rev,
             voice_drawer: rev,
+            voice_drawer_open: rev,
             settings: rev,
             onboarding: rev,
         }
@@ -128,6 +130,7 @@ pub(crate) struct PreStepSnapshot {
     capsule: CapsuleKey,
     panel_open: bool,
     search_focused: bool,
+    drawer_open: bool,
     queued_len: usize,
     reports_len: usize,
     bulletin_shows_entries: bool,
@@ -151,6 +154,7 @@ impl PreStepSnapshot {
             },
             panel_open: core.session.machine.is_menu_panel_open(),
             search_focused: core.session.machine.is_search_focused,
+            drawer_open: core.workbench.drawer_open,
             queued_len: eph.queued_report_ids.len(),
             reports_len: eph.reports.len(),
             bulletin_shows_entries: core.session.core.settings.bulletin.mode.shows_bulletin()
@@ -242,7 +246,12 @@ impl IntentDirtyPlan {
             UserIntent::SetSpeakerVoice { speaker, .. }
             | UserIntent::FollowPlatformVoice { speaker } => {
                 self.mark_speaker_config(pre, speaker);
-                if !speaker.is_project_speaker() {
+                if !speaker.is_project_speaker()
+                    || sonori_contract::canonical_platforms().iter().any(|p| {
+                        p.id == speaker.source
+                            && p.speaker_policy == sonori_contract::SpeakerPolicy::Platform
+                    })
+                {
                     self.settings = true;
                 }
             }
@@ -272,6 +281,10 @@ impl IntentDirtyPlan {
             | UserIntent::TriggerVoiceProviderAction { .. }
             | UserIntent::TriggerSummaryAction { .. }
             | UserIntent::PreviewPersona { .. } => {}
+            UserIntent::SelectSummaryProvider { .. } | UserIntent::SelectSummaryForm { .. } => {
+                self.settings = true;
+                self.voice_drawer = true;
+            }
             UserIntent::SelectSettingsPanel { .. }
             | UserIntent::SetLaunchAtLogin { .. }
             | UserIntent::SetShowTopCapsule { .. }
@@ -281,8 +294,6 @@ impl IntentDirtyPlan {
             | UserIntent::SetAnnouncesTurnFinish { .. }
             | UserIntent::SetPrefixMode { .. }
             | UserIntent::SetIntroducesSessions { .. }
-            | UserIntent::SelectSummaryProvider { .. }
-            | UserIntent::SelectSummaryForm { .. }
             | UserIntent::SetDecisionTriageEnabled { .. } => {
                 self.settings = true;
             }
@@ -393,23 +404,21 @@ impl IntentDirtyPlan {
                 ShellShortcut::PlaybackQuiet => self.mark_quiet_toggle(pre),
             },
             WorkbenchUiIntent::IngestReport { event } => {
-                if !event.is_opening {
-                    self.probed_speaker = Some(event.agent.clone());
-                    self.menu_bar = true;
-                    self.now_playing = true;
-                    self.recent_deliveries = true;
-                    self.bulletin = true;
-                    self.lineup_wall = true;
-                    self.voice_drawer = true;
-                    self.onboarding = true;
-                    if core
-                        .session
-                        .machine
-                        .visible_windows
-                        .contains(&ShellWindowId::Settings)
-                    {
-                        self.settings = true;
-                    }
+                self.probed_speaker = Some(event.agent.clone());
+                self.menu_bar = true;
+                self.now_playing = true;
+                self.recent_deliveries = true;
+                self.bulletin = !event.is_opening;
+                self.lineup_wall = true;
+                self.voice_drawer = true;
+                self.onboarding = true;
+                if core
+                    .session
+                    .machine
+                    .visible_windows
+                    .contains(&ShellWindowId::Settings)
+                {
+                    self.settings = true;
                 }
             }
             WorkbenchUiIntent::PlaybackTransition { .. } => {
@@ -431,6 +440,7 @@ pub(crate) fn apply_step_revisions(
 ) {
     let rev = core.revision;
     let explicit_open = plan.as_ref().and_then(|p| p.explicit_open);
+    let check_retention_drop = plan.as_ref().is_some_and(|p| p.check_retention_drop);
 
     if let Some(p) = plan {
         if let Some(ref spk) = p.probed_speaker {
@@ -462,10 +472,6 @@ pub(crate) fn apply_step_revisions(
         }
         if p.onboarding {
             core.surface_revs.onboarding = rev;
-        }
-        if p.check_retention_drop && core.session.core.ephemeral.reports.len() != pre.reports_len {
-            core.surface_revs.recent_deliveries = rev;
-            core.surface_revs.settings = rev;
         }
     }
 
@@ -529,6 +535,26 @@ pub(crate) fn apply_step_revisions(
     if post.search_focused != pre.search_focused {
         core.surface_revs.lineup_wall = rev;
     }
+    if post.drawer_open != pre.drawer_open {
+        core.surface_revs.voice_drawer_open = rev;
+    }
+    if post.queued_len != pre.queued_len {
+        core.surface_revs.menu_bar = rev;
+        core.surface_revs.now_playing = rev;
+    }
+    if post.reports_len != pre.reports_len {
+        core.surface_revs.recent_deliveries = rev;
+        core.surface_revs.onboarding = rev;
+        if check_retention_drop
+            || core
+                .session
+                .machine
+                .visible_windows
+                .contains(&ShellWindowId::Settings)
+        {
+            core.surface_revs.settings = rev;
+        }
+    }
 
     let after_mask = post.shell.windows_mask;
     let before_mask = pre.shell.windows_mask;
@@ -547,35 +573,39 @@ pub(crate) fn apply_step_revisions(
         && ((before_mask & ONBOARDING_BIT == 0) || explicit_open == Some(ShellWindowId::Onboarding))
     {
         core.surface_revs.onboarding = rev;
+        core.surface_revs.voice_drawer = rev;
     }
 }
 
 pub fn project_workbench_patch(
-    core: &mut HostRuntimeCore,
+    core: &HostRuntimeCore,
     since_revision: u64,
 ) -> WorkbenchSurfacePatch {
+    let full_baseline = since_revision == 0 || since_revision > core.revision;
+    let effective_since = if full_baseline { 0 } else { since_revision };
     let revs = core.surface_revs;
-    let need_shell = revs.shell > since_revision;
-    let need_menu_bar = revs.menu_bar > since_revision;
-    let need_now_playing = revs.now_playing > since_revision;
-    let need_recent = revs.recent_deliveries > since_revision;
-    let need_capsule = revs.capsule > since_revision;
-    let need_bulletin = revs.bulletin > since_revision;
+    let need_shell = revs.shell > effective_since;
+    let need_menu_bar = revs.menu_bar > effective_since;
+    let need_now_playing = revs.now_playing > effective_since;
+    let need_recent = revs.recent_deliveries > effective_since;
+    let need_capsule = revs.capsule > effective_since;
+    let need_bulletin = revs.bulletin > effective_since;
     let need_lineup = core
         .session
         .machine
         .visible_windows
         .contains(&ShellWindowId::Lineup)
-        && revs.lineup_wall > since_revision;
-    let need_voice_drawer = revs.voice_drawer > since_revision
-        && (core.workbench.drawer_open || core.last_patched_drawer_open);
-    let need_settings = revs.settings > since_revision;
-    let need_onboarding = core
+        && revs.lineup_wall > effective_since;
+    let onboarding_visible = core
         .session
         .machine
         .visible_windows
-        .contains(&ShellWindowId::Onboarding)
-        && revs.onboarding > since_revision;
+        .contains(&ShellWindowId::Onboarding);
+    let need_voice_drawer = (revs.voice_drawer > effective_since
+        && (core.workbench.drawer_open || onboarding_visible))
+        || revs.voice_drawer_open > effective_since;
+    let need_settings = revs.settings > effective_since;
+    let need_onboarding = onboarding_visible && revs.onboarding > effective_since;
 
     let store = need_lineup.then(|| core.session.core.app_store_snapshot(DEFAULT_SYSTEM_VOICE));
     let platforms = (!need_lineup && (need_settings || need_onboarding))
@@ -589,7 +619,7 @@ pub fn project_workbench_patch(
             .map(|b| b.unread_count)
             .unwrap_or_else(|| core.session.core.ephemeral.bulletin_board.unread_count());
         let pending = core.session.core.ephemeral.queued_report_ids.len();
-        let include_chips = revs.persona_chips > since_revision;
+        let include_chips = full_baseline || revs.persona_chips > effective_since;
         project_menu_bar(core, phase.as_ref().unwrap(), pending, unread, include_chips)
     });
     let now_playing = need_now_playing.then(|| {
@@ -599,18 +629,13 @@ pub fn project_workbench_patch(
     let recent_deliveries = need_recent.then(|| project_recent_deliveries(core));
     let capsule = need_capsule.then(|| core.session.machine.capsule.clone());
     let lineup_wall = store.as_ref().map(|s| project_lineup_wall(core, s));
-    let voice_drawer = if need_voice_drawer {
-        core.last_patched_drawer_open = core.workbench.drawer_open;
-        Some(project_voice_drawer(core))
-    } else {
-        None
-    };
+    let voice_drawer = need_voice_drawer.then(|| project_voice_drawer(core));
     let plat_slice = store
         .as_ref()
         .map(|s| s.platforms.as_slice())
         .or(platforms.as_deref());
-    let settings =
-        need_settings.then(|| project_settings_with_license(core, plat_slice.unwrap(), false));
+    let settings = need_settings
+        .then(|| project_settings_with_license(core, plat_slice.unwrap(), full_baseline));
     let onboarding = need_onboarding.then(|| project_onboarding(core, plat_slice.unwrap()));
     let shell = need_shell.then(|| ShellStatePatch {
         activation_policy: core.session.machine.activation_policy(),

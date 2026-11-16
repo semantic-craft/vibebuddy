@@ -234,3 +234,174 @@ fn path_prober_updates_lifecycle_asynchronously_via_wakeup_fd_with_zero_projecti
 
     unsafe { sonori_runtime_destroy(rt) };
 }
+
+#[test]
+fn surface_patch_is_idempotent_for_same_since_revision_and_handles_opening_turn() {
+    let cfg =
+        CString::new(json!({ "uiSmokeTest": true, "lineupPreview": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    let initial = read_snapshot(rt);
+    assert!(initial.voice_drawer.is_open);
+    let since_open = initial.revision;
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "closeVoiceDrawer" })),
+        SONORI_STATUS_OK
+    );
+    let (_, close_patch_1) = read_surface_patch(rt, since_open);
+    let (_, close_patch_2) = read_surface_patch(rt, since_open);
+    assert_eq!(close_patch_1, close_patch_2);
+    assert_eq!(
+        close_patch_1.voice_drawer.as_ref().map(|d| d.is_open),
+        Some(false)
+    );
+    let (_, settled_after_close) = read_surface_patch(rt, close_patch_1.revision);
+    assert!(settled_after_close.voice_drawer.is_none());
+
+    let before_opening = close_patch_1.revision;
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "ingestReport",
+                "event": {
+                    "reportId": "rep-opening-patch",
+                    "agent": { "source": "codex", "sessionId": "project:/Users/dev/sonori" },
+                    "isOpening": true,
+                    "bodyText": "开始执行",
+                    "occurredAtSecs": 1_700_000_500,
+                    "receivedAtSecs": 1_700_000_500,
+                    "sourceTimeUnknown": false
+                }
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+    let (_, opening_patch) = read_surface_patch(rt, before_opening);
+    assert!(opening_patch.menu_bar.is_some());
+    assert!(opening_patch.now_playing.is_some());
+    assert!(opening_patch.recent_deliveries.is_some());
+    assert!(opening_patch.lineup_wall.is_some());
+    assert!(opening_patch.bulletin.is_none());
+
+    let (_, zero_baseline) = read_surface_patch(rt, 0);
+    let (_, clamped_baseline) = read_surface_patch(rt, opening_patch.revision + 1_000);
+    assert_eq!(zero_baseline, clamped_baseline);
+    assert!(clamped_baseline
+        .settings
+        .as_ref()
+        .is_some_and(|s| s.about.license_text.contains("MIT")));
+    assert!(clamped_baseline
+        .menu_bar
+        .as_ref()
+        .is_some_and(|m| !m.persona_chips.is_empty()));
+    assert!(clamped_baseline.shell.is_some());
+    assert!(clamped_baseline.voice_drawer.is_some());
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+
+#[test]
+fn summary_form_and_platform_policy_voice_intents_update_open_drawer_and_settings() {
+    let cfg = CString::new(
+        json!({
+            "uiSmokeTest": true,
+            "lineupPreview": true,
+            "openSettings": true
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    let initial = read_snapshot(rt);
+    assert!(initial.voice_drawer.is_open);
+    let mut since_rev = initial.revision;
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "selectSummaryForm", "form": "detailed" })),
+        SONORI_STATUS_OK
+    );
+    let (_, form_patch) = read_surface_patch(rt, since_rev);
+    assert_eq!(
+        form_patch.settings.as_ref().map(|s| s.voices.summary_form),
+        Some(sonori_contract::SummaryForm::Detailed)
+    );
+    assert_eq!(
+        form_patch.voice_drawer.as_ref().map(|d| d.reading_shape),
+        Some(sonori_contract::SummaryForm::Detailed)
+    );
+    since_rev = form_patch.revision;
+
+    let dsh_proj = SpeakerIdentity {
+        source: "deepseek-harness".to_string(),
+        session_id: "project:/Users/dev/dsh-app".to_string(),
+    };
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setSpeakerVoice",
+                "speaker": dsh_proj,
+                "voice_id": "deepseek:tide"
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+    let (_, dsh_patch) = read_surface_patch(rt, since_rev);
+    let dsh_row = dsh_patch
+        .settings
+        .as_ref()
+        .expect("deepseek-harness SpeakerPolicy::Platform voice change must dirty settings")
+        .platforms
+        .items
+        .iter()
+        .find(|p| p.id == "deepseek-harness")
+        .expect("deepseek-harness platform row");
+    assert_eq!(dsh_row.default_voice_id, "deepseek:tide");
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+
+#[test]
+fn isolated_runtime_does_not_spawn_path_prober_or_signal_wakeup_fd() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    let _ = read_snapshot(rt);
+    let wakeup_fd = unsafe { sonori_runtime_wakeup_fd(rt) };
+    assert!(wakeup_fd >= 0);
+
+    let missing = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/Users/nonexistent_sonori_isolated_prober_gate".to_string(),
+    };
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({
+                "intent": "setSpeakerRate",
+                "speaker": missing,
+                "rate_milli": 1100
+            })
+        ),
+        SONORI_STATUS_OK
+    );
+
+    let interests = [PollInterest {
+        fd: wakeup_fd,
+        read: true,
+        write: false,
+    }];
+    let polled = poll_fds(&interests, 150).expect("poll isolated wakeup_fd");
+    assert!(
+        polled.iter().all(|r| !r.readable),
+        "isolated runtime must not spawn PathProber or signal wakeup_fd"
+    );
+
+    unsafe { sonori_runtime_destroy(rt) };
+}

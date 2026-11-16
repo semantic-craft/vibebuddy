@@ -89,30 +89,59 @@ impl MacosHttpClient {
             }
 
             let op = NativeHttpOperation(handle);
+            let timeout_dur = Duration::from_secs_f64(
+                if timeout_secs.is_finite() && timeout_secs > 0.0 {
+                    timeout_secs
+                } else {
+                    30.0
+                },
+            );
+            let op_deadline = Instant::now() + timeout_dur;
             let mut cancelling = false;
+            let mut timed_out_cancel = false;
             let mut cancel_deadline: Option<Instant> = None;
             loop {
                 if !cancelling && should_stop() {
                     unsafe { sonori_http_cancel(op.0) };
                     cancelling = true;
                     cancel_deadline = Some(Instant::now() + Duration::from_millis(120));
+                } else if !cancelling && Instant::now() >= op_deadline {
+                    unsafe { sonori_http_cancel(op.0) };
+                    cancelling = true;
+                    timed_out_cancel = true;
+                    cancel_deadline = Some(Instant::now() + Duration::from_millis(50));
                 }
 
                 match rx.recv_timeout(Duration::from_millis(10)) {
                     Ok(Ok(response)) => {
+                        if timed_out_cancel {
+                            return Err("timedOut: HTTP request timed out".to_string());
+                        }
                         if cancelling || should_stop() {
                             return Err("http request cancelled".to_string());
                         }
                         return Ok(response);
                     }
-                    Ok(Err(err)) => return Err(err),
+                    Ok(Err(err)) => {
+                        if timed_out_cancel {
+                            return Err("timedOut: HTTP request timed out".to_string());
+                        }
+                        return Err(err);
+                    }
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        if timed_out_cancel {
+                            return Err("timedOut: HTTP request timed out".to_string());
+                        }
                         return Err("http request callback disconnected".to_string());
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         if let Some(deadline) = cancel_deadline {
                             if Instant::now() >= deadline {
-                                return Err("http request cancelled".to_string());
+                                return Err(if timed_out_cancel {
+                                    "timedOut: HTTP request timed out".to_string()
+                                } else {
+                                    "http request cancelled".to_string()
+                                });
                             }
                         }
                     }
@@ -472,6 +501,56 @@ mod tests {
         assert!(
             elapsed < Duration::from_secs(3),
             "per-request timeout took too long: {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn http_client_enforces_total_wall_clock_timeout_on_drip_feed_response() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let release = std::sync::Arc::new(AtomicBool::new(false));
+        let release_srv = std::sync::Arc::clone(&release);
+        let server_thread = std::thread::spawn(move || {
+            let mut stream = loop {
+                if release_srv.load(Ordering::SeqCst) {
+                    return;
+                }
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return,
+                }
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf);
+            let head = b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 10000\r\nConnection: close\r\n\r\n";
+            if stream.write_all(head).is_err() || stream.flush().is_err() {
+                return;
+            }
+            while !release_srv.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(80));
+                if stream.write_all(b"x").is_err() || stream.flush().is_err() {
+                    break;
+                }
+            }
+        });
+
+        let started = Instant::now();
+        let url = format!("http://127.0.0.1:{port}/drip");
+        let err = MacosHttpClient::execute(&url, "GET", &[], &[], 0.25)
+            .expect_err("drip-fed response exceeding wall-clock timeout must fail");
+        let elapsed = started.elapsed();
+        release.store(true, Ordering::SeqCst);
+        server_thread.join().unwrap();
+        assert!(err.starts_with("timedOut:"), "expected timedOut error, got {err}");
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "drip-feed wall-clock timeout took too long: {elapsed:?}"
         );
     }
 

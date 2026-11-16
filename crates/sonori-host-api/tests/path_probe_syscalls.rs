@@ -63,6 +63,7 @@ fn project_workbench_executes_zero_unix_syscalls_when_not_isolated() {
     }
 
     core.is_isolated = false;
+    let _ = core.poll_and_advance();
     core.path_prober.wait_settled(Duration::from_millis(250));
     let _ = core.poll_and_advance();
     let warm = project_workbench(&core);

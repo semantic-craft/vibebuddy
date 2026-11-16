@@ -20,7 +20,7 @@ static NSURLSessionConfiguration *sonori_shared_ephemeral_config(void) {
     config.HTTPShouldSetCookies = NO;
     config.HTTPMaximumConnectionsPerHost = 8;
     config.timeoutIntervalForRequest = 60.0;
-    config.timeoutIntervalForResource = 300.0;
+    config.timeoutIntervalForResource = 3600.0;
     return config;
 }
 
@@ -389,6 +389,7 @@ didOpenWithProtocol:(NSString * _Nullable)protocol {
             cb = strongSelf.callback;
             ctx = strongSelf.context;
             cancelled = strongSelf.cancelled;
+            strongSelf.task = nil;
         }
         if (!cb) return;
         if (cancelled) {

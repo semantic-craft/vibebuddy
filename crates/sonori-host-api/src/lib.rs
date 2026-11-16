@@ -151,11 +151,15 @@ pub unsafe extern "C" fn sonori_runtime_snapshot_json(runtime: *mut SonoriRuntim
         let rt = unsafe { &*runtime };
         let mut core = rt.inner.lock().ok()?;
         if !core.is_isolated {
-            core.enqueue_uncached_speaker_paths();
+            if core.was_isolated {
+                core.was_isolated = false;
+                core.enqueue_all_speaker_paths();
+            } else {
+                core.enqueue_uncached_speaker_paths();
+            }
             core.path_prober.wait_settled(Duration::from_millis(200));
         }
         let _ = core.poll_and_advance();
-        core.last_patched_drawer_open = core.workbench.drawer_open;
         let snap = project_workbench(&core);
         let json = serde_json::to_string(&snap).ok()?;
         CString::new(json).ok().map(CString::into_raw)
@@ -181,7 +185,7 @@ pub unsafe extern "C" fn sonori_runtime_poll_surface_patch_json(
         let rt = unsafe { &*runtime };
         let mut core = rt.inner.lock().ok()?;
         let _ = core.poll_and_advance();
-        let patch = project_workbench_patch(&mut core, since_revision);
+        let patch = project_workbench_patch(&core, since_revision);
         let json = serde_json::to_string(&patch).ok()?;
         CString::new(json).ok().map(CString::into_raw)
     }));
@@ -192,7 +196,8 @@ pub unsafe extern "C" fn sonori_runtime_poll_surface_patch_json(
 }
 
 /// # Safety
-/// `ptr` must be either null or a pointer returned by `sonori_runtime_snapshot_json`.
+/// `ptr` must be either null or a pointer returned by `sonori_runtime_snapshot_json` or
+/// `sonori_runtime_poll_surface_patch_json`.
 #[no_mangle]
 pub unsafe extern "C" fn sonori_string_free(ptr: *mut c_char) {
     if ptr.is_null() {
