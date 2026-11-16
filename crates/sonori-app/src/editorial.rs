@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct VoiceDispatchTarget {
@@ -170,11 +169,12 @@ pub fn spawn_editorial_worker(
     cancel: PlaybackCancellation,
     rx: mpsc::Receiver<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
-    event_tx: mpsc::Sender<RuntimeEvent>,
+    event_tx: impl Into<crate::runtime::EventSender>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     decision_triage_enabled: Arc<AtomicBool>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
+    let event_tx: crate::runtime::EventSender = event_tx.into();
     let PlaybackCancellation {
         shutdown,
         audio_cancel_epoch,
@@ -185,7 +185,7 @@ pub fn spawn_editorial_worker(
         .spawn(move || {
             let mut pipeline = BulletinPipeline::default();
             while !shutdown.load(Ordering::SeqCst) {
-                match rx.recv_timeout(Duration::from_millis(50)) {
+                match rx.recv() {
                     Ok(EditorialCommand::Process {
                         request,
                         summary_provider,
@@ -325,8 +325,7 @@ pub fn spawn_editorial_worker(
                             });
                         }
                     }
-                    Ok(EditorialCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Ok(EditorialCommand::Shutdown) | Err(mpsc::RecvError) => break,
                 }
             }
         })

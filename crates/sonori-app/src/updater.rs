@@ -538,6 +538,7 @@ pub enum UpdaterCommand {
     InstallUpdateAndRelaunch,
     SetAutoCheckUpdates(bool),
     DismissUpdateError,
+    Shutdown,
 }
 
 pub fn spawn_updater_worker(
@@ -545,8 +546,9 @@ pub fn spawn_updater_worker(
     auto_check_initial: bool,
     shutdown: Arc<AtomicBool>,
     cmd_rx: mpsc::Receiver<UpdaterCommand>,
-    event_tx: mpsc::Sender<crate::runtime::RuntimeEvent>,
+    event_tx: impl Into<crate::runtime::EventSender>,
 ) -> JoinHandle<()> {
+    let event_tx: crate::runtime::EventSender = event_tx.into();
     thread::Builder::new().name("sonori-updater-worker".to_string()).spawn(move || {
         if !is_isolated {
             reap_dead_pid_stages_in(&std::env::temp_dir());
@@ -582,7 +584,12 @@ pub fn spawn_updater_worker(
                 }
             }
 
-            match cmd_rx.recv_timeout(Duration::from_millis(200)) {
+            let recv_res = match next_periodic {
+                Some(deadline) => cmd_rx.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+                None => cmd_rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+            };
+
+            match recv_res {
                 Ok(UpdaterCommand::CheckForUpdates) => {
                     if state.eligibility.allows_network_check()
                         && !matches!(
@@ -608,8 +615,8 @@ pub fn spawn_updater_worker(
                         let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
                     }
                 }
+                Ok(UpdaterCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
         if let UpdatePhase::ReadyToInstall { ref staged_bundle_path, .. } = state.phase {
@@ -618,7 +625,7 @@ pub fn spawn_updater_worker(
     }).expect("spawn updater worker")
 }
 
-fn run_check(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>, should_stop: &dyn Fn() -> bool) {
+fn run_check(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender, should_stop: &dyn Fn() -> bool) {
     if let UpdatePhase::ReadyToInstall { ref staged_bundle_path, .. } = state.phase {
         cleanup_staged_bundle(Path::new(staged_bundle_path));
     }
@@ -641,7 +648,7 @@ pub(crate) fn run_download_in(
     transport: &dyn UpdateTransport,
     temp_base: &Path,
     state: &mut UpdateSnapshotState,
-    event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>,
+    event_tx: &crate::runtime::EventSender,
     should_stop: &dyn Fn() -> bool,
 ) {
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
@@ -688,11 +695,11 @@ pub(crate) fn run_download_in(
     }
 }
 
-fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>, should_stop: &dyn Fn() -> bool) {
+fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender, should_stop: &dyn Fn() -> bool) {
     run_download_in(transport.as_ref(), &std::env::temp_dir(), state, event_tx, should_stop);
 }
 
-fn run_install(state: &mut UpdateSnapshotState, event_tx: &mpsc::Sender<crate::runtime::RuntimeEvent>) {
+fn run_install(state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender) {
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
     if let UpdatePhase::ReadyToInstall { target_version, staged_bundle_path, .. } = state.phase.clone() {
         state.phase = UpdatePhase::Installing { target_version };

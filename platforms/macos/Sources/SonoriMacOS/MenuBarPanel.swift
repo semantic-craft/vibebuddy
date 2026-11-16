@@ -141,9 +141,7 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         lastAppliedMenuBarState = MenuBarPanelSurfaceState(snapshot: snapshot)
         needsApplyBeforePresent = false
         hostingView.rootView = makeRootView(snapshot: snapshot)
-        hostingView.invalidateIntrinsicContentSize()
-        hostingView.layoutSubtreeIfNeeded()
-        let fittingHeight = ceil(hostingView.fittingSize.height)
+        let fittingHeight = ceil(hostingView.measuredFittingSize().height)
         let maxAllowed = max(Self.minHeight, (visibleFrame?.height ?? 900) - 24)
         let targetHeight = min(max(fittingHeight, Self.minHeight), maxAllowed)
         let previousTopY = frame.maxY

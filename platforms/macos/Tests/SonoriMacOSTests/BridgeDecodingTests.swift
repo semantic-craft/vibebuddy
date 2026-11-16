@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CSonoriHostAPI
 import XCTest
 @testable import SonoriMacOS
@@ -161,5 +162,39 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertFalse(bridge.snapshot.menuBar.isPanelOpen)
         restoredButton.performClick(nil)
         XCTAssertTrue(bridge.snapshot.menuBar.isPanelOpen)
+    }
+
+    func testRuntimeWakeupFdPushesEventsToBridgeWithoutTimerPolling() throws {
+        _ = NSApplication.shared
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        bridge.startPolling()
+        defer { bridge.stopPolling() }
+
+        let exp = expectation(description: "Snapshot updated via push wakeup")
+        var fulfilled = false
+        var cancellables = Set<AnyCancellable>()
+        bridge.snapshotPublisher
+            .sink { snapshot in
+                if !fulfilled, snapshot.recentDeliveries.first(where: { $0.reportId == "rep-wakeup-1" })?.playbackState == .played {
+                    fulfilled = true
+                    exp.fulfill()
+                }
+            }
+            .store(in: &cancellables)
+
+        try bridge.dispatch(
+            .ingestReport(
+                reportId: "rep-wakeup-1",
+                speaker: SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/wakeup"),
+                isOpening: false,
+                bodyText: "异步唤醒验证。",
+                occurredAtSecs: 1_700_009_000
+            )
+        )
+        wait(for: [exp], timeout: 2.0)
+        XCTAssertEqual(bridge.snapshot.recentDeliveries.first?.playbackState, .played)
     }
 }

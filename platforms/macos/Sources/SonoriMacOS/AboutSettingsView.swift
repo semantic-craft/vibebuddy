@@ -304,11 +304,15 @@ public struct AboutSettingsView: View {
             .accessibilityValue(title)
     }
 
-    private func formatCheckedTime(secs: Int64) -> String {
-        let date = Date(timeIntervalSince1970: TimeInterval(secs))
+    private static let checkedTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
         formatter.timeStyle = .short
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private func formatCheckedTime(secs: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(secs))
+        return Self.checkedTimeFormatter.string(from: date)
     }
 }

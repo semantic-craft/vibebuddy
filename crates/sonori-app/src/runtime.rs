@@ -15,15 +15,43 @@ use sonori_contract::{
 };
 use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{
-    FocusPlan, IsolatedSessionFocusBackend, MacosSessionFocusBackend, SessionFocusBackend,
+    FocusPlan, IsolatedSessionFocusBackend, MacosSessionFocusBackend, PollInterest,
+    SessionFocusBackend, WakePipe, WakeSender,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::os::fd::{AsRawFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[derive(Clone, Debug)]
+pub struct EventSender {
+    tx: mpsc::Sender<RuntimeEvent>,
+    waker: Option<WakeSender>,
+}
+
+impl EventSender {
+    pub fn new(tx: mpsc::Sender<RuntimeEvent>, waker: Option<WakeSender>) -> Self {
+        Self { tx, waker }
+    }
+
+    pub fn send(&self, event: RuntimeEvent) -> Result<(), mpsc::SendError<RuntimeEvent>> {
+        self.tx.send(event)?;
+        if let Some(ref w) = self.waker {
+            w.wake();
+        }
+        Ok(())
+    }
+}
+
+impl From<mpsc::Sender<RuntimeEvent>> for EventSender {
+    fn from(tx: mpsc::Sender<RuntimeEvent>) -> Self {
+        Self::new(tx, None)
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum RuntimeCommand {
@@ -151,8 +179,10 @@ pub struct AsyncResidentRuntime {
     cred_tx: mpsc::Sender<RuntimeCommand>,
     editorial_tx: mpsc::Sender<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
-    event_tx: mpsc::Sender<RuntimeEvent>,
+    event_tx: EventSender,
     event_rx: mpsc::Receiver<RuntimeEvent>,
+    event_wake_pipe: Option<WakePipe>,
+    hook_waker: Option<WakeSender>,
     source_state: Arc<Mutex<SourceCoordinatorState>>,
     source_coord_tx: mpsc::Sender<SourceCoordinatorCommand>,
     source_coord_join: Option<JoinHandle<()>>,
@@ -177,7 +207,9 @@ impl AsyncResidentRuntime {
         let audio_cancel_epoch = Arc::new(AtomicU64::new(0));
         let cancelled_reports = Arc::new(Mutex::new(BTreeSet::new()));
         let decision_triage_enabled = Arc::new(AtomicBool::new(false));
-        let (event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
+        let event_wake_pipe = WakePipe::new().ok();
+        let (raw_event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
+        let event_tx = EventSender::new(raw_event_tx, event_wake_pipe.as_ref().map(WakePipe::sender));
         let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
         let (audio_tx, audio_rx) = mpsc::channel::<AudioWorkerCommand>();
@@ -192,6 +224,7 @@ impl AsyncResidentRuntime {
 
         let mut workers = Vec::new();
         let mut bound_hook_port = None;
+        let mut hook_waker = None;
 
         let target_port = config
             .hook_port
@@ -203,6 +236,8 @@ impl AsyncResidentRuntime {
                     let _ = listener.set_nonblocking(true);
                     let hook_shutdown = Arc::clone(&shutdown);
                     let hook_event_tx = event_tx.clone();
+                    let hook_wake_pipe = WakePipe::new().ok();
+                    hook_waker = hook_wake_pipe.as_ref().map(WakePipe::sender);
                     let mut token_paths = Vec::new();
                     if let Some(explicit) = &config.hook_token_file {
                         token_paths.push(explicit.clone());
@@ -246,40 +281,58 @@ impl AsyncResidentRuntime {
                             let mut known_ids = BTreeSet::new();
 
                             while !hook_shutdown.load(Ordering::SeqCst) {
-                                match listener.accept() {
-                                    Ok((mut stream, _)) => {
-                                        let _ = stream.set_nonblocking(false);
-                                        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                                        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-                                        let now_secs = SystemTime::now()
-                                            .duration_since(UNIX_EPOCH)
-                                            .unwrap_or_default()
-                                            .as_secs() as i64;
-                                        endpoint.tokens = token_paths
-                                            .iter()
-                                            .filter_map(|path| fs::read_to_string(path).ok())
-                                            .map(|raw| raw.trim().to_string())
-                                            .filter(|token| !token.is_empty())
-                                            .collect();
-                                        let live_prefs = hook_source_state.lock().unwrap().prefs.clone();
-                                        if let Ok((_, events)) = endpoint.handle_stream(
-                                            &mut stream,
-                                            &live_prefs,
-                                            &mut known_ids,
-                                            now_secs,
-                                        ) {
-                                            if !events.is_empty() {
-                                                let _ = hook_event_tx
-                                                    .send(RuntimeEvent::HookIngest(events));
+                                loop {
+                                    match listener.accept() {
+                                        Ok((mut stream, _)) => {
+                                            let _ = stream.set_nonblocking(false);
+                                            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                                            let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                                            let now_secs = SystemTime::now()
+                                                .duration_since(UNIX_EPOCH)
+                                                .unwrap_or_default()
+                                                .as_secs() as i64;
+                                            endpoint.tokens = token_paths
+                                                .iter()
+                                                .filter_map(|path| fs::read_to_string(path).ok())
+                                                .map(|raw| raw.trim().to_string())
+                                                .filter(|token| !token.is_empty())
+                                                .collect();
+                                            let live_prefs = hook_source_state.lock().unwrap().prefs.clone();
+                                            if let Ok((_, events)) = endpoint.handle_stream(
+                                                &mut stream,
+                                                &live_prefs,
+                                                &mut known_ids,
+                                                now_secs,
+                                            ) {
+                                                if !events.is_empty() {
+                                                    let _ = hook_event_tx
+                                                        .send(RuntimeEvent::HookIngest(events));
+                                                }
                                             }
                                         }
+                                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                                        Err(_) => break,
                                     }
-                                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                                        thread::sleep(Duration::from_millis(25));
+                                }
+                                if hook_shutdown.load(Ordering::SeqCst) {
+                                    break;
+                                }
+                                if let Some(ref wp) = hook_wake_pipe {
+                                    let interests = [
+                                        PollInterest { fd: listener.as_raw_fd(), read: true, write: false },
+                                        PollInterest { fd: wp.read_raw_fd(), read: true, write: false },
+                                    ];
+                                    match sonori_macos_sys::poll_fds(&interests, -1) {
+                                        Ok(results) => {
+                                            if results.len() > 1 && results[1].readable {
+                                                wp.drain();
+                                            }
+                                        }
+                                        Err(_) => thread::sleep(Duration::from_millis(25)),
                                     }
-                                    Err(_) => {
-                                        thread::sleep(Duration::from_millis(25));
-                                    }
+                                } else {
+                                    thread::sleep(Duration::from_millis(25));
                                 }
                             }
                         })
@@ -367,6 +420,8 @@ impl AsyncResidentRuntime {
             audio_tx,
             event_tx,
             event_rx,
+            event_wake_pipe,
+            hook_waker,
             source_state,
             source_coord_tx,
             source_coord_join,
@@ -576,11 +631,22 @@ impl AsyncResidentRuntime {
                 let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
                 let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
                 let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
+                let _ = self.updater_tx.send(crate::updater::UpdaterCommand::Shutdown);
+                if let Some(ref w) = self.hook_waker {
+                    w.wake();
+                }
             }
         }
     }
 
+    pub fn event_wakeup_fd(&self) -> Option<RawFd> {
+        self.event_wake_pipe.as_ref().map(WakePipe::read_raw_fd)
+    }
+
     pub fn drain_events(&self) -> Vec<RuntimeEvent> {
+        if let Some(ref pipe) = self.event_wake_pipe {
+            pipe.drain();
+        }
         let mut out = Vec::new();
         while let Ok(ev) = self.event_rx.try_recv() {
             out.push(ev);
@@ -595,6 +661,10 @@ impl AsyncResidentRuntime {
         let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
         let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
         let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
+        let _ = self.updater_tx.send(crate::updater::UpdaterCommand::Shutdown);
+        if let Some(ref w) = self.hook_waker {
+            w.wake();
+        }
         if self.source_coord_join.take().is_some_and(|h| h.join().is_err()) {
             for platform_id in MANAGED_WATCHER_PLATFORMS {
                 if self.manages_source(platform_id) {

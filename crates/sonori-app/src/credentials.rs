@@ -62,10 +62,11 @@ fn try_init_dev_env_vault(_is_isolated: bool) -> Option<(CredentialVault, BTreeM
 pub fn spawn_credential_worker(
     cred_shutdown: Arc<AtomicBool>,
     cred_rx: mpsc::Receiver<RuntimeCommand>,
-    cred_event_tx: mpsc::Sender<RuntimeEvent>,
+    cred_event_tx: impl Into<crate::runtime::EventSender>,
     cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
+    let cred_event_tx = cred_event_tx.into();
     let (vault, env_managed) = if let Some((dev_vault, seeded)) = try_init_dev_env_vault(is_isolated) {
         for (provider, secret) in seeded {
             cred_cache.lock().unwrap().insert(provider, secret);
@@ -154,18 +155,19 @@ fn mutation_failed_event(
 pub fn spawn_credential_worker_with_vault(
     cred_shutdown: Arc<AtomicBool>,
     cred_rx: mpsc::Receiver<RuntimeCommand>,
-    cred_event_tx: mpsc::Sender<RuntimeEvent>,
+    cred_event_tx: impl Into<crate::runtime::EventSender>,
     cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     vault: CredentialVault,
     env_managed: bool,
     initial_refresh: bool,
 ) -> std::io::Result<JoinHandle<()>> {
+    let cred_event_tx: crate::runtime::EventSender = cred_event_tx.into();
     thread::Builder::new()
         .name("sonori-credential-worker".to_string())
         .spawn(move || {
             let refresh_all = |vault: &CredentialVault,
                                cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
-                               tx: &mpsc::Sender<RuntimeEvent>,
+                               tx: &crate::runtime::EventSender,
                                managed: bool| {
                 for p in VoiceProvider::ALL {
                     if !p.requires_api_key() {
@@ -185,7 +187,7 @@ pub fn spawn_credential_worker_with_vault(
             }
 
             while !cred_shutdown.load(Ordering::SeqCst) {
-                match cred_rx.recv_timeout(Duration::from_millis(50)) {
+                match cred_rx.recv() {
                     Ok(RuntimeCommand::SaveProviderSecret { provider, secret }) => {
                         match vault.save_voice_key(provider, &secret) {
                             Ok(()) => {
@@ -233,7 +235,7 @@ pub fn spawn_credential_worker_with_vault(
                     Ok(RuntimeCommand::RefreshCredentials) => {
                         refresh_all(&vault, &cred_cache, &cred_event_tx, env_managed);
                     }
-                    Ok(RuntimeCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Ok(RuntimeCommand::Shutdown) | Err(mpsc::RecvError) => break,
                     _ => {}
                 }
             }

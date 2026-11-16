@@ -70,8 +70,10 @@ pub unsafe extern "C" fn sonori_runtime_create_with_cli_json(
             }
         };
         let core = HostRuntimeCore::from_cli_args(cli_args).ok()?;
+        let wakeup_fd = core.session.runtime.event_wakeup_fd().unwrap_or(-1);
         Some(Box::into_raw(Box::new(SonoriRuntime {
             inner: Mutex::new(core),
+            wakeup_fd,
         })))
     });
     match result {
@@ -96,6 +98,19 @@ pub unsafe extern "C" fn sonori_runtime_destroy(runtime: *mut SonoriRuntime) {
             }
         }
     }));
+}
+
+/// # Safety
+/// `runtime` must be either null or a valid `SonoriRuntime` pointer.
+#[no_mangle]
+pub unsafe extern "C" fn sonori_runtime_wakeup_fd(runtime: *mut SonoriRuntime) -> i32 {
+    if runtime.is_null() {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        (*runtime).wakeup_fd
+    }))
+    .unwrap_or(-1)
 }
 
 /// # Safety

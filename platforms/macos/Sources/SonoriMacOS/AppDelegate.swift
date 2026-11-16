@@ -27,6 +27,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var lastCapsuleVisibleFrame: NSRect?
     private var lastBulletinSnapshot: BulletinOverlaySnapshot?
     private var lastWindowTitles: [ShellWindowId: String] = [:]
+    public private(set) var mountedShellWindows: Set<ShellWindowId> = []
     public var onRequestTerminate: @MainActor () -> Void = { NSApplication.shared.terminate(nil) }
     private weak var checkUpdatesMenuItem: NSMenuItem?
 
@@ -68,11 +69,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         registerDefaultWorkbenchViews()
 
-        bridge.$snapshot
+        bridge.snapshotPublisher
             .sink { [weak self] snap in
                 self?.reconcile(with: snap)
             }
             .store(in: &cancellables)
+    }
+
+    public func mountShellWindowContentIfNeeded(for kind: ShellWindowId, into window: NSWindow) {
+        guard !mountedShellWindows.contains(kind) else { return }
+        let contentSize = window.contentRect(forFrameRect: window.frame).size
+        window.contentView = windowViewBuilders[kind]?(bridge) ?? NSView(frame: NSRect(origin: .zero, size: contentSize))
+        window.setContentSize(contentSize)
+        mountedShellWindows.insert(kind)
+    }
+
+    public func unmountShellWindowContent(for kind: ShellWindowId, window: NSWindow) {
+        guard mountedShellWindows.remove(kind) != nil else { return }
+        let contentSize = window.contentRect(forFrameRect: window.frame).size
+        window.contentView = NSView(frame: NSRect(origin: .zero, size: contentSize))
     }
 
     public func registerDefaultWorkbenchViews() {
@@ -86,7 +101,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         builder: @escaping @MainActor (SonoriBridge) -> NSView
     ) {
         windowViewBuilders[kind] = builder
-        if let existing = shellWindows[kind] {
+        if let existing = shellWindows[kind], mountedShellWindows.contains(kind) {
             existing.contentView = builder(bridge)
         }
     }
@@ -146,6 +161,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             let shouldBeVisible = snapshot.visibleWindows.contains(kind)
             if shouldBeVisible {
                 let win = ensureShellWindow(for: kind)
+                mountShellWindowContentIfNeeded(for: kind, into: win)
                 let title = windowTitle(for: kind, in: snapshot)
                 if lastWindowTitles[kind] != title {
                     lastWindowTitles[kind] = title
@@ -163,6 +179,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                 }
             } else if let win = shellWindows[kind] {
                 win.orderOut(nil)
+                unmountShellWindowContent(for: kind, window: win)
             }
         }
         previouslyVisibleShellWindows = Set(snapshot.visibleWindows.filter(\.isShellWindow))
@@ -224,11 +241,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.setAccessibilityIdentifier(kind.axIdentifier)
-        if let builder = windowViewBuilders[kind] {
-            window.contentView = builder(bridge)
-        } else {
-            window.contentView = NSHostingView(rootView: EmptyView())
-        }
         window.center()
         shellWindows[kind] = window
         return window
@@ -237,6 +249,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
         if let (kind, _) = shellWindows.first(where: { $0.value === sender }) {
             sender.orderOut(nil)
+            unmountShellWindowContent(for: kind, window: sender)
             bridge.send(.closeWindow(kind))
             return false
         }
@@ -342,8 +355,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     public func openAndFocusShellWindow(_ kind: ShellWindowId) {
         dismissMenuPanelIfOpen()
         bridge.send(.openWindow(kind))
+        let win = ensureShellWindow(for: kind)
+        mountShellWindowContentIfNeeded(for: kind, into: win)
         if showWindowsOnScreen {
-            let win = ensureShellWindow(for: kind)
             win.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate(ignoringOtherApps: true)
         }

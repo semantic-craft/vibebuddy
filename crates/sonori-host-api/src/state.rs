@@ -447,4 +447,5 @@ impl HostRuntimeCore {
 
 pub struct SonoriRuntime {
     pub inner: Mutex<HostRuntimeCore>,
+    pub wakeup_fd: i32,
 }

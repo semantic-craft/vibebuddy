@@ -1,4 +1,4 @@
-use crate::runtime::RuntimeEvent;
+use crate::runtime::{EventSender, RuntimeEvent};
 use crate::source_watchers::{
     check_real_dir, coalesce_wakeups, emit_state, should_stop, start_fs_watcher, unix_now_secs,
     watch_missing_or_invalid_dir, SourceRunState, WatchMode,
@@ -70,7 +70,7 @@ fn scan_grok_blobs(target_dir: &Path, home_base: Option<&Path>, feed: &mut GrokB
 pub(crate) fn run_watcher_loop(
     target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64,
     stop: &AtomicBool, global: &AtomicBool, wake_tx: &mpsc::SyncSender<()>,
-    wake_rx: &mpsc::Receiver<()>, tx: &mpsc::Sender<RuntimeEvent>,
+    wake_rx: &mpsc::Receiver<()>, tx: &EventSender,
 ) {
     let (mut mode, mut feed, mut stamps, mut last) = (WatchMode::None, None::<GrokBotFeed>, BTreeMap::new(), None);
     while !should_stop(stop, global) {

@@ -30,8 +30,26 @@ public struct ScreenDisplayMetrics: Equatable, Sendable {
 
 @MainActor
 public final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    public required init(rootView: Content) {
+        super.init(rootView: rootView)
+        self.sizingOptions = []
+    }
+
+    @available(*, unavailable)
+    public dynamic required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override public var mouseDownCanMoveWindow: Bool { false }
+
+    public func measuredFittingSize() -> NSSize {
+        sizingOptions = [.intrinsicContentSize]
+        defer { sizingOptions = [] }
+        invalidateIntrinsicContentSize()
+        layoutSubtreeIfNeeded()
+        return fittingSize
+    }
 }
 
 @MainActor
@@ -166,8 +184,7 @@ public final class BulletinPanel: ResidentOverlayPanel {
             contentView = created
             hosting = created
         }
-        hosting.layoutSubtreeIfNeeded()
-        let fittingH = max(hosting.fittingSize.height - collar, Self.collapsedBadgeHeight)
+        let fittingH = max(hosting.measuredFittingSize().height - collar, Self.collapsedBadgeHeight)
         if dragOriginBeforeMove == nil, let m = resolvedMetrics {
             setFrame(Self.computeTargetFrame(snapshot: snapshot, contentHeight: fittingH, metrics: m), display: true)
         }

@@ -31,7 +31,7 @@ pub use editorial::{
 };
 pub use lifecycle::LifecycleManager;
 pub use runtime::{
-    AsyncResidentRuntime, AsyncResidentRuntimeConfig, RuntimeCommand, RuntimeEvent,
+    AsyncResidentRuntime, AsyncResidentRuntimeConfig, EventSender, RuntimeCommand, RuntimeEvent,
 };
 pub use session::LiveHostSession;
 pub use smoke::{SmokeReport, SmokeRunner};

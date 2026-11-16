@@ -1,7 +1,7 @@
 use crate::bootstrap::StateBootstrap;
 use crate::cli::CliArgs;
 use crate::lifecycle::LifecycleManager;
-use crate::runtime::{AsyncResidentRuntime, AsyncResidentRuntimeConfig, RuntimeEvent};
+use crate::runtime::{AsyncResidentRuntime, AsyncResidentRuntimeConfig, RuntimeCommand, RuntimeEvent};
 use crate::session::LiveHostSession;
 use crate::smoke::{SmokeReport, SmokeRunner};
 use serde::Deserialize;
@@ -585,4 +585,41 @@ fn openai_summary_defaults_fallback_resolution_and_dev_env_gate_behave_determini
     );
     let smoke_rt = VerificationRuntime::detect(&["--ui-smoke-test".into()], &env, false);
     assert!(collect_dev_env_provider_secrets(&smoke_rt, &env).is_none());
+}
+
+#[test]
+fn runtime_wakeup_fd_becomes_readable_on_event_and_clears_on_drain() {
+    let mut rt = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+        is_isolated: true,
+        preview_mode: true,
+        ..Default::default()
+    });
+    let fd = rt.event_wakeup_fd().expect("wakeup fd available");
+    let initial_poll = sonori_macos_sys::poll_fds(
+        &[sonori_macos_sys::PollInterest { fd, read: true, write: false }],
+        0,
+    ).expect("poll wakeup fd");
+    assert!(!initial_poll[0].readable);
+
+    rt.dispatch(RuntimeCommand::SaveProviderSecret {
+        provider: VoiceProvider::Openai,
+        secret: "sk-wake-test".to_string(),
+    });
+
+    let polled = sonori_macos_sys::poll_fds(
+        &[sonori_macos_sys::PollInterest { fd, read: true, write: false }],
+        1000,
+    ).expect("poll wakeup fd after dispatch");
+    assert!(polled[0].readable);
+
+    let events = rt.drain_events();
+    assert!(!events.is_empty());
+
+    let drained_poll = sonori_macos_sys::poll_fds(
+        &[sonori_macos_sys::PollInterest { fd, read: true, write: false }],
+        0,
+    ).expect("poll wakeup fd after drain");
+    assert!(!drained_poll[0].readable);
+
+    rt.shutdown();
 }
