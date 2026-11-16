@@ -312,7 +312,7 @@ fn dsh_watcher_surfaces_failed_without_ready_when_node_helper_is_missing() {
     fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled(
+    sonori_domain::set_platform_enabled(
         "deepseek-harness",
         true,
         &mut core.settings.preferences,
@@ -366,7 +366,7 @@ fn dsh_watcher_recovers_from_failed_to_ready_when_helper_appears() {
     fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled(
+    sonori_domain::set_platform_enabled(
         "deepseek-harness",
         true,
         &mut core.settings.preferences,
@@ -449,7 +449,7 @@ fn dsh_watcher_respawns_mid_batch_without_losing_events() {
         .expect("chmod crash-once wrapper");
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled(
+    sonori_domain::set_platform_enabled(
         "deepseek-harness",
         true,
         &mut core.settings.preferences,
@@ -512,7 +512,7 @@ fn dsh_watcher_emits_after_atomic_rename_same_or_larger_inode() {
     fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled(
+    sonori_domain::set_platform_enabled(
         "deepseek-harness",
         true,
         &mut core.settings.preferences,

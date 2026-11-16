@@ -283,7 +283,7 @@ pub fn parse_latest_release(body: &[u8], current_ver: SemanticVersion, now_secs:
 
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x86_64" };
     let zip_candidates = [format!("Sonori-{}-{}-release.zip", remote_ver, arch), format!("Sonori-v{}-{}-release.zip", remote_ver, arch)];
-    let archive = release.assets.iter().find(|a| zip_candidates.iter().any(|c| *c == a.name)).ok_or_else(|| format!("未找到适用于架构 '{}' 的安装包资源", arch))?;
+    let archive = release.assets.iter().find(|a| zip_candidates.contains(&a.name)).ok_or_else(|| format!("未找到适用于架构 '{}' 的安装包资源", arch))?;
     let checksum_name = format!("{}.sha256", archive.name);
     let checksum = release.assets.iter().find(|a| a.name == checksum_name).ok_or_else(|| format!("未找到校验文件 '{}'", checksum_name))?;
 
@@ -319,14 +319,19 @@ pub fn parse_sha256_content(bytes: &[u8]) -> Result<String, String> {
     Ok(token.to_ascii_lowercase())
 }
 
+#[derive(Clone, Debug)]
+pub struct ReleaseStageSpec<'a> {
+    pub target_version: &'a str,
+    pub archive_asset: &'a ReleaseAssetInfo,
+    pub checksum_asset: &'a ReleaseAssetInfo,
+    pub release_notes: &'a str,
+    pub release_url: &'a str,
+}
+
 pub fn download_and_stage_release(
     transport: &dyn UpdateTransport,
     installed_bundle_path: &Path,
-    target_version: &str,
-    archive_asset: &ReleaseAssetInfo,
-    checksum_asset: &ReleaseAssetInfo,
-    release_notes: &str,
-    release_url: &str,
+    spec: &ReleaseStageSpec<'_>,
     should_stop: &dyn Fn() -> bool,
     on_verifying: &dyn Fn(),
 ) -> Result<UpdatePhase, String> {
@@ -334,11 +339,7 @@ pub fn download_and_stage_release(
         transport,
         installed_bundle_path,
         &std::env::temp_dir(),
-        target_version,
-        archive_asset,
-        checksum_asset,
-        release_notes,
-        release_url,
+        spec,
         should_stop,
         on_verifying,
     )
@@ -348,11 +349,7 @@ pub(crate) fn download_and_stage_release_in(
     transport: &dyn UpdateTransport,
     installed_bundle_path: &Path,
     temp_base: &Path,
-    target_version: &str,
-    archive_asset: &ReleaseAssetInfo,
-    checksum_asset: &ReleaseAssetInfo,
-    release_notes: &str,
-    release_url: &str,
+    spec: &ReleaseStageSpec<'_>,
     should_stop: &dyn Fn() -> bool,
     on_verifying: &dyn Fn(),
 ) -> Result<UpdatePhase, String> {
@@ -393,9 +390,9 @@ pub(crate) fn download_and_stage_release_in(
     }
     let mut stage_guard = TempDirGuard::new(stage_dir.clone());
 
-    let (_, sha_bytes) = transport.fetch(&checksum_asset.download_url, "application/octet-stream", MAX_JSON_BYTES, should_stop)?;
+    let (_, sha_bytes) = transport.fetch(&spec.checksum_asset.download_url, "application/octet-stream", MAX_JSON_BYTES, should_stop)?;
     let expected_hash = parse_sha256_content(&sha_bytes)?;
-    let (_, zip_bytes) = transport.fetch(&archive_asset.download_url, "application/octet-stream", MAX_ZIP_BYTES, should_stop)?;
+    let (_, zip_bytes) = transport.fetch(&spec.archive_asset.download_url, "application/octet-stream", MAX_ZIP_BYTES, should_stop)?;
 
     on_verifying();
 
@@ -444,7 +441,7 @@ pub(crate) fn download_and_stage_release_in(
     let plist_json: serde_json::Value = serde_json::from_slice(&plutil_out.stdout).map_err(|e| e.to_string())?;
     if plist_json["CFBundleIdentifier"].as_str() != Some("com.sonori.agentvoice")
         || plist_json["CFBundleExecutable"].as_str() != Some("Sonori")
-        || plist_json["CFBundleShortVersionString"].as_str() != Some(target_version)
+        || plist_json["CFBundleShortVersionString"].as_str() != Some(spec.target_version)
     {
         return Err("候选安装包 Info.plist 校验失败".to_string());
     }
@@ -460,10 +457,10 @@ pub(crate) fn download_and_stage_release_in(
     stage_guard.disarm();
 
     Ok(UpdatePhase::ReadyToInstall {
-        target_version: target_version.to_string(),
+        target_version: spec.target_version.to_string(),
         staged_bundle_path: candidate_app.to_string_lossy().to_string(),
-        release_notes: release_notes.to_string(),
-        release_url: release_url.to_string(),
+        release_notes: spec.release_notes.to_string(),
+        release_url: spec.release_url.to_string(),
     })
 }
 
@@ -579,7 +576,7 @@ pub fn spawn_updater_worker(
                 if Instant::now() >= deadline {
                     next_periodic = Some(Instant::now() + Duration::from_secs(12 * 3600));
                     if state.auto_check_enabled && state.eligibility.allows_network_check() {
-                        run_check(&transport, &mut state, &event_tx, &|| shutdown.load(Ordering::SeqCst));
+                        run_check(transport.as_ref(), &mut state, &event_tx, &|| shutdown.load(Ordering::SeqCst));
                     }
                 }
             }
@@ -600,10 +597,10 @@ pub fn spawn_updater_worker(
                                 | UpdatePhase::Installing { .. }
                         )
                     {
-                        run_check(&transport, &mut state, &event_tx, &|| shutdown.load(Ordering::SeqCst));
+                        run_check(transport.as_ref(), &mut state, &event_tx, &|| shutdown.load(Ordering::SeqCst));
                     }
                 }
-                Ok(UpdaterCommand::DownloadUpdate) => run_download(&transport, &mut state, &event_tx, &|| shutdown.load(Ordering::SeqCst)),
+                Ok(UpdaterCommand::DownloadUpdate) => run_download(transport.as_ref(), &mut state, &event_tx, &|| shutdown.load(Ordering::SeqCst)),
                 Ok(UpdaterCommand::InstallUpdateAndRelaunch) => run_install(&mut state, &event_tx),
                 Ok(UpdaterCommand::SetAutoCheckUpdates(enabled)) => {
                     state.auto_check_enabled = enabled;
@@ -625,7 +622,7 @@ pub fn spawn_updater_worker(
     }).expect("spawn updater worker")
 }
 
-fn run_check(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender, should_stop: &dyn Fn() -> bool) {
+fn run_check(transport: &dyn UpdateTransport, state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender, should_stop: &dyn Fn() -> bool) {
     if let UpdatePhase::ReadyToInstall { ref staged_bundle_path, .. } = state.phase {
         cleanup_staged_bundle(Path::new(staged_bundle_path));
     }
@@ -676,15 +673,18 @@ pub(crate) fn run_download_in(
             }
         };
 
+        let spec = ReleaseStageSpec {
+            target_version: &target_version,
+            archive_asset: &archive_asset,
+            checksum_asset: &checksum_asset,
+            release_notes: &release_notes,
+            release_url: &release_url,
+        };
         match download_and_stage_release_in(
             transport,
             Path::new(&state.bundle_path),
             temp_base,
-            &target_version,
-            &archive_asset,
-            &checksum_asset,
-            &release_notes,
-            &release_url,
+            &spec,
             should_stop,
             &on_verifying,
         ) {
@@ -695,8 +695,8 @@ pub(crate) fn run_download_in(
     }
 }
 
-fn run_download(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender, should_stop: &dyn Fn() -> bool) {
-    run_download_in(transport.as_ref(), &std::env::temp_dir(), state, event_tx, should_stop);
+fn run_download(transport: &dyn UpdateTransport, state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender, should_stop: &dyn Fn() -> bool) {
+    run_download_in(transport, &std::env::temp_dir(), state, event_tx, should_stop);
 }
 
 fn run_install(state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender) {

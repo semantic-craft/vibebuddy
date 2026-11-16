@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
+sys.dont_write_bytecode = True
 import tempfile
 import time
 
@@ -30,7 +32,7 @@ def pids(executable):
 
 
 def current_smoke(temporary, pid, previous_domains):
-    report = temporary / f'sonori-m1-smoke-{pid}.json'
+    report = temporary / f'sonori-smoke-{pid}.json'
     for directory in temporary.glob('SonoriUISmoke-*'):
         if directory.name in previous_domains:
             continue
@@ -60,7 +62,7 @@ def main():
     original_hash = hashlib.sha256(daily.read_bytes()).hexdigest()
     original_pids = pids(daily)
     results = []
-    command = ['python3', str(ROOT / 'scripts/app-lifecycle.py')]
+    command = ['python3', '-B', str(ROOT / 'scripts/app-lifecycle.py')]
     for mode in ('normal', 'killed-wrapper'):
         entry = None
         log = evidence / (mode + '.log')

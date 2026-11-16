@@ -187,10 +187,6 @@ pub struct PlaybackPolicySettings {
     pub quiet_hours_end: u8,
     #[serde(default = "default_true")]
     pub announces_turn_finish: bool,
-    #[serde(default)]
-    pub announces_turn_start: bool,
-    #[serde(default)]
-    pub introduces_sessions: bool,
     #[serde(default = "default_prefix_mode")]
     pub prefix_mode: PrefixMode,
     #[serde(default)]
@@ -216,8 +212,6 @@ impl Default for PlaybackPolicySettings {
             quiet_hours_start: default_quiet_hours_start(),
             quiet_hours_end: default_quiet_hours_end(),
             announces_turn_finish: true,
-            announces_turn_start: false,
-            introduces_sessions: false,
             prefix_mode: default_prefix_mode(),
             custom_prefix: String::new(),
             global_persona_id: None,
@@ -234,8 +228,6 @@ impl PlaybackPolicySettings {
     }
 
     pub fn sanitized(mut self) -> Self {
-        self.announces_turn_start = false;
-        self.introduces_sessions = false;
         self.quiet_hours_start = self.quiet_hours_start.min(23);
         self.quiet_hours_end = self.quiet_hours_end.min(23);
         self.custom_prefix = self.custom_prefix.trim().to_string();

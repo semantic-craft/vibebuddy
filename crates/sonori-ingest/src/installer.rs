@@ -17,6 +17,8 @@ pub enum HookInstallError {
     IoError,
 }
 
+type RawJsonState = (Map<String, Value>, Option<Vec<u8>>);
+
 #[derive(Debug, Clone)]
 pub struct HookInstaller {
     pub home: PathBuf,
@@ -343,7 +345,7 @@ impl HookInstaller {
         Ok(())
     }
 
-    fn read_json_file(&self, path: &Path) -> Result<(Map<String, Value>, Option<Vec<u8>>), HookInstallError> {
+    fn read_json_file(&self, path: &Path) -> Result<RawJsonState, HookInstallError> {
         if let Ok(meta) = fs::symlink_metadata(path) {
             if meta.file_type().is_symlink() {
                 return Err(HookInstallError::Symlink);

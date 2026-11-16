@@ -87,16 +87,29 @@ pub fn spawn_credential_worker(
     } else {
         (CredentialVault::new_for_current_process(), false)
     };
-    spawn_credential_worker_loop(
+    spawn_credential_worker_loop(CredentialWorkerConfig {
         cred_shutdown,
-        CredRecv::Tagged(cred_rx),
+        cred_rx: CredRecv::Tagged(cred_rx),
         cred_event_tx,
         cred_cache,
-        Some(cred_gens),
+        cred_gens: Some(cred_gens),
         vault,
         env_managed,
-        !is_isolated && !env_managed,
-    )
+        initial_refresh: !is_isolated && !env_managed,
+    })
+}
+
+pub(crate) type CredGenMap = Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>;
+
+struct CredentialWorkerConfig {
+    cred_shutdown: Arc<AtomicBool>,
+    cred_rx: CredRecv,
+    cred_event_tx: crate::runtime::EventSender,
+    cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    cred_gens: Option<CredGenMap>,
+    vault: CredentialVault,
+    env_managed: bool,
+    initial_refresh: bool,
 }
 
 enum CredRecv {
@@ -186,20 +199,20 @@ pub fn spawn_credential_worker_with_vault(
     env_managed: bool,
     initial_refresh: bool,
 ) -> std::io::Result<JoinHandle<()>> {
-    spawn_credential_worker_loop(
+    spawn_credential_worker_loop(CredentialWorkerConfig {
         cred_shutdown,
-        CredRecv::Untyped(cred_rx),
-        cred_event_tx.into(),
+        cred_rx: CredRecv::Untyped(cred_rx),
+        cred_event_tx: cred_event_tx.into(),
         cred_cache,
-        None,
+        cred_gens: None,
         vault,
         env_managed,
         initial_refresh,
-    )
+    })
 }
 
 fn mark_applied_and_check_latest(
-    cred_gens: &Option<Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>>,
+    cred_gens: &Option<CredGenMap>,
     provider: VoiceProvider,
     gen: u64,
 ) -> bool {
@@ -211,22 +224,25 @@ fn mark_applied_and_check_latest(
 }
 
 fn spawn_credential_worker_loop(
-    cred_shutdown: Arc<AtomicBool>,
-    cred_rx: CredRecv,
-    cred_event_tx: crate::runtime::EventSender,
-    cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
-    cred_gens: Option<Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>>,
-    vault: CredentialVault,
-    env_managed: bool,
-    initial_refresh: bool,
+    cfg: CredentialWorkerConfig,
 ) -> std::io::Result<JoinHandle<()>> {
+    let CredentialWorkerConfig {
+        cred_shutdown,
+        cred_rx,
+        cred_event_tx,
+        cred_cache,
+        cred_gens,
+        vault,
+        env_managed,
+        initial_refresh,
+    } = cfg;
     thread::Builder::new()
         .name("sonori-credential-worker".to_string())
         .spawn(move || {
             let refresh_all = |vault: &CredentialVault,
                                cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
                                tx: &crate::runtime::EventSender,
-                               gens: &Option<Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>>,
+                               gens: &Option<CredGenMap>,
                                managed: bool| {
                 for p in VoiceProvider::ALL {
                     if !p.requires_api_key() {
@@ -371,16 +387,16 @@ mod tests {
         let cache = Arc::new(Mutex::new(BTreeMap::new()));
         let cred_gens = Arc::new(Mutex::new(BTreeMap::new()));
 
-        let worker = spawn_credential_worker_loop(
-            Arc::clone(&shutdown),
-            CredRecv::Tagged(cred_rx),
-            crate::runtime::EventSender::from(raw_ev_tx),
-            Arc::clone(&cache),
-            Some(Arc::clone(&cred_gens)),
+        let worker = spawn_credential_worker_loop(CredentialWorkerConfig {
+            cred_shutdown: Arc::clone(&shutdown),
+            cred_rx: CredRecv::Tagged(cred_rx),
+            cred_event_tx: crate::runtime::EventSender::from(raw_ev_tx),
+            cred_cache: Arc::clone(&cache),
+            cred_gens: Some(Arc::clone(&cred_gens)),
             vault,
-            false,
-            false,
-        )
+            env_managed: false,
+            initial_refresh: false,
+        })
         .unwrap();
 
         cred_gens.lock().unwrap().insert(VoiceProvider::Grok, (1, 0));

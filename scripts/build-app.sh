@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${SONORI_VERSION:-0.18.0}"
-build="${SONORI_BUILD:-37}"
+version="${SONORI_VERSION:-0.19.0}"
+build="${SONORI_BUILD:-38}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]] || { echo "Invalid version or build" >&2; exit 2; }
 cargo build --release -p sonori-host-api
 if [[ -n "${FIXTURE_PRODUCTS:-}" ]]; then
@@ -35,7 +35,6 @@ cat > "$app_dir/Contents/Info.plist" <<PLIST
 PLIST
 if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Contents/Resources/AppIcon.icns"; fi
 cp LICENSE "$app_dir/Contents/Resources/LICENSE"
-if [ -d LICENSES ]; then cp -R LICENSES "$app_dir/Contents/Resources/"; fi
 if [[ -n "${SONORI_SIGN_IDENTITY:-}" ]]; then
   codesign --force --sign "$(bash scripts/stable-sign-identity.sh)" "$app_dir"
 else

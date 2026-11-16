@@ -159,8 +159,6 @@ fn state_bootstrap_persists_playback_policy_to_state_json_and_surfaces_load_save
     assert_eq!(p.quiet_hours_start, 22);
     assert_eq!(p.quiet_hours_end, 7);
     assert!(!p.announces_turn_finish);
-    assert!(!p.announces_turn_start);
-    assert!(!p.introduces_sessions);
     assert_eq!(p.prefix_mode, sonori_contract::PrefixMode::Custom);
     assert_eq!(p.custom_prefix, "【播报】");
     assert_eq!(p.global_persona_id.as_deref(), Some("sajiao"));
@@ -393,7 +391,7 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
     std::fs::write(gemini_dir.join("hooks.json"), "{ not valid json").unwrap();
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled(
+    sonori_domain::set_platform_enabled(
         "antigravity",
         true,
         &mut core.settings.preferences,

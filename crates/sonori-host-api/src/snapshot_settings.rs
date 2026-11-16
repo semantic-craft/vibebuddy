@@ -89,11 +89,9 @@ pub struct PersonasSettingsSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnnounceSettingsSnapshot {
-    pub announces_turn_start: bool,
     pub announces_turn_finish: bool,
     pub prefix_mode: PrefixMode,
     pub custom_prefix: String,
-    pub introduces_sessions: bool,
     pub quiet_hours_enabled: bool,
     pub quiet_hours_start: u8,
     pub quiet_hours_end: u8,
@@ -296,11 +294,9 @@ pub(crate) fn project_settings_with_license(
             style_prompt: core.session.core.settings.bulletin.style_prompt.clone(),
         },
         announce: AnnounceSettingsSnapshot {
-            announces_turn_start: playback.announces_turn_start,
             announces_turn_finish: playback.announces_turn_finish,
             prefix_mode: playback.prefix_mode,
             custom_prefix: playback.custom_prefix.clone(),
-            introduces_sessions: playback.introduces_sessions,
             quiet_hours_enabled: playback.quiet_hours_enabled,
             quiet_hours_start: playback.quiet_hours_start,
             quiet_hours_end: playback.quiet_hours_end,

@@ -4,7 +4,7 @@ use crate::arc::{
 use crate::types::{
     DecodeDecision, IngestError, PlatformId, SourceDecoder, MAX_DSH_FRAME_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, decode_hook_payload, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, decode_hook_payload, HookDecodeContext, IngestPayload};
 use crate::zstd::{decompress_zstd_frame, scan_zstd_frame_end};
 use serde_json::Value;
 use sonori_contract::{IngestEvent, SpeakerIdentity};
@@ -250,15 +250,18 @@ impl DshSessionFeed {
                     })
                     .unwrap_or("操作授权");
                 let native_id = format!("approval:{approval_id}");
+                let payload = IngestPayload {
+                    native_id,
+                    is_opening: false,
+                    body_text: format!("需要你确认：{label}"),
+                    task_context: None,
+                    occurred_at_secs: occurred_secs,
+                };
                 emitted.push(build_ingest_event(
                     PlatformId::DeepSeekHarness,
                     speaker,
                     &session_id,
-                    native_id,
-                    false,
-                    format!("需要你确认：{label}"),
-                    None,
-                    occurred_secs,
+                    payload,
                     received_at_secs,
                     &ctx,
                 ));
@@ -401,15 +404,18 @@ impl DshSessionFeed {
                     );
                     if !finished.text.trim().is_empty() {
                         let native_id = format!("hook:turn:{turn}");
+                        let payload = IngestPayload {
+                            native_id,
+                            is_opening: false,
+                            body_text: finished.text,
+                            task_context,
+                            occurred_at_secs: occurred_secs,
+                        };
                         emitted.push(build_ingest_event(
                             PlatformId::DeepSeekHarness,
                             speaker,
                             &session_id,
-                            native_id,
-                            false,
-                            finished.text,
-                            task_context,
-                            occurred_secs,
+                            payload,
                             received_at_secs,
                             &ctx,
                         ));

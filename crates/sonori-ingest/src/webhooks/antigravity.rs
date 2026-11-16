@@ -3,7 +3,7 @@ use crate::types::{
     sha256_hex, AntigravityRejection, DecodeDecision, IngestError, PlatformId,
     MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
 use std::path::{Component, Path, PathBuf};
@@ -313,15 +313,18 @@ pub(crate) fn decode_antigravity_object(
         "hook:{}",
         sha256_hex(format!("{turn_key}\0{joined}").as_bytes())
     );
+    let payload = IngestPayload {
+        native_id,
+        is_opening: false,
+        body_text: joined,
+        task_context,
+        occurred_at_secs: None,
+    };
     Ok(DecodeDecision::Emitted(vec![build_ingest_event(
         PlatformId::Antigravity,
         speaker,
         conversation_id,
-        native_id,
-        false,
-        joined,
-        task_context,
-        None,
+        payload,
         received_at_secs,
         ctx,
     )]))

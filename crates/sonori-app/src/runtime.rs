@@ -237,7 +237,7 @@ impl AsyncResidentRuntime {
                             } else {
                                 std::env::var_os("HOME")
                                     .map(PathBuf::from)
-                                    .or_else(|| hook_data_dir)
+                                    .or(hook_data_dir)
                                     .unwrap_or_else(|| PathBuf::from("/Users/test"))
                             };
                             let mut endpoint = HookEndpoint {
@@ -662,7 +662,7 @@ impl AsyncResidentRuntime {
                 }
             }
         }
-        let handles: Vec<_> = self.workers.drain(..).collect();
+        let handles: Vec<_> = std::mem::take(&mut self.workers);
         if handles.is_empty() {
             return;
         }

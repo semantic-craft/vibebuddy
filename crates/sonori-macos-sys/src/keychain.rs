@@ -75,11 +75,11 @@ impl SecurityFrameworkKeychain {
             *const std::ffi::c_void,
         ) -> *const std::ffi::c_void;
 
-        let cls = unsafe { objc_getClass(b"NSString\0".as_ptr().cast()) };
-        let alloc_sel = unsafe { sel_registerName(b"alloc\0".as_ptr().cast()) };
+        let cls = unsafe { objc_getClass(c"NSString".as_ptr()) };
+        let alloc_sel = unsafe { sel_registerName(c"alloc".as_ptr()) };
         let init_sel =
-            unsafe { sel_registerName(b"initWithBytes:length:encoding:\0".as_ptr().cast()) };
-        let autorelease_sel = unsafe { sel_registerName(b"autorelease\0".as_ptr().cast()) };
+            unsafe { sel_registerName(c"initWithBytes:length:encoding:".as_ptr()) };
+        let autorelease_sel = unsafe { sel_registerName(c"autorelease".as_ptr()) };
         let msg_no_arg: MsgSendNoArg =
             unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
         let msg_init: MsgSendBytesLenEnc =
@@ -97,8 +97,8 @@ impl SecurityFrameworkKeychain {
             *const std::ffi::c_void,
             usize,
         ) -> *const std::ffi::c_void;
-        let cls = unsafe { objc_getClass(b"NSData\0".as_ptr().cast()) };
-        let sel = unsafe { sel_registerName(b"dataWithBytes:length:\0".as_ptr().cast()) };
+        let cls = unsafe { objc_getClass(c"NSData".as_ptr()) };
+        let sel = unsafe { sel_registerName(c"dataWithBytes:length:".as_ptr()) };
         let msg: MsgSendBytesLen =
             unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
         unsafe { msg(cls, sel, s.as_ptr().cast(), s.len()) }
@@ -109,8 +109,8 @@ impl SecurityFrameworkKeychain {
             *const std::ffi::c_void,
             *const std::ffi::c_void,
         ) -> *const std::ffi::c_void;
-        let cls = unsafe { objc_getClass(b"NSMutableDictionary\0".as_ptr().cast()) };
-        let sel = unsafe { sel_registerName(b"dictionary\0".as_ptr().cast()) };
+        let cls = unsafe { objc_getClass(c"NSMutableDictionary".as_ptr()) };
+        let sel = unsafe { sel_registerName(c"dictionary".as_ptr()) };
         let msg: MsgSendNoArg =
             unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
         unsafe { msg(cls, sel) }
@@ -128,7 +128,7 @@ impl SecurityFrameworkKeychain {
             *const std::ffi::c_void,
         );
         if !dict.is_null() && !key.is_null() && !val.is_null() {
-            let sel = unsafe { sel_registerName(b"setObject:forKey:\0".as_ptr().cast()) };
+            let sel = unsafe { sel_registerName(c"setObject:forKey:".as_ptr()) };
             let msg: MsgSendSet =
                 unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
             unsafe { msg(dict, sel, val, key) };
@@ -147,7 +147,7 @@ impl SecurityFrameworkKeychain {
         if dict.is_null() || key.is_null() {
             return std::ptr::null();
         }
-        let sel = unsafe { sel_registerName(b"objectForKey:\0".as_ptr().cast()) };
+        let sel = unsafe { sel_registerName(c"objectForKey:".as_ptr()) };
         let msg: MsgSendGet =
             unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
         unsafe { msg(dict, sel, key) }
@@ -202,8 +202,8 @@ impl KeychainBackend for SecurityFrameworkKeychain {
             let value = if data_obj.is_null() {
                 String::new()
             } else {
-                let bytes_sel = sel_registerName(b"bytes\0".as_ptr().cast());
-                let len_sel = sel_registerName(b"length\0".as_ptr().cast());
+                let bytes_sel = sel_registerName(c"bytes".as_ptr());
+                let len_sel = sel_registerName(c"length".as_ptr());
                 let msg_ptr: MsgSendPtr =
                     std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
                 let msg_len: MsgSendLen =
@@ -221,7 +221,7 @@ impl KeychainBackend for SecurityFrameworkKeychain {
             let label = if label_obj.is_null() {
                 None
             } else {
-                let utf8_sel = sel_registerName(b"UTF8String\0".as_ptr().cast());
+                let utf8_sel = sel_registerName(c"UTF8String".as_ptr());
                 let msg_cstr: MsgSendCstr =
                     std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
                 let c_ptr = msg_cstr(label_obj, utf8_sel);

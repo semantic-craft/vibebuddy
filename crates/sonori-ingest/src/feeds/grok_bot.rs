@@ -2,7 +2,7 @@ use crate::types::{
     base32_decode_utf8, base32_encode_lower, IngestError,
     PlatformId, SourceDecoder, MAX_GROK_BOT_BLOB_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sonori_contract::{IngestEvent, SpeakerIdentity};
@@ -170,7 +170,7 @@ impl GrokBotFeed {
             };
 
             let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
-            let extracted: Option<(bool, String)> = match kind {
+            let extracted: Option<String> = match kind {
                 "send-message" => {
                     let no_deliver_to =
                         obj.get("deliverTo").map(Value::is_null).unwrap_or(true);
@@ -185,7 +185,7 @@ impl GrokBotFeed {
                     if no_deliver_to && valid_author && is_text {
                         if let Some(c) = content {
                             if !c.trim().is_empty() && c.len() <= MAX_TEXT_BYTES {
-                                Some((false, c.to_string()))
+                                Some(c.to_string())
                             } else {
                                 None
                             }
@@ -199,7 +199,7 @@ impl GrokBotFeed {
                 _ => None,
             };
 
-            let Some((is_opening, body)) = extracted else {
+            let Some(body) = extracted else {
                 continue;
             };
             if seq > max_seq {
@@ -208,16 +208,19 @@ impl GrokBotFeed {
             if seq <= floor || ts_ms < self.since_ms {
                 continue;
             }
-            let native_id = format!("{}:{id}", if is_opening { "start" } else { "bot" });
+            let native_id = format!("bot:{id}");
+            let payload = IngestPayload {
+                native_id,
+                is_opening: false,
+                body_text: body,
+                task_context: None,
+                occurred_at_secs: Some(ts_ms.div_euclid(1000)),
+            };
             emitted.push(build_ingest_event(
                 PlatformId::GrokBot,
                 speaker.clone(),
                 bot,
-                native_id,
-                is_opening,
-                body,
-                None,
-                Some(ts_ms.div_euclid(1000)),
+                payload,
                 received_at_secs,
                 &ctx,
             ));

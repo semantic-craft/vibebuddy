@@ -18,15 +18,17 @@ fn report(id: &str) -> IngestEvent {
 
 #[test]
 fn speaker_mute_gates_speech_but_retains_receipts() {
-    for intent in [UserIntent::SetSpeakerMuted { speaker: SpeakerIdentity::platform_speaker("codex"), muted: true }] {
-        let mut core = CoreState::default();
-        assert!(core.apply(DomainCommand::ingest(report("audible")), 100).iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })));
-        core.apply(DomainCommand::Intent(intent), 101);
-        let effects = core.apply(DomainCommand::ingest(report("silent")), 102);
-        assert!(!effects.iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })), "disabled preference still emitted speech");
-        assert!(core.ephemeral.reports.iter().any(|receipt| receipt.report_id == "silent"));
-        assert!(!core.ephemeral.queued_report_ids.contains(&"silent".to_string()));
-    }
+    let intent = UserIntent::SetSpeakerMuted {
+        speaker: SpeakerIdentity::platform_speaker("codex"),
+        muted: true,
+    };
+    let mut core = CoreState::default();
+    assert!(core.apply(DomainCommand::ingest(report("audible")), 100).iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })));
+    core.apply(DomainCommand::Intent(intent), 101);
+    let effects = core.apply(DomainCommand::ingest(report("silent")), 102);
+    assert!(!effects.iter().any(|effect| matches!(effect, DomainEffect::SynthesizeAndSpeak { .. })), "disabled preference still emitted speech");
+    assert!(core.ephemeral.reports.iter().any(|receipt| receipt.report_id == "silent"));
+    assert!(!core.ephemeral.queued_report_ids.contains(&"silent".to_string()));
 }
 
 #[test]
@@ -124,17 +126,6 @@ fn playback_policy_gating_suppresses_speech_while_retaining_inbox_and_bulletin()
     assert_suppressed(&mut core, "qh-2330", 23 * 3600 + 1800);
     assert_suppressed(&mut core, "qh-0730", 7 * 3600 + 1800);
     assert_audible(&mut core, "qh-1200", 12 * 3600);
-
-    core.apply(
-        DomainCommand::Intent(UserIntent::SetAnnouncesTurnStart { enabled: true }),
-        27,
-    );
-    core.apply(
-        DomainCommand::Intent(UserIntent::SetIntroducesSessions { enabled: true }),
-        28,
-    );
-    assert!(!core.settings.playback.announces_turn_start);
-    assert!(!core.settings.playback.introduces_sessions);
 }
 
 #[test]
@@ -217,8 +208,6 @@ fn platform_delivery_inherits_to_project_speakers_and_deserializes_null_entries(
     assert!(parsed.playback.quiet_hours_enabled);
     assert_eq!(parsed.playback.quiet_hours_start, 23);
     assert_eq!(parsed.playback.quiet_hours_end, 8);
-    assert!(!parsed.playback.announces_turn_start);
-    assert!(!parsed.playback.introduces_sessions);
 }
 
 #[test]

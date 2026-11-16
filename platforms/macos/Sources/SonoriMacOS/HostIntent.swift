@@ -21,13 +21,10 @@ public enum HostIntent: Equatable, Sendable {
     case setShowMenuBar(Bool)
     case setAutomaticSpeech(Bool)
     case setQuietHours(enabled: Bool, startHour: UInt8, endHour: UInt8)
-    case setAnnouncesTurnStart(Bool)
     case setAnnouncesTurnFinish(Bool)
     case setPrefixMode(mode: PrefixMode, customPrefix: String)
-    case setIntroducesSessions(Bool)
     case previewAnnouncementSample
     case triggerVoiceProviderAction(provider: VoiceProviderId, action: ProviderAction)
-    case triggerSummaryAction(ProviderAction)
     case selectSummaryProvider(SummaryProvider)
     case selectSummaryForm(SummaryForm)
     case setGlobalPersona(String?)
@@ -133,20 +130,14 @@ public enum HostIntent: Equatable, Sendable {
             return ["intent": "setAutomaticSpeech", "enabled": e]
         case .setQuietHours(let e, let start, let end):
             return ["intent": "setQuietHours", "enabled": e, "start_hour": start, "end_hour": end]
-        case .setAnnouncesTurnStart(let e):
-            return ["intent": "setAnnouncesTurnStart", "enabled": e]
         case .setAnnouncesTurnFinish(let e):
             return ["intent": "setAnnouncesTurnFinish", "enabled": e]
         case .setPrefixMode(let m, let prefix):
             return ["intent": "setPrefixMode", "mode": m.rawValue, "custom_prefix": prefix]
-        case .setIntroducesSessions(let e):
-            return ["intent": "setIntroducesSessions", "enabled": e]
         case .previewAnnouncementSample:
             return ["intent": "previewAnnouncementSample"]
         case .triggerVoiceProviderAction(let prov, let act):
             return ["intent": "triggerVoiceProviderAction", "provider": prov.rawValue, "action": act.rawValue]
-        case .triggerSummaryAction(let act):
-            return ["intent": "triggerSummaryAction", "action": act.rawValue]
         case .selectSummaryProvider(let prov):
             return ["intent": "selectSummaryProvider", "provider": prov.rawValue]
         case .selectSummaryForm(let form):

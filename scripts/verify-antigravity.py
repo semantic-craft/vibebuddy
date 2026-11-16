@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 import tempfile
 import time
 
@@ -45,6 +46,7 @@ def main() -> int:
             proc = subprocess.run(
                 [
                     sys.executable,
+                    "-B",
                     str(INSTALLER),
                     "install",
                     "--home",
@@ -66,6 +68,7 @@ def main() -> int:
         subprocess.run(
             [
                 sys.executable,
+                "-B",
                 str(INSTALLER),
                 "install",
                 "--home",
@@ -97,6 +100,7 @@ def main() -> int:
         child = subprocess.Popen(
             [
                 sys.executable,
+                "-B",
                 str(LIFECYCLE),
                 "run",
                 "--app",

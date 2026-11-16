@@ -27,7 +27,7 @@ Grok Bot（桌面聊天 App）没有本机 Hook：在「设置 › 平台」开�
 
 Herdr（终端里跑多个智能体的工作区）只报告智能体状态：在「设置 › 平台」开启后，Sonori 连接 Herdr 的本机 socket，智能体完成和等你确认时各播一句固定短句，不读窗格内容；每个智能体在每个项目是一位说话者。已由 Sonori 原生接入的智能体平台在 Herdr 里不重复播。
 
-说话者与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。当前版本只加载 Rust 设置格式，不再导入旧 SQLite 数据。偏好 bundle ID 为 `com.sonori.agentvoice`；Hook 接收仅监听本机回环端口；内置 GitHub Releases 自动更新检查，正式版经 SHA-256、Developer ID 签名与公证校验后支持原位替换并在 `.Sonori-backups` 保留最近 3 份 `.zip` 备份；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报。全文最多朗读 11800 字符，超长明确失败且保留原文。云端语音合成失败明确报告原因，不静默降级为系统声音。
+说话者与设置保存在 `~/Library/Application Support/Sonori/state.json`；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。当前版本只加载 Rust 设置格式，不再导入旧 SQLite 数据。偏好 bundle ID 为 `com.sonori.agentvoice`；Hook 接收仅监听本机回环端口；内置 GitHub Releases 自动更新检查，正式版经 SHA-256、Developer ID 签名与公证校验后支持原位替换并在 `.Sonori-backups` 保留最近 3 份 `.zip` 备份；安装后可在通用设置显式启用独立登录项；可选文本服务凭据独立存于 `com.sonori.agentvoice.text-service` 钥匙串，声音服务商凭据分别存于 `com.sonori.agentvoice.voice.<provider>`。重启不保留队列和回报。单条原始回报正文上限 256 KiB，摘要按语种与播报层级限制句数与字数；超限或不合规明确报原因，不静默截断。云端语音合成失败明确报告原因，不静默降级为系统声音。
 
 `scripts/build-app.sh` 生成供本地开发与 QA 验收的 ad-hoc 或 Apple Development 签名 App；`scripts/notarize-release.sh` 生成经 Developer ID 签名与公证的发行归档。运行产物不需要 Swift、Python、源码 checkout 或个人 API Key。
 

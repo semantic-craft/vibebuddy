@@ -15,7 +15,7 @@ Sonori 使用 Rust 内核、版本化 C ABI 与 macOS 原生 AppKit／SwiftUI �
 | `sonori-host-api` | C ABI 生命周期、快照投影与用户意图派发 |
 | `platforms/macos` | AppKit 菜单栏／窗口／胶囊／Dock 与 SwiftUI 内容 |
 
-Rust 拥有业务状态。宿主通过 `SonoriBridge` 调用 `sonori_runtime_*` 接口，按 revision 变化读取 `WorkbenchSnapshot`，通过类型化意图修改状态。ABI 头文件在 `crates/sonori-host-api/include/sonori_client.h`。
+Rust 拥有业务状态。宿主通过 `SonoriBridge` 初次获取完整快照，后续由 `sonori_runtime_wakeup_fd` 驱动事件唤醒与零空转轮询，按 revision 读取增量 `WorkbenchSurfacePatch`，后台由 `PathProber` 异步探测工作区路径与有效性，通过类型化意图修改状态。ABI 头文件在 `crates/sonori-host-api/include/sonori_client.h`。
 
 AppKit 管理窗口生命周期与不抢焦点的胶囊；SwiftUI 渲染阵容、设置和引导。关闭全部窗口后恢复菜单栏常驻；宿主不另写声音继承、来源识别或网络供应商逻辑。
 

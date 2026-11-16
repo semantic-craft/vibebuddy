@@ -467,9 +467,14 @@ pub fn parse_decision_triage_response(
     })
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct TriageEndpoint<'a> {
+    pub url: &'a str,
+    pub timeout_secs: f64,
+}
+
 pub fn resolve_editorial_plan_with_endpoint(
-    endpoint_url: &str,
-    timeout_secs: f64,
+    endpoint: TriageEndpoint<'_>,
     raw_text: &str,
     task_context: Option<&str>,
     prepared_status: bool,
@@ -486,7 +491,7 @@ pub fn resolve_editorial_plan_with_endpoint(
     }
     let (_, headers, body) =
         build_decision_triage_request(key, raw_text, task_context, speaker_title);
-    match MacosHttpClient::execute(endpoint_url, "POST", &headers, &body, timeout_secs) {
+    match MacosHttpClient::execute(endpoint.url, "POST", &headers, &body, endpoint.timeout_secs) {
         Ok((status, _, resp_body)) => {
             parse_decision_triage_response(status, &resp_body, task_context).unwrap_or(local)
         }
@@ -503,8 +508,10 @@ pub fn resolve_editorial_plan(
     gemini_api_key: Option<&str>,
 ) -> EditorialPlan {
     resolve_editorial_plan_with_endpoint(
-        GEMINI_DECISIONS_URL,
-        DECISION_TRIAGE_TIMEOUT_SECS,
+        TriageEndpoint {
+            url: GEMINI_DECISIONS_URL,
+            timeout_secs: DECISION_TRIAGE_TIMEOUT_SECS,
+        },
         raw_text,
         task_context,
         prepared_status,
@@ -706,8 +713,10 @@ mod tests {
 
         let endpoint = format!("http://127.0.0.1:{port}/v1beta/decisions");
         let live_plan = resolve_editorial_plan_with_endpoint(
-            &endpoint,
-            2.0,
+            TriageEndpoint {
+                url: &endpoint,
+                timeout_secs: 2.0,
+            },
             "普通推进说明。",
             Some(ctx),
             false,
@@ -740,8 +749,10 @@ mod tests {
         let expected_local = plan_locally(raw_text, Some(ctx), false);
         let started = Instant::now();
         let timed_out_plan = resolve_editorial_plan_with_endpoint(
-            &slow_endpoint,
-            0.2,
+            TriageEndpoint {
+                url: &slow_endpoint,
+                timeout_secs: 0.2,
+            },
             raw_text,
             Some(ctx),
             false,

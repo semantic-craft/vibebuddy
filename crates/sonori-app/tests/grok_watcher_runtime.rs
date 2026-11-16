@@ -342,7 +342,7 @@ fn transcript_before_roster_is_ingested_once_roster_lands() {
     });
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled("grok-bot", true, &mut core.settings.preferences);
+    sonori_domain::set_platform_enabled("grok-bot", true, &mut core.settings.preferences);
     let runtime = AsyncResidentRuntime::start_with_roots(
         AsyncResidentRuntimeConfig {
             is_isolated: true,
@@ -414,7 +414,7 @@ fn isolated_mode_without_override_and_symlinked_dir_are_hermetic_and_safe() {
     symlink(&real_target, &link_dir).expect("create symlinked dir");
 
     let mut core = CoreState::default();
-    let _ = sonori_domain::set_platform_enabled("grok-bot", true, &mut core.settings.preferences);
+    sonori_domain::set_platform_enabled("grok-bot", true, &mut core.settings.preferences);
     let runtime = AsyncResidentRuntime::start_with_roots(
         AsyncResidentRuntimeConfig {
             is_isolated: true,

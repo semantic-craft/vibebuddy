@@ -25,9 +25,8 @@ class RegistrationTests(unittest.TestCase):
         self.home = Path(self.temp.name).resolve()
         self.root = self.home / "checkout"
         self.standard = self.root / "dist/Sonori.app"
-        self.development = self.root / "dist/development/Sonori.app"
         self.installed = self.home / "Applications/Sonori.app"
-        for path in (self.standard, self.development, self.installed):
+        for path in (self.standard, self.installed):
             self.bundle(path)
         for patcher in (patch.object(registration, "ROOT", self.root), patch.object(Path, "home", return_value=self.home)):
             patcher.start()
@@ -43,7 +42,7 @@ class RegistrationTests(unittest.TestCase):
     def test_install_finish_only_targets_this_checkout(self, processes, run):
         self.assertEqual(registration.finish(installed=str(self.installed)), 0)
         self.assertEqual([call.args[0][1:] for call in run.call_args_list], [
-            ["-f", str(self.installed)], ["-u", str(self.standard)], ["-u", str(self.development)]])
+            ["-f", str(self.installed)], ["-u", str(self.standard)]])
         self.assertTrue(self.standard.exists())
 
     @patch.object(registration.subprocess, "run")
@@ -92,19 +91,21 @@ class RegistrationTests(unittest.TestCase):
 
     @patch.object(registration.subprocess, "check_output", return_value="")
     def test_first_unregister_failure_still_attempts_next_and_retains_first_error(self, processes):
+        backup = self.home / "Applications/.Sonori-backups/example/Sonori.app"
+        self.bundle(backup)
         first = subprocess.CalledProcessError(7, "first-unregister")
         with patch.object(registration.subprocess, "run", side_effect=[first, None]) as run:
             with self.assertRaises(subprocess.CalledProcessError) as caught:
-                registration.finish()
+                registration.finish(retired=[str(backup)])
         self.assertIs(caught.exception, first)
         self.assertEqual([call.args[0][1:] for call in run.call_args_list], [
-            ["-u", str(self.standard)], ["-u", str(self.development)]])
+            ["-u", str(self.standard)], ["-u", str(backup)]])
 
     @patch.object(registration.subprocess, "run")
     @patch.object(registration.subprocess, "check_output", return_value="")
     def test_build_hook_does_not_register_or_touch_other_output(self, processes, run):
-        registration.finish(generated="development")
-        run.assert_called_once_with([registration.LSREGISTER, "-u", str(self.development)], check=True)
+        registration.finish(generated="standard")
+        run.assert_called_once_with([registration.LSREGISTER, "-u", str(self.standard)], check=True)
 
     @patch.object(registration.subprocess, "run")
     def test_foreign_bundle_and_retired_installed_path_rejected(self, run):

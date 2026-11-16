@@ -50,6 +50,7 @@ impl VerificationSession {
         let lock_path = directory.join(Self::LOCK_FILE);
         let lock_file = OpenOptions::new()
             .create(true)
+            .truncate(false)
             .read(true)
             .write(true)
             .open(&lock_path)
@@ -107,14 +108,12 @@ impl VerificationSession {
             let Ok(lock_file) = OpenOptions::new().read(true).write(true).open(&lock_path) else {
                 continue;
             };
-            if try_exclusive_flock(&lock_file) {
-                if Self::is_owned_candidate(&path, current_uid) {
-                    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        remove_preference_plist_if_exists(name);
-                    }
-                    let _ = fs::remove_dir_all(&path);
-                    recovered.push(path);
+            if try_exclusive_flock(&lock_file) && Self::is_owned_candidate(&path, current_uid) {
+                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                    remove_preference_plist_if_exists(name);
                 }
+                let _ = fs::remove_dir_all(&path);
+                recovered.push(path);
             }
         }
         Ok(recovered)
@@ -273,17 +272,17 @@ pub fn sha256_digest(input: &[u8]) -> [u8; 32] {
     ];
 
     let bit_len = (input.len() as u64).wrapping_mul(8);
-    let mut msg = Vec::with_capacity(((input.len() + 9 + 63) / 64) * 64);
+    let mut msg = Vec::with_capacity((input.len() + 9).div_ceil(64) * 64);
     msg.extend_from_slice(input);
     msg.push(0x80);
-    while (msg.len() + 8) % 64 != 0 {
+    while !(msg.len() + 8).is_multiple_of(64) {
         msg.push(0x00);
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
-        for (i, word) in chunk.chunks_exact(4).enumerate() {
+        for (i, word) in chunk.as_chunks::<4>().0.iter().enumerate() {
             w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
         }
         for i in 16..64 {

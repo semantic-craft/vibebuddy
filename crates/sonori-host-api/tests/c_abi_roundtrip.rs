@@ -321,8 +321,8 @@ fn c_abi_intent_roundtrip_bell_states_and_monotonic_revision() {
     assert_eq!(snap_ui.voice_drawer.active_tab, DrawerTabId::Announce);
     assert_eq!(snap_ui.settings.active_tab, SettingsTabId::Status);
     assert_eq!(snap_ui.settings.about.app_name, "Sonori");
-    assert_eq!(snap_ui.settings.about.version, "0.18.0");
-    assert_eq!(snap_ui.settings.about.build, "37");
+    assert_eq!(snap_ui.settings.about.version, "0.19.0");
+    assert_eq!(snap_ui.settings.about.build, "38");
     assert_eq!(snap_ui.settings.about.license_spdx, "MIT");
     assert!(snap_ui.settings.about.update.auto_check_enabled);
     assert_eq!(snap_ui.onboarding.current_step, OnboardingStep::Voice);

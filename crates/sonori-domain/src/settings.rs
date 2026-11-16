@@ -263,14 +263,10 @@ impl DomainSettings {
         }
         self.speakers = clean_speakers;
 
-        self.pinned_speakers = self
-            .pinned_speakers
-            .into_iter()
-            .filter(|sp| {
-                is_canonical_platform(&sp.source)
-                    && (sp.is_platform_speaker() || sp.is_project_speaker())
-            })
-            .collect();
+        self.pinned_speakers.retain(|sp| {
+            is_canonical_platform(&sp.source)
+                && (sp.is_platform_speaker() || sp.is_project_speaker())
+        });
         let legacy_preset = self.bulletin.legacy_style_preset.take();
         self.bulletin = self.bulletin.sanitized();
         self.playback = self.playback.sanitized();

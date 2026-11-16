@@ -279,7 +279,6 @@ impl IntentDirtyPlan {
             UserIntent::CloseWindow { .. }
             | UserIntent::PreviewAnnouncementSample
             | UserIntent::TriggerVoiceProviderAction { .. }
-            | UserIntent::TriggerSummaryAction { .. }
             | UserIntent::PreviewPersona { .. } => {}
             UserIntent::SelectSummaryProvider { .. } | UserIntent::SelectSummaryForm { .. } => {
                 self.settings = true;
@@ -290,10 +289,8 @@ impl IntentDirtyPlan {
             | UserIntent::SetShowTopCapsule { .. }
             | UserIntent::SetAutomaticSpeech { .. }
             | UserIntent::SetQuietHours { .. }
-            | UserIntent::SetAnnouncesTurnStart { .. }
             | UserIntent::SetAnnouncesTurnFinish { .. }
             | UserIntent::SetPrefixMode { .. }
-            | UserIntent::SetIntroducesSessions { .. }
             | UserIntent::SetDecisionTriageEnabled { .. } => {
                 self.settings = true;
             }

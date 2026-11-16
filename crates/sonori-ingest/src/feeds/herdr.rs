@@ -2,7 +2,7 @@ use crate::types::{
     IngestError, PlatformId, SourceDecoder,
     MAX_HERDR_LINE_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext};
+use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sonori_contract::{IngestEvent, SpeakerIdentity};
@@ -149,7 +149,7 @@ impl HerdrFeed {
         }
         let previous = pane.status;
         pane.status = status;
-        let (is_opening, kind, body_text) = match status {
+        let (kind, body_text) = match status {
             HerdrPaneStatus::Working => {
                 pane.in_turn = true;
                 return None;
@@ -159,14 +159,14 @@ impl HerdrFeed {
                     return None;
                 }
                 pane.in_turn = true;
-                (false, "blocked", "在等你确认。".to_string())
+                ("blocked", "在等你确认。".to_string())
             }
             HerdrPaneStatus::Idle | HerdrPaneStatus::Done => {
                 if !pane.in_turn {
                     return None;
                 }
                 pane.in_turn = false;
-                (false, "done", "完成了。".to_string())
+                ("done", "完成了。".to_string())
             }
             HerdrPaneStatus::Unknown => return None,
         };
@@ -196,15 +196,18 @@ impl HerdrFeed {
         {
             ctx.client_env.herdr_socket_path = Some(sock.to_string());
         }
+        let payload = IngestPayload {
+            native_id,
+            is_opening: false,
+            body_text,
+            task_context: None,
+            occurred_at_secs: Some(occurred_at_ms.div_euclid(1000)),
+        };
         let mut ev = build_ingest_event(
             PlatformId::Herdr,
             speaker,
             &pane.terminal,
-            native_id,
-            is_opening,
-            body_text,
-            None,
-            Some(occurred_at_ms.div_euclid(1000)),
+            payload,
             received_at_secs,
             &ctx,
         );
