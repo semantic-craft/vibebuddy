@@ -410,21 +410,37 @@ fn c_abi_credential_vault_actions_and_error_codes() {
     }
     assert_eq!(grok_after.connection_state, ProviderConnectionState::NotConnected);
 
-    assert_eq!(
-        cred_action_json(rt, json!({ "action": "refreshCredentials" })),
-        SONORI_STATUS_OK
-    );
-    assert_eq!(
-        cred_action_json(
-            rt,
-            json!({
-                "action": "saveVoiceKey",
-                "provider": "grok",
-                "secret": "   "
-            })
-        ),
-        SONORI_STATUS_ERR_JSON
-    );
+    let provider_state = |snap: &WorkbenchSnapshot, p: VoiceProvider| {
+        snap.settings.voices.providers.iter().find(|r| r.provider == p).unwrap().connection_state.clone()
+    };
+    assert_eq!(cred_action_json(rt, json!({ "action": "refreshCredentials" })), SONORI_STATUS_OK);
+    assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "qwen", "secret": "qwen-test-key" })), SONORI_STATUS_OK);
+    assert_eq!(cred_action_json(rt, json!({ "action": "saveSummaryKey", "provider": "deepseek", "secret": "ds-summary-key" })), SONORI_STATUS_OK);
+    let after_summary_save = read_snapshot(rt);
+    assert_eq!(after_summary_save.settings.voices.summary_provider, sonori_contract::SummaryProvider::Deepseek);
+    assert!(after_summary_save.settings.voices.summary_connected);
+    assert_eq!(provider_state(&after_summary_save, VoiceProvider::Deepseek), ProviderConnectionState::Verified { env_managed: false });
+
+    assert_eq!(cred_action_json(rt, json!({ "action": "deleteSummaryKey", "provider": "deepseek" })), SONORI_STATUS_OK);
+    let after_summary_delete = read_snapshot(rt);
+    assert_eq!(provider_state(&after_summary_delete, VoiceProvider::Deepseek), ProviderConnectionState::NotConnected);
+    assert!(after_summary_delete.settings.voices.summary_connected);
+
+    assert_eq!(cred_action_json(rt, json!({ "action": "deleteVoiceKey", "provider": "qwen" })), SONORI_STATUS_OK);
+    assert!(!read_snapshot(rt).settings.voices.summary_connected);
+
+    assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "deepseek", "secret": "ds-audition-key" })), SONORI_STATUS_OK);
+    assert_eq!(dispatch_json(rt, json!({ "intent": "triggerVoiceProviderAction", "provider": "deepseek", "action": "test" })), SONORI_STATUS_OK);
+    let audition_start = std::time::Instant::now();
+    while !matches!(provider_state(&read_snapshot(rt), VoiceProvider::Deepseek), ProviderConnectionState::IsolatedReady { .. }) {
+        assert!(audition_start.elapsed() < std::time::Duration::from_secs(2));
+        unsafe { sonori_runtime_poll_revision(rt) };
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(cred_action_json(rt, json!({ "action": "refreshCredentials" })), SONORI_STATUS_OK);
+    assert!(matches!(provider_state(&read_snapshot(rt), VoiceProvider::Deepseek), ProviderConnectionState::IsolatedReady { .. }));
+
+    assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "grok", "secret": "   " })), SONORI_STATUS_ERR_JSON);
     let malformed = CString::new("{malformed").unwrap();
     assert_eq!(
         unsafe { sonori_runtime_dispatch_intent_json(rt, malformed.as_ptr()) },

@@ -55,13 +55,8 @@ impl From<mpsc::Sender<RuntimeEvent>> for EventSender {
 
 #[derive(Debug, Clone)]
 pub enum RuntimeCommand {
-    SaveProviderSecret {
-        provider: VoiceProvider,
-        secret: String,
-    },
-    DeleteProviderSecret {
-        provider: VoiceProvider,
-    },
+    SaveProviderSecret { provider: VoiceProvider, secret: String },
+    DeleteProviderSecret { provider: VoiceProvider },
     RefreshCredentials,
     SetDecisionTriageEnabled(bool),
     SynthesizeAndPlay {
@@ -116,15 +111,8 @@ pub enum RuntimeCommand {
 #[derive(Debug, Clone)]
 pub enum RuntimeEvent {
     HookIngest(Vec<IngestEvent>),
-    HookBindFailed {
-        port: u16,
-        error: String,
-    },
-    CredentialStatusUpdated {
-        provider: VoiceProvider,
-        state: sonori_contract::ProviderConnectionState,
-        error: Option<String>,
-    },
+    HookBindFailed { port: u16, error: String },
+    CredentialStatusUpdated { provider: VoiceProvider, state: sonori_contract::ProviderConnectionState, error: Option<String> },
     ProviderAuditionFinished {
         provider: VoiceProvider,
         error: Option<sonori_contract::SpeechErrorCode>,
@@ -144,6 +132,7 @@ pub enum RuntimeEvent {
     PlaybackTransition(PlaybackTransition),
     UpdateStateChanged(sonori_contract::UpdateSnapshotState),
     UpdateRelaunchReady,
+    SettingsPersisted { error: Option<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -176,7 +165,9 @@ pub struct AsyncResidentRuntime {
     audio_cancel_epoch: Arc<AtomicU64>,
     cancelled_reports: Arc<Mutex<BTreeSet<String>>>,
     decision_triage_enabled: Arc<AtomicBool>,
-    cred_tx: mpsc::Sender<RuntimeCommand>,
+    key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    cred_gens: Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>,
+    cred_tx: mpsc::Sender<(u64, RuntimeCommand)>,
     editorial_tx: mpsc::Sender<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
     event_tx: EventSender,
@@ -210,12 +201,14 @@ impl AsyncResidentRuntime {
         let event_wake_pipe = WakePipe::new().ok();
         let (raw_event_tx, event_rx) = mpsc::channel::<RuntimeEvent>();
         let event_tx = EventSender::new(raw_event_tx, event_wake_pipe.as_ref().map(WakePipe::sender));
-        let (cred_tx, cred_rx) = mpsc::channel::<RuntimeCommand>();
+        let (cred_tx, cred_rx) = mpsc::channel::<(u64, RuntimeCommand)>();
         let (editorial_tx, editorial_rx) = mpsc::channel::<EditorialCommand>();
         let (audio_tx, audio_rx) = mpsc::channel::<AudioWorkerCommand>();
         let (source_coord_tx, source_coord_rx) = mpsc::channel::<SourceCoordinatorCommand>();
         let (updater_tx, updater_rx) = mpsc::channel::<crate::updater::UpdaterCommand>();
         let key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>> =
+            Arc::new(Mutex::new(BTreeMap::new()));
+        let cred_gens: Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
         let source_state = Arc::new(Mutex::new(SourceCoordinatorState {
             prefs: config.source_preferences.clone(),
@@ -354,6 +347,7 @@ impl AsyncResidentRuntime {
             cred_rx,
             event_tx.clone(),
             Arc::clone(&key_cache),
+            Arc::clone(&cred_gens),
             config.is_isolated,
         ) {
             workers.push(cred_handle);
@@ -415,6 +409,8 @@ impl AsyncResidentRuntime {
             audio_cancel_epoch,
             cancelled_reports,
             decision_triage_enabled,
+            key_cache,
+            cred_gens,
             cred_tx,
             editorial_tx,
             audio_tx,
@@ -454,6 +450,10 @@ impl AsyncResidentRuntime {
         self.bound_hook_port
     }
 
+    pub fn event_sender(&self) -> EventSender {
+        self.event_tx.clone()
+    }
+
     pub fn source_epoch(&self, platform_id: &str) -> u64 {
         self.source_state.lock().ok().and_then(|s| s.epochs.get(platform_id).copied()).unwrap_or(0)
     }
@@ -478,12 +478,40 @@ impl AsyncResidentRuntime {
         transitioned
     }
 
+    fn next_cred_gen(&self, provider: VoiceProvider) -> u64 {
+        let mut gens = self.cred_gens.lock().unwrap();
+        let entry = gens.entry(provider).or_insert((0, 0));
+        entry.0 = entry.0.saturating_add(1);
+        entry.0
+    }
+
+    fn rollback_cred_gen(&self, provider: VoiceProvider, expected: u64) {
+        let mut gens = self.cred_gens.lock().unwrap();
+        if let Some(entry) = gens.get_mut(&provider) {
+            if entry.0 == expected {
+                entry.0 = entry.1;
+            }
+        }
+    }
+
     pub fn dispatch(&self, cmd: RuntimeCommand) {
         match cmd {
-            RuntimeCommand::SaveProviderSecret { .. }
-            | RuntimeCommand::DeleteProviderSecret { .. }
-            | RuntimeCommand::RefreshCredentials => {
-                let _ = self.cred_tx.send(cmd);
+            RuntimeCommand::SaveProviderSecret { provider, ref secret } => {
+                self.key_cache.lock().unwrap().insert(provider, secret.clone());
+                let gen = self.next_cred_gen(provider);
+                if self.cred_tx.send((gen, cmd)).is_err() {
+                    self.rollback_cred_gen(provider, gen);
+                }
+            }
+            RuntimeCommand::DeleteProviderSecret { provider } => {
+                self.key_cache.lock().unwrap().remove(&provider);
+                let gen = self.next_cred_gen(provider);
+                if self.cred_tx.send((gen, cmd)).is_err() {
+                    self.rollback_cred_gen(provider, gen);
+                }
+            }
+            RuntimeCommand::RefreshCredentials => {
+                let _ = self.cred_tx.send((0, cmd));
             }
             RuntimeCommand::SetDecisionTriageEnabled(enabled) => {
                 self.set_decision_triage_enabled(enabled);
@@ -627,7 +655,7 @@ impl AsyncResidentRuntime {
             RuntimeCommand::Shutdown => {
                 self.shutdown.store(true, Ordering::SeqCst);
                 self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);
-                let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
+                let _ = self.cred_tx.send((0, RuntimeCommand::Shutdown));
                 let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
                 let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
                 let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
@@ -649,6 +677,12 @@ impl AsyncResidentRuntime {
         }
         let mut out = Vec::new();
         while let Ok(ev) = self.event_rx.try_recv() {
+            if let RuntimeEvent::CredentialStatusUpdated { provider, .. } = &ev {
+                let settled = self.cred_gens.lock().unwrap().get(provider).is_none_or(|&(d, a)| d == a);
+                if !settled {
+                    continue;
+                }
+            }
             out.push(ev);
         }
         out
@@ -657,7 +691,7 @@ impl AsyncResidentRuntime {
     pub fn shutdown(&mut self) {
         self.shutdown.store(true, Ordering::SeqCst);
         self.audio_cancel_epoch.fetch_add(1, Ordering::SeqCst);
-        let _ = self.cred_tx.send(RuntimeCommand::Shutdown);
+        let _ = self.cred_tx.send((0, RuntimeCommand::Shutdown));
         let _ = self.editorial_tx.send(EditorialCommand::Shutdown);
         let _ = self.audio_tx.send(AudioWorkerCommand::Shutdown);
         let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Shutdown);
@@ -724,19 +758,8 @@ impl AsyncResidentRuntime {
         while start.elapsed() < Duration::from_millis(500) && (!saw_cred || !saw_finished) {
             for ev in rt.drain_events() {
                 match ev {
-                    RuntimeEvent::CredentialStatusUpdated {
-                        provider: VoiceProvider::Openai,
-                        state: sonori_contract::ProviderConnectionState::Verified { .. },
-                        ..
-                    } => {
-                        saw_cred = true;
-                    }
-                    RuntimeEvent::PlaybackTransition(PlaybackTransition::Finished {
-                        report_id,
-                        ..
-                    }) if report_id == "probe-r1" => {
-                        saw_finished = true;
-                    }
+                    RuntimeEvent::CredentialStatusUpdated { provider: VoiceProvider::Openai, state: sonori_contract::ProviderConnectionState::Verified { .. }, .. } => saw_cred = true,
+                    RuntimeEvent::PlaybackTransition(PlaybackTransition::Finished { report_id, .. }) if report_id == "probe-r1" => saw_finished = true,
                     _ => {}
                 }
             }

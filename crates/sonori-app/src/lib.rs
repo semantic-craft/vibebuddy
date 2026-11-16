@@ -8,6 +8,7 @@ pub mod editorial;
 pub mod grok_watcher;
 pub mod herdr_watcher;
 pub mod lifecycle;
+pub mod persistence;
 pub mod runtime;
 pub mod session;
 pub mod smoke;
@@ -30,6 +31,7 @@ pub use editorial::{
     resolve_spoken_tts_instructions, EditorialCommand, NewsBroadcastInput, VoiceDispatchTarget,
 };
 pub use lifecycle::LifecycleManager;
+pub use persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIST_DEFER};
 pub use runtime::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, EventSender, RuntimeCommand, RuntimeEvent,
 };

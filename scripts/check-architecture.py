@@ -44,6 +44,7 @@ REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Sources/SonoriMacOS/BulletinPanel.swift",
     "platforms/macos/Sources/SonoriMacOS/LineupWallView.swift",
     "platforms/macos/Sources/SonoriMacOS/LineupVoiceDrawerView.swift",
+    "platforms/macos/Sources/SonoriMacOS/BufferedControls.swift",
     "platforms/macos/Sources/SonoriMacOS/ShellSettingsView.swift",
     "platforms/macos/Sources/SonoriMacOS/OnboardingView.swift",
     "platforms/macos/Sources/SonoriMacOS/AboutSettingsView.swift",

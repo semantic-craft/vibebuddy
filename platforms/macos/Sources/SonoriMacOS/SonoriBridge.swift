@@ -31,18 +31,15 @@ public final class SurfaceStore<Value: Equatable>: ObservableObject {
 public struct LineupWallSurfaceState: Equatable, Sendable {
     public let lineupWall: LineupWallSnapshot
     public let isDrawerOpen: Bool
-    public let statusHeadline: String
 
-    public init(lineupWall: LineupWallSnapshot, isDrawerOpen: Bool, statusHeadline: String) {
+    public init(lineupWall: LineupWallSnapshot, isDrawerOpen: Bool) {
         self.lineupWall = lineupWall
         self.isDrawerOpen = isDrawerOpen
-        self.statusHeadline = statusHeadline
     }
 
     public init(snapshot: WorkbenchSnapshot) {
         self.lineupWall = snapshot.lineupWall
         self.isDrawerOpen = snapshot.voiceDrawer.isOpen
-        self.statusHeadline = snapshot.menuBar.statusHeadline
     }
 }
 
@@ -120,6 +117,7 @@ public final class SonoriBridge {
     private let snapshotSubject: CurrentValueSubject<WorkbenchSnapshot, Never>
     public var snapshotPublisher: AnyPublisher<WorkbenchSnapshot, Never> { snapshotSubject.eraseToAnyPublisher() }
     public let lineupStore: SurfaceStore<LineupWallSurfaceState>
+    public let statusHeadlineStore: SurfaceStore<String>
     public let voiceDrawerStore: SurfaceStore<VoiceDrawerSurfaceState>
     public let settingsStore: SurfaceStore<ShellSettingsSurfaceState>
     public let onboardingStore: SurfaceStore<OnboardingSurfaceState>
@@ -146,6 +144,7 @@ public final class SonoriBridge {
         self.snapshot = initial
         self.snapshotSubject = CurrentValueSubject(initial)
         self.lineupStore = SurfaceStore(LineupWallSurfaceState(snapshot: initial))
+        self.statusHeadlineStore = SurfaceStore(initial.menuBar.statusHeadline)
         self.voiceDrawerStore = SurfaceStore(VoiceDrawerSurfaceState(snapshot: initial))
         self.settingsStore = SurfaceStore(ShellSettingsSurfaceState(snapshot: initial))
         self.onboardingStore = SurfaceStore(OnboardingSurfaceState(snapshot: initial))
@@ -238,6 +237,7 @@ public final class SonoriBridge {
     private func applySnapshot(_ next: WorkbenchSnapshot) {
         snapshot = next
         lineupStore.update(LineupWallSurfaceState(snapshot: next))
+        statusHeadlineStore.update(next.menuBar.statusHeadline)
         voiceDrawerStore.update(VoiceDrawerSurfaceState(snapshot: next))
         settingsStore.update(ShellSettingsSurfaceState(snapshot: next))
         onboardingStore.update(OnboardingSurfaceState(snapshot: next))
