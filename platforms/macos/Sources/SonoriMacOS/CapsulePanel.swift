@@ -20,7 +20,6 @@ public final class CapsulePanel: ResidentOverlayPanel {
         self.level = .floating
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone]
         self.setAccessibilityIdentifier("sonori.capsule.panel")
-        refreshContentView()
     }
 
     deinit {
@@ -48,23 +47,24 @@ public final class CapsulePanel: ResidentOverlayPanel {
         let previousGeneration = currentState.dismissalGeneration
         let wasVisible = currentState.isVisible
         currentState = state
+        guard state.isVisible else {
+            dismissTask?.cancel()
+            dismissTask = nil
+            orderOut(nil)
+            return
+        }
+
         refreshContentView()
 
         if let frame = visibleFrame {
             setFrame(Self.targetFrame(in: frame), display: false)
         }
 
-        if state.isVisible {
-            if showOnScreen {
-                presentOverlay(makeKeyPanel: false)
-            }
-            if !wasVisible || state.dismissalGeneration != previousGeneration {
-                scheduleAutoDismiss(for: state.dismissalGeneration)
-            }
-        } else {
-            dismissTask?.cancel()
-            dismissTask = nil
-            orderOut(nil)
+        if showOnScreen {
+            presentOverlay(makeKeyPanel: false)
+        }
+        if !wasVisible || state.dismissalGeneration != previousGeneration {
+            scheduleAutoDismiss(for: state.dismissalGeneration)
         }
     }
 

@@ -46,6 +46,39 @@ class CheckTests(unittest.TestCase):
             self.assertIn("swift test --package-path platforms/macos", steps)
             self.assertIn("cargo build --release -p sonori-host-api", steps)
 
+    def test_swiftui_perf_check_invoked_when_present_and_ignored_when_missing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            stubs = Path(temp)
+            commands = stubs / "commands"
+            for tool in ("cargo", "swift", "python3", "node"):
+                stub = stubs / tool
+                stub.write_text(f"#!/bin/sh\nprintf '%s\\n' \"{tool} $*\" >> '{commands}'\n")
+                stub.chmod(0o755)
+
+            perf_script = stubs / "check_swiftui_perf.py"
+            perf_script.write_text("#!/usr/bin/env python3\n")
+            perf_script.chmod(0o755)
+
+            env_with_perf = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", SONORI_SWIFTUI_PERF_CHECK=str(perf_script))
+            subprocess.run([str(CHECK)], env=env_with_perf, check=True, capture_output=True)
+            steps_with = commands.read_text().splitlines()
+            self.assertTrue(any(f"python3 -I -B {perf_script}" in s for s in steps_with))
+
+            commands.unlink()
+            missing_script = stubs / "nonexistent.py"
+            env_without_perf = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", SONORI_SWIFTUI_PERF_CHECK=str(missing_script))
+            subprocess.run([str(CHECK)], env=env_without_perf, check=True, capture_output=True)
+            steps_without = commands.read_text().splitlines()
+            self.assertFalse(any("nonexistent.py" in s for s in steps_without))
+
+            commands.unlink()
+            env_without_home = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}")
+            env_without_home.pop("HOME", None)
+            env_without_home.pop("SONORI_SWIFTUI_PERF_CHECK", None)
+            subprocess.run([str(CHECK)], env=env_without_home, check=True, capture_output=True)
+            steps_without_home = commands.read_text().splitlines()
+            self.assertFalse(any("check_swiftui_perf.py" in s for s in steps_without_home))
+
     def test_macos_overlay_panel_gate_blocks_raw_nspanel_and_hides_on_deactivate(self):
         gate = load_architecture_gate()
         with tempfile.TemporaryDirectory() as temp:

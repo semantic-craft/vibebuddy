@@ -35,6 +35,8 @@ int32_t sonori_runtime_dispatch_intent_json(
     const char *intent_json
 );
 
+int32_t sonori_runtime_wakeup_fd(SonoriRuntime *runtime);
+
 int32_t sonori_runtime_credential_action_json(
     SonoriRuntime *runtime,
     const char *action_json

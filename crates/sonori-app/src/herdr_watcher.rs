@@ -1,4 +1,4 @@
-use crate::runtime::RuntimeEvent;
+use crate::runtime::{EventSender, RuntimeEvent};
 use crate::source_watchers::{
     emit_state, find_non_symlink_ancestor, should_stop, unix_now_ms, unix_now_secs,
     SourceRunState, WatchMode,
@@ -14,7 +14,7 @@ use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 
 const BACKOFF_MS: [i32; 4] = [100, 250, 500, 1000];
 
@@ -170,7 +170,7 @@ impl WatcherSession {
 
     fn wait_missing_or_invalid(
         &mut self, socket_path: &Path, home_base: Option<&Path>, invalid_detail: Option<String>,
-        epoch: u64, wake_pipe: &WakePipe, tx: &mpsc::Sender<RuntimeEvent>,
+        epoch: u64, wake_pipe: &WakePipe, tx: &EventSender,
     ) {
         self.reset_connections();
         self.backoff_idx = 0;
@@ -191,7 +191,7 @@ impl WatcherSession {
 
     fn handle_connection_drop(
         &mut self, socket_path: &Path, home_base: Option<&Path>,
-        epoch: u64, wake_pipe: &WakePipe, tx: &mpsc::Sender<RuntimeEvent>,
+        epoch: u64, wake_pipe: &WakePipe, tx: &EventSender,
     ) {
         self.reset_connections();
         if let Err(invalid_detail) = check_socket(socket_path, home_base) {
@@ -234,7 +234,7 @@ impl WatcherSession {
 
     fn handle_agent_list_line(
         &mut self, line: &[u8], socket_path: &Path, socket_str: &str,
-        epoch: u64, tx: &mpsc::Sender<RuntimeEvent>,
+        epoch: u64, tx: &EventSender,
     ) -> Result<(), ()> {
         let val: Value = serde_json::from_slice(line).map_err(|_| ())?;
         if !val.is_object() || has_non_null_error(&val) { return Err(()); }
@@ -281,7 +281,7 @@ impl WatcherSession {
 
     fn process_status_pane(
         &mut self, pane_id: &str, res: PollResult, socket_path: &Path,
-        epoch: u64, tx: &mpsc::Sender<RuntimeEvent>,
+        epoch: u64, tx: &EventSender,
     ) -> Result<(), ()> {
         let Some(conn) = self.status_conns.get_mut(pane_id) else { return Ok(()); };
         if res.writable && conn.flush_write().is_err() {
@@ -324,7 +324,7 @@ impl WatcherSession {
 pub(crate) fn run_watcher_loop(
     socket_path: &Path, home_base: Option<&Path>, epoch: u64,
     stop: &AtomicBool, global: &AtomicBool, stop_waker: &Arc<Mutex<Option<WakeSender>>>,
-    tx: &mpsc::Sender<RuntimeEvent>,
+    tx: &EventSender,
 ) {
     let mut session = WatcherSession::new();
     let Ok(wake_pipe) = WakePipe::new() else {

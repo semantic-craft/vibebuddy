@@ -115,8 +115,10 @@ public struct MenuBarPanelSurfaceState: Equatable, Sendable {
 }
 
 @MainActor
-public final class SonoriBridge: ObservableObject {
-    @Published public private(set) var snapshot: WorkbenchSnapshot
+public final class SonoriBridge {
+    public private(set) var snapshot: WorkbenchSnapshot
+    private let snapshotSubject: CurrentValueSubject<WorkbenchSnapshot, Never>
+    public var snapshotPublisher: AnyPublisher<WorkbenchSnapshot, Never> { snapshotSubject.eraseToAnyPublisher() }
     public let lineupStore: SurfaceStore<LineupWallSurfaceState>
     public let voiceDrawerStore: SurfaceStore<VoiceDrawerSurfaceState>
     public let settingsStore: SurfaceStore<ShellSettingsSurfaceState>
@@ -127,7 +129,8 @@ public final class SonoriBridge: ObservableObject {
     public private(set) var snapshotDecodeCount: Int = 0
 
     private var runtime: OpaquePointer?
-    private var pollTimer: Timer?
+    private var wakeupSource: DispatchSourceRead?
+    private var fallbackTimer: Timer?
     private let decoder = JSONDecoder()
 
     public init(cliJson: String? = nil) throws {
@@ -141,6 +144,7 @@ public final class SonoriBridge: ObservableObject {
         self.runtime = validPtr
         let initial = try Self.fetchSnapshot(from: validPtr, decoder: decoder)
         self.snapshot = initial
+        self.snapshotSubject = CurrentValueSubject(initial)
         self.lineupStore = SurfaceStore(LineupWallSurfaceState(snapshot: initial))
         self.voiceDrawerStore = SurfaceStore(VoiceDrawerSurfaceState(snapshot: initial))
         self.settingsStore = SurfaceStore(ShellSettingsSurfaceState(snapshot: initial))
@@ -152,7 +156,10 @@ public final class SonoriBridge: ObservableObject {
     }
 
     deinit {
-        pollTimer?.invalidate()
+        if let source = wakeupSource {
+            source.cancel()
+        }
+        fallbackTimer?.invalidate()
         if let rt = runtime { sonori_runtime_destroy(rt) }
     }
 
@@ -175,14 +182,44 @@ public final class SonoriBridge: ObservableObject {
 
     public func startPolling(interval: TimeInterval = 0.05) {
         stopPolling()
+        guard let rt = runtime else { return }
+        let rawFd = sonori_runtime_wakeup_fd(rt)
+        if rawFd >= 0 {
+            let dupFd = Darwin.fcntl(rawFd, F_DUPFD_CLOEXEC, 0)
+            if dupFd >= 0 {
+                let source = DispatchSource.makeReadSource(fileDescriptor: dupFd, queue: .main)
+                source.setEventHandler { [weak self] in
+                    guard let self = self, self.runtime != nil else {
+                        var buf = [UInt8](repeating: 0, count: 64)
+                        while Darwin.read(dupFd, &buf, buf.count) > 0 {}
+                        return
+                    }
+                    _ = try? self.pollOnce()
+                }
+                source.setCancelHandler {
+                    Darwin.close(dupFd)
+                }
+                source.resume()
+                wakeupSource = source
+                return
+            }
+        }
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in _ = try? self?.pollOnce() }
         }
+        timer.tolerance = max(0.01, interval * 0.5)
         RunLoop.main.add(timer, forMode: .common)
-        pollTimer = timer
+        fallbackTimer = timer
     }
 
-    public func stopPolling() { pollTimer?.invalidate(); pollTimer = nil }
+    public func stopPolling() {
+        if let source = wakeupSource {
+            source.cancel()
+            wakeupSource = nil
+        }
+        fallbackTimer?.invalidate()
+        fallbackTimer = nil
+    }
 
     @discardableResult
     public func pollOnce(force: Bool = false) throws -> Bool {
@@ -206,6 +243,7 @@ public final class SonoriBridge: ObservableObject {
         onboardingStore.update(OnboardingSurfaceState(snapshot: next))
         menuBarPanelStore.update(MenuBarPanelSurfaceState(snapshot: next))
         bulletinStore.update(next.bulletin)
+        snapshotSubject.send(next)
     }
 
     public func dispatch(_ intent: HostIntent) throws {

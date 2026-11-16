@@ -208,7 +208,7 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
 pub fn spawn_audio_worker(
     cancel: PlaybackCancellation,
     rx: mpsc::Receiver<AudioWorkerCommand>,
-    event_tx: mpsc::Sender<RuntimeEvent>,
+    event_tx: impl Into<crate::runtime::EventSender>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -220,7 +220,7 @@ pub fn spawn_audio_worker(
 pub fn spawn_audio_worker_with_transport<T>(
     cancel: PlaybackCancellation,
     rx: mpsc::Receiver<AudioWorkerCommand>,
-    event_tx: mpsc::Sender<RuntimeEvent>,
+    event_tx: impl Into<crate::runtime::EventSender>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     is_isolated: bool,
     mut wire_exec: T,
@@ -230,6 +230,7 @@ where
         + Send
         + 'static,
 {
+    let event_tx: crate::runtime::EventSender = event_tx.into();
     let PlaybackCancellation {
         shutdown,
         audio_cancel_epoch,
@@ -242,7 +243,7 @@ where
             let mut next_audition_gen = 1u64;
 
             while !shutdown.load(Ordering::SeqCst) {
-                match rx.recv_timeout(Duration::from_millis(50)) {
+                match rx.recv() {
                     Ok(AudioWorkerCommand::PlayPrepared {
                         report_id,
                         speaker: _,
@@ -394,11 +395,9 @@ where
                     Ok(AudioWorkerCommand::StopPlayback) => {
                         next_audition_gen = next_audition_gen.saturating_add(1);
                     }
-                    Ok(AudioWorkerCommand::Shutdown)
-                    | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    Ok(AudioWorkerCommand::Shutdown) | Err(mpsc::RecvError) => {
                         break;
                     }
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
                 }
             }
         })

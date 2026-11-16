@@ -211,13 +211,13 @@ fn install_eligibility_classification_logic() {
 #[test]
 fn spawn_updater_worker_respects_auto_check_initial_false() {
     let shutdown = Arc::new(AtomicBool::new(false));
-    let (_cmd_tx, cmd_rx) = mpsc::channel();
+    let (cmd_tx, cmd_rx) = mpsc::channel();
     let (event_tx, event_rx) = mpsc::channel();
     let handle = spawn_updater_worker(true, false, Arc::clone(&shutdown), cmd_rx, event_tx);
     let ev = event_rx.recv_timeout(Duration::from_millis(50));
     assert!(ev.is_err());
-    shutdown.store(true, Ordering::SeqCst);
-    let _ = handle.join();
+    cmd_tx.send(UpdaterCommand::Shutdown).unwrap();
+    assert!(handle.join().is_ok());
 }
 
 #[test]
@@ -266,7 +266,7 @@ fn run_download_emits_downloading_before_verifying() {
         last_checked_secs: None,
     };
 
-    run_download_in(&mock, &temp_root, &mut state, &event_tx, &|| false);
+    run_download_in(&mock, &temp_root, &mut state, &event_tx.into(), &|| false);
 
     let mut phases = Vec::new();
     while let Ok(crate::runtime::RuntimeEvent::UpdateStateChanged(st)) = event_rx.try_recv() {

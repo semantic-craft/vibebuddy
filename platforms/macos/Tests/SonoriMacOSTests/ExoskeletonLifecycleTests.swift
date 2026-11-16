@@ -29,12 +29,20 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         XCTAssertEqual(lineupWin1.contentRect(forFrameRect: lineupWin1.frame).size, NSSize(width: 1180, height: 740))
         XCTAssertEqual(lineupWin1.accessibilityIdentifier(), "lineup")
         XCTAssertTrue(lineupWin1.styleMask.contains(.resizable))
+        XCTAssertEqual(FirstMouseHostingView(rootView: EmptyView()).sizingOptions, [])
         XCTAssertEqual(lineupWin1.standardWindowButton(.zoomButton)?.isEnabled, true)
+        XCTAssertTrue(delegate.mountedShellWindows.contains(.lineup))
 
         let shouldClose = delegate.windowShouldClose(lineupWin1)
         XCTAssertFalse(shouldClose)
+        XCTAssertFalse(delegate.mountedShellWindows.contains(.lineup))
+        XCTAssertEqual(lineupWin1.contentRect(forFrameRect: lineupWin1.frame).size, NSSize(width: 1180, height: 740))
         XCTAssertTrue(bridge.snapshot.visibleWindows.isEmpty)
         XCTAssertEqual(sink.currentPolicy, .accessory)
+
+        try bridge.dispatch(.openWindow(.lineup))
+        XCTAssertTrue(delegate.mountedShellWindows.contains(.lineup))
+        _ = delegate.windowShouldClose(lineupWin1)
 
         try bridge.dispatch(.setShowMenuBar(false))
         XCTAssertEqual(sink.currentPolicy, .regular)
@@ -275,8 +283,8 @@ final class ExoskeletonLifecycleTests: XCTestCase {
         try bridge.dispatch(.toggleMenuPanel)
         XCTAssertEqual(delegate.menuBarPanel.contentView?.acceptsFirstMouse(for: nil), true)
 
-        delegate.menuBarPanel.contentView?.layoutSubtreeIfNeeded()
-        let requiredHeight = try XCTUnwrap(delegate.menuBarPanel.contentView?.fittingSize.height)
+        let requiredHeight = try XCTUnwrap((delegate.menuBarPanel.contentView as? FirstMouseHostingView<MenuBarPanelView>)?.measuredFittingSize().height)
+        XCTAssertGreaterThan(requiredHeight, MenuBarPanel.minHeight)
         XCTAssertGreaterThanOrEqual(delegate.menuBarPanel.contentLayoutRect.height, floor(requiredHeight))
 
         func makeKeyEvent(flags: NSEvent.ModifierFlags, chars: String, charsIgnoring: String, keyCode: UInt16) -> NSEvent {

@@ -1,5 +1,5 @@
 use crate::{dsh_watcher, grok_watcher, herdr_watcher};
-use crate::runtime::RuntimeEvent;
+use crate::runtime::{EventSender, RuntimeEvent};
 use sonori_contract::SourcePreferences;
 use sonori_domain::is_platform_id_enabled;
 use sonori_ingest::{has_symlink_component, DEFAULT_DSH_NODE_BIN};
@@ -33,7 +33,7 @@ impl WatchMode {
 pub(crate) struct SourceWatcherHandle { pub(crate) epoch: u64, stop: Arc<AtomicBool>, wake_tx: mpsc::SyncSender<()>, stop_waker: Arc<Mutex<Option<WakeSender>>>, join: Option<JoinHandle<()>> }
 impl SourceWatcherHandle {
     pub(crate) fn start(
-        platform_id: &'static str, thread_name: String, epoch: u64, event_tx: mpsc::Sender<RuntimeEvent>,
+        platform_id: &'static str, thread_name: String, epoch: u64, event_tx: EventSender,
         runner: impl FnOnce(Arc<AtomicBool>, mpsc::SyncSender<()>, mpsc::Receiver<()>, Arc<Mutex<Option<WakeSender>>>) + Send + 'static,
     ) -> Option<Self> {
         let (stop, (wake_tx, wake_rx)) = (Arc::new(AtomicBool::new(false)), mpsc::sync_channel(1));
@@ -68,10 +68,10 @@ pub fn is_platform_watcher_managed(platform_id: &str, is_isolated: bool, roots: 
 pub(crate) fn should_stop(stop: &AtomicBool, global: &AtomicBool) -> bool { stop.load(Ordering::SeqCst) || global.load(Ordering::SeqCst) }
 pub(crate) fn unix_now_ms() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64 }
 pub(crate) fn unix_now_secs() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64 }
-fn send_status(tx: &mpsc::Sender<RuntimeEvent>, platform_id: &str, epoch: u64, state: SourceRunState) {
+fn send_status(tx: &EventSender, platform_id: &str, epoch: u64, state: SourceRunState) {
     let _ = tx.send(RuntimeEvent::SourceStatusUpdated { platform_id: platform_id.to_string(), epoch, state });
 }
-pub(crate) fn emit_state(tx: &mpsc::Sender<RuntimeEvent>, platform_id: &str, epoch: u64, last: &mut Option<SourceRunState>, state: SourceRunState) {
+pub(crate) fn emit_state(tx: &EventSender, platform_id: &str, epoch: u64, last: &mut Option<SourceRunState>, state: SourceRunState) {
     if last.as_ref() == Some(&state) { return; }
     *last = Some(state.clone());
     send_status(tx, platform_id, epoch, state);
@@ -113,7 +113,7 @@ pub(crate) fn coalesce_wakeups(rx: &mpsc::Receiver<()>, stop: &AtomicBool, globa
 pub(crate) fn watch_missing_or_invalid_dir(
     platform_id: &str, target_dir: &Path, home_base: Option<&Path>, label: &str, epoch: u64,
     invalid_detail: Option<String>, mode: &mut WatchMode, last: &mut Option<SourceRunState>,
-    wake_tx: &mpsc::SyncSender<()>, tx: &mpsc::Sender<RuntimeEvent>,
+    wake_tx: &mpsc::SyncSender<()>, tx: &EventSender,
 ) -> bool {
     let ancestor = find_non_symlink_ancestor(target_dir, home_base);
     let state = invalid_detail
@@ -148,8 +148,9 @@ fn resolve_target(platform_id: &str, is_isolated: bool, roots: &SourceRootsOverr
 }
 pub(crate) fn spawn_source_watch_coordinator(
     shutdown: Arc<AtomicBool>, is_isolated: bool, roots: SourceRootsOverride,
-    state: Arc<Mutex<SourceCoordinatorState>>, coord_rx: mpsc::Receiver<SourceCoordinatorCommand>, tx: mpsc::Sender<RuntimeEvent>,
+    state: Arc<Mutex<SourceCoordinatorState>>, coord_rx: mpsc::Receiver<SourceCoordinatorCommand>, tx: impl Into<EventSender>,
 ) -> std::io::Result<JoinHandle<()>> {
+    let tx: EventSender = tx.into();
     thread::Builder::new().name("sonori-source-coordinator".to_string()).spawn(move || {
         let mut active: BTreeMap<&'static str, SourceWatcherHandle> = BTreeMap::new();
         loop {
@@ -159,14 +160,14 @@ pub(crate) fn spawn_source_watch_coordinator(
         for pid in MANAGED_WATCHER_PLATFORMS { stop_platform(pid, &mut active, &tx); }
     })
 }
-fn stop_platform(platform_id: &str, active: &mut BTreeMap<&'static str, SourceWatcherHandle>, tx: &mpsc::Sender<RuntimeEvent>) {
+fn stop_platform(platform_id: &str, active: &mut BTreeMap<&'static str, SourceWatcherHandle>, tx: &EventSender) {
     if let Some(mut handle) = active.remove(platform_id) {
         if let Err(detail) = handle.stop_and_join() { send_status(tx, platform_id, handle.epoch, SourceRunState::Failed { detail }); }
     }
 }
 fn reconcile_platform(
     platform_id: &'static str, shutdown: &Arc<AtomicBool>, is_isolated: bool, roots: &SourceRootsOverride,
-    state: &Arc<Mutex<SourceCoordinatorState>>, tx: &mpsc::Sender<RuntimeEvent>, active: &mut BTreeMap<&'static str, SourceWatcherHandle>,
+    state: &Arc<Mutex<SourceCoordinatorState>>, tx: &EventSender, active: &mut BTreeMap<&'static str, SourceWatcherHandle>,
 ) {
     let (enabled, epoch) = state.lock().map(|s| (is_platform_id_enabled(platform_id, &s.prefs), s.epochs.get(platform_id).copied().unwrap_or(0))).unwrap_or((false, 0));
     if shutdown.load(Ordering::SeqCst) || !enabled {
