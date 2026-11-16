@@ -236,6 +236,7 @@ impl CoreReducer for CoreState {
         let mut effects = Vec::new();
         match cmd {
             DomainCommand::Ingest(event) => {
+                let event = *event;
                 let platforms = canonical_platforms();
                 let enabled = platforms
                     .iter()
@@ -320,7 +321,7 @@ impl CoreReducer for CoreState {
                             .map(|l| l.conversation_key)
                             .unwrap_or_else(|| BulletinBoard::effective_locator(&event).conversation_key);
                         let delivery = self.settings.resolve_delivery(&event.agent);
-                        effects.push(DomainEffect::PrepareEditorial(EditorialRequest {
+                        effects.push(DomainEffect::PrepareEditorial(Box::new(EditorialRequest {
                             report_id: event.report_id.clone(),
                             conversation_key,
                             speaker: resolved_speaker,
@@ -335,7 +336,7 @@ impl CoreReducer for CoreState {
                             refine_bulletin: !event.is_opening && !event.prepared_status,
                             speak_audio,
                             prepared_status: event.prepared_status,
-                        }));
+                        })));
                     }
                 }
                 self.ephemeral.reports.push(event);
@@ -377,7 +378,7 @@ impl CoreReducer for CoreState {
                 }
             },
             DomainCommand::BulletinRefined { conversation_key, report_id, generation, content } => {
-                self.ephemeral.bulletin_board.apply_refinement(&conversation_key, &report_id, generation, content);
+                self.ephemeral.bulletin_board.apply_refinement(&conversation_key, &report_id, generation, *content);
             }
             DomainCommand::SessionFocusFinished { conversation_key, failure } => {
                 self.ephemeral.bulletin_board.record_jump_failure(&conversation_key, failure);
@@ -689,7 +690,7 @@ impl CoreReducer for CoreState {
                     {
                         effects.push(DomainEffect::FocusSession {
                             conversation_key,
-                            locator,
+                            locator: Box::new(locator),
                         });
                     }
                 }

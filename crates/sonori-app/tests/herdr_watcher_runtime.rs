@@ -601,7 +601,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
         source_time_unknown: false,
         prepared_status: true,
     };
-    let effects = state.apply(DomainCommand::Ingest(event.clone()), noon);
+    let effects = state.apply(DomainCommand::ingest(event.clone()), noon);
     assert!(effects.iter().any(|e| matches!(
         e,
         DomainEffect::PrepareEditorial(req) if req.prepared_status && !req.refine_bulletin && req.speak_audio
@@ -614,7 +614,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
         noon + 1,
     );
     let voice_effects = state.apply(
-        DomainCommand::Ingest(IngestEvent {
+        DomainCommand::ingest(IngestEvent {
             report_id: "herdr-prep-voice".to_string(),
             body_text: "在等你确认。".to_string(),
             occurred_at_secs: noon + 1,
@@ -676,7 +676,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
     let worker_started = Instant::now();
     ed_tx
         .send(EditorialCommand::Process {
-            request: EditorialRequest {
+            request: Box::new(EditorialRequest {
                 report_id: "herdr-prep-2".to_string(),
                 conversation_key: ConversationKey::new("herdr", "opencode|path:/tmp/work/sonori"),
                 speaker: SpeakerIdentity {
@@ -692,7 +692,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
                 refine_bulletin: true,
                 speak_audio: true,
                 prepared_status: true,
-            },
+            }),
             summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
             voice_target: Some(VoiceDispatchTarget {

@@ -398,12 +398,23 @@ pub enum HostTransition {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "camelCase")]
 pub enum DomainCommand {
-    Ingest(IngestEvent),
+    Ingest(Box<IngestEvent>),
     Playback(PlaybackTransition),
-    BulletinRefined { conversation_key: ConversationKey, report_id: String, generation: GenerationId, content: BulletinContent },
+    BulletinRefined {
+        conversation_key: ConversationKey,
+        report_id: String,
+        generation: GenerationId,
+        content: Box<BulletinContent>,
+    },
     SessionFocusFinished { conversation_key: ConversationKey, failure: Option<JumpFailureReason> },
     Intent(UserIntent),
     TickRetention { now_secs: i64 },
+}
+
+impl DomainCommand {
+    pub fn ingest(event: IngestEvent) -> Self {
+        Self::Ingest(Box::new(event))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -419,8 +430,8 @@ pub enum DomainEffect {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         prepared_status: bool,
     },
-    PrepareEditorial(EditorialRequest),
-    FocusSession { conversation_key: ConversationKey, locator: SessionLocator },
+    PrepareEditorial(Box<EditorialRequest>),
+    FocusSession { conversation_key: ConversationKey, locator: Box<SessionLocator> },
     SpeakFailureNotice {
         report_id: String,
         speaker: SpeakerIdentity,

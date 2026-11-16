@@ -1,5 +1,5 @@
 use crate::bootstrap::StateBootstrap;
-use crate::editorial::VoiceDispatchTarget;
+use crate::editorial::{AuditionVoicePayload, SynthesizeAndPlayPayload, VoiceDispatchTarget};
 use crate::persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIST_DEFER};
 use crate::runtime::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
 use crate::source_watchers::{SourceRunState, MANAGED_WATCHER_PLATFORMS};
@@ -155,7 +155,7 @@ impl LiveHostSession {
             if ingest.is_opening {
                 continue;
             }
-            let effects = self.core.apply(DomainCommand::Ingest(ingest), now_secs);
+            let effects = self.core.apply(DomainCommand::ingest(ingest), now_secs);
             self.apply_domain_effects(effects);
         }
     }
@@ -174,7 +174,7 @@ impl LiveHostSession {
         let instructions =
             sonori_contract::resolve_voice_style_instructions(persona_id.as_deref(), &combined_cue);
         let (provider, voice_id) = self.resolve_speaker_voice(speaker);
-        RuntimeCommand::AuditionVoice {
+        RuntimeCommand::AuditionVoice(Box::new(AuditionVoicePayload {
             speaker: speaker.clone(),
             provider,
             voice_id,
@@ -182,7 +182,7 @@ impl LiveHostSession {
             text,
             rate: config.rate_milli as f32 / 1000.0,
             volume: config.volume_milli as f32 / 1000.0,
-        }
+        }))
     }
 
     pub fn preview_persona_command(&self, persona_id: &str) -> RuntimeCommand {
@@ -194,7 +194,7 @@ impl LiveHostSession {
             Some(style.slug()),
             &self.core.settings.bulletin.style_prompt,
         );
-        RuntimeCommand::AuditionVoice {
+        RuntimeCommand::AuditionVoice(Box::new(AuditionVoicePayload {
             speaker,
             provider,
             voice_id,
@@ -202,7 +202,7 @@ impl LiveHostSession {
             text: style.preview_sample().to_string(),
             rate: config.rate_milli as f32 / 1000.0,
             volume: config.volume_milli as f32 / 1000.0,
-        }
+        }))
     }
 
     pub fn audition_speaker(&self, speaker: &SpeakerIdentity, text: String) {
@@ -282,7 +282,7 @@ impl LiveHostSession {
                     .unwrap_or(speaker);
                 let target = self.voice_dispatch_target(effective_agent)?;
                 let delivery = self.core.settings.resolve_delivery(effective_agent);
-                Some(RuntimeCommand::SynthesizeAndPlay {
+                Some(RuntimeCommand::SynthesizeAndPlay(Box::new(SynthesizeAndPlayPayload {
                     report_id: report_id.clone(),
                     speaker: speaker.clone(),
                     provider: target.provider,
@@ -299,11 +299,11 @@ impl LiveHostSession {
                     summary_provider: self.core.settings.summary_provider(),
                     summary_form: self.core.settings.reading_shape(effective_agent),
                     prepared_status: *prepared_status,
-                })
+                })))
             }
             DomainEffect::SpeakFailureNotice { report_id, speaker, reason } => {
                 let target = self.voice_dispatch_target(speaker)?;
-                Some(RuntimeCommand::SynthesizeAndPlay {
+                Some(RuntimeCommand::SynthesizeAndPlay(Box::new(SynthesizeAndPlayPayload {
                     report_id: report_id.clone(),
                     speaker: speaker.clone(),
                     provider: target.provider,
@@ -320,7 +320,7 @@ impl LiveHostSession {
                     summary_provider: self.core.settings.summary_provider(),
                     summary_form: self.core.settings.reading_shape(speaker),
                     prepared_status: true,
-                })
+                })))
             }
             DomainEffect::PrepareEditorial(request) => {
                 let effective_agent = self
@@ -384,7 +384,7 @@ impl LiveHostSession {
                 provider,
                 action: ProviderAction::Test | ProviderAction::Retest,
             } => {
-                self.runtime.dispatch(RuntimeCommand::AuditionVoice {
+                self.runtime.dispatch(RuntimeCommand::AuditionVoice(Box::new(AuditionVoicePayload {
                     speaker: SpeakerIdentity::platform_speaker("codex"),
                     provider: Some(*provider),
                     voice_id: Self::default_voice_for_provider(*provider).to_string(),
@@ -392,7 +392,7 @@ impl LiveHostSession {
                     text: "你好，这是 Sonori 服务商连接测试。".to_string(),
                     rate: 1.0,
                     volume: 1.0,
-                });
+                })));
             }
             UserIntent::TriggerVoiceProviderAction {
                 provider: _,
@@ -657,7 +657,7 @@ impl LiveHostSession {
                     self.apply_domain_effects(effects);
                 }
                 RuntimeEvent::UpdateStateChanged(state) => {
-                    self.update_state = state;
+                    self.update_state = *state;
                 }
                 RuntimeEvent::UpdateRelaunchReady => {
                     self.relaunch_requested = true;

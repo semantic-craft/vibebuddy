@@ -210,6 +210,70 @@ class CheckTests(unittest.TestCase):
                 gate.check_repository_hygiene(root)
             self.assertIn("escapes repository root", str(ctx.exception))
 
+    def test_build_and_enum_layout_gate_rejects_bad_release_profile_lints_and_missing_o2(self):
+        gate = load_architecture_gate()
+        valid_root_toml = (
+            "[workspace]\n"
+            'resolver = "2"\n\n'
+            "[workspace.lints.clippy]\n"
+            'large_enum_variant = "deny"\n\n'
+            "[profile.release]\n"
+            "opt-level = 3\n"
+            'lto = "thin"\n'
+            "codegen-units = 1\n"
+            'panic = "unwind"\n'
+        )
+        valid_build_rs = 'fn compile() { Command::new("clang").args(["-O2", "-fobjc-arc"]); }\n'
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "Cargo.toml").write_text(valid_root_toml, encoding="utf-8")
+            for crate in gate.WORKSPACE_CRATES:
+                crate_dir = root / "crates" / crate
+                crate_dir.mkdir(parents=True, exist_ok=True)
+                (crate_dir / "Cargo.toml").write_text(
+                    f'[package]\nname = "{crate}"\nversion = "0.1.0"\n\n[lints]\nworkspace = true\n',
+                    encoding="utf-8",
+                )
+            build_rs = root / "crates" / "sonori-macos-sys" / "build.rs"
+            build_rs.write_text(valid_build_rs, encoding="utf-8")
+
+            gate.check_build_and_enum_layout(root)
+
+            (root / "Cargo.toml").write_text(
+                '[workspace]\nresolver = "2"\n[workspace.lints.clippy]\nlarge_enum_variant = "deny"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(SystemExit) as missing_rel:
+                gate.check_build_and_enum_layout(root)
+            self.assertIn("[profile.release]", str(missing_rel.exception))
+
+            (root / "Cargo.toml").write_text(
+                valid_root_toml.replace('panic = "unwind"', 'panic = "abort"'),
+                encoding="utf-8",
+            )
+            with self.assertRaises(SystemExit) as bad_panic:
+                gate.check_build_and_enum_layout(root)
+            self.assertIn('panic = "unwind"', str(bad_panic.exception))
+
+            (root / "Cargo.toml").write_text(valid_root_toml, encoding="utf-8")
+            build_rs.write_text(
+                'fn compile() { Command::new("clang").args(["-fobjc-arc"]); }\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(SystemExit) as missing_o2:
+                gate.check_build_and_enum_layout(root)
+            self.assertIn('"-O2"', str(missing_o2.exception))
+
+            build_rs.write_text(valid_build_rs, encoding="utf-8")
+            (root / "crates" / "sonori-app" / "Cargo.toml").write_text(
+                '[package]\nname = "sonori-app"\nversion = "0.1.0"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(SystemExit) as missing_lints:
+                gate.check_build_and_enum_layout(root)
+            self.assertIn("sonori-app/Cargo.toml", str(missing_lints.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

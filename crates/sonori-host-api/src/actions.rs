@@ -56,7 +56,7 @@ pub enum WorkbenchUiIntent {
         has_visible_windows: bool,
     },
     IngestReport {
-        event: IngestEvent,
+        event: Box<IngestEvent>,
     },
     PlaybackTransition {
         transition: PlaybackTransition,
@@ -335,4 +335,32 @@ pub fn apply_credential_action(
     core.sync_summary_connection_state();
     core.revision = core.revision.saturating_add(1);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sonori_app::{EditorialCommand, RuntimeCommand, RuntimeEvent};
+    use sonori_contract::DomainEffect;
+    use sonori_ingest::WireParseOutcome;
+    use std::mem::size_of;
+
+    #[test]
+    fn enum_layouts_and_wire_json_roundtrip_stay_compact() {
+        assert!(size_of::<DomainCommand>() <= 96, "DomainCommand={}", size_of::<DomainCommand>());
+        assert!(size_of::<DomainEffect>() <= 160, "DomainEffect={}", size_of::<DomainEffect>());
+        assert!(size_of::<WireParseOutcome>() <= 16, "WireParseOutcome={}", size_of::<WireParseOutcome>());
+        assert!(size_of::<EditorialCommand>() <= 96, "EditorialCommand={}", size_of::<EditorialCommand>());
+        assert!(size_of::<RuntimeCommand>() <= 128, "RuntimeCommand={}", size_of::<RuntimeCommand>());
+        assert!(size_of::<RuntimeEvent>() <= 96, "RuntimeEvent={}", size_of::<RuntimeEvent>());
+        assert!(size_of::<WorkbenchUiIntent>() <= 64, "WorkbenchUiIntent={}", size_of::<WorkbenchUiIntent>());
+        assert!(size_of::<HostIntentEnvelope>() <= 88, "HostIntentEnvelope={}", size_of::<HostIntentEnvelope>());
+
+        let raw = r#"{"intent":"ingestReport","event":{"reportId":"r1","agent":{"source":"codex","sessionId":"s1"},"isOpening":false,"bodyText":"done","occurredAtSecs":1,"receivedAtSecs":1,"sourceTimeUnknown":false}}"#;
+        let parsed: HostIntentEnvelope = serde_json::from_str(raw).expect("deserialize boxed ingestReport");
+        assert!(matches!(parsed, HostIntentEnvelope::Workbench(WorkbenchUiIntent::IngestReport { .. })));
+        let roundtrip: HostIntentEnvelope =
+            serde_json::from_str(&serde_json::to_string(&parsed).unwrap()).unwrap();
+        assert_eq!(parsed, roundtrip);
+    }
 }

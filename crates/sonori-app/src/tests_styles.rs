@@ -32,17 +32,14 @@ fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
     });
 
     let (preview_text, preview_instructions) = match session.preview_persona_command("serious") {
-        RuntimeCommand::AuditionVoice {
-            text,
-            instructions: Some(instr),
-            ..
-        } => {
+        RuntimeCommand::AuditionVoice(p) if p.instructions.is_some() => {
+            let instr = p.instructions.unwrap();
             assert_eq!(
-                text,
+                p.text,
                 "据最新工作进展显示，当前工程各项重点改动已全面落地，全套自动化核验均顺利通过，整体运行平稳有序。"
             );
             assert!(instr.contains("《新闻联播》"));
-            (text, instr)
+            (p.text, instr)
         }
         other => panic!("expected AuditionVoice with instructions, got {other:?}"),
     };
@@ -96,26 +93,18 @@ fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
     let mut preview_samples = std::collections::BTreeSet::new();
     for style in BroadcastStyle::ALL {
         match session.preview_persona_command(style.slug()) {
-            RuntimeCommand::AuditionVoice {
-                text,
-                instructions,
-                ..
-            } => {
-                assert!(preview_samples.insert(text));
-                assert_eq!(instructions.is_some(), style != BroadcastStyle::Standard);
+            RuntimeCommand::AuditionVoice(p) => {
+                assert!(preview_samples.insert(p.text));
+                assert_eq!(p.instructions.is_some(), style != BroadcastStyle::Standard);
             }
             other => panic!("expected AuditionVoice, got {other:?}"),
         }
     }
     for retired in ["coquettish", "sultry"] {
         match session.preview_persona_command(retired) {
-            RuntimeCommand::AuditionVoice {
-                text,
-                instructions,
-                ..
-            } => {
-                assert_eq!(text, BroadcastStyle::Standard.preview_sample());
-                assert!(instructions.is_none());
+            RuntimeCommand::AuditionVoice(p) => {
+                assert_eq!(p.text, BroadcastStyle::Standard.preview_sample());
+                assert!(p.instructions.is_none());
             }
             other => panic!("expected AuditionVoice, got {other:?}"),
         }
@@ -142,16 +131,11 @@ fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
         prepared_status: false,
     };
     match session.runtime_command_for_effect(&voice_effect).unwrap() {
-        RuntimeCommand::SynthesizeAndPlay {
-            persona_id,
-            style_prompt,
-            custom_delivery_cue,
-            instructions: Some(instr),
-            ..
-        } => {
-            assert_eq!(persona_id.as_deref(), Some("butler"));
-            assert_eq!(style_prompt, "先报耗时");
-            assert_eq!(custom_delivery_cue, "语速从容");
+        RuntimeCommand::SynthesizeAndPlay(p) if p.instructions.is_some() => {
+            let instr = p.instructions.unwrap();
+            assert_eq!(p.persona_id.as_deref(), Some("butler"));
+            assert_eq!(p.style_prompt, "先报耗时");
+            assert_eq!(p.custom_delivery_cue, "语速从容");
             assert!(instr.contains("私邸管家"));
             assert!(instr.contains("先报耗时；语速从容"));
         }
@@ -159,10 +143,8 @@ fn serious_persona_title_subtitle_preview_and_cloud_tts_instructions() {
     }
 
     match session.preview_persona_command("serious") {
-        RuntimeCommand::AuditionVoice {
-            instructions: Some(instr),
-            ..
-        } => {
+        RuntimeCommand::AuditionVoice(p) if p.instructions.is_some() => {
+            let instr = p.instructions.unwrap();
             assert!(instr.contains("《新闻联播》"));
             assert!(instr.contains("先报耗时"));
         }
@@ -223,7 +205,7 @@ fn session_speaker_mute_and_overrides_apply_cleanly_in_voice_and_bulletin_modes(
         mode: BroadcastMode::VoiceAndBulletin,
     });
     let muted_vb_effects = session.core.apply(
-        DomainCommand::Ingest(IngestEvent {
+        DomainCommand::ingest(IngestEvent {
             report_id: "rep-muted-vb".to_string(),
             agent: muted_agent.clone(),
             is_opening: false,
@@ -256,7 +238,7 @@ fn session_speaker_mute_and_overrides_apply_cleanly_in_voice_and_bulletin_modes(
     }
 
     let custom_vb_effects = session.core.apply(
-        DomainCommand::Ingest(IngestEvent {
+        DomainCommand::ingest(IngestEvent {
             report_id: "rep-custom-vb".to_string(),
             agent: custom_agent,
             is_opening: false,
@@ -292,7 +274,7 @@ fn session_speaker_mute_and_overrides_apply_cleanly_in_voice_and_bulletin_modes(
     });
     session.core.ephemeral.queued_report_ids.clear();
     let muted_voice_effects = session.core.apply(
-        DomainCommand::Ingest(IngestEvent {
+        DomainCommand::ingest(IngestEvent {
             report_id: "rep-muted-voice".to_string(),
             agent: muted_agent,
             is_opening: false,

@@ -28,7 +28,8 @@ pub use audio_worker::{
 pub use bootstrap::StateBootstrap;
 pub use cli::{CliArgs, RuntimeHoldPolicy};
 pub use editorial::{
-    resolve_spoken_tts_instructions, EditorialCommand, NewsBroadcastInput, VoiceDispatchTarget,
+    resolve_spoken_tts_instructions, AuditionVoicePayload, EditorialCommand, NewsBroadcastInput,
+    SynthesizeAndPlayPayload, VoiceDispatchTarget,
 };
 pub use lifecycle::LifecycleManager;
 pub use persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIST_DEFER};

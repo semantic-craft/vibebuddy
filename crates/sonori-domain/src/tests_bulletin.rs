@@ -63,7 +63,7 @@ fn silent_bulletin_emits_zero_tts_and_keeps_slip_visited_after_jump() {
     );
 
     let effects = state.apply(
-        DomainCommand::Ingest(make_event(
+        DomainCommand::ingest(make_event(
             "rep-1",
             "/Users/dev/sonori",
             "sess-alpha",
@@ -125,12 +125,12 @@ fn silent_bulletin_emits_zero_tts_and_keeps_slip_visited_after_jump() {
             conversation_key: key.clone(),
             report_id: "rep-1".to_string(),
             generation: GenerationId(1),
-            content: BulletinContent {
+            content: Box::new(BulletinContent {
                 headline: "sonori · 全部测试通过待合并".to_string(),
                 lead: "单元验证已完成，等待确认合并。".to_string(),
                 highlights: vec!["风险：无".to_string()],
                 spoken: None,
-            },
+            }),
         },
         112,
     );
@@ -158,7 +158,7 @@ fn concurrent_repo_sessions_coexist_same_session_supersedes_and_overflow_demotes
 
     for (idx, sess) in ["sess-1", "sess-2", "sess-3"].iter().enumerate() {
         state.apply(
-            DomainCommand::Ingest(make_event(
+            DomainCommand::ingest(make_event(
                 &format!("r-{idx}"),
                 "/Users/dev/sonori",
                 sess,
@@ -185,7 +185,7 @@ fn concurrent_repo_sessions_coexist_same_session_supersedes_and_overflow_demotes
     );
 
     state.apply(
-        DomainCommand::Ingest(make_event(
+        DomainCommand::ingest(make_event(
             "r-4",
             "/Users/dev/sonori",
             "sess-4",
@@ -210,7 +210,7 @@ fn concurrent_repo_sessions_coexist_same_session_supersedes_and_overflow_demotes
     );
 
     state.apply(
-        DomainCommand::Ingest(make_event(
+        DomainCommand::ingest(make_event(
             "r-2-turn2",
             "/Users/dev/sonori",
             "sess-2",
@@ -266,7 +266,7 @@ fn domain_settings_persists_bulletin_preferences_without_leaking_slips_or_locato
         300,
     );
     state.apply(
-        DomainCommand::Ingest(make_event(
+        DomainCommand::ingest(make_event(
             "secret-rep",
             "/Users/dev/private-repo",
             "secret-sess-99",
@@ -332,7 +332,7 @@ fn legacy_grok_summary_provider_deserializes_as_none_and_triage_setting_persists
         401,
     );
     let ingest_effects = state.apply(
-        DomainCommand::Ingest(make_event(
+        DomainCommand::ingest(make_event(
             "rep-persona",
             "/Users/dev/sonori",
             "sess-persona",

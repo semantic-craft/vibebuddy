@@ -198,7 +198,7 @@ mod tests {
         };
 
         state.apply(
-            DomainCommand::Ingest(IngestEvent {
+            DomainCommand::ingest(IngestEvent {
                 report_id: "open-a1".to_string(),
                 agent: sess_a.clone(),
                 is_opening: true,
@@ -213,7 +213,7 @@ mod tests {
             100,
         );
         state.apply(
-            DomainCommand::Ingest(IngestEvent {
+            DomainCommand::ingest(IngestEvent {
                 report_id: "open-b1".to_string(),
                 agent: sess_b.clone(),
                 is_opening: true,
@@ -232,7 +232,7 @@ mod tests {
             Some(ReportPlaybackState::Queued)
         );
         state.apply(
-            DomainCommand::Ingest(IngestEvent {
+            DomainCommand::ingest(IngestEvent {
                 report_id: "done-a1".to_string(),
                 agent: sess_a,
                 is_opening: false,
@@ -261,7 +261,7 @@ mod tests {
             106,
         );
         state.apply(
-            DomainCommand::Ingest(IngestEvent {
+            DomainCommand::ingest(IngestEvent {
                 report_id: "done-b1".to_string(),
                 agent: sess_b.clone(),
                 is_opening: false,
@@ -285,7 +285,7 @@ mod tests {
             108,
         );
         let repeat_effects = state.apply(
-            DomainCommand::Ingest(IngestEvent {
+            DomainCommand::ingest(IngestEvent {
                 report_id: "done-b2".to_string(),
                 agent: sess_b,
                 is_opening: false,
@@ -431,7 +431,7 @@ mod tests {
                     GoldenIntakeStep::Ingest {
                         report_id, agent, is_opening, body_text, occurred_at_secs, received_at_secs, source_time_unknown,
                     } => state.apply(
-                        DomainCommand::Ingest(IngestEvent {
+                        DomainCommand::ingest(IngestEvent {
                             report_id,
                             agent,
                             is_opening,
@@ -531,7 +531,7 @@ mod tests {
         };
         let agy_plat = SpeakerIdentity::platform_speaker("antigravity");
         state.apply(
-            DomainCommand::Ingest(IngestEvent {
+            DomainCommand::ingest(IngestEvent {
                 report_id: "agy-uuid-1".to_string(),
                 agent: raw_uuid.clone(),
                 is_opening: false,
@@ -558,7 +558,7 @@ mod tests {
         };
         for (idx, agent) in [agy_proj.clone(), dsh_proj.clone()].into_iter().enumerate() {
             state.apply(
-                DomainCommand::Ingest(IngestEvent {
+                DomainCommand::ingest(IngestEvent {
                     report_id: format!("proj-{idx}"),
                     agent,
                     is_opening: false,

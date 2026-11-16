@@ -3,6 +3,7 @@ use crate::credentials::spawn_credential_worker;
 use crate::editorial::{
     spawn_editorial_worker, EditorialCommand, VoiceDispatchTarget,
 };
+pub use crate::editorial::{AuditionVoicePayload, SynthesizeAndPlayPayload};
 use crate::source_watchers::{
     is_platform_watcher_managed, spawn_source_watch_coordinator, SourceCoordinatorCommand,
     SourceCoordinatorState, SourceRootsOverride, SourceRunState, MANAGED_WATCHER_PLATFORMS,
@@ -59,43 +60,18 @@ pub enum RuntimeCommand {
     DeleteProviderSecret { provider: VoiceProvider },
     RefreshCredentials,
     SetDecisionTriageEnabled(bool),
-    SynthesizeAndPlay {
-        report_id: String,
-        speaker: SpeakerIdentity,
-        provider: Option<VoiceProvider>,
-        voice_id: String,
-        instructions: Option<String>,
-        text: String,
-        task_context: Option<String>,
-        persona_id: Option<String>,
-        style_prompt: String,
-        custom_delivery_cue: String,
-        rate: f32,
-        volume: f32,
-        generation: GenerationId,
-        summary_provider: SummaryProvider,
-        summary_form: SummaryForm,
-        prepared_status: bool,
-    },
+    SynthesizeAndPlay(Box<SynthesizeAndPlayPayload>),
     RunEditorial {
-        request: EditorialRequest,
+        request: Box<EditorialRequest>,
         summary_provider: SummaryProvider,
         summary_form: SummaryForm,
         voice_target: Option<VoiceDispatchTarget>,
     },
     FocusSession {
         conversation_key: ConversationKey,
-        locator: SessionLocator,
+        locator: Box<SessionLocator>,
     },
-    AuditionVoice {
-        speaker: SpeakerIdentity,
-        provider: Option<VoiceProvider>,
-        voice_id: String,
-        instructions: Option<String>,
-        text: String,
-        rate: f32,
-        volume: f32,
-    },
+    AuditionVoice(Box<AuditionVoicePayload>),
     SkipReport {
         report_id: String,
     },
@@ -121,7 +97,7 @@ pub enum RuntimeEvent {
         conversation_key: ConversationKey,
         report_id: String,
         generation: GenerationId,
-        content: BulletinContent,
+        content: Box<BulletinContent>,
     },
     SessionFocusFinished {
         conversation_key: ConversationKey,
@@ -130,7 +106,7 @@ pub enum RuntimeEvent {
     SourceStatusUpdated { platform_id: String, epoch: u64, state: SourceRunState },
     SourceIngest { platform_id: String, epoch: u64, events: Vec<IngestEvent> },
     PlaybackTransition(PlaybackTransition),
-    UpdateStateChanged(sonori_contract::UpdateSnapshotState),
+    UpdateStateChanged(Box<sonori_contract::UpdateSnapshotState>),
     UpdateRelaunchReady,
     SettingsPersisted { error: Option<String> },
 }
@@ -516,52 +492,36 @@ impl AsyncResidentRuntime {
             RuntimeCommand::SetDecisionTriageEnabled(enabled) => {
                 self.set_decision_triage_enabled(enabled);
             }
-            RuntimeCommand::SynthesizeAndPlay {
-                report_id,
-                speaker,
-                provider,
-                voice_id,
-                instructions,
-                text,
-                task_context,
-                persona_id,
-                style_prompt,
-                custom_delivery_cue,
-                rate,
-                volume,
-                generation,
-                summary_provider,
-                summary_form,
-                prepared_status,
-            } => {
+            RuntimeCommand::SynthesizeAndPlay(payload) => {
+                let p = *payload;
                 if let Ok(mut guard) = self.cancelled_reports.lock() {
-                    guard.remove(&report_id);
+                    guard.remove(&p.report_id);
                 }
                 let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
-                let request = EditorialRequest {
-                    conversation_key: ConversationKey::new(speaker.source.clone(), speaker.session_id.clone()),
-                    report_id,
-                    speaker,
-                    raw_text: text,
-                    task_context,
-                    persona_id,
-                    style_prompt,
-                    custom_delivery_cue,
-                    generation,
+                let request = Box::new(EditorialRequest {
+                    conversation_key: ConversationKey::new(p.speaker.source.clone(), p.speaker.session_id.clone()),
+                    report_id: p.report_id,
+                    speaker: p.speaker,
+                    raw_text: p.text,
+                    task_context: p.task_context,
+                    persona_id: p.persona_id,
+                    style_prompt: p.style_prompt,
+                    custom_delivery_cue: p.custom_delivery_cue,
+                    generation: p.generation,
                     refine_bulletin: false,
                     speak_audio: true,
-                    prepared_status,
-                };
+                    prepared_status: p.prepared_status,
+                });
                 let _ = self.editorial_tx.send(EditorialCommand::Process {
                     request,
-                    summary_provider,
-                    summary_form,
+                    summary_provider: p.summary_provider,
+                    summary_form: p.summary_form,
                     voice_target: Some(VoiceDispatchTarget {
-                        provider,
-                        voice_id,
-                        instructions,
-                        rate,
-                        volume,
+                        provider: p.provider,
+                        voice_id: p.voice_id,
+                        instructions: p.instructions,
+                        rate: p.rate,
+                        volume: p.volume,
                     }),
                     cancel_epoch,
                 });
@@ -607,24 +567,17 @@ impl AsyncResidentRuntime {
                         });
                     });
             }
-            RuntimeCommand::AuditionVoice {
-                speaker,
-                provider,
-                voice_id,
-                instructions,
-                text,
-                rate,
-                volume,
-            } => {
+            RuntimeCommand::AuditionVoice(payload) => {
+                let p = *payload;
                 let cancel_epoch = self.audio_cancel_epoch.load(Ordering::SeqCst);
                 let _ = self.audio_tx.send(AudioWorkerCommand::AuditionVoice {
-                    speaker,
-                    provider,
-                    voice_id,
-                    instructions,
-                    text,
-                    rate,
-                    volume,
+                    speaker: p.speaker,
+                    provider: p.provider,
+                    voice_id: p.voice_id,
+                    instructions: p.instructions,
+                    text: p.text,
+                    rate: p.rate,
+                    volume: p.volume,
                     cancel_epoch,
                 });
             }
@@ -734,7 +687,7 @@ impl AsyncResidentRuntime {
             provider: VoiceProvider::Openai,
             secret: "sk-smoke-probe".to_string(),
         });
-        rt.dispatch(RuntimeCommand::SynthesizeAndPlay {
+        rt.dispatch(RuntimeCommand::SynthesizeAndPlay(Box::new(SynthesizeAndPlayPayload {
             report_id: "probe-r1".to_string(),
             speaker: SpeakerIdentity::platform_speaker("codex"),
             provider: None,
@@ -751,7 +704,7 @@ impl AsyncResidentRuntime {
             summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
             prepared_status: false,
-        });
+        })));
         let start = Instant::now();
         let mut saw_cred = false;
         let mut saw_finished = false;
