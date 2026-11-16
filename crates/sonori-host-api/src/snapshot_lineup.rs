@@ -140,7 +140,7 @@ struct LineupCandidate {
     lifecycle: LineupLifecycleFilter,
 }
 
-fn speaker_project_path(identity: &SpeakerIdentity) -> Option<&str> {
+pub(crate) fn speaker_project_path(identity: &SpeakerIdentity) -> Option<&str> {
     if let Some(path) = identity.session_id.strip_prefix("project:") {
         return Some(path);
     }
@@ -167,7 +167,7 @@ pub(crate) fn speaker_lifecycle(
         return LineupLifecycleFilter::Active;
     }
     if let Some(path) = speaker_project_path(identity) {
-        if path.starts_with('/') && !std::path::Path::new(path).exists() {
+        if path.starts_with('/') && !core.path_prober.is_alive(path) {
             return LineupLifecycleFilter::Inactive;
         }
     }

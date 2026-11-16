@@ -111,6 +111,28 @@ public struct MenuBarPanelSurfaceState: Equatable, Sendable {
     }
 }
 
+public struct ShellStatePatch: Codable, Equatable, Sendable {
+    public let activationPolicy: ActivationPolicy
+    public let visibleWindows: [ShellWindowId]
+    public let keyWindow: ShellWindowId?
+    public let relaunchRequested: Bool?
+}
+
+public struct WorkbenchSurfacePatch: Codable, Equatable, Sendable {
+    public let apiVersion: UInt32
+    public let revision: UInt64
+    public let shell: ShellStatePatch?
+    public let menuBar: MenuBarSnapshot?
+    public let nowPlaying: NowPlayingSnapshot?
+    public let recentDeliveries: [RecentDeliverySnapshot]?
+    public let capsule: CapsulePanelState?
+    public let bulletin: BulletinOverlaySnapshot?
+    public let lineupWall: LineupWallSnapshot?
+    public let voiceDrawer: VoiceDrawerSnapshot?
+    public let settings: ShellSettingsSnapshot?
+    public let onboarding: OnboardingSnapshot?
+}
+
 @MainActor
 public final class SonoriBridge {
     public private(set) var snapshot: WorkbenchSnapshot
@@ -227,23 +249,68 @@ public final class SonoriBridge {
             let rev = sonori_runtime_poll_revision(rt)
             guard rev != lastPolledRevision else { return false }
         }
-        let next = try Self.fetchSnapshot(from: rt, decoder: decoder)
-        lastPolledRevision = next.revision
+        let patch = try Self.fetchSurfacePatch(from: rt, sinceRevision: lastPolledRevision, decoder: decoder)
+        lastPolledRevision = patch.revision
         snapshotDecodeCount += 1
-        applySnapshot(next)
+        applyPatch(patch)
         return true
     }
 
-    private func applySnapshot(_ next: WorkbenchSnapshot) {
-        snapshot = next
-        lineupStore.update(LineupWallSurfaceState(snapshot: next))
-        statusHeadlineStore.update(next.menuBar.statusHeadline)
-        voiceDrawerStore.update(VoiceDrawerSurfaceState(snapshot: next))
-        settingsStore.update(ShellSettingsSurfaceState(snapshot: next))
-        onboardingStore.update(OnboardingSurfaceState(snapshot: next))
-        menuBarPanelStore.update(MenuBarPanelSurfaceState(snapshot: next))
-        bulletinStore.update(next.bulletin)
-        snapshotSubject.send(next)
+    private func applyPatch(_ patch: WorkbenchSurfacePatch) {
+        snapshot.apiVersion = patch.apiVersion
+        snapshot.revision = patch.revision
+        if let shell = patch.shell {
+            snapshot.activationPolicy = shell.activationPolicy
+            snapshot.visibleWindows = shell.visibleWindows
+            snapshot.keyWindow = shell.keyWindow
+            snapshot.relaunchRequested = shell.relaunchRequested
+        }
+        if var mb = patch.menuBar {
+            if mb.personaChips.isEmpty && !snapshot.menuBar.personaChips.isEmpty {
+                mb.personaChips = snapshot.menuBar.personaChips
+            }
+            snapshot.menuBar = mb
+        }
+        if let np = patch.nowPlaying { snapshot.nowPlaying = np }
+        if let rd = patch.recentDeliveries { snapshot.recentDeliveries = rd }
+        if let cap = patch.capsule { snapshot.capsule = cap }
+        if let bul = patch.bulletin { snapshot.bulletin = bul }
+        if let lw = patch.lineupWall { snapshot.lineupWall = lw }
+        let prevDrawerOpen = snapshot.voiceDrawer.isOpen
+        if let vd = patch.voiceDrawer { snapshot.voiceDrawer = vd }
+        let drawerOpenChanged = snapshot.voiceDrawer.isOpen != prevDrawerOpen
+        if var nextSettings = patch.settings {
+            if nextSettings.about.licenseText.isEmpty && !snapshot.settings.about.licenseText.isEmpty {
+                nextSettings.about.licenseText = snapshot.settings.about.licenseText
+            }
+            snapshot.settings = nextSettings
+        }
+        if let ob = patch.onboarding { snapshot.onboarding = ob }
+
+        if let mb = patch.menuBar {
+            statusHeadlineStore.update(mb.statusHeadline)
+        }
+        if patch.menuBar != nil || patch.nowPlaying != nil || patch.recentDeliveries != nil {
+            menuBarPanelStore.update(MenuBarPanelSurfaceState(snapshot: snapshot))
+        }
+        if let bul = patch.bulletin {
+            bulletinStore.update(bul)
+        }
+        if patch.lineupWall != nil || drawerOpenChanged {
+            lineupStore.update(LineupWallSurfaceState(snapshot: snapshot))
+        }
+        if patch.voiceDrawer != nil || (patch.recentDeliveries != nil && snapshot.voiceDrawer.isOpen) {
+            voiceDrawerStore.update(VoiceDrawerSurfaceState(snapshot: snapshot))
+        }
+        if patch.settings != nil || drawerOpenChanged {
+            settingsStore.update(ShellSettingsSurfaceState(snapshot: snapshot))
+        }
+        if patch.onboarding != nil
+            || patch.voiceDrawer != nil
+            || (snapshot.visibleWindows.contains(.onboarding) && (patch.nowPlaying != nil || patch.recentDeliveries != nil)) {
+            onboardingStore.update(OnboardingSurfaceState(snapshot: snapshot))
+        }
+        snapshotSubject.send(snapshot)
     }
 
     public func dispatch(_ intent: HostIntent) throws {
@@ -271,6 +338,20 @@ public final class SonoriBridge {
         defer { sonori_string_free(rawPtr) }
         let data = Data(bytes: rawPtr, count: strlen(rawPtr))
         do { return try decoder.decode(WorkbenchSnapshot.self, from: data) }
+        catch { throw SonoriBridgeError.snapshotDecodeFailed(String(describing: error)) }
+    }
+
+    private static func fetchSurfacePatch(
+        from rt: OpaquePointer,
+        sinceRevision: UInt64,
+        decoder: JSONDecoder
+    ) throws -> WorkbenchSurfacePatch {
+        guard let rawPtr = sonori_runtime_poll_surface_patch_json(rt, sinceRevision) else {
+            throw SonoriBridgeError.snapshotUnavailable
+        }
+        defer { sonori_string_free(rawPtr) }
+        let data = Data(bytes: rawPtr, count: strlen(rawPtr))
+        do { return try decoder.decode(WorkbenchSurfacePatch.self, from: data) }
         catch { throw SonoriBridgeError.snapshotDecodeFailed(String(describing: error)) }
     }
 }

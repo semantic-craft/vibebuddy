@@ -18,6 +18,33 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const EMBEDDED_HOOK_SCRIPT: &[u8] = include_bytes!("../../../scripts/hooks/sonori-hook.sh");
 
+#[derive(Debug, Clone, Default)]
+pub struct DrainedEventFlags {
+    pub any: bool,
+    pub speaker_paths_probed: bool,
+    pub report_or_playback: bool,
+    pub source_status: bool,
+    pub credentials: bool,
+    pub bulletin: bool,
+    pub update_state: bool,
+    pub relaunch_ready: bool,
+    pub settings_only: bool,
+    pub ingested_speakers: Vec<SpeakerIdentity>,
+}
+
+impl DrainedEventFlags {
+    pub fn affects_host_state(&self, is_isolated: bool) -> bool {
+        self.report_or_playback
+            || self.source_status
+            || self.credentials
+            || self.bulletin
+            || self.update_state
+            || self.relaunch_ready
+            || self.settings_only
+            || (!is_isolated && self.speaker_paths_probed)
+    }
+}
+
 pub struct LiveHostSession {
     pub core: CoreState,
     pub machine: HostShellMachine,
@@ -534,27 +561,52 @@ impl LiveHostSession {
     }
 
     pub fn drain_runtime_events(&mut self) -> bool {
+        self.drain_runtime_events_summary().any
+    }
+
+    pub fn drain_runtime_events_summary(&mut self) -> DrainedEventFlags {
         let events = self.runtime.drain_events();
         if events.is_empty() {
-            return false;
+            return DrainedEventFlags::default();
         }
+        let mut flags = DrainedEventFlags {
+            any: true,
+            ..DrainedEventFlags::default()
+        };
         let now_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as i64;
         for ev in events {
-            self.apply_runtime_event(ev, now_secs);
+            self.apply_runtime_event_with_flags(ev, now_secs, &mut flags);
         }
-        true
+        flags
     }
 
     pub fn apply_runtime_event(&mut self, ev: RuntimeEvent, now_secs: i64) {
+        let mut unused = DrainedEventFlags::default();
+        self.apply_runtime_event_with_flags(ev, now_secs, &mut unused);
+    }
+
+    fn apply_runtime_event_with_flags(
+        &mut self,
+        ev: RuntimeEvent,
+        now_secs: i64,
+        flags: &mut DrainedEventFlags,
+    ) {
         match ev {
                 RuntimeEvent::HookIngest(ingest_events) => {
+                    flags.report_or_playback = true;
+                    for e in &ingest_events {
+                        if !e.is_opening {
+                            flags.ingested_speakers.push(e.agent.clone());
+                        }
+                    }
                     self.apply_ingest_batch(ingest_events, now_secs);
                 }
                 RuntimeEvent::SourceStatusUpdated { platform_id, epoch, state } => {
                     if epoch != self.runtime.source_epoch(&platform_id) { return; }
+                    flags.source_status = true;
                     let state = if is_platform_id_enabled(&platform_id, &self.core.settings.preferences) { state } else { SourceRunState::Disabled };
                     match &state {
                         SourceRunState::MissingSource { detail }
@@ -571,10 +623,17 @@ impl LiveHostSession {
                     if epoch == self.runtime.source_epoch(&platform_id)
                         && is_platform_id_enabled(&platform_id, &self.core.settings.preferences)
                     {
+                        flags.report_or_playback = true;
+                        for e in &events {
+                            if !e.is_opening {
+                                flags.ingested_speakers.push(e.agent.clone());
+                            }
+                        }
                         self.apply_ingest_batch(events, now_secs);
                     }
                 }
                 RuntimeEvent::HookBindFailed { port, error } => {
+                    flags.settings_only = true;
                     self.hook_bind_error = Some(format!(
                         "本机 Hook 端口 127.0.0.1:{port} 绑定失败: {error}"
                     ));
@@ -585,6 +644,7 @@ impl LiveHostSession {
                     state,
                     error,
                 } => {
+                    flags.credentials = true;
                     let next_state = match (&error, state, self.provider_states.get(&provider)) {
                         (
                             None,
@@ -610,6 +670,7 @@ impl LiveHostSession {
                     self.sync_last_error();
                 }
                 RuntimeEvent::ProviderAuditionFinished { provider, error } => {
+                    flags.credentials = true;
                     let env_managed = self.provider_states
                         .get(&provider)
                         .is_some_and(ProviderConnectionState::is_environment_managed);
@@ -628,6 +689,7 @@ impl LiveHostSession {
                     generation,
                     content,
                 } => {
+                    flags.bulletin = true;
                     let effects = self.core.apply(
                         DomainCommand::BulletinRefined {
                             conversation_key,
@@ -643,6 +705,7 @@ impl LiveHostSession {
                     conversation_key,
                     failure,
                 } => {
+                    flags.bulletin = true;
                     let effects = self.core.apply(
                         DomainCommand::SessionFocusFinished {
                             conversation_key,
@@ -653,17 +716,27 @@ impl LiveHostSession {
                     self.apply_domain_effects(effects);
                 }
                 RuntimeEvent::PlaybackTransition(tr) => {
+                    flags.report_or_playback = true;
                     let effects = self.core.apply(DomainCommand::Playback(tr), now_secs);
                     self.apply_domain_effects(effects);
                 }
                 RuntimeEvent::UpdateStateChanged(state) => {
+                    flags.update_state = true;
                     self.update_state = *state;
                 }
                 RuntimeEvent::UpdateRelaunchReady => {
+                    flags.relaunch_ready = true;
                     self.relaunch_requested = true;
                 }
                 RuntimeEvent::SettingsPersisted { error } => {
+                    let prev_err = self.last_error.clone();
                     self.set_persistence_error(error);
+                    if self.last_error != prev_err {
+                        flags.settings_only = true;
+                    }
+                }
+                RuntimeEvent::SpeakerPathsProbed => {
+                    flags.speaker_paths_probed = true;
                 }
         }
     }

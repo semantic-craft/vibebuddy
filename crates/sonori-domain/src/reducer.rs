@@ -84,9 +84,25 @@ impl CoreState {
             .or_else(|| self.ephemeral.queued_report_ids.first().cloned())
     }
 
-    pub fn app_store_snapshot(&self, system_default_voice: &str) -> AppStoreSnapshot {
-        let base = self.snapshot();
-        let platforms = canonical_platforms()
+    pub fn playback_phase(&self) -> PlaybackPhase {
+        if self.ephemeral.is_paused {
+            PlaybackPhase::Paused {
+                pending_count: self.ephemeral.queued_report_ids.len(),
+            }
+        } else if let Some(playing_id) = self.ephemeral.queued_report_ids.iter().find(|id| {
+            self.ephemeral.report_states.get(*id) == Some(&ReportPlaybackState::Playing)
+        }) {
+            PlaybackPhase::Speaking {
+                report_id: playing_id.clone(),
+                generation: GenerationId(self.ephemeral.generation),
+            }
+        } else {
+            PlaybackPhase::Idle
+        }
+    }
+
+    pub fn platform_snapshots(&self, system_default_voice: &str) -> Vec<PlatformSnapshotEntry> {
+        canonical_platforms()
             .into_iter()
             .map(|p| {
                 let enabled = is_platform_enabled(&p, &self.settings.preferences);
@@ -125,7 +141,12 @@ impl CoreState {
                     link,
                 }
             })
-            .collect();
+            .collect()
+    }
+
+    pub fn app_store_snapshot(&self, system_default_voice: &str) -> AppStoreSnapshot {
+        let base = self.snapshot();
+        let platforms = self.platform_snapshots(system_default_voice);
 
         let speakers = self
             .settings
@@ -714,20 +735,7 @@ impl CoreReducer for CoreState {
             .filter(|p| is_platform_enabled(p, &self.settings.preferences))
             .map(|p| p.id.clone())
             .collect();
-        let playback_phase = if self.ephemeral.is_paused {
-            PlaybackPhase::Paused {
-                pending_count: self.ephemeral.queued_report_ids.len(),
-            }
-        } else if let Some(playing_id) = self.ephemeral.queued_report_ids.iter().find(|id| {
-            self.ephemeral.report_states.get(*id) == Some(&ReportPlaybackState::Playing)
-        }) {
-            PlaybackPhase::Speaking {
-                report_id: playing_id.clone(),
-                generation: GenerationId(self.ephemeral.generation),
-            }
-        } else {
-            PlaybackPhase::Idle
-        };
+        let playback_phase = self.playback_phase();
         ViewModelSnapshot {
             playback_phase,
             pending_queue_count: self.ephemeral.queued_report_ids.len(),

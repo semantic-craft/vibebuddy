@@ -274,7 +274,7 @@ public struct AboutSettingsSnapshot: Codable, Equatable, Sendable {
     public let repoUrl: String
     public let releasesUrl: String
     public let licenseSpdx: String
-    public let licenseText: String
+    public internal(set) var licenseText: String
     public let update: UpdateSnapshotState
 }
 

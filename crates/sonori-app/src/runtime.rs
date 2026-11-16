@@ -109,6 +109,7 @@ pub enum RuntimeEvent {
     UpdateStateChanged(Box<sonori_contract::UpdateSnapshotState>),
     UpdateRelaunchReady,
     SettingsPersisted { error: Option<String> },
+    SpeakerPathsProbed,
 }
 
 #[derive(Debug, Clone)]

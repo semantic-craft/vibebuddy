@@ -1,3 +1,6 @@
+use crate::path_probe::PathProber;
+use crate::snapshot_lineup::speaker_project_path;
+use crate::snapshot_patch::SurfaceRevisions;
 use serde::{Deserialize, Serialize};
 use sonori_app::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, CliArgs, LiveHostSession, SmokeRunner,
@@ -259,6 +262,9 @@ pub struct HostRuntimeCore {
     pub session: LiveHostSession,
     pub workbench: WorkbenchState,
     pub verification_session: Option<VerificationSession>,
+    pub path_prober: PathProber,
+    pub surface_revs: SurfaceRevisions,
+    pub last_patched_drawer_open: bool,
     pub revision: u64,
     pub is_isolated: bool,
     pub hook_preview: bool,
@@ -345,19 +351,64 @@ impl HostRuntimeCore {
         if args.open_settings { session.open_window(ShellWindowId::Settings); }
         if args.open_menu_panel { session.open_window(ShellWindowId::MenuPanelPreview); }
 
+        let path_prober = PathProber::new(Some(session.runtime.event_sender()));
+        let last_patched_drawer_open = workbench.drawer_open;
         let mut host_core = Self {
             session,
             workbench,
             verification_session,
+            path_prober,
+            surface_revs: SurfaceRevisions::initial(1),
+            last_patched_drawer_open,
             revision: 1,
             is_isolated,
             hook_preview: args.hook_preview,
             data_directory: args.data_directory,
         };
         let _ = host_core.session.drain_runtime_events();
+        if !host_core.is_isolated {
+            host_core.enqueue_all_speaker_paths();
+        }
         host_core.sync_summary_connection_state();
         host_core.write_hook_preview_status();
         Ok(host_core)
+    }
+
+    fn all_speaker_project_paths(&self) -> Vec<String> {
+        let settings = &self.session.core.settings;
+        settings
+            .speakers
+            .keys()
+            .chain(settings.speaker_delivery.keys())
+            .chain(settings.pinned_speakers.iter())
+            .chain(self.session.core.ephemeral.reports.iter().map(|r| &r.agent))
+            .filter_map(speaker_project_path)
+            .filter(|p| p.starts_with('/'))
+            .map(str::to_string)
+            .collect()
+    }
+
+    pub fn enqueue_speaker_path(&self, speaker: &SpeakerIdentity) {
+        if let Some(path) = speaker_project_path(speaker) {
+            if path.starts_with('/') {
+                self.path_prober
+                    .enqueue_paths(std::iter::once(path.to_string()));
+            }
+        }
+    }
+
+    pub fn enqueue_all_speaker_paths(&self) {
+        let paths = self.all_speaker_project_paths();
+        if !paths.is_empty() {
+            self.path_prober.enqueue_paths(paths);
+        }
+    }
+
+    pub fn enqueue_uncached_speaker_paths(&self) {
+        let paths = self.all_speaker_project_paths();
+        if !paths.is_empty() {
+            self.path_prober.enqueue_uncached_paths(paths);
+        }
     }
 
     pub fn sync_summary_connection_state(&mut self) {
@@ -382,9 +433,12 @@ impl HostRuntimeCore {
     }
 
     pub fn poll_and_advance(&mut self) -> u64 {
-        if self.session.drain_runtime_events() {
+        let pre = crate::snapshot_patch::PreStepSnapshot::capture(self);
+        let drained = self.session.drain_runtime_events_summary();
+        if drained.affects_host_state(self.is_isolated) {
             self.sync_summary_connection_state();
             self.revision = self.revision.saturating_add(1);
+            crate::snapshot_patch::apply_step_revisions(self, &pre, None, drained);
             self.write_hook_preview_status();
         }
         self.revision

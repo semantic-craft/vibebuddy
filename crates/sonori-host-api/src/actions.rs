@@ -102,6 +102,8 @@ fn current_unix_secs() -> i64 {
 }
 
 pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelope) {
+    let pre = crate::snapshot_patch::PreStepSnapshot::capture(core);
+    let plan = crate::snapshot_patch::IntentDirtyPlan::for_envelope(core, &pre, &envelope);
     match envelope {
         HostIntentEnvelope::Contract(intent) => {
             sync_user_intent_to_workbench(core, &intent);
@@ -124,9 +126,10 @@ pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelop
             apply_workbench_ui_intent(core, ui_intent);
         }
     }
-    let _ = core.session.drain_runtime_events();
+    let drained = core.session.drain_runtime_events_summary();
     core.sync_summary_connection_state();
     core.revision = core.revision.saturating_add(1);
+    crate::snapshot_patch::apply_step_revisions(core, &pre, Some(plan), drained);
     core.write_hook_preview_status();
 }
 
@@ -266,6 +269,7 @@ pub fn apply_credential_action(
     core: &mut HostRuntimeCore,
     action: CredentialAction,
 ) -> Result<(), String> {
+    let pre = crate::snapshot_patch::PreStepSnapshot::capture(core);
     match action {
         CredentialAction::SaveVoiceKey { provider, secret } => {
             let trimmed = secret.trim().to_string();
@@ -331,9 +335,14 @@ pub fn apply_credential_action(
                 .dispatch(RuntimeCommand::RefreshCredentials);
         }
     }
-    let _ = core.session.drain_runtime_events();
+    let drained = core.session.drain_runtime_events_summary();
     core.sync_summary_connection_state();
     core.revision = core.revision.saturating_add(1);
+    let mut plan = crate::snapshot_patch::IntentDirtyPlan::default();
+    plan.settings = true;
+    plan.voice_drawer = true;
+    plan.onboarding = true;
+    crate::snapshot_patch::apply_step_revisions(core, &pre, Some(plan), drained);
     Ok(())
 }
 

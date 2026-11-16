@@ -18,13 +18,52 @@ pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
 
 pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let store = core.session.core.app_store_snapshot(DEFAULT_SYSTEM_VOICE);
+    let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
+    let bulletin = project_bulletin_overlay(core);
+    let menu_bar = project_menu_bar(
+        core,
+        &store.playback_phase,
+        store.pending_queue_count,
+        bulletin.unread_count,
+        true,
+    );
+    let now_playing = project_now_playing(core, &store.playback_phase, is_paused);
+    let recent_deliveries = project_recent_deliveries(core);
+    let lineup_wall = project_lineup_wall(core, &store);
+    let voice_drawer = project_voice_drawer(core);
+    let settings = project_settings(core, &store.platforms);
+    let onboarding = project_onboarding(core, &store.platforms);
+
+    WorkbenchSnapshot {
+        api_version: crate::SONORI_HOST_API_VERSION,
+        revision: core.revision,
+        activation_policy: core.session.machine.activation_policy(),
+        visible_windows: core.session.machine.visible_windows.iter().copied().collect(),
+        key_window: core.session.machine.key_window,
+        menu_bar,
+        now_playing,
+        recent_deliveries,
+        capsule: core.session.machine.capsule.clone(),
+        bulletin,
+        lineup_wall,
+        voice_drawer,
+        settings,
+        onboarding,
+        relaunch_requested: core.session.relaunch_requested,
+    }
+}
+
+pub(crate) fn project_menu_bar(
+    core: &HostRuntimeCore,
+    playback_phase: &PlaybackPhase,
+    pending_queue_count: usize,
+    unread_bulletin_count: usize,
+    include_persona_chips: bool,
+) -> MenuBarSnapshot {
     let quiet_mode = core.session.core.ephemeral.quiet_mode;
     let is_dnd = core.session.machine.manual_dnd || !matches!(quiet_mode, QuietMode::Off);
     let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
-
     let broadcast_mode = core.session.core.settings.bulletin.mode;
-    let bulletin = project_bulletin_overlay(core);
-    let unread_bulletin_count = bulletin.unread_count;
 
     let bell_state = if is_dnd {
         SuzuBellState::DoNotDisturb
@@ -33,11 +72,11 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     } else if broadcast_mode == BroadcastMode::SilentBulletin {
         SuzuBellState::SilentBulletin
     } else if matches!(
-        store.playback_phase,
+        playback_phase,
         PlaybackPhase::Speaking { .. } | PlaybackPhase::Preparing { .. }
     ) {
         SuzuBellState::Speaking
-    } else if store.pending_queue_count > 0 {
+    } else if pending_queue_count > 0 {
         SuzuBellState::Pending
     } else {
         SuzuBellState::Quiet
@@ -61,7 +100,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let badge_count = if broadcast_mode == BroadcastMode::SilentBulletin {
         unread_bulletin_count
     } else {
-        store.pending_queue_count
+        pending_queue_count
     };
     let pending_badge_text = if broadcast_mode == BroadcastMode::SilentBulletin {
         if unread_bulletin_count > 0 {
@@ -69,14 +108,18 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         } else {
             "没有待阅".to_string()
         }
-    } else if store.pending_queue_count > 0 {
-        format!("待播 {} 条", store.pending_queue_count)
+    } else if pending_queue_count > 0 {
+        format!("待播 {} 条", pending_queue_count)
     } else {
         "没有待播".to_string()
     };
 
     let global_persona_id = core.session.core.settings.playback.global_persona_id.clone();
-    let persona_chips = build_persona_chips(global_persona_id.as_deref());
+    let persona_chips = if include_persona_chips {
+        build_persona_chips(global_persona_id.as_deref())
+    } else {
+        Vec::new()
+    };
     let update_pill = match &core.session.update_state.phase {
         sonori_contract::UpdatePhase::UpdateAvailable { target_version, .. } => {
             Some(crate::snapshot::MenuBarUpdatePillSnapshot {
@@ -97,7 +140,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         _ => None,
     };
 
-    let menu_bar = MenuBarSnapshot {
+    MenuBarSnapshot {
         bell_state,
         status_headline,
         pending_queue_count: badge_count,
@@ -113,31 +156,6 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         update_pill,
         ax_menu_icon: AxIdentifier::MENU_ICON.to_string(),
         ax_menu_phase: AxIdentifier::MENU_PHASE.to_string(),
-    };
-
-    let now_playing = project_now_playing(core, &store.playback_phase, is_paused);
-    let recent_deliveries = project_recent_deliveries(core);
-    let lineup_wall = project_lineup_wall(core, &store);
-    let voice_drawer = project_voice_drawer(core);
-    let settings = project_settings(core, &store);
-    let onboarding = project_onboarding(core, &store);
-
-    WorkbenchSnapshot {
-        api_version: crate::SONORI_HOST_API_VERSION,
-        revision: core.revision,
-        activation_policy: core.session.machine.activation_policy(),
-        visible_windows: core.session.machine.visible_windows.iter().copied().collect(),
-        key_window: core.session.machine.key_window,
-        menu_bar,
-        now_playing,
-        recent_deliveries,
-        capsule: core.session.machine.capsule.clone(),
-        bulletin,
-        lineup_wall,
-        voice_drawer,
-        settings,
-        onboarding,
-        relaunch_requested: core.session.relaunch_requested,
     }
 }
 
@@ -263,7 +281,7 @@ pub(crate) fn disambiguated_lineup_display_names(
     names
 }
 
-fn project_now_playing(
+pub(crate) fn project_now_playing(
     core: &HostRuntimeCore,
     phase: &PlaybackPhase,
     is_paused: bool,
@@ -334,7 +352,7 @@ fn project_now_playing(
     }
 }
 
-fn project_recent_deliveries(core: &HostRuntimeCore) -> Vec<RecentDeliverySnapshot> {
+pub(crate) fn project_recent_deliveries(core: &HostRuntimeCore) -> Vec<RecentDeliverySnapshot> {
     let platforms = canonical_platforms();
     core.session
         .core

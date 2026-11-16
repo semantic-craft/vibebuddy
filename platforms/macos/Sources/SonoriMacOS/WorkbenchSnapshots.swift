@@ -266,7 +266,7 @@ public struct MenuBarSnapshot: Codable, Equatable, Sendable {
     public let manualDnd: Bool; public let quietMode: QuietMode
     public let broadcastMode: BroadcastMode; public let unreadBulletinCount: Int
     public let globalPersonaId: String?
-    public let personaChips: [PersonaChipSnapshot]
+    public internal(set) var personaChips: [PersonaChipSnapshot]
     public let updatePill: MenuBarUpdatePillSnapshot?
     public let axMenuIcon: String; public let axMenuPhase: String
 }
@@ -399,7 +399,7 @@ public struct ShellSettingsSnapshot: Codable, Equatable, Sendable {
     public let general: GeneralSettingsSnapshot; public let platforms: PlatformsSettingsSnapshot
     public let voices: VoicesSettingsSnapshot; public let personas: PersonasSettingsSnapshot
     public let announce: AnnounceSettingsSnapshot; public let status: StatusSettingsSnapshot
-    public let about: AboutSettingsSnapshot
+    public internal(set) var about: AboutSettingsSnapshot
 }
 public struct OnboardingSourceRowSnapshot: Codable, Equatable, Sendable {
     public let platformId: String; public let platformName: String; public let brandTile: BrandTileSpec
@@ -412,12 +412,12 @@ public struct OnboardingSnapshot: Codable, Equatable, Sendable {
     public let sources: [OnboardingSourceRowSnapshot]; public let hasReadySource: Bool; public let hasReceivedReport: Bool
 }
 public struct WorkbenchSnapshot: Codable, Equatable, Sendable {
-    public let apiVersion: UInt32; public let revision: UInt64; public let activationPolicy: ActivationPolicy
-    public let visibleWindows: [ShellWindowId]; public let keyWindow: ShellWindowId?; public let menuBar: MenuBarSnapshot
-    public let nowPlaying: NowPlayingSnapshot; public let recentDeliveries: [RecentDeliverySnapshot]
-    public let capsule: CapsulePanelState; public let bulletin: BulletinOverlaySnapshot; public let lineupWall: LineupWallSnapshot
-    public let voiceDrawer: VoiceDrawerSnapshot; public let settings: ShellSettingsSnapshot; public let onboarding: OnboardingSnapshot
-    public let relaunchRequested: Bool?
+    public internal(set) var apiVersion: UInt32; public internal(set) var revision: UInt64; public internal(set) var activationPolicy: ActivationPolicy
+    public internal(set) var visibleWindows: [ShellWindowId]; public internal(set) var keyWindow: ShellWindowId?; public internal(set) var menuBar: MenuBarSnapshot
+    public internal(set) var nowPlaying: NowPlayingSnapshot; public internal(set) var recentDeliveries: [RecentDeliverySnapshot]
+    public internal(set) var capsule: CapsulePanelState; public internal(set) var bulletin: BulletinOverlaySnapshot; public internal(set) var lineupWall: LineupWallSnapshot
+    public internal(set) var voiceDrawer: VoiceDrawerSnapshot; public internal(set) var settings: ShellSettingsSnapshot; public internal(set) var onboarding: OnboardingSnapshot
+    public internal(set) var relaunchRequested: Bool?
 }
 
 public struct BulletinSettingsSnapshot: Codable, Equatable, Sendable {

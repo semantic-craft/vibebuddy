@@ -28,6 +28,11 @@ uint64_t sonori_runtime_poll_revision(SonoriRuntime *runtime);
 
 char *sonori_runtime_snapshot_json(SonoriRuntime *runtime);
 
+char *sonori_runtime_poll_surface_patch_json(
+    SonoriRuntime *runtime,
+    uint64_t since_revision
+);
+
 void sonori_string_free(char *ptr);
 
 int32_t sonori_runtime_dispatch_intent_json(

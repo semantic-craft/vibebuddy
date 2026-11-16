@@ -1,8 +1,10 @@
 pub mod actions;
+pub mod path_probe;
 pub mod projection;
 pub mod snapshot;
 pub mod snapshot_bulletin;
 pub mod snapshot_lineup;
+pub mod snapshot_patch;
 pub mod snapshot_settings;
 pub mod state;
 
@@ -10,10 +12,14 @@ pub use actions::{
     apply_credential_action, apply_host_intent, CredentialAction, HostIntentEnvelope,
     WorkbenchUiIntent,
 };
+pub use path_probe::PathProber;
 pub use projection::{project_workbench, DEFAULT_SYSTEM_VOICE};
 pub use snapshot::*;
 pub use snapshot_bulletin::*;
 pub use snapshot_lineup::*;
+pub use snapshot_patch::{
+    project_workbench_patch, ShellStatePatch, SurfaceRevisions, WorkbenchSurfacePatch,
+};
 pub use snapshot_settings::*;
 pub use state::*;
 
@@ -22,6 +28,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 use std::sync::Mutex;
+use std::time::Duration;
 
 pub const SONORI_HOST_API_VERSION: u32 = 1;
 pub const SONORI_STATUS_OK: i32 = 0;
@@ -92,6 +99,7 @@ pub unsafe extern "C" fn sonori_runtime_destroy(runtime: *mut SonoriRuntime) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         let boxed = unsafe { Box::from_raw(runtime) };
         if let Ok(mut core) = boxed.inner.into_inner() {
+            core.path_prober.shutdown();
             core.session.shutdown();
             if let Some(mut vs) = core.verification_session.take() {
                 let _ = vs.cleanup();
@@ -142,9 +150,39 @@ pub unsafe extern "C" fn sonori_runtime_snapshot_json(runtime: *mut SonoriRuntim
     let res = catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &*runtime };
         let mut core = rt.inner.lock().ok()?;
+        if !core.is_isolated {
+            core.enqueue_uncached_speaker_paths();
+            core.path_prober.wait_settled(Duration::from_millis(200));
+        }
         let _ = core.poll_and_advance();
+        core.last_patched_drawer_open = core.workbench.drawer_open;
         let snap = project_workbench(&core);
         let json = serde_json::to_string(&snap).ok()?;
+        CString::new(json).ok().map(CString::into_raw)
+    }));
+    match res {
+        Ok(Some(ptr)) => ptr,
+        _ => ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// `runtime` must be either null or a valid `SonoriRuntime` pointer.
+/// The returned string must be freed with `sonori_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn sonori_runtime_poll_surface_patch_json(
+    runtime: *mut SonoriRuntime,
+    since_revision: u64,
+) -> *mut c_char {
+    if runtime.is_null() {
+        return ptr::null_mut();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*runtime };
+        let mut core = rt.inner.lock().ok()?;
+        let _ = core.poll_and_advance();
+        let patch = project_workbench_patch(&mut core, since_revision);
+        let json = serde_json::to_string(&patch).ok()?;
         CString::new(json).ok().map(CString::into_raw)
     }));
     match res {

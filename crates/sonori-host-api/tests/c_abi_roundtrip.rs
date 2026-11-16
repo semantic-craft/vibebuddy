@@ -7,8 +7,9 @@ use sonori_host_api::{
     sonori_host_api_version, sonori_runtime_create_with_cli_json,
     sonori_runtime_credential_action_json, sonori_runtime_destroy,
     sonori_runtime_dispatch_intent_json, sonori_runtime_poll_revision,
-    sonori_runtime_snapshot_json, sonori_string_free, DrawerComboField, DrawerTabId,
-    SettingsTabId, SuzuBellState, WorkbenchSnapshot, SONORI_HOST_API_VERSION,
+    sonori_runtime_poll_surface_patch_json, sonori_runtime_snapshot_json,
+    sonori_runtime_wakeup_fd, sonori_string_free, DrawerComboField, DrawerTabId, SettingsTabId,
+    SuzuBellState, WorkbenchSnapshot, WorkbenchSurfacePatch, SONORI_HOST_API_VERSION,
     SONORI_STATUS_ERR_JSON, SONORI_STATUS_ERR_NULL_PTR, SONORI_STATUS_OK,
 };
 use std::ffi::{CStr, CString};
@@ -44,11 +45,15 @@ mod deepseek;
 #[path = "c_abi_roundtrip/lineup.rs"]
 mod lineup;
 
+#[path = "c_abi_roundtrip/surface_patch.rs"]
+mod surface_patch;
+
 #[test]
 fn c_abi_version_and_null_pointer_safety() {
     assert_eq!(sonori_host_api_version(), SONORI_HOST_API_VERSION);
     assert_eq!(unsafe { sonori_runtime_poll_revision(ptr::null_mut()) }, 0);
     assert!(unsafe { sonori_runtime_snapshot_json(ptr::null_mut()) }.is_null());
+    assert!(unsafe { sonori_runtime_poll_surface_patch_json(ptr::null_mut(), 0) }.is_null());
     unsafe {
         sonori_string_free(ptr::null_mut());
         sonori_runtime_destroy(ptr::null_mut());

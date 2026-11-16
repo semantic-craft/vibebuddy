@@ -36,7 +36,7 @@ pub use persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIST_D
 pub use runtime::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, EventSender, RuntimeCommand, RuntimeEvent,
 };
-pub use session::LiveHostSession;
+pub use session::{DrainedEventFlags, LiveHostSession};
 pub use smoke::{SmokeReport, SmokeRunner};
 pub use source_watchers::{SourceRootsOverride, SourceRunState};
 pub use updater::{
