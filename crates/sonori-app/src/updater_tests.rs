@@ -245,8 +245,8 @@ fn run_download_emits_downloading_before_verifying() {
             install_path: "/Applications/Sonori.app".to_string(),
         },
         channel: InstallChannel::DeveloperIdRelease,
-        current_version: "0.18.0".to_string(),
-        current_build: "37".to_string(),
+        current_version: "0.19.0".to_string(),
+        current_build: "38".to_string(),
         current_architecture: "arm64".to_string(),
         bundle_path: "/System/Applications/Calculator.app".to_string(),
         phase: UpdatePhase::UpdateAvailable {

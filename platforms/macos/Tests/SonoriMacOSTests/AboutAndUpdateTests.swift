@@ -15,8 +15,8 @@ final class AboutAndUpdateTests: XCTestCase {
 
         let about = settings.about
         XCTAssertEqual(about.appName, "Sonori")
-        XCTAssertEqual(about.version, "0.18.0")
-        XCTAssertEqual(about.build, "37")
+        XCTAssertEqual(about.version, "0.19.0")
+        XCTAssertEqual(about.build, "38")
         XCTAssertFalse(about.tagline.isEmpty)
         XCTAssertFalse(about.copyright.isEmpty)
         XCTAssertEqual(about.minimumSystemVersion, "14.0+")
@@ -26,8 +26,8 @@ final class AboutAndUpdateTests: XCTestCase {
         XCTAssertEqual(about.releasesUrl, "https://github.com/semantic-craft/sonori/releases")
 
         XCTAssertTrue(about.update.autoCheckEnabled)
-        XCTAssertEqual(about.update.currentVersion, "0.18.0")
-        XCTAssertEqual(about.update.currentBuild, "37")
+        XCTAssertEqual(about.update.currentVersion, "0.19.0")
+        XCTAssertEqual(about.update.currentBuild, "38")
     }
 
     func testAutoCheckUpdatesToggleIntentRoundtrip() throws {

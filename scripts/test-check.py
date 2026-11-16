@@ -303,7 +303,6 @@ class CheckTests(unittest.TestCase):
             )
             gate.check_version_sync(root)
 
-            # Mismatched version
             (root / "Cargo.toml").write_text(
                 '[workspace.package]\nversion = "0.19.0"\n', encoding="utf-8"
             )
@@ -311,7 +310,6 @@ class CheckTests(unittest.TestCase):
                 gate.check_version_sync(root)
             self.assertIn("Version mismatch", str(ctx.exception))
 
-            # Reset version, mismatched build
             (root / "Cargo.toml").write_text(
                 '[workspace.package]\nversion = "0.18.0"\n', encoding="utf-8"
             )

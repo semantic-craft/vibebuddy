@@ -74,3 +74,13 @@
 - **签名门禁与更新锁定**：通过 `codesign` 与 `spctl` 校验候选包 Developer ID 证书、公证状态与指定要求一致性；只读卷、非标准路径、双重日常安装、隔离 QA、Ad-hoc 签名或本地 Apple Development 签名自动锁定应用内原位替换并说明原因。
 - **原子替换与备份**：替换前在同级 `.Sonori-backups` 生成 `.zip` 备份并保留最近 3 份，通过 `/usr/bin/lockf` 锁定 `.sonori-install.lock` 原子替换，注销暂存包 LaunchServices 注册并在干净登录环境中重启。
 - **关于面板同源呈现**：更新状态机与 `auto_check_updates` 开关统一纳入 `WorkbenchSnapshot.settings.about`，由 `AboutSettingsView` 呈现，与菜单栏更新提示同源驱动。
+
+## 常驻性能与增量投影
+
+- **增量投影与状态树分层**。宿主使用 `SurfaceStore<T>` 配合 `WorkbenchSurfacePatch` 管理界面投影。C ABI 经 `sonori_runtime_poll_surface_patch_json` 仅按脏位标记序列化并下发发生变更的子面板快照，未变更的子树在宿主原位保留，避免全量 JSON 序列化与重复解码。
+- **无空转事件驱动唤醒**。后台运行时通过 POSIX `WakePipe` 管道配合原生 GCD `DispatchSourceRead` 触发事件唤醒。通道静默时无定时轮询唤醒主线程，CPU 占用维持在零水位。
+- **窗口内容及时卸载**。阵容与设置等大窗口关闭时通过 `unmountShellWindowContent` 立即卸载 SwiftUI 视图树并释放内存，仅在窗口再次呼出时重新挂载。
+- **异步路径探测**。工作区根目录与平台凭据路径由 `PathProber` 异步探测，探测结果经代次缓存，绝不在界面主线程执行文件系统系统调用。
+- **控件缓冲与平滑持久化**。用户界面频繁调节滑块时由 `BufferedControls` 聚合状态，提交后经 `SettingsPersister` 异步防抖刷盘，防止磁盘 I/O 阻塞交互响应。
+- **会话池与二进制流式路由**。网络层复用共享短暂 `NSURLSession` 连接池，保持长连接并抑制重复握手；云端 TTS 音频帧直接路由二进制流，避免 base64 转换与内存膨胀。
+- **编译优化与静态门禁**。正式构建在 `[profile.release]` 强制开启 `opt-level = 3`、`lto = "thin"`、`codegen-units = 1` 与 `panic = "unwind"`；持续集成与预提交硬性执行 `cargo clippy -- -D warnings`，无特例注解。

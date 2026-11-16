@@ -21,7 +21,6 @@ def require_sonori(path):
 
 def finish(generated=None, installed=None, retired=(), dry_run=False):
     outputs = [ROOT / "dist/Sonori.app"]
-    # Refuse symlinked output directories that could point at an installed App.
     for path in outputs:
         if path.resolve() != path:
             raise ValueError(f"Refusing redirected output: {path}")
@@ -42,7 +41,6 @@ def finish(generated=None, installed=None, retired=(), dry_run=False):
     outputs = list(dict.fromkeys(path for path in outputs if path.exists()))
     for path in outputs:
         require_sonori(path)
-    # Fail closed when process inspection is denied. Never stop a running App.
     processes = subprocess.check_output(["/bin/ps", "-axo", "comm="], text=True).splitlines()
     busy = {path for path in outputs if any(line.strip().startswith(str(path) + "/Contents/") for line in processes)}
     commands = []

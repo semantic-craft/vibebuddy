@@ -70,8 +70,6 @@ STABLE_BUILD = 'SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh'
 
 
 def require_stable_signature(source, destination):
-    # Ad hoc requirements are the per-build cdhash: every install would ask for the
-    # login keychain password again.
     candidate = requirement(source)
     if not candidate or candidate.startswith('cdhash'):
         raise ValueError(f'{source} is ad hoc signed; Keychain would ask for the login password after every install. Build it with {STABLE_BUILD}')
