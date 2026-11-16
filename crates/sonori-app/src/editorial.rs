@@ -8,7 +8,8 @@ use sonori_audio::{
     SummaryOutcome, SummaryPipeline, SummaryTransport,
 };
 use sonori_contract::{
-    compose_style_custom_hint, EditorialRequest, SummaryForm, SummaryProvider, VoiceProvider,
+    compose_style_custom_hint, EditorialRequest, GenerationId, SpeakerIdentity, SummaryForm,
+    SummaryProvider, VoiceProvider,
 };
 use sonori_macos_sys::MacosHttpClient;
 use std::collections::BTreeMap;
@@ -26,9 +27,40 @@ pub struct VoiceDispatchTarget {
 }
 
 #[derive(Debug, Clone)]
+pub struct SynthesizeAndPlayPayload {
+    pub report_id: String,
+    pub speaker: SpeakerIdentity,
+    pub provider: Option<VoiceProvider>,
+    pub voice_id: String,
+    pub instructions: Option<String>,
+    pub text: String,
+    pub task_context: Option<String>,
+    pub persona_id: Option<String>,
+    pub style_prompt: String,
+    pub custom_delivery_cue: String,
+    pub rate: f32,
+    pub volume: f32,
+    pub generation: GenerationId,
+    pub summary_provider: SummaryProvider,
+    pub summary_form: SummaryForm,
+    pub prepared_status: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuditionVoicePayload {
+    pub speaker: SpeakerIdentity,
+    pub provider: Option<VoiceProvider>,
+    pub voice_id: String,
+    pub instructions: Option<String>,
+    pub text: String,
+    pub rate: f32,
+    pub volume: f32,
+}
+
+#[derive(Debug, Clone)]
 pub enum EditorialCommand {
     Process {
-        request: EditorialRequest,
+        request: Box<EditorialRequest>,
         summary_provider: SummaryProvider,
         summary_form: SummaryForm,
         voice_target: Option<VoiceDispatchTarget>,
@@ -193,6 +225,7 @@ pub fn spawn_editorial_worker(
                         voice_target,
                         cancel_epoch,
                     }) => {
+                        let request = *request;
                         if shutdown.load(Ordering::SeqCst)
                             || audio_cancel_epoch.load(Ordering::SeqCst) != cancel_epoch
                             || cancelled_reports.lock().unwrap().contains(&request.report_id)
@@ -268,7 +301,7 @@ pub fn spawn_editorial_worker(
                                         conversation_key: request.conversation_key.clone(),
                                         report_id: request.report_id.clone(),
                                         generation: request.generation,
-                                        content,
+                                        content: Box::new(content),
                                     });
                                 }
                             }

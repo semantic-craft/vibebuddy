@@ -16,3 +16,6 @@ sonori-ingest = { path = "../sonori-ingest" }
 sonori-audio = { path = "../sonori-audio" }
 sonori-macos-sys = { path = "../sonori-macos-sys" }
 sonori-app = { path = "../sonori-app" }
+
+[lints]
+workspace = true

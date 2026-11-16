@@ -9,3 +9,6 @@ sonori-contract = { path = "../sonori-contract" }
 sonori-macos-sys = { path = "../sonori-macos-sys" }
 serde.workspace = true
 serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -7,12 +7,13 @@ use crate::codec::{
 use crate::providers::edge::extract_edge_ws_audio_payload;
 use crate::providers::wire::ProviderWireResponse;
 
-pub fn parse_provider_response(
+fn check_http_status(
     provider: VoiceProvider,
-    resp: &ProviderWireResponse,
-) -> Result<Vec<u8>, SpeechSynthesisError> {
-    if resp.http_status != 200 && resp.http_status != 101 {
-        let code = match resp.http_status {
+    http_status: u16,
+    date_header: Option<&str>,
+) -> Result<(), SpeechSynthesisError> {
+    if http_status != 200 && http_status != 101 {
+        let code = match http_status {
             401 | 403 => {
                 if provider == VoiceProvider::EdgeTTS {
                     SpeechErrorCode::Rejected
@@ -29,30 +30,61 @@ pub fn parse_provider_response(
         };
         return Err(SpeechSynthesisError::with_http(
             code,
-            resp.http_status,
-            resp.date_header.clone(),
-            format!("HTTP status {}", resp.http_status),
+            http_status,
+            date_header.map(str::to_string),
+            format!("HTTP status {http_status}"),
         ));
     }
+    Ok(())
+}
+
+fn validate_direct_audio_len(len: usize) -> Result<(), SpeechSynthesisError> {
+    if len == 0 {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::InvalidAudio,
+            "empty audio response",
+        ));
+    }
+    if len > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+        return Err(SpeechSynthesisError::new(
+            SpeechErrorCode::ExcessiveAudio,
+            "audio exceeds 2MB chunk limit",
+        ));
+    }
+    Ok(())
+}
+
+pub fn parse_provider_response_owned(
+    provider: VoiceProvider,
+    mut resp: ProviderWireResponse,
+) -> Result<Vec<u8>, SpeechSynthesisError> {
+    check_http_status(provider, resp.http_status, resp.date_header.as_deref())?;
+    if matches!(provider, VoiceProvider::Openai | VoiceProvider::Grok) {
+        if let Some(bytes) = resp.body_bytes.take() {
+            validate_direct_audio_len(bytes.len())?;
+            return Ok(bytes);
+        }
+    }
+    parse_provider_response(provider, &resp)
+}
+
+pub fn parse_provider_response(
+    provider: VoiceProvider,
+    resp: &ProviderWireResponse,
+) -> Result<Vec<u8>, SpeechSynthesisError> {
+    check_http_status(provider, resp.http_status, resp.date_header.as_deref())?;
 
     match provider {
         VoiceProvider::Openai | VoiceProvider::Grok => {
+            if let Some(bytes) = resp.body_bytes.as_deref() {
+                validate_direct_audio_len(bytes.len())?;
+                return Ok(bytes.to_vec());
+            }
             let b64 = resp.body_base64.as_deref().ok_or_else(|| {
                 SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing binary body")
             })?;
             let bytes = base64_decode(b64)?;
-            if bytes.is_empty() {
-                return Err(SpeechSynthesisError::new(
-                    SpeechErrorCode::InvalidAudio,
-                    "empty audio response",
-                ));
-            }
-            if bytes.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
-                return Err(SpeechSynthesisError::new(
-                    SpeechErrorCode::ExcessiveAudio,
-                    "audio exceeds 2MB chunk limit",
-                ));
-            }
+            validate_direct_audio_len(bytes.len())?;
             Ok(bytes)
         }
         VoiceProvider::Gemini => {
@@ -202,14 +234,33 @@ pub fn parse_provider_response(
                 ));
             }
             let mut out = Vec::new();
-            for frame_b64 in &resp.ws_binary_frames_base64 {
-                let decoded = base64_decode(frame_b64)?;
-                out.extend_from_slice(&decoded);
-                if out.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
-                    return Err(SpeechSynthesisError::new(
-                        SpeechErrorCode::ExcessiveAudio,
-                        "Qwen chunk exceeds 2MB limit",
-                    ));
+            if !resp.ws_binary_frames.is_empty() {
+                let cap = resp
+                    .ws_binary_frames
+                    .iter()
+                    .map(Vec::len)
+                    .fold(0usize, usize::saturating_add)
+                    .min(SINGLE_CHUNK_MAX_AUDIO_BYTES);
+                out.reserve(cap);
+                for frame in &resp.ws_binary_frames {
+                    if out.len().saturating_add(frame.len()) > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                        return Err(SpeechSynthesisError::new(
+                            SpeechErrorCode::ExcessiveAudio,
+                            "Qwen chunk exceeds 2MB limit",
+                        ));
+                    }
+                    out.extend_from_slice(frame);
+                }
+            } else {
+                for frame_b64 in &resp.ws_binary_frames_base64 {
+                    let decoded = base64_decode(frame_b64)?;
+                    out.extend_from_slice(&decoded);
+                    if out.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                        return Err(SpeechSynthesisError::new(
+                            SpeechErrorCode::ExcessiveAudio,
+                            "Qwen chunk exceeds 2MB limit",
+                        ));
+                    }
                 }
             }
             if out.is_empty() {
@@ -338,15 +389,31 @@ pub fn parse_provider_response(
                 ));
             }
             let mut out = Vec::new();
-            for frame_b64 in &resp.ws_binary_frames_base64 {
-                let raw_frame = base64_decode(frame_b64)?;
-                if let Some(audio_slice) = extract_edge_ws_audio_payload(&raw_frame)? {
-                    out.extend_from_slice(audio_slice);
-                    if out.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
-                        return Err(SpeechSynthesisError::new(
-                            SpeechErrorCode::ExcessiveAudio,
-                            "EdgeTTS chunk exceeds 2MB limit",
-                        ));
+            if !resp.ws_binary_frames.is_empty() {
+                for raw_frame in &resp.ws_binary_frames {
+                    if let Some(audio_slice) = extract_edge_ws_audio_payload(raw_frame)? {
+                        if out.len().saturating_add(audio_slice.len())
+                            > SINGLE_CHUNK_MAX_AUDIO_BYTES
+                        {
+                            return Err(SpeechSynthesisError::new(
+                                SpeechErrorCode::ExcessiveAudio,
+                                "EdgeTTS chunk exceeds 2MB limit",
+                            ));
+                        }
+                        out.extend_from_slice(audio_slice);
+                    }
+                }
+            } else {
+                for frame_b64 in &resp.ws_binary_frames_base64 {
+                    let raw_frame = base64_decode(frame_b64)?;
+                    if let Some(audio_slice) = extract_edge_ws_audio_payload(&raw_frame)? {
+                        out.extend_from_slice(audio_slice);
+                        if out.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
+                            return Err(SpeechSynthesisError::new(
+                                SpeechErrorCode::ExcessiveAudio,
+                                "EdgeTTS chunk exceeds 2MB limit",
+                            ));
+                        }
                     }
                 }
             }
@@ -359,9 +426,18 @@ pub fn parse_provider_response(
             Ok(out)
         }
         VoiceProvider::Deepseek => {
-            let bytes = base64_decode(resp.body_base64.as_deref().ok_or_else(|| {
-                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing DeepSeek PCM")
-            })?)?;
+            let decoded;
+            let bytes: &[u8] = if let Some(raw) = resp.body_bytes.as_deref() {
+                raw
+            } else if let Some(b64) = resp.body_base64.as_deref() {
+                decoded = base64_decode(b64)?;
+                &decoded
+            } else {
+                return Err(SpeechSynthesisError::new(
+                    SpeechErrorCode::InvalidAudio,
+                    "missing DeepSeek PCM",
+                ));
+            };
             if bytes.is_empty() || bytes.len() % 2 != 0 {
                 return Err(SpeechSynthesisError::new(
                     SpeechErrorCode::InvalidAudio,
@@ -374,7 +450,8 @@ pub fn parse_provider_response(
                     "DeepSeek audio exceeds chunk limit",
                 ));
             }
-            let samples: Vec<i16> = bytes.chunks_exact(2)
+            let samples: Vec<i16> = bytes
+                .chunks_exact(2)
                 .map(|p| i16::from_le_bytes([p[0], p[1]]))
                 .collect();
             Ok(wrap_pcm16_as_wav(&samples, 24_000))

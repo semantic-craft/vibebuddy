@@ -1,6 +1,6 @@
 use crate::audio_worker::SynthesisJob;
 use sonori_audio::{
-    base64_encode, build_provider_request, extract_edge_ws_audio_payload, parse_provider_response,
+    build_provider_request, extract_edge_ws_audio_payload, parse_provider_response_owned,
     split_speech_chunks, EdgeSecMsGecClock, ProviderSynthesisConfig, ProviderWireResponse,
     ProviderWireSpec, SINGLE_CHUNK_MAX_AUDIO_BYTES,
 };
@@ -64,7 +64,7 @@ fn record_ws_binary_frame(
     if *audio_bytes > SINGLE_CHUNK_MAX_AUDIO_BYTES {
         return Err(SpeechErrorCode::ExcessiveAudio.as_str().to_string());
     }
-    resp.ws_binary_frames_base64.push(base64_encode(&bytes));
+    resp.ws_binary_frames.push(bytes);
     Ok(())
 }
 
@@ -117,10 +117,7 @@ pub fn execute_ws_wire_request(
                 return Ok(ProviderWireResponse {
                     http_status: status,
                     date_header: headers.get("date").cloned(),
-                    body_text: None,
-                    body_base64: None,
-                    ws_text_events: Vec::new(),
-                    ws_binary_frames_base64: Vec::new(),
+                    ..ProviderWireResponse::default()
                 });
             }
             Err(err) => return Err(map_ws_err(&err, should_stop)),
@@ -129,10 +126,7 @@ pub fn execute_ws_wire_request(
     let mut resp = ProviderWireResponse {
         http_status: handshake.status,
         date_header: handshake.headers.get("date").cloned(),
-        body_text: None,
-        body_base64: None,
-        ws_text_events: Vec::new(),
-        ws_binary_frames_base64: Vec::new(),
+        ..ProviderWireResponse::default()
     };
     let mut audio_bytes = 0usize;
 
@@ -282,8 +276,8 @@ pub(crate) fn execute_cloud_tts_job_with_clock<F: Fn() -> bool>(
         if (job.should_stop)() {
             return Ok(false);
         }
-        let audio =
-            parse_provider_response(provider, &response).map_err(|e| e.code.as_str().to_string())?;
+        let audio = parse_provider_response_owned(provider, response)
+            .map_err(|e| e.code.as_str().to_string())?;
         if (job.should_stop)() || !play(&audio, player_rate)? {
             return Ok(false);
         }
@@ -294,6 +288,7 @@ pub(crate) fn execute_cloud_tts_job_with_clock<F: Fn() -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sonori_audio::{base64_encode, parse_provider_response};
     use sonori_contract::GenerationId;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
@@ -479,10 +474,7 @@ mod tests {
                     Ok(ProviderWireResponse {
                         http_status: 403,
                         date_header: Some(server_date.to_string()),
-                        body_text: None,
-                        body_base64: None,
-                        ws_text_events: vec![],
-                        ws_binary_frames_base64: vec![],
+                        ..ProviderWireResponse::default()
                     })
                 } else {
                     assert!(spec.url.contains(&format!("Sec-MS-GEC={expected_gec}")));
@@ -492,11 +484,9 @@ mod tests {
                     frame.extend_from_slice(b"RIFFdata");
                     Ok(ProviderWireResponse {
                         http_status: 101,
-                        date_header: None,
-                        body_text: None,
-                        body_base64: None,
                         ws_text_events: vec!["Path:turn.end\r\n".to_string()],
-                        ws_binary_frames_base64: vec![base64_encode(&frame)],
+                        ws_binary_frames: vec![frame],
+                        ..ProviderWireResponse::default()
                     })
                 }
             },
@@ -523,10 +513,7 @@ mod tests {
                 Ok(ProviderWireResponse {
                     http_status: 403,
                     date_header: Some(server_date.to_string()),
-                    body_text: None,
-                    body_base64: None,
-                    ws_text_events: vec![],
-                    ws_binary_frames_base64: vec![],
+                    ..ProviderWireResponse::default()
                 })
             },
             |_, _| panic!("rejected 403 retry must not play"),
@@ -665,11 +652,9 @@ mod tests {
                 seen_ids.push(run_task["header"]["task_id"].as_str().unwrap().to_string());
                 Ok(ProviderWireResponse {
                     http_status: 101,
-                    date_header: None,
-                    body_text: None,
-                    body_base64: None,
                     ws_text_events: vec![r#"{"header":{"event":"task-finished"}}"#.to_string()],
-                    ws_binary_frames_base64: vec![base64_encode(b"RIFF")],
+                    ws_binary_frames: vec![b"RIFF".to_vec()],
+                    ..ProviderWireResponse::default()
                 })
             },
             |_, rate| {

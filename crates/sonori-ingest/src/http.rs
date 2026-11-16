@@ -53,7 +53,7 @@ fn parse_hook_client_env(headers: &BTreeMap<String, String>) -> HookClientEnv {
 pub enum WireParseOutcome {
     Incomplete,
     Rejected(HookStatus),
-    Authenticated(ParsedHttpRequest),
+    Authenticated(Box<ParsedHttpRequest>),
 }
 
 pub fn parse_and_authenticate_http_request(
@@ -181,13 +181,13 @@ pub fn parse_and_authenticate_http_request(
         }
     }
 
-    WireParseOutcome::Authenticated(ParsedHttpRequest {
+    WireParseOutcome::Authenticated(Box::new(ParsedHttpRequest {
         agent: agent_val.unwrap_or_default(),
         event: event_val.unwrap_or_default(),
         path: path.to_string(),
         client_env: parse_hook_client_env(&headers),
         body: raw_wire[body_start..].to_vec(),
-    })
+    }))
 }
 
 #[derive(Debug, Clone)]
@@ -230,7 +230,7 @@ impl HookEndpoint {
         let req = match parse_and_authenticate_http_request(raw_wire, &self.tokens) {
             WireParseOutcome::Incomplete => return (HookStatus::BadRequest, Vec::new()),
             WireParseOutcome::Rejected(status) => return (status, Vec::new()),
-            WireParseOutcome::Authenticated(req) => req,
+            WireParseOutcome::Authenticated(req) => *req,
         };
 
         if req.agent == PlatformId::DeepSeekHarness.as_str() && !self.preview_mode {

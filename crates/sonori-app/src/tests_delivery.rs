@@ -36,16 +36,16 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         prepared_status: false,
     };
     match session.runtime_command_for_effect(&effect).unwrap() {
-        RuntimeCommand::SynthesizeAndPlay { rate, volume, summary_provider, summary_form, .. } => {
-            assert_eq!(rate, 1.35);
-            assert_eq!(volume, 0.65);
-            assert_eq!(summary_provider, SummaryProvider::Deepseek);
-            assert_eq!(summary_form, SummaryForm::Detailed);
+        RuntimeCommand::SynthesizeAndPlay(p) => {
+            assert_eq!(p.rate, 1.35);
+            assert_eq!(p.volume, 0.65);
+            assert_eq!(p.summary_provider, SummaryProvider::Deepseek);
+            assert_eq!(p.summary_form, SummaryForm::Detailed);
         }
         other => panic!("expected speech dispatch, got {other:?}"),
     }
     session.apply_user_intent(UserIntent::SelectReadingShape { speaker: speaker.clone(), shape: SummaryForm::Standard });
-    let request = EditorialRequest {
+    let request = Box::new(EditorialRequest {
         report_id: "report".to_string(),
         conversation_key: sonori_contract::ConversationKey::new("codex", "session"),
         speaker: speaker.clone(),
@@ -58,7 +58,7 @@ fn runtime_dispatch_uses_persisted_delivery_and_summary_values() {
         refine_bulletin: true,
         speak_audio: true,
         prepared_status: false,
-    };
+    });
     match session.runtime_command_for_effect(&DomainEffect::PrepareEditorial(request.clone())).unwrap() {
         RuntimeCommand::RunEditorial { summary_form, summary_provider, voice_target: Some(target), .. } => {
             assert_eq!(summary_form, SummaryForm::Standard);
@@ -231,16 +231,16 @@ fn speaker_audition_uses_resolved_platform_and_project_rate_and_volume() {
     });
 
     match session.audition_command_for_speaker(&platform, "平台试听".to_string()) {
-        RuntimeCommand::AuditionVoice { rate, volume, .. } => {
-            assert!((rate - 1.4).abs() < 0.001);
-            assert!((volume - 0.6).abs() < 0.001);
+        RuntimeCommand::AuditionVoice(p) => {
+            assert!((p.rate - 1.4).abs() < 0.001);
+            assert!((p.volume - 0.6).abs() < 0.001);
         }
         other => panic!("expected AuditionVoice, got {other:?}"),
     }
     match session.audition_command_for_speaker(&project, "项目试听".to_string()) {
-        RuntimeCommand::AuditionVoice { rate, volume, .. } => {
-            assert!((rate - 1.75).abs() < 0.001);
-            assert!((volume - 0.6).abs() < 0.001);
+        RuntimeCommand::AuditionVoice(p) => {
+            assert!((p.rate - 1.75).abs() < 0.001);
+            assert!((p.volume - 0.6).abs() < 0.001);
         }
         other => panic!("expected AuditionVoice, got {other:?}"),
     }

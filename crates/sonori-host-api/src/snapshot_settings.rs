@@ -5,7 +5,7 @@ use crate::state::{BrandTileSpec, HostRuntimeCore, SettingsTabId, StatusFilterId
 use serde::{Deserialize, Serialize};
 use sonori_app::LiveHostSession;
 use sonori_contract::{
-    canonical_platforms, AppStoreSnapshot, OnboardingHookState, OnboardingStep, PlatformLink,
+    canonical_platforms, OnboardingHookState, OnboardingStep, PlatformLink, PlatformSnapshotEntry,
     PrefixMode, ProviderAction, ProviderConnectionState, RetentionLimits, SpeakerIdentity,
     SpeakerPolicy, SummaryForm, SummaryProvider, VoiceProvider,
 };
@@ -168,7 +168,15 @@ pub struct OnboardingSnapshot {
 
 pub(crate) fn project_settings(
     core: &HostRuntimeCore,
-    store: &AppStoreSnapshot,
+    platforms: &[PlatformSnapshotEntry],
+) -> ShellSettingsSnapshot {
+    project_settings_with_license(core, platforms, true)
+}
+
+pub(crate) fn project_settings_with_license(
+    core: &HostRuntimeCore,
+    platforms: &[PlatformSnapshotEntry],
+    include_license: bool,
 ) -> ShellSettingsSnapshot {
     let active_tab = core.workbench.active_settings_tab;
     let sidebar_items = SettingsTabId::ALL
@@ -182,8 +190,7 @@ pub(crate) fn project_settings(
         .collect();
 
     let canonical = canonical_platforms();
-    let platform_items = store
-        .platforms
+    let platform_items = platforms
         .iter()
         .map(|p| {
             let desc = canonical.iter().find(|c| c.id == p.id);
@@ -233,8 +240,7 @@ pub(crate) fn project_settings(
         })
         .collect();
 
-    let platform_evidence = store
-        .platforms
+    let platform_evidence = platforms
         .iter()
         .map(|p| {
             let count = core
@@ -320,7 +326,11 @@ pub(crate) fn project_settings(
             repo_url: "https://github.com/semantic-craft/sonori".to_string(),
             releases_url: "https://github.com/semantic-craft/sonori/releases".to_string(),
             license_spdx: "MIT".to_string(),
-            license_text: include_str!("../../../LICENSE").to_string(),
+            license_text: if include_license {
+                include_str!("../../../LICENSE").to_string()
+            } else {
+                String::new()
+            },
             update: core.session.update_state.clone(),
         },
     }
@@ -328,7 +338,7 @@ pub(crate) fn project_settings(
 
 pub(crate) fn project_onboarding(
     core: &HostRuntimeCore,
-    store: &AppStoreSnapshot,
+    platforms: &[PlatformSnapshotEntry],
 ) -> OnboardingSnapshot {
     let preview_speaker = SpeakerIdentity::onboarding_preview();
     let selected_voice_id = core
@@ -336,8 +346,7 @@ pub(crate) fn project_onboarding(
         .core
         .resolve_voice(&SpeakerIdentity::platform_speaker("codex"), DEFAULT_SYSTEM_VOICE)
         .voice_id;
-    let sources: Vec<OnboardingSourceRowSnapshot> = store
-        .platforms
+    let sources: Vec<OnboardingSourceRowSnapshot> = platforms
         .iter()
         .map(|p| {
             let (link, _, _) = effective_platform_link(&core.session, p);

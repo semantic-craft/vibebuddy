@@ -1,5 +1,5 @@
 use crate::runtime::RuntimeEvent;
-use sonori_audio::{base64_encode, ProviderWireResponse, ProviderWireSpec};
+use sonori_audio::{ProviderWireResponse, ProviderWireSpec};
 use sonori_contract::{
     GenerationId, PlaybackTransition, SpeakerIdentity, SpeechErrorCode, VoiceProvider,
 };
@@ -95,13 +95,28 @@ pub fn execute_http_wire_request(
             SpeechErrorCode::Transport.as_str().to_string()
         }
     })?;
+    let date_header = resp_headers.get("date").cloned();
+    let (body_text, body_bytes) = if status == 200
+        && matches!(
+            spec.provider,
+            VoiceProvider::Openai | VoiceProvider::Grok | VoiceProvider::Deepseek
+        ) {
+        (None, Some(raw_body))
+    } else {
+        match String::from_utf8(raw_body) {
+            Ok(text) => (Some(text), None),
+            Err(err) => (None, Some(err.into_bytes())),
+        }
+    };
     Ok(ProviderWireResponse {
         http_status: status,
-        date_header: resp_headers.get("date").cloned(),
-        body_text: String::from_utf8(raw_body.clone()).ok(),
-        body_base64: Some(base64_encode(&raw_body)),
+        date_header,
+        body_text,
+        body_base64: None,
+        body_bytes,
         ws_text_events: Vec::new(),
         ws_binary_frames_base64: Vec::new(),
+        ws_binary_frames: Vec::new(),
     })
 }
 
@@ -406,7 +421,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sonori_audio::decode_audio_to_pcm24k_mono;
+    use sonori_audio::{base64_encode, decode_audio_to_pcm24k_mono};
 
     #[test]
     fn deepseek_plays_all_text_and_never_masks_failed_synthesis() {
@@ -436,11 +451,8 @@ mod tests {
                     assert_eq!(body["voice_id"], "tide");
                     Ok(ProviderWireResponse {
                         http_status: 200,
-                        date_header: None,
-                        body_text: None,
-                        body_base64: Some(base64_encode(&[0xB0, 0x04])),
-                        ws_text_events: vec![],
-                        ws_binary_frames_base64: vec![],
+                        body_bytes: Some(vec![0xB0, 0x04]),
+                        ..ProviderWireResponse::default()
                     })
                 },
                 |audio, rate| {
@@ -464,11 +476,7 @@ mod tests {
             |_, _| {
                 Ok(ProviderWireResponse {
                     http_status: 402,
-                    date_header: None,
-                    body_text: None,
-                    body_base64: None,
-                    ws_text_events: vec![],
-                    ws_binary_frames_base64: vec![],
+                    ..ProviderWireResponse::default()
                 })
             },
             |_, _| panic!("failed synthesis must not play"),
@@ -625,11 +633,8 @@ mod tests {
                         .and_then(|v| v.as_f64());
                     Ok(ProviderWireResponse {
                         http_status: 200,
-                        date_header: None,
-                        body_text: None,
-                        body_base64: Some(wav_b64.clone()),
-                        ws_text_events: vec![],
-                        ws_binary_frames_base64: vec![],
+                        body_bytes: Some(wav.clone()),
+                        ..ProviderWireResponse::default()
                     })
                 },
                 |_, rate| {
@@ -667,11 +672,8 @@ mod tests {
                 |_, _| {
                     Ok(ProviderWireResponse {
                         http_status: 200,
-                        date_header: None,
                         body_text: Some(gemini_json.clone()),
-                        body_base64: None,
-                        ws_text_events: vec![],
-                        ws_binary_frames_base64: vec![],
+                        ..ProviderWireResponse::default()
                     })
                 },
                 |_, rate| {
@@ -682,5 +684,75 @@ mod tests {
             Ok(true)
         );
         assert_eq!(gemini_player_rate, Some(1.5));
+    }
+
+    #[test]
+    fn execute_http_wire_request_routes_binary_and_json_payloads_without_base64() {
+        use sonori_audio::{build_provider_request, ProviderSynthesisConfig};
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let binary_payload: Vec<u8> = vec![0xFF, 0xFB, 0x90, 0x64, 0x80, 0xFE];
+        let binary_srv = binary_payload.clone();
+        let srv = std::thread::spawn(move || {
+            for idx in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                if idx == 0 {
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        binary_srv.len()
+                    );
+                    stream.write_all(hdr.as_bytes()).unwrap();
+                    stream.write_all(&binary_srv).unwrap();
+                } else {
+                    let json = br#"{"status":"completed"}"#;
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        json.len()
+                    );
+                    stream.write_all(hdr.as_bytes()).unwrap();
+                    stream.write_all(json).unwrap();
+                }
+            }
+        });
+
+        let mut cfg = ProviderSynthesisConfig {
+            provider: VoiceProvider::Openai,
+            voice_id: "alloy".into(),
+            text: "Hello".into(),
+            api_key: Some("sk-test".into()),
+            target_language: "en-US".into(),
+            catalog_voice_language: None,
+            model: None,
+            instructions: None,
+            speed: 1.0,
+            pitch_steps: 0,
+            volume_percent: 100,
+            qwen_endpoint: None,
+            request_id: Some("req-bin".into()),
+            edge_now_unix_secs: None,
+            edge_clock_skew_secs: None,
+        };
+        let url = format!("http://127.0.0.1:{port}/tts");
+        let openai_spec = build_provider_request(&cfg).unwrap();
+        let openai_resp = execute_http_wire_request(&url, &openai_spec, &|| false).unwrap();
+        assert_eq!(openai_resp.http_status, 200);
+        assert_eq!(openai_resp.body_bytes.as_deref(), Some(binary_payload.as_slice()));
+        assert!(openai_resp.body_text.is_none());
+        assert!(openai_resp.body_base64.is_none());
+
+        cfg.provider = VoiceProvider::Gemini;
+        cfg.voice_id = "Kore".into();
+        let gemini_spec = build_provider_request(&cfg).unwrap();
+        let gemini_resp = execute_http_wire_request(&url, &gemini_spec, &|| false).unwrap();
+        assert_eq!(gemini_resp.http_status, 200);
+        assert_eq!(gemini_resp.body_text.as_deref(), Some(r#"{"status":"completed"}"#));
+        assert!(gemini_resp.body_bytes.is_none());
+        assert!(gemini_resp.body_base64.is_none());
+        srv.join().unwrap();
     }
 }

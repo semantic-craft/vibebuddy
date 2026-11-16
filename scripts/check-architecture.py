@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 import urllib.parse
 
 sys.dont_write_bytecode = True
@@ -93,6 +94,101 @@ BANNED_GLUE_TOKENS = (
     "gpui_kit::",
     "gpui_tray::",
 )
+
+WORKSPACE_CRATES = (
+    "sonori-contract",
+    "sonori-domain",
+    "sonori-macos-sys",
+    "sonori-ingest",
+    "sonori-audio",
+    "sonori-app",
+    "sonori-host-api",
+)
+
+
+def check_build_and_enum_layout(
+    root: Path = ROOT,
+    *,
+    run_clippy: bool | None = None,
+) -> None:
+    root = root.resolve()
+    if run_clippy is None:
+        run_clippy = root == ROOT.resolve()
+
+    cargo_toml_path = root / "Cargo.toml"
+    if not cargo_toml_path.is_file():
+        raise SystemExit("[FAIL] Missing root Cargo.toml")
+    root_toml = tomllib.loads(cargo_toml_path.read_text(encoding="utf-8"))
+
+    release = root_toml.get("profile", {}).get("release")
+    if not isinstance(release, dict):
+        raise SystemExit("[FAIL] Root Cargo.toml missing [profile.release]")
+    if type(release.get("opt-level")) is not int or release.get("opt-level") != 3:
+        raise SystemExit("[FAIL] [profile.release] must set opt-level = 3")
+    if release.get("lto") != "thin":
+        raise SystemExit('[FAIL] [profile.release] must set lto = "thin"')
+    if type(release.get("codegen-units")) is not int or release.get("codegen-units") != 1:
+        raise SystemExit("[FAIL] [profile.release] must set codegen-units = 1")
+    if release.get("panic") != "unwind":
+        raise SystemExit('[FAIL] [profile.release] must set panic = "unwind" for FFI catch_unwind safety')
+
+    clippy_lints = root_toml.get("workspace", {}).get("lints", {}).get("clippy")
+    large_enum_cfg = clippy_lints.get("large_enum_variant") if isinstance(clippy_lints, dict) else None
+    large_enum_denied = large_enum_cfg == "deny" or (
+        isinstance(large_enum_cfg, dict) and large_enum_cfg.get("level") == "deny"
+    )
+    if not large_enum_denied:
+        raise SystemExit(
+            '[FAIL] Root Cargo.toml [workspace.lints.clippy] must set large_enum_variant = "deny"'
+        )
+
+    for crate in WORKSPACE_CRATES:
+        crate_manifest = root / "crates" / crate / "Cargo.toml"
+        if not crate_manifest.is_file():
+            raise SystemExit(f"[FAIL] Missing workspace crate manifest: crates/{crate}/Cargo.toml")
+        crate_toml = tomllib.loads(crate_manifest.read_text(encoding="utf-8"))
+        lints = crate_toml.get("lints")
+        if not (isinstance(lints, dict) and lints.get("workspace") is True):
+            raise SystemExit(
+                f"[FAIL] crates/{crate}/Cargo.toml must inherit workspace lints via [lints] workspace = true"
+            )
+
+    build_rs_path = root / "crates" / "sonori-macos-sys" / "build.rs"
+    if not build_rs_path.is_file():
+        raise SystemExit("[FAIL] Missing crates/sonori-macos-sys/build.rs")
+    build_rs = build_rs_path.read_text(encoding="utf-8")
+    build_rs_uncommented = re.sub(r"/\*[\s\S]*?\*/", "", build_rs)
+    build_rs_uncommented = re.sub(r"//[^\n]*", "", build_rs_uncommented)
+    if not re.search(
+        r'Command::new\(\s*"clang"\s*\)[\s\S]*?"-O2"',
+        build_rs_uncommented,
+    ):
+        raise SystemExit('[FAIL] crates/sonori-macos-sys/build.rs must pass "-O2" to clang')
+
+    if run_clippy:
+        proc = subprocess.run(
+            [
+                "cargo",
+                "clippy",
+                "--offline",
+                "--workspace",
+                "--all-targets",
+                "--",
+                "-D",
+                "clippy::large_enum_variant",
+            ],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            sys.stderr.write(proc.stdout)
+            sys.stderr.write(proc.stderr)
+            raise SystemExit(
+                "[FAIL] cargo clippy --offline --workspace --all-targets -- -D clippy::large_enum_variant failed"
+            )
+
+    print("build-and-enum-layout: PASS")
 
 
 def check_architecture_boundaries() -> set[str]:
@@ -461,6 +557,7 @@ def main() -> int:
     check_repository_hygiene()
     enforced_crates = check_architecture_boundaries()
     files_over_budget, _ = check_file_line_budgets(enforced_crates)
+    check_build_and_enum_layout(run_clippy=True)
     golden_files, golden_vectors = count_golden_vectors()
     passed_tests = run_cargo_tests()
     check_baseline(

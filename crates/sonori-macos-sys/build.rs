@@ -9,6 +9,7 @@ fn compile_objc(source: &str, out_dir: &Path, target: &str) -> PathBuf {
     assert!(
         Command::new("clang")
             .args([
+                "-O2",
                 "-fobjc-arc",
                 "-fblocks",
                 "-target",

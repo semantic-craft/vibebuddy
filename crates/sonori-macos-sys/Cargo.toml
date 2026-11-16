@@ -12,3 +12,6 @@ serde_json.workspace = true
 [[test]]
 name = "system_speech_runtime"
 harness = false
+
+[lints]
+workspace = true

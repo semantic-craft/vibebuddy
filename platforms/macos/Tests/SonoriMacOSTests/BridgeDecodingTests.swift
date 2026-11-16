@@ -197,4 +197,72 @@ final class BridgeDecodingTests: XCTestCase {
         wait(for: [exp], timeout: 2.0)
         XCTAssertEqual(bridge.snapshot.recentDeliveries.first?.playbackState, .played)
     }
+
+    func testIncrementalSurfacePatchReconcilesHiddenLineupAndRetainsLicenseTextAcrossSettingsToggles() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+
+        XCTAssertTrue(bridge.snapshot.settings.about.licenseText.contains("MIT"))
+        XCTAssertTrue(bridge.settingsStore.value.settings.about.licenseText.contains("MIT"))
+
+        for idx in 0..<25 {
+            let spk = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/hidden-\(idx)")
+            try bridge.dispatch(.setSpeakerRate(speaker: spk, rateMilli: UInt16(1000 + (idx % 4) * 50)))
+        }
+        XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
+
+        let targetSpeaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/hidden-12")
+        try bridge.dispatch(.setSpeakerVoice(speaker: targetSpeaker, voiceId: "openai:marin"))
+        XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
+
+        try bridge.dispatch(.toggleQuiet(true))
+        XCTAssertEqual(bridge.snapshot.menuBar.bellState, .doNotDisturb)
+        XCTAssertEqual(bridge.snapshot.menuBar.personaChips.count, 7)
+        XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
+        XCTAssertEqual(bridge.settingsStore.emissionCount, 0)
+
+        try bridge.dispatch(.setGlobalPersona("serious"))
+        XCTAssertEqual(bridge.snapshot.menuBar.personaChips.first(where: \.isSelected)?.id, "serious")
+        XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
+
+        try bridge.dispatch(.openWindow(.settings))
+        try bridge.dispatch(.setAutomaticSpeech(false))
+        try bridge.dispatch(.selectSettingsTab(.about))
+        XCTAssertFalse(bridge.snapshot.settings.general.automaticSpeech)
+        XCTAssertEqual(bridge.snapshot.settings.activeTab, .about)
+        XCTAssertTrue(bridge.snapshot.settings.about.licenseText.contains("MIT"))
+        XCTAssertTrue(bridge.settingsStore.value.settings.about.licenseText.contains("MIT"))
+        XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
+
+        try bridge.dispatch(.openWindow(.lineup))
+        XCTAssertGreaterThan(bridge.lineupStore.emissionCount, 0)
+        let card12 = bridge.lineupStore.value.lineupWall.speakers.first { $0.identity == targetSpeaker }
+        XCTAssertEqual(card12?.voiceChipLabel.contains("openai:marin"), true)
+    }
+
+    func testOnboardingVoiceSelectionUpdatesVoiceItemsSelectedFlagWhenDrawerClosed() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true,"lineupPreview":true}"#)
+        defer { bridge.shutdown() }
+
+        try bridge.dispatch(.setDrawerVoiceSearch("gemini"))
+        try bridge.dispatch(.closeVoiceDrawer)
+        try bridge.dispatch(.closeWindow(.lineup))
+        XCTAssertFalse(bridge.snapshot.voiceDrawer.isOpen)
+
+        try bridge.dispatch(.openWindow(.onboarding))
+        XCTAssertEqual(bridge.onboardingStore.value.voiceItems.count, 10)
+        XCTAssertEqual(
+            bridge.onboardingStore.value.voiceItems.filter(\.isSelected).map(\.voiceId),
+            ["edge-tts:zh-CN-XiaoxiaoNeural"]
+        )
+
+        let codexPlatform = SpeakerIdentity.platformSpeaker("codex")
+        try bridge.dispatch(.setSpeakerVoice(speaker: codexPlatform, voiceId: "openai:marin"))
+        XCTAssertFalse(bridge.snapshot.voiceDrawer.isOpen)
+        XCTAssertEqual(bridge.onboardingStore.value.model.selectedVoiceId, "openai:marin")
+        XCTAssertEqual(
+            bridge.onboardingStore.value.voiceItems.filter(\.isSelected).map(\.voiceId),
+            ["openai:marin"]
+        )
+    }
 }

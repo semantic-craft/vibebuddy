@@ -90,10 +90,29 @@ pub struct ProviderWireResponse {
     pub body_text: Option<String>,
     #[serde(default)]
     pub body_base64: Option<String>,
+    #[serde(skip)]
+    pub body_bytes: Option<Vec<u8>>,
     #[serde(default)]
     pub ws_text_events: Vec<String>,
     #[serde(default)]
     pub ws_binary_frames_base64: Vec<String>,
+    #[serde(skip)]
+    pub ws_binary_frames: Vec<Vec<u8>>,
+}
+
+impl Default for ProviderWireResponse {
+    fn default() -> Self {
+        Self {
+            http_status: default_http_200(),
+            date_header: None,
+            body_text: None,
+            body_base64: None,
+            body_bytes: None,
+            ws_text_events: Vec::new(),
+            ws_binary_frames_base64: Vec::new(),
+            ws_binary_frames: Vec::new(),
+        }
+    }
 }
 
 fn resolve_grok_wire_language(primary_lang: &str, catalog_voice_language: Option<&str>) -> String {

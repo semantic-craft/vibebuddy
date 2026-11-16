@@ -612,7 +612,7 @@ pub fn spawn_updater_worker(
                 Ok(UpdaterCommand::DismissUpdateError) => {
                     if matches!(state.phase, UpdatePhase::Failed { .. }) {
                         state.phase = UpdatePhase::Idle;
-                        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+                        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
                     }
                 }
                 Ok(UpdaterCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -630,7 +630,7 @@ fn run_check(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotSta
         cleanup_staged_bundle(Path::new(staged_bundle_path));
     }
     state.phase = UpdatePhase::Checking;
-    let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+    let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
     let current_ver = SemanticVersion::parse(&state.current_version).unwrap_or(SemanticVersion::new(0, 18, 0));
 
@@ -641,7 +641,7 @@ fn run_check(transport: &Box<dyn UpdateTransport>, state: &mut UpdateSnapshotSta
         },
         Err(err) => { state.phase = UpdatePhase::Failed { message: err, retryable: true, occurred_at_secs: now_secs }; }
     }
-    let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+    let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
 }
 
 pub(crate) fn run_download_in(
@@ -657,13 +657,13 @@ pub(crate) fn run_download_in(
             message: format!("当前安装不支持应用内自动替换（{}）。请前往 GitHub Releases 页面下载安装包，或使用 scripts/build-app.sh 本地构建。", state.eligibility.status_label()),
             retryable: false, occurred_at_secs: now_secs,
         };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
         return;
     }
 
     if let UpdatePhase::UpdateAvailable { target_version, archive_asset, checksum_asset, release_notes, release_url, .. } = state.phase.clone() {
         state.phase = UpdatePhase::Downloading { target_version: target_version.clone() };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
 
         let target_ver_for_cb = target_version.clone();
         let tx = event_tx.clone();
@@ -672,7 +672,7 @@ pub(crate) fn run_download_in(
         let on_verifying = move || {
             if let Ok(mut st) = state_for_cb_inner.lock() {
                 st.phase = UpdatePhase::Verifying { target_version: target_ver_for_cb.clone() };
-                let _ = tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(st.clone()));
+                let _ = tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(st.clone())));
             }
         };
 
@@ -691,7 +691,7 @@ pub(crate) fn run_download_in(
             Ok(phase) => state.phase = phase,
             Err(err) => { state.phase = UpdatePhase::Failed { message: err, retryable: true, occurred_at_secs: now_secs }; }
         }
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
     }
 }
 
@@ -703,13 +703,13 @@ fn run_install(state: &mut UpdateSnapshotState, event_tx: &crate::runtime::Event
     let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
     if let UpdatePhase::ReadyToInstall { target_version, staged_bundle_path, .. } = state.phase.clone() {
         state.phase = UpdatePhase::Installing { target_version };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
         match prepare_relaunch_and_spawn_helper(Path::new(&state.bundle_path), Path::new(&staged_bundle_path)) {
             Ok(()) => { let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateRelaunchReady); }
             Err(err) => {
                 cleanup_staged_bundle(Path::new(&staged_bundle_path));
                 state.phase = UpdatePhase::Failed { message: err, retryable: false, occurred_at_secs: now_secs };
-                let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(state.clone()));
+                let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(state.clone())));
             }
         }
     }

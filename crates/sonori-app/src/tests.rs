@@ -398,7 +398,7 @@ fn live_host_session_silent_bulletin_bypasses_tts_and_runs_isolated_focus() {
 
     let key = sonori_contract::ConversationKey::new("codex", "sess-live-1");
     let effects = session.core.apply(
-        sonori_contract::DomainCommand::Ingest(sonori_contract::IngestEvent {
+        sonori_contract::DomainCommand::ingest(sonori_contract::IngestEvent {
             report_id: "rep-live-1".to_string(),
             agent: sonori_contract::SpeakerIdentity {
                 source: "codex".to_string(),
