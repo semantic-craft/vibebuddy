@@ -1,5 +1,6 @@
 use crate::bootstrap::StateBootstrap;
 use crate::editorial::VoiceDispatchTarget;
+use crate::persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIST_DEFER};
 use crate::runtime::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
 use crate::source_watchers::{SourceRunState, MANAGED_WATCHER_PLATFORMS};
 use sonori_audio::{format_news_broadcast, resolve_project_name};
@@ -24,6 +25,7 @@ pub struct LiveHostSession {
     credential_errors: BTreeMap<VoiceProvider, String>,
     pub source_states: BTreeMap<String, SourceRunState>,
     source_errors: BTreeMap<String, String>,
+    settings_persister: Option<SettingsPersister>,
     pub runtime: AsyncResidentRuntime,
     pub state_json_path: Option<PathBuf>,
     pub last_error: Option<String>,
@@ -66,6 +68,14 @@ impl LiveHostSession {
             phase: sonori_contract::UpdatePhase::Idle,
             last_checked_secs: None,
         };
+        let settings_persister = state_json_path.as_ref().map(|p| {
+            SettingsPersister::spawn(
+                p.clone(),
+                DEFAULT_PERSIST_DEBOUNCE,
+                MAX_PERSIST_DEFER,
+                runtime.event_sender(),
+            )
+        });
         Self {
             core,
             machine,
@@ -73,6 +83,7 @@ impl LiveHostSession {
             credential_errors: BTreeMap::new(),
             source_states,
             source_errors: BTreeMap::new(),
+            settings_persister,
             runtime,
             state_json_path,
             last_error: None,
@@ -87,6 +98,33 @@ impl LiveHostSession {
     pub fn set_persistence_error(&mut self, error: Option<String>) {
         self.persistence_error = error;
         self.sync_last_error();
+    }
+
+    pub fn flush_settings(&mut self) {
+        if let Some(ref persister) = self.settings_persister {
+            if let Some(res) = persister.flush() {
+                self.set_persistence_error(res.err());
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn override_persister_for_test(
+        &mut self,
+        path: PathBuf,
+        debounce: std::time::Duration,
+        max_defer: std::time::Duration,
+    ) {
+        if let Some(mut old) = self.settings_persister.take() {
+            let _ = old.shutdown();
+        }
+        self.state_json_path = Some(path.clone());
+        self.settings_persister = Some(SettingsPersister::spawn(
+            path,
+            debounce,
+            max_defer,
+            self.runtime.event_sender(),
+        ));
     }
 
     pub fn credential_error(&self, provider: VoiceProvider) -> Option<&str> {
@@ -329,11 +367,8 @@ impl LiveHostSession {
                     }
                 }
             } else if matches!(effect, DomainEffect::PersistSettingsOnly) {
-                if let Some(path) = &self.state_json_path {
-                    match StateBootstrap::save_domain_settings_atomically(path, &self.core.settings) {
-                        Ok(()) => self.set_persistence_error(None),
-                        Err(err) => self.set_persistence_error(Some(err)),
-                    }
+                if let Some(ref persister) = self.settings_persister {
+                    persister.schedule(self.core.settings.clone());
                 }
             }
         }
@@ -550,7 +585,23 @@ impl LiveHostSession {
                     state,
                     error,
                 } => {
-                    self.provider_states.insert(provider, state);
+                    let next_state = match (&error, state, self.provider_states.get(&provider)) {
+                        (
+                            None,
+                            ProviderConnectionState::Verified { env_managed },
+                            Some(ProviderConnectionState::IsolatedReady { .. }),
+                        ) => ProviderConnectionState::IsolatedReady { env_managed },
+                        (
+                            None,
+                            ProviderConnectionState::Verified { env_managed },
+                            Some(ProviderConnectionState::TestFailed { reason, .. }),
+                        ) => ProviderConnectionState::TestFailed {
+                            reason: *reason,
+                            env_managed,
+                        },
+                        (_, incoming, _) => incoming,
+                    };
+                    self.provider_states.insert(provider, next_state);
                     if let Some(err) = error {
                         self.credential_errors.insert(provider, err);
                     } else {
@@ -611,11 +662,25 @@ impl LiveHostSession {
                 RuntimeEvent::UpdateRelaunchReady => {
                     self.relaunch_requested = true;
                 }
+                RuntimeEvent::SettingsPersisted { error } => {
+                    self.set_persistence_error(error);
+                }
         }
     }
 
     pub fn shutdown(&mut self) {
         self.machine.step(HostTransition::CloseAllWindows);
+        if let Some(mut p) = self.settings_persister.take() {
+            if let Some(res) = p.shutdown() {
+                self.set_persistence_error(res.err());
+            }
+        }
         self.runtime.shutdown();
+    }
+}
+
+impl Drop for LiveHostSession {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }

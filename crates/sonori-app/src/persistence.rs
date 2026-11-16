@@ -1,0 +1,382 @@
+use crate::bootstrap::StateBootstrap;
+use crate::runtime::{EventSender, RuntimeEvent};
+use sonori_domain::DomainSettings;
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+pub const DEFAULT_PERSIST_DEBOUNCE: Duration = Duration::from_millis(250);
+pub const MAX_PERSIST_DEFER: Duration = Duration::from_millis(1000);
+
+struct PersisterSlot {
+    dirty: Option<DomainSettings>,
+    first_dirty_at: Option<Instant>,
+    due_at: Option<Instant>,
+    flush_through_gen: u64,
+    shutdown: bool,
+    worker_exited: bool,
+    write_gen: u64,
+    flushed_gen: u64,
+    last_result: Result<(), String>,
+}
+
+struct WorkerExitGuard(Arc<(Mutex<PersisterSlot>, Condvar)>);
+
+impl Drop for WorkerExitGuard {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.0;
+        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
+        slot.worker_exited = true;
+        cvar.notify_all();
+    }
+}
+
+pub struct SettingsPersister {
+    state: Arc<(Mutex<PersisterSlot>, Condvar)>,
+    debounce: Duration,
+    max_defer: Duration,
+    join_handle: Option<JoinHandle<()>>,
+}
+
+impl SettingsPersister {
+    pub fn spawn(
+        path: PathBuf,
+        debounce: Duration,
+        max_defer: Duration,
+        event_tx: EventSender,
+    ) -> Self {
+        let state = Arc::new((
+            Mutex::new(PersisterSlot {
+                dirty: None,
+                first_dirty_at: None,
+                due_at: None,
+                flush_through_gen: 0,
+                shutdown: false,
+                worker_exited: false,
+                write_gen: 0,
+                flushed_gen: 0,
+                last_result: Ok(()),
+            }),
+            Condvar::new(),
+        ));
+        let worker_state = Arc::clone(&state);
+        let join_handle = thread::Builder::new()
+            .name("sonori-settings-saver".to_string())
+            .spawn(move || {
+                let _exit_guard = WorkerExitGuard(Arc::clone(&worker_state));
+                let (lock, cvar) = &*worker_state;
+                let mut slot = lock.lock().unwrap();
+                loop {
+                    while slot.dirty.is_none() {
+                        if slot.shutdown {
+                            return;
+                        }
+                        slot = cvar.wait(slot).unwrap();
+                    }
+                    while !slot.shutdown && slot.flush_through_gen <= slot.flushed_gen {
+                        let now = Instant::now();
+                        let due = slot.due_at.unwrap_or(now);
+                        if now >= due {
+                            break;
+                        }
+                        let (next, _) = cvar.wait_timeout(slot, due - now).unwrap();
+                        slot = next;
+                    }
+                    let settings = slot.dirty.take().unwrap();
+                    let target_gen = slot.write_gen;
+                    slot.first_dirty_at = None;
+                    slot.due_at = None;
+                    drop(slot);
+
+                    let res = StateBootstrap::save_domain_settings_atomically(&path, &settings);
+
+                    let mut guard = lock.lock().unwrap();
+                    guard.flushed_gen = guard.flushed_gen.max(target_gen);
+                    guard.last_result = res.clone();
+                    cvar.notify_all();
+                    drop(guard);
+
+                    let _ = event_tx.send(RuntimeEvent::SettingsPersisted { error: res.err() });
+
+                    slot = lock.lock().unwrap();
+                }
+            })
+            .expect("spawn sonori-settings-saver");
+        Self {
+            state,
+            debounce,
+            max_defer,
+            join_handle: Some(join_handle),
+        }
+    }
+
+    pub fn schedule(&self, settings: DomainSettings) {
+        let (lock, cvar) = &*self.state;
+        let mut slot = lock.lock().unwrap();
+        let now = Instant::now();
+        let first = *slot.first_dirty_at.get_or_insert(now);
+        slot.due_at = Some((now + self.debounce).min(first + self.max_defer));
+        slot.dirty = Some(settings);
+        slot.write_gen = slot.write_gen.saturating_add(1);
+        cvar.notify_all();
+    }
+
+    pub fn flush(&self) -> Option<Result<(), String>> {
+        let (lock, cvar) = &*self.state;
+        let mut slot = lock.lock().unwrap();
+        if slot.write_gen == 0 {
+            return None;
+        }
+        let target = slot.write_gen;
+        if slot.flushed_gen < target {
+            slot.flush_through_gen = slot.flush_through_gen.max(target);
+            cvar.notify_all();
+            while slot.flushed_gen < target && !slot.worker_exited {
+                slot = cvar.wait(slot).unwrap();
+            }
+        }
+        Some(slot.last_result.clone())
+    }
+
+    pub fn shutdown(&mut self) -> Option<Result<(), String>> {
+        if let Some(handle) = self.join_handle.take() {
+            {
+                let (lock, cvar) = &*self.state;
+                let mut slot = lock.lock().unwrap();
+                slot.shutdown = true;
+                slot.flush_through_gen = slot.flush_through_gen.max(slot.write_gen);
+                cvar.notify_all();
+            }
+            let _ = handle.join();
+        }
+        let slot = self.state.0.lock().unwrap();
+        (slot.write_gen > 0).then(|| slot.last_result.clone())
+    }
+}
+
+impl Drop for SettingsPersister {
+    fn drop(&mut self) {
+        let _ = self.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AsyncResidentRuntime, AsyncResidentRuntimeConfig, LiveHostSession};
+    use sonori_contract::UserIntent;
+    use sonori_domain::CoreState;
+    use sonori_macos_sys::PollInterest;
+    use std::sync::mpsc;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn coalesces_rapid_schedules_to_final_value_on_debounce() {
+        let root = temp_dir("sonori-persist-coalesce");
+        let state_path = root.join("state.json");
+        let (raw_tx, event_rx) = mpsc::channel();
+        let mut persister = SettingsPersister::spawn(
+            state_path.clone(),
+            Duration::from_millis(40),
+            Duration::from_millis(200),
+            EventSender::from(raw_tx),
+        );
+
+        let start = Instant::now();
+        for i in 0..30 {
+            let mut settings = DomainSettings::default();
+            settings.playback.custom_prefix = format!("p-{i}");
+            persister.schedule(settings);
+        }
+        assert!(start.elapsed() < Duration::from_millis(30));
+
+        let ev = event_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("expected SettingsPersisted event after debounce");
+        match ev {
+            RuntimeEvent::SettingsPersisted { error } => assert_eq!(error, None),
+            other => panic!("unexpected event: {other:?}"),
+        }
+        assert!(event_rx.try_recv().is_err());
+        assert_eq!(persister.flush(), Some(Ok(())));
+
+        let mut reloaded = CoreState::default();
+        assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
+        assert_eq!(reloaded.settings.playback.custom_prefix, "p-29");
+
+        let _ = persister.shutdown();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn shutdown_flushes_immediately_without_waiting_full_debounce() {
+        let root = temp_dir("sonori-persist-shutdown");
+        let state_path = root.join("state.json");
+        let (raw_tx, _event_rx) = mpsc::channel();
+        let mut persister = SettingsPersister::spawn(
+            state_path.clone(),
+            DEFAULT_PERSIST_DEBOUNCE,
+            MAX_PERSIST_DEFER,
+            EventSender::from(raw_tx),
+        );
+
+        let mut settings = DomainSettings::default();
+        settings.playback.custom_prefix = "immediate-shutdown".to_string();
+        persister.schedule(settings);
+
+        let start = Instant::now();
+        assert_eq!(persister.shutdown(), Some(Ok(())));
+        assert!(
+            start.elapsed() < Duration::from_millis(200),
+            "shutdown waited too long: {:?}",
+            start.elapsed()
+        );
+
+        let mut reloaded = CoreState::default();
+        assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
+        assert_eq!(
+            reloaded.settings.playback.custom_prefix,
+            "immediate-shutdown"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bounded_deferral_flushes_before_max_defer_under_continuous_schedules() {
+        let root = temp_dir("sonori-persist-max-defer");
+        let state_path = root.join("state.json");
+        let (raw_tx, event_rx) = mpsc::channel();
+        let mut persister = SettingsPersister::spawn(
+            state_path.clone(),
+            Duration::from_millis(60),
+            Duration::from_millis(120),
+            EventSender::from(raw_tx),
+        );
+
+        let start = Instant::now();
+        let mut saw_flush = false;
+        for i in 0..40 {
+            let mut settings = DomainSettings::default();
+            settings.playback.custom_prefix = format!("stream-{i}");
+            persister.schedule(settings);
+            thread::sleep(Duration::from_millis(10));
+            if let Ok(RuntimeEvent::SettingsPersisted { error }) = event_rx.try_recv() {
+                assert_eq!(error, None);
+                saw_flush = true;
+                break;
+            }
+        }
+        assert!(saw_flush, "expected max_defer to force a flush under continuous schedules");
+        assert!(start.elapsed() < Duration::from_millis(350));
+
+        let _ = persister.shutdown();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn inflight_flush_does_not_disable_subsequent_debounce() {
+        let root = temp_dir("sonori-persist-inflight-flush");
+        let state_path = root.join("state.json");
+        let (raw_tx, event_rx) = mpsc::channel();
+        let mut persister = SettingsPersister::spawn(
+            state_path.clone(),
+            Duration::from_millis(120),
+            Duration::from_millis(500),
+            EventSender::from(raw_tx),
+        );
+
+        let mut s1 = DomainSettings::default();
+        s1.playback.custom_prefix = "first".to_string();
+        persister.schedule(s1);
+        assert_eq!(persister.flush(), Some(Ok(())));
+
+        let mut s2 = DomainSettings::default();
+        s2.playback.custom_prefix = "second".to_string();
+        let t2 = Instant::now();
+        persister.schedule(s2);
+
+        let ev1 = event_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("expected SettingsPersisted for s1");
+        assert!(matches!(ev1, RuntimeEvent::SettingsPersisted { error: None }));
+        let ev2 = event_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("expected debounced SettingsPersisted for s2");
+        assert!(matches!(ev2, RuntimeEvent::SettingsPersisted { error: None }));
+        assert!(
+            t2.elapsed() >= Duration::from_millis(90),
+            "subsequent schedule bypassed debounce: {:?}",
+            t2.elapsed()
+        );
+
+        let mut reloaded = CoreState::default();
+        assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
+        assert_eq!(reloaded.settings.playback.custom_prefix, "second");
+
+        let _ = persister.shutdown();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn async_save_error_wakes_event_fd_and_surfaces_via_drain_without_flush() {
+        let root = temp_dir("sonori-persist-async-err");
+        let blocked_dir = root.join("not-a-directory");
+        std::fs::write(&blocked_dir, b"occupied").unwrap();
+        let unsaveable_path = blocked_dir.join("state.json");
+
+        let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
+            is_isolated: true,
+            preview_mode: true,
+            ..Default::default()
+        });
+        let mut session = LiveHostSession::new(
+            CoreState::default(),
+            runtime,
+            Some(unsaveable_path.clone()),
+        );
+        session.override_persister_for_test(
+            unsaveable_path,
+            Duration::from_millis(15),
+            Duration::from_millis(50),
+        );
+        let _ = session.drain_runtime_events();
+        assert!(session.last_error.is_none());
+
+        let fd = session
+            .runtime
+            .event_wakeup_fd()
+            .expect("wakeup fd available");
+        session.apply_user_intent(UserIntent::SetAutomaticSpeech { enabled: false });
+        assert!(session.last_error.is_none());
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            let res = sonori_macos_sys::poll_fds(
+                &[PollInterest {
+                    fd,
+                    read: true,
+                    write: false,
+                }],
+                200,
+            )
+            .unwrap();
+            if res[0].readable && session.drain_runtime_events() && session.last_error.is_some() {
+                break;
+            }
+        }
+        assert!(
+            session.last_error.is_some(),
+            "expected async SettingsPersisted error to wake fd and populate last_error"
+        );
+
+        session.shutdown();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

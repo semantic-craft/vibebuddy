@@ -61,9 +61,10 @@ fn try_init_dev_env_vault(_is_isolated: bool) -> Option<(CredentialVault, BTreeM
 
 pub fn spawn_credential_worker(
     cred_shutdown: Arc<AtomicBool>,
-    cred_rx: mpsc::Receiver<RuntimeCommand>,
+    cred_rx: mpsc::Receiver<(u64, RuntimeCommand)>,
     cred_event_tx: impl Into<crate::runtime::EventSender>,
     cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    cred_gens: Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
     let cred_event_tx = cred_event_tx.into();
@@ -86,15 +87,30 @@ pub fn spawn_credential_worker(
     } else {
         (CredentialVault::new_for_current_process(), false)
     };
-    spawn_credential_worker_with_vault(
+    spawn_credential_worker_loop(
         cred_shutdown,
-        cred_rx,
+        CredRecv::Tagged(cred_rx),
         cred_event_tx,
         cred_cache,
+        Some(cred_gens),
         vault,
         env_managed,
         !is_isolated && !env_managed,
     )
+}
+
+enum CredRecv {
+    Tagged(mpsc::Receiver<(u64, RuntimeCommand)>),
+    Untyped(mpsc::Receiver<RuntimeCommand>),
+}
+
+impl CredRecv {
+    fn recv(&self) -> Result<(u64, RuntimeCommand), mpsc::RecvError> {
+        match self {
+            Self::Tagged(rx) => rx.recv(),
+            Self::Untyped(rx) => rx.recv().map(|c| (0, c)),
+        }
+    }
 }
 
 fn read_status_event(
@@ -103,7 +119,16 @@ fn read_status_event(
     provider: VoiceProvider,
     env_managed: bool,
 ) -> (ProviderConnectionState, Option<String>) {
-    match vault.read(&CredentialSlot::Voice(provider)) {
+    apply_read_status(cache, provider, env_managed, vault.read(&CredentialSlot::Voice(provider)))
+}
+
+fn apply_read_status(
+    cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    provider: VoiceProvider,
+    env_managed: bool,
+    status: CredentialReadStatus,
+) -> (ProviderConnectionState, Option<String>) {
+    match status {
         CredentialReadStatus::Loaded(secret) if !secret.trim().is_empty() => {
             cache.lock().unwrap().insert(provider, secret);
             (ProviderConnectionState::Verified { env_managed }, None)
@@ -161,19 +186,66 @@ pub fn spawn_credential_worker_with_vault(
     env_managed: bool,
     initial_refresh: bool,
 ) -> std::io::Result<JoinHandle<()>> {
-    let cred_event_tx: crate::runtime::EventSender = cred_event_tx.into();
+    spawn_credential_worker_loop(
+        cred_shutdown,
+        CredRecv::Untyped(cred_rx),
+        cred_event_tx.into(),
+        cred_cache,
+        None,
+        vault,
+        env_managed,
+        initial_refresh,
+    )
+}
+
+fn mark_applied_and_check_latest(
+    cred_gens: &Option<Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>>,
+    provider: VoiceProvider,
+    gen: u64,
+) -> bool {
+    let Some(gens) = cred_gens else { return true };
+    let mut map = gens.lock().unwrap();
+    let entry = map.entry(provider).or_insert((0, 0));
+    entry.1 = entry.1.max(gen);
+    entry.0 == gen
+}
+
+fn spawn_credential_worker_loop(
+    cred_shutdown: Arc<AtomicBool>,
+    cred_rx: CredRecv,
+    cred_event_tx: crate::runtime::EventSender,
+    cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    cred_gens: Option<Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>>,
+    vault: CredentialVault,
+    env_managed: bool,
+    initial_refresh: bool,
+) -> std::io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("sonori-credential-worker".to_string())
         .spawn(move || {
             let refresh_all = |vault: &CredentialVault,
                                cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
                                tx: &crate::runtime::EventSender,
+                               gens: &Option<Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>>,
                                managed: bool| {
                 for p in VoiceProvider::ALL {
                     if !p.requires_api_key() {
                         continue;
                     }
-                    let (state, error) = read_status_event(vault, cache, p, managed);
+                    let start = gens.as_ref().map(|g| g.lock().unwrap().get(&p).copied().unwrap_or((0, 0)));
+                    if let Some((d, a)) = start {
+                        if d != a {
+                            continue;
+                        }
+                    }
+                    let status = vault.read(&CredentialSlot::Voice(p));
+                    if let (Some(g), Some((d0, _))) = (gens.as_ref(), start) {
+                        let (d1, _) = g.lock().unwrap().get(&p).copied().unwrap_or((0, 0));
+                        if d1 != d0 {
+                            continue;
+                        }
+                    }
+                    let (state, error) = apply_read_status(cache, p, managed, status);
                     let _ = tx.send(RuntimeEvent::CredentialStatusUpdated {
                         provider: p,
                         state,
@@ -183,13 +255,17 @@ pub fn spawn_credential_worker_with_vault(
             };
 
             if initial_refresh {
-                refresh_all(&vault, &cred_cache, &cred_event_tx, env_managed);
+                refresh_all(&vault, &cred_cache, &cred_event_tx, &cred_gens, env_managed);
             }
 
             while !cred_shutdown.load(Ordering::SeqCst) {
                 match cred_rx.recv() {
-                    Ok(RuntimeCommand::SaveProviderSecret { provider, secret }) => {
-                        match vault.save_voice_key(provider, &secret) {
+                    Ok((gen, RuntimeCommand::SaveProviderSecret { provider, secret })) => {
+                        let save_res = vault.save_voice_key(provider, &secret);
+                        if !mark_applied_and_check_latest(&cred_gens, provider, gen) {
+                            continue;
+                        }
+                        match save_res {
                             Ok(()) => {
                                 cred_cache.lock().unwrap().insert(provider, secret);
                                 let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
@@ -210,8 +286,12 @@ pub fn spawn_credential_worker_with_vault(
                             }
                         }
                     }
-                    Ok(RuntimeCommand::DeleteProviderSecret { provider }) => {
-                        match vault.delete_voice_key(provider) {
+                    Ok((gen, RuntimeCommand::DeleteProviderSecret { provider })) => {
+                        let del_res = vault.delete_voice_key(provider);
+                        if !mark_applied_and_check_latest(&cred_gens, provider, gen) {
+                            continue;
+                        }
+                        match del_res {
                             Ok(()) => {
                                 cred_cache.lock().unwrap().remove(&provider);
                                 let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
@@ -232,12 +312,102 @@ pub fn spawn_credential_worker_with_vault(
                             }
                         }
                     }
-                    Ok(RuntimeCommand::RefreshCredentials) => {
-                        refresh_all(&vault, &cred_cache, &cred_event_tx, env_managed);
+                    Ok((_, RuntimeCommand::RefreshCredentials)) => {
+                        refresh_all(&vault, &cred_cache, &cred_event_tx, &cred_gens, env_managed);
                     }
-                    Ok(RuntimeCommand::Shutdown) | Err(mpsc::RecvError) => break,
+                    Ok((_, RuntimeCommand::Shutdown)) | Err(mpsc::RecvError) => break,
                     _ => {}
                 }
             }
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sonori_macos_sys::{KeychainBackend, KeychainRecord, ERR_SEC_ITEM_NOT_FOUND};
+
+    struct SlowSaveBackend {
+        values: Mutex<BTreeMap<String, String>>,
+        save_delay: Duration,
+    }
+
+    impl KeychainBackend for SlowSaveBackend {
+        fn copy_matching(&self, service: &str, _account: &str) -> Result<KeychainRecord, i32> {
+            self.values
+                .lock()
+                .unwrap()
+                .get(service)
+                .cloned()
+                .map(|value| KeychainRecord {
+                    value,
+                    label: Some(CredentialSlot::EXPECTED_LABEL.to_string()),
+                })
+                .ok_or(ERR_SEC_ITEM_NOT_FOUND)
+        }
+
+        fn upsert(&self, service: &str, _account: &str, _label: &str, value: &str) -> Result<(), i32> {
+            thread::sleep(self.save_delay);
+            self.values.lock().unwrap().insert(service.to_string(), value.to_string());
+            Ok(())
+        }
+
+        fn delete(&self, service: &str, _account: &str) -> Result<(), i32> {
+            self.values.lock().unwrap().remove(service);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn rapid_save_then_delete_suppresses_stale_verified_event_via_cred_gens() {
+        let backend = Arc::new(SlowSaveBackend {
+            values: Mutex::new(BTreeMap::new()),
+            save_delay: Duration::from_millis(30),
+        });
+        let vault = CredentialVault::with_backend(backend, Duration::from_millis(250));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (cred_tx, cred_rx) = mpsc::channel();
+        let (raw_ev_tx, ev_rx) = mpsc::channel();
+        let cache = Arc::new(Mutex::new(BTreeMap::new()));
+        let cred_gens = Arc::new(Mutex::new(BTreeMap::new()));
+
+        let worker = spawn_credential_worker_loop(
+            Arc::clone(&shutdown),
+            CredRecv::Tagged(cred_rx),
+            crate::runtime::EventSender::from(raw_ev_tx),
+            Arc::clone(&cache),
+            Some(Arc::clone(&cred_gens)),
+            vault,
+            false,
+            false,
+        )
+        .unwrap();
+
+        cred_gens.lock().unwrap().insert(VoiceProvider::Grok, (1, 0));
+        cache.lock().unwrap().insert(VoiceProvider::Grok, "sk-1".to_string());
+        cred_tx
+            .send((1, RuntimeCommand::SaveProviderSecret { provider: VoiceProvider::Grok, secret: "sk-1".to_string() }))
+            .unwrap();
+
+        cred_gens.lock().unwrap().insert(VoiceProvider::Grok, (2, 0));
+        cache.lock().unwrap().remove(&VoiceProvider::Grok);
+        cred_tx
+            .send((2, RuntimeCommand::DeleteProviderSecret { provider: VoiceProvider::Grok }))
+            .unwrap();
+
+        cred_tx.send((0, RuntimeCommand::Shutdown)).unwrap();
+        worker.join().unwrap();
+
+        let events: Vec<_> = ev_rx.try_iter().collect();
+        assert_eq!(events.len(), 1);
+        match &events[0] {
+            RuntimeEvent::CredentialStatusUpdated { provider, state, error } => {
+                assert_eq!(*provider, VoiceProvider::Grok);
+                assert_eq!(*state, ProviderConnectionState::NotConnected);
+                assert!(error.is_none());
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
+        assert!(cache.lock().unwrap().get(&VoiceProvider::Grok).is_none());
+    }
 }

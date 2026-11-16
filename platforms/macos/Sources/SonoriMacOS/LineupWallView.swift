@@ -180,13 +180,13 @@ public struct LineupWallView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                TextField(
-                    "搜索说话者或音色",
-                    text: Binding(
-                        get: { vm.searchQuery },
-                        set: { bridge.send(.setLineupSearchQuery($0)) }
-                    )
-                )
+                DebouncedTextField(
+                    placeholder: "搜索说话者或音色",
+                    externalText: vm.searchQuery,
+                    scope: 0
+                ) { query in
+                    bridge.send(.setLineupSearchQuery(query))
+                }
                 .textFieldStyle(.roundedBorder)
                 .frame(width: CalmNativeTheme.Size.toolbarSearchWidth)
                 .accessibilityIdentifier("sonori.lineup.search")
@@ -210,9 +210,7 @@ public struct LineupWallView: View {
                 .accessibilityIdentifier("sonori.lineup.lifecycle")
 
                 Spacer()
-                Text(store.value.statusHeadline)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                LineupStatusHeadlineLabel(store: bridge.statusHeadlineStore)
                 Text(vm.pendingBadgeText)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -410,5 +408,15 @@ private struct LineupMuteSwitch: View {
         .accessibilityLabel("静音 \(displayName)")
         .accessibilityValue(isMuted ? "已静音" : "未静音")
         .accessibilityIdentifier("sonori.lineup.mute.\(sessionId)")
+    }
+}
+
+private struct LineupStatusHeadlineLabel: View {
+    @ObservedObject var store: SurfaceStore<String>
+
+    var body: some View {
+        Text(store.value)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
     }
 }

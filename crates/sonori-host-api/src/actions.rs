@@ -266,7 +266,6 @@ pub fn apply_credential_action(
     core: &mut HostRuntimeCore,
     action: CredentialAction,
 ) -> Result<(), String> {
-    let mut wait_for_worker = false;
     match action {
         CredentialAction::SaveVoiceKey { provider, secret } => {
             let trimmed = secret.trim().to_string();
@@ -284,7 +283,6 @@ pub fn apply_credential_action(
                     provider,
                     secret: trimmed,
                 });
-            wait_for_worker = true;
         }
         CredentialAction::DeleteVoiceKey { provider } => {
             core.session.clear_credential_error(provider);
@@ -294,7 +292,6 @@ pub fn apply_credential_action(
             core.session
                 .runtime
                 .dispatch(RuntimeCommand::DeleteProviderSecret { provider });
-            wait_for_worker = true;
         }
         CredentialAction::SaveSummaryKey { provider, secret } => {
             let trimmed = secret.trim().to_string();
@@ -305,26 +302,28 @@ pub fn apply_credential_action(
             core.workbench.summary_connected = true;
             let voice_slot = sonori_audio::summary_provider_voice_slot(provider);
             core.session.clear_credential_error(voice_slot);
+            core.session.provider_states.insert(
+                voice_slot,
+                ProviderConnectionState::Verified { env_managed: false },
+            );
             core.session
                 .runtime
                 .dispatch(RuntimeCommand::SaveProviderSecret {
                     provider: voice_slot,
                     secret: trimmed,
                 });
-            wait_for_worker = true;
         }
         CredentialAction::DeleteSummaryKey { provider } => {
-            if core.session.core.settings.summary_provider() == provider {
-                core.workbench.summary_connected = false;
-            }
             let voice_slot = sonori_audio::summary_provider_voice_slot(provider);
             core.session.clear_credential_error(voice_slot);
+            core.session
+                .provider_states
+                .insert(voice_slot, ProviderConnectionState::NotConnected);
             core.session
                 .runtime
                 .dispatch(RuntimeCommand::DeleteProviderSecret {
                     provider: voice_slot,
                 });
-            wait_for_worker = true;
         }
         CredentialAction::RefreshCredentials => {
             core.session
@@ -332,16 +331,7 @@ pub fn apply_credential_action(
                 .dispatch(RuntimeCommand::RefreshCredentials);
         }
     }
-    if wait_for_worker {
-        for _ in 0..20 {
-            if core.session.drain_runtime_events() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-    } else {
-        let _ = core.session.drain_runtime_events();
-    }
+    let _ = core.session.drain_runtime_events();
     core.sync_summary_connection_state();
     core.revision = core.revision.saturating_add(1);
     Ok(())

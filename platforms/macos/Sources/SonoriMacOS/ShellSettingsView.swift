@@ -367,13 +367,13 @@ public struct ShellSettingsView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("全局补充风格要求").font(.system(size: 13, weight: .semibold))
-                TextField(
-                    "补充风格要求（例如：先报阻塞点与待拍板事项）",
-                    text: Binding(
-                        get: { vm.personas.stylePrompt },
-                        set: { bridge.send(.setBulletinStyle(prompt: $0)) }
-                    )
-                )
+                DebouncedTextField(
+                    placeholder: "补充风格要求（例如：先报阻塞点与待拍板事项）",
+                    externalText: vm.personas.stylePrompt,
+                    scope: 0
+                ) { prompt in
+                    bridge.send(.setBulletinStyle(prompt: prompt))
+                }
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("sonori.settings.persona.stylePrompt")
             }
@@ -394,26 +394,11 @@ public struct ShellSettingsView: View {
                     set: { bridge.send(.setQuietHours(enabled: $0, startHour: vm.announce.quietHoursStart, endHour: vm.announce.quietHoursEnd)) }
                 )
             )
-            Picker(
-                "播报前缀",
-                selection: Binding(
-                    get: { vm.announce.prefixMode },
-                    set: { bridge.send(.setPrefixMode(mode: $0, customPrefix: vm.announce.customPrefix)) }
-                )
-            ) {
-                ForEach(PrefixMode.allCases, id: \.self) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            TextField(
-                "自定义前缀文案",
-                text: Binding(
-                    get: { vm.announce.customPrefix },
-                    set: { bridge.send(.setPrefixMode(mode: vm.announce.prefixMode, customPrefix: $0)) }
-                )
+            AnnouncePrefixControls(
+                bridge: bridge,
+                prefixMode: vm.announce.prefixMode,
+                customPrefix: vm.announce.customPrefix
             )
-            .textFieldStyle(.roundedBorder)
             BulletinSettingsSection(
                 bridge: bridge,
                 settings: vm.announce.bulletin,

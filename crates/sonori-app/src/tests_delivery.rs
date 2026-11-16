@@ -142,6 +142,7 @@ fn state_bootstrap_persists_playback_policy_to_state_json_and_surfaces_load_save
     ] {
         session.apply_user_intent(intent);
     }
+    session.flush_settings();
     assert!(session.last_error.is_none());
     assert!(state_path.exists());
     assert!(!root.join("settings.json").exists());
@@ -184,7 +185,11 @@ fn state_bootstrap_persists_playback_policy_to_state_json_and_surfaces_load_save
         auto_check_updates: true,
     });
     let mut failing_session = LiveHostSession::new(corrupt_core, runtime2, Some(unsaveable_path));
+    failing_session.set_persistence_error(Some(err.clone()));
+    failing_session.flush_settings();
+    assert_eq!(failing_session.last_error.as_deref(), Some(err.as_str()));
     failing_session.apply_user_intent(UserIntent::SetAutomaticSpeech { enabled: false });
+    failing_session.flush_settings();
     assert!(failing_session.last_error.is_some());
     failing_session.shutdown();
 
@@ -410,6 +415,8 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
     assert!(bind_err.contains(&busy_port.to_string()));
 
     session.apply_user_intent(UserIntent::SetAutomaticSpeech { enabled: false });
+    session.flush_settings();
+    let _ = session.drain_runtime_events();
     assert_eq!(session.last_error.as_deref(), Some(bind_err.as_str()));
 
     drop(listener);
@@ -439,6 +446,9 @@ fn hook_bind_and_install_failures_surface_in_last_error() {
         .clone()
         .expect("hook install error should survive PersistSettingsOnly");
     assert!(install_err.contains("antigravity"));
+    install_session.flush_settings();
+    let _ = install_session.drain_runtime_events();
+    assert_eq!(install_session.last_error.as_deref(), Some(install_err.as_str()));
 
     install_session.shutdown();
     session.shutdown();

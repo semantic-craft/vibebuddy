@@ -122,6 +122,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        for (kind, win) in shellWindows {
+            win.orderOut(nil)
+            unmountShellWindowContent(for: kind, window: win)
+        }
         bridge.shutdown()
     }
 

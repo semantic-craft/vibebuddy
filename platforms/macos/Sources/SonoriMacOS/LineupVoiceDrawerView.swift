@@ -119,7 +119,13 @@ public struct LineupVoiceDrawerView: View {
                     comboAccordionRow(row: row, vm: vm)
                 }
             }
-            slidersCard(vm: vm)
+            VoiceDrawerSlidersCard(
+                bridge: bridge,
+                targetSpeaker: vm.targetSpeaker,
+                rateMultiplier: vm.rateMultiplier,
+                volumePercent: vm.volumePercent,
+                isDeepSeekVoice: vm.isDeepSeekVoice
+            )
             samplePreviewCard(vm: vm)
         }
     }
@@ -170,13 +176,13 @@ public struct LineupVoiceDrawerView: View {
         case .voice:
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    TextField(
-                        "搜索服务商或音色（如 OpenAI、Marin）",
-                        text: Binding(
-                            get: { vm.voicePicker.searchQuery },
-                            set: { bridge.send(.setDrawerVoiceSearch($0)) }
-                        )
-                    )
+                    DebouncedTextField(
+                        placeholder: "搜索服务商或音色（如 OpenAI、Marin）",
+                        externalText: vm.voicePicker.searchQuery,
+                        scope: vm.targetSpeaker
+                    ) { query in
+                        bridge.send(.setDrawerVoiceSearch(query))
+                    }
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
                     if vm.voicePicker.canResetToInherited {
@@ -245,13 +251,13 @@ public struct LineupVoiceDrawerView: View {
                         }
                     }
                 }
-                TextField(
-                    "补充风格要求（例如：语调克制、先说结论）",
-                    text: Binding(
-                        get: { vm.deliveryCue },
-                        set: { bridge.send(.setCustomDeliveryCue(speaker: vm.targetSpeaker, cue: $0)) }
-                    )
-                )
+                DebouncedTextField(
+                    placeholder: "补充风格要求（例如：语调克制、先说结论）",
+                    externalText: vm.deliveryCue,
+                    scope: vm.targetSpeaker
+                ) { [speaker = vm.targetSpeaker] cue in
+                    bridge.send(.setCustomDeliveryCue(speaker: speaker, cue: cue))
+                }
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
                 .accessibilityIdentifier("sonori.drawer.persona.customCue")
@@ -276,45 +282,6 @@ public struct LineupVoiceDrawerView: View {
                 }
             }
         }
-    }
-
-    private func slidersCard(vm: LineupVoiceDrawerViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("语速").font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text(vm.isDeepSeekVoice ? "默认语速" : vm.rateMultiplierText).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
-            }
-            Slider(
-                value: Binding(
-                    get: { vm.rateMultiplier },
-                    set: { bridge.send(.setSpeakerRate(speaker: vm.targetSpeaker, rateMilli: UInt16(($0 * 1000).rounded()))) }
-                ),
-                in: 0.5...1.5
-            )
-            .accessibilityIdentifier("rate")
-            .disabled(vm.isDeepSeekVoice)
-            if vm.isDeepSeekVoice {
-                Text("DeepSeek 自动识别语种，暂不支持调节语速或音高。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Text("音量").font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text(vm.volumePercentText).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
-            }
-            Slider(
-                value: Binding(
-                    get: { vm.volumePercent },
-                    set: { bridge.send(.setSpeakerVolume(speaker: vm.targetSpeaker, volumeMilli: UInt16(($0 * 10).rounded()))) }
-                ),
-                in: 0...100
-            )
-            .accessibilityIdentifier("volume")
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg).fill(CalmNativeTheme.Surface.card(colorScheme)))
     }
 
     private func samplePreviewCard(vm: LineupVoiceDrawerViewModel) -> some View {
