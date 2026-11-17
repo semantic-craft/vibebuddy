@@ -1,5 +1,6 @@
 use crate::audio_worker::{AudioWorkerCommand, PlaybackCancellation};
 use crate::runtime::RuntimeEvent;
+use crate::voice_locale::resolve_voice_language;
 use sonori_audio::{
     build_summary_http_request, is_auto_news_desk_persona, parse_summary_http_response,
     pinned_tier_for_persona, plan_locally, resolve_editorial_plan, resolve_project_name,
@@ -138,6 +139,10 @@ pub fn resolve_spoken_tts_instructions(
     }
 }
 
+pub fn resolve_target_voice_locale(voice_target: Option<&VoiceDispatchTarget>) -> Option<&'static str> {
+    voice_target.and_then(|vt| resolve_voice_language(vt.provider, &vt.voice_id))
+}
+
 pub struct NewsBroadcastInput<'a> {
     pub report_id: &'a str,
     pub project_name: &'a str,
@@ -149,6 +154,7 @@ pub struct NewsBroadcastInput<'a> {
     pub summary_provider: SummaryProvider,
     pub summary_form: SummaryForm,
     pub summary_key: Option<&'a str>,
+    pub voice_locale: Option<&'a str>,
     pub is_isolated: bool,
     pub prepared_status: bool,
 }
@@ -168,6 +174,7 @@ pub fn prepare_news_broadcast_text(
     if !input.is_isolated && !input.prepared_status {
         if let Some(key) = input.summary_key.filter(|k| !k.trim().is_empty()) {
             let task_context = plan.pruned_context.clone().unwrap_or_default();
+            let resolved_lang = input.voice_locale.unwrap_or("zh-CN").to_string();
             let job = SummaryJob {
                 report_id: input.report_id.to_string(),
                 speaker_title: input.project_name.to_string(),
@@ -179,8 +186,8 @@ pub fn prepare_news_broadcast_text(
                 persona_id: input.persona_id.map(str::to_string),
                 triage_plan: Some(plan),
                 reading_mode_original_language: false,
-                target_lang: "zh-CN".to_string(),
-                voice_locale: Some("zh-CN".to_string()),
+                target_lang: resolved_lang.clone(),
+                voice_locale: Some(resolved_lang),
                 form: input.summary_form,
                 primary_provider: input.summary_provider,
                 fallback_provider: None,
@@ -228,13 +235,13 @@ pub fn spawn_editorial_worker(
                         let request = *request;
                         if shutdown.load(Ordering::SeqCst)
                             || audio_cancel_epoch.load(Ordering::SeqCst) != cancel_epoch
-                            || cancelled_reports.lock().unwrap().contains(&request.report_id)
+                            || cancelled_reports.contains(&request.report_id)
                         {
                             continue;
                         }
                         let project_name = resolve_project_name(&request.speaker);
                         let (resolved, gemini_decision_key) = {
-                            let guard = key_cache.lock().unwrap();
+                            let guard = key_cache.lock().unwrap_or_else(|e| e.into_inner());
                             let cred = resolve_effective_summary_credentials(summary_provider, &guard);
                             let gm = guard
                                 .get(&VoiceProvider::Gemini)
@@ -270,6 +277,8 @@ pub fn spawn_editorial_worker(
                             &request.style_prompt,
                             &request.custom_delivery_cue,
                         );
+                        let voice_locale = resolve_target_voice_locale(voice_target.as_ref());
+                        let target_lang = voice_locale.unwrap_or("zh-CN").to_string();
                         let mut spoken_override = None;
                         if request.refine_bulletin && !request.prepared_status && !is_isolated {
                             if let Some(key) = summary_key.as_deref().filter(|k| !k.trim().is_empty()) {
@@ -281,7 +290,7 @@ pub fn spawn_editorial_worker(
                                     persona_id: request.persona_id.clone(),
                                     triage_plan: Some(plan.clone()),
                                     speak_audio: voice_target.is_some(),
-                                    target_lang: "zh-CN".to_string(),
+                                    target_lang,
                                     form: summary_form,
                                     style_prompt: combined_style_hint.clone(),
                                     provider: effective_provider,
@@ -310,7 +319,7 @@ pub fn spawn_editorial_worker(
                         if let Some(vt) = voice_target {
                             if shutdown.load(Ordering::SeqCst)
                                 || audio_cancel_epoch.load(Ordering::SeqCst) != cancel_epoch
-                                || cancelled_reports.lock().unwrap().contains(&request.report_id)
+                                || cancelled_reports.contains(&request.report_id)
                             {
                                 continue;
                             }
@@ -328,6 +337,7 @@ pub fn spawn_editorial_worker(
                                         summary_provider: effective_provider,
                                         summary_form,
                                         summary_key: summary_key.as_deref(),
+                                        voice_locale,
                                         is_isolated,
                                         prepared_status: request.prepared_status,
                                     },
@@ -335,7 +345,7 @@ pub fn spawn_editorial_worker(
                             });
                             if shutdown.load(Ordering::SeqCst)
                                 || audio_cancel_epoch.load(Ordering::SeqCst) != cancel_epoch
-                                || cancelled_reports.lock().unwrap().contains(&request.report_id)
+                                || cancelled_reports.contains(&request.report_id)
                             {
                                 continue;
                             }

@@ -2,13 +2,14 @@
 fn main() {
     use sonori_app::audio_worker::{
         execute_http_wire_request, execute_synthesis_job_with_transport,
-        spawn_audio_worker_with_transport, AudioWorkerCommand, PlaybackCancellation, SynthesisJob,
+        spawn_audio_worker_with_transport, AudioWorkerCommand, BoundedCancelledReports,
+        PlaybackCancellation, SynthesisJob,
     };
     use sonori_app::RuntimeEvent;
     use sonori_audio::decode_audio_to_pcm24k_mono;
     use sonori_contract::{GenerationId, SpeakerIdentity, SpeechErrorCode, VoiceProvider};
     use sonori_macos_sys::{AvSpeechEngine, NativeEventLoopBridge};
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::{
@@ -178,7 +179,7 @@ fn main() {
         let cancel = PlaybackCancellation {
             shutdown: Arc::new(AtomicBool::new(false)),
             audio_cancel_epoch: Arc::new(AtomicU64::new(0)),
-            cancelled_reports: Arc::new(Mutex::new(BTreeSet::new())),
+            cancelled_reports: BoundedCancelledReports::default(),
         };
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
@@ -276,7 +277,7 @@ fn main() {
             let cancel = PlaybackCancellation {
                 shutdown: Arc::new(AtomicBool::new(false)),
                 audio_cancel_epoch: Arc::new(AtomicU64::new(0)),
-                cancelled_reports: Arc::new(Mutex::new(BTreeSet::new())),
+                cancelled_reports: BoundedCancelledReports::default(),
             };
             let (cmd_tx, cmd_rx) = mpsc::channel();
             let (event_tx, event_rx) = mpsc::channel();

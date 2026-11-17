@@ -1,13 +1,13 @@
 use crate::projection::{build_style_groups, effective_platform_link, DEFAULT_SYSTEM_VOICE};
 use crate::snapshot::StyleGroupSnapshot;
 use crate::snapshot_bulletin::{project_bulletin_settings, BulletinSettingsSnapshot};
-use crate::state::{BrandTileSpec, HostRuntimeCore, SettingsTabId, StatusFilterId};
+use crate::state::{BrandTileSpec, HostRuntimeCore, StatusFilterId};
 use serde::{Deserialize, Serialize};
 use sonori_app::LiveHostSession;
 use sonori_contract::{
-    canonical_platforms, OnboardingHookState, OnboardingStep, PlatformLink, PlatformSnapshotEntry,
-    PrefixMode, ProviderAction, ProviderConnectionState, RetentionLimits, SpeakerIdentity,
-    SpeakerPolicy, SummaryForm, SummaryProvider, VoiceProvider,
+    canonical_platforms_slice, OnboardingHookState, OnboardingStep, PlatformLink,
+    PlatformSnapshotEntry, PrefixMode, ProviderAction, ProviderConnectionState, RetentionLimits,
+    SettingsTabId, SpeakerIdentity, SpeakerPolicy, SummaryForm, SummaryProvider, VoiceProvider,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,7 +176,7 @@ pub(crate) fn project_settings_with_license(
     platforms: &[PlatformSnapshotEntry],
     include_license: bool,
 ) -> ShellSettingsSnapshot {
-    let active_tab = core.workbench.active_settings_tab;
+    let active_tab = core.session.machine.active_settings_tab;
     let sidebar_items = SettingsTabId::ALL
         .iter()
         .map(|&tab| SettingsSidebarItemSnapshot {
@@ -187,7 +187,7 @@ pub(crate) fn project_settings_with_license(
         })
         .collect();
 
-    let canonical = canonical_platforms();
+    let canonical = canonical_platforms_slice();
     let platform_items = platforms
         .iter()
         .map(|p| {
@@ -322,11 +322,7 @@ pub(crate) fn project_settings_with_license(
             repo_url: "https://github.com/semantic-craft/sonori".to_string(),
             releases_url: "https://github.com/semantic-craft/sonori/releases".to_string(),
             license_spdx: "MIT".to_string(),
-            license_text: if include_license {
-                include_str!("../../../LICENSE").to_string()
-            } else {
-                String::new()
-            },
+            license_text: include_license.then(|| include_str!("../../../LICENSE").to_string()),
             update: core.session.update_state.clone(),
         },
     }

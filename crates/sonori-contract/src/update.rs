@@ -262,7 +262,8 @@ pub struct AboutSettingsSnapshot {
     pub repo_url: String,
     pub releases_url: String,
     pub license_spdx: String,
-    pub license_text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_text: Option<String>,
     pub update: UpdateSnapshotState,
 }
 

@@ -7,11 +7,11 @@ use crate::state::{
     BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
 };
 use serde::{Deserialize, Serialize};
-use sonori_app::{LiveHostSession, StateBootstrap};
+use sonori_app::{resolve_voice_language, LiveHostSession, StateBootstrap};
 use sonori_contract::{
-    canonical_platforms, persona_display_title, AppStoreSnapshot, AxIdentifier, OverriddenField,
-    PlatformLink, SpeakerDeliveryConfig, SpeakerIdentity, SpeakerPolicy, SpeakerSnapshotEntry,
-    SummaryForm, VoiceProvider, VoiceResolution, VoiceSource,
+    canonical_platforms_slice, persona_display_title, AppStoreSnapshot, AxIdentifier,
+    OverriddenField, PlatformLink, SpeakerDeliveryConfig, SpeakerIdentity, SpeakerPolicy,
+    SpeakerSnapshotEntry, SummaryForm, VoiceProvider, VoiceResolution, VoiceSource,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,7 +248,7 @@ pub(crate) fn project_lineup_wall(
 ) -> LineupWallSnapshot {
     let selected_platform = core.workbench.selected_lineup_platform.as_deref();
     let query = core.workbench.lineup_search_query.trim().to_lowercase();
-    let canonical = canonical_platforms();
+    let canonical = canonical_platforms_slice();
 
     let mut candidates = Vec::new();
     let mut platforms = Vec::with_capacity(store.platforms.len());
@@ -510,7 +510,9 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
                     },
                     provider: Some(prov),
                     provider_tile: BrandTileSpec::for_voice_provider(Some(prov)),
-                    language: "zh-CN".to_string(),
+                    language: resolve_voice_language(Some(prov), def_v)
+                        .unwrap_or("zh-CN")
+                        .to_string(),
                     is_selected: selected_voice == &full_id || selected_voice == def_v,
                 }
             })

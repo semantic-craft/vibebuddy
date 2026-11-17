@@ -125,9 +125,22 @@ pub fn detect_bundle_environment(is_isolated: bool) -> (InstallChannel, InstallE
     let sys_exists = sys_app.exists() && !is_symlink(&sys_app);
     let user_exists = user_app.as_ref().is_some_and(|p| p.exists() && !is_symlink(p));
 
-    if sys_exists && user_exists {
-        let conflicting = if is_same_path(&bundle_dir, &sys_app) { user_app.unwrap().to_string_lossy().to_string() } else { sys_app.to_string_lossy().to_string() };
-        return (channel, InstallEligibility::IneligibleDualDailyInstall { current_path: bundle_path.clone(), conflicting_path: conflicting }, bundle_path);
+    if let Some(ref user_path) = user_app {
+        if sys_exists && user_exists {
+            let conflicting = if is_same_path(&bundle_dir, &sys_app) {
+                user_path.to_string_lossy().to_string()
+            } else {
+                sys_app.to_string_lossy().to_string()
+            };
+            return (
+                channel,
+                InstallEligibility::IneligibleDualDailyInstall {
+                    current_path: bundle_path.clone(),
+                    conflicting_path: conflicting,
+                },
+                bundle_path,
+            );
+        }
     }
 
     let is_at_daily = (sys_exists && is_same_path(&bundle_dir, &sys_app)) || (user_exists && user_app.as_ref().is_some_and(|p| is_same_path(&bundle_dir, p)));

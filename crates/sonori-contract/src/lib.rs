@@ -12,16 +12,46 @@ pub mod delivery;
 pub mod intents;
 pub mod platforms;
 pub mod providers;
+pub mod shell;
 pub mod style;
 pub mod update;
 
-pub use bulletin::*;
-pub use delivery::*;
-pub use intents::*;
-pub use platforms::*;
-pub use providers::*;
-pub use style::*;
-pub use update::*;
+pub use bulletin::{
+    BroadcastMode, BulletinCapacity, BulletinContent, BulletinSettings, BulletinStage,
+    BulletinSurface, ConversationKey, CornerAnchor, EditorialRequest, HookClientEnv,
+    JumpFailureReason, ScreenCorner, SessionLocator, SlipReadState, MAX_BULLETIN_HEADLINE_CHARS,
+    MAX_BULLETIN_HIGHLIGHTS, MAX_BULLETIN_HIGHLIGHT_CHARS, MAX_BULLETIN_LEAD_CHARS,
+    MAX_BULLETIN_STYLE_PROMPT_CHARS,
+};
+pub use delivery::{
+    PlaybackPolicySettings, SpeakerDeliveryConfig, SpeakerDeliveryOverride,
+};
+pub use intents::{
+    ActivationPolicy, AppStoreSnapshot, AxIdentifier, CoreReducer, DomainCommand, DomainEffect,
+    FailureNoticeReason, GenerationId, HostTransition, IngestEvent, PlatformSnapshotEntry,
+    PlaybackPhase, PlaybackTransition, QuietMode, ReportPlaybackState, RetentionLimits,
+    SettingsTabId, ShellShortcut, ShellWindowId, SpeakerSnapshotEntry, UserIntent,
+    ViewModelSnapshot,
+};
+pub use platforms::{
+    canonical_platforms, canonical_platforms_slice, is_canonical_platform, OnboardingHookState,
+    OnboardingStep, OverriddenField, PlatformDescriptor, PlatformLink, SourcePreferences,
+    SpeakerIdentity, SpeakerPolicy, SpeakerProfile, VoiceResolution, VoiceSource,
+};
+pub use providers::{
+    CredentialMutationError, CredentialReadStatus, PrefixMode, ProviderAction,
+    ProviderConnectionState, SpeechErrorCode, SummaryForm, SummaryProvider,
+    TextLanguageEvaluation, VoiceProvider,
+};
+pub use shell::{CapsulePanelState, HostShellMachine, LaunchPolicySnapshot, ScreenRect};
+pub use style::{
+    compose_style_custom_hint, persona_display_title, resolve_voice_style_instructions,
+    BroadcastStyle, StyleCategory,
+};
+pub use update::{
+    AboutSettingsSnapshot, InstallChannel, InstallEligibility, ReleaseAssetInfo, SemanticVersion,
+    UpdatePhase, UpdateSnapshotState, SONORI_BUILD_NUMBER,
+};
 
 #[cfg(test)]
 mod tests {
@@ -61,11 +91,14 @@ mod tests {
     }
 
     #[test]
-    fn settings_panel_titles_and_ax_identifiers_match_spec() {
-        assert_eq!(SettingsPanelId::General.title(), "通用");
-        assert_eq!(SettingsPanelId::Voices.title(), "声音与摘要");
-        assert_eq!(SettingsPanelId::Personas.title(), "播报风格");
-        assert_eq!(SettingsPanelId::Sources.title(), "来源");
+    fn settings_tab_titles_and_ax_identifiers_match_spec() {
+        assert_eq!(SettingsTabId::General.title(), "通用");
+        assert_eq!(SettingsTabId::Platforms.title(), "平台");
+        assert_eq!(SettingsTabId::Voices.title(), "声音与摘要");
+        assert_eq!(SettingsTabId::Personas.title(), "播报风格");
+        assert_eq!(SettingsTabId::Announce.title(), "播报");
+        assert_eq!(SettingsTabId::Status.title(), "状态");
+        assert_eq!(SettingsTabId::About.title(), "关于");
         assert_eq!(ShellWindowId::Lineup.ax_identifier(), "lineup");
         assert_eq!(
             ShellWindowId::Settings.ax_identifier(),

@@ -1,7 +1,7 @@
 #![cfg(target_os = "macos")]
 
 use serde_json::{json, Value};
-use sonori_app::audio_worker::{AudioWorkerCommand, PlaybackCancellation};
+use sonori_app::audio_worker::{AudioWorkerCommand, BoundedCancelledReports, PlaybackCancellation};
 use sonori_app::editorial::{prepare_news_broadcast_text, spawn_editorial_worker};
 use sonori_app::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, EditorialCommand, LiveHostSession,
@@ -14,7 +14,7 @@ use sonori_contract::{
     VoiceProvider,
 };
 use sonori_domain::CoreState;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::symlink;
@@ -643,6 +643,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
             summary_provider: SummaryProvider::Openai,
             summary_form: SummaryForm::Short,
             summary_key: Some("invalid-non-isolated-key"),
+            voice_locale: None,
             is_isolated: false,
             prepared_status: true,
         },
@@ -656,7 +657,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
     let cancel = PlaybackCancellation {
         shutdown: Arc::new(AtomicBool::new(false)),
         audio_cancel_epoch: Arc::new(std::sync::atomic::AtomicU64::new(1)),
-        cancelled_reports: Arc::new(Mutex::new(BTreeSet::new())),
+        cancelled_reports: BoundedCancelledReports::default(),
     };
     let mut keys = BTreeMap::new();
     keys.insert(VoiceProvider::Openai, "invalid-non-isolated-key".to_string());

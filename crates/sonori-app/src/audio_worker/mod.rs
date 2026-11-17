@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use crate::runtime::RuntimeEvent;
 use sonori_audio::{ProviderWireResponse, ProviderWireSpec};
 use sonori_contract::{
@@ -6,17 +9,75 @@ use sonori_contract::{
 use sonori_macos_sys::{
     AvSpeechEngine, MacosAudioPlayer, MacosHttpClient, PlaybackOutcome, SystemVoiceParams,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-#[derive(Clone)]
+const MAX_CANCELLED_REPORTS: usize = 256;
+
+#[derive(Default)]
+struct CancelledReportQueue {
+    set: BTreeSet<String>,
+    order: VecDeque<String>,
+}
+
+/// Bounded thread-safe tracker of skipped report IDs so stale editorial/audio jobs abort cleanly
+/// without unbounded resident memory growth.
+#[derive(Clone, Default)]
+pub struct BoundedCancelledReports {
+    inner: Arc<Mutex<CancelledReportQueue>>,
+}
+
+impl BoundedCancelledReports {
+    pub fn insert(&self, report_id: String) {
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.set.insert(report_id.clone()) {
+            guard.order.push_back(report_id);
+            while guard.set.len() > MAX_CANCELLED_REPORTS {
+                if let Some(oldest) = guard.order.pop_front() {
+                    guard.set.remove(&oldest);
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+
+    pub fn remove(&self, report_id: &str) {
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.set.remove(report_id) {
+            guard.order.retain(|id| id != report_id);
+        }
+    }
+
+    pub fn contains(&self, report_id: &str) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set
+            .contains(report_id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set
+            .len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[derive(Clone, Default)]
 pub struct PlaybackCancellation {
     pub shutdown: Arc<AtomicBool>,
     pub audio_cancel_epoch: Arc<AtomicU64>,
-    pub cancelled_reports: Arc<Mutex<BTreeSet<String>>>,
+    pub cancelled_reports: BoundedCancelledReports,
 }
 
 #[derive(Debug, Clone)]
@@ -132,7 +193,7 @@ pub fn execute_wire_request(
     }
 }
 
-fn execute_cloud_tts_job<F: Fn() -> bool>(
+pub(crate) fn execute_cloud_tts_job<F: Fn() -> bool>(
     provider: VoiceProvider,
     job: &SynthesisJob<'_, F>,
     synthesize: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
@@ -146,6 +207,20 @@ fn execute_cloud_tts_job<F: Fn() -> bool>(
         synthesize,
         play,
     )
+}
+
+fn wait_interruptible<F: Fn() -> bool>(dur: Duration, should_stop: &F) -> bool {
+    let deadline = Instant::now() + dur;
+    loop {
+        if should_stop() {
+            return false;
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return true;
+        }
+        thread::sleep((deadline - now).min(Duration::from_millis(5)));
+    }
 }
 
 pub fn execute_synthesis_job<F: Fn() -> bool>(
@@ -175,7 +250,13 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
         }
     };
     if job.is_isolated {
+        if !wait_interruptible(Duration::from_millis(60), job.should_stop) {
+            return Ok(false);
+        }
         notify_started();
+        if !wait_interruptible(Duration::from_millis(20), job.should_stop) {
+            return Ok(false);
+        }
         return Ok(!(job.should_stop)());
     }
     if let Some(prov) = job.provider {
@@ -276,21 +357,27 @@ where
                         }
                         let shutdown_flag = Arc::clone(&shutdown);
                         let cancel_epoch_flag = Arc::clone(&audio_cancel_epoch);
-                        let cancelled_flag = Arc::clone(&cancelled_reports);
+                        let cancelled_flag = cancelled_reports.clone();
                         let cancel_report_id = report_id.clone();
                         let should_stop = move || {
                             shutdown_flag.load(Ordering::SeqCst)
                                 || cancel_epoch_flag.load(Ordering::SeqCst) != cancel_epoch
-                                || cancelled_flag.lock().unwrap().contains(&cancel_report_id)
+                                || cancelled_flag.contains(&cancel_report_id)
                         };
 
                         if should_stop() {
+                            cancelled_reports.remove(&report_id);
                             continue;
                         }
 
                         next_audition_gen = next_audition_gen.max(generation.0.saturating_add(1));
-                        let api_key =
-                            provider.and_then(|p| key_cache.lock().unwrap().get(&p).cloned());
+                        let api_key = provider.and_then(|p| {
+                            key_cache
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .get(&p)
+                                .cloned()
+                        });
                         let job = SynthesisJob {
                             provider,
                             voice_id: &voice_id,
@@ -327,9 +414,13 @@ where
                                             generation,
                                         },
                                     ));
+                                } else {
+                                    cancelled_reports.remove(&report_id);
                                 }
                             }
-                            Ok(false) => {}
+                            Ok(false) => {
+                                cancelled_reports.remove(&report_id);
+                            }
                             Err(reason) => {
                                 if !should_stop() {
                                     let _ = event_tx.send(RuntimeEvent::PlaybackTransition(
@@ -339,6 +430,8 @@ where
                                             reason_code: reason,
                                         },
                                     ));
+                                } else {
+                                    cancelled_reports.remove(&report_id);
                                 }
                             }
                         }
@@ -368,8 +461,13 @@ where
 
                         let gen = GenerationId(next_audition_gen);
                         next_audition_gen = next_audition_gen.saturating_add(1);
-                        let api_key =
-                            provider.and_then(|p| key_cache.lock().unwrap().get(&p).cloned());
+                        let api_key = provider.and_then(|p| {
+                            key_cache
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .get(&p)
+                                .cloned()
+                        });
                         let job = SynthesisJob {
                             provider,
                             voice_id: &voice_id,
@@ -416,355 +514,4 @@ where
                 }
             }
         })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sonori_audio::{base64_encode, decode_audio_to_pcm24k_mono};
-
-    #[test]
-    fn deepseek_plays_all_text_and_never_masks_failed_synthesis() {
-        let text = "这是一段需要完整朗读的回报。".repeat(30);
-        let job = SynthesisJob {
-            provider: Some(VoiceProvider::Deepseek),
-            voice_id: "tide",
-            instructions: None,
-            text: &text,
-            rate: 1.6,
-            volume: 1.0,
-            generation: GenerationId(1),
-            api_key: Some("fixture-key"),
-            is_isolated: false,
-            should_stop: &|| false,
-        };
-        let mut spoken = String::new();
-        let mut played = Vec::new();
-        let mut observed_rates = Vec::new();
-        assert_eq!(
-            execute_cloud_tts_job(
-                VoiceProvider::Deepseek,
-                &job,
-                |spec, _| {
-                    let body = spec.body_json.as_ref().unwrap();
-                    spoken.push_str(body["text"].as_str().unwrap());
-                    assert_eq!(body["voice_id"], "tide");
-                    Ok(ProviderWireResponse {
-                        http_status: 200,
-                        body_bytes: Some(vec![0xB0, 0x04]),
-                        ..ProviderWireResponse::default()
-                    })
-                },
-                |audio, rate| {
-                    observed_rates.push(rate);
-                    played.extend(
-                        decode_audio_to_pcm24k_mono(VoiceProvider::Deepseek, audio).unwrap(),
-                    );
-                    Ok(true)
-                }
-            ),
-            Ok(true)
-        );
-        assert_eq!(spoken, text);
-        assert!(observed_rates.len() >= 2);
-        assert!(observed_rates.iter().all(|&r| (r - 1.0).abs() < f32::EPSILON));
-        assert!(!played.is_empty() && played.iter().all(|&s| s == 1200));
-
-        let failure = execute_cloud_tts_job(
-            VoiceProvider::Deepseek,
-            &job,
-            |_, _| {
-                Ok(ProviderWireResponse {
-                    http_status: 402,
-                    ..ProviderWireResponse::default()
-                })
-            },
-            |_, _| panic!("failed synthesis must not play"),
-        );
-        assert_eq!(failure, Err("quotaExceeded".into()));
-        let interrupted = execute_cloud_tts_job(
-            VoiceProvider::Deepseek,
-            &job,
-            |_, _| Err("transport".into()),
-            |_, _| panic!("interrupted HTTP must not play"),
-        );
-        assert_eq!(interrupted, Err("transport".into()));
-    }
-
-    #[test]
-    fn execute_synthesis_job_does_not_call_on_started_on_immediate_failure_or_pre_cancel() {
-        let mut av = AvSpeechEngine::new();
-
-        let cases = [
-            (Some(VoiceProvider::Openai), "   ", false),
-            (Some(VoiceProvider::Deepseek), "   ", false),
-            (None, "   ", false),
-            (Some(VoiceProvider::Openai), "Valid text", true),
-            (Some(VoiceProvider::Openai), "Valid text", false),
-            (Some(VoiceProvider::EdgeTTS), "   ", false),
-            (Some(VoiceProvider::Qwen), "Valid text", false),
-        ];
-
-        for (provider, text, stop_early) in cases {
-            let mut started_calls = 0_usize;
-            let job = SynthesisJob {
-                provider,
-                voice_id: "zh-CN-XiaoxiaoNeural",
-                instructions: None,
-                text,
-                rate: 1.0,
-                volume: 0.0,
-                generation: GenerationId(2),
-                api_key: None,
-                is_isolated: false,
-                should_stop: &|| stop_early,
-            };
-            let res = execute_synthesis_job(&mut av, &job, || {
-                started_calls += 1;
-            });
-            assert_eq!(
-                started_calls, 0,
-                "on_started must not fire for provider={provider:?}, text={text:?}, stop_early={stop_early}"
-            );
-            if stop_early {
-                assert_eq!(res, Ok(false));
-            } else {
-                assert!(res.is_err());
-            }
-        }
-    }
-
-    #[test]
-    fn spawn_audio_worker_emits_failed_without_started_when_synthesis_fails_immediately() {
-        let cancel = PlaybackCancellation {
-            shutdown: Arc::new(AtomicBool::new(false)),
-            audio_cancel_epoch: Arc::new(AtomicU64::new(0)),
-            cancelled_reports: Arc::new(Mutex::new(BTreeSet::new())),
-        };
-        let (cmd_tx, cmd_rx) = mpsc::channel();
-        let (event_tx, event_rx) = mpsc::channel();
-        let key_cache = Arc::new(Mutex::new(BTreeMap::new()));
-        let handle =
-            spawn_audio_worker(cancel.clone(), cmd_rx, event_tx, key_cache, false).unwrap();
-
-        cmd_tx
-            .send(AudioWorkerCommand::PlayPrepared {
-                report_id: "rep-fail-1".to_string(),
-                speaker: SpeakerIdentity::platform_speaker("codex"),
-                provider: None,
-                voice_id: "zh-CN-XiaoxiaoNeural".to_string(),
-                instructions: None,
-                spoken_text: "   ".to_string(),
-                rate: 1.0,
-                volume: 0.0,
-                generation: GenerationId(9),
-                cancel_epoch: 0,
-            })
-            .unwrap();
-        cmd_tx
-            .send(AudioWorkerCommand::PlayPrepared {
-                report_id: "rep-fail-2".to_string(),
-                speaker: SpeakerIdentity::platform_speaker("codex"),
-                provider: Some(VoiceProvider::Openai),
-                voice_id: "alloy".to_string(),
-                instructions: None,
-                spoken_text: "Hello world".to_string(),
-                rate: 1.0,
-                volume: 0.0,
-                generation: GenerationId(10),
-                cancel_epoch: 0,
-            })
-            .unwrap();
-        cmd_tx.send(AudioWorkerCommand::Shutdown).unwrap();
-        handle.join().unwrap();
-
-        let transitions: Vec<PlaybackTransition> = event_rx
-            .try_iter()
-            .filter_map(|ev| match ev {
-                RuntimeEvent::PlaybackTransition(tr) => Some(tr),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            transitions,
-            vec![
-                PlaybackTransition::Failed {
-                    report_id: "rep-fail-1".to_string(),
-                    generation: GenerationId(9),
-                    reason_code: "system speech text is empty".to_string(),
-                },
-                PlaybackTransition::Failed {
-                    report_id: "rep-fail-2".to_string(),
-                    generation: GenerationId(10),
-                    reason_code: "credentials".to_string(),
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn cloud_playback_applies_speed_exactly_once_for_server_vs_client_rate_providers() {
-        let wav = sonori_audio::wrap_pcm16_as_wav(&[0i16; 240], 24_000);
-        let wav_b64 = base64_encode(&wav);
-
-        let openai_job = SynthesisJob {
-            provider: Some(VoiceProvider::Openai),
-            voice_id: "alloy",
-            instructions: None,
-            text: "Speed once test.",
-            rate: 1.5,
-            volume: 0.0,
-            generation: GenerationId(20),
-            api_key: Some("fixture-key"),
-            is_isolated: false,
-            should_stop: &|| false,
-        };
-        let mut wire_speed = None;
-        let mut openai_player_rate = None;
-        assert_eq!(
-            execute_cloud_tts_job(
-                VoiceProvider::Openai,
-                &openai_job,
-                |spec, _| {
-                    wire_speed = spec
-                        .body_json
-                        .as_ref()
-                        .and_then(|j| j.get("speed"))
-                        .and_then(|v| v.as_f64());
-                    Ok(ProviderWireResponse {
-                        http_status: 200,
-                        body_bytes: Some(wav.clone()),
-                        ..ProviderWireResponse::default()
-                    })
-                },
-                |_, rate| {
-                    openai_player_rate = Some(rate);
-                    Ok(true)
-                }
-            ),
-            Ok(true)
-        );
-        assert_eq!(wire_speed, Some(1.5));
-        assert_eq!(openai_player_rate, Some(1.0));
-
-        let gemini_job = SynthesisJob {
-            provider: Some(VoiceProvider::Gemini),
-            voice_id: "Kore",
-            instructions: None,
-            text: "Client rate test.",
-            rate: 1.5,
-            volume: 0.0,
-            generation: GenerationId(21),
-            api_key: Some("fixture-key"),
-            is_isolated: false,
-            should_stop: &|| false,
-        };
-        let gemini_json = serde_json::json!({
-            "status": "completed",
-            "outputs": [{"content": [{"mime_type": "audio/wav", "data": wav_b64}]}]
-        })
-        .to_string();
-        let mut gemini_player_rate = None;
-        assert_eq!(
-            execute_cloud_tts_job(
-                VoiceProvider::Gemini,
-                &gemini_job,
-                |_, _| {
-                    Ok(ProviderWireResponse {
-                        http_status: 200,
-                        body_text: Some(gemini_json.clone()),
-                        ..ProviderWireResponse::default()
-                    })
-                },
-                |_, rate| {
-                    gemini_player_rate = Some(rate);
-                    Ok(true)
-                }
-            ),
-            Ok(true)
-        );
-        assert_eq!(gemini_player_rate, Some(1.5));
-    }
-
-    #[test]
-    fn execute_http_wire_request_routes_binary_and_json_payloads_without_base64() {
-        use sonori_audio::{build_provider_request, ProviderSynthesisConfig};
-        use std::io::{Read, Write};
-        use std::net::TcpListener;
-
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let binary_payload: Vec<u8> = vec![0xFF, 0xFB, 0x90, 0x64, 0x80, 0xFE];
-        let binary_srv = binary_payload.clone();
-        let srv = std::thread::spawn(move || {
-            for idx in 0..2 {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut buf = [0u8; 1024];
-                let mut read_bytes = 0;
-                while read_bytes < buf.len() {
-                    match stream.read(&mut buf[read_bytes..]) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => {
-                            read_bytes += n;
-                            if buf[..read_bytes].windows(4).any(|w| w == b"\r\n\r\n") {
-                                break;
-                            }
-                        }
-                    }
-                }
-                if idx == 0 {
-                    let hdr = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                        binary_srv.len()
-                    );
-                    stream.write_all(hdr.as_bytes()).unwrap();
-                    stream.write_all(&binary_srv).unwrap();
-                } else {
-                    let json = br#"{"status":"completed"}"#;
-                    let hdr = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                        json.len()
-                    );
-                    stream.write_all(hdr.as_bytes()).unwrap();
-                    stream.write_all(json).unwrap();
-                }
-                let _ = stream.flush();
-            }
-        });
-
-        let mut cfg = ProviderSynthesisConfig {
-            provider: VoiceProvider::Openai,
-            voice_id: "alloy".into(),
-            text: "Hello".into(),
-            api_key: Some("sk-test".into()),
-            target_language: "en-US".into(),
-            catalog_voice_language: None,
-            model: None,
-            instructions: None,
-            speed: 1.0,
-            pitch_steps: 0,
-            volume_percent: 100,
-            qwen_endpoint: None,
-            request_id: Some("req-bin".into()),
-            edge_now_unix_secs: None,
-            edge_clock_skew_secs: None,
-        };
-        let url = format!("http://127.0.0.1:{port}/tts");
-        let openai_spec = build_provider_request(&cfg).unwrap();
-        let openai_resp = execute_http_wire_request(&url, &openai_spec, &|| false).unwrap();
-        assert_eq!(openai_resp.http_status, 200);
-        assert_eq!(openai_resp.body_bytes.as_deref(), Some(binary_payload.as_slice()));
-        assert!(openai_resp.body_text.is_none());
-        assert!(openai_resp.body_base64.is_none());
-
-        cfg.provider = VoiceProvider::Gemini;
-        cfg.voice_id = "Kore".into();
-        let gemini_spec = build_provider_request(&cfg).unwrap();
-        let gemini_resp = execute_http_wire_request(&url, &gemini_spec, &|| false).unwrap();
-        assert_eq!(gemini_resp.http_status, 200);
-        assert_eq!(gemini_resp.body_text.as_deref(), Some(r#"{"status":"completed"}"#));
-        assert!(gemini_resp.body_bytes.is_none());
-        assert!(gemini_resp.body_base64.is_none());
-        srv.join().unwrap();
-    }
 }
