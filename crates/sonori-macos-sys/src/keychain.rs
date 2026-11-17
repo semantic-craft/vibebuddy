@@ -1,47 +1,170 @@
 #[cfg(target_os = "macos")]
 use crate::appkit::*;
-use serde::{Deserialize, Serialize};
 use sonori_contract::VoiceProvider;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub use crate::vault::CredentialVault;
+pub use crate::vault::{BundleRefreshResult, CredentialVault};
 
+pub const BUNDLE_SERVICE: &str = "com.sonori.agentvoice.credentials";
+pub const BUNDLE_ACCOUNT: &str = "bundle-v1";
+pub const BUNDLE_LABEL: &str = "Sonori Credentials";
 pub const GEMINI_CREDENTIAL_ID: &str = "DC63C538-1777-41E8-BFC6-606553C670CE";
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CredentialBundlePayload {
+    version: u8,
+    #[serde(default)]
+    voice: BTreeMap<VoiceProvider, String>,
+}
+
+impl CredentialBundlePayload {
+    const CURRENT_VERSION: u8 = 1;
+
+    pub(crate) fn parse(raw: &str) -> Result<BTreeMap<VoiceProvider, String>, ()> {
+        let payload: Self = serde_json::from_str(raw).map_err(|_| ())?;
+        if payload.version != Self::CURRENT_VERSION {
+            return Err(());
+        }
+        let mut cleaned = BTreeMap::new();
+        for (provider, secret) in payload.voice {
+            if !provider.requires_api_key() {
+                continue;
+            }
+            let trimmed = secret.trim();
+            if !trimmed.is_empty() {
+                cleaned.insert(provider, trimmed.to_string());
+            }
+        }
+        Ok(cleaned)
+    }
+
+    pub(crate) fn encode(voice: &BTreeMap<VoiceProvider, String>) -> String {
+        serde_json::to_string(&Self {
+            version: Self::CURRENT_VERSION,
+            voice: voice.clone(),
+        })
+        .unwrap_or_else(|_| r#"{"version":1,"voice":{}}"#.to_string())
+    }
+}
 
 pub const ERR_SEC_SUCCESS: i32 = 0;
 pub const ERR_SEC_USER_CANCELED: i32 = -128;
 pub const ERR_SEC_AUTH_FAILED: i32 = -25293;
+pub const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
 pub const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 pub const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
+pub const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
+pub const ERR_SEC_DECODE: i32 = -26275;
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(tag = "slot", content = "id", rename_all = "camelCase")]
-pub enum CredentialSlot {
-    Voice(VoiceProvider),
-    TextService(String),
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KeychainPartition {
+    LegacyFile,
+    DataProtection,
 }
 
-impl CredentialSlot {
-    pub const EXPECTED_LABEL: &'static str = "Sonori";
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeychainStoragePolicy {
+    pub primary_partition: KeychainPartition,
+    pub data_protection_entitled: bool,
+}
 
-    pub fn gemini_summary() -> Self {
-        Self::TextService(GEMINI_CREDENTIAL_ID.to_string())
-    }
-
-    pub fn service(&self) -> String {
-        match self {
-            Self::Voice(provider) => format!("com.sonori.agentvoice.voice.{}", provider.slug()),
-            Self::TextService(_) => "com.sonori.agentvoice.text-service".to_string(),
+impl KeychainStoragePolicy {
+    pub const fn legacy_default() -> Self {
+        Self {
+            primary_partition: KeychainPartition::LegacyFile,
+            data_protection_entitled: false,
         }
     }
 
-    pub fn account(&self) -> &str {
-        match self {
-            Self::Voice(_) => "api-key",
-            Self::TextService(id) => id.as_str(),
+    pub fn detect_for_current_process() -> Self {
+        let has_profile = Self::has_embedded_provisioning_profile();
+        let has_entitlement = Self::has_keychain_access_groups_entitlement();
+        if has_profile && has_entitlement {
+            Self {
+                primary_partition: KeychainPartition::DataProtection,
+                data_protection_entitled: true,
+            }
+        } else {
+            Self::legacy_default()
+        }
+    }
+
+    fn has_embedded_provisioning_profile() -> bool {
+        let Ok(exe) = std::env::current_exe() else {
+            return false;
+        };
+        exe.ancestors().any(|ancestor| {
+            ancestor.extension().and_then(|ext| ext.to_str()) == Some("app")
+                && ancestor
+                    .join("Contents")
+                    .join("embedded.provisionprofile")
+                    .is_file()
+        })
+    }
+
+    fn has_keychain_access_groups_entitlement() -> bool {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            let pool = objc_autoreleasePoolPush();
+            let task = SecTaskCreateFromSelf(std::ptr::null());
+            let mut entitled = false;
+            if !task.is_null() {
+                let key = SecurityFrameworkKeychain::ns_string("keychain-access-groups");
+                let mut err: *const std::ffi::c_void = std::ptr::null();
+                let val = SecTaskCopyValueForEntitlement(task, key, &mut err);
+                if !val.is_null() {
+                    if CFGetTypeID(val) == CFArrayGetTypeID() && CFArrayGetCount(val) > 0 {
+                        entitled = true;
+                    }
+                    CFRelease(val);
+                }
+                if !err.is_null() {
+                    CFRelease(err);
+                }
+                CFRelease(task);
+            }
+            objc_autoreleasePoolPop(pool);
+            entitled
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct KeychainItemLocator {
+    pub partition: KeychainPartition,
+    pub service: String,
+    pub account: String,
+}
+
+impl KeychainItemLocator {
+    pub fn bundle(partition: KeychainPartition) -> Self {
+        Self {
+            partition,
+            service: BUNDLE_SERVICE.to_string(),
+            account: BUNDLE_ACCOUNT.to_string(),
+        }
+    }
+
+    pub fn legacy_voice(provider: VoiceProvider) -> Self {
+        Self {
+            partition: KeychainPartition::LegacyFile,
+            service: format!("com.sonori.agentvoice.voice.{}", provider.slug()),
+            account: "api-key".to_string(),
+        }
+    }
+
+    pub fn legacy_text_service(id: &str) -> Self {
+        Self {
+            partition: KeychainPartition::LegacyFile,
+            service: "com.sonori.agentvoice.text-service".to_string(),
+            account: id.to_string(),
         }
     }
 }
@@ -53,12 +176,30 @@ pub struct KeychainRecord {
 }
 
 pub trait KeychainBackend: Send + Sync {
-    fn copy_matching(&self, service: &str, account: &str) -> Result<KeychainRecord, i32>;
-    fn upsert(&self, service: &str, account: &str, label: &str, value: &str) -> Result<(), i32>;
-    fn delete(&self, service: &str, account: &str) -> Result<(), i32>;
+    fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32>;
+    fn item_exists(&self, locator: &KeychainItemLocator) -> Result<bool, i32>;
+    fn add(&self, locator: &KeychainItemLocator, label: &str, value: &str) -> Result<(), i32>;
+    fn delete(&self, locator: &KeychainItemLocator) -> Result<(), i32>;
 }
 
-pub struct SecurityFrameworkKeychain;
+pub struct SecurityFrameworkKeychain {
+    policy: KeychainStoragePolicy,
+}
+
+impl SecurityFrameworkKeychain {
+    pub const fn new(policy: KeychainStoragePolicy) -> Self {
+        Self { policy }
+    }
+
+    fn ensure_partition_permitted(&self, partition: KeychainPartition) -> Result<(), i32> {
+        if partition == KeychainPartition::DataProtection && !self.policy.data_protection_entitled
+        {
+            Err(ERR_SEC_MISSING_ENTITLEMENT)
+        } else {
+            Ok(())
+        }
+    }
+}
 
 #[cfg(target_os = "macos")]
 impl SecurityFrameworkKeychain {
@@ -153,19 +294,23 @@ impl SecurityFrameworkKeychain {
         unsafe { msg(dict, sel, key) }
     }
 
-    unsafe fn base_query(service: &str, account: &str) -> *const std::ffi::c_void {
+    unsafe fn base_query(locator: &KeychainItemLocator) -> *const std::ffi::c_void {
         let dict = unsafe { Self::new_mutable_dict() };
         unsafe {
             Self::dict_set(dict, kSecClass, kSecClassGenericPassword);
-            Self::dict_set(dict, kSecAttrService, Self::ns_string(service));
-            Self::dict_set(dict, kSecAttrAccount, Self::ns_string(account));
+            Self::dict_set(dict, kSecAttrService, Self::ns_string(&locator.service));
+            Self::dict_set(dict, kSecAttrAccount, Self::ns_string(&locator.account));
+            if locator.partition == KeychainPartition::DataProtection {
+                Self::dict_set(dict, kSecUseDataProtectionKeychain, kCFBooleanTrue);
+            }
         }
         dict
     }
 }
 
 impl KeychainBackend for SecurityFrameworkKeychain {
-    fn copy_matching(&self, service: &str, account: &str) -> Result<KeychainRecord, i32> {
+    fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32> {
+        self.ensure_partition_permitted(locator.partition)?;
         #[cfg(target_os = "macos")]
         unsafe {
             type MsgSendPtr = unsafe extern "C" fn(
@@ -180,7 +325,7 @@ impl KeychainBackend for SecurityFrameworkKeychain {
             ) -> *const std::ffi::c_char;
 
             let pool = objc_autoreleasePoolPush();
-            let query = Self::base_query(service, account);
+            let query = Self::base_query(locator);
             Self::dict_set(query, kSecReturnData, kCFBooleanTrue);
             Self::dict_set(query, kSecReturnAttributes, kCFBooleanTrue);
             Self::dict_set(query, kSecMatchLimit, kSecMatchLimitOne);
@@ -188,6 +333,9 @@ impl KeychainBackend for SecurityFrameworkKeychain {
             let mut result: *const std::ffi::c_void = std::ptr::null();
             let status = SecItemCopyMatching(query, &mut result);
             if status != ERR_SEC_SUCCESS || result.is_null() {
+                if !result.is_null() {
+                    CFRelease(result);
+                }
                 objc_autoreleasePoolPop(pool);
                 return Err(if status == ERR_SEC_SUCCESS {
                     ERR_SEC_ITEM_NOT_FOUND
@@ -242,49 +390,69 @@ impl KeychainBackend for SecurityFrameworkKeychain {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (service, account);
+            let _ = locator;
             Err(ERR_SEC_ITEM_NOT_FOUND)
         }
     }
 
-    fn upsert(&self, service: &str, account: &str, label: &str, value: &str) -> Result<(), i32> {
+    fn item_exists(&self, locator: &KeychainItemLocator) -> Result<bool, i32> {
+        self.ensure_partition_permitted(locator.partition)?;
         #[cfg(target_os = "macos")]
         unsafe {
             let pool = objc_autoreleasePoolPush();
-            let add_query = Self::base_query(service, account);
-            Self::dict_set(add_query, kSecAttrLabel, Self::ns_string(label));
-            Self::dict_set(add_query, kSecValueData, Self::ns_data(value));
+            let query = Self::base_query(locator);
+            Self::dict_set(query, kSecReturnAttributes, kCFBooleanTrue);
+            Self::dict_set(query, kSecMatchLimit, kSecMatchLimitOne);
 
-            let add_status = SecItemAdd(add_query, std::ptr::null_mut());
-            if add_status == ERR_SEC_SUCCESS {
-                objc_autoreleasePoolPop(pool);
-                return Ok(());
+            let mut result: *const std::ffi::c_void = std::ptr::null();
+            let status = SecItemCopyMatching(query, &mut result);
+            if !result.is_null() {
+                CFRelease(result);
             }
-
-            let search_query = Self::base_query(service, account);
-            let attrs = Self::new_mutable_dict();
-            Self::dict_set(attrs, kSecAttrLabel, Self::ns_string(label));
-            Self::dict_set(attrs, kSecValueData, Self::ns_data(value));
-            let upd_status = SecItemUpdate(search_query, attrs);
             objc_autoreleasePoolPop(pool);
-            if upd_status == ERR_SEC_SUCCESS {
-                Ok(())
-            } else {
-                Err(upd_status)
+            match status {
+                ERR_SEC_SUCCESS => Ok(true),
+                ERR_SEC_ITEM_NOT_FOUND => Ok(false),
+                other => Err(other),
             }
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (service, account, label, value);
+            let _ = locator;
+            Ok(false)
+        }
+    }
+
+    fn add(&self, locator: &KeychainItemLocator, label: &str, value: &str) -> Result<(), i32> {
+        self.ensure_partition_permitted(locator.partition)?;
+        #[cfg(target_os = "macos")]
+        unsafe {
+            let pool = objc_autoreleasePoolPush();
+            let add_query = Self::base_query(locator);
+            Self::dict_set(add_query, kSecAttrLabel, Self::ns_string(label));
+            Self::dict_set(add_query, kSecValueData, Self::ns_data(value));
+
+            let status = SecItemAdd(add_query, std::ptr::null_mut());
+            objc_autoreleasePoolPop(pool);
+            if status == ERR_SEC_SUCCESS {
+                Ok(())
+            } else {
+                Err(status)
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (locator, label, value);
             Err(ERR_SEC_ITEM_NOT_FOUND)
         }
     }
 
-    fn delete(&self, service: &str, account: &str) -> Result<(), i32> {
+    fn delete(&self, locator: &KeychainItemLocator) -> Result<(), i32> {
+        self.ensure_partition_permitted(locator.partition)?;
         #[cfg(target_os = "macos")]
         unsafe {
             let pool = objc_autoreleasePoolPush();
-            let query = Self::base_query(service, account);
+            let query = Self::base_query(locator);
             let status = SecItemDelete(query);
             objc_autoreleasePoolPop(pool);
             if status == ERR_SEC_SUCCESS || status == ERR_SEC_ITEM_NOT_FOUND {
@@ -295,7 +463,7 @@ impl KeychainBackend for SecurityFrameworkKeychain {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (service, account);
+            let _ = locator;
             Ok(())
         }
     }
@@ -303,10 +471,12 @@ impl KeychainBackend for SecurityFrameworkKeychain {
 
 #[derive(Default)]
 pub struct InMemoryKeychainBackend {
-    records: Mutex<BTreeMap<(String, String), KeychainRecord>>,
-    status_overrides: Mutex<BTreeMap<(String, String), i32>>,
-    read_delays: Mutex<BTreeMap<(String, String), Duration>>,
-    write_delays: Mutex<BTreeMap<(String, String), Duration>>,
+    records: Mutex<BTreeMap<KeychainItemLocator, KeychainRecord>>,
+    read_status_overrides: Mutex<BTreeMap<KeychainItemLocator, i32>>,
+    add_status_overrides: Mutex<BTreeMap<KeychainItemLocator, i32>>,
+    delete_status_overrides: Mutex<BTreeMap<KeychainItemLocator, i32>>,
+    read_delays: Mutex<BTreeMap<KeychainItemLocator, Duration>>,
+    write_delays: Mutex<BTreeMap<KeychainItemLocator, Duration>>,
 }
 
 impl InMemoryKeychainBackend {
@@ -314,14 +484,27 @@ impl InMemoryKeychainBackend {
         Arc::new(Self::default())
     }
 
+    fn set_override<T: Copy>(
+        map: &Mutex<BTreeMap<KeychainItemLocator, T>>,
+        locator: &KeychainItemLocator,
+        value: Option<T>,
+    ) {
+        let mut guard = map.lock().unwrap();
+        if let Some(v) = value {
+            guard.insert(locator.clone(), v);
+        } else {
+            guard.remove(locator);
+        }
+    }
+
     pub fn set_raw_record(
         &self,
-        slot: &CredentialSlot,
+        locator: &KeychainItemLocator,
         value: impl Into<String>,
         label: Option<&str>,
     ) {
         self.records.lock().unwrap().insert(
-            (slot.service(), slot.account().to_string()),
+            locator.clone(),
             KeychainRecord {
                 value: value.into(),
                 label: label.map(str::to_string),
@@ -329,74 +512,78 @@ impl InMemoryKeychainBackend {
         );
     }
 
-    pub fn set_status_override(&self, slot: &CredentialSlot, status: Option<i32>) {
-        let key = (slot.service(), slot.account().to_string());
-        let mut map = self.status_overrides.lock().unwrap();
-        if let Some(code) = status {
-            map.insert(key, code);
-        } else {
-            map.remove(&key);
-        }
+    pub fn set_read_status_override(&self, locator: &KeychainItemLocator, status: Option<i32>) {
+        Self::set_override(&self.read_status_overrides, locator, status);
     }
 
-    pub fn set_read_delay(&self, slot: &CredentialSlot, delay: Option<Duration>) {
-        let key = (slot.service(), slot.account().to_string());
-        let mut map = self.read_delays.lock().unwrap();
-        if let Some(d) = delay {
-            map.insert(key, d);
-        } else {
-            map.remove(&key);
-        }
+    pub fn set_add_status_override(&self, locator: &KeychainItemLocator, status: Option<i32>) {
+        Self::set_override(&self.add_status_overrides, locator, status);
     }
 
-    pub fn set_write_delay(&self, slot: &CredentialSlot, delay: Option<Duration>) {
-        let key = (slot.service(), slot.account().to_string());
-        let mut map = self.write_delays.lock().unwrap();
-        if let Some(d) = delay {
-            map.insert(key, d);
-        } else {
-            map.remove(&key);
-        }
+    pub fn set_delete_status_override(&self, locator: &KeychainItemLocator, status: Option<i32>) {
+        Self::set_override(&self.delete_status_overrides, locator, status);
     }
 
-    pub fn raw_record(&self, slot: &CredentialSlot) -> Option<KeychainRecord> {
-        self.records
-            .lock()
-            .unwrap()
-            .get(&(slot.service(), slot.account().to_string()))
-            .cloned()
+    pub fn set_read_delay(&self, locator: &KeychainItemLocator, delay: Option<Duration>) {
+        Self::set_override(&self.read_delays, locator, delay);
+    }
+
+    pub fn set_write_delay(&self, locator: &KeychainItemLocator, delay: Option<Duration>) {
+        Self::set_override(&self.write_delays, locator, delay);
+    }
+
+    pub fn raw_record(&self, locator: &KeychainItemLocator) -> Option<KeychainRecord> {
+        self.records.lock().unwrap().get(locator).cloned()
     }
 }
 
 impl KeychainBackend for InMemoryKeychainBackend {
-    fn copy_matching(&self, service: &str, account: &str) -> Result<KeychainRecord, i32> {
-        let key = (service.to_string(), account.to_string());
-        let delay = self.read_delays.lock().unwrap().get(&key).copied();
+    fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32> {
+        let delay = self.read_delays.lock().unwrap().get(locator).copied();
         if let Some(d) = delay {
             std::thread::sleep(d);
         }
-        if let Some(code) = self.status_overrides.lock().unwrap().get(&key).copied() {
+        if let Some(code) = self
+            .read_status_overrides
+            .lock()
+            .unwrap()
+            .get(locator)
+            .copied()
+        {
             return Err(code);
         }
         self.records
             .lock()
             .unwrap()
-            .get(&key)
+            .get(locator)
             .cloned()
             .ok_or(ERR_SEC_ITEM_NOT_FOUND)
     }
 
-    fn upsert(&self, service: &str, account: &str, label: &str, value: &str) -> Result<(), i32> {
-        let key = (service.to_string(), account.to_string());
-        let delay = self.write_delays.lock().unwrap().get(&key).copied();
+    fn item_exists(&self, locator: &KeychainItemLocator) -> Result<bool, i32> {
+        Ok(self.records.lock().unwrap().contains_key(locator))
+    }
+
+    fn add(&self, locator: &KeychainItemLocator, label: &str, value: &str) -> Result<(), i32> {
+        let delay = self.write_delays.lock().unwrap().get(locator).copied();
         if let Some(d) = delay {
             std::thread::sleep(d);
         }
-        if let Some(code) = self.status_overrides.lock().unwrap().get(&key).copied() {
+        if let Some(code) = self
+            .add_status_overrides
+            .lock()
+            .unwrap()
+            .get(locator)
+            .copied()
+        {
             return Err(code);
         }
-        self.records.lock().unwrap().insert(
-            key,
+        let mut records = self.records.lock().unwrap();
+        if records.contains_key(locator) {
+            return Err(ERR_SEC_DUPLICATE_ITEM);
+        }
+        records.insert(
+            locator.clone(),
             KeychainRecord {
                 value: value.to_string(),
                 label: Some(label.to_string()),
@@ -405,16 +592,21 @@ impl KeychainBackend for InMemoryKeychainBackend {
         Ok(())
     }
 
-    fn delete(&self, service: &str, account: &str) -> Result<(), i32> {
-        let key = (service.to_string(), account.to_string());
-        let delay = self.write_delays.lock().unwrap().get(&key).copied();
+    fn delete(&self, locator: &KeychainItemLocator) -> Result<(), i32> {
+        let delay = self.write_delays.lock().unwrap().get(locator).copied();
         if let Some(d) = delay {
             std::thread::sleep(d);
         }
-        if let Some(code) = self.status_overrides.lock().unwrap().get(&key).copied() {
+        if let Some(code) = self
+            .delete_status_overrides
+            .lock()
+            .unwrap()
+            .get(locator)
+            .copied()
+        {
             return Err(code);
         }
-        self.records.lock().unwrap().remove(&key);
+        self.records.lock().unwrap().remove(locator);
         Ok(())
     }
 }
@@ -478,58 +670,5 @@ impl VerificationRuntime {
         env.get(env_var)
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
-    }
-}
-
-#[derive(Debug)]
-pub struct CredentialRepairTicket {
-    state: AtomicU8,
-}
-
-impl Default for CredentialRepairTicket {
-    fn default() -> Self {
-        Self {
-            state: AtomicU8::new(Self::STATE_PENDING),
-        }
-    }
-}
-
-impl CredentialRepairTicket {
-    pub const STATE_PENDING: u8 = 0;
-    pub const STATE_STARTED: u8 = 1;
-    pub const STATE_FINISHED: u8 = 2;
-
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    pub fn state(&self) -> u8 {
-        self.state.load(Ordering::SeqCst)
-    }
-
-    pub fn cancel_if_pending(&self) -> bool {
-        self.state
-            .compare_exchange(
-                Self::STATE_PENDING,
-                Self::STATE_FINISHED,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            )
-            .is_ok()
-    }
-
-    pub fn begin(&self) -> bool {
-        self.state
-            .compare_exchange(
-                Self::STATE_PENDING,
-                Self::STATE_STARTED,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            )
-            .is_ok()
-    }
-
-    pub fn finish(&self) {
-        self.state.store(Self::STATE_FINISHED, Ordering::SeqCst);
     }
 }

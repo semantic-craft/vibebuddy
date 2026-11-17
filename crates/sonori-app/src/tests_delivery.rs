@@ -249,8 +249,9 @@ fn speaker_audition_uses_resolved_platform_and_project_rate_and_volume() {
 fn credential_read_and_delete_errors_surface_explicitly() {
     use sonori_contract::{ProviderConnectionState, VoiceProvider};
     use sonori_macos_sys::{
-        CredentialSlot, CredentialVault, KeychainBackend, KeychainRecord,
-        ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED, ERR_SEC_ITEM_NOT_FOUND,
+        CredentialVault, KeychainBackend, KeychainItemLocator, KeychainPartition, KeychainRecord,
+        BUNDLE_LABEL, ERR_SEC_AUTH_FAILED, ERR_SEC_DECODE, ERR_SEC_DUPLICATE_ITEM,
+        ERR_SEC_INTERACTION_NOT_ALLOWED, ERR_SEC_ITEM_NOT_FOUND,
     };
     use std::collections::BTreeMap;
     use std::sync::{mpsc, Arc, Mutex};
@@ -258,53 +259,82 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     use std::time::Duration;
 
     struct FailingVaultBackend {
-        values: Mutex<BTreeMap<String, String>>,
+        values: Mutex<BTreeMap<KeychainItemLocator, String>>,
+        read_override: Mutex<Option<i32>>,
+        read_delay: Mutex<Option<Duration>>,
+        fail_next_add: Mutex<Option<i32>>,
+        fail_delete: Mutex<Option<i32>>,
+        read_calls: Mutex<Vec<KeychainItemLocator>>,
     }
 
     impl KeychainBackend for FailingVaultBackend {
-        fn copy_matching(&self, service: &str, _account: &str) -> Result<KeychainRecord, i32> {
-            if service.ends_with(".openai") {
-                Err(ERR_SEC_INTERACTION_NOT_ALLOWED)
-            } else if service.ends_with(".gemini") {
-                std::thread::sleep(Duration::from_millis(80));
-                Err(ERR_SEC_ITEM_NOT_FOUND)
-            } else if let Some(val) = self.values.lock().unwrap().get(service) {
-                Ok(KeychainRecord {
-                    value: val.clone(),
-                    label: Some(CredentialSlot::EXPECTED_LABEL.to_string()),
+        fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32> {
+            self.read_calls.lock().unwrap().push(locator.clone());
+            if let Some(delay) = *self.read_delay.lock().unwrap() {
+                std::thread::sleep(delay);
+            }
+            if let Some(code) = *self.read_override.lock().unwrap() {
+                return Err(code);
+            }
+            self.values
+                .lock()
+                .unwrap()
+                .get(locator)
+                .cloned()
+                .map(|value| KeychainRecord {
+                    value,
+                    label: Some(BUNDLE_LABEL.to_string()),
                 })
-            } else {
-                Err(ERR_SEC_ITEM_NOT_FOUND)
-            }
+                .ok_or(ERR_SEC_ITEM_NOT_FOUND)
         }
 
-        fn upsert(&self, service: &str, _a: &str, _l: &str, _v: &str) -> Result<(), i32> {
-            if service.ends_with(".deepseek") {
-                Err(ERR_SEC_AUTH_FAILED)
-            } else {
-                Ok(())
-            }
+        fn item_exists(&self, locator: &KeychainItemLocator) -> Result<bool, i32> {
+            Ok(self.values.lock().unwrap().contains_key(locator))
         }
 
-        fn delete(&self, service: &str, _account: &str) -> Result<(), i32> {
-            if service.ends_with(".grok") {
-                Err(ERR_SEC_AUTH_FAILED)
-            } else {
-                self.values.lock().unwrap().remove(service);
-                Ok(())
+        fn add(
+            &self,
+            locator: &KeychainItemLocator,
+            _label: &str,
+            value: &str,
+        ) -> Result<(), i32> {
+            if let Some(code) = self.fail_next_add.lock().unwrap().take() {
+                return Err(code);
             }
+            let mut guard = self.values.lock().unwrap();
+            if guard.contains_key(locator) {
+                return Err(ERR_SEC_DUPLICATE_ITEM);
+            }
+            guard.insert(locator.clone(), value.to_string());
+            Ok(())
+        }
+
+        fn delete(&self, locator: &KeychainItemLocator) -> Result<(), i32> {
+            if let Some(code) = *self.fail_delete.lock().unwrap() {
+                return Err(code);
+            }
+            self.values.lock().unwrap().remove(locator);
+            Ok(())
         }
     }
 
+    let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
+    let openai_legacy = KeychainItemLocator::legacy_voice(VoiceProvider::Openai);
     let mut initial = BTreeMap::new();
     initial.insert(
-        CredentialSlot::Voice(VoiceProvider::Grok).service(),
-        "xai-persisted".to_string(),
+        bundle_loc.clone(),
+        r#"{"version":1,"voice":{"grok":"xai-persisted"}}"#.to_string(),
     );
+    initial.insert(openai_legacy.clone(), "legacy-oa".to_string());
     let backend = Arc::new(FailingVaultBackend {
         values: Mutex::new(initial),
+        read_override: Mutex::new(None),
+        read_delay: Mutex::new(Some(Duration::from_millis(80))),
+        fail_next_add: Mutex::new(None),
+        fail_delete: Mutex::new(None),
+        read_calls: Mutex::new(Vec::new()),
     });
-    let vault = CredentialVault::with_backend(backend, Duration::from_millis(20));
+    let vault = CredentialVault::with_backend(Arc::clone(&backend) as Arc<dyn KeychainBackend>, Duration::from_millis(20));
 
     let shutdown = Arc::new(AtomicBool::new(false));
     let (cmd_tx, cmd_rx) = mpsc::channel();
@@ -321,20 +351,6 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     )
     .unwrap();
 
-    cmd_tx
-        .send(RuntimeCommand::DeleteProviderSecret {
-            provider: VoiceProvider::Grok,
-        })
-        .unwrap();
-    cmd_tx
-        .send(RuntimeCommand::SaveProviderSecret {
-            provider: VoiceProvider::Deepseek,
-            secret: "sk-fail".to_string(),
-        })
-        .unwrap();
-    cmd_tx.send(RuntimeCommand::Shutdown).unwrap();
-    worker.join().unwrap();
-
     let runtime = AsyncResidentRuntime::start(AsyncResidentRuntimeConfig {
         is_isolated: true,
         hook_port: None,
@@ -345,37 +361,107 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         auto_check_updates: true,
     });
     let mut session = LiveHostSession::new(CoreState::default(), runtime, None);
+
+    std::thread::sleep(Duration::from_millis(45));
     while let Ok(ev) = ev_rx.try_recv() {
         session.apply_runtime_event(ev, 200);
     }
+    assert_eq!(
+        session.provider_states.get(&VoiceProvider::Openai),
+        Some(&ProviderConnectionState::KeychainTimedOut)
+    );
+    assert_eq!(
+        backend.read_calls.lock().unwrap().as_slice(),
+        std::slice::from_ref(&bundle_loc)
+    );
 
+    *backend.read_delay.lock().unwrap() = None;
+    *backend.read_override.lock().unwrap() = Some(ERR_SEC_INTERACTION_NOT_ALLOWED);
+    cmd_tx.send(RuntimeCommand::RefreshCredentials).unwrap();
+    std::thread::sleep(Duration::from_millis(40));
+    while let Ok(ev) = ev_rx.try_recv() {
+        session.apply_runtime_event(ev, 200);
+    }
+    assert_eq!(
+        session.provider_states.get(&VoiceProvider::Grok),
+        Some(&ProviderConnectionState::KeychainReadDenied)
+    );
+    assert_eq!(
+        backend.read_calls.lock().unwrap().as_slice(),
+        &[bundle_loc.clone(), bundle_loc.clone()]
+    );
+
+    *backend.read_override.lock().unwrap() = None;
+    cmd_tx
+        .send(RuntimeCommand::RetryProviderCredential {
+            provider: VoiceProvider::Grok,
+        })
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(40));
+    while let Ok(ev) = ev_rx.try_recv() {
+        session.apply_runtime_event(ev, 200);
+    }
+    assert_eq!(
+        session.provider_states.get(&VoiceProvider::Grok),
+        Some(&ProviderConnectionState::Verified { env_managed: false })
+    );
     assert_eq!(
         session.provider_states.get(&VoiceProvider::Openai),
         Some(&ProviderConnectionState::KeychainReadDenied)
     );
     assert_eq!(
-        session.provider_states.get(&VoiceProvider::Gemini),
-        Some(&ProviderConnectionState::KeychainTimedOut)
+        session.provider_states.get(&VoiceProvider::Deepseek),
+        Some(&ProviderConnectionState::NotConnected)
     );
+
+    *backend.fail_delete.lock().unwrap() = Some(ERR_SEC_DECODE);
+    cmd_tx
+        .send(RuntimeCommand::DeleteProviderSecret {
+            provider: VoiceProvider::Grok,
+        })
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(40));
+    *backend.fail_delete.lock().unwrap() = None;
+    *backend.fail_next_add.lock().unwrap() = Some(ERR_SEC_AUTH_FAILED);
+    cmd_tx
+        .send(RuntimeCommand::SaveProviderSecret {
+            provider: VoiceProvider::Deepseek,
+            secret: "sk-fail".to_string(),
+        })
+        .unwrap();
+    cmd_tx.send(RuntimeCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+
+    while let Ok(ev) = ev_rx.try_recv() {
+        session.apply_runtime_event(ev, 200);
+    }
+
     assert_eq!(
         session.provider_states.get(&VoiceProvider::Grok),
         Some(&ProviderConnectionState::Verified { env_managed: false })
     );
     assert_eq!(
         session.provider_states.get(&VoiceProvider::Deepseek),
-        Some(&ProviderConnectionState::NotConnected)
+        Some(&ProviderConnectionState::KeychainReadDenied)
+    );
+    assert!(
+        backend
+            .values
+            .lock()
+            .unwrap()
+            .get(&bundle_loc)
+            .is_some_and(|raw| raw.contains("xai-persisted"))
     );
     assert!(session.credential_error(VoiceProvider::Openai).is_some());
-    assert!(session.credential_error(VoiceProvider::Gemini).is_some());
     assert!(session.credential_error(VoiceProvider::Grok).is_some());
     assert!(session.credential_error(VoiceProvider::Deepseek).is_some());
     assert!(session.last_error.is_some());
     session.clear_credential_error(VoiceProvider::Openai);
     assert!(session.credential_error(VoiceProvider::Openai).is_none());
     assert!(session.last_error.is_some());
-    session.clear_credential_error(VoiceProvider::Gemini);
-    session.clear_credential_error(VoiceProvider::Grok);
-    session.clear_credential_error(VoiceProvider::Deepseek);
+    for p in VoiceProvider::ALL {
+        session.clear_credential_error(p);
+    }
     assert_eq!(session.last_error, None);
     session.shutdown();
 }

@@ -61,11 +61,15 @@ unsafe extern "C" {
         attributes: *const std::ffi::c_void,
         result: *mut *const std::ffi::c_void,
     ) -> i32;
-    pub(crate) fn SecItemUpdate(
-        query: *const std::ffi::c_void,
-        attributes_to_update: *const std::ffi::c_void,
-    ) -> i32;
     pub(crate) fn SecItemDelete(query: *const std::ffi::c_void) -> i32;
+    pub(crate) fn SecTaskCreateFromSelf(
+        allocator: *const std::ffi::c_void,
+    ) -> *const std::ffi::c_void;
+    pub(crate) fn SecTaskCopyValueForEntitlement(
+        task: *const std::ffi::c_void,
+        entitlement: *const std::ffi::c_void,
+        error: *mut *const std::ffi::c_void,
+    ) -> *const std::ffi::c_void;
     pub(crate) static kSecClass: *const std::ffi::c_void;
     pub(crate) static kSecClassGenericPassword: *const std::ffi::c_void;
     pub(crate) static kSecAttrService: *const std::ffi::c_void;
@@ -76,6 +80,7 @@ unsafe extern "C" {
     pub(crate) static kSecReturnAttributes: *const std::ffi::c_void;
     pub(crate) static kSecMatchLimit: *const std::ffi::c_void;
     pub(crate) static kSecMatchLimitOne: *const std::ffi::c_void;
+    pub(crate) static kSecUseDataProtectionKeychain: *const std::ffi::c_void;
 }
 
 #[cfg(target_os = "macos")]
@@ -83,6 +88,9 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub(crate) static kCFBooleanTrue: *const std::ffi::c_void;
     pub(crate) fn CFRelease(cf: *const std::ffi::c_void);
+    pub(crate) fn CFGetTypeID(cf: *const std::ffi::c_void) -> usize;
+    pub(crate) fn CFArrayGetTypeID() -> usize;
+    pub(crate) fn CFArrayGetCount(the_array: *const std::ffi::c_void) -> isize;
     static kCFRunLoopDefaultMode: *const std::ffi::c_void;
     fn CFRunLoopRunInMode(
         mode: *const std::ffi::c_void,

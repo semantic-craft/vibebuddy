@@ -33,10 +33,11 @@ pub use fsevents::{
 pub use http::MacosHttpClient;
 pub use isolation::{sha256_digest, sha256_hex_lower, sha256_hex_upper, VerificationSession};
 pub use keychain::{
-    CredentialRepairTicket, CredentialSlot, InMemoryKeychainBackend, KeychainBackend,
-    KeychainRecord, SecurityFrameworkKeychain, VerificationRuntime, ERR_SEC_AUTH_FAILED,
-    ERR_SEC_INTERACTION_NOT_ALLOWED, ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_SUCCESS,
-    ERR_SEC_USER_CANCELED, GEMINI_CREDENTIAL_ID,
+    InMemoryKeychainBackend, KeychainBackend, KeychainItemLocator, KeychainPartition,
+    KeychainRecord, KeychainStoragePolicy, SecurityFrameworkKeychain, VerificationRuntime,
+    BUNDLE_ACCOUNT, BUNDLE_LABEL, BUNDLE_SERVICE, ERR_SEC_AUTH_FAILED, ERR_SEC_DECODE,
+    ERR_SEC_DUPLICATE_ITEM, ERR_SEC_INTERACTION_NOT_ALLOWED, ERR_SEC_ITEM_NOT_FOUND,
+    ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_SUCCESS, ERR_SEC_USER_CANCELED, GEMINI_CREDENTIAL_ID,
 };
 pub use language::{LanguageCheckResult, MacosLanguageRecognizer, TextLanguageCheck};
 pub use poll::{poll_fds, PollInterest, PollResult, WakePipe, WakeSender};
@@ -45,5 +46,5 @@ pub use speech::{
     split_text_into_bounded_chunks, AvSpeechEngine, PlaybackOutcome, SystemSpeechStarted,
     SystemVoiceParams,
 };
-pub use vault::CredentialVault;
+pub use vault::{BundleRefreshResult, CredentialVault};
 pub use ws::{MacosWebSocket, WsError, WsHandshake, WsMessage};

@@ -1,6 +1,6 @@
 use crate::runtime::{RuntimeCommand, RuntimeEvent};
 use sonori_contract::{CredentialReadStatus, ProviderConnectionState, VoiceProvider};
-use sonori_macos_sys::{CredentialSlot, CredentialVault, InMemoryKeychainBackend};
+use sonori_macos_sys::{BundleRefreshResult, CredentialVault, InMemoryKeychainBackend};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -126,15 +126,6 @@ impl CredRecv {
     }
 }
 
-fn read_status_event(
-    vault: &CredentialVault,
-    cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
-    provider: VoiceProvider,
-    env_managed: bool,
-) -> (ProviderConnectionState, Option<String>) {
-    apply_read_status(cache, provider, env_managed, vault.read(&CredentialSlot::Voice(provider)))
-}
-
 fn apply_read_status(
     cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     provider: VoiceProvider,
@@ -178,7 +169,18 @@ fn mutation_failed_event(
     err: sonori_contract::CredentialMutationError,
     env_managed: bool,
 ) -> RuntimeEvent {
-    let (st, read_err) = read_status_event(vault, cache, provider, env_managed);
+    let derived_status = match err {
+        sonori_contract::CredentialMutationError::Denied(code) => {
+            CredentialReadStatus::Denied(code)
+        }
+        sonori_contract::CredentialMutationError::TimedOut => CredentialReadStatus::TimedOut,
+        sonori_contract::CredentialMutationError::Failed(_)
+        | sonori_contract::CredentialMutationError::InProgress
+        | sonori_contract::CredentialMutationError::Superseded => vault
+            .cached_voice_status(provider)
+            .unwrap_or(CredentialReadStatus::Missing),
+    };
+    let (st, read_err) = apply_read_status(cache, provider, env_managed, derived_status);
     let detail = read_err.map_or_else(
         || format!("{op_label} {} 密钥失败 ({err:?})", provider.slug()),
         |re| format!("{op_label} {} 密钥失败 ({err:?})；{re}", provider.slug()),
@@ -223,6 +225,64 @@ fn mark_applied_and_check_latest(
     entry.0 == gen
 }
 
+fn snapshot_cred_gens(cred_gens: &Option<CredGenMap>) -> BTreeMap<VoiceProvider, (u64, u64)> {
+    let Some(gens) = cred_gens else {
+        return BTreeMap::new();
+    };
+    gens.lock().unwrap().clone()
+}
+
+fn cred_gen_changed(
+    cred_gens: &Option<CredGenMap>,
+    start: &BTreeMap<VoiceProvider, (u64, u64)>,
+    provider: VoiceProvider,
+) -> bool {
+    let Some(gens) = cred_gens else {
+        return false;
+    };
+    let map = gens.lock().unwrap();
+    let current = map.get(&provider).copied().unwrap_or((0, 0));
+    let initial = start.get(&provider).copied().unwrap_or((0, 0));
+    current.0 != current.1 || current != initial
+}
+
+fn apply_bundle_refresh(
+    cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    tx: &crate::runtime::EventSender,
+    gens: &Option<CredGenMap>,
+    start_gens: &BTreeMap<VoiceProvider, (u64, u64)>,
+    env_managed: bool,
+    refresh: BundleRefreshResult,
+) {
+    for provider in VoiceProvider::ALL {
+        if !provider.requires_api_key() || cred_gen_changed(gens, start_gens, provider) {
+            continue;
+        }
+        let (state, error) = if refresh.pending_legacy_migrations.contains(&provider) {
+            cache.lock().unwrap().remove(&provider);
+            (
+                ProviderConnectionState::KeychainReadDenied,
+                Some(format!(
+                    "检测到 {} 旧版钥匙串凭据，请点击“重新读取”迁移",
+                    provider.slug()
+                )),
+            )
+        } else {
+            let status = refresh
+                .statuses
+                .get(&provider)
+                .cloned()
+                .unwrap_or(CredentialReadStatus::Missing);
+            apply_read_status(cache, provider, env_managed, status)
+        };
+        let _ = tx.send(RuntimeEvent::CredentialStatusUpdated {
+            provider,
+            state,
+            error,
+        });
+    }
+}
+
 fn spawn_credential_worker_loop(
     cfg: CredentialWorkerConfig,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -239,39 +299,17 @@ fn spawn_credential_worker_loop(
     thread::Builder::new()
         .name("sonori-credential-worker".to_string())
         .spawn(move || {
-            let refresh_all = |vault: &CredentialVault,
-                               cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
-                               tx: &crate::runtime::EventSender,
-                               gens: &Option<CredGenMap>,
-                               managed: bool| {
-                for p in VoiceProvider::ALL {
-                    if !p.requires_api_key() {
-                        continue;
-                    }
-                    let start = gens.as_ref().map(|g| g.lock().unwrap().get(&p).copied().unwrap_or((0, 0)));
-                    if let Some((d, a)) = start {
-                        if d != a {
-                            continue;
-                        }
-                    }
-                    let status = vault.read(&CredentialSlot::Voice(p));
-                    if let (Some(g), Some((d0, _))) = (gens.as_ref(), start) {
-                        let (d1, _) = g.lock().unwrap().get(&p).copied().unwrap_or((0, 0));
-                        if d1 != d0 {
-                            continue;
-                        }
-                    }
-                    let (state, error) = apply_read_status(cache, p, managed, status);
-                    let _ = tx.send(RuntimeEvent::CredentialStatusUpdated {
-                        provider: p,
-                        state,
-                        error,
-                    });
-                }
-            };
-
             if initial_refresh {
-                refresh_all(&vault, &cred_cache, &cred_event_tx, &cred_gens, env_managed);
+                let start_gens = snapshot_cred_gens(&cred_gens);
+                let refresh = vault.refresh_voice_bundle(None);
+                apply_bundle_refresh(
+                    &cred_cache,
+                    &cred_event_tx,
+                    &cred_gens,
+                    &start_gens,
+                    env_managed,
+                    refresh,
+                );
             }
 
             while !cred_shutdown.load(Ordering::SeqCst) {
@@ -329,7 +367,28 @@ fn spawn_credential_worker_loop(
                         }
                     }
                     Ok((_, RuntimeCommand::RefreshCredentials)) => {
-                        refresh_all(&vault, &cred_cache, &cred_event_tx, &cred_gens, env_managed);
+                        let start_gens = snapshot_cred_gens(&cred_gens);
+                        let refresh = vault.refresh_voice_bundle(None);
+                        apply_bundle_refresh(
+                            &cred_cache,
+                            &cred_event_tx,
+                            &cred_gens,
+                            &start_gens,
+                            env_managed,
+                            refresh,
+                        );
+                    }
+                    Ok((_, RuntimeCommand::RetryProviderCredential { provider })) => {
+                        let start_gens = snapshot_cred_gens(&cred_gens);
+                        let refresh = vault.retry_provider_read(provider);
+                        apply_bundle_refresh(
+                            &cred_cache,
+                            &cred_event_tx,
+                            &cred_gens,
+                            &start_gens,
+                            env_managed,
+                            refresh,
+                        );
                     }
                     Ok((_, RuntimeCommand::Shutdown)) | Err(mpsc::RecvError) => break,
                     _ => {}
@@ -341,35 +400,51 @@ fn spawn_credential_worker_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sonori_macos_sys::{KeychainBackend, KeychainRecord, ERR_SEC_ITEM_NOT_FOUND};
+    use sonori_macos_sys::{
+        KeychainBackend, KeychainItemLocator, KeychainRecord, BUNDLE_LABEL,
+        ERR_SEC_DUPLICATE_ITEM, ERR_SEC_ITEM_NOT_FOUND,
+    };
 
     struct SlowSaveBackend {
-        values: Mutex<BTreeMap<String, String>>,
+        values: Mutex<BTreeMap<KeychainItemLocator, String>>,
         save_delay: Duration,
     }
 
     impl KeychainBackend for SlowSaveBackend {
-        fn copy_matching(&self, service: &str, _account: &str) -> Result<KeychainRecord, i32> {
+        fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32> {
             self.values
                 .lock()
                 .unwrap()
-                .get(service)
+                .get(locator)
                 .cloned()
                 .map(|value| KeychainRecord {
                     value,
-                    label: Some(CredentialSlot::EXPECTED_LABEL.to_string()),
+                    label: Some(BUNDLE_LABEL.to_string()),
                 })
                 .ok_or(ERR_SEC_ITEM_NOT_FOUND)
         }
 
-        fn upsert(&self, service: &str, _account: &str, _label: &str, value: &str) -> Result<(), i32> {
+        fn item_exists(&self, locator: &KeychainItemLocator) -> Result<bool, i32> {
+            Ok(self.values.lock().unwrap().contains_key(locator))
+        }
+
+        fn add(
+            &self,
+            locator: &KeychainItemLocator,
+            _label: &str,
+            value: &str,
+        ) -> Result<(), i32> {
             thread::sleep(self.save_delay);
-            self.values.lock().unwrap().insert(service.to_string(), value.to_string());
+            let mut guard = self.values.lock().unwrap();
+            if guard.contains_key(locator) {
+                return Err(ERR_SEC_DUPLICATE_ITEM);
+            }
+            guard.insert(locator.clone(), value.to_string());
             Ok(())
         }
 
-        fn delete(&self, service: &str, _account: &str) -> Result<(), i32> {
-            self.values.lock().unwrap().remove(service);
+        fn delete(&self, locator: &KeychainItemLocator) -> Result<(), i32> {
+            self.values.lock().unwrap().remove(locator);
             Ok(())
         }
     }

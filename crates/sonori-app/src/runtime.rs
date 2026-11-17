@@ -59,6 +59,7 @@ pub enum RuntimeCommand {
     SaveProviderSecret { provider: VoiceProvider, secret: String },
     DeleteProviderSecret { provider: VoiceProvider },
     RefreshCredentials,
+    RetryProviderCredential { provider: VoiceProvider },
     SetDecisionTriageEnabled(bool),
     SynthesizeAndPlay(Box<SynthesizeAndPlayPayload>),
     RunEditorial {
@@ -487,7 +488,7 @@ impl AsyncResidentRuntime {
                     self.rollback_cred_gen(provider, gen);
                 }
             }
-            RuntimeCommand::RefreshCredentials => {
+            RuntimeCommand::RefreshCredentials | RuntimeCommand::RetryProviderCredential { .. } => {
                 let _ = self.cred_tx.send((0, cmd));
             }
             RuntimeCommand::SetDecisionTriageEnabled(enabled) => {

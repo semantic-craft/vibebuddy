@@ -422,10 +422,12 @@ impl LiveHostSession {
                 })));
             }
             UserIntent::TriggerVoiceProviderAction {
-                provider: _,
+                provider,
                 action: ProviderAction::RetryRead,
             } => {
-                self.runtime.dispatch(RuntimeCommand::RefreshCredentials);
+                self.runtime.dispatch(RuntimeCommand::RetryProviderCredential {
+                    provider: *provider,
+                });
             }
             UserIntent::PreviewAnnouncementSample => {
                 let speaker = SpeakerIdentity::platform_speaker("codex");
