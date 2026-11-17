@@ -64,14 +64,10 @@ impl MacosAudioPlayer {
                 drop(unsafe {
                     Box::from_raw(context.cast::<mpsc::Sender<Result<bool, String>>>())
                 });
-                let message = unsafe { std::ffi::CStr::from_ptr(err_buf.as_ptr().cast()) }
-                    .to_string_lossy()
-                    .into_owned();
-                return Err(if message.is_empty() {
-                    "AVAudioPlayer failed to start".to_string()
-                } else {
-                    message
-                });
+                return Err(crate::http::cstr_buf_to_string(
+                    &err_buf,
+                    "AVAudioPlayer failed to start",
+                ));
             }
 
             let op = NativeAudioPlayerOperation(handle);
@@ -171,31 +167,34 @@ unsafe extern "C" fn audio_player_callback(
     finished: bool,
     error_message: *const std::ffi::c_char,
 ) {
-    let sender = &*context.cast::<std::sync::mpsc::Sender<Result<bool, String>>>();
-    let result = if finished {
-        Ok(true)
-    } else {
-        let detail = if error_message.is_null() {
-            String::new()
+    if context.is_null() {
+        return;
+    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `context` is non-null and points to a live `Sender` until `audio_player_dispose`.
+        let sender = unsafe { &*context.cast::<std::sync::mpsc::Sender<Result<bool, String>>>() };
+        let result = if finished {
+            Ok(true)
         } else {
-            std::ffi::CStr::from_ptr(error_message)
-                .to_string_lossy()
-                .into_owned()
+            // SAFETY: `error_message` is null or a valid NUL-terminated C string.
+            Err(unsafe { crate::http::cstr_to_string(error_message, "audio playback failed") })
         };
-        Err(if detail.is_empty() {
-            "audio playback failed".to_string()
-        } else {
-            detail
-        })
-    };
-    let _ = sender.send(result);
+        let _ = sender.send(result);
+    }));
 }
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn audio_player_dispose(context: *mut std::ffi::c_void) {
-    drop(Box::from_raw(
-        context.cast::<std::sync::mpsc::Sender<Result<bool, String>>>(),
-    ));
+    if !context.is_null() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // SAFETY: `context` was created with `Box::into_raw` and is disposed once.
+            unsafe {
+                drop(Box::from_raw(
+                    context.cast::<std::sync::mpsc::Sender<Result<bool, String>>>(),
+                ));
+            }
+        }));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -317,5 +316,13 @@ mod tests {
             "interrupted playback took {:?} after stop",
             stop_elapsed
         );
+    }
+
+    #[test]
+    fn audio_player_ffi_callbacks_ignore_null_context_safely() {
+        unsafe {
+            audio_player_callback(std::ptr::null_mut(), true, std::ptr::null());
+            audio_player_dispose(std::ptr::null_mut());
+        }
     }
 }

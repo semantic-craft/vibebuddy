@@ -484,12 +484,16 @@ impl InMemoryKeychainBackend {
         Arc::new(Self::default())
     }
 
+    fn lock_or_recover<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+        mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn set_override<T: Copy>(
         map: &Mutex<BTreeMap<KeychainItemLocator, T>>,
         locator: &KeychainItemLocator,
         value: Option<T>,
     ) {
-        let mut guard = map.lock().unwrap();
+        let mut guard = Self::lock_or_recover(map);
         if let Some(v) = value {
             guard.insert(locator.clone(), v);
         } else {
@@ -503,7 +507,7 @@ impl InMemoryKeychainBackend {
         value: impl Into<String>,
         label: Option<&str>,
     ) {
-        self.records.lock().unwrap().insert(
+        Self::lock_or_recover(&self.records).insert(
             locator.clone(),
             KeychainRecord {
                 value: value.into(),
@@ -533,52 +537,48 @@ impl InMemoryKeychainBackend {
     }
 
     pub fn raw_record(&self, locator: &KeychainItemLocator) -> Option<KeychainRecord> {
-        self.records.lock().unwrap().get(locator).cloned()
+        Self::lock_or_recover(&self.records).get(locator).cloned()
     }
 }
 
 impl KeychainBackend for InMemoryKeychainBackend {
     fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32> {
-        let delay = self.read_delays.lock().unwrap().get(locator).copied();
+        let delay = Self::lock_or_recover(&self.read_delays)
+            .get(locator)
+            .copied();
         if let Some(d) = delay {
             std::thread::sleep(d);
         }
-        if let Some(code) = self
-            .read_status_overrides
-            .lock()
-            .unwrap()
+        if let Some(code) = Self::lock_or_recover(&self.read_status_overrides)
             .get(locator)
             .copied()
         {
             return Err(code);
         }
-        self.records
-            .lock()
-            .unwrap()
+        Self::lock_or_recover(&self.records)
             .get(locator)
             .cloned()
             .ok_or(ERR_SEC_ITEM_NOT_FOUND)
     }
 
     fn item_exists(&self, locator: &KeychainItemLocator) -> Result<bool, i32> {
-        Ok(self.records.lock().unwrap().contains_key(locator))
+        Ok(Self::lock_or_recover(&self.records).contains_key(locator))
     }
 
     fn add(&self, locator: &KeychainItemLocator, label: &str, value: &str) -> Result<(), i32> {
-        let delay = self.write_delays.lock().unwrap().get(locator).copied();
+        let delay = Self::lock_or_recover(&self.write_delays)
+            .get(locator)
+            .copied();
         if let Some(d) = delay {
             std::thread::sleep(d);
         }
-        if let Some(code) = self
-            .add_status_overrides
-            .lock()
-            .unwrap()
+        if let Some(code) = Self::lock_or_recover(&self.add_status_overrides)
             .get(locator)
             .copied()
         {
             return Err(code);
         }
-        let mut records = self.records.lock().unwrap();
+        let mut records = Self::lock_or_recover(&self.records);
         if records.contains_key(locator) {
             return Err(ERR_SEC_DUPLICATE_ITEM);
         }
@@ -593,20 +593,19 @@ impl KeychainBackend for InMemoryKeychainBackend {
     }
 
     fn delete(&self, locator: &KeychainItemLocator) -> Result<(), i32> {
-        let delay = self.write_delays.lock().unwrap().get(locator).copied();
+        let delay = Self::lock_or_recover(&self.write_delays)
+            .get(locator)
+            .copied();
         if let Some(d) = delay {
             std::thread::sleep(d);
         }
-        if let Some(code) = self
-            .delete_status_overrides
-            .lock()
-            .unwrap()
+        if let Some(code) = Self::lock_or_recover(&self.delete_status_overrides)
             .get(locator)
             .copied()
         {
             return Err(code);
         }
-        self.records.lock().unwrap().remove(locator);
+        Self::lock_or_recover(&self.records).remove(locator);
         Ok(())
     }
 }

@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
-use std::ffi::{CStr, CString};
+use std::ffi::CString;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "macos")]
-use crate::http::{cstr_to_string, headers_to_map, SonoriHttpHeader};
+use crate::http::{cstr_buf_to_string, cstr_to_string, headers_to_map, SonoriHttpHeader};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WsHandshake {
@@ -119,14 +119,10 @@ impl MacosWebSocket {
             };
             if handle.is_null() {
                 drop(unsafe { Box::from_raw(context) });
-                let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
-                    .to_string_lossy()
-                    .into_owned();
-                return Err(WsError::Transport(if message.is_empty() {
-                    "NSURLSessionWebSocketTask failed to start".to_string()
-                } else {
-                    message
-                }));
+                return Err(WsError::Transport(cstr_buf_to_string(
+                    &err_buf,
+                    "NSURLSessionWebSocketTask failed to start",
+                )));
             }
 
             let ws = Self {
@@ -252,14 +248,7 @@ impl MacosWebSocket {
             let ev = self.wait_for_event(wait_secs, should_stop)?;
             return map_event(self, ev, should_stop);
         }
-        let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
-            .to_string_lossy()
-            .into_owned();
-        Err(WsError::Transport(if message.is_empty() {
-            default_msg.to_string()
-        } else {
-            message
-        }))
+        Err(WsError::Transport(cstr_buf_to_string(err_buf, default_msg)))
     }
 
     pub fn send_text(&self, text: &str, timeout_secs: f64) -> Result<(), WsError> {
@@ -539,47 +528,62 @@ unsafe extern "C" fn ws_event_callback(
     timed_out: bool,
     error_message: *const std::ffi::c_char,
 ) {
-    let ctx = &*context.cast::<WsCallbackContext>();
-    let slice = if payload.is_null() || payload_len == 0 {
-        &[][..]
-    } else {
-        std::slice::from_raw_parts(payload, payload_len)
-    };
-    let ev = match kind {
-        SONORI_WS_EVENT_OPEN => WsNativeEvent::Open {
-            status: status_or_close_code,
-            headers: headers_to_map(headers, header_count),
-        },
-        SONORI_WS_EVENT_SEND_OK => WsNativeEvent::SendOk,
-        SONORI_WS_EVENT_TEXT => WsNativeEvent::Text(String::from_utf8_lossy(slice).into_owned()),
-        SONORI_WS_EVENT_BINARY => WsNativeEvent::Binary(slice.to_vec()),
-        SONORI_WS_EVENT_CLOSED => WsNativeEvent::Closed {
-            code: status_or_close_code,
-            reason: String::from_utf8_lossy(slice).into_owned(),
-        },
-        SONORI_WS_EVENT_FAILED => WsNativeEvent::Failed {
-            status: status_or_close_code,
-            headers: headers_to_map(headers, header_count),
-            cancelled,
-            timed_out,
-            message: cstr_to_string(error_message, "NSURLSessionWebSocketTask error"),
-        },
-        other => WsNativeEvent::Failed {
-            status: 0,
-            headers: BTreeMap::new(),
-            cancelled: false,
-            timed_out: false,
-            message: format!("unknown WebSocket event kind {other}"),
-        },
-    };
-    if let Ok(guard) = ctx.sender.lock() {
-        let _ = guard.send(ev);
+    if context.is_null() {
+        return;
     }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `context` is non-null and points to a live `WsCallbackContext` until `ws_dispose`.
+        let ctx = unsafe { &*context.cast::<WsCallbackContext>() };
+        let slice = if payload.is_null() || payload_len == 0 {
+            &[][..]
+        } else {
+            // SAFETY: `payload` is valid for `payload_len` bytes during this callback.
+            unsafe { std::slice::from_raw_parts(payload, payload_len) }
+        };
+        let ev = match kind {
+            SONORI_WS_EVENT_OPEN => WsNativeEvent::Open {
+                status: status_or_close_code,
+                // SAFETY: `headers` is valid for `header_count` entries during this callback.
+                headers: unsafe { headers_to_map(headers, header_count) },
+            },
+            SONORI_WS_EVENT_SEND_OK => WsNativeEvent::SendOk,
+            SONORI_WS_EVENT_TEXT => WsNativeEvent::Text(String::from_utf8_lossy(slice).into_owned()),
+            SONORI_WS_EVENT_BINARY => WsNativeEvent::Binary(slice.to_vec()),
+            SONORI_WS_EVENT_CLOSED => WsNativeEvent::Closed {
+                code: status_or_close_code,
+                reason: String::from_utf8_lossy(slice).into_owned(),
+            },
+            SONORI_WS_EVENT_FAILED => WsNativeEvent::Failed {
+                status: status_or_close_code,
+                // SAFETY: `headers` is valid for `header_count` entries during this callback.
+                headers: unsafe { headers_to_map(headers, header_count) },
+                cancelled,
+                timed_out,
+                // SAFETY: `error_message` is null or a valid NUL-terminated C string.
+                message: unsafe { cstr_to_string(error_message, "NSURLSessionWebSocketTask error") },
+            },
+            other => WsNativeEvent::Failed {
+                status: 0,
+                headers: BTreeMap::new(),
+                cancelled: false,
+                timed_out: false,
+                message: format!("unknown WebSocket event kind {other}"),
+            },
+        };
+        if let Ok(guard) = ctx.sender.lock() {
+            let _ = guard.send(ev);
+        }
+    }));
 }
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn ws_dispose(context: *mut std::ffi::c_void) {
-    drop(Box::from_raw(context.cast::<WsCallbackContext>()));
+    if !context.is_null() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // SAFETY: `context` was created with `Box::into_raw` and is disposed once.
+            unsafe { drop(Box::from_raw(context.cast::<WsCallbackContext>())) };
+        }));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -624,3 +628,27 @@ unsafe extern "C" {
 #[cfg(all(test, target_os = "macos"))]
 #[path = "tests_ws.rs"]
 mod tests;
+
+#[cfg(all(test, target_os = "macos"))]
+mod callback_safety_tests {
+    use super::*;
+
+    #[test]
+    fn ws_ffi_callbacks_ignore_null_context_safely() {
+        unsafe {
+            ws_event_callback(
+                std::ptr::null_mut(),
+                SONORI_WS_EVENT_OPEN,
+                101,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
+                false,
+                false,
+                std::ptr::null(),
+            );
+            ws_dispose(std::ptr::null_mut());
+        }
+    }
+}

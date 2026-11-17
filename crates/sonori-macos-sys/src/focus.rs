@@ -36,6 +36,40 @@ fn cwd_basename(cwd: Option<&str>) -> Option<String> {
     cwd.and_then(|p| p.rsplit('/').find(|s| !s.is_empty())).map(str::to_string)
 }
 
+pub fn is_valid_tty_device(tty: &str) -> bool {
+    let Some(rest) = tty.strip_prefix("/dev/tty") else {
+        return false;
+    };
+    !rest.is_empty() && rest.len() <= 32 && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+pub fn is_valid_thread_id(tid: &str) -> bool {
+    !tid.is_empty()
+        && tid.len() <= 128
+        && !tid.starts_with('.')
+        && !tid.contains("..")
+        && tid
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn escape_applescript_string(s: &str) -> Option<String> {
+    if s.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    Some(out)
+}
+
 impl FocusPlan {
     pub fn resolve(locator: &SessionLocator) -> Self {
         let mut steps = Vec::new();
@@ -43,16 +77,21 @@ impl FocusPlan {
             locator.term_program.as_deref().and_then(infer_bundle_from_term_program).map(str::to_string)
         });
         let title_hint = cwd_basename(locator.cwd.as_deref());
+        let valid_tty = locator
+            .tty_device
+            .as_deref()
+            .filter(|t| is_valid_tty_device(t))
+            .map(str::to_string);
 
         if let Some(pane) = locator.herdr_pane_id.as_ref().filter(|s| !s.is_empty()) {
             steps.push(FocusStep::HerdrPane {
                 pane_id: pane.clone(),
                 socket_path: locator.herdr_socket_path.clone(),
             });
-            if resolved_bundle.is_some() || locator.tty_device.is_some() {
+            if resolved_bundle.is_some() || valid_tty.is_some() {
                 steps.push(FocusStep::ActivateAppWindow {
                     bundle_id: resolved_bundle,
-                    tty_device: locator.tty_device.clone(),
+                    tty_device: valid_tty,
                     title_hint,
                 });
             }
@@ -63,7 +102,7 @@ impl FocusPlan {
             steps.push(FocusStep::TmuxPane { pane_id: tmux_pane.clone() });
         }
 
-        if locator.tty_device.is_some() || resolved_bundle.is_some() {
+        if valid_tty.is_some() || resolved_bundle.is_some() {
             let is_ide = matches!(
                 resolved_bundle.as_deref(),
                 Some("com.google.antigravity" | "com.microsoft.VSCode" | "dev.zed.Zed")
@@ -75,7 +114,7 @@ impl FocusPlan {
             }
             steps.push(FocusStep::ActivateAppWindow {
                 bundle_id: resolved_bundle,
-                tty_device: locator.tty_device.clone(),
+                tty_device: valid_tty,
                 title_hint,
             });
             return Self { steps };
@@ -83,7 +122,7 @@ impl FocusPlan {
 
         match locator.conversation_key.platform.as_str() {
             "codex" => {
-                if let Some(tid) = locator.thread_id.as_ref().filter(|s| !s.is_empty()) {
+                if let Some(tid) = locator.thread_id.as_deref().filter(|s| is_valid_thread_id(s)) {
                     steps.push(FocusStep::OpenDeepLink {
                         url: format!("codex://threads/{tid}"),
                         bundle_id: "com.openai.codex".to_string(),
@@ -169,17 +208,25 @@ fn find_cli_binary(name: &str) -> Option<String> {
     found
 }
 
+fn build_focus_terminal_applescript(bundle_id: Option<&str>, tty: &str) -> Option<String> {
+    if !is_valid_tty_device(tty) {
+        return None;
+    }
+    let tty_lit = escape_applescript_string(tty)?;
+    match bundle_id {
+        Some("com.googlecode.iterm2") => Some(format!(
+            "tell application id \"com.googlecode.iterm2\"\nactivate\nrepeat with w in windows\nrepeat with t in tabs of w\nrepeat with s in sessions of t\nif tty of s is {tty_lit} then\nselect t\nselect s\nset index of w to 1\nreturn\nend if\nend repeat\nend repeat\nend repeat\nend tell"
+        )),
+        Some("com.apple.Terminal") => Some(format!(
+            "tell application id \"com.apple.Terminal\"\nactivate\nrepeat with w in windows\nrepeat with t in tabs of w\nif tty of t is {tty_lit} then\nset selected tab of w to t\nset index of w to 1\nreturn\nend if\nend repeat\nend repeat\nend tell"
+        )),
+        _ => None,
+    }
+}
+
 fn focus_terminal_tty(bundle_id: Option<&str>, tty: &str) -> bool {
-    let script = match bundle_id {
-        Some("com.googlecode.iterm2") => format!(
-            "tell application id \"com.googlecode.iterm2\"\nactivate\nrepeat with w in windows\nrepeat with t in tabs of w\nrepeat with s in sessions of t\nif tty of s is {:?} then\nselect t\nselect s\nset index of w to 1\nreturn\nend if\nend repeat\nend repeat\nend repeat\nend tell",
-            tty
-        ),
-        Some("com.apple.Terminal") => format!(
-            "tell application id \"com.apple.Terminal\"\nactivate\nrepeat with w in windows\nrepeat with t in tabs of w\nif tty of t is {:?} then\nset selected tab of w to t\nset index of w to 1\nreturn\nend if\nend repeat\nend repeat\nend tell",
-            tty
-        ),
-        _ => return false,
+    let Some(script) = build_focus_terminal_applescript(bundle_id, tty) else {
+        return false;
     };
     let mut cmd = Command::new("/usr/bin/osascript");
     cmd.args(["-e", &script]);
@@ -216,10 +263,12 @@ impl SessionFocusBackend for MacosSessionFocusBackend {
                     }
                 }
                 FocusStep::OpenDeepLink { url, .. } => {
-                    let mut open_cmd = Command::new("/usr/bin/open");
-                    open_cmd.arg(url);
-                    if run_bounded(open_cmd, Duration::from_millis(900)) {
-                        return None;
+                    if url.strip_prefix("codex://threads/").is_some_and(is_valid_thread_id) {
+                        let mut open_cmd = Command::new("/usr/bin/open");
+                        open_cmd.arg(url);
+                        if run_bounded(open_cmd, Duration::from_millis(900)) {
+                            return None;
+                        }
                     }
                 }
                 FocusStep::OpenWorkspaceFolder { bundle_id, cwd } => {
@@ -301,5 +350,80 @@ mod tests {
         let mut iso = IsolatedSessionFocusBackend::default();
         assert_eq!(iso.execute(&p_codex), None);
         assert_eq!(iso.executed_plans.len(), 1);
+    }
+
+    #[test]
+    fn rejects_malformed_tty_and_thread_id_and_escapes_applescript_strings() {
+        assert!(is_valid_tty_device("/dev/ttys012"));
+        assert!(is_valid_tty_device("/dev/ttyp0"));
+        for bad_tty in [
+            "",
+            "/dev/tty",
+            "/tmp/ttys012",
+            "/dev/pts/0",
+            "/dev/ttys012\" & do shell script \"id",
+            "/dev/tty../s0",
+            "/dev/ttys012\n",
+            "/dev/ttys012\\evil",
+            "/dev/ttys 012",
+        ] {
+            assert!(!is_valid_tty_device(bad_tty), "must reject tty {bad_tty:?}");
+            assert!(
+                build_focus_terminal_applescript(Some("com.apple.Terminal"), bad_tty).is_none(),
+                "must refuse applescript for bad tty {bad_tty:?}"
+            );
+            let plan = FocusPlan::resolve(&SessionLocator {
+                conversation_key: ConversationKey::new("codex", "s1"),
+                host_bundle_id: Some("com.apple.Terminal".to_string()),
+                tty_device: Some(bad_tty.to_string()),
+                ..Default::default()
+            });
+            assert!(
+                plan.steps.iter().all(|step| !matches!(
+                    step,
+                    FocusStep::ActivateAppWindow { tty_device: Some(_), .. }
+                )),
+                "malformed tty leaked into FocusPlan: {bad_tty:?}"
+            );
+        }
+
+        let valid_script =
+            build_focus_terminal_applescript(Some("com.apple.Terminal"), "/dev/ttys012")
+                .expect("valid tty script");
+        assert!(valid_script.contains("tty of t is \"/dev/ttys012\""));
+        assert_eq!(
+            escape_applescript_string(r#"a"b\c"#).as_deref(),
+            Some(r#""a\"b\\c""#)
+        );
+        assert_eq!(escape_applescript_string("bad\nline"), None);
+
+        assert!(is_valid_thread_id("thread-abc_123.0"));
+        for bad_tid in [
+            "",
+            "../escape",
+            "abc/def",
+            "abc?cmd=1",
+            "abc#frag",
+            "abc\"quote",
+            "abc\nid",
+            ".hidden",
+            "a..b",
+        ] {
+            assert!(
+                !is_valid_thread_id(bad_tid),
+                "must reject thread_id {bad_tid:?}"
+            );
+            let plan = FocusPlan::resolve(&SessionLocator {
+                conversation_key: ConversationKey::new("codex", "s1"),
+                thread_id: Some(bad_tid.to_string()),
+                ..Default::default()
+            });
+            assert!(
+                plan.steps
+                    .iter()
+                    .all(|step| !matches!(step, FocusStep::OpenDeepLink { .. })),
+                "malformed thread_id leaked into FocusPlan: {bad_tid:?}"
+            );
+        }
     }
 }

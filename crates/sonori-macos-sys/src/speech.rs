@@ -259,33 +259,47 @@ unsafe extern "C" fn speech_callback(
     volume: f32,
     speaking: bool,
 ) {
-    let sender = &*context.cast::<std::sync::mpsc::Sender<NativeSpeechEvent>>();
-    let detail = if detail.is_null() {
-        String::new()
-    } else {
-        std::ffi::CStr::from_ptr(detail)
-            .to_string_lossy()
-            .into_owned()
-    };
-    let event = match event {
-        1 => NativeSpeechEvent::Started(SystemSpeechStarted {
-            voice_identifier: detail,
-            rate,
-            pitch_multiplier: pitch,
-            volume,
-        }),
-        2 => NativeSpeechEvent::Terminal(Ok(PlaybackOutcome::Finished), speaking),
-        3 => NativeSpeechEvent::Terminal(Ok(PlaybackOutcome::Cancelled), speaking),
-        _ => NativeSpeechEvent::Terminal(Err(detail), speaking),
-    };
-    let _ = sender.send(event);
+    if context.is_null() {
+        return;
+    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `context` is non-null and points to a live `Sender` until `speech_dispose`.
+        let sender = unsafe { &*context.cast::<std::sync::mpsc::Sender<NativeSpeechEvent>>() };
+        let detail = if detail.is_null() {
+            String::new()
+        } else {
+            // SAFETY: Non-null `detail` is a valid NUL-terminated C string from ObjC shim.
+            unsafe { std::ffi::CStr::from_ptr(detail) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        let event = match event {
+            1 => NativeSpeechEvent::Started(SystemSpeechStarted {
+                voice_identifier: detail,
+                rate,
+                pitch_multiplier: pitch,
+                volume,
+            }),
+            2 => NativeSpeechEvent::Terminal(Ok(PlaybackOutcome::Finished), speaking),
+            3 => NativeSpeechEvent::Terminal(Ok(PlaybackOutcome::Cancelled), speaking),
+            _ => NativeSpeechEvent::Terminal(Err(detail), speaking),
+        };
+        let _ = sender.send(event);
+    }));
 }
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn speech_dispose(context: *mut std::ffi::c_void) {
-    drop(Box::from_raw(
-        context.cast::<std::sync::mpsc::Sender<NativeSpeechEvent>>(),
-    ));
+    if !context.is_null() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // SAFETY: `context` was created with `Box::into_raw` and is disposed once.
+            unsafe {
+                drop(Box::from_raw(
+                    context.cast::<std::sync::mpsc::Sender<NativeSpeechEvent>>(),
+                ));
+            }
+        }));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -340,6 +354,22 @@ mod tests {
         match rx.recv().unwrap() {
             NativeSpeechEvent::Terminal(Err(msg), false) => assert_eq!(msg, ""),
             _ => panic!("expected Terminal error with empty detail"),
+        }
+    }
+
+    #[test]
+    fn speech_ffi_callbacks_ignore_null_context_safely() {
+        unsafe {
+            speech_callback(
+                std::ptr::null_mut(),
+                1,
+                std::ptr::null(),
+                0.5,
+                1.0,
+                1.0,
+                false,
+            );
+            speech_dispose(std::ptr::null_mut());
         }
     }
 }
