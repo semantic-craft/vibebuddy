@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import CSonoriHostAPI
 import XCTest
 @testable import SonoriMacOS
@@ -47,9 +46,16 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.menuBar.pendingQueueCount, 1)
         XCTAssertEqual(bridge.snapshot.recentDeliveries.first?.reportId, "rep-1")
 
-        try bridge.dispatch(.playbackStarted(reportId: "rep-1", generation: 1))
+        let activeGen: UInt64
+        switch bridge.snapshot.nowPlaying.phase {
+        case .preparing(_, let gen), .speaking(_, let gen):
+            activeGen = gen
+        default:
+            activeGen = 1
+        }
+        try bridge.dispatch(.playbackStarted(reportId: "rep-1", generation: activeGen))
         XCTAssertEqual(bridge.snapshot.menuBar.bellState, .speaking)
-        XCTAssertEqual(bridge.snapshot.nowPlaying.phase, .speaking(reportId: "rep-1", generation: 1))
+        XCTAssertEqual(bridge.snapshot.nowPlaying.phase, .speaking(reportId: "rep-1", generation: activeGen))
         XCTAssertTrue(bridge.snapshot.nowPlaying.isSpeaking)
 
         try bridge.dispatch(.toggleQuiet(true))
@@ -57,7 +63,7 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.menuBar.quietMode, .manual)
 
         try bridge.dispatch(.toggleQuiet(false))
-        try bridge.dispatch(.playbackFinished(reportId: "rep-1", generation: 1))
+        try bridge.dispatch(.playbackFinished(reportId: "rep-1", generation: activeGen))
         XCTAssertEqual(bridge.snapshot.menuBar.bellState, .quiet)
 
         try bridge.dispatch(.setGlobalPersona("serious"))
@@ -175,15 +181,13 @@ final class BridgeDecodingTests: XCTestCase {
 
         let exp = expectation(description: "Snapshot updated via push wakeup")
         var fulfilled = false
-        var cancellables = Set<AnyCancellable>()
-        bridge.snapshotPublisher
-            .sink { snapshot in
-                if !fulfilled, snapshot.recentDeliveries.first(where: { $0.reportId == "rep-wakeup-1" })?.playbackState == .played {
-                    fulfilled = true
-                    exp.fulfill()
-                }
+        let token = bridge.observeSnapshots(emitInitial: true) { snapshot in
+            if !fulfilled, snapshot.recentDeliveries.first(where: { $0.reportId == "rep-wakeup-1" })?.playbackState == .played {
+                fulfilled = true
+                exp.fulfill()
             }
-            .store(in: &cancellables)
+        }
+        defer { token.cancel() }
 
         try bridge.dispatch(
             .ingestReport(
@@ -202,8 +206,8 @@ final class BridgeDecodingTests: XCTestCase {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         defer { bridge.shutdown() }
 
-        XCTAssertTrue(bridge.snapshot.settings.about.licenseText.contains("MIT"))
-        XCTAssertTrue(bridge.settingsStore.value.settings.about.licenseText.contains("MIT"))
+        XCTAssertEqual(bridge.snapshot.settings.about.licenseText?.contains("MIT"), true)
+        XCTAssertEqual(bridge.settingsStore.value.settings.about.licenseText?.contains("MIT"), true)
 
         for idx in 0..<25 {
             let spk = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/hidden-\(idx)")
@@ -217,12 +221,12 @@ final class BridgeDecodingTests: XCTestCase {
 
         try bridge.dispatch(.toggleQuiet(true))
         XCTAssertEqual(bridge.snapshot.menuBar.bellState, .doNotDisturb)
-        XCTAssertEqual(bridge.snapshot.menuBar.personaChips.count, 7)
+        XCTAssertEqual(bridge.snapshot.menuBar.personaChips?.count, 7)
         XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
         XCTAssertEqual(bridge.settingsStore.emissionCount, 0)
 
         try bridge.dispatch(.setGlobalPersona("serious"))
-        XCTAssertEqual(bridge.snapshot.menuBar.personaChips.first(where: \.isSelected)?.id, "serious")
+        XCTAssertEqual(bridge.snapshot.menuBar.personaChips?.first(where: \.isSelected)?.id, "serious")
         XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
 
         try bridge.dispatch(.openWindow(.settings))
@@ -230,8 +234,8 @@ final class BridgeDecodingTests: XCTestCase {
         try bridge.dispatch(.selectSettingsTab(.about))
         XCTAssertFalse(bridge.snapshot.settings.general.automaticSpeech)
         XCTAssertEqual(bridge.snapshot.settings.activeTab, .about)
-        XCTAssertTrue(bridge.snapshot.settings.about.licenseText.contains("MIT"))
-        XCTAssertTrue(bridge.settingsStore.value.settings.about.licenseText.contains("MIT"))
+        XCTAssertEqual(bridge.snapshot.settings.about.licenseText?.contains("MIT"), true)
+        XCTAssertEqual(bridge.settingsStore.value.settings.about.licenseText?.contains("MIT"), true)
         XCTAssertEqual(bridge.lineupStore.emissionCount, 0)
 
         try bridge.dispatch(.openWindow(.lineup))

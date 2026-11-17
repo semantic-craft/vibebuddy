@@ -21,7 +21,7 @@ final class AboutAndUpdateTests: XCTestCase {
         XCTAssertFalse(about.copyright.isEmpty)
         XCTAssertEqual(about.minimumSystemVersion, "14.0+")
         XCTAssertEqual(about.licenseSpdx, "MIT")
-        XCTAssertTrue(about.licenseText.contains("MIT"))
+        XCTAssertEqual(about.licenseText?.contains("MIT"), true)
         XCTAssertEqual(about.repoUrl, "https://github.com/semantic-craft/sonori")
         XCTAssertEqual(about.releasesUrl, "https://github.com/semantic-craft/sonori/releases")
 
@@ -123,7 +123,6 @@ final class AboutAndUpdateTests: XCTestCase {
         XCTAssertTrue(decoded.detailExplanation.contains("只读宗卷"))
 
         let unknownJson = #"{"status":"futureUnknownStatus","installPath":"/foo"}"#
-        let unknownDecoded = try JSONDecoder().decode(InstallEligibilitySnapshot.self, from: Data(unknownJson.utf8))
-        XCTAssertEqual(unknownDecoded, .ineligibleUninstalledLocation(currentPath: ""))
+        XCTAssertThrowsError(try JSONDecoder().decode(InstallEligibilitySnapshot.self, from: Data(unknownJson.utf8)))
     }
 }

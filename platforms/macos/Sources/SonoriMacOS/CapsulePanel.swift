@@ -1,6 +1,27 @@
 import AppKit
 import SwiftUI
 
+private final class DismissTaskBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+
+    func replace(with next: Task<Void, Never>?) {
+        lock.lock()
+        let prev = task
+        task = next
+        lock.unlock()
+        prev?.cancel()
+    }
+
+    func cancel() {
+        replace(with: nil)
+    }
+
+    deinit {
+        cancel()
+    }
+}
+
 @MainActor
 public final class CapsulePanel: ResidentOverlayPanel {
     public static let defaultSize = NSSize(width: 520, height: 48)
@@ -11,7 +32,7 @@ public final class CapsulePanel: ResidentOverlayPanel {
 
     public private(set) var currentState: CapsulePanelState = CapsulePanelState()
     public var onDismissRequested: (@MainActor () -> Void)?
-    private var dismissTask: Task<Void, Never>?
+    private let dismissTaskBox = DismissTaskBox()
     private var hostingView: FirstMouseHostingView<CapsuleContentView>?
 
     public init(onDismissRequested: (@MainActor () -> Void)? = nil) {
@@ -20,10 +41,6 @@ public final class CapsulePanel: ResidentOverlayPanel {
         self.level = .floating
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone]
         self.setAccessibilityIdentifier("sonori.capsule.panel")
-    }
-
-    deinit {
-        dismissTask?.cancel()
     }
 
     override public var canBecomeKey: Bool { false }
@@ -48,8 +65,7 @@ public final class CapsulePanel: ResidentOverlayPanel {
         let wasVisible = currentState.isVisible
         currentState = state
         guard state.isVisible else {
-            dismissTask?.cancel()
-            dismissTask = nil
+            dismissTaskBox.cancel()
             orderOut(nil)
             return
         }
@@ -69,8 +85,7 @@ public final class CapsulePanel: ResidentOverlayPanel {
     }
 
     public func dismissImmediately() {
-        dismissTask?.cancel()
-        dismissTask = nil
+        dismissTaskBox.cancel()
         currentState = CapsulePanelState(
             isVisible: false,
             speakerTitle: currentState.speakerTitle,
@@ -84,9 +99,8 @@ public final class CapsulePanel: ResidentOverlayPanel {
     }
 
     private func scheduleAutoDismiss(for generation: UInt64) {
-        dismissTask?.cancel()
         let delay = Self.autoDismissNanoseconds
-        dismissTask = Task { @MainActor [weak self] in
+        let next = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             guard !Task.isCancelled, let self else { return }
             guard self.currentState.isVisible, self.currentState.dismissalGeneration == generation else {
@@ -94,6 +108,7 @@ public final class CapsulePanel: ResidentOverlayPanel {
             }
             self.dismissImmediately()
         }
+        dismissTaskBox.replace(with: next)
     }
 
     private func refreshContentView() {
@@ -145,10 +160,12 @@ public struct CapsuleContentView: View {
                     .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("关闭通知胶囊")
             .accessibilityIdentifier(CapsulePanel.closeButtonIdentifier)
         }
         .padding(.horizontal, 14)
-        .frame(width: CapsulePanel.defaultSize.width, height: CapsulePanel.defaultSize.height)
+        .frame(maxWidth: .infinity)
+        .frame(height: CapsulePanel.defaultSize.height)
         .background(
             Capsule()
                 .fill(surfaceColor)

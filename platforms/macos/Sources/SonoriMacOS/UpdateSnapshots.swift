@@ -51,9 +51,13 @@ public enum InstallEligibilitySnapshot: Codable, Equatable, Sendable {
         case "ineligibleAdHocSignature":
             self = .ineligibleAdHocSignature(installPath: try c.decode(String.self, forKey: .installPath))
         case "ineligibleReadOnlyVolume":
-            self = .ineligibleReadOnlyVolume(installPath: (try? c.decode(String.self, forKey: .installPath)) ?? "")
+            self = .ineligibleReadOnlyVolume(installPath: try c.decode(String.self, forKey: .installPath))
         default:
-            self = .ineligibleUninstalledLocation(currentPath: "")
+            throw DecodingError.dataCorruptedError(
+                forKey: .status,
+                in: c,
+                debugDescription: "Unknown InstallEligibility status: \(status)"
+            )
         }
     }
 
@@ -203,7 +207,11 @@ public enum UpdatePhaseSnapshot: Codable, Equatable, Sendable {
                 occurredAtSecs: try c.decode(Int64.self, forKey: .occurredAtSecs)
             )
         default:
-            self = .idle
+            throw DecodingError.dataCorruptedError(
+                forKey: .phase,
+                in: c,
+                debugDescription: "Unknown UpdatePhase tag: \(phase)"
+            )
         }
     }
 
@@ -274,7 +282,7 @@ public struct AboutSettingsSnapshot: Codable, Equatable, Sendable {
     public let repoUrl: String
     public let releasesUrl: String
     public let licenseSpdx: String
-    public internal(set) var licenseText: String
+    public internal(set) var licenseText: String?
     public let update: UpdateSnapshotState
 }
 

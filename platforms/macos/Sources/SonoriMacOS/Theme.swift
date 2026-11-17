@@ -208,3 +208,32 @@ public struct SourceBadgeView: View {
             )
     }
 }
+
+public struct BridgeErrorBanner: View {
+    public let message: String
+    public let onDismiss: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(message: String, onDismiss: @escaping () -> Void) {
+        self.message = message
+        self.onDismiss = onDismiss
+    }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundStyle(.red)
+                .lineLimit(2)
+            Spacer()
+            Button("关闭", action: onDismiss)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(CalmNativeTheme.Surface.card(colorScheme))
+    }
+}

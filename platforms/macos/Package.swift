@@ -31,6 +31,9 @@ let package = Package(
             dependencies: ["CSonoriHostAPI"],
             path: "Sources/SonoriMacOS",
             resources: [.process("Resources")],
+            swiftSettings: [
+                .enableUpcomingFeature("StrictConcurrency"),
+            ],
             linkerSettings: [
                 .unsafeFlags(["-L\(rustReleaseDir)", "-lsonori_host_api"]),
                 .linkedFramework("AppKit"),
@@ -45,6 +48,9 @@ let package = Package(
             name: "Sonori",
             dependencies: ["SonoriMacOS"],
             path: "Sources/Sonori",
+            swiftSettings: [
+                .enableUpcomingFeature("StrictConcurrency"),
+            ],
             linkerSettings: [
                 .unsafeFlags(["-L\(rustReleaseDir)", "-lsonori_host_api"]),
                 .linkedFramework("AppKit"),
@@ -59,6 +65,9 @@ let package = Package(
             name: "SonoriMacOSTests",
             dependencies: ["SonoriMacOS"],
             path: "Tests/SonoriMacOSTests",
+            swiftSettings: [
+                .enableUpcomingFeature("StrictConcurrency"),
+            ],
             linkerSettings: [
                 .unsafeFlags(["-L\(rustReleaseDir)", "-lsonori_host_api"]),
             ]
