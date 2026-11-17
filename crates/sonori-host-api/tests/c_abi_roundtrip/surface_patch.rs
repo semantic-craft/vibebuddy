@@ -55,7 +55,7 @@ fn surface_patch_omits_untouched_surfaces_on_toggle_quiet_and_reconciles_hidden_
                 json!({
                     "intent": "setSpeakerRate",
                     "speaker": speaker,
-                    "rate_milli": 1000 + (idx % 5) * 50
+                    "rateMilli": 1000 + (idx % 5) * 50
                 })
             ),
             SONORI_STATUS_OK
@@ -63,7 +63,12 @@ fn surface_patch_omits_untouched_surfaces_on_toggle_quiet_and_reconciles_hidden_
     }
 
     let full_before = read_snapshot(rt);
-    assert!(full_before.settings.about.license_text.contains("MIT"));
+    assert!(full_before
+        .settings
+        .about
+        .license_text
+        .as_deref()
+        .is_some_and(|t| t.contains("MIT")));
     let mut since_rev = full_before.revision;
 
     assert_eq!(
@@ -78,6 +83,12 @@ fn surface_patch_omits_untouched_surfaces_on_toggle_quiet_and_reconciles_hidden_
     );
     assert!(quiet_patch.revision > since_rev);
     assert!(quiet_patch.menu_bar.is_some());
+    assert!(quiet_patch
+        .menu_bar
+        .as_ref()
+        .unwrap()
+        .persona_chips
+        .is_none());
     assert_eq!(
         quiet_patch.menu_bar.as_ref().unwrap().bell_state,
         SuzuBellState::DoNotDisturb
@@ -102,7 +113,7 @@ fn surface_patch_omits_untouched_surfaces_on_toggle_quiet_and_reconciles_hidden_
             .unwrap()
             .about
             .license_text
-            .is_empty(),
+            .is_none(),
         "incremental settings patch must omit static license_text"
     );
     assert!(settings_patch.lineup_wall.is_none());
@@ -119,7 +130,7 @@ fn surface_patch_omits_untouched_surfaces_on_toggle_quiet_and_reconciles_hidden_
             json!({
                 "intent": "setSpeakerVoice",
                 "speaker": mutated,
-                "voice_id": "openai:marin"
+                "voiceId": "openai:marin"
             })
         ),
         SONORI_STATUS_OK
@@ -177,7 +188,7 @@ fn path_prober_updates_lifecycle_asynchronously_via_wakeup_fd_with_zero_projecti
         assert_eq!(
             dispatch_json(
                 rt,
-                json!({ "intent": "setSpeakerVoice", "speaker": spk, "voice_id": "openai:marin" })
+                json!({ "intent": "setSpeakerVoice", "speaker": spk, "voiceId": "openai:marin" })
             ),
             SONORI_STATUS_OK
         );
@@ -280,10 +291,10 @@ fn surface_patch_is_idempotent_for_same_since_revision_and_handles_opening_turn(
         SONORI_STATUS_OK
     );
     let (_, opening_patch) = read_surface_patch(rt, before_opening);
-    assert!(opening_patch.menu_bar.is_some());
-    assert!(opening_patch.now_playing.is_some());
-    assert!(opening_patch.recent_deliveries.is_some());
-    assert!(opening_patch.lineup_wall.is_some());
+    assert!(opening_patch.menu_bar.is_none());
+    assert!(opening_patch.now_playing.is_none());
+    assert!(opening_patch.recent_deliveries.is_none());
+    assert!(opening_patch.lineup_wall.is_none());
     assert!(opening_patch.bulletin.is_none());
 
     let (_, zero_baseline) = read_surface_patch(rt, 0);
@@ -292,11 +303,13 @@ fn surface_patch_is_idempotent_for_same_since_revision_and_handles_opening_turn(
     assert!(clamped_baseline
         .settings
         .as_ref()
-        .is_some_and(|s| s.about.license_text.contains("MIT")));
+        .and_then(|s| s.about.license_text.as_deref())
+        .is_some_and(|t| t.contains("MIT")));
     assert!(clamped_baseline
         .menu_bar
         .as_ref()
-        .is_some_and(|m| !m.persona_chips.is_empty()));
+        .and_then(|m| m.persona_chips.as_ref())
+        .is_some_and(|chips| !chips.is_empty()));
     assert!(clamped_baseline.shell.is_some());
     assert!(clamped_baseline.voice_drawer.is_some());
 
@@ -346,7 +359,7 @@ fn summary_form_and_platform_policy_voice_intents_update_open_drawer_and_setting
             json!({
                 "intent": "setSpeakerVoice",
                 "speaker": dsh_proj,
-                "voice_id": "deepseek:tide"
+                "voiceId": "deepseek:tide"
             })
         ),
         SONORI_STATUS_OK
@@ -386,7 +399,7 @@ fn isolated_runtime_does_not_spawn_path_prober_or_signal_wakeup_fd() {
             json!({
                 "intent": "setSpeakerRate",
                 "speaker": missing,
-                "rate_milli": 1100
+                "rateMilli": 1100
             })
         ),
         SONORI_STATUS_OK

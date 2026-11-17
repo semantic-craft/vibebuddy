@@ -8,7 +8,7 @@ use crate::snapshot_settings::{project_onboarding, project_settings};
 use crate::state::{HostRuntimeCore, SuzuBellState};
 use sonori_app::{LiveHostSession, SourceRunState};
 use sonori_contract::{
-    canonical_platforms, compose_style_custom_hint, persona_display_title, AxIdentifier,
+    canonical_platforms_slice, compose_style_custom_hint, persona_display_title, AxIdentifier,
     BroadcastMode, BroadcastStyle, PlatformLink, PlatformSnapshotEntry, PlaybackPhase, QuietMode,
     ReportPlaybackState, SpeakerIdentity, StyleCategory,
 };
@@ -18,7 +18,7 @@ pub const DEFAULT_SYSTEM_VOICE: &str = "zh-CN-XiaoxiaoNeural";
 
 pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
     let store = core.session.core.app_store_snapshot(DEFAULT_SYSTEM_VOICE);
-    let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
+    let is_paused = core.session.core.ephemeral.is_paused;
     let bulletin = project_bulletin_overlay(core);
     let menu_bar = project_menu_bar(
         core,
@@ -49,6 +49,7 @@ pub fn project_workbench(core: &HostRuntimeCore) -> WorkbenchSnapshot {
         voice_drawer,
         settings,
         onboarding,
+        launch_policy: core.launch_policy,
         relaunch_requested: core.session.relaunch_requested,
     }
 }
@@ -61,8 +62,8 @@ pub(crate) fn project_menu_bar(
     include_persona_chips: bool,
 ) -> MenuBarSnapshot {
     let quiet_mode = core.session.core.ephemeral.quiet_mode;
-    let is_dnd = core.session.machine.manual_dnd || !matches!(quiet_mode, QuietMode::Off);
-    let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
+    let is_dnd = !matches!(quiet_mode, QuietMode::Off);
+    let is_paused = core.session.core.ephemeral.is_paused;
     let broadcast_mode = core.session.core.settings.bulletin.mode;
 
     let bell_state = if is_dnd {
@@ -71,12 +72,9 @@ pub(crate) fn project_menu_bar(
         SuzuBellState::Paused
     } else if broadcast_mode == BroadcastMode::SilentBulletin {
         SuzuBellState::SilentBulletin
-    } else if matches!(
-        playback_phase,
-        PlaybackPhase::Speaking { .. } | PlaybackPhase::Preparing { .. }
-    ) {
+    } else if matches!(playback_phase, PlaybackPhase::Speaking { .. }) {
         SuzuBellState::Speaking
-    } else if pending_queue_count > 0 {
+    } else if matches!(playback_phase, PlaybackPhase::Preparing { .. }) || pending_queue_count > 0 {
         SuzuBellState::Pending
     } else {
         SuzuBellState::Quiet
@@ -115,11 +113,8 @@ pub(crate) fn project_menu_bar(
     };
 
     let global_persona_id = core.session.core.settings.playback.global_persona_id.clone();
-    let persona_chips = if include_persona_chips {
-        build_persona_chips(global_persona_id.as_deref())
-    } else {
-        Vec::new()
-    };
+    let persona_chips =
+        include_persona_chips.then(|| build_persona_chips(global_persona_id.as_deref()));
     let update_pill = match &core.session.update_state.phase {
         sonori_contract::UpdatePhase::UpdateAvailable { target_version, .. } => {
             Some(crate::snapshot::MenuBarUpdatePillSnapshot {
@@ -147,7 +142,7 @@ pub(crate) fn project_menu_bar(
         pending_badge_text,
         is_panel_open: core.session.machine.is_menu_panel_open(),
         show_menu_bar: core.session.core.settings.playback.show_menu_bar,
-        manual_dnd: core.session.machine.manual_dnd,
+        manual_dnd: is_dnd,
         quiet_mode,
         broadcast_mode,
         unread_bulletin_count,
@@ -329,10 +324,8 @@ pub(crate) fn project_now_playing(
             "当智能体完成会话或需要你确认时，这里会显示两句话内的新闻式摘要卡片。".to_string(),
         )
     };
-    let is_speaking = matches!(
-        phase,
-        PlaybackPhase::Speaking { .. } | PlaybackPhase::Preparing { .. }
-    );
+    let is_speaking = matches!(phase, PlaybackPhase::Speaking { .. });
+    let is_preparing = matches!(phase, PlaybackPhase::Preparing { .. });
     NowPlayingSnapshot {
         phase: phase.clone(),
         is_speaking,
@@ -343,9 +336,12 @@ pub(crate) fn project_now_playing(
         voice_summary,
         body_text,
         can_pause_or_resume: is_speaking
+            || is_preparing
             || is_paused
             || !core.session.core.ephemeral.queued_report_ids.is_empty(),
-        can_skip: is_speaking || !core.session.core.ephemeral.queued_report_ids.is_empty(),
+        can_skip: is_speaking
+            || is_preparing
+            || !core.session.core.ephemeral.queued_report_ids.is_empty(),
         ax_pause_id: AxIdentifier::PANEL_PAUSE.to_string(),
         ax_skip_id: AxIdentifier::PANEL_SKIP.to_string(),
         ax_quiet_id: AxIdentifier::PANEL_QUIET.to_string(),
@@ -353,7 +349,7 @@ pub(crate) fn project_now_playing(
 }
 
 pub(crate) fn project_recent_deliveries(core: &HostRuntimeCore) -> Vec<RecentDeliverySnapshot> {
-    let platforms = canonical_platforms();
+    let platforms = canonical_platforms_slice();
     core.session
         .core
         .ephemeral

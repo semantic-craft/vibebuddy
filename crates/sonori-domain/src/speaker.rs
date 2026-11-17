@@ -1,8 +1,8 @@
 use crate::settings::DomainSettings;
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    canonical_platforms, is_canonical_platform, RetentionLimits, SpeakerIdentity, SpeakerPolicy,
-    VoiceResolution, VoiceSource,
+    canonical_platforms_slice, is_canonical_platform, RetentionLimits, SpeakerIdentity,
+    SpeakerPolicy, VoiceResolution, VoiceSource,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,8 +78,8 @@ impl DomainSettings {
         is_canonical_platform(&agent.source)
             && (agent.is_platform_speaker()
                 || (agent.is_project_speaker()
-                    && canonical_platforms()
-                        .into_iter()
+                    && canonical_platforms_slice()
+                        .iter()
                         .find(|p| p.id == agent.source)
                         .is_some_and(|p| p.speaker_policy == SpeakerPolicy::Project)))
     }
@@ -88,8 +88,8 @@ impl DomainSettings {
         if target.is_platform_speaker() || target.is_project_speaker() {
             return target.clone();
         }
-        let policy = canonical_platforms()
-            .into_iter()
+        let policy = canonical_platforms_slice()
+            .iter()
             .find(|p| p.id == target.source)
             .map(|p| p.speaker_policy)
             .unwrap_or(SpeakerPolicy::Platform);

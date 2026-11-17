@@ -7,8 +7,8 @@ use sonori_app::{
     SourceRootsOverride, StateBootstrap,
 };
 use sonori_contract::{
-    OnboardingStep, ProviderConnectionState, ShellWindowId, SpeakerIdentity, SpeakerProfile,
-    SummaryProvider, VoiceProvider,
+    LaunchPolicySnapshot, OnboardingStep, ProviderConnectionState, ShellWindowId, SpeakerIdentity,
+    SpeakerProfile, SummaryProvider, VoiceProvider,
 };
 use sonori_domain::CoreState;
 use sonori_macos_sys::VerificationSession;
@@ -107,54 +107,6 @@ pub enum DrawerComboField {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum SettingsTabId {
-    General,
-    Platforms,
-    Voices,
-    Personas,
-    Announce,
-    Status,
-    About,
-}
-
-impl SettingsTabId {
-    pub const ALL: [Self; 7] = [
-        Self::General,
-        Self::Platforms,
-        Self::Voices,
-        Self::Personas,
-        Self::Announce,
-        Self::Status,
-        Self::About,
-    ];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::General => "通用",
-            Self::Platforms => "平台",
-            Self::Voices => "声音与摘要",
-            Self::Personas => "播报风格",
-            Self::Announce => "播报",
-            Self::Status => "状态",
-            Self::About => "关于",
-        }
-    }
-
-    pub fn sf_symbol(self) -> &'static str {
-        match self {
-            Self::General => "gearshape",
-            Self::Platforms => "tray.and.arrow.down",
-            Self::Voices => "waveform",
-            Self::Personas => "theatermasks",
-            Self::Announce => "megaphone",
-            Self::Status => "waveform.path.ecg",
-            Self::About => "info.circle",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum StatusFilterId {
     All,
     Inconsistent,
@@ -231,7 +183,6 @@ pub struct WorkbenchState {
     pub active_drawer_tab: DrawerTabId,
     pub expanded_combo_field: Option<DrawerComboField>,
     pub drawer_voice_search: String,
-    pub active_settings_tab: SettingsTabId,
     pub inspected_platform_id: Option<String>,
     pub status_filter: StatusFilterId,
     pub onboarding_step: OnboardingStep,
@@ -249,7 +200,6 @@ impl Default for WorkbenchState {
             active_drawer_tab: DrawerTabId::Voice,
             expanded_combo_field: Some(DrawerComboField::Voice),
             drawer_voice_search: String::new(),
-            active_settings_tab: SettingsTabId::General,
             inspected_platform_id: None,
             status_filter: StatusFilterId::All,
             onboarding_step: OnboardingStep::Sources,
@@ -269,6 +219,7 @@ pub struct HostRuntimeCore {
     pub was_isolated: bool,
     pub hook_preview: bool,
     pub data_directory: Option<PathBuf>,
+    pub launch_policy: LaunchPolicySnapshot,
 }
 
 impl HostRuntimeCore {
@@ -278,6 +229,7 @@ impl HostRuntimeCore {
 
     pub fn from_cli_args_with_roots(args: CliArgs, roots_override: SourceRootsOverride) -> Result<Self, String> {
         let is_isolated = args.is_isolated();
+        let launch_policy = args.launch_policy();
         let temp_root = std::env::temp_dir();
         let pid = std::process::id();
         let verification_session = if is_isolated {
@@ -363,6 +315,7 @@ impl HostRuntimeCore {
             was_isolated: is_isolated,
             hook_preview: args.hook_preview,
             data_directory: args.data_directory,
+            launch_policy,
         };
         let _ = host_core.session.drain_runtime_events();
         if !host_core.is_isolated {

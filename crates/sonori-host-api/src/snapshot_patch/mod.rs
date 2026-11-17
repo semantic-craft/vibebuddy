@@ -1,4 +1,7 @@
-use crate::actions::{HostIntentEnvelope, WorkbenchUiIntent};
+mod dirty_plan;
+
+pub(crate) use dirty_plan::IntentDirtyPlan;
+
 use crate::projection::{
     project_menu_bar, project_now_playing, project_recent_deliveries, DEFAULT_SYSTEM_VOICE,
 };
@@ -13,10 +16,7 @@ use crate::snapshot_settings::{
 use crate::state::HostRuntimeCore;
 use serde::{Deserialize, Serialize};
 use sonori_app::DrainedEventFlags;
-use sonori_contract::{
-    ActivationPolicy, ShellShortcut, ShellWindowId, SpeakerIdentity, UserIntent,
-};
-use sonori_macos_sys::CapsulePanelState;
+use sonori_contract::{ActivationPolicy, CapsulePanelState, ShellWindowId};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,272 +159,6 @@ impl PreStepSnapshot {
             reports_len: eph.reports.len(),
             bulletin_shows_entries: core.session.core.settings.bulletin.mode.shows_bulletin()
                 && !eph.bulletin_board.entries.is_empty(),
-        }
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct IntentDirtyPlan {
-    pub menu_bar: bool,
-    pub persona_chips: bool,
-    pub now_playing: bool,
-    pub recent_deliveries: bool,
-    pub bulletin: bool,
-    pub lineup_wall: bool,
-    pub voice_drawer: bool,
-    pub settings: bool,
-    pub onboarding: bool,
-    pub check_retention_drop: bool,
-    pub explicit_open: Option<ShellWindowId>,
-    pub probed_speaker: Option<SpeakerIdentity>,
-}
-
-impl IntentDirtyPlan {
-    pub(crate) fn for_envelope(
-        core: &HostRuntimeCore,
-        pre: &PreStepSnapshot,
-        envelope: &HostIntentEnvelope,
-    ) -> Self {
-        let mut p = Self::default();
-        match envelope {
-            HostIntentEnvelope::Contract(intent) => p.fill_user_intent(pre, intent),
-            HostIntentEnvelope::Workbench(ui) => p.fill_workbench_intent(core, pre, ui),
-        }
-        p
-    }
-
-    fn mark_quiet_toggle(&mut self, pre: &PreStepSnapshot) {
-        self.menu_bar = true;
-        self.onboarding = true;
-        if pre.queued_len > 0 {
-            self.now_playing = true;
-            self.recent_deliveries = true;
-            self.lineup_wall = true;
-        }
-        if pre.bulletin_shows_entries {
-            self.bulletin = true;
-        }
-    }
-
-    fn mark_speaker_config(&mut self, pre: &PreStepSnapshot, speaker: &SpeakerIdentity) {
-        self.probed_speaker = Some(speaker.clone());
-        self.lineup_wall = true;
-        self.voice_drawer = true;
-        self.onboarding = true;
-        if pre.reports_len > 0 {
-            self.now_playing = true;
-        }
-    }
-
-    fn fill_user_intent(&mut self, pre: &PreStepSnapshot, intent: &UserIntent) {
-        match intent {
-            UserIntent::ToggleQuiet { .. } => self.mark_quiet_toggle(pre),
-            UserIntent::SetPaused { .. } | UserIntent::TogglePause => {
-                self.menu_bar = true;
-                self.now_playing = true;
-                self.onboarding = true;
-            }
-            UserIntent::SkipPlayback | UserIntent::RetryReport { .. } => {
-                self.menu_bar = true;
-                self.now_playing = true;
-                self.recent_deliveries = true;
-                self.lineup_wall = true;
-                self.onboarding = true;
-            }
-            UserIntent::SetPlatformEnabled { .. }
-            | UserIntent::InstallPlatformHook { .. }
-            | UserIntent::UninstallPlatformHook { .. } => {
-                self.lineup_wall = true;
-                self.settings = true;
-                self.onboarding = true;
-            }
-            UserIntent::PinSpeaker { speaker, .. } => {
-                self.probed_speaker = Some(speaker.clone());
-                self.lineup_wall = true;
-                self.check_retention_drop = true;
-            }
-            UserIntent::SetSpeakerVoice { speaker, .. }
-            | UserIntent::FollowPlatformVoice { speaker } => {
-                self.mark_speaker_config(pre, speaker);
-                if !speaker.is_project_speaker()
-                    || sonori_contract::canonical_platforms().iter().any(|p| {
-                        p.id == speaker.source
-                            && p.speaker_policy == sonori_contract::SpeakerPolicy::Platform
-                    })
-                {
-                    self.settings = true;
-                }
-            }
-            UserIntent::SetSpeakerRate { speaker, .. }
-            | UserIntent::SetSpeakerVolume { speaker, .. }
-            | UserIntent::SetSpeakerMuted { speaker, .. }
-            | UserIntent::SetSpeakerPersona { speaker, .. }
-            | UserIntent::SetCustomDeliveryCue { speaker, .. }
-            | UserIntent::SelectReadingShape { speaker, .. } => {
-                self.mark_speaker_config(pre, speaker);
-            }
-            UserIntent::SetGlobalPersona { .. } => {
-                self.menu_bar = true;
-                self.persona_chips = true;
-                self.lineup_wall = true;
-                self.voice_drawer = true;
-                self.settings = true;
-                if pre.reports_len > 0 {
-                    self.now_playing = true;
-                }
-            }
-            UserIntent::OpenWindow { window } => {
-                self.explicit_open = Some(*window);
-            }
-            UserIntent::CloseWindow { .. }
-            | UserIntent::PreviewAnnouncementSample
-            | UserIntent::TriggerVoiceProviderAction { .. }
-            | UserIntent::PreviewPersona { .. } => {}
-            UserIntent::SelectSummaryProvider { .. } | UserIntent::SelectSummaryForm { .. } => {
-                self.settings = true;
-                self.voice_drawer = true;
-            }
-            UserIntent::SelectSettingsPanel { .. }
-            | UserIntent::SetLaunchAtLogin { .. }
-            | UserIntent::SetShowTopCapsule { .. }
-            | UserIntent::SetAutomaticSpeech { .. }
-            | UserIntent::SetQuietHours { .. }
-            | UserIntent::SetAnnouncesTurnFinish { .. }
-            | UserIntent::SetPrefixMode { .. }
-            | UserIntent::SetDecisionTriageEnabled { .. } => {
-                self.settings = true;
-            }
-            UserIntent::SetShowMenuBar { .. } => {
-                self.settings = true;
-                self.menu_bar = true;
-            }
-            UserIntent::CompleteOnboarding | UserIntent::DeferOnboarding => {
-                self.onboarding = true;
-                self.settings = true;
-            }
-            UserIntent::SetBroadcastMode { .. } => {
-                self.menu_bar = true;
-                self.bulletin = true;
-                self.settings = true;
-                if pre.queued_len > 0 {
-                    self.now_playing = true;
-                    self.recent_deliveries = true;
-                    self.lineup_wall = true;
-                    self.onboarding = true;
-                }
-            }
-            UserIntent::SetBulletinSurface { .. }
-            | UserIntent::SetBulletinCapacity { .. }
-            | UserIntent::SetBulletinAnchor { .. } => {
-                self.bulletin = true;
-                self.settings = true;
-            }
-            UserIntent::SetBulletinStyle { .. } => {
-                self.settings = true;
-                if pre.reports_len > 0 {
-                    self.now_playing = true;
-                }
-            }
-            UserIntent::ActivateBulletinSlip { .. }
-            | UserIntent::DismissBulletinSlip { .. }
-            | UserIntent::ClearVisitedBulletins
-            | UserIntent::ClearAllBulletins => {
-                self.bulletin = true;
-                self.menu_bar = true;
-            }
-            UserIntent::SetBulletinOverflowExpanded { .. }
-            | UserIntent::SetNotchTrayExpanded { .. } => {
-                self.bulletin = true;
-            }
-            UserIntent::SetAutoCheckUpdates { .. }
-            | UserIntent::CheckForUpdates
-            | UserIntent::DownloadUpdate
-            | UserIntent::InstallUpdateAndRelaunch
-            | UserIntent::DismissUpdateError => {
-                self.settings = true;
-                self.menu_bar = true;
-            }
-        }
-    }
-
-    fn fill_workbench_intent(
-        &mut self,
-        core: &HostRuntimeCore,
-        pre: &PreStepSnapshot,
-        ui: &WorkbenchUiIntent,
-    ) {
-        match ui {
-            WorkbenchUiIntent::SelectLineupPlatform { .. }
-            | WorkbenchUiIntent::SetLineupLifecycleFilter { .. }
-            | WorkbenchUiIntent::SetLineupSearchQuery { .. } => {
-                self.lineup_wall = true;
-            }
-            WorkbenchUiIntent::SelectLineupSpeaker { speaker } => {
-                self.probed_speaker = speaker.clone();
-                self.lineup_wall = true;
-                self.voice_drawer = true;
-            }
-            WorkbenchUiIntent::CloseVoiceDrawer
-            | WorkbenchUiIntent::SelectDrawerTab { .. }
-            | WorkbenchUiIntent::ToggleDrawerComboField { .. }
-            | WorkbenchUiIntent::SetDrawerVoiceSearch { .. } => {
-                self.voice_drawer = true;
-            }
-            WorkbenchUiIntent::SelectSettingsTab { .. }
-            | WorkbenchUiIntent::InspectSettingsPlatform { .. }
-            | WorkbenchUiIntent::SelectStatusFilter { .. } => {
-                self.settings = true;
-            }
-            WorkbenchUiIntent::AdvanceOnboardingStep { .. } => {
-                self.onboarding = true;
-            }
-            WorkbenchUiIntent::ToggleMenuPanel
-            | WorkbenchUiIntent::ApplicationReopen { .. }
-            | WorkbenchUiIntent::DismissCapsule { .. } => {}
-            WorkbenchUiIntent::TriggerShortcut { shortcut } => match shortcut {
-                ShellShortcut::Search | ShellShortcut::LineupToggle => {}
-                ShellShortcut::SettingsOpen => {
-                    self.explicit_open = Some(ShellWindowId::Settings);
-                }
-                ShellShortcut::PlaybackTogglePause => {
-                    self.menu_bar = true;
-                    self.now_playing = true;
-                    self.onboarding = true;
-                }
-                ShellShortcut::PlaybackSkip => {
-                    self.menu_bar = true;
-                    self.now_playing = true;
-                    self.recent_deliveries = true;
-                    self.lineup_wall = true;
-                    self.onboarding = true;
-                }
-                ShellShortcut::PlaybackQuiet => self.mark_quiet_toggle(pre),
-            },
-            WorkbenchUiIntent::IngestReport { event } => {
-                self.probed_speaker = Some(event.agent.clone());
-                self.menu_bar = true;
-                self.now_playing = true;
-                self.recent_deliveries = true;
-                self.bulletin = !event.is_opening;
-                self.lineup_wall = true;
-                self.voice_drawer = true;
-                self.onboarding = true;
-                if core
-                    .session
-                    .machine
-                    .visible_windows
-                    .contains(&ShellWindowId::Settings)
-                {
-                    self.settings = true;
-                }
-            }
-            WorkbenchUiIntent::PlaybackTransition { .. } => {
-                self.menu_bar = true;
-                self.now_playing = true;
-                self.recent_deliveries = true;
-                self.lineup_wall = true;
-                self.onboarding = true;
-            }
         }
     }
 }
@@ -610,18 +344,18 @@ pub fn project_workbench_patch(
     let phase = (need_menu_bar || need_now_playing).then(|| core.session.core.playback_phase());
 
     let bulletin = need_bulletin.then(|| project_bulletin_overlay(core));
-    let menu_bar = need_menu_bar.then(|| {
+    let menu_bar = phase.as_ref().filter(|_| need_menu_bar).map(|phase| {
         let unread = bulletin
             .as_ref()
             .map(|b| b.unread_count)
             .unwrap_or_else(|| core.session.core.ephemeral.bulletin_board.unread_count());
         let pending = core.session.core.ephemeral.queued_report_ids.len();
         let include_chips = full_baseline || revs.persona_chips > effective_since;
-        project_menu_bar(core, phase.as_ref().unwrap(), pending, unread, include_chips)
+        project_menu_bar(core, phase, pending, unread, include_chips)
     });
-    let now_playing = need_now_playing.then(|| {
-        let is_paused = core.session.core.ephemeral.is_paused || core.session.machine.is_paused;
-        project_now_playing(core, phase.as_ref().unwrap(), is_paused)
+    let now_playing = phase.as_ref().filter(|_| need_now_playing).map(|phase| {
+        let is_paused = core.session.core.ephemeral.is_paused;
+        project_now_playing(core, phase, is_paused)
     });
     let recent_deliveries = need_recent.then(|| project_recent_deliveries(core));
     let capsule = need_capsule.then(|| core.session.machine.capsule.clone());
@@ -631,9 +365,12 @@ pub fn project_workbench_patch(
         .as_ref()
         .map(|s| s.platforms.as_slice())
         .or(platforms.as_deref());
-    let settings = need_settings
-        .then(|| project_settings_with_license(core, plat_slice.unwrap(), full_baseline));
-    let onboarding = need_onboarding.then(|| project_onboarding(core, plat_slice.unwrap()));
+    let settings = plat_slice
+        .filter(|_| need_settings)
+        .map(|plats| project_settings_with_license(core, plats, full_baseline));
+    let onboarding = plat_slice
+        .filter(|_| need_onboarding)
+        .map(|plats| project_onboarding(core, plats));
     let shell = need_shell.then(|| ShellStatePatch {
         activation_policy: core.session.machine.activation_policy(),
         visible_windows: core.session.machine.visible_windows.iter().copied().collect(),

@@ -10,7 +10,8 @@ use sonori_host_api::{
     sonori_runtime_poll_surface_patch_json, sonori_runtime_snapshot_json,
     sonori_runtime_wakeup_fd, sonori_string_free, DrawerComboField, DrawerTabId, SettingsTabId,
     SuzuBellState, WorkbenchSnapshot, WorkbenchSurfacePatch, SONORI_HOST_API_VERSION,
-    SONORI_STATUS_ERR_JSON, SONORI_STATUS_ERR_NULL_PTR, SONORI_STATUS_OK,
+    SONORI_STATUS_ERR_JSON, SONORI_STATUS_ERR_NULL_PTR, SONORI_STATUS_ERR_VALIDATION,
+    SONORI_STATUS_OK,
 };
 use std::ffi::{CStr, CString};
 use std::ptr;
@@ -47,6 +48,9 @@ mod lineup;
 
 #[path = "c_abi_roundtrip/surface_patch.rs"]
 mod surface_patch;
+
+#[path = "c_abi_roundtrip/bulletin.rs"]
+mod bulletin;
 
 #[test]
 fn c_abi_version_and_null_pointer_safety() {
@@ -138,7 +142,7 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
             .count(),
         1
     );
-    assert_eq!(initial.menu_bar.persona_chips.len(), 7);
+    assert_eq!(initial.menu_bar.persona_chips.as_ref().unwrap().len(), 7);
     assert_eq!(initial.voice_drawer.style_groups.len(), 2);
     assert_eq!(initial.voice_drawer.style_groups[0].items.len(), 3);
     assert_eq!(initial.voice_drawer.style_groups[1].items.len(), 4);
@@ -260,7 +264,7 @@ fn c_abi_intent_roundtrip_bell_states_and_monotonic_revision() {
             json!({
                 "intent": "setSpeakerVoice",
                 "speaker": agent,
-                "voice_id": "openai:marin"
+                "voiceId": "openai:marin"
             })
         ),
         SONORI_STATUS_OK
@@ -445,7 +449,7 @@ fn c_abi_credential_vault_actions_and_error_codes() {
     assert_eq!(cred_action_json(rt, json!({ "action": "refreshCredentials" })), SONORI_STATUS_OK);
     assert!(matches!(provider_state(&read_snapshot(rt), VoiceProvider::Deepseek), ProviderConnectionState::IsolatedReady { .. }));
 
-    assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "grok", "secret": "   " })), SONORI_STATUS_ERR_JSON);
+    assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "grok", "secret": "   " })), SONORI_STATUS_ERR_VALIDATION);
     let malformed = CString::new("{malformed").unwrap();
     assert_eq!(
         unsafe { sonori_runtime_dispatch_intent_json(rt, malformed.as_ptr()) },
@@ -460,307 +464,126 @@ fn c_abi_credential_vault_actions_and_error_codes() {
 }
 
 #[test]
-fn c_abi_silent_bulletin_projects_bell_state_overflow_and_non_dismissing_jump() {
-    let cfg = CString::new(json!({ "uiSmokeTest": true, "lineupPreview": true }).to_string()).unwrap();
+fn c_abi_atomic_navigation_search_focus_retry_preview_and_launch_policy() {
+    let cfg = CString::new(
+        json!({
+            "uiSmokeTest": true,
+            "args": ["--qa-lifetime-seconds=45"]
+        })
+        .to_string(),
+    )
+    .unwrap();
     let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
     assert!(!rt.is_null());
 
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "setBroadcastMode", "mode": "silentBulletin" })),
-        SONORI_STATUS_OK
-    );
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "setPlatformEnabled", "platform_id": "codex", "enabled": true })),
-        SONORI_STATUS_OK
-    );
+    let initial = read_snapshot(rt);
+    assert_eq!(initial.launch_policy.hold_duration_seconds, Some(45));
+    assert!(initial.launch_policy.should_run_resident_loop);
 
-    let snap_silent = read_snapshot(rt);
-    assert_eq!(snap_silent.menu_bar.bell_state, SuzuBellState::SilentBulletin);
-    assert_eq!(snap_silent.menu_bar.status_headline, "静音简报");
-    assert!(!snap_silent.bulletin.is_visible);
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "openSettingsTo", "tab": "platforms", "platformId": "codex" })
+        ),
+        SONORI_STATUS_OK
+    );
+    let snap_settings = read_snapshot(rt);
+    assert!(snap_settings.visible_windows.contains(&ShellWindowId::Settings));
+    assert!(snap_settings
+        .settings
+        .sidebar_items
+        .iter()
+        .any(|item| item.id == SettingsTabId::Platforms && item.is_selected));
+    assert!(snap_settings
+        .settings
+        .platforms
+        .items
+        .iter()
+        .any(|p| p.id == "codex" && p.is_inspected));
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "openLineupTo", "platformId": "codex" })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "triggerShortcut", "shortcut": "search" })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "clearSearchFocus" })),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "windowBecameKey", "window": "lineup" })),
+        SONORI_STATUS_OK
+    );
+    let snap_lineup = read_snapshot(rt);
+    assert!(snap_lineup.visible_windows.contains(&ShellWindowId::Lineup));
+    assert_eq!(snap_lineup.key_window, Some(ShellWindowId::Lineup));
+    assert!(!snap_lineup.lineup_wall.is_search_focused);
 
     let agent = SpeakerIdentity {
         source: "codex".to_string(),
-        session_id: "project:/Users/dev/sonori".to_string(),
-    };
-    for idx in 1..=4 {
-        let sid = format!("sess-000{idx}");
-        let ev = IngestEvent {
-            report_id: format!("sb-rep-{idx}"),
-            agent: agent.clone(),
-            is_opening: false,
-            body_text: format!("会话 {idx} 已完成重构与测试。"),
-            task_context: Some("本轮指令=重构模块 | 执行动作=edit,check".to_string()),
-            locator: Some(sonori_contract::SessionLocator {
-                conversation_key: sonori_contract::ConversationKey::new("codex", &sid),
-                cwd: Some("/Users/dev/sonori".to_string()),
-                thread_id: Some(sid),
-                ..Default::default()
-            }),
-            occurred_at_secs: 1_700_000_500 + idx,
-            received_at_secs: 1_700_000_500 + idx,
-            source_time_unknown: false, prepared_status: false,
-        };
-        assert_eq!(
-            dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
-            SONORI_STATUS_OK
-        );
-    }
-
-    let snap_loaded = read_snapshot(rt);
-    assert!(snap_loaded.bulletin.is_visible);
-    assert_eq!(snap_loaded.bulletin.visible_slips.len(), 3);
-    assert_eq!(snap_loaded.bulletin.overflow_total, 1);
-    assert_eq!(snap_loaded.bulletin.unread_count, 4);
-    assert_eq!(snap_loaded.bulletin.overflow_badge_label.as_deref(), Some("+1 待阅"));
-    assert_eq!(snap_loaded.menu_bar.status_headline, "静音简报 · 4 待阅");
-    assert_eq!(snap_loaded.bulletin.visible_slips[0].session_disambiguator.as_deref(), Some("#0004"));
-
-    assert_eq!(
-        dispatch_json(
-            rt,
-            json!({
-                "intent": "activateBulletinSlip",
-                "conversation_key": { "platform": "codex", "sessionKey": "sess-0004" }
-            })
-        ),
-        SONORI_STATUS_OK
-    );
-    let snap_jumped = read_snapshot(rt);
-    assert_eq!(snap_jumped.bulletin.visible_slips.len(), 3);
-    assert_eq!(
-        snap_jumped.bulletin.visible_slips[0].read_state,
-        sonori_contract::SlipReadState::Visited
-    );
-    assert_eq!(snap_jumped.bulletin.unread_count, 3);
-
-    let supersede_slot2 = IngestEvent {
-        report_id: "sb-rep-2-turn2".to_string(),
-        agent,
-        is_opening: false,
-        body_text: "第二槽位新进展已送达。".to_string(),
-        task_context: None,
-        locator: Some(sonori_contract::SessionLocator {
-            conversation_key: sonori_contract::ConversationKey::new("codex", "sess-0002"),
-            thread_id: Some("sess-0002".to_string()),
-            ..Default::default()
-        }),
-        occurred_at_secs: 1_700_000_999,
-        received_at_secs: 1_700_000_999,
-        source_time_unknown: false, prepared_status: false,
-    };
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "ingestReport", "event": supersede_slot2 })),
-        SONORI_STATUS_OK
-    );
-    let snap_superseded = read_snapshot(rt);
-    assert!(snap_superseded.bulletin.collapsed_badge_headline.contains("第二槽位新进展已送达"));
-
-    unsafe { sonori_runtime_destroy(rt) };
-}
-
-#[test]
-fn c_abi_hiding_menu_bar_closes_open_menu_panel_and_close_window_is_idempotent() {
-    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
-    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
-    assert!(!rt.is_null());
-
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "toggleMenuPanel" })),
-        SONORI_STATUS_OK
-    );
-    let snap_open = read_snapshot(rt);
-    assert!(snap_open.menu_bar.is_panel_open);
-    assert!(snap_open.visible_windows.contains(&ShellWindowId::MenuPanelPreview));
-
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "setShowMenuBar", "show": false })),
-        SONORI_STATUS_OK
-    );
-    let snap_hidden = read_snapshot(rt);
-    assert!(!snap_hidden.menu_bar.is_panel_open);
-    assert!(!snap_hidden.visible_windows.contains(&ShellWindowId::MenuPanelPreview));
-
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "setShowMenuBar", "show": true })),
-        SONORI_STATUS_OK
-    );
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "toggleMenuPanel" })),
-        SONORI_STATUS_OK
-    );
-    let snap_reopened = read_snapshot(rt);
-    assert!(snap_reopened.menu_bar.is_panel_open);
-
-    assert_eq!(
-        dispatch_json(
-            rt,
-            json!({ "intent": "closeWindow", "window": "menuPanelPreview" })
-        ),
-        SONORI_STATUS_OK
-    );
-    let snap_closed1 = read_snapshot(rt);
-    assert!(!snap_closed1.menu_bar.is_panel_open);
-
-    assert_eq!(
-        dispatch_json(
-            rt,
-            json!({ "intent": "closeWindow", "window": "menuPanelPreview" })
-        ),
-        SONORI_STATUS_OK
-    );
-    let snap_closed2 = read_snapshot(rt);
-    assert!(!snap_closed2.menu_bar.is_panel_open);
-
-    let agent = SpeakerIdentity {
-        source: "codex".to_string(),
-        session_id: "project:/Users/dev/p1".to_string(),
+        session_id: "project:/Users/dev/retry".to_string(),
     };
     assert_eq!(
         dispatch_json(
             rt,
-            json!({
-                "intent": "setPlatformEnabled",
-                "platform_id": "codex",
-                "enabled": true
-            })
+            json!({ "intent": "setPlatformEnabled", "platformId": "codex", "enabled": true })
         ),
         SONORI_STATUS_OK
     );
-    let ev1 = IngestEvent {
-        report_id: "rep-cap-1".to_string(),
-        agent: agent.clone(),
-        is_opening: false,
-        body_text: "第一条胶囊测试。".to_string(),
-        task_context: None,
-        locator: None,
-        occurred_at_secs: 1_700_000_100,
-        received_at_secs: 1_700_000_100,
-        source_time_unknown: false, prepared_status: false,
-    };
     assert_eq!(
-        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev1 })),
-        SONORI_STATUS_OK
-    );
-    let snap_c1 = read_snapshot(rt);
-    assert!(snap_c1.capsule.is_visible);
-    let gen1 = snap_c1.capsule.dismissal_generation;
-
-    let ev2 = IngestEvent {
-        report_id: "rep-cap-2".to_string(),
-        agent,
-        is_opening: false,
-        body_text: "第二条胶囊测试。".to_string(),
-        task_context: None,
-        locator: None,
-        occurred_at_secs: 1_700_000_101,
-        received_at_secs: 1_700_000_101,
-        source_time_unknown: false, prepared_status: false,
-    };
-    assert_eq!(
-        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev2 })),
-        SONORI_STATUS_OK
-    );
-    let snap_c2 = read_snapshot(rt);
-    assert!(snap_c2.capsule.is_visible);
-    let gen2 = snap_c2.capsule.dismissal_generation;
-    assert_ne!(gen1, gen2);
-
-    assert_eq!(
-        dispatch_json(
-            rt,
-            json!({ "intent": "dismissCapsule", "generation": gen1 })
-        ),
-        SONORI_STATUS_OK
-    );
-    let snap_stale = read_snapshot(rt);
-    assert!(snap_stale.capsule.is_visible);
-
-    assert_eq!(
-        dispatch_json(
-            rt,
-            json!({ "intent": "dismissCapsule", "generation": gen2 })
-        ),
-        SONORI_STATUS_OK
-    );
-    let snap_dismissed = read_snapshot(rt);
-    assert!(!snap_dismissed.capsule.is_visible);
-
-    assert_eq!(
-        dispatch_json(
-            rt,
-            json!({ "intent": "dismissCapsule", "generation": gen2 })
-        ),
-        SONORI_STATUS_OK
-    );
-    let snap_dismissed_again = read_snapshot(rt);
-    assert!(!snap_dismissed_again.capsule.is_visible);
-
-    unsafe { sonori_runtime_destroy(rt) };
-}
-
-#[test]
-fn c_abi_silent_bulletin_stop_playback_does_not_overwrite_skipped_with_played() {
-    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
-    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
-    assert!(!rt.is_null());
-
-    let agent = SpeakerIdentity {
-        source: "codex".to_string(),
-        session_id: "project:/Users/dev/p1".to_string(),
-    };
-    assert_eq!(
-        dispatch_json(
-            rt,
-            json!({
-                "intent": "setPlatformEnabled",
-                "platform_id": "codex",
-                "enabled": true
-            })
-        ),
+        dispatch_json(rt, json!({ "intent": "previewSpeaker", "speaker": agent })),
         SONORI_STATUS_OK
     );
 
     let ev = IngestEvent {
-        report_id: "rep-silent-1".to_string(),
+        report_id: "rep-retry-1".to_string(),
         agent,
         is_opening: false,
-        body_text: "准备播报的内容。".to_string(),
+        body_text: "重试播报测试。".to_string(),
         task_context: None,
         locator: None,
-        occurred_at_secs: 1_700_000_200,
-        received_at_secs: 1_700_000_200,
-        source_time_unknown: false, prepared_status: false,
+        occurred_at_secs: 1_700_000_700,
+        received_at_secs: 1_700_000_700,
+        source_time_unknown: false,
+        prepared_status: false,
     };
     assert_eq!(
         dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
         SONORI_STATUS_OK
     );
-
     assert_eq!(
         dispatch_json(
             rt,
             json!({
-                "intent": "setBroadcastMode",
-                "mode": "silentBulletin"
+                "intent": "playbackTransition",
+                "transition": {
+                    "transition": "failed",
+                    "reportId": "rep-retry-1",
+                    "generation": GenerationId(99),
+                    "reasonCode": "合成超时"
+                }
             })
         ),
         SONORI_STATUS_OK
     );
+    let snap_failed = read_snapshot(rt);
+    assert!(matches!(
+        snap_failed.now_playing.phase,
+        sonori_contract::PlaybackPhase::Failed { .. }
+    ));
 
-    let snap_after_mode = read_snapshot(rt);
     assert_eq!(
-        snap_after_mode.recent_deliveries[0].playback_state,
-        sonori_contract::ReportPlaybackState::Skipped
+        dispatch_json(rt, json!({ "intent": "retryReport", "reportId": "rep-retry-1" })),
+        SONORI_STATUS_OK
     );
-
-    std::thread::sleep(std::time::Duration::from_millis(120));
-
-    let snap_after_wait = read_snapshot(rt);
-    assert_eq!(
-        snap_after_wait.recent_deliveries[0].playback_state,
-        sonori_contract::ReportPlaybackState::Skipped
-    );
+    let snap_retried = read_snapshot(rt);
+    assert!(!matches!(
+        snap_retried.now_playing.phase,
+        sonori_contract::PlaybackPhase::Failed { .. }
+    ));
 
     unsafe { sonori_runtime_destroy(rt) };
 }

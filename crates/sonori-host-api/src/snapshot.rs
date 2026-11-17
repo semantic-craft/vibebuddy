@@ -4,10 +4,9 @@ use crate::snapshot_settings::{OnboardingSnapshot, ShellSettingsSnapshot};
 use crate::state::SuzuBellState;
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    ActivationPolicy, BroadcastMode, PlaybackPhase, QuietMode, ReportPlaybackState, ShellWindowId,
-    SpeakerIdentity, StyleCategory,
+    ActivationPolicy, BroadcastMode, CapsulePanelState, LaunchPolicySnapshot, PlaybackPhase,
+    QuietMode, ReportPlaybackState, ShellWindowId, SpeakerIdentity, StyleCategory,
 };
-use sonori_macos_sys::CapsulePanelState;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,7 +50,8 @@ pub struct MenuBarSnapshot {
     pub broadcast_mode: BroadcastMode,
     pub unread_bulletin_count: usize,
     pub global_persona_id: Option<String>,
-    pub persona_chips: Vec<PersonaChipSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona_chips: Option<Vec<PersonaChipSnapshot>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_pill: Option<MenuBarUpdatePillSnapshot>,
     pub ax_menu_icon: String,
@@ -107,6 +107,7 @@ pub struct WorkbenchSnapshot {
     pub voice_drawer: VoiceDrawerSnapshot,
     pub settings: ShellSettingsSnapshot,
     pub onboarding: OnboardingSnapshot,
+    pub launch_policy: LaunchPolicySnapshot,
     #[serde(default)]
     pub relaunch_requested: bool,
 }

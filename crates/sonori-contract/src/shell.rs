@@ -1,8 +1,21 @@
-use serde::{Deserialize, Serialize};
-use sonori_contract::{
-    ActivationPolicy, GenerationId, HostTransition, SettingsPanelId, ShellShortcut, ShellWindowId,
+use crate::intents::{
+    ActivationPolicy, GenerationId, HostTransition, SettingsTabId, ShellShortcut, ShellWindowId,
 };
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Resolved CLI launch and runtime hold policy exposed to the native host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPolicySnapshot {
+    pub version_json_only: bool,
+    pub ui_smoke_test: bool,
+    pub is_preview: bool,
+    pub is_isolated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_duration_seconds: Option<u64>,
+    pub should_run_resident_loop: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,8 +83,8 @@ impl CapsulePanelState {
     }
 
     pub fn compute_frame(&self, visible_frame: ScreenRect) -> ScreenRect {
-        let width = Self::DEFAULT_WIDTH
-            .min((visible_frame.width - Self::HORIZONTAL_MARGIN).max(120.0));
+        let width =
+            Self::DEFAULT_WIDTH.min((visible_frame.width - Self::HORIZONTAL_MARGIN).max(120.0));
         let x = visible_frame.mid_x() - width * 0.5;
         let y = visible_frame.max_y() - Self::TOP_OFFSET;
         ScreenRect::new(x, y, width, Self::DEFAULT_HEIGHT)
@@ -147,18 +160,19 @@ impl CapsulePanelState {
     }
 }
 
+/// Pure window/panel/capsule state machine for the native macOS host shell.
+///
+/// Pause and quiet/DND state live exclusively in `CoreState.ephemeral`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostShellMachine {
     pub visible_windows: BTreeSet<ShellWindowId>,
     pub key_window: Option<ShellWindowId>,
     pub window_instance_ids: BTreeMap<ShellWindowId, u64>,
     next_instance_id: u64,
-    pub active_settings_panel: SettingsPanelId,
-    pub remembered_settings_panel: SettingsPanelId,
+    pub active_settings_tab: SettingsTabId,
+    pub remembered_settings_tab: SettingsTabId,
     pub show_menu_bar: bool,
     pub status_item_registered: bool,
-    pub manual_dnd: bool,
-    pub is_paused: bool,
     pub is_search_focused: bool,
     pub skip_count: u64,
     pub frontmost_pid: u32,
@@ -172,12 +186,10 @@ impl Default for HostShellMachine {
             key_window: None,
             window_instance_ids: BTreeMap::new(),
             next_instance_id: 1,
-            active_settings_panel: SettingsPanelId::General,
-            remembered_settings_panel: SettingsPanelId::General,
+            active_settings_tab: SettingsTabId::General,
+            remembered_settings_tab: SettingsTabId::General,
             show_menu_bar: true,
             status_item_registered: true,
-            manual_dnd: false,
-            is_paused: false,
             is_search_focused: false,
             skip_count: 0,
             frontmost_pid: std::process::id(),
@@ -193,7 +205,7 @@ impl HostShellMachine {
     }
 
     pub fn settings_window_title(&self) -> &'static str {
-        self.active_settings_panel.title()
+        self.active_settings_tab.title()
     }
 
     pub fn window_instance_id(&self, window: ShellWindowId) -> Option<u64> {
@@ -214,9 +226,9 @@ impl HostShellMachine {
                     self.close_window_internal(w);
                 }
             }
-            HostTransition::SelectSettingsPanel { panel } => {
-                self.active_settings_panel = panel;
-                self.remembered_settings_panel = panel;
+            HostTransition::SelectSettingsTab { tab } => {
+                self.active_settings_tab = tab;
+                self.remembered_settings_tab = tab;
             }
             HostTransition::SetShowMenuBar { show } => {
                 self.show_menu_bar = show;
@@ -226,14 +238,13 @@ impl HostShellMachine {
                 }
             }
             HostTransition::SetManualDoNotDisturb { enabled } => {
-                self.manual_dnd = enabled;
                 self.capsule.on_dnd_changed(enabled);
             }
             HostTransition::ShowCapsule {
                 speaker_title,
                 text,
             } => {
-                self.capsule.show(speaker_title, text, self.manual_dnd);
+                self.capsule.show(speaker_title, text, false);
             }
             HostTransition::HideCapsule => {
                 self.capsule.hide();
@@ -256,16 +267,10 @@ impl HostShellMachine {
                     self.close_window_internal(ShellWindowId::MenuPanelPreview);
                     self.open_window_internal(ShellWindowId::Settings);
                 }
-                ShellShortcut::PlaybackTogglePause => {
-                    self.is_paused = !self.is_paused;
-                }
                 ShellShortcut::PlaybackSkip => {
                     self.skip_count += 1;
                 }
-                ShellShortcut::PlaybackQuiet => {
-                    self.manual_dnd = !self.manual_dnd;
-                    self.capsule.on_dnd_changed(self.manual_dnd);
-                }
+                ShellShortcut::PlaybackTogglePause | ShellShortcut::PlaybackQuiet => {}
             },
             HostTransition::ApplicationReopen {
                 has_visible_windows,
@@ -307,15 +312,11 @@ impl HostShellMachine {
         speaker_title: impl Into<String>,
         text: impl Into<String>,
         source_platform: Option<String>,
+        manual_dnd: bool,
         now_secs: i64,
     ) -> GenerationId {
-        self.capsule.show_timed(
-            speaker_title,
-            text,
-            source_platform,
-            self.manual_dnd,
-            now_secs,
-        )
+        self.capsule
+            .show_timed(speaker_title, text, source_platform, manual_dnd, now_secs)
     }
 
     pub fn expire_capsule_if_due(&mut self, generation: GenerationId, now_secs: i64) -> bool {
@@ -327,12 +328,13 @@ impl HostShellMachine {
             return;
         }
         if window.is_shell_window() {
-            self.visible_windows.remove(&ShellWindowId::MenuPanelPreview);
+            self.visible_windows
+                .remove(&ShellWindowId::MenuPanelPreview);
             self.window_instance_ids
                 .remove(&ShellWindowId::MenuPanelPreview);
         }
         if window == ShellWindowId::Settings {
-            self.active_settings_panel = self.remembered_settings_panel;
+            self.active_settings_tab = self.remembered_settings_tab;
         }
         if !self.visible_windows.contains(&window) {
             let id = self.next_instance_id;

@@ -70,7 +70,10 @@ pub fn spawn_credential_worker(
     let cred_event_tx = cred_event_tx.into();
     let (vault, env_managed) = if let Some((dev_vault, seeded)) = try_init_dev_env_vault(is_isolated) {
         for (provider, secret) in seeded {
-            cred_cache.lock().unwrap().insert(provider, secret);
+            cred_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(provider, secret);
             let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
                 provider,
                 state: ProviderConnectionState::Verified { env_managed: true },
@@ -134,15 +137,24 @@ fn apply_read_status(
 ) -> (ProviderConnectionState, Option<String>) {
     match status {
         CredentialReadStatus::Loaded(secret) if !secret.trim().is_empty() => {
-            cache.lock().unwrap().insert(provider, secret);
+            cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(provider, secret);
             (ProviderConnectionState::Verified { env_managed }, None)
         }
         CredentialReadStatus::Loaded(_) | CredentialReadStatus::Missing => {
-            cache.lock().unwrap().remove(&provider);
+            cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&provider);
             (ProviderConnectionState::NotConnected, None)
         }
         CredentialReadStatus::Denied(code) => {
-            cache.lock().unwrap().remove(&provider);
+            cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&provider);
             (
                 ProviderConnectionState::KeychainReadDenied,
                 Some(format!(
@@ -152,7 +164,10 @@ fn apply_read_status(
             )
         }
         CredentialReadStatus::TimedOut => {
-            cache.lock().unwrap().remove(&provider);
+            cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&provider);
             (
                 ProviderConnectionState::KeychainTimedOut,
                 Some(format!("读取 {} 钥匙串密钥超时", provider.slug())),
@@ -219,7 +234,7 @@ fn mark_applied_and_check_latest(
     gen: u64,
 ) -> bool {
     let Some(gens) = cred_gens else { return true };
-    let mut map = gens.lock().unwrap();
+    let mut map = gens.lock().unwrap_or_else(|e| e.into_inner());
     let entry = map.entry(provider).or_insert((0, 0));
     entry.1 = entry.1.max(gen);
     entry.0 == gen
@@ -229,7 +244,7 @@ fn snapshot_cred_gens(cred_gens: &Option<CredGenMap>) -> BTreeMap<VoiceProvider,
     let Some(gens) = cred_gens else {
         return BTreeMap::new();
     };
-    gens.lock().unwrap().clone()
+    gens.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 fn cred_gen_changed(
@@ -240,7 +255,7 @@ fn cred_gen_changed(
     let Some(gens) = cred_gens else {
         return false;
     };
-    let map = gens.lock().unwrap();
+    let map = gens.lock().unwrap_or_else(|e| e.into_inner());
     let current = map.get(&provider).copied().unwrap_or((0, 0));
     let initial = start.get(&provider).copied().unwrap_or((0, 0));
     current.0 != current.1 || current != initial
@@ -259,7 +274,10 @@ fn apply_bundle_refresh(
             continue;
         }
         let (state, error) = if refresh.pending_legacy_migrations.contains(&provider) {
-            cache.lock().unwrap().remove(&provider);
+            cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&provider);
             (
                 ProviderConnectionState::KeychainReadDenied,
                 Some(format!(
@@ -321,7 +339,10 @@ fn spawn_credential_worker_loop(
                         }
                         match save_res {
                             Ok(()) => {
-                                cred_cache.lock().unwrap().insert(provider, secret);
+                                cred_cache
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .insert(provider, secret);
                                 let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
                                     provider,
                                     state: ProviderConnectionState::Verified { env_managed },
@@ -347,7 +368,10 @@ fn spawn_credential_worker_loop(
                         }
                         match del_res {
                             Ok(()) => {
-                                cred_cache.lock().unwrap().remove(&provider);
+                                cred_cache
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .remove(&provider);
                                 let _ = cred_event_tx.send(RuntimeEvent::CredentialStatusUpdated {
                                     provider,
                                     state: ProviderConnectionState::NotConnected,

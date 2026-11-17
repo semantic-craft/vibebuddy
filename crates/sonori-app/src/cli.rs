@@ -1,3 +1,4 @@
+use sonori_contract::LaunchPolicySnapshot;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -27,6 +28,21 @@ pub struct RuntimeHoldPolicy {
     pub orphan_grace: Duration,
 }
 
+fn next_flag_value<'a>(
+    flag: &str,
+    inline: Option<&'a str>,
+    raw: &'a [String],
+    idx: &mut usize,
+) -> Result<&'a str, String> {
+    if let Some(val) = inline {
+        return Ok(val);
+    }
+    *idx += 1;
+    raw.get(*idx)
+        .map(String::as_str)
+        .ok_or_else(|| format!("missing value for {flag}"))
+}
+
 impl CliArgs {
     pub fn parse_from<I, S>(iter: I) -> Result<Self, String>
     where
@@ -37,7 +53,12 @@ impl CliArgs {
         let mut args = Self::default();
         let mut idx = 0;
         while idx < raw.len() {
-            match raw[idx].as_str() {
+            let token = raw[idx].as_str();
+            let (flag, inline_val) = match token.split_once('=') {
+                Some((f, v)) => (f, Some(v)),
+                None => (token, None),
+            };
+            match flag {
                 "--version-json" => args.version_json = true,
                 "--ui-smoke-test" => args.ui_smoke_test = true,
                 "--lineup-preview" => args.lineup_preview = true,
@@ -52,47 +73,32 @@ impl CliArgs {
                 "--open-lineup" => args.open_lineup = true,
                 "--menu-bar-capture" => args.menu_bar_capture = true,
                 "--open-lineup-after" => {
-                    idx += 1;
-                    let val = raw
-                        .get(idx)
-                        .ok_or_else(|| "missing value for --open-lineup-after".to_string())?;
+                    let val = next_flag_value(flag, inline_val, &raw, &mut idx)?;
                     args.open_lineup_after_secs = Some(
                         val.parse::<f64>()
                             .map_err(|e| format!("invalid --open-lineup-after: {e}"))?,
                     );
                 }
                 "--qa-lifetime-seconds" => {
-                    idx += 1;
-                    let val = raw
-                        .get(idx)
-                        .ok_or_else(|| "missing value for --qa-lifetime-seconds".to_string())?;
+                    let val = next_flag_value(flag, inline_val, &raw, &mut idx)?;
                     args.qa_lifetime_seconds = Some(
                         val.parse::<u64>()
                             .map_err(|e| format!("invalid --qa-lifetime-seconds: {e}"))?,
                     );
                 }
                 "--data-directory" => {
-                    idx += 1;
-                    let val = raw
-                        .get(idx)
-                        .ok_or_else(|| "missing value for --data-directory".to_string())?;
+                    let val = next_flag_value(flag, inline_val, &raw, &mut idx)?;
                     args.data_directory = Some(PathBuf::from(val));
                 }
                 "--hook-port" => {
-                    idx += 1;
-                    let val = raw
-                        .get(idx)
-                        .ok_or_else(|| "missing value for --hook-port".to_string())?;
+                    let val = next_flag_value(flag, inline_val, &raw, &mut idx)?;
                     args.hook_port = Some(
                         val.parse::<u16>()
                             .map_err(|e| format!("invalid --hook-port: {e}"))?,
                     );
                 }
                 "--hook-token-file" => {
-                    idx += 1;
-                    let val = raw
-                        .get(idx)
-                        .ok_or_else(|| "missing value for --hook-token-file".to_string())?;
+                    let val = next_flag_value(flag, inline_val, &raw, &mut idx)?;
                     args.hook_token_file = Some(PathBuf::from(val));
                 }
                 _ => {}
@@ -102,16 +108,16 @@ impl CliArgs {
         Ok(args)
     }
 
+    pub fn is_preview(&self) -> bool {
+        self.lineup_preview || self.onboarding_preview || self.hook_preview
+    }
+
     pub fn is_isolated(&self) -> bool {
-        self.ui_smoke_test
-            || self.installation_check
-            || self.lineup_preview
-            || self.onboarding_preview
-            || self.hook_preview
+        self.ui_smoke_test || self.installation_check || self.is_preview()
     }
 
     pub fn hold_duration(&self) -> Option<Duration> {
-        let is_preview = self.lineup_preview || self.onboarding_preview || self.hook_preview;
+        let is_preview = self.is_preview();
         match self.qa_lifetime_seconds {
             Some(0) => None,
             Some(secs) => Some(Duration::from_secs(secs)),
@@ -125,5 +131,56 @@ impl CliArgs {
             max_hold: self.hold_duration()?,
             orphan_grace: Duration::from_secs(5),
         })
+    }
+
+    pub fn launch_policy(&self) -> LaunchPolicySnapshot {
+        let hold_duration_seconds = self.hold_duration().map(|d| d.as_secs());
+        let should_run_resident_loop = if self.version_json {
+            false
+        } else if self.ui_smoke_test {
+            hold_duration_seconds.is_some()
+        } else {
+            true
+        };
+        LaunchPolicySnapshot {
+            version_json_only: self.version_json,
+            ui_smoke_test: self.ui_smoke_test,
+            is_preview: self.is_preview(),
+            is_isolated: self.is_isolated(),
+            hold_duration_seconds,
+            should_run_resident_loop,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_equals_syntax_for_qa_lifetime_seconds_and_computes_launch_policy() {
+        let parsed = CliArgs::parse_from([
+            "Sonori",
+            "--ui-smoke-test",
+            "--lineup-preview",
+            "--qa-lifetime-seconds=45",
+            "--hook-port=19800",
+        ])
+        .expect("parse equals flags");
+        assert_eq!(parsed.qa_lifetime_seconds, Some(45));
+        assert_eq!(parsed.hook_port, Some(19800));
+        assert_eq!(parsed.hold_duration(), Some(Duration::from_secs(45)));
+
+        let policy = parsed.launch_policy();
+        assert!(policy.is_isolated);
+        assert!(policy.is_preview);
+        assert!(policy.ui_smoke_test);
+        assert!(!policy.version_json_only);
+        assert_eq!(policy.hold_duration_seconds, Some(45));
+        assert!(policy.should_run_resident_loop);
+
+        let one_shot = CliArgs::parse_from(["Sonori", "--ui-smoke-test", "--qa-lifetime-seconds=0"])
+            .expect("parse zero lifetime");
+        assert!(!one_shot.launch_policy().should_run_resident_loop);
     }
 }

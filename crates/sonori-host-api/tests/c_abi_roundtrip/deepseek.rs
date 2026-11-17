@@ -20,7 +20,7 @@ fn deepseek_voices_are_selectable_and_share_the_editorial_provider() {
     assert_eq!(
         dispatch_json(
             rt,
-            json!({"intent":"setSpeakerVoice", "speaker":speaker, "voice_id":"deepseek:tide"})
+            json!({"intent":"setSpeakerVoice", "speaker":speaker, "voiceId":"deepseek:tide"})
         ),
         SONORI_STATUS_OK
     );

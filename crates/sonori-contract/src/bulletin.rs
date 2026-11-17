@@ -38,13 +38,13 @@ impl ScreenCorner {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CornerAnchor {
     Preset { corner: ScreenCorner },
     CustomNormalized {
-        #[serde(rename = "xMilli")] x_milli: u16,
-        #[serde(rename = "yMilli")] y_milli: u16,
-        #[serde(rename = "growDownward")] grow_downward: bool,
+        x_milli: u16,
+        y_milli: u16,
+        grow_downward: bool,
     },
 }
 

@@ -100,8 +100,7 @@ pub(crate) fn project_bulletin_overlay(core: &HostRuntimeCore) -> BulletinOverla
     let cfg = &core.session.core.settings.bulletin;
     let board = &core.session.core.ephemeral.bulletin_board;
     let part = board.partition(cfg.capacity);
-    let is_dnd = core.session.machine.manual_dnd
-        || !matches!(core.session.core.ephemeral.quiet_mode, QuietMode::Off);
+    let is_dnd = !matches!(core.session.core.ephemeral.quiet_mode, QuietMode::Off);
 
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for slip in &board.entries {

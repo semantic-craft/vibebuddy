@@ -61,18 +61,18 @@ impl SettingsPersister {
             Condvar::new(),
         ));
         let worker_state = Arc::clone(&state);
-        let join_handle = thread::Builder::new()
+        let spawn_res = thread::Builder::new()
             .name("sonori-settings-saver".to_string())
             .spawn(move || {
                 let _exit_guard = WorkerExitGuard(Arc::clone(&worker_state));
                 let (lock, cvar) = &*worker_state;
-                let mut slot = lock.lock().unwrap();
+                let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
                 loop {
                     while slot.dirty.is_none() {
                         if slot.shutdown {
                             return;
                         }
-                        slot = cvar.wait(slot).unwrap();
+                        slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
                     }
                     while !slot.shutdown && slot.flush_through_gen <= slot.flushed_gen {
                         let now = Instant::now();
@@ -80,10 +80,14 @@ impl SettingsPersister {
                         if now >= due {
                             break;
                         }
-                        let (next, _) = cvar.wait_timeout(slot, due - now).unwrap();
+                        let (next, _) = cvar
+                            .wait_timeout(slot, due - now)
+                            .unwrap_or_else(|e| e.into_inner());
                         slot = next;
                     }
-                    let settings = slot.dirty.take().unwrap();
+                    let Some(settings) = slot.dirty.take() else {
+                        continue;
+                    };
                     let target_gen = slot.write_gen;
                     slot.first_dirty_at = None;
                     slot.due_at = None;
@@ -91,7 +95,7 @@ impl SettingsPersister {
 
                     let res = StateBootstrap::save_domain_settings_atomically(&path, &settings);
 
-                    let mut guard = lock.lock().unwrap();
+                    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
                     guard.flushed_gen = guard.flushed_gen.max(target_gen);
                     guard.last_result = res.clone();
                     cvar.notify_all();
@@ -99,21 +103,31 @@ impl SettingsPersister {
 
                     let _ = event_tx.send(RuntimeEvent::SettingsPersisted { error: res.err() });
 
-                    slot = lock.lock().unwrap();
+                    slot = lock.lock().unwrap_or_else(|e| e.into_inner());
                 }
-            })
-            .expect("spawn sonori-settings-saver");
+            });
+        let join_handle = match spawn_res {
+            Ok(handle) => Some(handle),
+            Err(err) => {
+                let (lock, cvar) = &*state;
+                let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
+                slot.worker_exited = true;
+                slot.last_result = Err(format!("failed to spawn settings saver: {err}"));
+                cvar.notify_all();
+                None
+            }
+        };
         Self {
             state,
             debounce,
             max_defer,
-            join_handle: Some(join_handle),
+            join_handle,
         }
     }
 
     pub fn schedule(&self, settings: DomainSettings) {
         let (lock, cvar) = &*self.state;
-        let mut slot = lock.lock().unwrap();
+        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         let first = *slot.first_dirty_at.get_or_insert(now);
         slot.due_at = Some((now + self.debounce).min(first + self.max_defer));
@@ -124,7 +138,7 @@ impl SettingsPersister {
 
     pub fn flush(&self) -> Option<Result<(), String>> {
         let (lock, cvar) = &*self.state;
-        let mut slot = lock.lock().unwrap();
+        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
         if slot.write_gen == 0 {
             return None;
         }
@@ -133,7 +147,7 @@ impl SettingsPersister {
             slot.flush_through_gen = slot.flush_through_gen.max(target);
             cvar.notify_all();
             while slot.flushed_gen < target && !slot.worker_exited {
-                slot = cvar.wait(slot).unwrap();
+                slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
             }
         }
         Some(slot.last_result.clone())
@@ -143,14 +157,14 @@ impl SettingsPersister {
         if let Some(handle) = self.join_handle.take() {
             {
                 let (lock, cvar) = &*self.state;
-                let mut slot = lock.lock().unwrap();
+                let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
                 slot.shutdown = true;
                 slot.flush_through_gen = slot.flush_through_gen.max(slot.write_gen);
                 cvar.notify_all();
             }
             let _ = handle.join();
         }
-        let slot = self.state.0.lock().unwrap();
+        let slot = self.state.0.lock().unwrap_or_else(|e| e.into_inner());
         (slot.write_gen > 0).then(|| slot.last_result.clone())
     }
 }

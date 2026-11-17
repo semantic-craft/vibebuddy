@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,39 +18,47 @@ pub struct PlatformDescriptor {
     pub speaker_policy: SpeakerPolicy,
 }
 
+/// Returns a cached static slice of canonical platforms with zero per-call allocations.
+pub fn canonical_platforms_slice() -> &'static [PlatformDescriptor] {
+    static PLATFORMS: OnceLock<Vec<PlatformDescriptor>> = OnceLock::new();
+    PLATFORMS.get_or_init(|| {
+        vec![
+            PlatformDescriptor {
+                id: "codex".into(),
+                name: "Codex".into(),
+                requires_opt_in: false,
+                speaker_policy: SpeakerPolicy::Project,
+            },
+            PlatformDescriptor {
+                id: "deepseek-harness".into(),
+                name: "DeepSeek Harness".into(),
+                requires_opt_in: true,
+                speaker_policy: SpeakerPolicy::Platform,
+            },
+            PlatformDescriptor {
+                id: "antigravity".into(),
+                name: "Antigravity".into(),
+                requires_opt_in: true,
+                speaker_policy: SpeakerPolicy::Project,
+            },
+            PlatformDescriptor {
+                id: "grok-bot".into(),
+                name: "Grok Bot".into(),
+                requires_opt_in: true,
+                speaker_policy: SpeakerPolicy::Project,
+            },
+            PlatformDescriptor {
+                id: "herdr".into(),
+                name: "Herdr".into(),
+                requires_opt_in: true,
+                speaker_policy: SpeakerPolicy::Project,
+            },
+        ]
+    })
+}
+
 pub fn canonical_platforms() -> Vec<PlatformDescriptor> {
-    vec![
-        PlatformDescriptor {
-            id: "codex".into(),
-            name: "Codex".into(),
-            requires_opt_in: false,
-            speaker_policy: SpeakerPolicy::Project,
-        },
-        PlatformDescriptor {
-            id: "deepseek-harness".into(),
-            name: "DeepSeek Harness".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Platform,
-        },
-        PlatformDescriptor {
-            id: "antigravity".into(),
-            name: "Antigravity".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Project,
-        },
-        PlatformDescriptor {
-            id: "grok-bot".into(),
-            name: "Grok Bot".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Project,
-        },
-        PlatformDescriptor {
-            id: "herdr".into(),
-            name: "Herdr".into(),
-            requires_opt_in: true,
-            speaker_policy: SpeakerPolicy::Project,
-        },
-    ]
+    canonical_platforms_slice().to_vec()
 }
 
 pub fn is_canonical_platform(id: &str) -> bool {

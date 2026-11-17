@@ -1,11 +1,12 @@
 use crate::runtime::AsyncResidentRuntime;
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    canonical_platforms, ActivationPolicy, AxIdentifier, HostTransition, OnboardingStep,
-    SettingsPanelId, ShellShortcut, ShellWindowId, SpeakerIdentity,
+    canonical_platforms_slice, ActivationPolicy, AxIdentifier, CoreReducer, DomainCommand,
+    HostShellMachine, HostTransition, OnboardingStep, QuietMode, SettingsTabId, ShellShortcut,
+    ShellWindowId, SpeakerIdentity, UserIntent,
 };
 use sonori_domain::CoreState;
-use sonori_macos_sys::{HostShellMachine, MacosRuntimeProbe};
+use sonori_macos_sys::MacosRuntimeProbe;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Write;
@@ -84,7 +85,7 @@ pub struct SmokeRunner;
 impl SmokeRunner {
     pub fn execute(pid: u32, verification_domain: &str) -> SmokeReport {
         let mut machine = HostShellMachine::default();
-        let state = CoreState::default();
+        let mut state = CoreState::default();
         let snap = state.app_store_snapshot("zh-CN-XiaoxiaoNeural");
         let probe = MacosRuntimeProbe::verify_appkit_runtime();
         let runtime_ok = probe.is_healthy();
@@ -140,7 +141,7 @@ impl SmokeRunner {
         );
         machine.step(HostTransition::HideCapsule);
 
-        let menu_items = canonical_main_menu(machine.is_paused);
+        let menu_items = canonical_main_menu(state.ephemeral.is_paused);
         let has_cmd = |title: &str, key: &str, cmd: bool, shift: bool| {
             menu_items.iter().any(|item| {
                 item.title == title
@@ -163,7 +164,11 @@ impl SmokeRunner {
         record(
             "playbackPauseShortcut",
             has_cmd(
-                if machine.is_paused { "继续" } else { "暂停" },
+                if state.ephemeral.is_paused {
+                    "继续"
+                } else {
+                    "暂停"
+                },
                 " ",
                 true,
                 true,
@@ -175,30 +180,46 @@ impl SmokeRunner {
         );
         record("playbackQuietShortcut", has_cmd("勿扰", "d", true, true));
 
-        let paused_before = machine.is_paused;
+        let paused_before = state.ephemeral.is_paused;
         machine.step(HostTransition::TriggerShortcut {
             shortcut: ShellShortcut::PlaybackTogglePause,
         });
-        let paused_changed = machine.is_paused != paused_before;
+        state.apply(DomainCommand::Intent(UserIntent::TogglePause), 100);
+        let paused_changed = state.ephemeral.is_paused != paused_before;
         machine.step(HostTransition::TriggerShortcut {
             shortcut: ShellShortcut::PlaybackTogglePause,
         });
+        state.apply(DomainCommand::Intent(UserIntent::TogglePause), 101);
         record(
             "pauseShortcutChangesState",
-            paused_changed && machine.is_paused == paused_before,
+            paused_changed && state.ephemeral.is_paused == paused_before,
         );
 
-        let quiet_before = machine.manual_dnd;
+        let quiet_before = !matches!(state.ephemeral.quiet_mode, QuietMode::Off);
         machine.step(HostTransition::TriggerShortcut {
             shortcut: ShellShortcut::PlaybackQuiet,
         });
-        let quiet_changed = machine.manual_dnd != quiet_before;
+        state.apply(
+            DomainCommand::Intent(UserIntent::ToggleQuiet {
+                enabled: !quiet_before,
+            }),
+            102,
+        );
+        let quiet_now = !matches!(state.ephemeral.quiet_mode, QuietMode::Off);
+        let quiet_changed = quiet_now != quiet_before;
         machine.step(HostTransition::TriggerShortcut {
             shortcut: ShellShortcut::PlaybackQuiet,
         });
+        state.apply(
+            DomainCommand::Intent(UserIntent::ToggleQuiet {
+                enabled: quiet_before,
+            }),
+            103,
+        );
+        let quiet_restored = !matches!(state.ephemeral.quiet_mode, QuietMode::Off);
         record(
             "quietShortcutChangesState",
-            quiet_changed && machine.manual_dnd == quiet_before,
+            quiet_changed && quiet_restored == quiet_before,
         );
 
         let skips_before = machine.skip_count;
@@ -225,28 +246,28 @@ impl SmokeRunner {
             !ShellWindowId::Settings.allows_zoom() && ShellWindowId::Lineup.allows_zoom(),
         );
 
-        machine.step(HostTransition::SelectSettingsPanel {
-            panel: SettingsPanelId::Voices,
+        machine.step(HostTransition::SelectSettingsTab {
+            tab: SettingsTabId::Voices,
         });
         record(
             "settingsPanelTitle",
-            machine.settings_window_title() == SettingsPanelId::Voices.title(),
+            machine.settings_window_title() == SettingsTabId::Voices.title(),
         );
 
-        machine.step(HostTransition::SelectSettingsPanel {
-            panel: SettingsPanelId::Sources,
+        machine.step(HostTransition::SelectSettingsTab {
+            tab: SettingsTabId::Platforms,
         });
         record(
             "sourceSettingsPanelTitle",
-            machine.settings_window_title() == SettingsPanelId::Sources.title(),
+            machine.settings_window_title() == SettingsTabId::Platforms.title(),
         );
 
-        machine.step(HostTransition::SelectSettingsPanel {
-            panel: SettingsPanelId::Voices,
+        machine.step(HostTransition::SelectSettingsTab {
+            tab: SettingsTabId::Voices,
         });
         record(
             "summaryPanelTitle",
-            machine.settings_window_title() == SettingsPanelId::Voices.title(),
+            machine.settings_window_title() == SettingsTabId::Voices.title(),
         );
         record(
             "summaryConnectionControl",
@@ -310,7 +331,7 @@ impl SmokeRunner {
         });
         record(
             "settingsPanelRemembered",
-            machine.settings_window_title() == SettingsPanelId::Voices.title(),
+            machine.settings_window_title() == SettingsTabId::Voices.title(),
         );
 
         machine.step(HostTransition::SetShowMenuBar { show: false });
@@ -326,8 +347,8 @@ impl SmokeRunner {
             machine.activation_policy() == ActivationPolicy::Accessory,
         );
 
-        machine.step(HostTransition::SelectSettingsPanel {
-            panel: SettingsPanelId::General,
+        machine.step(HostTransition::SelectSettingsTab {
+            tab: SettingsTabId::General,
         });
         let key_before = machine.key_window;
         let frontmost_before = machine.frontmost_pid;
@@ -367,10 +388,10 @@ impl SmokeRunner {
         );
 
         let all_four_panels_ok = [
-            SettingsPanelId::General,
-            SettingsPanelId::Voices,
-            SettingsPanelId::Personas,
-            SettingsPanelId::Sources,
+            SettingsTabId::General,
+            SettingsTabId::Voices,
+            SettingsTabId::Personas,
+            SettingsTabId::Platforms,
         ]
         .iter()
         .all(|panel| !panel.title().is_empty());
@@ -390,14 +411,14 @@ impl SmokeRunner {
             && !AxIdentifier::ONBOARDING_NEXT_VOICE.is_empty()
             && !AxIdentifier::ONBOARDING_PREVIEW_VOICE.is_empty();
 
-        let platforms_ok = canonical_platforms().len() == 5 && snap.platforms.len() == 5;
+        let platforms_ok = canonical_platforms_slice().len() == 5 && snap.platforms.len() == 5;
         let onboarding_view_ok = !OnboardingStep::Sources.title().is_empty();
         let async_runtime_ok = AsyncResidentRuntime::verify_non_blocking_probe();
 
         let mut observations = BTreeMap::new();
         observations.insert(
             "sourceSettingsTitle".to_string(),
-            serde_json::Value::String(SettingsPanelId::Sources.title().to_string()),
+            serde_json::Value::String(SettingsTabId::Platforms.title().to_string()),
         );
         observations.insert(
             "appkitRuntimeHealthy".to_string(),
