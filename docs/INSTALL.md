@@ -26,7 +26,7 @@ GitHub Release 的下载包（`Sonori-<版本>-<架构>-release.zip`）为 Devel
 
 先在「设置 › 通用」关闭「登录时自动启动 Sonori」（必要时在系统设置的「通用 › 登录项」确认移除 Sonori）。在菜单栏点击「退出 Sonori」，然后把 Applications 中的 Sonori.app 移到废纸篓。
 
-卸载 App 默认保留说话者、声音配置及 Sonori 自己的凭据；回报与队列只在进程内存中，退出即清空，便于重装。若你决定清空数据，可在 Finder 的「前往文件夹」打开 `~/Library/Application Support/Sonori`，先备份再移至废纸篓；偏好位于 `~/Library/Preferences/com.sonori.agentvoice.plist`。需要清理凭据时，在「钥匙串访问」中仅处理 Sonori 的 `com.sonori.agentvoice.text-service` 和 `com.sonori.agentvoice.voice.<provider>` 条目，不涉及其他 App。
+卸载 App 默认保留说话者、声音配置及 Sonori 自己的凭据；回报与队列只在进程内存中，退出即清空，便于重装。若你决定清空数据，可在 Finder 的「前往文件夹」打开 `~/Library/Application Support/Sonori`，先备份再移至废纸篓；偏好位于 `~/Library/Preferences/com.sonori.agentvoice.plist`。需要清理凭据时，在「钥匙串访问」中仅处理 Sonori 的 `com.sonori.agentvoice.credentials`（名称 `Sonori Credentials`）以及可能残留的旧版 `com.sonori.agentvoice.text-service`、`com.sonori.agentvoice.voice.<provider>` 条目，不涉及其他 App。
 
 ## 发布者的签名与验收
 

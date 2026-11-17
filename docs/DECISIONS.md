@@ -63,8 +63,8 @@
 
 ## 凭据安全、签名与隔离验收
 
-- **凭据与钥匙串访问**：`sonori-macos-sys` 中 `CredentialVault` 统一钥匙串访问，离开主线程执行异步读取（`DEFAULT_READ_TIMEOUT` 5 秒超时），配合串行锁 `mutation_queue_lock`。拒绝与超时在快照中明确显示，绝不把权限拒绝当作缺失而删除凭据。
-- **修复票据与隔离凭据**：旧条目 ACL 修复严格限制在 `CredentialRepairTicket` 路径；隔离与 QA 模式切换为 `VerificationRuntime` 下的 `InMemoryKeychainBackend`。生产版构建不编入开发凭据入口。
+- **凭据与钥匙串访问**：`sonori-macos-sys` 中 `CredentialVault` 将全部服务商 API Key 合并存入单一 JSON 钥匙串条目（`com.sonori.agentvoice.credentials`，标签 `Sonori Credentials`），离开主线程执行异步读取（`DEFAULT_READ_TIMEOUT` 5 秒超时）并配合串行锁 `mutation_queue_lock`。遇到拒绝、超时或损坏时立即短路，绝不覆盖兄弟密钥。
+- **ACL 替换、旧版迁移与隔离凭据**：`KeychainBackend` 移除 `SecItemUpdate`，每次写入均通过 `SecItemDelete` + `SecItemAdd` 刷新 ACL，失败时回滚或保留内存恢复态；无感 `item_exists` 探测旧 `voice.*` / `text-service` 条目，启动至多自动迁移 1 项，其余待迁移项经单卡「重新读取」迁移并在删除或迁入后清理旧条目；`KeychainStoragePolicy` 在持有 `keychain-access-groups` 与 Profile 前默认使用传统文件钥匙串；隔离与 QA 模式切换为 `VerificationRuntime` 下的 `InMemoryKeychainBackend`，生产版不编入开发凭据入口。
 - **签名与日常安装**：日常安装必须沿用固定证书签名，`stable-sign-identity.sh` 与 `app-lifecycle.py install` 拒绝 ad-hoc 签名与更换已有身份。公开发行单独使用 Developer ID、hardened runtime、公证与 stapling。
 - **隔离验收**：统一通过 `app-lifecycle.py` 启动独立 QA 实例，使用临时数据、独立偏好、内存凭据与独占锁，退出即自动清理。首次引导只观察 fixture。旧包比源码早时拒绝运行；测试不能从“正在测试”推断成功，fixture、真实服务、原生播放与人耳确认四者分别记录。
 
