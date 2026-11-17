@@ -1,10 +1,14 @@
+import OSLog
 import SwiftUI
 
 public struct GeminiDecisionTriageBar: View {
+    private static let logger = Logger(subsystem: "com.sonori.agentvoice", category: "DecisionTriage")
+
     public let bridge: SonoriBridge
     public let settings: BulletinSettingsSnapshot
     @State private var isEditingKey = false
     @State private var keyDraft = ""
+    @State private var credentialError: String?
 
     public init(bridge: SonoriBridge, settings: BulletinSettingsSnapshot) {
         self.bridge = bridge
@@ -22,6 +26,7 @@ public struct GeminiDecisionTriageBar: View {
                         bridge.send(.setDecisionTriageEnabled(enabled))
                         if enabled && !settings.geminiDecisionKeyConfigured {
                             isEditingKey = true
+                            credentialError = nil
                         }
                     }
                 )
@@ -51,14 +56,17 @@ public struct GeminiDecisionTriageBar: View {
                 ) {
                     isEditingKey.toggle()
                     keyDraft = ""
+                    credentialError = nil
                 }
                 .controlSize(.regular)
                 .accessibilityIdentifier("sonori.settings.announce.decisionKey")
 
                 if settings.geminiDecisionKeyConfigured {
                     Button("清除") {
-                        _ = try? bridge.dispatchCredentialAction(.deleteVoiceKey(provider: .gemini))
-                        isEditingKey = false
+                        performCredentialAction(.deleteVoiceKey(provider: .gemini)) {
+                            isEditingKey = false
+                            keyDraft = ""
+                        }
                     }
                     .controlSize(.regular)
                 }
@@ -70,16 +78,32 @@ public struct GeminiDecisionTriageBar: View {
                         .textFieldStyle(.roundedBorder)
                         .controlSize(.regular)
                     Button("保存") {
-                        let trimmed = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        _ = try? bridge.dispatchCredentialAction(.saveVoiceKey(provider: .gemini, secret: trimmed))
-                        isEditingKey = false
-                        keyDraft = ""
+                        performCredentialAction(.saveVoiceKey(provider: .gemini, secret: keyDraft)) {
+                            isEditingKey = false
+                            keyDraft = ""
+                        }
                     }
                     .controlSize(.regular)
-                    .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                if let credentialError {
+                    Text(credentialError)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("sonori.settings.announce.decisionKeyError")
                 }
             }
+        }
+    }
+
+    private func performCredentialAction(_ action: HostCredentialAction, onSuccess: () -> Void) {
+        do {
+            try bridge.dispatchCredentialAction(action)
+            credentialError = nil
+            onSuccess()
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+            Self.logger.error("Gemini credential action failed: \(message, privacy: .public)")
+            credentialError = message
         }
     }
 }

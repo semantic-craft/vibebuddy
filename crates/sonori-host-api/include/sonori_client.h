@@ -15,6 +15,7 @@ extern "C" {
 #define SONORI_STATUS_ERR_UTF8 (-2)
 #define SONORI_STATUS_ERR_JSON (-3)
 #define SONORI_STATUS_ERR_PANIC (-4)
+#define SONORI_STATUS_ERR_VALIDATION (-5)
 
 typedef struct SonoriRuntime SonoriRuntime;
 

@@ -14,6 +14,7 @@ pub mod session;
 pub mod smoke;
 pub mod source_watchers;
 pub mod updater;
+pub mod voice_locale;
 
 #[cfg(test)]
 mod tests;
@@ -23,7 +24,8 @@ mod tests_delivery;
 mod tests_styles;
 
 pub use audio_worker::{
-    spawn_audio_worker, AudioWorkerCommand, PlaybackCancellation, SynthesisJob,
+    spawn_audio_worker, AudioWorkerCommand, BoundedCancelledReports, PlaybackCancellation,
+    SynthesisJob,
 };
 pub use bootstrap::StateBootstrap;
 pub use cli::{CliArgs, RuntimeHoldPolicy};
@@ -43,3 +45,4 @@ pub use updater::{
     spawn_updater_worker, IsolatedStubTransport, SafeHttpsTransport, UpdateTransport,
     UpdaterCommand,
 };
+pub use voice_locale::resolve_voice_language;

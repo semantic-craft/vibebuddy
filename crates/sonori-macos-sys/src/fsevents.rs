@@ -24,16 +24,26 @@ struct FsEventCallbackCtx {
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn on_fs_event(ctx: *mut c_void) {
-    if ctx.is_null() { return; }
-    let state = &*(ctx as *const FsEventCallbackCtx);
+    if ctx.is_null() {
+        return;
+    }
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if let Ok(mut guard) = state.callback.lock() { (*guard)(); }
+        // SAFETY: `ctx` is non-null and points to a live `FsEventCallbackCtx` until `dispose_fs_event` runs.
+        let state = unsafe { &*(ctx as *const FsEventCallbackCtx) };
+        if let Ok(mut guard) = state.callback.lock() {
+            (*guard)();
+        }
     }));
 }
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn dispose_fs_event(ctx: *mut c_void) {
-    if !ctx.is_null() { drop(Box::from_raw(ctx as *mut FsEventCallbackCtx)); }
+    if !ctx.is_null() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // SAFETY: `ctx` was created with `Box::into_raw` in `MacosFsEventWatcher::start` and is disposed once.
+            unsafe { drop(Box::from_raw(ctx as *mut FsEventCallbackCtx)) };
+        }));
+    }
 }
 
 fn validate_c_path(path: &Path) -> Result<CString, String> {

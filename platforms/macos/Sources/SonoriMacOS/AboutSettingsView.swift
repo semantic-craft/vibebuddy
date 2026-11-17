@@ -3,15 +3,13 @@ import SwiftUI
 
 public struct AboutSettingsView: View {
     public let bridge: SonoriBridge
-    @ObservedObject private var store: SurfaceStore<ShellSettingsSurfaceState>
     @Environment(\.colorScheme) private var colorScheme
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
-        self._store = ObservedObject(wrappedValue: bridge.settingsStore)
     }
 
-    private var about: AboutSettingsSnapshot { store.value.settings.about }
+    private var about: AboutSettingsSnapshot { bridge.settingsStore.value.settings.about }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.lg) {
@@ -265,7 +263,7 @@ public struct AboutSettingsView: View {
 
             DisclosureGroup("查看许可证正文 (\(about.licenseSpdx))") {
                 ScrollView {
-                    Text(about.licenseText).font(.system(size: 12, design: .monospaced))
+                    Text(about.licenseText ?? "").font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 }
                 .frame(maxHeight: 140)

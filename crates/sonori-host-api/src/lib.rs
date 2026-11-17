@@ -14,14 +14,35 @@ pub use actions::{
 };
 pub use path_probe::PathProber;
 pub use projection::{project_workbench, DEFAULT_SYSTEM_VOICE};
-pub use snapshot::*;
-pub use snapshot_bulletin::*;
-pub use snapshot_lineup::*;
+pub use snapshot::{
+    MenuBarSnapshot, MenuBarUpdatePillSnapshot, NowPlayingSnapshot, PersonaChipSnapshot,
+    RecentDeliverySnapshot, StyleGroupSnapshot, WorkbenchSnapshot,
+};
+pub use snapshot_bulletin::{
+    BulletinOverlaySnapshot, BulletinSettingsSnapshot, BulletinSlipSnapshot,
+};
+pub use snapshot_lineup::{
+    ComboRowSnapshot, ComboSampleSnapshot, LineupPlatformRowSnapshot, LineupSpeakerCardSnapshot,
+    LineupWallSnapshot, VoiceCatalogItemSnapshot, VoiceDrawerSnapshot, VoicePickerSnapshot,
+};
 pub use snapshot_patch::{
     project_workbench_patch, ShellStatePatch, SurfaceRevisions, WorkbenchSurfacePatch,
 };
-pub use snapshot_settings::*;
-pub use state::*;
+pub use snapshot_settings::{
+    AnnounceSettingsSnapshot, GeneralSettingsSnapshot, OnboardingSnapshot,
+    OnboardingSourceRowSnapshot, PersonasSettingsSnapshot, PlatformDetailSettingSnapshot,
+    PlatformEvidenceRowSnapshot, PlatformsSettingsSnapshot, ProviderRowSnapshot,
+    SettingsSidebarItemSnapshot, ShellSettingsSnapshot, StatusSettingsSnapshot,
+    VoicesSettingsSnapshot,
+};
+pub use sonori_contract::{
+    CapsulePanelState, HostShellMachine, LaunchPolicySnapshot, ScreenRect, SettingsTabId,
+};
+pub use state::{
+    BrandTileSpec, CliConfigEnvelope, CliConfigObject, DrawerComboField, DrawerTabId,
+    HostRuntimeCore, LineupLifecycleFilter, SonoriRuntime, StatusFilterId, SuzuBellState,
+    WorkbenchState,
+};
 
 use sonori_app::CliArgs;
 use std::ffi::{c_char, CStr, CString};
@@ -36,6 +57,7 @@ pub const SONORI_STATUS_ERR_NULL_PTR: i32 = -1;
 pub const SONORI_STATUS_ERR_UTF8: i32 = -2;
 pub const SONORI_STATUS_ERR_JSON: i32 = -3;
 pub const SONORI_STATUS_ERR_PANIC: i32 = -4;
+pub const SONORI_STATUS_ERR_VALIDATION: i32 = -5;
 
 fn parse_c_str<'a>(raw: *const c_char) -> Result<&'a str, i32> {
     if raw.is_null() {
@@ -115,10 +137,7 @@ pub unsafe extern "C" fn sonori_runtime_wakeup_fd(runtime: *mut SonoriRuntime) -
     if runtime.is_null() {
         return -1;
     }
-    catch_unwind(AssertUnwindSafe(|| {
-        (*runtime).wakeup_fd
-    }))
-    .unwrap_or(-1)
+    catch_unwind(AssertUnwindSafe(|| unsafe { (*runtime).wakeup_fd })).unwrap_or(-1)
 }
 
 /// # Safety
@@ -266,7 +285,7 @@ pub unsafe extern "C" fn sonori_runtime_credential_action_json(
         };
         match apply_credential_action(&mut core, action) {
             Ok(()) => SONORI_STATUS_OK,
-            Err(_) => SONORI_STATUS_ERR_JSON,
+            Err(_) => SONORI_STATUS_ERR_VALIDATION,
         }
     }));
     res.unwrap_or(SONORI_STATUS_ERR_PANIC)

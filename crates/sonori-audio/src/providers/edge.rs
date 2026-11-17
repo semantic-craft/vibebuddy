@@ -43,6 +43,15 @@ impl EdgeSecMsGecClock {
     }
 }
 
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = year - if month <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = (y - era * 400) as u32;
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + (doe as i64) - 719_468
+}
+
 fn parse_imf_fixdate_unix_secs(header: &str) -> Option<f64> {
     let trimmed = header.trim();
     let rest = if let Some((_, after_comma)) = trimmed.split_once(',') {
@@ -86,27 +95,14 @@ fn parse_imf_fixdate_unix_secs(header: &str) -> Option<f64> {
         return None;
     }
 
-    let y = year - if month <= 2 { 1 } else { 0 };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = (y - era * 400) as u32;
-    let m = month;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days_since_epoch = era * 146_097 + (doe as i64) - 719_468;
+    let days_since_epoch = days_from_civil(year, month, day);
     let total_secs = days_since_epoch * 86_400 + hour * 3600 + minute * 60 + second;
     Some(total_secs as f64)
 }
 
-pub fn build_edge_ssml(
-    voice_id: &str,
-    lang: &str,
-    text: &str,
-    speed: f32,
-    pitch_steps: i32,
-    volume_percent: u8,
-) -> String {
-    let mut escaped = String::with_capacity(text.len() + 16);
-    for ch in text.chars() {
+fn escape_xml_text(raw: &str) -> String {
+    let mut escaped = String::with_capacity(raw.len() + 8);
+    for ch in raw.chars() {
         let code = ch as u32;
         if matches!(code, 0x00..=0x08 | 0x0B..=0x0C | 0x0E..=0x1F) {
             escaped.push(' ');
@@ -121,15 +117,29 @@ pub fn build_edge_ssml(
             _ => escaped.push(ch),
         }
     }
+    escaped
+}
+
+pub fn build_edge_ssml(
+    voice_id: &str,
+    lang: &str,
+    text: &str,
+    speed: f32,
+    pitch_steps: i32,
+    volume_percent: u8,
+) -> String {
+    let escaped_text = escape_xml_text(text);
+    let escaped_voice = escape_xml_text(voice_id.trim());
     let rate_pct = ((speed - 1.0) * 100.0).round() as i32;
     let vol_delta = (volume_percent as i32) - 100;
-    let xml_lang = if lang.trim().is_empty() {
+    let raw_lang = if lang.trim().is_empty() {
         "en-US"
     } else {
         lang.trim()
     };
+    let escaped_lang = escape_xml_text(raw_lang);
     format!(
-        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{xml_lang}'><voice name='{voice_id}'><prosody pitch='{pitch_steps:+}Hz' rate='{rate_pct:+}%' volume='{vol_delta:+}%'>{escaped}</prosody></voice></speak>"
+        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{escaped_lang}'><voice name='{escaped_voice}'><prosody pitch='{pitch_steps:+}Hz' rate='{rate_pct:+}%' volume='{vol_delta:+}%'>{escaped_text}</prosody></voice></speak>"
     )
 }
 
@@ -162,5 +172,35 @@ pub fn extract_edge_ws_audio_payload(
         Ok(Some(&frame[2 + header_len..]))
     } else {
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_edge_ssml_escapes_xml_injection_in_voice_id_lang_and_text() {
+        let ssml = build_edge_ssml(
+            "en-US-JennyNeural'><break time=\"5s\"/><x '",
+            "en-US'\"&<>\x07",
+            "Hello & <world> 'test' \"ok\"\x01",
+            1.0,
+            0,
+            100,
+        );
+        assert!(
+            ssml.contains("xml:lang='en-US&apos;&quot;&amp;&lt;&gt; '"),
+            "xml:lang was not escaped: {ssml}"
+        );
+        assert!(
+            ssml.contains("name='en-US-JennyNeural&apos;&gt;&lt;break time=&quot;5s&quot;/&gt;&lt;x &apos;'"),
+            "voice name was not escaped: {ssml}"
+        );
+        assert!(
+            ssml.contains(">Hello &amp; &lt;world&gt; &apos;test&apos; &quot;ok&quot; </prosody>"),
+            "text was not escaped: {ssml}"
+        );
+        assert!(!ssml.contains("<break"));
     }
 }

@@ -422,3 +422,62 @@ fn custom_delivery_cue_isolates_across_personas_and_blocks_inherited_snapback_ac
     assert_eq!(reloaded.resolve_delivery(&project).custom_delivery_cue, "");
     assert_eq!(reloaded.resolve_delivery(&platform).custom_delivery_cue, "四字格收尾");
 }
+
+#[test]
+fn toggle_quiet_and_silent_bulletin_emit_stop_playback_and_skip_queued_reports() {
+    let mut core = CoreState::default();
+    core.apply(DomainCommand::ingest(report("q-1")), 100);
+    assert_eq!(
+        core.report_state("q-1"),
+        Some(sonori_contract::ReportPlaybackState::Queued)
+    );
+
+    let fx_quiet_on = core.apply(
+        DomainCommand::Intent(UserIntent::ToggleQuiet { enabled: true }),
+        101,
+    );
+    assert_eq!(fx_quiet_on, vec![DomainEffect::StopPlayback]);
+    assert_eq!(
+        core.report_state("q-1"),
+        Some(sonori_contract::ReportPlaybackState::Skipped)
+    );
+    assert!(core.ephemeral.queued_report_ids.is_empty());
+
+    let fx_quiet_off = core.apply(
+        DomainCommand::Intent(UserIntent::ToggleQuiet { enabled: false }),
+        102,
+    );
+    assert!(fx_quiet_off.is_empty());
+
+    core.apply(DomainCommand::ingest(report("q-2")), 103);
+    let fx_voice_bulletin = core.apply(
+        DomainCommand::Intent(UserIntent::SetBroadcastMode {
+            mode: sonori_contract::BroadcastMode::VoiceAndBulletin,
+        }),
+        104,
+    );
+    assert_eq!(fx_voice_bulletin, vec![DomainEffect::PersistSettingsOnly]);
+    assert_eq!(
+        core.report_state("q-2"),
+        Some(sonori_contract::ReportPlaybackState::Queued)
+    );
+
+    let fx_silent = core.apply(
+        DomainCommand::Intent(UserIntent::SetBroadcastMode {
+            mode: sonori_contract::BroadcastMode::SilentBulletin,
+        }),
+        105,
+    );
+    assert_eq!(
+        fx_silent,
+        vec![
+            DomainEffect::StopPlayback,
+            DomainEffect::PersistSettingsOnly,
+        ]
+    );
+    assert_eq!(
+        core.report_state("q-2"),
+        Some(sonori_contract::ReportPlaybackState::Skipped)
+    );
+    assert!(core.ephemeral.queued_report_ids.is_empty());
+}

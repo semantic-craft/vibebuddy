@@ -10,6 +10,7 @@ public protocol ActivationPolicySink {
 @MainActor
 public final class SystemActivationPolicySink: ActivationPolicySink {
     public init() {}
+
     @discardableResult
     public func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool {
         NSApplication.shared.setActivationPolicy(policy)
@@ -19,69 +20,30 @@ public final class SystemActivationPolicySink: ActivationPolicySink {
 @MainActor
 public final class RecordingActivationPolicySink: ActivationPolicySink {
     public private(set) var appliedPolicies: [NSApplication.ActivationPolicy] = []
+
     public init() {}
+
     @discardableResult
     public func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool {
         appliedPolicies.append(policy)
         return true
     }
+
     public var currentPolicy: NSApplication.ActivationPolicy? { appliedPolicies.last }
 }
 
 public struct SonoriLaunchConfig: Equatable, Sendable {
     public let rawArgs: [String]
-    public let versionJsonOnly: Bool
-    public let uiSmokeTest: Bool
-    public let isPreview: Bool
-    public let qaLifetimeSeconds: UInt64?
+    private let requestsVersionJson: Bool
 
-    public init(
-        arguments: [String] = Array(CommandLine.arguments.dropFirst())
-    ) {
+    public init(arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
         self.rawArgs = arguments
-        self.versionJsonOnly = arguments.contains("--version-json")
-        self.uiSmokeTest = arguments.contains("--ui-smoke-test")
-        self.isPreview = arguments.contains("--lineup-preview")
-            || arguments.contains("--onboarding-preview")
-            || arguments.contains("--hook-preview")
-
-        var parsedLifetime: UInt64?
-        var idx = 0
-        while idx < arguments.count {
-            let arg = arguments[idx]
-            if arg == "--qa-lifetime-seconds", idx + 1 < arguments.count {
-                parsedLifetime = UInt64(arguments[idx + 1])
-                idx += 1
-            } else if let raw = arg.split(separator: "=", maxSplits: 1).last,
-                      arg.hasPrefix("--qa-lifetime-seconds=") {
-                parsedLifetime = UInt64(raw)
-            }
-            idx += 1
-        }
-        self.qaLifetimeSeconds = parsedLifetime
-    }
-
-    public var holdDurationSeconds: UInt64? {
-        if let secs = qaLifetimeSeconds {
-            return secs == 0 ? nil : secs
-        }
-        return isPreview ? 1800 : nil
-    }
-
-    public var shouldRunResidentLoop: Bool {
-        if versionJsonOnly { return false }
-        if uiSmokeTest { return holdDurationSeconds != nil }
-        return true
-    }
-
-    public var effectiveExitDelaySeconds: Double? {
-        guard let nominal = holdDurationSeconds else { return nil }
-        return Double(nominal)
+        self.requestsVersionJson = arguments.contains("--version-json")
     }
 
     public func toCliJsonString() throws -> String {
         var effectiveArgs = rawArgs
-        if versionJsonOnly && !effectiveArgs.contains("--hook-preview") && !effectiveArgs.contains("--ui-smoke-test") {
+        if requestsVersionJson && !effectiveArgs.contains("--hook-preview") && !effectiveArgs.contains("--ui-smoke-test") {
             effectiveArgs.append("--hook-preview")
         }
         let payload: [String: Any] = ["args": effectiveArgs]
@@ -90,72 +52,151 @@ public struct SonoriLaunchConfig: Equatable, Sendable {
     }
 }
 
-private nonisolated(unsafe) var sonoriTerminationFlag: sig_atomic_t = 0
+private final class SignalMonitor: @unchecked Sendable {
+    static let shared = SignalMonitor()
 
-private func sonoriSignalTrap(_ signalNumber: Int32) {
-    sonoriTerminationFlag = signalNumber
+    private let lock = NSLock()
+    private var terminationRequested = false
+    private var sources: [DispatchSourceSignal] = []
+    private var onTermination: (@MainActor @Sendable () -> Void)?
+
+    var isTerminationRequested: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return terminationRequested
+    }
+
+    func install() {
+        lock.lock()
+        terminationRequested = false
+        guard sources.isEmpty else {
+            lock.unlock()
+            return
+        }
+        signal(SIGTERM, SIG_IGN)
+        signal(SIGINT, SIG_IGN)
+        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        let intr = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+        for src in [term, intr] {
+            src.setEventHandler { [weak self] in
+                self?.handleSignal()
+            }
+            src.resume()
+        }
+        sources = [term, intr]
+        lock.unlock()
+    }
+
+    func setTerminationHandler(_ handler: (@MainActor @Sendable () -> Void)?) {
+        lock.lock()
+        onTermination = handler
+        let alreadyRequested = terminationRequested
+        lock.unlock()
+        if alreadyRequested, let handler {
+            Task { @MainActor in
+                handler()
+            }
+        }
+    }
+
+    private func handleSignal() {
+        lock.lock()
+        terminationRequested = true
+        let handler = onTermination
+        lock.unlock()
+        if let handler {
+            Task { @MainActor in
+                handler()
+            }
+        }
+    }
+}
+
+private final class LifecycleTimerBag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var qaLifetimeTimer: DispatchSourceTimer?
+    private var orphanWatchdogTimer: DispatchSourceTimer?
+
+    func set(qaLifetime: DispatchSourceTimer?, orphanWatchdog: DispatchSourceTimer?) {
+        lock.lock()
+        let prevQa = qaLifetimeTimer
+        let prevWatchdog = orphanWatchdogTimer
+        qaLifetimeTimer = qaLifetime
+        orphanWatchdogTimer = orphanWatchdog
+        lock.unlock()
+        prevQa?.cancel()
+        prevWatchdog?.cancel()
+    }
+
+    func cancelAll() {
+        set(qaLifetime: nil, orphanWatchdog: nil)
+    }
+
+    deinit {
+        cancelAll()
+    }
 }
 
 @MainActor
 public final class SonoriProcessLifecycle {
-    private let config: SonoriLaunchConfig
     private let bridge: SonoriBridge
+    private let launchPolicy: LaunchPolicySnapshot
     private let parentPid: pid_t
-    private var signalPollTimer: DispatchSourceTimer?
-    private var qaLifetimeTimer: DispatchSourceTimer?
-    private var orphanWatchdogTimer: DispatchSourceTimer?
+    private let timers = LifecycleTimerBag()
 
     public static nonisolated func installEarlySignalTrap() {
-        sonoriTerminationFlag = 0
-        signal(SIGTERM, sonoriSignalTrap)
-        signal(SIGINT, sonoriSignalTrap)
+        SignalMonitor.shared.install()
     }
 
     public static nonisolated var isTerminationRequested: Bool {
-        sonoriTerminationFlag != 0
+        SignalMonitor.shared.isTerminationRequested
     }
 
-    public init(config: SonoriLaunchConfig, bridge: SonoriBridge) {
-        self.config = config
+    public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        self.launchPolicy = bridge.snapshot.launchPolicy
         self.parentPid = getppid()
+    }
+
+    deinit {
+        timers.cancelAll()
+        SignalMonitor.shared.setTerminationHandler(nil)
     }
 
     public func start() {
         ProcessInfo.processInfo.disableSuddenTermination()
+        SignalMonitor.shared.install()
         if Self.isTerminationRequested {
             shutdownAndExit(code: 0)
+            return
+        }
+        SignalMonitor.shared.setTerminationHandler { [weak self] in
+            self?.shutdownAndExit(code: 0)
         }
 
-        let sigPoll = DispatchSource.makeTimerSource(queue: .main)
-        sigPoll.schedule(deadline: .now() + 0.02, repeating: 0.02)
-        sigPoll.setEventHandler { [weak self] in
-            if Self.isTerminationRequested { self?.shutdownAndExit(code: 0) }
-        }
-        sigPoll.resume()
-        signalPollTimer = sigPoll
-
-        if let delay = config.effectiveExitDelaySeconds {
+        var qaTimer: DispatchSourceTimer?
+        if let holdSeconds = launchPolicy.holdDurationSeconds {
             let timer = DispatchSource.makeTimerSource(queue: .main)
-            timer.schedule(deadline: .now() + delay)
+            timer.schedule(deadline: .now() + Double(holdSeconds))
             timer.setEventHandler { [weak self] in self?.shutdownAndExit(code: 0) }
             timer.resume()
-            qaLifetimeTimer = timer
+            qaTimer = timer
         }
 
         let watchdog = DispatchSource.makeTimerSource(queue: .main)
         watchdog.schedule(deadline: .now() + 1.0, repeating: 1.0)
         watchdog.setEventHandler { [weak self] in
-            if let self, self.parentPid > 1, getppid() != self.parentPid { self.shutdownAndExit(code: 0) }
+            if let self, self.parentPid > 1, getppid() != self.parentPid {
+                self.shutdownAndExit(code: 0)
+            }
         }
         watchdog.resume()
-        orphanWatchdogTimer = watchdog
+        timers.set(qaLifetime: qaTimer, orphanWatchdog: watchdog)
     }
 
     public func stop() {
-        signalPollTimer?.cancel(); signalPollTimer = nil
-        qaLifetimeTimer?.cancel(); qaLifetimeTimer = nil
-        orphanWatchdogTimer?.cancel(); orphanWatchdogTimer = nil
+        SignalMonitor.shared.setTerminationHandler(nil)
+        timers.cancelAll()
     }
 
     public func shutdownAndExit(code: Int32 = 0) {

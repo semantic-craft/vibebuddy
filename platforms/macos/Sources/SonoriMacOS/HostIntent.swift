@@ -1,6 +1,6 @@
 import Foundation
 
-public enum HostIntent: Equatable, Sendable {
+public enum HostIntent: Equatable, Sendable, Encodable {
     case setPlatformEnabled(platformId: String, enabled: Bool)
     case setPaused(Bool)
     case togglePause
@@ -12,10 +12,12 @@ public enum HostIntent: Equatable, Sendable {
     case setSpeakerRate(speaker: SpeakerIdentity, rateMilli: UInt16)
     case setSpeakerVolume(speaker: SpeakerIdentity, volumeMilli: UInt16)
     case setSpeakerMuted(speaker: SpeakerIdentity, muted: Bool)
+    case setCustomDeliveryCue(speaker: SpeakerIdentity, cue: String)
+    case selectReadingShape(speaker: SpeakerIdentity, shape: SummaryForm)
     case retryReport(String)
     case openWindow(ShellWindowId)
     case closeWindow(ShellWindowId)
-    case selectSettingsPanel(SettingsPanelId)
+    case selectSettingsTab(SettingsTabId)
     case setLaunchAtLogin(Bool)
     case setShowTopCapsule(Bool)
     case setShowMenuBar(Bool)
@@ -24,6 +26,7 @@ public enum HostIntent: Equatable, Sendable {
     case setAnnouncesTurnFinish(Bool)
     case setPrefixMode(mode: PrefixMode, customPrefix: String)
     case previewAnnouncementSample
+    case previewSpeaker(SpeakerIdentity)
     case triggerVoiceProviderAction(provider: VoiceProviderId, action: ProviderAction)
     case selectSummaryProvider(SummaryProvider)
     case selectSummaryForm(SummaryForm)
@@ -60,9 +63,10 @@ public enum HostIntent: Equatable, Sendable {
     case selectDrawerTab(DrawerTabId)
     case toggleDrawerComboField(DrawerComboField)
     case setDrawerVoiceSearch(String)
-    case setCustomDeliveryCue(speaker: SpeakerIdentity, cue: String)
-    case selectReadingShape(speaker: SpeakerIdentity, shape: SummaryForm)
-    case selectSettingsTab(SettingsTabId)
+    case clearSearchFocus
+    case windowBecameKey(ShellWindowId)
+    case openSettingsTo(tab: SettingsTabId?, platformId: String?)
+    case openLineupTo(platformId: String?)
     case inspectSettingsPlatform(String?)
     case selectStatusFilter(StatusFilterId)
     case advanceOnboardingStep(OnboardingStep)
@@ -72,193 +76,281 @@ public enum HostIntent: Equatable, Sendable {
     case ingestReport(reportId: String, speaker: SpeakerIdentity, isOpening: Bool, bodyText: String, occurredAtSecs: Int64)
     case playbackStarted(reportId: String, generation: UInt64)
     case playbackFinished(reportId: String, generation: UInt64)
+    case playbackFailed(reportId: String, generation: UInt64, reasonCode: String)
     case dismissCapsule(generation: UInt64? = nil)
 
-    private static func speakerDict(_ s: SpeakerIdentity) -> [String: String] {
-        ["source": s.source, "sessionId": s.sessionId]
+    private enum CodingKeys: String, CodingKey {
+        case intent
+        case platformId, enabled, paused, speaker, pinned, voiceId
+        case rateMilli, volumeMilli, muted, cue, shape, reportId
+        case window, tab, show, startHour, endHour, mode, customPrefix
+        case provider, action, form, personaId, surface, capacity, anchor
+        case prompt, conversationKey, expanded, filter, query, field
+        case step, shortcut, hasVisibleWindows, event, transition, generation
     }
-    private static func convDict(_ k: ConversationKey) -> [String: String] {
-        ["platform": k.platform, "sessionKey": k.sessionKey]
+
+    private struct IngestEventPayload: Encodable {
+        let reportId: String
+        let agent: SpeakerIdentity
+        let isOpening: Bool
+        let bodyText: String
+        let occurredAtSecs: Int64
+        let receivedAtSecs: Int64
+        let sourceTimeUnknown: Bool
     }
-    private static func anchorDict(_ a: CornerAnchor) -> [String: Any] {
-        switch a {
-        case .preset(let corner): return ["kind": "preset", "corner": corner.rawValue]
-        case .customNormalized(let x, let y, let down):
-            return ["kind": "customNormalized", "xMilli": x, "yMilli": y, "growDownward": down]
+
+    private struct PlaybackTransitionPayload: Encodable {
+        let transition: String
+        let reportId: String
+        let generation: UInt64
+        let reasonCode: String?
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(intentTag, forKey: .intent)
+        switch self {
+        case .setPlatformEnabled(let platformId, let enabled):
+            try c.encode(platformId, forKey: .platformId)
+            try c.encode(enabled, forKey: .enabled)
+        case .setPaused(let paused):
+            try c.encode(paused, forKey: .paused)
+        case .toggleQuiet(let enabled):
+            try c.encode(enabled, forKey: .enabled)
+        case .pinSpeaker(let speaker, let pinned):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(pinned, forKey: .pinned)
+        case .setSpeakerVoice(let speaker, let voiceId):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(voiceId, forKey: .voiceId)
+        case .followPlatformVoice(let speaker), .previewSpeaker(let speaker):
+            try c.encode(speaker, forKey: .speaker)
+        case .setSpeakerRate(let speaker, let rateMilli):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(rateMilli, forKey: .rateMilli)
+        case .setSpeakerVolume(let speaker, let volumeMilli):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(volumeMilli, forKey: .volumeMilli)
+        case .setSpeakerMuted(let speaker, let muted):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(muted, forKey: .muted)
+        case .setCustomDeliveryCue(let speaker, let cue):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(cue, forKey: .cue)
+        case .selectReadingShape(let speaker, let shape):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(shape, forKey: .shape)
+        case .retryReport(let reportId):
+            try c.encode(reportId, forKey: .reportId)
+        case .openWindow(let window), .closeWindow(let window), .windowBecameKey(let window):
+            try c.encode(window, forKey: .window)
+        case .selectSettingsTab(let tab):
+            try c.encode(tab, forKey: .tab)
+        case .setLaunchAtLogin(let enabled), .setShowTopCapsule(let enabled), .setAutomaticSpeech(let enabled),
+             .setAnnouncesTurnFinish(let enabled), .setDecisionTriageEnabled(let enabled), .setAutoCheckUpdates(let enabled):
+            try c.encode(enabled, forKey: .enabled)
+        case .setShowMenuBar(let show):
+            try c.encode(show, forKey: .show)
+        case .setQuietHours(let enabled, let startHour, let endHour):
+            try c.encode(enabled, forKey: .enabled)
+            try c.encode(startHour, forKey: .startHour)
+            try c.encode(endHour, forKey: .endHour)
+        case .setPrefixMode(let mode, let customPrefix):
+            try c.encode(mode, forKey: .mode)
+            try c.encode(customPrefix, forKey: .customPrefix)
+        case .triggerVoiceProviderAction(let provider, let action):
+            try c.encode(provider, forKey: .provider)
+            try c.encode(action, forKey: .action)
+        case .selectSummaryProvider(let provider):
+            try c.encode(provider, forKey: .provider)
+        case .selectSummaryForm(let form):
+            try c.encode(form, forKey: .form)
+        case .setGlobalPersona(let personaId):
+            try c.encode(personaId, forKey: .personaId)
+        case .setSpeakerPersona(let speaker, let personaId):
+            try c.encode(speaker, forKey: .speaker)
+            try c.encode(personaId, forKey: .personaId)
+        case .previewPersona(let personaId):
+            try c.encode(personaId, forKey: .personaId)
+        case .installPlatformHook(let platformId), .uninstallPlatformHook(let platformId):
+            try c.encode(platformId, forKey: .platformId)
+        case .setBroadcastMode(let mode):
+            try c.encode(mode, forKey: .mode)
+        case .setBulletinSurface(let surface):
+            try c.encode(surface, forKey: .surface)
+        case .setBulletinCapacity(let capacity):
+            try c.encode(capacity, forKey: .capacity)
+        case .setBulletinAnchor(let anchor):
+            try c.encode(anchor, forKey: .anchor)
+        case .setBulletinStyle(let prompt):
+            try c.encode(prompt, forKey: .prompt)
+        case .activateBulletinSlip(let conversationKey), .dismissBulletinSlip(let conversationKey):
+            try c.encode(conversationKey, forKey: .conversationKey)
+        case .setBulletinOverflowExpanded(let expanded), .setNotchTrayExpanded(let expanded):
+            try c.encode(expanded, forKey: .expanded)
+        case .selectLineupPlatform(let platformId), .inspectSettingsPlatform(let platformId):
+            try c.encode(platformId, forKey: .platformId)
+        case .setLineupLifecycleFilter(let filter):
+            try c.encode(filter, forKey: .filter)
+        case .setLineupSearchQuery(let query), .setDrawerVoiceSearch(let query):
+            try c.encode(query, forKey: .query)
+        case .selectLineupSpeaker(let speaker):
+            try c.encode(speaker, forKey: .speaker)
+        case .selectDrawerTab(let tab):
+            try c.encode(tab, forKey: .tab)
+        case .toggleDrawerComboField(let field):
+            try c.encode(field, forKey: .field)
+        case .openSettingsTo(let tab, let platformId):
+            try c.encode(tab ?? .general, forKey: .tab)
+            try c.encodeIfPresent(platformId, forKey: .platformId)
+        case .openLineupTo(let platformId):
+            try c.encodeIfPresent(platformId, forKey: .platformId)
+        case .selectStatusFilter(let filter):
+            try c.encode(filter, forKey: .filter)
+        case .advanceOnboardingStep(let step):
+            try c.encode(step, forKey: .step)
+        case .triggerShortcut(let shortcut):
+            try c.encode(shortcut, forKey: .shortcut)
+        case .applicationReopen(let hasVisibleWindows):
+            try c.encode(hasVisibleWindows, forKey: .hasVisibleWindows)
+        case .ingestReport(let reportId, let speaker, let isOpening, let bodyText, let occurredAtSecs):
+            try c.encode(
+                IngestEventPayload(
+                    reportId: reportId,
+                    agent: speaker,
+                    isOpening: isOpening,
+                    bodyText: bodyText,
+                    occurredAtSecs: occurredAtSecs,
+                    receivedAtSecs: occurredAtSecs,
+                    sourceTimeUnknown: false
+                ),
+                forKey: .event
+            )
+        case .playbackStarted(let reportId, let generation):
+            try c.encode(PlaybackTransitionPayload(transition: "started", reportId: reportId, generation: generation, reasonCode: nil), forKey: .transition)
+        case .playbackFinished(let reportId, let generation):
+            try c.encode(PlaybackTransitionPayload(transition: "finished", reportId: reportId, generation: generation, reasonCode: nil), forKey: .transition)
+        case .playbackFailed(let reportId, let generation, let reasonCode):
+            try c.encode(PlaybackTransitionPayload(transition: "failed", reportId: reportId, generation: generation, reasonCode: reasonCode), forKey: .transition)
+        case .dismissCapsule(let generation):
+            try c.encodeIfPresent(generation, forKey: .generation)
+        case .togglePause, .skipPlayback, .previewAnnouncementSample, .completeOnboarding, .deferOnboarding,
+             .clearVisitedBulletins, .clearAllBulletins, .checkForUpdates, .downloadUpdate,
+             .installUpdateAndRelaunch, .dismissUpdateError, .closeVoiceDrawer, .clearSearchFocus, .toggleMenuPanel:
+            break
         }
     }
 
-    public func jsonObject() -> [String: Any] {
+    private var intentTag: String {
         switch self {
-        case .setPlatformEnabled(let id, let e):
-            return ["intent": "setPlatformEnabled", "platform_id": id, "enabled": e]
-        case .setPaused(let p):
-            return ["intent": "setPaused", "paused": p]
-        case .togglePause:
-            return ["intent": "togglePause"]
-        case .skipPlayback:
-            return ["intent": "skipPlayback"]
-        case .toggleQuiet(let e):
-            return ["intent": "toggleQuiet", "enabled": e]
-        case .pinSpeaker(let s, let p):
-            return ["intent": "pinSpeaker", "speaker": Self.speakerDict(s), "pinned": p]
-        case .setSpeakerVoice(let s, let v):
-            return ["intent": "setSpeakerVoice", "speaker": Self.speakerDict(s), "voice_id": v]
-        case .followPlatformVoice(let s):
-            return ["intent": "followPlatformVoice", "speaker": Self.speakerDict(s)]
-        case .setSpeakerRate(let s, let r):
-            return ["intent": "setSpeakerRate", "speaker": Self.speakerDict(s), "rate_milli": r]
-        case .setSpeakerVolume(let s, let v):
-            return ["intent": "setSpeakerVolume", "speaker": Self.speakerDict(s), "volume_milli": v]
-        case .setSpeakerMuted(let s, let m):
-            return ["intent": "setSpeakerMuted", "speaker": Self.speakerDict(s), "muted": m]
-        case .retryReport(let id):
-            return ["intent": "retryReport", "report_id": id]
-        case .openWindow(let w):
-            return ["intent": "openWindow", "window": w.rawValue]
-        case .closeWindow(let w):
-            return ["intent": "closeWindow", "window": w.rawValue]
-        case .selectSettingsPanel(let p):
-            return ["intent": "selectSettingsPanel", "panel": p.rawValue]
-        case .setLaunchAtLogin(let e):
-            return ["intent": "setLaunchAtLogin", "enabled": e]
-        case .setShowTopCapsule(let e):
-            return ["intent": "setShowTopCapsule", "enabled": e]
-        case .setShowMenuBar(let s):
-            return ["intent": "setShowMenuBar", "show": s]
-        case .setAutomaticSpeech(let e):
-            return ["intent": "setAutomaticSpeech", "enabled": e]
-        case .setQuietHours(let e, let start, let end):
-            return ["intent": "setQuietHours", "enabled": e, "start_hour": start, "end_hour": end]
-        case .setAnnouncesTurnFinish(let e):
-            return ["intent": "setAnnouncesTurnFinish", "enabled": e]
-        case .setPrefixMode(let m, let prefix):
-            return ["intent": "setPrefixMode", "mode": m.rawValue, "custom_prefix": prefix]
-        case .previewAnnouncementSample:
-            return ["intent": "previewAnnouncementSample"]
-        case .triggerVoiceProviderAction(let prov, let act):
-            return ["intent": "triggerVoiceProviderAction", "provider": prov.rawValue, "action": act.rawValue]
-        case .selectSummaryProvider(let prov):
-            return ["intent": "selectSummaryProvider", "provider": prov.rawValue]
-        case .selectSummaryForm(let form):
-            return ["intent": "selectSummaryForm", "form": form.rawValue]
-        case .setGlobalPersona(let id):
-            return ["intent": "setGlobalPersona", "persona_id": id ?? NSNull()]
-        case .setSpeakerPersona(let speaker, let id):
-            return ["intent": "setSpeakerPersona", "speaker": Self.speakerDict(speaker), "persona_id": id ?? NSNull()]
-        case .previewPersona(let id):
-            return ["intent": "previewPersona", "persona_id": id]
-        case .installPlatformHook(let id):
-            return ["intent": "installPlatformHook", "platform_id": id]
-        case .uninstallPlatformHook(let id):
-            return ["intent": "uninstallPlatformHook", "platform_id": id]
-        case .completeOnboarding:
-            return ["intent": "completeOnboarding"]
-        case .deferOnboarding:
-            return ["intent": "deferOnboarding"]
-        case .setBroadcastMode(let m):
-            return ["intent": "setBroadcastMode", "mode": m.rawValue]
-        case .setBulletinSurface(let s):
-            return ["intent": "setBulletinSurface", "surface": s.rawValue]
-        case .setBulletinCapacity(let c):
-            return ["intent": "setBulletinCapacity", "capacity": c.rawValue]
-        case .setBulletinAnchor(let a):
-            return ["intent": "setBulletinAnchor", "anchor": Self.anchorDict(a)]
-        case .setBulletinStyle(let prompt):
-            return ["intent": "setBulletinStyle", "prompt": prompt]
-        case .setDecisionTriageEnabled(let enabled):
-            return ["intent": "setDecisionTriageEnabled", "enabled": enabled]
-        case .activateBulletinSlip(let k):
-            return ["intent": "activateBulletinSlip", "conversation_key": Self.convDict(k)]
-        case .dismissBulletinSlip(let k):
-            return ["intent": "dismissBulletinSlip", "conversation_key": Self.convDict(k)]
-        case .clearVisitedBulletins:
-            return ["intent": "clearVisitedBulletins"]
-        case .clearAllBulletins:
-            return ["intent": "clearAllBulletins"]
-        case .setBulletinOverflowExpanded(let e):
-            return ["intent": "setBulletinOverflowExpanded", "expanded": e]
-        case .setNotchTrayExpanded(let e):
-            return ["intent": "setNotchTrayExpanded", "expanded": e]
-        case .selectLineupPlatform(let id):
-            return ["intent": "selectLineupPlatform", "platformId": id ?? NSNull()]
-        case .setLineupLifecycleFilter(let f):
-            return ["intent": "setLineupLifecycleFilter", "filter": f.rawValue]
-        case .setLineupSearchQuery(let q):
-            return ["intent": "setLineupSearchQuery", "query": q]
-        case .selectLineupSpeaker(let s):
-            return ["intent": "selectLineupSpeaker", "speaker": s.map(Self.speakerDict) ?? NSNull()]
-        case .closeVoiceDrawer:
-            return ["intent": "closeVoiceDrawer"]
-        case .selectDrawerTab(let t):
-            return ["intent": "selectDrawerTab", "tab": t.rawValue]
-        case .toggleDrawerComboField(let f):
-            return ["intent": "toggleDrawerComboField", "field": f.rawValue]
-        case .setDrawerVoiceSearch(let q):
-            return ["intent": "setDrawerVoiceSearch", "query": q]
-        case .setCustomDeliveryCue(let s, let cue):
-            return ["intent": "setCustomDeliveryCue", "speaker": Self.speakerDict(s), "cue": cue]
-        case .selectReadingShape(let s, let shape):
-            return ["intent": "selectReadingShape", "speaker": Self.speakerDict(s), "shape": shape.rawValue]
-        case .selectSettingsTab(let t):
-            return ["intent": "selectSettingsTab", "tab": t.rawValue]
-        case .setAutoCheckUpdates(let e):
-            return ["intent": "setAutoCheckUpdates", "enabled": e]
-        case .checkForUpdates:
-            return ["intent": "checkForUpdates"]
-        case .downloadUpdate:
-            return ["intent": "downloadUpdate"]
-        case .installUpdateAndRelaunch:
-            return ["intent": "installUpdateAndRelaunch"]
-        case .dismissUpdateError:
-            return ["intent": "dismissUpdateError"]
-        case .inspectSettingsPlatform(let id):
-            return ["intent": "inspectSettingsPlatform", "platformId": id ?? NSNull()]
-        case .selectStatusFilter(let f):
-            return ["intent": "selectStatusFilter", "filter": f.rawValue]
-        case .advanceOnboardingStep(let st):
-            return ["intent": "advanceOnboardingStep", "step": st.rawValue]
-        case .toggleMenuPanel:
-            return ["intent": "toggleMenuPanel"]
-        case .triggerShortcut(let sc):
-            return ["intent": "triggerShortcut", "shortcut": sc.rawValue]
-        case .applicationReopen(let vis):
-            return ["intent": "applicationReopen", "hasVisibleWindows": vis]
-        case .ingestReport(let id, let spk, let open, let text, let ts):
-            return [
-                "intent": "ingestReport",
-                "event": [
-                    "reportId": id, "agent": Self.speakerDict(spk),
-                    "isOpening": open, "bodyText": text, "occurredAtSecs": ts, "receivedAtSecs": ts, "sourceTimeUnknown": false,
-                ],
-            ]
-        case .playbackStarted(let id, let gen):
-            return ["intent": "playbackTransition", "transition": ["transition": "started", "report_id": id, "generation": gen]]
-        case .playbackFinished(let id, let gen):
-            return ["intent": "playbackTransition", "transition": ["transition": "finished", "report_id": id, "generation": gen]]
-        case .dismissCapsule(let gen):
-            if let gen {
-                return ["intent": "dismissCapsule", "generation": gen]
-            }
-            return ["intent": "dismissCapsule"]
+        case .setPlatformEnabled: return "setPlatformEnabled"
+        case .setPaused: return "setPaused"
+        case .togglePause: return "togglePause"
+        case .skipPlayback: return "skipPlayback"
+        case .toggleQuiet: return "toggleQuiet"
+        case .pinSpeaker: return "pinSpeaker"
+        case .setSpeakerVoice: return "setSpeakerVoice"
+        case .followPlatformVoice: return "followPlatformVoice"
+        case .setSpeakerRate: return "setSpeakerRate"
+        case .setSpeakerVolume: return "setSpeakerVolume"
+        case .setSpeakerMuted: return "setSpeakerMuted"
+        case .setCustomDeliveryCue: return "setCustomDeliveryCue"
+        case .selectReadingShape: return "selectReadingShape"
+        case .retryReport: return "retryReport"
+        case .openWindow: return "openWindow"
+        case .closeWindow: return "closeWindow"
+        case .selectSettingsTab: return "selectSettingsTab"
+        case .setLaunchAtLogin: return "setLaunchAtLogin"
+        case .setShowTopCapsule: return "setShowTopCapsule"
+        case .setShowMenuBar: return "setShowMenuBar"
+        case .setAutomaticSpeech: return "setAutomaticSpeech"
+        case .setQuietHours: return "setQuietHours"
+        case .setAnnouncesTurnFinish: return "setAnnouncesTurnFinish"
+        case .setPrefixMode: return "setPrefixMode"
+        case .previewAnnouncementSample: return "previewAnnouncementSample"
+        case .previewSpeaker: return "previewSpeaker"
+        case .triggerVoiceProviderAction: return "triggerVoiceProviderAction"
+        case .selectSummaryProvider: return "selectSummaryProvider"
+        case .selectSummaryForm: return "selectSummaryForm"
+        case .setGlobalPersona: return "setGlobalPersona"
+        case .setSpeakerPersona: return "setSpeakerPersona"
+        case .previewPersona: return "previewPersona"
+        case .installPlatformHook: return "installPlatformHook"
+        case .uninstallPlatformHook: return "uninstallPlatformHook"
+        case .completeOnboarding: return "completeOnboarding"
+        case .deferOnboarding: return "deferOnboarding"
+        case .setBroadcastMode: return "setBroadcastMode"
+        case .setBulletinSurface: return "setBulletinSurface"
+        case .setBulletinCapacity: return "setBulletinCapacity"
+        case .setBulletinAnchor: return "setBulletinAnchor"
+        case .setBulletinStyle: return "setBulletinStyle"
+        case .setDecisionTriageEnabled: return "setDecisionTriageEnabled"
+        case .activateBulletinSlip: return "activateBulletinSlip"
+        case .dismissBulletinSlip: return "dismissBulletinSlip"
+        case .clearVisitedBulletins: return "clearVisitedBulletins"
+        case .clearAllBulletins: return "clearAllBulletins"
+        case .setBulletinOverflowExpanded: return "setBulletinOverflowExpanded"
+        case .setNotchTrayExpanded: return "setNotchTrayExpanded"
+        case .setAutoCheckUpdates: return "setAutoCheckUpdates"
+        case .checkForUpdates: return "checkForUpdates"
+        case .downloadUpdate: return "downloadUpdate"
+        case .installUpdateAndRelaunch: return "installUpdateAndRelaunch"
+        case .dismissUpdateError: return "dismissUpdateError"
+        case .selectLineupPlatform: return "selectLineupPlatform"
+        case .setLineupLifecycleFilter: return "setLineupLifecycleFilter"
+        case .setLineupSearchQuery: return "setLineupSearchQuery"
+        case .selectLineupSpeaker: return "selectLineupSpeaker"
+        case .closeVoiceDrawer: return "closeVoiceDrawer"
+        case .selectDrawerTab: return "selectDrawerTab"
+        case .toggleDrawerComboField: return "toggleDrawerComboField"
+        case .setDrawerVoiceSearch: return "setDrawerVoiceSearch"
+        case .clearSearchFocus: return "clearSearchFocus"
+        case .windowBecameKey: return "windowBecameKey"
+        case .openSettingsTo: return "openSettingsTo"
+        case .openLineupTo: return "openLineupTo"
+        case .inspectSettingsPlatform: return "inspectSettingsPlatform"
+        case .selectStatusFilter: return "selectStatusFilter"
+        case .advanceOnboardingStep: return "advanceOnboardingStep"
+        case .toggleMenuPanel: return "toggleMenuPanel"
+        case .triggerShortcut: return "triggerShortcut"
+        case .applicationReopen: return "applicationReopen"
+        case .ingestReport: return "ingestReport"
+        case .playbackStarted, .playbackFinished, .playbackFailed: return "playbackTransition"
+        case .dismissCapsule: return "dismissCapsule"
         }
     }
 }
 
-public enum HostCredentialAction: Equatable, Sendable {
+public enum HostCredentialAction: Equatable, Sendable, Encodable {
     case saveVoiceKey(provider: VoiceProviderId, secret: String)
     case deleteVoiceKey(provider: VoiceProviderId)
     case saveSummaryKey(provider: SummaryProvider, secret: String)
     case deleteSummaryKey(provider: SummaryProvider)
     case refreshCredentials
 
-    public func jsonObject() -> [String: Any] {
+    private enum CodingKeys: String, CodingKey {
+        case action, provider, secret
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .saveVoiceKey(let p, let s): return ["action": "saveVoiceKey", "provider": p.rawValue, "secret": s]
-        case .deleteVoiceKey(let p): return ["action": "deleteVoiceKey", "provider": p.rawValue]
-        case .saveSummaryKey(let p, let s): return ["action": "saveSummaryKey", "provider": p.rawValue, "secret": s]
-        case .deleteSummaryKey(let p): return ["action": "deleteSummaryKey", "provider": p.rawValue]
-        case .refreshCredentials: return ["action": "refreshCredentials"]
+        case .saveVoiceKey(let provider, let secret):
+            try c.encode("saveVoiceKey", forKey: .action)
+            try c.encode(provider, forKey: .provider)
+            try c.encode(secret, forKey: .secret)
+        case .deleteVoiceKey(let provider):
+            try c.encode("deleteVoiceKey", forKey: .action)
+            try c.encode(provider, forKey: .provider)
+        case .saveSummaryKey(let provider, let secret):
+            try c.encode("saveSummaryKey", forKey: .action)
+            try c.encode(provider, forKey: .provider)
+            try c.encode(secret, forKey: .secret)
+        case .deleteSummaryKey(let provider):
+            try c.encode("deleteSummaryKey", forKey: .action)
+            try c.encode(provider, forKey: .provider)
+        case .refreshCredentials:
+            try c.encode("refreshCredentials", forKey: .action)
         }
     }
 }

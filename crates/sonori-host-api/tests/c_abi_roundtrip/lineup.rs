@@ -59,7 +59,7 @@ fn antigravity_lineup_synthesizes_platform_default_first_and_rolls_up_raw_sessio
     assert_eq!(
         dispatch_json(
             rt,
-            json!({ "intent": "setPlatformEnabled", "platform_id": "antigravity", "enabled": true })
+            json!({ "intent": "setPlatformEnabled", "platformId": "antigravity", "enabled": true })
         ),
         SONORI_STATUS_OK
     );
@@ -73,7 +73,7 @@ fn antigravity_lineup_synthesizes_platform_default_first_and_rolls_up_raw_sessio
             json!({
                 "intent": "setSpeakerVoice",
                 "speaker": digit_project,
-                "voice_id": "openai:marin"
+                "voiceId": "openai:marin"
             })
         ),
         SONORI_STATUS_OK
@@ -147,7 +147,7 @@ fn colliding_project_basenames_disambiguate_minimal_parent_components() {
     assert_eq!(
         dispatch_json(
             rt,
-            json!({ "intent": "setPlatformEnabled", "platform_id": "antigravity", "enabled": true })
+            json!({ "intent": "setPlatformEnabled", "platformId": "antigravity", "enabled": true })
         ),
         SONORI_STATUS_OK
     );
@@ -176,7 +176,7 @@ fn colliding_project_basenames_disambiguate_minimal_parent_components() {
                 json!({
                     "intent": "setSpeakerVoice",
                     "speaker": speaker,
-                    "voice_id": "openai:marin"
+                    "voiceId": "openai:marin"
                 })
             ),
             SONORI_STATUS_OK
@@ -251,7 +251,7 @@ fn disabled_platforms_hidden_in_all_and_live_missing_worktrees_filter_as_inactiv
             json!({
                 "intent": "setSpeakerVoice",
                 "speaker": ag_hidden,
-                "voice_id": "openai:marin"
+                "voiceId": "openai:marin"
             })
         ),
         SONORI_STATUS_OK
@@ -272,7 +272,7 @@ fn disabled_platforms_hidden_in_all_and_live_missing_worktrees_filter_as_inactiv
                 json!({
                     "intent": "setSpeakerVoice",
                     "speaker": speaker,
-                    "voice_id": "openai:marin"
+                    "voiceId": "openai:marin"
                 })
             ),
             SONORI_STATUS_OK

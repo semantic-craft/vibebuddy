@@ -32,8 +32,8 @@ fn delivery_and_summary_preferences_survive_runtime_reload() {
     let speaker = json!({"source": "codex", "sessionId": "__platform__"});
     for intent in [
         json!({"intent": "selectLineupSpeaker", "speaker": speaker}),
-        json!({"intent": "setSpeakerRate", "speaker": speaker, "rate_milli": 1350}),
-        json!({"intent": "setSpeakerVolume", "speaker": speaker, "volume_milli": 650}),
+        json!({"intent": "setSpeakerRate", "speaker": speaker, "rateMilli": 1350}),
+        json!({"intent": "setSpeakerVolume", "speaker": speaker, "volumeMilli": 650}),
         json!({"intent": "setSpeakerMuted", "speaker": speaker, "muted": true}),
         json!({"intent": "selectReadingShape", "speaker": speaker, "shape": "detailed"}),
         json!({"intent": "setCustomDeliveryCue", "speaker": speaker, "cue": "轻声"}),
@@ -85,12 +85,12 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
         json!({"intent": "setShowTopCapsule", "enabled": false}),
         json!({"intent": "setShowMenuBar", "show": false}),
         json!({"intent": "setAutomaticSpeech", "enabled": false}),
-        json!({"intent": "setQuietHours", "enabled": true, "start_hour": 22, "end_hour": 6}),
-        json!({"intent": "setPrefixMode", "mode": "custom", "custom_prefix": "【AI】"}),
-        json!({"intent": "setGlobalPersona", "persona_id": "sajiao"}),
+        json!({"intent": "setQuietHours", "enabled": true, "startHour": 22, "endHour": 6}),
+        json!({"intent": "setPrefixMode", "mode": "custom", "customPrefix": "【AI】"}),
+        json!({"intent": "setGlobalPersona", "personaId": "sajiao"}),
         json!({"intent": "completeOnboarding"}),
         json!({"intent": "toggleQuiet", "enabled": true}),
-        json!({"intent": "setSpeakerRate", "speaker": platform, "rate_milli": 1300}),
+        json!({"intent": "setSpeakerRate", "speaker": platform, "rateMilli": 1300}),
     ] {
         assert_eq!(dispatch_json(runtime, intent), SONORI_STATUS_OK);
     }
@@ -177,7 +177,7 @@ fn playback_policy_state_json_reload_corrupt_error_and_voice_summary_roundtrip()
     assert_eq!(
         dispatch_json(
             runtime,
-            json!({"intent": "setQuietHours", "enabled": false, "start_hour": 22, "end_hour": 6})
+            json!({"intent": "setQuietHours", "enabled": false, "startHour": 22, "endHour": 6})
         ),
         SONORI_STATUS_OK
     );
@@ -244,7 +244,7 @@ fn set_speaker_persona_updates_drawer_and_hook_bind_failure_surfaces_over_c_abi(
     assert_eq!(
         dispatch_json(
             runtime,
-            json!({"intent": "setGlobalPersona", "persona_id": "serious"})
+            json!({"intent": "setGlobalPersona", "personaId": "serious"})
         ),
         SONORI_STATUS_OK
     );
@@ -264,7 +264,7 @@ fn set_speaker_persona_updates_drawer_and_hook_bind_failure_surfaces_over_c_abi(
     assert_eq!(
         dispatch_json(
             runtime,
-            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": "sajiao"})
+            json!({"intent": "setSpeakerPersona", "speaker": target, "personaId": "sajiao"})
         ),
         SONORI_STATUS_OK
     );
@@ -294,7 +294,7 @@ fn c_abi_skip_playback_clears_speaking_and_preserves_following_queued_item() {
     assert!(!rt.is_null());
 
     assert_eq!(
-        dispatch_json(rt, json!({ "intent": "setPlatformEnabled", "platform_id": "codex", "enabled": true })),
+        dispatch_json(rt, json!({ "intent": "setPlatformEnabled", "platformId": "codex", "enabled": true })),
         SONORI_STATUS_OK
     );
     assert_eq!(dispatch_json(rt, json!({ "intent": "setPaused", "paused": true })), SONORI_STATUS_OK);
@@ -407,7 +407,7 @@ fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
     assert_eq!(
         dispatch_json(
             rt,
-            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": "reviewer"})
+            json!({"intent": "setSpeakerPersona", "speaker": target, "personaId": "reviewer"})
         ),
         SONORI_STATUS_OK
     );
@@ -440,7 +440,7 @@ fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
     assert_eq!(
         dispatch_json(
             rt,
-            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": null})
+            json!({"intent": "setSpeakerPersona", "speaker": target, "personaId": null})
         ),
         SONORI_STATUS_OK
     );
@@ -458,7 +458,7 @@ fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
     assert_eq!(
         dispatch_json(
             rt,
-            json!({"intent": "setSpeakerPersona", "speaker": platform, "persona_id": "serious"})
+            json!({"intent": "setSpeakerPersona", "speaker": platform, "personaId": "serious"})
         ),
         SONORI_STATUS_OK
     );
@@ -475,7 +475,7 @@ fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
     assert_eq!(
         dispatch_json(
             rt,
-            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": "huola"})
+            json!({"intent": "setSpeakerPersona", "speaker": target, "personaId": "huola"})
         ),
         SONORI_STATUS_OK
     );
@@ -490,7 +490,7 @@ fn unified_style_groups_custom_prompts_and_legacy_retirement_roundtrip() {
     assert_eq!(
         dispatch_json(
             rt,
-            json!({"intent": "setSpeakerPersona", "speaker": target, "persona_id": null})
+            json!({"intent": "setSpeakerPersona", "speaker": target, "personaId": null})
         ),
         SONORI_STATUS_OK
     );

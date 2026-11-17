@@ -80,14 +80,10 @@ impl MacosHttpClient {
                             .cast::<mpsc::Sender<Result<RawHttpResponse, String>>>(),
                     )
                 });
-                let message = unsafe { CStr::from_ptr(err_buf.as_ptr().cast()) }
-                    .to_string_lossy()
-                    .into_owned();
-                return Err(if message.is_empty() {
-                    "NSURLSession request failed to start".to_string()
-                } else {
-                    message
-                });
+                return Err(cstr_buf_to_string(
+                    &err_buf,
+                    "NSURLSession request failed to start",
+                ));
             }
 
             let op = NativeHttpOperation(handle);
@@ -172,13 +168,17 @@ pub(crate) unsafe fn headers_to_map(
 ) -> BTreeMap<String, String> {
     let mut out_headers = BTreeMap::new();
     if !headers.is_null() && header_count > 0 {
-        let slice = std::slice::from_raw_parts(headers, header_count);
+        // SAFETY: Caller guarantees `headers` points to `header_count` valid `SonoriHttpHeader` entries.
+        let slice = unsafe { std::slice::from_raw_parts(headers, header_count) };
         for hdr in slice {
             if !hdr.name.is_null() && !hdr.value.is_null() {
-                let k = CStr::from_ptr(hdr.name)
+                // SAFETY: Non-null `hdr.name` and `hdr.value` are valid NUL-terminated C strings.
+                let k = unsafe { CStr::from_ptr(hdr.name) }
                     .to_string_lossy()
                     .to_ascii_lowercase();
-                let v = CStr::from_ptr(hdr.value).to_string_lossy().into_owned();
+                let v = unsafe { CStr::from_ptr(hdr.value) }
+                    .to_string_lossy()
+                    .into_owned();
                 out_headers.insert(k, v);
             }
         }
@@ -210,25 +210,47 @@ unsafe extern "C" fn http_callback(
     timed_out: bool,
     error_message: *const std::ffi::c_char,
 ) {
-    type Outcome = Result<RawHttpResponse, String>;
-    let sender = &*context.cast::<mpsc::Sender<Outcome>>();
-    let result = if cancelled {
-        Err("http request cancelled".to_string())
-    } else if timed_out {
-        let msg = cstr_to_string(error_message, "HTTP request timed out");
-        Err(format!("timedOut: {msg}"))
-    } else if !error_message.is_null() {
-        Err(cstr_to_string(error_message, "NSURLSession error"))
-    } else {
-        let out_headers = headers_to_map(headers, header_count);
-        let out_bytes = if body.is_null() || body_len == 0 {
-            Vec::new()
+    if context.is_null() {
+        return;
+    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        type Outcome = Result<RawHttpResponse, String>;
+        // SAFETY: `context` is non-null and points to a live `mpsc::Sender<Outcome>` until `http_dispose`.
+        let sender = unsafe { &*context.cast::<mpsc::Sender<Outcome>>() };
+        let result = if cancelled {
+            Err("http request cancelled".to_string())
+        } else if timed_out {
+            // SAFETY: `error_message` is either null or a valid NUL-terminated C string from ObjC shim.
+            let msg = unsafe { cstr_to_string(error_message, "HTTP request timed out") };
+            Err(format!("timedOut: {msg}"))
+        } else if !error_message.is_null() {
+            // SAFETY: `error_message` is non-null and NUL-terminated.
+            Err(unsafe { cstr_to_string(error_message, "NSURLSession error") })
         } else {
-            std::slice::from_raw_parts(body, body_len).to_vec()
+            // SAFETY: `headers` / `body` are valid for `header_count` / `body_len` during this callback.
+            let out_headers = unsafe { headers_to_map(headers, header_count) };
+            let out_bytes = if body.is_null() || body_len == 0 {
+                Vec::new()
+            } else {
+                unsafe { std::slice::from_raw_parts(body, body_len) }.to_vec()
+            };
+            Ok((status, out_headers, out_bytes))
         };
-        Ok((status, out_headers, out_bytes))
+        let _ = sender.send(result);
+    }));
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn cstr_buf_to_string(buf: &[u8], default: &str) -> String {
+    let message = match CStr::from_bytes_until_nul(buf) {
+        Ok(cstr) => cstr.to_string_lossy().into_owned(),
+        Err(_) => String::from_utf8_lossy(buf).into_owned(),
     };
-    let _ = sender.send(result);
+    if message.is_empty() {
+        default.to_string()
+    } else {
+        message
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -236,7 +258,10 @@ pub(crate) unsafe fn cstr_to_string(ptr: *const std::ffi::c_char, default: &str)
     if ptr.is_null() {
         default.to_string()
     } else {
-        let s = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+        // SAFETY: Caller guarantees `ptr` is a valid NUL-terminated C string.
+        let s = unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
         if s.is_empty() {
             default.to_string()
         } else {
@@ -247,8 +272,13 @@ pub(crate) unsafe fn cstr_to_string(ptr: *const std::ffi::c_char, default: &str)
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn http_dispose(context: *mut std::ffi::c_void) {
-    type Outcome = Result<RawHttpResponse, String>;
-    drop(Box::from_raw(context.cast::<mpsc::Sender<Outcome>>()));
+    if !context.is_null() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            type Outcome = Result<RawHttpResponse, String>;
+            // SAFETY: `context` was created with `Box::into_raw` and is disposed once.
+            unsafe { drop(Box::from_raw(context.cast::<mpsc::Sender<Outcome>>())) };
+        }));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -562,5 +592,23 @@ mod tests {
         assert!(MacosHttpClient::execute("http://127.0.0.1:1/", "GET", &bad_name, &[], 1.0).is_err());
         let bad_val = vec![("X-Good".to_string(), "bad\0value".to_string())];
         assert!(MacosHttpClient::execute("http://127.0.0.1:1/", "GET", &bad_val, &[], 1.0).is_err());
+    }
+
+    #[test]
+    fn http_ffi_callbacks_ignore_null_context_safely() {
+        unsafe {
+            http_callback(
+                std::ptr::null_mut(),
+                200,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
+                false,
+                false,
+                std::ptr::null(),
+            );
+            http_dispose(std::ptr::null_mut());
+        }
     }
 }

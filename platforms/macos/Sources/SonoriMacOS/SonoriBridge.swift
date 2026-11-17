@@ -1,143 +1,42 @@
-import Combine
 import CSonoriHostAPI
 import Darwin
 import Foundation
+import OSLog
 
-public enum SonoriBridgeError: Error, Equatable {
+public enum SonoriBridgeError: Error, Equatable, LocalizedError, Sendable {
     case abiVersionMismatch(expected: UInt32, actual: UInt32)
     case runtimeInitializationFailed
     case snapshotUnavailable
     case snapshotDecodeFailed(String)
     case intentDispatchFailed(Int32)
+    case credentialValidationFailed
     case credentialActionFailed(Int32)
-}
 
-@MainActor
-public final class SurfaceStore<Value: Equatable>: ObservableObject {
-    @Published public private(set) var value: Value
-    public private(set) var emissionCount: Int = 0
-
-    public init(_ initialValue: Value) {
-        self.value = initialValue
+    public var errorDescription: String? {
+        switch self {
+        case .abiVersionMismatch(let expected, let actual):
+            return "宿主 ABI 版本不匹配（期望 \(expected)，实际 \(actual)）"
+        case .runtimeInitializationFailed:
+            return "Sonori 核心运行时初始化失败"
+        case .snapshotUnavailable:
+            return "无法读取运行时状态快照"
+        case .snapshotDecodeFailed(let detail):
+            return "状态快照解码失败：\(detail)"
+        case .intentDispatchFailed(let status):
+            return "操作下发失败（状态码 \(status)）"
+        case .credentialValidationFailed:
+            return "凭据校验失败：密钥不能为空或格式无效"
+        case .credentialActionFailed(let status):
+            return "凭据操作失败（状态码 \(status)）"
+        }
     }
-
-    public func update(_ next: Value) {
-        guard value != next else { return }
-        value = next
-        emissionCount += 1
-    }
-}
-
-public struct LineupWallSurfaceState: Equatable, Sendable {
-    public let lineupWall: LineupWallSnapshot
-    public let isDrawerOpen: Bool
-
-    public init(lineupWall: LineupWallSnapshot, isDrawerOpen: Bool) {
-        self.lineupWall = lineupWall
-        self.isDrawerOpen = isDrawerOpen
-    }
-
-    public init(snapshot: WorkbenchSnapshot) {
-        self.lineupWall = snapshot.lineupWall
-        self.isDrawerOpen = snapshot.voiceDrawer.isOpen
-    }
-}
-
-public struct VoiceDrawerSurfaceState: Equatable, Sendable {
-    public let voiceDrawer: VoiceDrawerSnapshot
-    public let recentDeliveries: [RecentDeliverySnapshot]
-
-    public init(voiceDrawer: VoiceDrawerSnapshot, recentDeliveries: [RecentDeliverySnapshot]) {
-        self.voiceDrawer = voiceDrawer
-        self.recentDeliveries = recentDeliveries
-    }
-
-    public init(snapshot: WorkbenchSnapshot) {
-        self.voiceDrawer = snapshot.voiceDrawer
-        let targetSource = snapshot.voiceDrawer.targetSpeaker?.source ?? "codex"
-        self.recentDeliveries = snapshot.recentDeliveries.filter { $0.speaker.source == targetSource }
-    }
-}
-
-public struct ShellSettingsSurfaceState: Equatable, Sendable {
-    public let settings: ShellSettingsSnapshot
-    public let isVoiceDrawerOpen: Bool
-
-    public init(settings: ShellSettingsSnapshot, isVoiceDrawerOpen: Bool) {
-        self.settings = settings
-        self.isVoiceDrawerOpen = isVoiceDrawerOpen
-    }
-
-    public init(snapshot: WorkbenchSnapshot) {
-        self.settings = snapshot.settings
-        self.isVoiceDrawerOpen = snapshot.voiceDrawer.isOpen
-    }
-}
-
-public struct OnboardingSurfaceState: Equatable, Sendable {
-    public let model: OnboardingViewModel
-    public let voiceItems: [VoiceCatalogItemSnapshot]
-
-    public init(model: OnboardingViewModel, voiceItems: [VoiceCatalogItemSnapshot]) {
-        self.model = model
-        self.voiceItems = voiceItems
-    }
-
-    public init(snapshot: WorkbenchSnapshot) {
-        self.model = OnboardingViewModel(workbench: snapshot)
-        self.voiceItems = snapshot.voiceDrawer.voicePicker.items
-    }
-}
-
-public struct MenuBarPanelSurfaceState: Equatable, Sendable {
-    public let menuBar: MenuBarSnapshot
-    public let nowPlaying: NowPlayingSnapshot
-    public let recentDeliveries: [RecentDeliverySnapshot]
-
-    public init(
-        menuBar: MenuBarSnapshot,
-        nowPlaying: NowPlayingSnapshot,
-        recentDeliveries: [RecentDeliverySnapshot]
-    ) {
-        self.menuBar = menuBar
-        self.nowPlaying = nowPlaying
-        self.recentDeliveries = recentDeliveries
-    }
-
-    public init(snapshot: WorkbenchSnapshot) {
-        self.menuBar = snapshot.menuBar
-        self.nowPlaying = snapshot.nowPlaying
-        self.recentDeliveries = snapshot.recentDeliveries
-    }
-}
-
-public struct ShellStatePatch: Codable, Equatable, Sendable {
-    public let activationPolicy: ActivationPolicy
-    public let visibleWindows: [ShellWindowId]
-    public let keyWindow: ShellWindowId?
-    public let relaunchRequested: Bool?
-}
-
-public struct WorkbenchSurfacePatch: Codable, Equatable, Sendable {
-    public let apiVersion: UInt32
-    public let revision: UInt64
-    public let shell: ShellStatePatch?
-    public let menuBar: MenuBarSnapshot?
-    public let nowPlaying: NowPlayingSnapshot?
-    public let recentDeliveries: [RecentDeliverySnapshot]?
-    public let capsule: CapsulePanelState?
-    public let bulletin: BulletinOverlaySnapshot?
-    public let lineupWall: LineupWallSnapshot?
-    public let voiceDrawer: VoiceDrawerSnapshot?
-    public let settings: ShellSettingsSnapshot?
-    public let onboarding: OnboardingSnapshot?
 }
 
 @MainActor
 public final class SonoriBridge {
+    private static let logger = Logger(subsystem: "com.sonori.agentvoice", category: "Bridge")
+
     public private(set) var snapshot: WorkbenchSnapshot
-    private let snapshotSubject: CurrentValueSubject<WorkbenchSnapshot, Never>
-    public var snapshotPublisher: AnyPublisher<WorkbenchSnapshot, Never> { snapshotSubject.eraseToAnyPublisher() }
     public let lineupStore: SurfaceStore<LineupWallSurfaceState>
     public let statusHeadlineStore: SurfaceStore<String>
     public let voiceDrawerStore: SurfaceStore<VoiceDrawerSurfaceState>
@@ -145,13 +44,15 @@ public final class SonoriBridge {
     public let onboardingStore: SurfaceStore<OnboardingSurfaceState>
     public let menuBarPanelStore: SurfaceStore<MenuBarPanelSurfaceState>
     public let bulletinStore: SurfaceStore<BulletinOverlaySnapshot>
+    public let lastErrorStore: SurfaceStore<String?>
     public private(set) var lastPolledRevision: UInt64 = 0
     public private(set) var snapshotDecodeCount: Int = 0
 
-    private var runtime: OpaquePointer?
-    private var wakeupSource: DispatchSourceRead?
-    private var fallbackTimer: Timer?
+    private let resources: BridgeRuntimeResources
     private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+    private var snapshotObservers: [UUID: @MainActor @Sendable (WorkbenchSnapshot) -> Void] = [:]
+    private var menuBarPanelObservers: [UUID: @MainActor @Sendable (MenuBarPanelSurfaceState) -> Void] = [:]
 
     public init(cliJson: String? = nil) throws {
         let actualVersion = sonori_host_api_version()
@@ -161,10 +62,9 @@ public final class SonoriBridge {
         let ptr: OpaquePointer? = cliJson.map { $0.withCString { sonori_runtime_create_with_cli_json($0) } }
             ?? sonori_runtime_create_with_cli_json(nil)
         guard let validPtr = ptr else { throw SonoriBridgeError.runtimeInitializationFailed }
-        self.runtime = validPtr
+        self.resources = BridgeRuntimeResources(runtime: validPtr)
         let initial = try Self.fetchSnapshot(from: validPtr, decoder: decoder)
         self.snapshot = initial
-        self.snapshotSubject = CurrentValueSubject(initial)
         self.lineupStore = SurfaceStore(LineupWallSurfaceState(snapshot: initial))
         self.statusHeadlineStore = SurfaceStore(initial.menuBar.statusHeadline)
         self.voiceDrawerStore = SurfaceStore(VoiceDrawerSurfaceState(snapshot: initial))
@@ -172,30 +72,53 @@ public final class SonoriBridge {
         self.onboardingStore = SurfaceStore(OnboardingSurfaceState(snapshot: initial))
         self.menuBarPanelStore = SurfaceStore(MenuBarPanelSurfaceState(snapshot: initial))
         self.bulletinStore = SurfaceStore(initial.bulletin)
+        self.lastErrorStore = SurfaceStore(nil)
         self.lastPolledRevision = initial.revision
         self.snapshotDecodeCount = 1
     }
 
-    deinit {
-        if let source = wakeupSource {
-            source.cancel()
-        }
-        fallbackTimer?.invalidate()
-        if let rt = runtime { sonori_runtime_destroy(rt) }
+    public func shutdown() {
+        resources.shutdown()
     }
 
-    public func shutdown() {
-        stopPolling()
-        if let rt = runtime {
-            sonori_runtime_destroy(rt)
-            runtime = nil
+    public func clearError() {
+        lastErrorStore.update(nil)
+    }
+
+    @discardableResult
+    public func observeSnapshots(
+        emitInitial: Bool = false,
+        _ observer: @escaping @MainActor @Sendable (WorkbenchSnapshot) -> Void
+    ) -> BridgeObserverToken {
+        let id = UUID()
+        snapshotObservers[id] = observer
+        if emitInitial {
+            observer(snapshot)
+        }
+        return BridgeObserverToken { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.snapshotObservers.removeValue(forKey: id)
+            }
+        }
+    }
+
+    @discardableResult
+    public func observeMenuBarPanel(
+        _ observer: @escaping @MainActor @Sendable (MenuBarPanelSurfaceState) -> Void
+    ) -> BridgeObserverToken {
+        let id = UUID()
+        menuBarPanelObservers[id] = observer
+        return BridgeObserverToken { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.menuBarPanelObservers.removeValue(forKey: id)
+            }
         }
     }
 
     public func versionSnapshotJson() -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        if let data = try? encoder.encode(snapshot) {
+        let sortedEncoder = JSONEncoder()
+        sortedEncoder.outputFormatting = [.sortedKeys]
+        if let data = try? sortedEncoder.encode(snapshot) {
             return String(decoding: data, as: UTF8.self)
         }
         return #"{"apiVersion":1}"#
@@ -203,48 +126,45 @@ public final class SonoriBridge {
 
     public func startPolling(interval: TimeInterval = 0.05) {
         stopPolling()
-        guard let rt = runtime else { return }
+        guard let rt = resources.getRuntime() else { return }
         let rawFd = sonori_runtime_wakeup_fd(rt)
         if rawFd >= 0 {
             let dupFd = Darwin.fcntl(rawFd, F_DUPFD_CLOEXEC, 0)
             if dupFd >= 0 {
                 let source = DispatchSource.makeReadSource(fileDescriptor: dupFd, queue: .main)
                 source.setEventHandler { [weak self] in
-                    guard let self = self, self.runtime != nil else {
+                    guard let self, self.resources.getRuntime() != nil else {
                         var buf = [UInt8](repeating: 0, count: 64)
                         while Darwin.read(dupFd, &buf, buf.count) > 0 {}
                         return
                     }
-                    _ = try? self.pollOnce()
+                    self.pollAndRecordError()
                 }
                 source.setCancelHandler {
                     Darwin.close(dupFd)
                 }
+                resources.setPolling(wakeup: source, fallback: nil)
                 source.resume()
-                wakeupSource = source
                 return
             }
         }
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in _ = try? self?.pollOnce() }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        let leewayMs = max(10, Int(interval * 500))
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(leewayMs))
+        timer.setEventHandler { [weak self] in
+            self?.pollAndRecordError()
         }
-        timer.tolerance = max(0.01, interval * 0.5)
-        RunLoop.main.add(timer, forMode: .common)
-        fallbackTimer = timer
+        resources.setPolling(wakeup: nil, fallback: timer)
+        timer.resume()
     }
 
     public func stopPolling() {
-        if let source = wakeupSource {
-            source.cancel()
-            wakeupSource = nil
-        }
-        fallbackTimer?.invalidate()
-        fallbackTimer = nil
+        resources.stopPolling()
     }
 
     @discardableResult
     public func pollOnce(force: Bool = false) throws -> Bool {
-        guard let rt = runtime else { return false }
+        guard let rt = resources.getRuntime() else { return false }
         if !force {
             let rev = sonori_runtime_poll_revision(rt)
             guard rev != lastPolledRevision else { return false }
@@ -254,6 +174,50 @@ public final class SonoriBridge {
         snapshotDecodeCount += 1
         applyPatch(patch)
         return true
+    }
+
+    public func dispatch(_ intent: HostIntent) throws {
+        guard let rt = resources.getRuntime() else { throw SonoriBridgeError.runtimeInitializationFailed }
+        let data = try encoder.encode(intent)
+        let json = String(decoding: data, as: UTF8.self)
+        let status = json.withCString { sonori_runtime_dispatch_intent_json(rt, $0) }
+        guard status == SONORI_STATUS_OK else { throw SonoriBridgeError.intentDispatchFailed(status) }
+        _ = try pollOnce(force: true)
+    }
+
+    public func send(_ intent: HostIntent) {
+        do {
+            try dispatch(intent)
+            lastErrorStore.update(nil)
+        } catch {
+            recordError(error, context: "Intent dispatch")
+        }
+    }
+
+    public func dispatchCredentialAction(_ action: HostCredentialAction) throws {
+        guard let rt = resources.getRuntime() else { throw SonoriBridgeError.runtimeInitializationFailed }
+        let data = try encoder.encode(action)
+        let json = String(decoding: data, as: UTF8.self)
+        let status = json.withCString { sonori_runtime_credential_action_json(rt, $0) }
+        if status == SONORI_STATUS_ERR_VALIDATION {
+            throw SonoriBridgeError.credentialValidationFailed
+        }
+        guard status == SONORI_STATUS_OK else { throw SonoriBridgeError.credentialActionFailed(status) }
+        _ = try pollOnce(force: true)
+    }
+
+    private func pollAndRecordError() {
+        do {
+            _ = try pollOnce()
+        } catch {
+            recordError(error, context: "Snapshot poll")
+        }
+    }
+
+    private func recordError(_ error: Error, context: String) {
+        let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+        Self.logger.error("\(context, privacy: .public) failed: \(message, privacy: .public)")
+        lastErrorStore.update(message)
     }
 
     private func applyPatch(_ patch: WorkbenchSurfacePatch) {
@@ -266,7 +230,7 @@ public final class SonoriBridge {
             snapshot.relaunchRequested = shell.relaunchRequested
         }
         if var mb = patch.menuBar {
-            if mb.personaChips.isEmpty && !snapshot.menuBar.personaChips.isEmpty {
+            if mb.personaChips == nil {
                 mb.personaChips = snapshot.menuBar.personaChips
             }
             snapshot.menuBar = mb
@@ -277,10 +241,12 @@ public final class SonoriBridge {
         if let bul = patch.bulletin { snapshot.bulletin = bul }
         if let lw = patch.lineupWall { snapshot.lineupWall = lw }
         let prevDrawerOpen = snapshot.voiceDrawer.isOpen
+        let prevDrawerTarget = snapshot.voiceDrawer.targetSpeaker
         if let vd = patch.voiceDrawer { snapshot.voiceDrawer = vd }
         let drawerOpenChanged = snapshot.voiceDrawer.isOpen != prevDrawerOpen
+        let drawerTargetChanged = snapshot.voiceDrawer.targetSpeaker != prevDrawerTarget
         if var nextSettings = patch.settings {
-            if nextSettings.about.licenseText.isEmpty && !snapshot.settings.about.licenseText.isEmpty {
+            if nextSettings.about.licenseText == nil {
                 nextSettings.about.licenseText = snapshot.settings.about.licenseText
             }
             snapshot.settings = nextSettings
@@ -291,7 +257,14 @@ public final class SonoriBridge {
             statusHeadlineStore.update(mb.statusHeadline)
         }
         if patch.menuBar != nil || patch.nowPlaying != nil || patch.recentDeliveries != nil {
-            menuBarPanelStore.update(MenuBarPanelSurfaceState(snapshot: snapshot))
+            let nextMenuState = MenuBarPanelSurfaceState(snapshot: snapshot)
+            let changed = menuBarPanelStore.value != nextMenuState
+            menuBarPanelStore.update(nextMenuState)
+            if changed {
+                for observer in menuBarPanelObservers.values {
+                    observer(nextMenuState)
+                }
+            }
         }
         if let bul = patch.bulletin {
             bulletinStore.update(bul)
@@ -302,7 +275,7 @@ public final class SonoriBridge {
         if patch.voiceDrawer != nil || (patch.recentDeliveries != nil && snapshot.voiceDrawer.isOpen) {
             voiceDrawerStore.update(VoiceDrawerSurfaceState(snapshot: snapshot))
         }
-        if patch.settings != nil || drawerOpenChanged {
+        if patch.settings != nil || drawerOpenChanged || drawerTargetChanged {
             settingsStore.update(ShellSettingsSurfaceState(snapshot: snapshot))
         }
         if patch.onboarding != nil
@@ -310,27 +283,9 @@ public final class SonoriBridge {
             || (snapshot.visibleWindows.contains(.onboarding) && (patch.nowPlaying != nil || patch.recentDeliveries != nil)) {
             onboardingStore.update(OnboardingSurfaceState(snapshot: snapshot))
         }
-        snapshotSubject.send(snapshot)
-    }
-
-    public func dispatch(_ intent: HostIntent) throws {
-        guard let rt = runtime else { throw SonoriBridgeError.runtimeInitializationFailed }
-        let data = try JSONSerialization.data(withJSONObject: intent.jsonObject())
-        let json = String(decoding: data, as: UTF8.self)
-        let status = json.withCString { sonori_runtime_dispatch_intent_json(rt, $0) }
-        guard status == SONORI_STATUS_OK else { throw SonoriBridgeError.intentDispatchFailed(status) }
-        _ = try pollOnce(force: true)
-    }
-
-    public func send(_ intent: HostIntent) { try? dispatch(intent) }
-
-    public func dispatchCredentialAction(_ action: HostCredentialAction) throws {
-        guard let rt = runtime else { throw SonoriBridgeError.runtimeInitializationFailed }
-        let data = try JSONSerialization.data(withJSONObject: action.jsonObject())
-        let json = String(decoding: data, as: UTF8.self)
-        let status = json.withCString { sonori_runtime_credential_action_json(rt, $0) }
-        guard status == SONORI_STATUS_OK else { throw SonoriBridgeError.credentialActionFailed(status) }
-        _ = try pollOnce(force: true)
+        for observer in snapshotObservers.values {
+            observer(snapshot)
+        }
     }
 
     private static func fetchSnapshot(from rt: OpaquePointer, decoder: JSONDecoder) throws -> WorkbenchSnapshot {

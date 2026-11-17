@@ -21,7 +21,7 @@ pub enum ReportPlaybackState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "transition", rename_all = "camelCase")]
+#[serde(tag = "transition", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum PlaybackTransition {
     Started {
         report_id: String,
@@ -118,19 +118,18 @@ impl IngestEvent {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "mode", rename_all = "camelCase")]
+#[serde(tag = "mode", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum QuietMode {
     #[default]
     Off,
     Manual,
     Timed {
-        #[serde(rename = "untilSecs")]
         until_secs: i64,
     },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "intent", rename_all = "camelCase")]
+#[serde(tag = "intent", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum UserIntent {
     SetPlatformEnabled { platform_id: String, enabled: bool },
     SetPaused { paused: bool },
@@ -157,7 +156,7 @@ pub enum UserIntent {
     RetryReport { report_id: String },
     OpenWindow { window: ShellWindowId },
     CloseWindow { window: ShellWindowId },
-    SelectSettingsPanel { panel: SettingsPanelId },
+    SelectSettingsTab { tab: SettingsTabId },
     SetLaunchAtLogin { enabled: bool },
     SetShowTopCapsule { enabled: bool },
     SetShowMenuBar { show: bool },
@@ -173,6 +172,9 @@ pub enum UserIntent {
         custom_prefix: String,
     },
     PreviewAnnouncementSample,
+    PreviewSpeaker {
+        speaker: SpeakerIdentity,
+    },
     TriggerVoiceProviderAction {
         provider: VoiceProvider,
         action: ProviderAction,
@@ -268,22 +270,48 @@ impl ShellWindowId {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum SettingsPanelId {
+pub enum SettingsTabId {
     General,
+    Platforms,
     Voices,
     Personas,
-    Sources,
+    Announce,
+    Status,
     About,
 }
 
-impl SettingsPanelId {
-    pub fn title(self) -> &'static str {
+impl SettingsTabId {
+    pub const ALL: [Self; 7] = [
+        Self::General,
+        Self::Platforms,
+        Self::Voices,
+        Self::Personas,
+        Self::Announce,
+        Self::Status,
+        Self::About,
+    ];
+
+    pub const fn title(self) -> &'static str {
         match self {
             Self::General => "通用",
+            Self::Platforms => "平台",
             Self::Voices => "声音与摘要",
             Self::Personas => "播报风格",
-            Self::Sources => "来源",
+            Self::Announce => "播报",
+            Self::Status => "状态",
             Self::About => "关于",
+        }
+    }
+
+    pub const fn sf_symbol(self) -> &'static str {
+        match self {
+            Self::General => "gearshape",
+            Self::Platforms => "tray.and.arrow.down",
+            Self::Voices => "waveform",
+            Self::Personas => "theatermasks",
+            Self::Announce => "megaphone",
+            Self::Status => "waveform.path.ecg",
+            Self::About => "info.circle",
         }
     }
 }
@@ -371,12 +399,12 @@ impl AxIdentifier {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "transition", rename_all = "camelCase")]
+#[serde(tag = "transition", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum HostTransition {
     OpenWindow { window: ShellWindowId },
     CloseWindow { window: ShellWindowId },
     CloseAllWindows,
-    SelectSettingsPanel { panel: SettingsPanelId },
+    SelectSettingsTab { tab: SettingsTabId },
     SetShowMenuBar { show: bool },
     SetManualDoNotDisturb { enabled: bool },
     ShowCapsule { speaker_title: String, text: String },
@@ -386,7 +414,7 @@ pub enum HostTransition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "cmd", rename_all = "camelCase")]
+#[serde(tag = "cmd", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum DomainCommand {
     Ingest(Box<IngestEvent>),
     Playback(PlaybackTransition),
@@ -408,7 +436,7 @@ impl DomainCommand {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "effect", rename_all = "camelCase")]
+#[serde(tag = "effect", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum DomainEffect {
     SynthesizeAndSpeak {
         report_id: String,
@@ -427,6 +455,7 @@ pub enum DomainEffect {
         speaker: SpeakerIdentity,
         reason: FailureNoticeReason,
     },
+    StopPlayback,
     PersistSettingsOnly,
 }
 

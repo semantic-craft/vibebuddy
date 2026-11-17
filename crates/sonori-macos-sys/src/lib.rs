@@ -1,6 +1,5 @@
 pub mod appkit;
 pub mod audio_player;
-pub mod capsule;
 pub mod focus;
 pub mod fsevents;
 pub mod http;
@@ -21,7 +20,6 @@ pub use appkit::{
     local_utc_offset_secs, AppKitHostBridge, AppKitProbeResult, AvSpeechRuntimeProbe,
     MacosRuntimeProbe, NativeEventLoopBridge,
 };
-pub use capsule::{CapsulePanelState, HostShellMachine, ScreenRect};
 pub use focus::{
     FocusPlan, FocusStep, IsolatedSessionFocusBackend, MacosSessionFocusBackend,
     SessionFocusBackend,

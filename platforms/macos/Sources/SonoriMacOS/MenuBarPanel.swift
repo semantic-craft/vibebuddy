@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 
 public struct MenuBarPanelViewModel: Equatable, Sendable {
@@ -38,6 +37,61 @@ public struct MenuBarPanelViewModel: Equatable, Sendable {
     }
 }
 
+private struct MonitorTokenBox: @unchecked Sendable {
+    let token: Any
+}
+
+private final class PanelMonitorBag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var globalMouseMonitor: MonitorTokenBox?
+    private var localMouseMonitor: MonitorTokenBox?
+    private var resignActiveObserver: MonitorTokenBox?
+
+    func setMonitors(global: Any?, local: Any?, observer: NSObjectProtocol?) {
+        lock.lock()
+        globalMouseMonitor = global.map { MonitorTokenBox(token: $0) }
+        localMouseMonitor = local.map { MonitorTokenBox(token: $0) }
+        resignActiveObserver = observer.map { MonitorTokenBox(token: $0) }
+        lock.unlock()
+    }
+
+    func currentMonitors() -> (Any?, Any?, NSObjectProtocol?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (
+            globalMouseMonitor?.token,
+            localMouseMonitor?.token,
+            resignActiveObserver?.token as? NSObjectProtocol
+        )
+    }
+
+    func clearAll() {
+        lock.lock()
+        let g = globalMouseMonitor
+        let l = localMouseMonitor
+        let o = resignActiveObserver
+        globalMouseMonitor = nil
+        localMouseMonitor = nil
+        resignActiveObserver = nil
+        lock.unlock()
+
+        let remove: @Sendable () -> Void = {
+            if let g { NSEvent.removeMonitor(g.token) }
+            if let l { NSEvent.removeMonitor(l.token) }
+            if let o { NotificationCenter.default.removeObserver(o.token) }
+        }
+        if Thread.isMainThread {
+            remove()
+        } else {
+            DispatchQueue.main.async(execute: remove)
+        }
+    }
+
+    deinit {
+        clearAll()
+    }
+}
+
 @MainActor
 public final class MenuBarPanel: ResidentOverlayPanel {
     nonisolated public static let panelWidth: CGFloat = 300
@@ -48,17 +102,16 @@ public final class MenuBarPanel: ResidentOverlayPanel {
     public let bridge: SonoriBridge
     public var onRequestQuit: (@MainActor () -> Void)?
     public var onRequestOpenShellWindow: (@MainActor (ShellWindowId) -> Void)?
+    public var onRequestNavigate: (@MainActor (ShellWindowId, HostIntent) -> Void)?
     public private(set) var lastCopiedText: String?
     public var statusBarWindowProvider: (@MainActor () -> NSWindow?)?
     internal var isReconcilingVisibility = false
 
     private var hostingView: FirstMouseHostingView<MenuBarPanelView>!
-    private var globalMouseMonitor: Any?
-    private var localMouseMonitor: Any?
-    private var resignActiveObserver: NSObjectProtocol?
+    private let monitorBag = PanelMonitorBag()
     private var isTransientMonitoringActive = false
     private var monitoringGeneration: UInt64 = 0
-    private var snapshotCancellable: AnyCancellable?
+    private var panelObserverToken: BridgeObserverToken?
     private var needsApplyBeforePresent = false
     private var lastAppliedMenuBarState: MenuBarPanelSurfaceState?
 
@@ -70,12 +123,12 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         self.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         self.setAccessibilityIdentifier("menuPanelPreview")
 
-        let host = FirstMouseHostingView(rootView: makeRootView(snapshot: bridge.snapshot))
+        let host = FirstMouseHostingView(rootView: makeRootView(surface: bridge.menuBarPanelStore.value))
         self.hostingView = host
         self.contentView = host
         self.apply(snapshot: bridge.snapshot, visibleFrame: NSScreen.main?.visibleFrame)
 
-        snapshotCancellable = bridge.menuBarPanelStore.$value.dropFirst().sink { [weak self] nextState in
+        panelObserverToken = bridge.observeMenuBarPanel { [weak self] nextState in
             guard let self else { return }
             if self.lastAppliedMenuBarState == nextState {
                 self.needsApplyBeforePresent = false
@@ -90,18 +143,6 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         }
     }
 
-    deinit {
-        if let monitor = globalMouseMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
-        if let monitor = localMouseMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
-        if let obs = resignActiveObserver {
-            NotificationCenter.default.removeObserver(obs)
-        }
-    }
-
     override public var canBecomeKey: Bool { true }
     override public var canBecomeMain: Bool { false }
 
@@ -109,13 +150,14 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         MenuBarPanelViewModel(snapshot: bridge.snapshot)
     }
 
-    private func makeRootView(snapshot: WorkbenchSnapshot? = nil) -> MenuBarPanelView {
+    private func makeRootView(surface: MenuBarPanelSurfaceState) -> MenuBarPanelView {
         MenuBarPanelView(
             bridge: bridge,
-            snapshot: snapshot,
+            surface: surface,
             onCopyExcerpt: { [weak self] text in self?.copyExcerptToPasteboard(text) },
             onQuit: { [weak self] in self?.triggerQuit() },
-            onOpenShellWindow: { [weak self] kind in self?.requestOpenShellWindow(kind) }
+            onOpenShellWindow: { [weak self] kind in self?.requestOpenShellWindow(kind) },
+            onNavigate: { [weak self] kind, intent in self?.requestNavigate(kind, intent: intent) }
         )
     }
 
@@ -138,9 +180,10 @@ public final class MenuBarPanel: ResidentOverlayPanel {
     }
 
     public func apply(snapshot: WorkbenchSnapshot, visibleFrame: NSRect? = NSScreen.main?.visibleFrame) {
-        lastAppliedMenuBarState = MenuBarPanelSurfaceState(snapshot: snapshot)
+        let surface = MenuBarPanelSurfaceState(snapshot: snapshot)
+        lastAppliedMenuBarState = surface
         needsApplyBeforePresent = false
-        hostingView.rootView = makeRootView(snapshot: snapshot)
+        hostingView.rootView = makeRootView(surface: surface)
         let fittingHeight = ceil(hostingView.measuredFittingSize().height)
         let maxAllowed = max(Self.minHeight, (visibleFrame?.height ?? 900) - 24)
         let targetHeight = min(max(fittingHeight, Self.minHeight), maxAllowed)
@@ -200,16 +243,17 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         monitoringGeneration &+= 1
         let generation = monitoringGeneration
         if active {
-            if globalMouseMonitor == nil {
-                globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            var (g, l, o) = monitorBag.currentMonitors()
+            if g == nil {
+                g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
                     Task { @MainActor [weak self] in
                         guard let self, self.isTransientMonitoringActive, self.monitoringGeneration == generation else { return }
                         self.triggerDismiss()
                     }
                 }
             }
-            if localMouseMonitor == nil {
-                localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            if l == nil {
+                l = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
                     guard let self else { return event }
                     if event.window === self { return event }
                     if let statusWin = self.statusBarWindowProvider?(), event.window === statusWin { return event }
@@ -221,8 +265,8 @@ public final class MenuBarPanel: ResidentOverlayPanel {
                     return event
                 }
             }
-            if resignActiveObserver == nil {
-                resignActiveObserver = NotificationCenter.default.addObserver(
+            if o == nil {
+                o = NotificationCenter.default.addObserver(
                     forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
                 ) { [weak self] _ in
                     Task { @MainActor [weak self] in
@@ -231,10 +275,9 @@ public final class MenuBarPanel: ResidentOverlayPanel {
                     }
                 }
             }
+            monitorBag.setMonitors(global: g, local: l, observer: o)
         } else {
-            if let monitor = globalMouseMonitor { NSEvent.removeMonitor(monitor); globalMouseMonitor = nil }
-            if let monitor = localMouseMonitor { NSEvent.removeMonitor(monitor); localMouseMonitor = nil }
-            if let obs = resignActiveObserver { NotificationCenter.default.removeObserver(obs); resignActiveObserver = nil }
+            monitorBag.clearAll()
         }
     }
 
@@ -244,11 +287,12 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         if flags == [.command] && key == "q" { triggerQuit(); return true }
         if flags == [.command] && key == "l" { bridge.send(.triggerShortcut(.lineupToggle)); return true }
         if flags == [.command] && key == "," { bridge.send(.triggerShortcut(.settingsOpen)); return true }
-        if flags == [.command, .shift] && key == "d" { triggerQuietToggle(); return true }
-        if flags == [.command, .shift] && key == " " { triggerPauseResume(); return true }
+        if flags == [.command, .shift] && key == "d" { bridge.send(.triggerShortcut(.playbackQuiet)); return true }
+        if flags == [.command, .shift] && key == " " { bridge.send(.triggerShortcut(.playbackTogglePause)); return true }
         let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
         if flags == [.command, .shift] && (event.specialKey == .rightArrow || event.charactersIgnoringModifiers == rightArrow) {
-            triggerSkip(); return true
+            bridge.send(.triggerShortcut(.playbackSkip))
+            return true
         }
         return super.performKeyEquivalent(with: event)
     }
@@ -259,11 +303,20 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         let next = !(bridge.snapshot.menuBar.manualDnd || bridge.snapshot.menuBar.quietMode != .off)
         bridge.send(.toggleQuiet(next))
     }
+
     private func requestOpenShellWindow(_ kind: ShellWindowId) {
         if let onRequestOpenShellWindow {
             onRequestOpenShellWindow(kind)
         } else {
             bridge.send(.openWindow(kind))
+        }
+    }
+
+    private func requestNavigate(_ kind: ShellWindowId, intent: HostIntent) {
+        if let onRequestNavigate {
+            onRequestNavigate(kind, intent)
+        } else {
+            bridge.send(intent)
         }
     }
 

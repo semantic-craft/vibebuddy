@@ -342,20 +342,20 @@ pub fn sha256_digest(input: &[u8]) -> [u8; 32] {
     out
 }
 
-pub fn sha256_hex_upper(input: &[u8]) -> String {
+fn sha256_hex_with_alphabet(input: &[u8], alphabet: &[u8; 16]) -> String {
     let digest = sha256_digest(input);
     let mut out = String::with_capacity(64);
     for b in digest {
-        out.push_str(&format!("{b:02X}"));
+        out.push(alphabet[(b >> 4) as usize] as char);
+        out.push(alphabet[(b & 0x0f) as usize] as char);
     }
     out
 }
 
+pub fn sha256_hex_upper(input: &[u8]) -> String {
+    sha256_hex_with_alphabet(input, b"0123456789ABCDEF")
+}
+
 pub fn sha256_hex_lower(input: &[u8]) -> String {
-    let digest = sha256_digest(input);
-    let mut out = String::with_capacity(64);
-    for b in digest {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
+    sha256_hex_with_alphabet(input, b"0123456789abcdef")
 }

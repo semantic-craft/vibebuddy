@@ -1,6 +1,10 @@
 use super::*;
-use sonori_contract::{InstallChannel, InstallEligibility, SemanticVersion, UpdatePhase};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use sonori_contract::{
+    InstallChannel, InstallEligibility, SemanticVersion, UpdatePhase, UpdateSnapshotState,
+};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 #[test]
 fn semver_parsing_and_comparison_matrices() {
@@ -216,7 +220,7 @@ fn spawn_updater_worker_respects_auto_check_initial_false() {
     let shutdown = Arc::new(AtomicBool::new(false));
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let (event_tx, event_rx) = mpsc::channel();
-    let handle = spawn_updater_worker(true, false, Arc::clone(&shutdown), cmd_rx, event_tx);
+    let handle = spawn_updater_worker(true, false, Arc::clone(&shutdown), cmd_rx, event_tx).unwrap();
     let ev = event_rx.recv_timeout(Duration::from_millis(50));
     assert!(ev.is_err());
     cmd_tx.send(UpdaterCommand::Shutdown).unwrap();

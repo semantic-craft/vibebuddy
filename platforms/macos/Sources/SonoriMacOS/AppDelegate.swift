@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import Darwin
 import SwiftUI
 
@@ -15,21 +14,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     public private(set) var shellWindows: [ShellWindowId: NSWindow] = [:]
     public private(set) var lastAppliedPolicy: NSApplication.ActivationPolicy?
-    public private(set) var installedMenu: NSMenu?
+    public var installedMenu: NSMenu?
+    public private(set) var mountedShellWindows: Set<ShellWindowId> = []
+    public var onRequestTerminate: @MainActor () -> Void = { NSApplication.shared.terminate(nil) }
+    internal weak var checkUpdatesMenuItem: NSMenuItem?
 
-    private var cancellables: Set<AnyCancellable> = []
+    private var snapshotObserverToken: BridgeObserverToken?
     private var windowViewBuilders: [ShellWindowId: @MainActor (SonoriBridge) -> NSView] = [:]
     private var previouslyVisibleShellWindows: Set<ShellWindowId> = []
     private var previousKeyWindow: ShellWindowId?
-    private var didRequestRelaunchTermination: Bool = false
+    private var lastFocusedWindowDuringReconcile: ShellWindowId?
+    private var didRequestRelaunchTermination = false
     private var lastMenuBarSnapshot: MenuBarSnapshot?
     private var lastCapsuleState: CapsulePanelState?
     private var lastCapsuleVisibleFrame: NSRect?
     private var lastBulletinSnapshot: BulletinOverlaySnapshot?
     private var lastWindowTitles: [ShellWindowId: String] = [:]
-    public private(set) var mountedShellWindows: Set<ShellWindowId> = []
-    public var onRequestTerminate: @MainActor () -> Void = { NSApplication.shared.terminate(nil) }
-    private weak var checkUpdatesMenuItem: NSMenuItem?
 
     public init(
         bridge: SonoriBridge,
@@ -51,29 +51,30 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             onOpenLineup: { [weak self] in self?.openAndFocusShellWindow(.lineup) },
             onOpenSettings: { [weak self] in self?.openAndFocusShellWindow(.settings) },
             onOpenAbout: { [weak self] in self?.openSettingsAbout() },
-            onToggleQuiet: { [weak self] in
-                self?.menuBarPanel.triggerQuietToggle()
-            },
-            onDismissPanel: { [weak self] in
-                self?.dismissMenuPanelIfOpen()
-            },
-            onQuit: { [weak self] in
-                self?.menuBarPanel.triggerQuit()
-            }
+            onToggleQuiet: { [weak self] in self?.menuBarPanel.triggerQuietToggle() },
+            onDismissPanel: { [weak self] in self?.dismissMenuPanelIfOpen() },
+            onQuit: { [weak self] in self?.menuBarPanel.triggerQuit() }
         )
-        menuBarPanel.onRequestOpenShellWindow = { [weak self] kind in self?.openAndFocusShellWindow(kind) }
-        menuBarPanel.statusBarWindowProvider = { [weak self] in self?.statusController.statusItem?.button?.window }
+        menuBarPanel.onRequestOpenShellWindow = { [weak self] kind in
+            self?.openAndFocusShellWindow(kind)
+        }
+        menuBarPanel.onRequestNavigate = { [weak self] kind, intent in
+            self?.openWindowAndFocus(kind) {
+                bridge.send(intent)
+            }
+        }
+        menuBarPanel.statusBarWindowProvider = { [weak self] in
+            self?.statusController.statusItem?.button?.window
+        }
         capsulePanel.onDismissRequested = { [weak self] in
             guard let self else { return }
             self.bridge.send(.dismissCapsule(generation: self.capsulePanel.currentState.dismissalGeneration))
         }
         registerDefaultWorkbenchViews()
 
-        bridge.snapshotPublisher
-            .sink { [weak self] snap in
-                self?.reconcile(with: snap)
-            }
-            .store(in: &cancellables)
+        snapshotObserverToken = bridge.observeSnapshots(emitInitial: true) { [weak self] snap in
+            self?.reconcile(with: snap)
+        }
     }
 
     public func mountShellWindowContentIfNeeded(for kind: ShellWindowId, into window: NSWindow) {
@@ -160,7 +161,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         let statusScreenFrame = statusController.statusItem?.button?.window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
 
-        var openedOrFocusedShellWindow = false
+        reconcileShellWindows(snapshot: snapshot, menuPanelOpen: menuPanelOpen)
+        reconcileOverlayPanels(snapshot: snapshot, menuPanelOpen: menuPanelOpen, statusScreenFrame: statusScreenFrame)
+    }
+
+    private func reconcileShellWindows(snapshot: WorkbenchSnapshot, menuPanelOpen: Bool) {
+        var focusedWindow: ShellWindowId?
         for kind in [ShellWindowId.lineup, .settings, .onboarding] {
             let shouldBeVisible = snapshot.visibleWindows.contains(kind)
             if shouldBeVisible {
@@ -176,7 +182,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                 if showWindowsOnScreen {
                     if !menuPanelOpen && snapshot.keyWindow == kind && (!wasVisible || keyTransitionedToKind) {
                         win.makeKeyAndOrderFront(nil)
-                        openedOrFocusedShellWindow = true
+                        focusedWindow = kind
                     } else if !wasVisible {
                         win.orderFront(nil)
                     }
@@ -188,10 +194,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         previouslyVisibleShellWindows = Set(snapshot.visibleWindows.filter(\.isShellWindow))
         previousKeyWindow = snapshot.keyWindow
-        if showWindowsOnScreen && openedOrFocusedShellWindow {
+        lastFocusedWindowDuringReconcile = focusedWindow
+        if showWindowsOnScreen && focusedWindow != nil {
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
+    }
 
+    private func reconcileOverlayPanels(
+        snapshot: WorkbenchSnapshot,
+        menuPanelOpen: Bool,
+        statusScreenFrame: NSRect?
+    ) {
         if menuPanelOpen {
             menuBarPanel.applyIfNeededBeforePresent(snapshot: snapshot, visibleFrame: statusScreenFrame)
             if showWindowsOnScreen {
@@ -250,6 +263,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         return window
     }
 
+    public func windowDidBecomeKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              let (kind, _) = shellWindows.first(where: { $0.value === window }),
+              bridge.snapshot.keyWindow != kind
+        else { return }
+        bridge.send(.windowBecameKey(kind))
+    }
+
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
         if let (kind, _) = shellWindows.first(where: { $0.value === sender }) {
             sender.orderOut(nil)
@@ -258,78 +279,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
             return false
         }
         return true
-    }
-
-    @discardableResult
-    public func installMainMenu(into app: NSApplication? = nil) -> NSMenu {
-        let mainMenu = NSMenu(title: "MainMenu")
-
-        let appItem = NSMenuItem(title: "Sonori", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(title: "Sonori")
-        let aboutItem = NSMenuItem(title: "关于 Sonori", action: #selector(handleMenuAbout(_:)), keyEquivalent: "")
-        aboutItem.identifier = NSUserInterfaceItemIdentifier("sonori.mainMenu.about")
-        aboutItem.target = self
-        appMenu.addItem(aboutItem)
-        let checkItem = NSMenuItem(title: "检查更新…", action: #selector(handleMenuCheckUpdates(_:)), keyEquivalent: "")
-        checkItem.identifier = NSUserInterfaceItemIdentifier("sonori.mainMenu.checkUpdates")
-        checkItem.target = self
-        checkUpdatesMenuItem = checkItem
-        appMenu.addItem(checkItem)
-        appMenu.addItem(.separator())
-        appMenu.addItem(makeShortcutItem(title: "设置…", key: ",", modifiers: [.command], action: #selector(handleShortcutSettingsOpen(_:))))
-        appMenu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "退出 Sonori", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        quitItem.keyEquivalentModifierMask = [.command]
-        appMenu.addItem(quitItem)
-        appItem.submenu = appMenu
-        mainMenu.addItem(appItem)
-
-        let viewItem = NSMenuItem(title: "视图", action: nil, keyEquivalent: "")
-        let viewMenu = NSMenu(title: "视图")
-        viewMenu.addItem(makeShortcutItem(title: "阵容", key: "l", modifiers: [.command], action: #selector(handleShortcutLineupToggle(_:))))
-        viewMenu.addItem(makeShortcutItem(title: "搜索说话者", key: "f", modifiers: [.command], action: #selector(handleShortcutSearch(_:))))
-        viewItem.submenu = viewMenu
-        mainMenu.addItem(viewItem)
-
-        let playbackItem = NSMenuItem(title: "播放", action: nil, keyEquivalent: "")
-        let playbackMenu = NSMenu(title: "播放")
-        playbackMenu.addItem(makeShortcutItem(title: "暂停 / 继续", key: " ", modifiers: [.command, .shift], action: #selector(handleShortcutPlaybackTogglePause(_:))))
-        let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
-        playbackMenu.addItem(makeShortcutItem(title: "跳过当前播报", key: rightArrow, modifiers: [.command, .shift], action: #selector(handleShortcutPlaybackSkip(_:))))
-        playbackMenu.addItem(makeShortcutItem(title: "勿扰模式", key: "d", modifiers: [.command, .shift], action: #selector(handleShortcutPlaybackQuiet(_:))))
-        playbackItem.submenu = playbackMenu
-        mainMenu.addItem(playbackItem)
-
-        installedMenu = mainMenu
-        app?.mainMenu = mainMenu
-        return mainMenu
-    }
-
-    public func invokeShortcutMenuItem(for shortcut: ShellShortcut) -> Bool {
-        let menu = installedMenu ?? installMainMenu()
-        let action: Selector = switch shortcut {
-        case .lineupToggle: #selector(handleShortcutLineupToggle(_:))
-        case .settingsOpen: #selector(handleShortcutSettingsOpen(_:))
-        case .search: #selector(handleShortcutSearch(_:))
-        case .playbackTogglePause: #selector(handleShortcutPlaybackTogglePause(_:))
-        case .playbackSkip: #selector(handleShortcutPlaybackSkip(_:))
-        case .playbackQuiet: #selector(handleShortcutPlaybackQuiet(_:))
-        }
-        for top in menu.items {
-            if let sub = top.submenu,
-               let item = sub.items.first(where: { $0.action == action }) {
-                _ = perform(action, with: item)
-                return true
-            }
-        }
-        return false
-    }
-
-    private func makeShortcutItem(title: String, key: String, modifiers: NSEvent.ModifierFlags, action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        item.keyEquivalentModifierMask = modifiers
-        item.target = self
-        return item
     }
 
     private func windowTitle(for kind: ShellWindowId, in snapshot: WorkbenchSnapshot) -> String {
@@ -357,11 +306,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func openAndFocusShellWindow(_ kind: ShellWindowId) {
+        openWindowAndFocus(kind) {
+            bridge.send(.openWindow(kind))
+        }
+    }
+
+    public func openWindowAndFocus(_ kind: ShellWindowId, dispatch: () -> Void) {
         dismissMenuPanelIfOpen()
-        bridge.send(.openWindow(kind))
+        lastFocusedWindowDuringReconcile = nil
+        dispatch()
         let win = ensureShellWindow(for: kind)
         mountShellWindowContentIfNeeded(for: kind, into: win)
-        if showWindowsOnScreen {
+        if showWindowsOnScreen && lastFocusedWindowDuringReconcile != kind {
             win.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
@@ -374,27 +330,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func openSettingsAbout() {
-        bridge.send(.selectSettingsPanel(.about))
-        bridge.send(.selectSettingsTab(.about))
-        openAndFocusShellWindow(.settings)
+        openWindowAndFocus(.settings) {
+            bridge.send(.openSettingsTo(tab: .about, platformId: nil))
+        }
     }
 
     public func checkForUpdatesFromMenu() {
         handleMenuCheckUpdates(nil)
     }
 
-    @objc private func handleMenuAbout(_ sender: Any?) { openSettingsAbout() }
-    @objc private func handleMenuCheckUpdates(_ sender: Any?) {
-        bridge.send(.selectSettingsPanel(.about))
-        bridge.send(.selectSettingsTab(.about))
-        openAndFocusShellWindow(.settings)
-        bridge.send(.checkForUpdates)
-    }
+    @objc internal func handleMenuAbout(_ sender: Any?) { openSettingsAbout() }
 
-    @objc private func handleShortcutLineupToggle(_ sender: Any?) { bridge.send(.triggerShortcut(.lineupToggle)) }
-    @objc private func handleShortcutSettingsOpen(_ sender: Any?) { bridge.send(.triggerShortcut(.settingsOpen)) }
-    @objc private func handleShortcutSearch(_ sender: Any?) { bridge.send(.triggerShortcut(.search)) }
-    @objc private func handleShortcutPlaybackTogglePause(_ sender: Any?) { bridge.send(.triggerShortcut(.playbackTogglePause)) }
-    @objc private func handleShortcutPlaybackSkip(_ sender: Any?) { bridge.send(.triggerShortcut(.playbackSkip)) }
-    @objc private func handleShortcutPlaybackQuiet(_ sender: Any?) { bridge.send(.triggerShortcut(.playbackQuiet)) }
+    @objc internal func handleMenuCheckUpdates(_ sender: Any?) {
+        openWindowAndFocus(.settings) {
+            bridge.send(.openSettingsTo(tab: .about, platformId: nil))
+            bridge.send(.checkForUpdates)
+        }
+    }
 }

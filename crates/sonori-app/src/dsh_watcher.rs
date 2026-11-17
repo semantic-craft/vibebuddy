@@ -77,10 +77,15 @@ fn ingest_file_with_respawn(
             if *sess.respawned { *sess.fatal_err = Some("解压运行时意外退出".into()); return res; }
             *sess.respawned = true;
             match DshNodeZstdHelper::spawn(node_bin) {
-                Ok(new_h) => {
-                    *sess.helper = Some(new_h);
-                    res = sess.helper.as_mut().expect("spawned").decompress_frame(frame);
-                    if res.is_err() && sess.helper.as_mut().is_some_and(DshNodeZstdHelper::is_dead) { *sess.helper = None; *sess.fatal_err = Some("解压运行时意外退出".into()); }
+                Ok(mut new_h) => {
+                    res = new_h.decompress_frame(frame);
+                    let dead = res.is_err() && new_h.is_dead();
+                    *sess.helper = if dead {
+                        *sess.fatal_err = Some("解压运行时意外退出".into());
+                        None
+                    } else {
+                        Some(new_h)
+                    };
                 }
                 Err(detail) => *sess.fatal_err = Some(detail),
             }

@@ -211,25 +211,27 @@ impl AppKitHostBridge {
             type MsgSendIsizeBool =
                 unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, isize) -> i8;
 
+            let pool = objc_autoreleasePoolPush();
             let ns_app_cls = objc_getClass(c"NSApplication".as_ptr());
             let sel_shared = sel_registerName(c"sharedApplication".as_ptr());
             let sel_set_policy = sel_registerName(c"setActivationPolicy:".as_ptr());
-            if ns_app_cls.is_null() || sel_shared.is_null() || sel_set_policy.is_null() {
-                return false;
+            let mut applied = false;
+            if !ns_app_cls.is_null() && !sel_shared.is_null() && !sel_set_policy.is_null() {
+                let msg_shared: MsgSendNoArgObj =
+                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                let msg_set: MsgSendIsizeBool =
+                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                let app = msg_shared(ns_app_cls, sel_shared);
+                if !app.is_null() {
+                    let raw_policy: isize = match policy {
+                        ActivationPolicy::Regular => 0,
+                        ActivationPolicy::Accessory => 1,
+                    };
+                    applied = msg_set(app, sel_set_policy, raw_policy) != 0;
+                }
             }
-            let msg_shared: MsgSendNoArgObj =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let msg_set: MsgSendIsizeBool =
-                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            let app = msg_shared(ns_app_cls, sel_shared);
-            if app.is_null() {
-                return false;
-            }
-            let raw_policy: isize = match policy {
-                ActivationPolicy::Regular => 0,
-                ActivationPolicy::Accessory => 1,
-            };
-            msg_set(app, sel_set_policy, raw_policy) != 0
+            objc_autoreleasePoolPop(pool);
+            applied
         }
         #[cfg(not(target_os = "macos"))]
         {

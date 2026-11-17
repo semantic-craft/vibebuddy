@@ -1,13 +1,12 @@
 use crate::state::{
-    DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter, SettingsTabId,
-    StatusFilterId,
+    DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter, StatusFilterId,
 };
 use serde::{Deserialize, Serialize};
 use sonori_app::RuntimeCommand;
 use sonori_contract::{
     CoreReducer, DomainCommand, HostTransition, IngestEvent, OnboardingStep, PlaybackTransition,
-    ProviderConnectionState, QuietMode, SettingsPanelId, ShellShortcut, SpeakerIdentity,
-    SummaryProvider, UserIntent, VoiceProvider,
+    ProviderConnectionState, QuietMode, SettingsTabId, ShellShortcut, ShellWindowId,
+    SpeakerIdentity, SummaryProvider, UserIntent, VoiceProvider,
 };
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -36,8 +35,18 @@ pub enum WorkbenchUiIntent {
     SetDrawerVoiceSearch {
         query: String,
     },
-    SelectSettingsTab {
+    ClearSearchFocus,
+    WindowBecameKey {
+        window: ShellWindowId,
+    },
+    OpenSettingsTo {
         tab: SettingsTabId,
+        #[serde(default)]
+        platform_id: Option<String>,
+    },
+    OpenLineupTo {
+        #[serde(default)]
+        platform_id: Option<String>,
     },
     InspectSettingsPlatform {
         platform_id: Option<String>,
@@ -135,17 +144,10 @@ pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelop
 
 fn sync_user_intent_to_workbench(core: &mut HostRuntimeCore, intent: &UserIntent) {
     match intent {
-        UserIntent::SelectSettingsPanel { panel } => {
+        UserIntent::SelectSettingsTab { tab } => {
             core.session
                 .machine
-                .step(HostTransition::SelectSettingsPanel { panel: *panel });
-            core.workbench.active_settings_tab = match panel {
-                SettingsPanelId::General => SettingsTabId::General,
-                SettingsPanelId::Voices => SettingsTabId::Voices,
-                SettingsPanelId::Personas => SettingsTabId::Personas,
-                SettingsPanelId::Sources => SettingsTabId::Platforms,
-                SettingsPanelId::About => SettingsTabId::About,
-            };
+                .step(HostTransition::SelectSettingsTab { tab: *tab });
         }
         UserIntent::CompleteOnboarding => {
             core.workbench.onboarding_step = OnboardingStep::Report;
@@ -185,8 +187,28 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
         WorkbenchUiIntent::SetDrawerVoiceSearch { query } => {
             core.workbench.drawer_voice_search = query;
         }
-        WorkbenchUiIntent::SelectSettingsTab { tab } => {
-            core.workbench.active_settings_tab = tab;
+        WorkbenchUiIntent::ClearSearchFocus => {
+            core.session.machine.is_search_focused = false;
+        }
+        WorkbenchUiIntent::WindowBecameKey { window } => {
+            if core.session.machine.visible_windows.contains(&window) {
+                core.session.machine.key_window = Some(window);
+            }
+        }
+        WorkbenchUiIntent::OpenSettingsTo { tab, platform_id } => {
+            core.session
+                .machine
+                .step(HostTransition::SelectSettingsTab { tab });
+            core.workbench.inspected_platform_id = platform_id;
+            core.session.machine.step(HostTransition::OpenWindow {
+                window: ShellWindowId::Settings,
+            });
+        }
+        WorkbenchUiIntent::OpenLineupTo { platform_id } => {
+            core.workbench.selected_lineup_platform = platform_id;
+            core.session.machine.step(HostTransition::OpenWindow {
+                window: ShellWindowId::Lineup,
+            });
         }
         WorkbenchUiIntent::InspectSettingsPlatform { platform_id } => {
             core.workbench.inspected_platform_id = platform_id;
@@ -215,8 +237,7 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
                 core.session.apply_user_intent(intent);
             }
             ShellShortcut::PlaybackQuiet => {
-                let next = !(core.session.machine.manual_dnd
-                    || !matches!(core.session.core.ephemeral.quiet_mode, QuietMode::Off));
+                let next = matches!(core.session.core.ephemeral.quiet_mode, QuietMode::Off);
                 let intent = UserIntent::ToggleQuiet { enabled: next };
                 sync_user_intent_to_workbench(core, &intent);
                 core.session.apply_user_intent(intent);

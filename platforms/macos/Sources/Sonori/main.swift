@@ -23,14 +23,15 @@ private func runSonoriMain() {
         exit(1)
     }
 
-    if config.versionJsonOnly {
+    let policy = bridge.snapshot.launchPolicy
+    if policy.versionJsonOnly {
         defer { bridge.shutdown() }
         let versionJson = bridge.versionSnapshotJson()
         FileHandle.standardOutput.write(Data((versionJson + "\n").utf8))
         exit(0)
     }
 
-    if !config.shouldRunResidentLoop {
+    if !policy.shouldRunResidentLoop {
         bridge.shutdown()
         exit(0)
     }
@@ -39,7 +40,7 @@ private func runSonoriMain() {
     let delegate = AppDelegate(bridge: bridge)
     app.delegate = delegate
 
-    let lifecycle = SonoriProcessLifecycle(config: config, bridge: bridge)
+    let lifecycle = SonoriProcessLifecycle(bridge: bridge)
     lifecycle.start()
 
     withExtendedLifetime((delegate, lifecycle)) {

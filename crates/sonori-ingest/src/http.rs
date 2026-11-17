@@ -34,8 +34,10 @@ fn parse_hook_client_env(headers: &BTreeMap<String, String>) -> HookClientEnv {
     let client_pid = clean_header_token(headers, "x-sonori-client-pid", 16)
         .and_then(|s| s.parse::<u32>().ok())
         .filter(|&pid| pid > 1);
-    let tty_device = clean_header_token(headers, "x-sonori-tty", 64)
-        .filter(|p| p.starts_with("/dev/tty") && !p.contains(".."));
+    let tty_device = clean_header_token(headers, "x-sonori-tty", 64).filter(|p| {
+        p.strip_prefix("/dev/tty")
+            .is_some_and(|rest| !rest.is_empty() && rest.len() <= 32 && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
+    });
     let herdr_socket_path = clean_header_token(headers, "x-sonori-herdr-socket", 256)
         .filter(|p| p.starts_with('/') && !p.contains(".."));
     HookClientEnv {
