@@ -111,16 +111,6 @@ pub enum CredentialMutationError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "outcome", content = "code", rename_all = "camelCase")]
-pub enum RepairOutcome {
-    Repaired,
-    NotNeeded,
-    ExpiredBeforeStart,
-    Superseded,
-    Failed(i32),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SpeechErrorCode {
     Configuration,
