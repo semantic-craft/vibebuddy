@@ -81,6 +81,6 @@
 - **无空转事件驱动唤醒**。后台运行时通过 POSIX `WakePipe` 管道配合原生 GCD `DispatchSourceRead` 触发事件唤醒。通道静默时无定时轮询唤醒主线程，CPU 占用维持在零水位。
 - **窗口内容及时卸载**。阵容与设置等大窗口关闭时通过 `unmountShellWindowContent` 立即卸载 SwiftUI 视图树并释放内存，仅在窗口再次呼出时重新挂载。
 - **异步路径探测**。工作区根目录与平台凭据路径由 `PathProber` 异步探测，探测结果经代次缓存，绝不在界面主线程执行文件系统系统调用。
-- **控件缓冲与平滑持久化**。用户界面频繁调节滑块时由 `BufferedControls` 聚合状态，提交后经 `SettingsPersister` 异步防抖刷盘，防止磁盘 I/O 阻塞交互响应。
+- **控件缓冲与平滑持久化**。用户界面频繁调节滑块或编辑文本时分别由 `ThrottledSliderModel` 与 `DebouncedTextControls` 聚合防抖状态，提交后经 `SettingsPersister` 异步防抖刷盘，防止磁盘 I/O 阻塞交互响应。
 - **会话池与二进制流式路由**。网络层复用共享短暂 `NSURLSession` 连接池，保持长连接并抑制重复握手；云端 TTS 音频帧直接路由二进制流，避免 base64 转换与内存膨胀。
 - **编译优化与静态门禁**。正式构建在 `[profile.release]` 强制开启 `opt-level = 3`、`lto = "thin"`、`codegen-units = 1` 与 `panic = "unwind"`；持续集成与预提交硬性执行 `cargo clippy -- -D warnings`，无特例注解。

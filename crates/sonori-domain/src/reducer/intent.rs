@@ -183,6 +183,7 @@ impl CoreState {
                             .insert(id, ReportPlaybackState::Skipped);
                     }
                     self.ephemeral.last_failure = None;
+                    effects.push(DomainEffect::StopPlayback);
                     QuietMode::Manual
                 } else {
                     QuietMode::Off
@@ -436,6 +437,7 @@ impl CoreState {
                             .insert(id, ReportPlaybackState::Skipped);
                     }
                     self.ephemeral.last_failure = None;
+                    effects.push(DomainEffect::StopPlayback);
                 }
                 effects.push(DomainEffect::PersistSettingsOnly);
             }

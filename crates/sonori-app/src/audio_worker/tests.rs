@@ -270,15 +270,33 @@ fn execute_http_wire_request_routes_binary_and_json_payloads_without_base64() {
     let srv = std::thread::spawn(move || {
         for idx in 0..2 {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut buf = [0u8; 1024];
-            let mut read_bytes = 0;
-            while read_bytes < buf.len() {
-                match stream.read(&mut buf[read_bytes..]) {
+            let mut req = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let mut header_end = None;
+            let mut content_length = 0_usize;
+            loop {
+                if let Some(end) = header_end {
+                    if req.len() >= end + content_length {
+                        break;
+                    }
+                }
+                match stream.read(&mut chunk) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        read_bytes += n;
-                        if buf[..read_bytes].windows(4).any(|w| w == b"\r\n\r\n") {
-                            break;
+                        req.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = req.windows(4).position(|w| w == b"\r\n\r\n") {
+                                let end = pos + 4;
+                                header_end = Some(end);
+                                let headers = String::from_utf8_lossy(&req[..pos]);
+                                for line in headers.split("\r\n") {
+                                    if let Some((name, val)) = line.split_once(':') {
+                                        if name.trim().eq_ignore_ascii_case("content-length") {
+                                            content_length = val.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

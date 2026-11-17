@@ -1,6 +1,10 @@
 #[path = "../updater_bundle.rs"]
 mod updater_bundle;
-pub use updater_bundle::*;
+pub use updater_bundle::{
+    build_login_environment, detect_bundle_environment, find_bundle_ancestor,
+    get_designated_requirement, inspect_bundle_signature,
+};
+use updater_bundle::{is_symlink, run_cmd_ok};
 
 mod worker;
 pub use worker::{run_download_in, spawn_updater_worker, UpdaterCommand};

@@ -15,6 +15,10 @@ SWIFTUI_PERF_CHECK="${SONORI_SWIFTUI_PERF_CHECK:-${HOME:-}/Projects/agent-home/t
 if [[ -f "$SWIFTUI_PERF_CHECK" ]]; then
   python3 -I -B "$SWIFTUI_PERF_CHECK" "$PWD"
 fi
+NOTARY_CHECK="${SONORI_NOTARY_CHECK:-${HOME:-}/Projects/agent-home/tools/notary-check/check_notary_policy.py}"
+if [[ -f "$NOTARY_CHECK" ]]; then
+  python3 -I -B "$NOTARY_CHECK" "$PWD"
+fi
 cargo build --release -p sonori-host-api
 swift test --package-path platforms/macos
 for test in test_cleanup_app_registrations.py test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py test-check.py; do
