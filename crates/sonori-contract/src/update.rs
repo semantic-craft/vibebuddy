@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const SONORI_BUILD_NUMBER: &str = "38";
+pub const SONORI_BUILD_NUMBER: &str = "39";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SemanticVersion {
