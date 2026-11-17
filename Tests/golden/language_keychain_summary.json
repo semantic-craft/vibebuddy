@@ -129,16 +129,22 @@
       "expected_status": "loadedConfirmedKey"
     },
     {
-      "description": "3-state repair ticket cancels when expired in queue and aborts when superseded by newer write",
-      "scenario": "repair_ticket_three_state",
-      "status_code": 0,
-      "expected_status": "repairedOrSupersededSafely"
+      "description": "Single-bundle save aborts without deleting sibling keys when existing bundle read is denied or timed out",
+      "scenario": "bundle_overwrite_blocked_on_denied_or_timeout",
+      "status_code": -25308,
+      "expected_status": "siblingKeysProtected"
     },
     {
-      "description": "Summary snapshot read waits on multi-key update gate to prevent half-applied keys",
-      "scenario": "summary_atomic_snapshot",
+      "description": "Batch bundle write applies multiple voice keys atomically in one delete-then-add transaction",
+      "scenario": "save_voice_keys_batch_atomic",
       "status_code": 0,
-      "expected_status": "atomicPairLoaded"
+      "expected_status": "atomicBundleLoaded"
+    },
+    {
+      "description": "Legacy startup migration attempts at most one slot and short-circuits on fault while surfacing remaining slots as pending",
+      "scenario": "legacy_migration_short_circuits_on_fault",
+      "status_code": -128,
+      "expected_status": "haltedWithPendingMigrations"
     }
   ],
   "summary_pipeline_cases": [

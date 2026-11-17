@@ -4,11 +4,13 @@ use crate::summary::{
 };
 use serde::Deserialize;
 use sonori_contract::{
-    CredentialReadStatus, FailureNoticeReason, SummaryForm, SummaryProvider, VoiceProvider,
+    CredentialMutationError, CredentialReadStatus, FailureNoticeReason, SummaryForm,
+    SummaryProvider, VoiceProvider,
 };
 use sonori_macos_sys::{
-    CredentialRepairTicket, CredentialSlot, CredentialVault, InMemoryKeychainBackend,
-    TextLanguageCheck, VerificationRuntime,
+    CredentialVault, InMemoryKeychainBackend, KeychainItemLocator, KeychainPartition,
+    TextLanguageCheck, VerificationRuntime, BUNDLE_LABEL, ERR_SEC_INTERACTION_NOT_ALLOWED,
+    ERR_SEC_USER_CANCELED,
 };
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -197,48 +199,54 @@ fn golden_language_keychain_summary_and_failure_notice_vectors_pass() {
             }
             "timed_out_read_off_mutation_queue" => {
                 let backend = InMemoryKeychainBackend::new();
-                let slot = CredentialSlot::Voice(VoiceProvider::Grok);
-                backend.set_read_delay(&slot, Some(Duration::from_millis(80)));
+                let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
+                backend.set_read_delay(&bundle_loc, Some(Duration::from_millis(80)));
                 let vault = CredentialVault::with_memory_backend(
                     Arc::clone(&backend),
                     Duration::from_millis(15),
                 );
-                assert_eq!(vault.read(&slot), CredentialReadStatus::TimedOut);
+                assert_eq!(vault.read_voice_key(VoiceProvider::Grok), CredentialReadStatus::TimedOut);
+                backend.set_read_delay(&bundle_loc, None);
                 assert_eq!(vault.save_voice_key(VoiceProvider::Qwen, "ok"), Ok(()));
             }
             "voice_read_waits_for_pending_save" => {
                 let backend = InMemoryKeychainBackend::new();
                 let vault =
                     CredentialVault::with_memory_backend(backend, Duration::from_millis(200));
-                vault
-                    .save_voice_key(VoiceProvider::Openai, "k-confirmed")
-                    .unwrap();
+                vault.save_voice_key(VoiceProvider::Openai, "k-confirmed").unwrap();
                 assert_eq!(
-                    vault.read(&CredentialSlot::Voice(VoiceProvider::Openai)),
+                    vault.read_voice_key(VoiceProvider::Openai),
                     CredentialReadStatus::Loaded("k-confirmed".into())
                 );
             }
-            "repair_ticket_three_state" => {
-                let ticket = CredentialRepairTicket::new();
-                assert_eq!(ticket.state(), CredentialRepairTicket::STATE_PENDING);
-                assert!(ticket.cancel_if_pending());
-                assert!(!ticket.begin());
-            }
-            "summary_atomic_snapshot" => {
+            "bundle_overwrite_blocked_on_denied_or_timeout" => {
                 let backend = InMemoryKeychainBackend::new();
-                let vault =
-                    CredentialVault::with_memory_backend(backend, Duration::from_millis(200));
-                vault
-                    .update_summary_keys(("p", Some("k1")), ("f", Some("k2")), None)
-                    .unwrap();
-                let (p, f) = vault.read_summary_snapshot("p", "f");
-                assert_eq!(
-                    (p, f),
-                    (
-                        CredentialReadStatus::Loaded("k1".into()),
-                        CredentialReadStatus::Loaded("k2".into())
-                    )
-                );
+                let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
+                backend.set_raw_record(&bundle_loc, r#"{"version":1,"voice":{"openai":"keep-oa"}}"#, Some(BUNDLE_LABEL));
+                backend.set_read_status_override(&bundle_loc, Some(ERR_SEC_INTERACTION_NOT_ALLOWED));
+                let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_millis(200));
+                assert_eq!(vault.save_voice_key(VoiceProvider::Qwen, "k"), Err(CredentialMutationError::Denied(ERR_SEC_INTERACTION_NOT_ALLOWED)));
+                assert!(backend.raw_record(&bundle_loc).unwrap().value.contains("keep-oa"));
+            }
+            "save_voice_keys_batch_atomic" => {
+                let backend = InMemoryKeychainBackend::new();
+                let vault = CredentialVault::with_memory_backend(backend, Duration::from_millis(200));
+                vault.save_voice_keys_batch(&[(VoiceProvider::Qwen, Some("k1")), (VoiceProvider::Gemini, Some("k2"))]).unwrap();
+                let refresh = vault.refresh_voice_bundle(None);
+                assert_eq!(refresh.statuses.get(&VoiceProvider::Qwen), Some(&CredentialReadStatus::Loaded("k1".into())));
+                assert_eq!(refresh.statuses.get(&VoiceProvider::Gemini), Some(&CredentialReadStatus::Loaded("k2".into())));
+            }
+            "legacy_migration_short_circuits_on_fault" => {
+                let backend = InMemoryKeychainBackend::new();
+                let oa_leg = KeychainItemLocator::legacy_voice(VoiceProvider::Openai);
+                let qw_leg = KeychainItemLocator::legacy_voice(VoiceProvider::Qwen);
+                backend.set_raw_record(&oa_leg, "oa-legacy", Some("Sonori"));
+                backend.set_raw_record(&qw_leg, "qw-legacy", Some("Sonori"));
+                backend.set_read_status_override(&oa_leg, Some(ERR_SEC_USER_CANCELED));
+                let vault = CredentialVault::with_memory_backend(backend, Duration::from_millis(200));
+                let refresh = vault.refresh_voice_bundle(Some(VoiceProvider::Openai));
+                assert_eq!(refresh.statuses.get(&VoiceProvider::Openai), Some(&CredentialReadStatus::Denied(ERR_SEC_USER_CANCELED)));
+                assert!(refresh.pending_legacy_migrations.contains(&VoiceProvider::Qwen));
             }
             other => panic!("unknown keychain scenario: {other}"),
         }
