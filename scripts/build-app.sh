@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${SONORI_VERSION:-0.19.0}"
-build="${SONORI_BUILD:-38}"
+version="${SONORI_VERSION:-0.19.1}"
+build="${SONORI_BUILD:-39}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]] || { echo "Invalid version or build" >&2; exit 2; }
 cargo build --release -p sonori-host-api
 if [[ -n "${FIXTURE_PRODUCTS:-}" ]]; then
