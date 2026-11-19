@@ -3,7 +3,7 @@
 # script regressions. No credentials, no App bundle, nothing installed.
 set -euo pipefail
 cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
-# A shell that loaded this checkout's direnv carries development keys, and DEBUG
+# A shell or with-secrets invocation may carry development keys, and DEBUG
 # test builds would use them; no step sees one.
 unset SONORI_DEVELOPMENT_CREDENTIALS
 for name in $(compgen -e); do

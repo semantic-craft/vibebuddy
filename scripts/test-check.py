@@ -168,6 +168,25 @@ class CheckTests(unittest.TestCase):
 
             subprocess.run(["git", "rm", "-f", ".env"], cwd=root, check=True, capture_output=True)
 
+            (root / ".envrc").write_text("use secrets XAI_API_KEY\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-f", ".envrc"], cwd=root, check=True, capture_output=True)
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn(".envrc", str(ctx.exception))
+
+            subprocess.run(["git", "rm", "-f", ".envrc"], cwd=root, check=True, capture_output=True)
+
+            (root / ".secrets").write_text("XAI_API_KEY\nOPENAI_API_KEY\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-f", ".secrets"], cwd=root, check=True, capture_output=True)
+            gate.check_repository_hygiene(root)
+
+            (root / ".secrets").write_text("XAI_API_KEY=secret\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as ctx:
+                gate.check_repository_hygiene(root)
+            self.assertIn(".secrets", str(ctx.exception))
+
+            subprocess.run(["git", "rm", "-f", ".secrets"], cwd=root, check=True, capture_output=True)
+
             (root / "bad.pyc").write_bytes(b"pyc")
             subprocess.run(["git", "add", "-f", "bad.pyc"], cwd=root, check=True, capture_output=True)
             with self.assertRaises(SystemExit) as ctx:

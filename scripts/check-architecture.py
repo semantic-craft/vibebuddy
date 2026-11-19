@@ -479,6 +479,9 @@ def check_repository_hygiene(root: Path = ROOT) -> None:
             ".agents/",
         )
         forbidden_basenames = {".DS_Store", ".env", ".envrc"}
+        secret_name_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+        forbidden_manifest_chars = ("=", '"', "'", "$", ";")
+        manifest_paths: set[Path] = set()
         for f in tracked_files:
             parts = Path(f).parts
             if (
@@ -489,6 +492,29 @@ def check_repository_hygiene(root: Path = ROOT) -> None:
                 or Path(f).name in forbidden_basenames
             ):
                 raise SystemExit(f"[FAIL] Tracked file violates repository hygiene: {f}")
+            if Path(f).name == ".secrets":
+                manifest_paths.add((root / f).resolve())
+        if (root / ".secrets").is_file():
+            manifest_paths.add((root / ".secrets").resolve())
+        for manifest_path in sorted(manifest_paths):
+            rel = manifest_path.relative_to(root.resolve()).as_posix()
+            for lineno, raw_line in enumerate(
+                manifest_path.read_text(encoding="utf-8").splitlines(), 1
+            ):
+                entry = raw_line.split("#", 1)[0].strip()
+                if not entry or entry == "inherit":
+                    continue
+                if entry.startswith("inherit") and len(entry) > 7 and entry[7].isspace():
+                    rel_target = entry[7:].strip()
+                    if not rel_target or any(c in rel_target for c in forbidden_manifest_chars):
+                        raise SystemExit(
+                            f"[FAIL] Invalid .secrets entry at {rel}:{lineno}"
+                        )
+                    continue
+                if any(c in entry for c in forbidden_manifest_chars) or not secret_name_re.fullmatch(entry):
+                    raise SystemExit(
+                        f"[FAIL] Invalid .secrets entry at {rel}:{lineno} (name-only manifest required)"
+                    )
 
         proc_md = subprocess.run(
             ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "*.md"],
