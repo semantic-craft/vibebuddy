@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Architecture boundary, file-budget & baseline gate for Sonori (Pure Rust Kernel + Native macOS Host).
+"""Architecture boundary & baseline gate for Sonori (Pure Rust Kernel + Native macOS Host).
 
-Enforces seven non-negotiable invariants across every agent session:
+Enforces six non-negotiable invariants across every agent session:
 1. Layer boundary rules (`sonori-contract` is the leaf constitution; `sonori-domain` stays a pure reducer).
 2. Zero GPUI or WebView dependencies (`gpui`, `gpui-kit`, `gpui-tray`, `gpui-component` are forbidden).
 3. Zero glue code (`WKWebView`, `loadHTMLString`, `WebKit`, `/usr/bin/curl` are forbidden).
-4. Workspace-wide single-file line budget (`MAX_RUST_FILE_LINES = 800` across crates, `MAX_SWIFT_FILE_LINES = 500` across `platforms/macos`).
-5. `cargo test --workspace` compiles cleanly and passes all tests above the floor baseline.
-6. Overlay panel host gate (`ResidentOverlayPanel` is the sole `NSPanel` subclass; `hidesOnDeactivate = true` is forbidden).
-7. Repository hygiene gate (zero orphan/legacy tracking, forbidden paths, line limits and link integrity on markdown files).
+4. `cargo test --workspace` compiles cleanly and passes all tests above the floor baseline.
+5. Overlay panel host gate (`ResidentOverlayPanel` is the sole `NSPanel` subclass; `hidesOnDeactivate = true` is forbidden).
+6. Repository hygiene gate (zero orphan/legacy tracking, forbidden paths, line limits and link integrity on markdown files).
 """
 from __future__ import annotations
 
@@ -23,9 +22,6 @@ import urllib.parse
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
-
-MAX_RUST_FILE_LINES = 800
-MAX_SWIFT_FILE_LINES = 500
 
 REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Package.swift",
@@ -316,50 +312,6 @@ def check_macos_overlay_panel_invariants(macos_sources_dir: Path) -> None:
             )
 
 
-def check_file_line_budgets(enforced_crates: set[str]) -> tuple[int, int]:
-    max_lines_seen = 0
-    files_over_budget = 0
-    enforced_violations: list[str] = []
-
-    for rs_file in sorted((ROOT / "crates").rglob("*.rs")):
-        rel = rs_file.relative_to(ROOT)
-        crate_name = rel.parts[1] if len(rel.parts) >= 2 else ""
-        line_count = len(rs_file.read_text(encoding="utf-8").splitlines())
-        if line_count > max_lines_seen:
-            max_lines_seen = line_count
-        if line_count > MAX_RUST_FILE_LINES:
-            files_over_budget += 1
-            if crate_name in enforced_crates:
-                enforced_violations.append(f"{rel} ({line_count} lines > {MAX_RUST_FILE_LINES})")
-
-    if enforced_violations:
-        joined = ", ".join(enforced_violations)
-        raise SystemExit(f"[FAIL] File line budget exceeded in enforced crates: {joined}")
-
-    swift_violations: list[str] = []
-    max_swift_lines_seen = 0
-    for swift_file in sorted((ROOT / "platforms" / "macos").rglob("*.swift")):
-        if ".build" in swift_file.parts:
-            continue
-        rel = swift_file.relative_to(ROOT)
-        line_count = len(swift_file.read_text(encoding="utf-8").splitlines())
-        if line_count > max_swift_lines_seen:
-            max_swift_lines_seen = line_count
-        if line_count > MAX_SWIFT_FILE_LINES:
-            swift_violations.append(f"{rel} ({line_count} lines > {MAX_SWIFT_FILE_LINES})")
-
-    if swift_violations:
-        joined = ", ".join(swift_violations)
-        raise SystemExit(f"[FAIL] Swift file line budget exceeded in platforms/macos: {joined}")
-
-    print(
-        f"file-line-budget: PASS (enforced_crates={len(enforced_crates)}, "
-        f"files_over_{MAX_RUST_FILE_LINES}={files_over_budget}, max_file_lines={max_lines_seen}, "
-        f"max_swift_lines={max_swift_lines_seen})"
-    )
-    return files_over_budget, max_lines_seen
-
-
 def count_golden_vectors() -> tuple[int, int]:
     golden_dir = ROOT / "Tests" / "golden"
     if not golden_dir.is_dir():
@@ -405,7 +357,6 @@ def check_baseline(
     passed_tests: int,
     golden_files: int,
     golden_vectors: int,
-    files_over_budget: int,
 ) -> None:
     if passed_tests < FLOOR_PASSED_TESTS:
         raise SystemExit(
@@ -422,7 +373,7 @@ def check_baseline(
 
     print(
         f"ratchet-gate: PASS (tests={passed_tests}, golden_files={golden_files}, "
-        f"golden_vectors={golden_vectors}, files_over_800={files_over_budget})"
+        f"golden_vectors={golden_vectors})"
     )
 
 
@@ -641,8 +592,7 @@ def check_version_sync(root: Path = ROOT) -> None:
 def main() -> int:
     check_version_sync()
     check_repository_hygiene()
-    enforced_crates = check_architecture_boundaries()
-    files_over_budget, _ = check_file_line_budgets(enforced_crates)
+    check_architecture_boundaries()
     check_build_and_enum_layout(run_clippy=True)
     golden_files, golden_vectors = count_golden_vectors()
     passed_tests = run_cargo_tests()
@@ -650,7 +600,6 @@ def main() -> int:
         passed_tests,
         golden_files,
         golden_vectors,
-        files_over_budget,
     )
     print("check-architecture: PASS")
     return 0

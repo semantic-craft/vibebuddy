@@ -19,7 +19,27 @@ identity=$(security find-identity -v -p codesigning | sed -nE 's/.*"(Developer I
 [[ -n "$identity" ]] || { echo 'No Developer ID Application identity in the keychain.' >&2; exit 2; }
 
 work="$PWD/dist/notarize"
-python3 -B scripts/cleanup_app_registrations.py --remove "$work"
+run_cleanup_app_registrations() {
+  local bin="${CLEANUP_APP_REGISTRATIONS:-}"
+  if [[ -z "$bin" ]] && command -v cleanup-app-registrations >/dev/null 2>&1; then
+    bin="$(command -v cleanup-app-registrations)"
+  elif [[ -z "$bin" && -x "${HOME:-}/.local/bin/cleanup-app-registrations" ]]; then
+    bin="${HOME}/.local/bin/cleanup-app-registrations"
+  elif [[ -z "$bin" && -x "${HOME:-}/Projects/agent-home/bin/cleanup-app-registrations" ]]; then
+    bin="${HOME}/Projects/agent-home/bin/cleanup-app-registrations"
+  elif [[ -z "$bin" && -x "/Volumes/Data/Projects/agent-home/bin/cleanup-app-registrations" ]]; then
+    bin="/Volumes/Data/Projects/agent-home/bin/cleanup-app-registrations"
+  fi
+  if [[ -n "$bin" && -x "$bin" ]]; then
+    "$bin" "$@"
+  elif [[ -f "${HOME:-}/Projects/agent-home/lib/cleanup_app_registrations.py" ]]; then
+    python3 -B "${HOME}/Projects/agent-home/lib/cleanup_app_registrations.py" "$@"
+  else
+    echo "error: cleanup-app-registrations not found on PATH or ~/.local/bin" >&2
+    return 1
+  fi
+}
+run_cleanup_app_registrations --remove "$work"
 mkdir -p "$work"
 app="$work/Sonori.app"
 ditto "$source_app" "$app"

@@ -21,7 +21,7 @@ if [[ -f "$NOTARY_CHECK" ]]; then
 fi
 cargo build --release -p sonori-host-api
 swift test --package-path platforms/macos
-for test in test_cleanup_app_registrations.py test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py test-check.py; do
+for test in test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py test-check.py; do
   python3 -I -B "scripts/${test}"
 done
 echo "check: passed"
