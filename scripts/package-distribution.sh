@@ -48,10 +48,31 @@ if [[ "$mode" == release ]]; then
   spctl --assess --type execute "$app"
 fi
 stage=$(mktemp -d "${TMPDIR:-/tmp}/sonori-package.XXXXXX")
+run_cleanup_app_registrations() {
+  local bin="${CLEANUP_APP_REGISTRATIONS:-}"
+  if [[ -z "$bin" ]] && command -v cleanup-app-registrations >/dev/null 2>&1; then
+    bin="$(command -v cleanup-app-registrations)"
+  elif [[ -z "$bin" && -x "${HOME:-}/.local/bin/cleanup-app-registrations" ]]; then
+    bin="${HOME}/.local/bin/cleanup-app-registrations"
+  elif [[ -z "$bin" && -x "${HOME:-}/Projects/agent-home/bin/cleanup-app-registrations" ]]; then
+    bin="${HOME}/Projects/agent-home/bin/cleanup-app-registrations"
+  elif [[ -z "$bin" && -x "/Volumes/Data/Projects/agent-home/bin/cleanup-app-registrations" ]]; then
+    bin="/Volumes/Data/Projects/agent-home/bin/cleanup-app-registrations"
+  fi
+  if [[ -n "$bin" && -x "$bin" ]]; then
+    "$bin" "$@"
+  elif [[ -f "${HOME:-}/Projects/agent-home/lib/cleanup_app_registrations.py" ]]; then
+    python3 -B "${HOME}/Projects/agent-home/lib/cleanup_app_registrations.py" "$@"
+  else
+    echo "error: cleanup-app-registrations not found on PATH or ~/.local/bin" >&2
+    return 1
+  fi
+}
+
 cleanup_stage() {
   local status=$?
   trap - EXIT
-  if ! python3 -B "scripts/cleanup_app_registrations.py" --remove "$stage"; then
+  if ! run_cleanup_app_registrations --remove "$stage"; then
     echo "cleanup: retained $stage; unregister failed or the build is running" >&2
     [[ "$status" != 0 ]] || status=1
   fi

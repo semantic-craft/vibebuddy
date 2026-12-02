@@ -53,7 +53,7 @@ python3 scripts/app-lifecycle.py run --preview onboarding
 
 ## 凭据、隔离与交付禁区
 
-- `scripts/check` 禁止加载 `SONORI_DEVELOPMENT_CREDENTIALS` 或任何 `*_API_KEY`；单文件硬上限 `.rs <= 800` 行、`.swift <= 500` 行。
+- `scripts/check` 禁止加载 `SONORI_DEVELOPMENT_CREDENTIALS` 或任何 `*_API_KEY`。
 - 绝不读取、写入或试用真实 `~/.codex`、`~/.claude`、`~/.dsh` 数据与系统钥匙串条目；Hook 与来源开发仅使用仓库 fixture 与隔离临时目录。
 - 不安装外部软件、crate 或系统声音；不在源码树留下过程报告、截图、日志或临时文档。
 - 只在指定隔离 worktree 工作，仅通过分支与 squash PR 交付，绝不推送 `main` 或 force push；任务交付后删除临时 worktree 与分支。

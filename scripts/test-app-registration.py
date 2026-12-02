@@ -158,11 +158,6 @@ class BuildHookTests(unittest.TestCase):
         self.tool("python3", "#!" + sys.executable + '''
 import os, sys
 clean_args = [a for a in sys.argv[1:] if not a.startswith('-')]
-if clean_args[:1] == ['scripts/cleanup_app_registrations.py']:
-    import shutil
-    if '--remove' in sys.argv and os.path.isdir(sys.argv[-1]):
-        shutil.rmtree(sys.argv[-1])
-    sys.exit(0)
 if clean_args[:1] == ['scripts/finish-app-registration.py']:
     with open(os.environ['FIXTURE_HOOK_LOG'], 'a') as out:
         out.write(sys.argv[-1] + '\\n')
