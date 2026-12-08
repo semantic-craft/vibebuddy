@@ -24,9 +24,9 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const GITHUB_API_URL: &str =
-    "https://api.github.com/repos/semantic-craft/sonori/releases/latest";
+    "https://api.github.com/repos/semantic-craft/vibebuddy/releases/latest";
 const GITHUB_DOWNLOAD_PREFIX: &str =
-    "https://github.com/semantic-craft/sonori/releases/download/";
+    "https://github.com/semantic-craft/vibebuddy/releases/download/";
 const MAX_REDIRECT_HOPS: usize = 5;
 pub(crate) const MAX_JSON_BYTES: usize = 512 * 1024;
 const MAX_ZIP_BYTES: usize = 200 * 1024 * 1024;
@@ -258,7 +258,7 @@ impl UpdateTransport for SafeHttpsTransport {
             }
             let (host, _) = Self::validate_url(&current_url)?;
             let headers = [
-                ("User-Agent".to_string(), format!("Sonori/{}", env!("CARGO_PKG_VERSION"))),
+                ("User-Agent".to_string(), format!("VibeBuddy/{}", env!("CARGO_PKG_VERSION"))),
                 ("Accept".to_string(), accept.to_string()),
             ];
             let (status, resp_headers, body) = MacosHttpClient::execute_interruptible(
@@ -351,8 +351,8 @@ pub fn parse_latest_release(
         "x86_64"
     };
     let zip_candidates = [
-        format!("Sonori-{}-{}-release.zip", remote_ver, arch),
-        format!("Sonori-v{}-{}-release.zip", remote_ver, arch),
+        format!("VibeBuddy-{}-{}-release.zip", remote_ver, arch),
+        format!("VibeBuddy-v{}-{}-release.zip", remote_ver, arch),
     ];
     let archive = release
         .assets
@@ -525,14 +525,14 @@ pub(crate) fn download_and_stage_release_in(
     }
 
     let mut candidate_opt = None;
-    let direct_app = extract_dir.join("Sonori.app");
+    let direct_app = extract_dir.join("VibeBuddy.app");
     if direct_app.is_dir() && !is_symlink(&direct_app) {
         candidate_opt = Some(direct_app);
     } else if let Ok(entries) = fs::read_dir(&extract_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if !is_symlink(&path) && path.is_dir() {
-                let sub_app = path.join("Sonori.app");
+                let sub_app = path.join("VibeBuddy.app");
                 if sub_app.is_dir() && !is_symlink(&sub_app) {
                     candidate_opt = Some(sub_app);
                     break;
@@ -542,7 +542,7 @@ pub(crate) fn download_and_stage_release_in(
     }
 
     let Some(candidate_app) = candidate_opt else {
-        return Err("压缩包中未找到有效的 Sonori.app 应用程序包".to_string());
+        return Err("压缩包中未找到有效的 VibeBuddy.app 应用程序包".to_string());
     };
 
     let canon_extract = extract_dir
@@ -562,8 +562,8 @@ pub(crate) fn download_and_stage_release_in(
         .map_err(|e| e.to_string())?;
     let plist_json: serde_json::Value =
         serde_json::from_slice(&plutil_out.stdout).map_err(|e| e.to_string())?;
-    if plist_json["CFBundleIdentifier"].as_str() != Some("com.sonori.agentvoice")
-        || plist_json["CFBundleExecutable"].as_str() != Some("Sonori")
+    if plist_json["CFBundleIdentifier"].as_str() != Some("com.vibebuddy.mac")
+        || plist_json["CFBundleExecutable"].as_str() != Some("VibeBuddy")
         || plist_json["CFBundleShortVersionString"].as_str() != Some(spec.target_version)
     {
         return Err("候选安装包 Info.plist 校验失败".to_string());
@@ -628,7 +628,7 @@ pub fn prepare_relaunch_and_spawn_helper(
     }
     let mut same_vol_guard = TempDirGuard::new(same_vol_stage.clone());
 
-    let same_vol_candidate = same_vol_stage.join("Sonori.app");
+    let same_vol_candidate = same_vol_stage.join("VibeBuddy.app");
     run_cmd_ok(
         "/usr/bin/ditto",
         &[],
@@ -640,9 +640,9 @@ pub fn prepare_relaunch_and_spawn_helper(
         &[same_vol_candidate.as_os_str()],
     )?;
 
-    let backup_dir = dest_parent.join(".Sonori-backups");
+    let backup_dir = dest_parent.join(".VibeBuddy-backups");
     if is_symlink(&backup_dir) {
-        return Err(".Sonori-backups 不能为符号链接".to_string());
+        return Err(".VibeBuddy-backups 不能为符号链接".to_string());
     }
     fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
 

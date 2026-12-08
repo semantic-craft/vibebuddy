@@ -36,7 +36,8 @@ pub use editorial::{
 pub use lifecycle::LifecycleManager;
 pub use persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIST_DEFER};
 pub use runtime::{
-    AsyncResidentRuntime, AsyncResidentRuntimeConfig, EventSender, RuntimeCommand, RuntimeEvent,
+    AsyncResidentRuntime, AsyncResidentRuntimeConfig, EventSender, MobileBroadcastSignal,
+    RuntimeCommand, RuntimeEvent,
 };
 pub use session::{DrainedEventFlags, LiveHostSession};
 pub use smoke::{SmokeReport, SmokeRunner};

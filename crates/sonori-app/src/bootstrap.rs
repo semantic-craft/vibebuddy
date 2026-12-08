@@ -9,7 +9,44 @@ pub struct StateBootstrap;
 impl StateBootstrap {
     pub fn default_resident_state_path() -> Option<PathBuf> {
         let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join("Library/Application Support/VibeBuddy/state.json"))
+    }
+
+    pub fn legacy_resident_state_path() -> Option<PathBuf> {
+        let home = std::env::var_os("HOME")?;
         Some(PathBuf::from(home).join("Library/Application Support/Sonori/state.json"))
+    }
+
+    pub fn migrate_legacy_state_if_needed(
+        target_path: &Path,
+        legacy_path: &Path,
+    ) -> Result<bool, String> {
+        if target_path.exists() || !legacy_path.is_file() {
+            return Ok(false);
+        }
+        let bytes = fs::read(legacy_path)
+            .map_err(|e| format!("failed to read legacy {}: {e}", legacy_path.display()))?;
+        if let Some(parent) = target_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+            }
+        }
+        let tmp = target_path.with_extension("json.tmp");
+        let mut f = File::create(&tmp)
+            .map_err(|e| format!("failed to create {}: {e}", tmp.display()))?;
+        f.write_all(&bytes)
+            .map_err(|e| format!("failed to write {}: {e}", tmp.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("failed to sync {}: {e}", tmp.display()))?;
+        fs::rename(&tmp, target_path).map_err(|e| {
+            format!(
+                "failed to rename {} -> {}: {e}",
+                tmp.display(),
+                target_path.display()
+            )
+        })?;
+        Ok(true)
     }
 
     pub fn parse_provider_slug(slug: &str) -> Option<VoiceProvider> {
@@ -154,5 +191,50 @@ impl StateBootstrap {
             .map_err(|e| format!("failed to sync {}: {e}", tmp.display()))?;
         fs::rename(&tmp, path)
             .map_err(|e| format!("failed to rename {} -> {}: {e}", tmp.display(), path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrate_legacy_state_copies_atomically_only_when_target_missing() {
+        let root = std::env::temp_dir().join(format!(
+            "vibebuddy-state-migration-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let legacy = root.join("Sonori/state.json");
+        let target = root.join("VibeBuddy/state.json");
+
+        // No-op when legacy does not exist.
+        assert_eq!(
+            StateBootstrap::migrate_legacy_state_if_needed(&target, &legacy),
+            Ok(false)
+        );
+        assert!(!target.exists());
+
+        // Copies atomically when legacy exists and target does not.
+        fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        let legacy_json = r#"{"schemaVersion":3,"playback":{"automaticSpeech":false}}"#;
+        fs::write(&legacy, legacy_json).unwrap();
+        assert_eq!(
+            StateBootstrap::migrate_legacy_state_if_needed(&target, &legacy),
+            Ok(true)
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), legacy_json);
+        assert!(legacy.is_file(), "legacy state must remain intact for rollback");
+
+        // No-op when target already exists (does not overwrite newer VibeBuddy state).
+        let newer_json = r#"{"schemaVersion":3,"playback":{"automaticSpeech":true}}"#;
+        fs::write(&target, newer_json).unwrap();
+        assert_eq!(
+            StateBootstrap::migrate_legacy_state_if_needed(&target, &legacy),
+            Ok(false)
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), newer_json);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

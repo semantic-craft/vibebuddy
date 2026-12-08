@@ -20,11 +20,11 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 LS = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
-IDENTITY = 'com.sonori.agentvoice'
+IDENTITY = 'com.vibebuddy.mac'
 OWNER = 'sonori-app-lifecycle-v1'
 # Fixed so computer-use grants (bound to the bundle ID) survive QA restarts.
 QA_IDENTITY = IDENTITY + '.qa'
-SYSTEM_APP = Path('/Applications/Sonori.app')
+SYSTEM_APP = Path('/Applications/VibeBuddy.app')
 LS_APPLICATION_NOT_FOUND_ERR = '-10814'
 _CS_DARWIN_USER_TEMP_DIR = 65537
 
@@ -37,7 +37,7 @@ def info(app):
     if app.is_symlink() or not app.is_dir():
         raise ValueError('Expected a real App directory')
     value = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
-    if value.get('CFBundleIdentifier') != IDENTITY or value.get('CFBundleExecutable') != 'Sonori':
+    if value.get('CFBundleIdentifier') != IDENTITY or value.get('CFBundleExecutable') != 'VibeBuddy':
         raise ValueError('Unexpected App identity/executable')
     return value
 
@@ -112,7 +112,7 @@ def recover(root):
                     fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     continue
-                app = directory / 'Sonori QA.app'
+                app = directory / 'VibeBuddy QA.app'
                 stopped(app)
                 unregister(app)
                 pid_file = directory / 'child.pid'
@@ -152,7 +152,7 @@ def exclusive_qa(root):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         lock.close()
-        raise ValueError('Another Sonori QA instance is running; quit it first') from None
+        raise ValueError('Another VibeBuddy QA instance is running; quit it first') from None
     return lock
 
 
@@ -171,14 +171,15 @@ def qa_bundle(app):
     lease = (directory / 'lease').open('w')
     fcntl.flock(lease, fcntl.LOCK_EX)
     (directory / 'owner.json').write_text(json.dumps({'owner': OWNER, 'id': directory.name}))
-    target = directory / 'Sonori QA.app'
+    target = directory / 'VibeBuddy QA.app'
     try:
         command('/usr/bin/ditto', app, target)
         metadata = info(target)
         metadata.update(CFBundleIdentifier=QA_IDENTITY,
-                        CFBundleName='Sonori QA', CFBundleDisplayName='Sonori QA')
+                        CFBundleName='VibeBuddy QA', CFBundleDisplayName='VibeBuddy QA')
         (target / 'Contents/Info.plist').write_bytes(plistlib.dumps(metadata))
         (target / 'Contents/Resources/DevelopmentEnvironment.plist').unlink(missing_ok=True)
+        (target / 'Contents/embedded.provisionprofile').unlink(missing_ok=True)
         command('/usr/bin/codesign', '--force', '--sign', '-', target)
         command('/usr/bin/codesign', '--verify', '--strict', target)
         yield target, (lease, exclusive), directory
@@ -197,7 +198,7 @@ SOURCE_INPUTS = ('crates', 'platforms/macos', 'Cargo.toml', 'Cargo.lock')
 def stale_build(app, root=ROOT):
     if not app.resolve().is_relative_to((root / 'dist').resolve()):
         return None
-    built = (app / 'Contents/MacOS/Sonori').stat().st_mtime
+    built = (app / 'Contents/MacOS/VibeBuddy').stat().st_mtime
     for name in SOURCE_INPUTS:
         base = root / name
         if base.is_file():
@@ -251,7 +252,7 @@ def run(app, preview, minutes=30, open_windows=(), data_directory=None, hook_por
             arguments.extend(['--data-directory', str(data_directory)])
         # The child inherits both locks: killing only the wrapper cannot reclaim a live App
         # or let a second QA instance start beside it.
-        child = subprocess.Popen([str(target / 'Contents/MacOS/Sonori'), *arguments],
+        child = subprocess.Popen([str(target / 'Contents/MacOS/VibeBuddy'), *arguments],
                                  env=environment, pass_fds=tuple(lock.fileno() for lock in locks))
         (directory / 'child.pid').write_text(str(child.pid))
         handlers = {}
@@ -272,7 +273,7 @@ def run(app, preview, minutes=30, open_windows=(), data_directory=None, hook_por
 def finish_install(stage, source, remove_stage):
     failure = None
     stage_failed = False
-    paths = [stage / 'Sonori.app', stage / 'previous.bundle'] if remove_stage else []
+    paths = [stage / 'VibeBuddy.app', stage / 'previous.bundle'] if remove_stage else []
     for app in [*paths, source]:
         try:
             stopped(app)
@@ -339,7 +340,7 @@ def prune_backups(backups):
 
 
 def daily_locations():
-    return Path.home() / 'Applications/Sonori.app', SYSTEM_APP
+    return Path.home() / 'Applications/VibeBuddy.app', SYSTEM_APP
 
 
 def install(source, destination, apply=False):
@@ -347,7 +348,7 @@ def install(source, destination, apply=False):
     destination = destination.absolute()
     allowed = daily_locations()
     if destination not in allowed or destination.parent.resolve() != destination.parent:
-        raise ValueError('Install only to ~/Applications/Sonori.app or /Applications/Sonori.app')
+        raise ValueError('Install only to ~/Applications/VibeBuddy.app or /Applications/VibeBuddy.app')
     for other in allowed:
         if other != destination and (other.exists() or other.is_symlink()):
             raise ValueError(f'Found another daily App at {other}; use a separately reviewed migration')
@@ -366,7 +367,7 @@ def install(source, destination, apply=False):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         stopped(destination)
         stage = Path(tempfile.mkdtemp(prefix='.sonori-install-', dir=destination.parent))
-        candidate = stage / 'Sonori.app'
+        candidate = stage / 'VibeBuddy.app'
         previous = stage / 'previous.bundle'
         replaced = False
         committed = False
@@ -376,7 +377,7 @@ def install(source, destination, apply=False):
             info(candidate)
             if destination.exists():
                 info(destination)
-                backups = destination.parent / '.Sonori-backups'
+                backups = destination.parent / '.VibeBuddy-backups'
                 if backups.is_symlink():
                     raise ValueError('Redirected backup directory')
                 backups.mkdir(exist_ok=True)
@@ -427,7 +428,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
     verify = sub.add_parser('run')
-    verify.add_argument('--app', type=Path, default=ROOT / 'dist/Sonori.app')
+    verify.add_argument('--app', type=Path, default=ROOT / 'dist/VibeBuddy.app')
     verify.add_argument('--preview', choices=['smoke', 'lineup', 'onboarding', 'hook'], default='lineup')
     verify.add_argument('--minutes', type=float, default=30, help='the QA App quits itself after this long')
     verify.add_argument('--open', action='append', default=[], choices=['settings', 'menu-panel'], help='also open this window at launch (repeatable)')
@@ -438,7 +439,7 @@ def main():
     sub.add_parser('recover')
     installer = sub.add_parser('install')
     installer.add_argument('--app', required=True, type=Path)
-    installer.add_argument('--destination', type=Path, default=Path.home() / 'Applications/Sonori.app')
+    installer.add_argument('--destination', type=Path, default=Path.home() / 'Applications/VibeBuddy.app')
     installer.add_argument('--apply', action='store_true')
     sub.add_parser('start')
     args = parser.parse_args()

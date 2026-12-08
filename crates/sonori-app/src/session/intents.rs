@@ -6,7 +6,8 @@ use crate::voice_locale::resolve_voice_language;
 use sonori_audio::{format_news_broadcast, resolve_project_name, spoken_failure_notice};
 use sonori_contract::{
     BroadcastMode, CoreReducer, DomainCommand, DomainEffect, GenerationId, HostTransition,
-    ProviderAction, QuietMode, SpeakerIdentity, UserIntent,
+    MobileBroadcastEvent, ProviderAction, QuietMode, SpeakerIdentity, UserIntent,
+    MOBILE_BROADCAST_SCHEMA_VERSION,
 };
 use sonori_ingest::{HookInstaller, PlatformId};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -285,7 +286,7 @@ impl LiveHostSession {
                             provider: Some(*provider),
                             voice_id: Self::default_voice_for_provider(*provider).to_string(),
                             instructions: None,
-                            text: "你好，这是 Sonori 服务商连接测试。".to_string(),
+                            text: "你好，这是 VibeBuddy 服务商连接测试。".to_string(),
                             rate: 1.0,
                             volume: 1.0,
                         },
@@ -423,6 +424,28 @@ impl LiveHostSession {
                     self.update_state.phase = sonori_contract::UpdatePhase::Idle;
                 }
                 self.runtime.dispatch(RuntimeCommand::DismissUpdateError);
+            }
+            UserIntent::SendTestMobileBroadcast => {
+                self.mobile_test_counter = self.mobile_test_counter.saturating_add(1);
+                let seq = self.mobile_test_counter;
+                self.enqueue_mobile_broadcast(MobileBroadcastEvent {
+                    schema_version: MOBILE_BROADCAST_SCHEMA_VERSION,
+                    id: format!("test-broadcast-{now_secs}-{seq}"),
+                    created_at_secs: now_secs,
+                    platform: "codex".to_string(),
+                    platform_name: "Codex".to_string(),
+                    speaker_label: "VibeBuddy".to_string(),
+                    headline: "Mac 端测试播报已就绪".to_string(),
+                    lead: "这是一条来自 Mac 端 VibeBuddy 的 iCloud 测试播报，用于确认手机端实时接收。".to_string(),
+                    highlights: vec![
+                        "CloudKit 私有库通道已连通".to_string(),
+                        "支持静音简报与云端语音同步".to_string(),
+                    ],
+                    spoken_script: "VibeBuddy 测试播报：Mac 端到 iPhone 的 iCloud 通道工作正常。".to_string(),
+                    style_title: "标准".to_string(),
+                    needs_attention: false,
+                    audio_raw_base64: None,
+                });
             }
             _ => {}
         }

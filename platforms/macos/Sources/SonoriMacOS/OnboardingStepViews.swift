@@ -173,7 +173,7 @@ struct OnboardingReportStepView: View {
                         reportId: "onboarding-sample-1",
                         speaker: vm.voiceTargetSpeaker,
                         isOpening: false,
-                        bodyText: "Sonori 首次引导已完成，语音播报工作正常。",
+                        bodyText: "VibeBuddy 首次引导已完成，语音播报工作正常。",
                         occurredAtSecs: 1_760_000_999
                     )
                 )

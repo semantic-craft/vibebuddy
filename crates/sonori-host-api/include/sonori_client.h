@@ -48,6 +48,8 @@ int32_t sonori_runtime_credential_action_json(
     const char *action_json
 );
 
+char *sonori_runtime_drain_mobile_broadcasts_json(SonoriRuntime *runtime);
+
 #ifdef __cplusplus
 }
 #endif

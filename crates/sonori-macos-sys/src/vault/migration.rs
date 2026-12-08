@@ -93,12 +93,66 @@ impl CredentialVault {
         BundleProbe::Loaded(promoted)
     }
 
+    fn import_legacy_sonori_bundle_if_needed(&self) -> BundleProbe {
+        let mut candidates = Vec::with_capacity(2);
+        if self.policy.data_protection_entitled {
+            candidates.push(KeychainItemLocator::legacy_sonori_bundle(
+                KeychainPartition::DataProtection,
+            ));
+        }
+        candidates.push(KeychainItemLocator::legacy_sonori_bundle(
+            KeychainPartition::LegacyFile,
+        ));
+
+        for legacy_bundle in candidates {
+            match self.backend.item_exists(&legacy_bundle) {
+                Ok(false) => continue,
+                Ok(true) => {}
+                Err(code) => return BundleProbe::Blocked(BundleBlockReason::Denied(code)),
+            }
+
+            let legacy_map = match self.probe_raw_bundle(&legacy_bundle) {
+                BundleProbe::Loaded(map) => map,
+                BundleProbe::Empty => continue,
+                other => return other,
+            };
+
+            if legacy_map.is_empty() {
+                continue;
+            }
+
+            let updates: Vec<(VoiceProvider, Option<&str>)> = legacy_map
+                .iter()
+                .map(|(provider, secret)| (*provider, Some(secret.as_str())))
+                .collect();
+
+            if let Err(err) = self.apply_bundle_deltas_internal(&updates, true, false) {
+                return BundleProbe::Blocked(Self::mutation_error_to_block_reason(err));
+            }
+
+            let imported = match &lock_or_recover(&self.sync_state.0).knowledge {
+                BundleKnowledge::Loaded(map) | BundleKnowledge::UncommittedRecovery(map) => {
+                    map.clone()
+                }
+                _ => legacy_map,
+            };
+            return BundleProbe::Loaded(imported);
+        }
+
+        BundleProbe::Empty
+    }
+
     pub(super) fn read_or_promote_bundle(&self) -> BundleProbe {
         match self.read_or_recover_bundle() {
-            BundleProbe::Empty
-                if self.policy.primary_partition == KeychainPartition::DataProtection =>
-            {
-                self.promote_legacy_bundle_if_needed()
+            BundleProbe::Empty => {
+                if self.policy.primary_partition == KeychainPartition::DataProtection {
+                    match self.promote_legacy_bundle_if_needed() {
+                        BundleProbe::Empty => self.import_legacy_sonori_bundle_if_needed(),
+                        other => other,
+                    }
+                } else {
+                    self.import_legacy_sonori_bundle_if_needed()
+                }
             }
             other => other,
         }

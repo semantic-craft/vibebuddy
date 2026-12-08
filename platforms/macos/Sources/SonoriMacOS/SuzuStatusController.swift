@@ -35,7 +35,7 @@ public final class SuzuStatusController: NSObject {
     public private(set) var lastPendingCount: Int = 0
     public private(set) var lastIsQuietActive: Bool = false
     public private(set) var lastAccessibilityIdentifier: String = "menuIcon"
-    public private(set) var lastAccessibilityLabel: String = "Sonori"
+    public private(set) var lastAccessibilityLabel: String = "VibeBuddy"
     public private(set) var lastAccessibilityValue: String = "安静待命"
     public private(set) var lastRenderedTitle: String = ""
     public private(set) var lastPresentedContextMenu: NSMenu?
@@ -45,7 +45,7 @@ public final class SuzuStatusController: NSObject {
 
     public init(
         installInSystemStatusBar: Bool = true,
-        isQaInstance: Bool = Bundle.main.bundleIdentifier == "com.sonori.agentvoice.qa",
+        isQaInstance: Bool = Bundle.main.bundleIdentifier == "com.vibebuddy.mac.qa",
         menuActions: StatusBarMenuActions = StatusBarMenuActions(),
         onActivate: @escaping @MainActor () -> Void
     ) {
@@ -53,7 +53,7 @@ public final class SuzuStatusController: NSObject {
         self.isQaInstance = isQaInstance
         self.menuActions = menuActions
         self.onActivate = onActivate
-        self.lastAccessibilityLabel = isQaInstance ? "Sonori QA" : "Sonori"
+        self.lastAccessibilityLabel = isQaInstance ? "VibeBuddy QA" : "VibeBuddy"
         super.init()
         if installInSystemStatusBar {
             ensureStatusItem()
@@ -73,7 +73,7 @@ public final class SuzuStatusController: NSObject {
     }
 
     public func buildContextMenu() -> NSMenu {
-        let menu = NSMenu(title: isQaInstance ? "Sonori QA" : "Sonori")
+        let menu = NSMenu(title: isQaInstance ? "VibeBuddy QA" : "VibeBuddy")
         menu.autoenablesItems = false
         menu.addItem(
             makeMenuItem(
@@ -95,7 +95,7 @@ public final class SuzuStatusController: NSObject {
         )
         menu.addItem(
             makeMenuItem(
-                title: "关于 Sonori…",
+                title: "关于 VibeBuddy…",
                 key: "",
                 modifiers: [],
                 identifier: "sonori.statusMenu.about",
@@ -114,7 +114,7 @@ public final class SuzuStatusController: NSObject {
         menu.addItem(.separator())
         menu.addItem(
             makeMenuItem(
-                title: "退出 Sonori",
+                title: "退出 VibeBuddy",
                 key: "q",
                 modifiers: [.command],
                 identifier: "sonori.statusMenu.quit",
@@ -142,7 +142,7 @@ public final class SuzuStatusController: NSObject {
         lastPendingCount = snapshot.pendingQueueCount
         lastIsQuietActive = snapshot.manualDnd || snapshot.quietMode != .off
         lastAccessibilityIdentifier = snapshot.axMenuIcon
-        lastAccessibilityLabel = isQaInstance ? "Sonori QA" : "Sonori"
+        lastAccessibilityLabel = isQaInstance ? "VibeBuddy QA" : "VibeBuddy"
         lastAccessibilityValue = SuzuGlyph.accessibilityValue(
             for: snapshot.bellState,
             headline: snapshot.statusHeadline,

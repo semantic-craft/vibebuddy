@@ -163,6 +163,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         reconcileShellWindows(snapshot: snapshot, menuPanelOpen: menuPanelOpen)
         reconcileOverlayPanels(snapshot: snapshot, menuPanelOpen: menuPanelOpen, statusScreenFrame: statusScreenFrame)
+        bridge.drainAndPublishMobileBroadcastsIfEnabled()
     }
 
     private func reconcileShellWindows(snapshot: WorkbenchSnapshot, menuPanelOpen: Bool) {
@@ -286,7 +287,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         case .lineup: return snapshot.lineupWall.windowTitle
         case .settings: return snapshot.settings.windowTitle
         case .onboarding: return snapshot.onboarding.windowTitle
-        case .menuPanelPreview: return "Sonori"
+        case .menuPanelPreview: return "VibeBuddy"
         }
     }
 

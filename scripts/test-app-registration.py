@@ -24,8 +24,8 @@ class RegistrationTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name).resolve()
         self.root = self.home / "checkout"
-        self.standard = self.root / "dist/Sonori.app"
-        self.installed = self.home / "Applications/Sonori.app"
+        self.standard = self.root / "dist/VibeBuddy.app"
+        self.installed = self.home / "Applications/VibeBuddy.app"
         for path in (self.standard, self.installed):
             self.bundle(path)
         for patcher in (patch.object(registration, "ROOT", self.root), patch.object(Path, "home", return_value=self.home)):
@@ -48,14 +48,14 @@ class RegistrationTests(unittest.TestCase):
     @patch.object(registration.subprocess, "run")
     @patch.object(registration.subprocess, "check_output")
     def test_running_acceptance_is_preserved(self, processes, run):
-        processes.return_value = str(self.standard / "Contents/MacOS/Sonori") + "\n"
+        processes.return_value = str(self.standard / "Contents/MacOS/VibeBuddy") + "\n"
         self.assertEqual(registration.finish(installed=str(self.installed)), 2)
         self.assertNotIn([registration.LSREGISTER, "-u", str(self.standard)], [call.args[0] for call in run.call_args_list])
 
     @patch.object(registration.subprocess, "run")
     @patch.object(registration.subprocess, "check_output")
     def test_running_build_output_is_kept_without_failing_build(self, processes, run):
-        processes.return_value = str(self.standard / "Contents/MacOS/Sonori") + "\n"
+        processes.return_value = str(self.standard / "Contents/MacOS/VibeBuddy") + "\n"
         self.assertEqual(registration.finish(generated="standard"), 0)
         run.assert_not_called()
 
@@ -65,7 +65,7 @@ class RegistrationTests(unittest.TestCase):
         alias = self.home / "home-alias"
         alias.symlink_to(self.home, target_is_directory=True)
         with patch.object(Path, "home", return_value=alias):
-            self.assertEqual(registration.finish(installed=str(alias / "Applications/Sonori.app")), 0)
+            self.assertEqual(registration.finish(installed=str(alias / "Applications/VibeBuddy.app")), 0)
         self.assertEqual(run.call_args_list[0].args[0], [registration.LSREGISTER, "-f", str(self.installed)])
 
     @patch.object(registration.subprocess, "run")
@@ -91,7 +91,7 @@ class RegistrationTests(unittest.TestCase):
 
     @patch.object(registration.subprocess, "check_output", return_value="")
     def test_first_unregister_failure_still_attempts_next_and_retains_first_error(self, processes):
-        backup = self.home / "Applications/.Sonori-backups/example/Sonori.app"
+        backup = self.home / "Applications/.VibeBuddy-backups/example/VibeBuddy.app"
         self.bundle(backup)
         first = subprocess.CalledProcessError(7, "first-unregister")
         with patch.object(registration.subprocess, "run", side_effect=[first, None]) as run:
@@ -127,7 +127,7 @@ class RegistrationTests(unittest.TestCase):
     @patch.object(registration.subprocess, "run")
     @patch.object(registration.subprocess, "check_output", return_value="")
     def test_dry_run_and_explicit_backup(self, processes, run):
-        backup = self.home / "Applications/.Sonori-backups/example/Sonori.app"
+        backup = self.home / "Applications/.VibeBuddy-backups/example/VibeBuddy.app"
         self.bundle(backup)
         registration.finish(installed=str(self.installed), retired=[str(backup)], dry_run=True)
         run.assert_not_called()
@@ -184,7 +184,7 @@ os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("launch-entry cleanup incomplete", result.stderr)
         self.assertEqual((self.root / "hooks").read_text().splitlines(), ["standard"])
-        self.assertTrue(result.stdout.rstrip().endswith("/Sonori.app"))
+        self.assertTrue(result.stdout.rstrip().endswith("/VibeBuddy.app"))
 
     def test_real_build_sign_and_verify_failures_remain_fatal(self):
         for variable, status in (("FIXTURE_BUILD_EXIT", 42), ("FIXTURE_SIGN_EXIT", 43), ("FIXTURE_VERIFY_EXIT", 44)):

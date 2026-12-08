@@ -1,0 +1,670 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0ADF7349452770F963CA7F0C /* DemoBroadcastFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CC8D6DB2107B1547FDA7DB1 /* DemoBroadcastFixtures.swift */; };
+		13A7B3AF3F586112780895C9 /* DemoAudioAssetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F88D8CD8D763A31E61C02F /* DemoAudioAssetTests.swift */; };
+		1B4817963F9D1FAA341F1E6A /* BroadcastContract.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D051F53E84CA4A4FFDD1DE /* BroadcastContract.swift */; };
+		2A40895718B129AD9C094B05 /* BroadcastStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36387CE487BF13EC94BF4A25 /* BroadcastStore.swift */; };
+		30CEC67760705CCC88B54126 /* SharedBroadcastCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AB98247EC6D16FB96C5BC65 /* SharedBroadcastCache.swift */; };
+		32A0FB6744CEEE817BC4566C /* DemoAudio in Resources */ = {isa = PBXBuildFile; fileRef = D6C7A14D663D881C00A18CEE /* DemoAudio */; };
+		3C93801B84558787A65CC140 /* CloudKitBroadcastSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7932F278DDFD790EC52B1D7E /* CloudKitBroadcastSync.swift */; };
+		3CFDB2A46424F9DE4CABBCF2 /* SharedBroadcastCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AB98247EC6D16FB96C5BC65 /* SharedBroadcastCache.swift */; };
+		3E1DD341040FD4FEF9E75952 /* BroadcastFeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5CF0E97E19E7F73CFDA3B7C /* BroadcastFeedView.swift */; };
+		679467EB180669AC54C4A782 /* MiniRadioPlayerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32CDA1F5CDA660676258DFD9 /* MiniRadioPlayerBar.swift */; };
+		67BFCF276152701B31CC946A /* BroadcastDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BC03ECD80F8349195A3BECC /* BroadcastDetailView.swift */; };
+		6EE64B7CDA527BD29CA8E671 /* BroadcastAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15769A50984607DE2C36EF59 /* BroadcastAudioPlayer.swift */; };
+		75E703D3E7C3B067C9BFCF5E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F13C8586A9F993B392301D1B /* SettingsView.swift */; };
+		826240AA73BCE8F262462EE2 /* VibeBuddyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A966D4534A5836826DCBE8 /* VibeBuddyApp.swift */; };
+		86C610A466B545962FA4C088 /* PlatformStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90BDD9B5A075B5FF4CC04E5E /* PlatformStyle.swift */; };
+		927A3C0568925A7BFEBFF4AF /* BroadcastContract.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D051F53E84CA4A4FFDD1DE /* BroadcastContract.swift */; };
+		9599F4FC4B10A7FAF8B4E779 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 10A3BA229CD8A3466FB8B5C0 /* Assets.xcassets */; };
+		BAF90F30BA98FF9C4B2DFC67 /* BroadcastStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA7BD01C1A9F021DDCE42E1 /* BroadcastStoreTests.swift */; };
+		C5234F3FC516E4ED463E25FA /* BroadcastContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4219EE682F0ABF1A60F99F2 /* BroadcastContractTests.swift */; };
+		E77CBAB13B315F6D0B17EF4A /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87A622E0442FF3610B938B61 /* NotificationService.swift */; };
+		EF9EBB314E7455C3E620E4C9 /* RootContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E6D64D28A639ED0BA26AA97 /* RootContentView.swift */; };
+		F3BE0A057306F49156DBA11B /* VibeBuddyNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2C8E3AC376B17EB3F3CA083B /* VibeBuddyNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		36A005EC8E2B3DC6D188844E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 11CEC8A56CECDF8E89CD6E48 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 94E2454DF697628F127343C1;
+			remoteInfo = VibeBuddyNotificationService;
+		};
+		87992C8D5FC7225C854B4610 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 11CEC8A56CECDF8E89CD6E48 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B83493572A94E3ED8AA61B2C;
+			remoteInfo = VibeBuddyApp;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		00F672177652A35D899C3E31 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F3BE0A057306F49156DBA11B /* VibeBuddyNotificationService.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0E6D64D28A639ED0BA26AA97 /* RootContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootContentView.swift; sourceTree = "<group>"; };
+		10A3BA229CD8A3466FB8B5C0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		15769A50984607DE2C36EF59 /* BroadcastAudioPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastAudioPlayer.swift; sourceTree = "<group>"; };
+		1BC03ECD80F8349195A3BECC /* BroadcastDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastDetailView.swift; sourceTree = "<group>"; };
+		2C8E3AC376B17EB3F3CA083B /* VibeBuddyNotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = VibeBuddyNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		2CC8D6DB2107B1547FDA7DB1 /* DemoBroadcastFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoBroadcastFixtures.swift; sourceTree = "<group>"; };
+		32CDA1F5CDA660676258DFD9 /* MiniRadioPlayerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniRadioPlayerBar.swift; sourceTree = "<group>"; };
+		36387CE487BF13EC94BF4A25 /* BroadcastStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastStore.swift; sourceTree = "<group>"; };
+		3AB98247EC6D16FB96C5BC65 /* SharedBroadcastCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedBroadcastCache.swift; sourceTree = "<group>"; };
+		3BA7BD01C1A9F021DDCE42E1 /* BroadcastStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastStoreTests.swift; sourceTree = "<group>"; };
+		60900BDBB87FEC32E16899CD /* VibeBuddyAppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = VibeBuddyAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7932F278DDFD790EC52B1D7E /* CloudKitBroadcastSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitBroadcastSync.swift; sourceTree = "<group>"; };
+		87A622E0442FF3610B938B61 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		90BDD9B5A075B5FF4CC04E5E /* PlatformStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformStyle.swift; sourceTree = "<group>"; };
+		91A966D4534A5836826DCBE8 /* VibeBuddyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VibeBuddyApp.swift; sourceTree = "<group>"; };
+		96D051F53E84CA4A4FFDD1DE /* BroadcastContract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastContract.swift; sourceTree = "<group>"; };
+		A4219EE682F0ABF1A60F99F2 /* BroadcastContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastContractTests.swift; sourceTree = "<group>"; };
+		B0DF49C970A1C9D3CD8BA1D4 /* VibeBuddyApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VibeBuddyApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B8F88D8CD8D763A31E61C02F /* DemoAudioAssetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoAudioAssetTests.swift; sourceTree = "<group>"; };
+		D6C7A14D663D881C00A18CEE /* DemoAudio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DemoAudio; path = VibeBuddyApp/Resources/DemoAudio; sourceTree = SOURCE_ROOT; };
+		F13C8586A9F993B392301D1B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		F5CF0E97E19E7F73CFDA3B7C /* BroadcastFeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastFeedView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		349652A480C892645EF9A4F8 /* Sync */ = {
+			isa = PBXGroup;
+			children = (
+				7932F278DDFD790EC52B1D7E /* CloudKitBroadcastSync.swift */,
+			);
+			path = Sync;
+			sourceTree = "<group>";
+		};
+		43F73FF882A10F3B21A5594C /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				96D051F53E84CA4A4FFDD1DE /* BroadcastContract.swift */,
+				3AB98247EC6D16FB96C5BC65 /* SharedBroadcastCache.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		4603133233751ADBFD165BCC /* VibeBuddyAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				A4219EE682F0ABF1A60F99F2 /* BroadcastContractTests.swift */,
+				3BA7BD01C1A9F021DDCE42E1 /* BroadcastStoreTests.swift */,
+				B8F88D8CD8D763A31E61C02F /* DemoAudioAssetTests.swift */,
+			);
+			path = VibeBuddyAppTests;
+			sourceTree = "<group>";
+		};
+		4B3EA69ADAC92A846E1C39C1 /* State */ = {
+			isa = PBXGroup;
+			children = (
+				36387CE487BF13EC94BF4A25 /* BroadcastStore.swift */,
+				2CC8D6DB2107B1547FDA7DB1 /* DemoBroadcastFixtures.swift */,
+			);
+			path = State;
+			sourceTree = "<group>";
+		};
+		55800EEAAC94C00EB8F1C658 /* VibeBuddyApp */ = {
+			isa = PBXGroup;
+			children = (
+				10A3BA229CD8A3466FB8B5C0 /* Assets.xcassets */,
+			);
+			path = VibeBuddyApp;
+			sourceTree = "<group>";
+		};
+		646D722AF2F11CEAA5A5A9E8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B0DF49C970A1C9D3CD8BA1D4 /* VibeBuddyApp.app */,
+				60900BDBB87FEC32E16899CD /* VibeBuddyAppTests.xctest */,
+				2C8E3AC376B17EB3F3CA083B /* VibeBuddyNotificationService.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8D467C4C0A0A95F60B4F8545 /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				15769A50984607DE2C36EF59 /* BroadcastAudioPlayer.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
+		A81EDDE6463F8AC135F0F7ED /* App */ = {
+			isa = PBXGroup;
+			children = (
+				91A966D4534A5836826DCBE8 /* VibeBuddyApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		AA88A1167BB88AE70C1DCBE7 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A81EDDE6463F8AC135F0F7ED /* App */,
+				8D467C4C0A0A95F60B4F8545 /* Audio */,
+				43F73FF882A10F3B21A5594C /* Shared */,
+				4B3EA69ADAC92A846E1C39C1 /* State */,
+				349652A480C892645EF9A4F8 /* Sync */,
+				F5745843756A059ADD45CF17 /* Views */,
+			);
+			name = Sources;
+			path = VibeBuddyApp/Sources;
+			sourceTree = "<group>";
+		};
+		C7DEDC56EDC204296201B0F5 /* VibeBuddyNotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				87A622E0442FF3610B938B61 /* NotificationService.swift */,
+			);
+			path = VibeBuddyNotificationService;
+			sourceTree = "<group>";
+		};
+		D9018E650DC27A2A17656877 = {
+			isa = PBXGroup;
+			children = (
+				D6C7A14D663D881C00A18CEE /* DemoAudio */,
+				AA88A1167BB88AE70C1DCBE7 /* Sources */,
+				55800EEAAC94C00EB8F1C658 /* VibeBuddyApp */,
+				4603133233751ADBFD165BCC /* VibeBuddyAppTests */,
+				C7DEDC56EDC204296201B0F5 /* VibeBuddyNotificationService */,
+				646D722AF2F11CEAA5A5A9E8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F5745843756A059ADD45CF17 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				1BC03ECD80F8349195A3BECC /* BroadcastDetailView.swift */,
+				F5CF0E97E19E7F73CFDA3B7C /* BroadcastFeedView.swift */,
+				32CDA1F5CDA660676258DFD9 /* MiniRadioPlayerBar.swift */,
+				90BDD9B5A075B5FF4CC04E5E /* PlatformStyle.swift */,
+				0E6D64D28A639ED0BA26AA97 /* RootContentView.swift */,
+				F13C8586A9F993B392301D1B /* SettingsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		94E2454DF697628F127343C1 /* VibeBuddyNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E0BA27555B45BB6E9FBE75C4 /* Build configuration list for PBXNativeTarget "VibeBuddyNotificationService" */;
+			buildPhases = (
+				494EC826D59E4CB322916305 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VibeBuddyNotificationService;
+			packageProductDependencies = (
+			);
+			productName = VibeBuddyNotificationService;
+			productReference = 2C8E3AC376B17EB3F3CA083B /* VibeBuddyNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		B83493572A94E3ED8AA61B2C /* VibeBuddyApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 95C60102BFD3E4AAE97329C1 /* Build configuration list for PBXNativeTarget "VibeBuddyApp" */;
+			buildPhases = (
+				CC249183C9500EC799EFB497 /* Sources */,
+				6A3DA9C703F63A37D445E4F1 /* Resources */,
+				00F672177652A35D899C3E31 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0F7D9EC98766034469DFAE9E /* PBXTargetDependency */,
+			);
+			name = VibeBuddyApp;
+			packageProductDependencies = (
+			);
+			productName = VibeBuddyApp;
+			productReference = B0DF49C970A1C9D3CD8BA1D4 /* VibeBuddyApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E099606D5685084F5993408B /* VibeBuddyAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 38DFE0FCC7DCEFFA19456AE9 /* Build configuration list for PBXNativeTarget "VibeBuddyAppTests" */;
+			buildPhases = (
+				788424041BE59A19E280EAC8 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				6E248224E3973B28FF813D25 /* PBXTargetDependency */,
+			);
+			name = VibeBuddyAppTests;
+			packageProductDependencies = (
+			);
+			productName = VibeBuddyAppTests;
+			productReference = 60900BDBB87FEC32E16899CD /* VibeBuddyAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		11CEC8A56CECDF8E89CD6E48 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					94E2454DF697628F127343C1 = {
+						DevelopmentTeam = LQAVR62TK2;
+						ProvisioningStyle = Automatic;
+					};
+					B83493572A94E3ED8AA61B2C = {
+						DevelopmentTeam = LQAVR62TK2;
+						ProvisioningStyle = Automatic;
+					};
+					E099606D5685084F5993408B = {
+						DevelopmentTeam = LQAVR62TK2;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = CB2432256967F266FEB87C16 /* Build configuration list for PBXProject "VibeBuddyApp" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = D9018E650DC27A2A17656877;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 646D722AF2F11CEAA5A5A9E8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B83493572A94E3ED8AA61B2C /* VibeBuddyApp */,
+				94E2454DF697628F127343C1 /* VibeBuddyNotificationService */,
+				E099606D5685084F5993408B /* VibeBuddyAppTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6A3DA9C703F63A37D445E4F1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9599F4FC4B10A7FAF8B4E779 /* Assets.xcassets in Resources */,
+				32A0FB6744CEEE817BC4566C /* DemoAudio in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		494EC826D59E4CB322916305 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				927A3C0568925A7BFEBFF4AF /* BroadcastContract.swift in Sources */,
+				E77CBAB13B315F6D0B17EF4A /* NotificationService.swift in Sources */,
+				3CFDB2A46424F9DE4CABBCF2 /* SharedBroadcastCache.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		788424041BE59A19E280EAC8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C5234F3FC516E4ED463E25FA /* BroadcastContractTests.swift in Sources */,
+				BAF90F30BA98FF9C4B2DFC67 /* BroadcastStoreTests.swift in Sources */,
+				13A7B3AF3F586112780895C9 /* DemoAudioAssetTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC249183C9500EC799EFB497 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6EE64B7CDA527BD29CA8E671 /* BroadcastAudioPlayer.swift in Sources */,
+				1B4817963F9D1FAA341F1E6A /* BroadcastContract.swift in Sources */,
+				67BFCF276152701B31CC946A /* BroadcastDetailView.swift in Sources */,
+				3E1DD341040FD4FEF9E75952 /* BroadcastFeedView.swift in Sources */,
+				2A40895718B129AD9C094B05 /* BroadcastStore.swift in Sources */,
+				3C93801B84558787A65CC140 /* CloudKitBroadcastSync.swift in Sources */,
+				0ADF7349452770F963CA7F0C /* DemoBroadcastFixtures.swift in Sources */,
+				679467EB180669AC54C4A782 /* MiniRadioPlayerBar.swift in Sources */,
+				86C610A466B545962FA4C088 /* PlatformStyle.swift in Sources */,
+				EF9EBB314E7455C3E620E4C9 /* RootContentView.swift in Sources */,
+				75E703D3E7C3B067C9BFCF5E /* SettingsView.swift in Sources */,
+				30CEC67760705CCC88B54126 /* SharedBroadcastCache.swift in Sources */,
+				826240AA73BCE8F262462EE2 /* VibeBuddyApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0F7D9EC98766034469DFAE9E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 94E2454DF697628F127343C1 /* VibeBuddyNotificationService */;
+			targetProxy = 36A005EC8E2B3DC6D188844E /* PBXContainerItemProxy */;
+		};
+		6E248224E3973B28FF813D25 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B83493572A94E3ED8AA61B2C /* VibeBuddyApp */;
+			targetProxy = 87992C8D5FC7225C854B4610 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4308D8857122BA989D9314D6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "VibeBuddyApp/VibeBuddyApp-Debug.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 75;
+				INFOPLIST_FILE = VibeBuddyApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibebuddy.app;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5DADC56F6DBDBAEDE24649B3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 75;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibebuddy.app.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VibeBuddyApp.app/VibeBuddyApp";
+			};
+			name = Debug;
+		};
+		5EB6A1AE5988D678E8676A9B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = LQAVR62TK2;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		720C058DCB5E808D0AE0B533 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = LQAVR62TK2;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8756AE4EDE57A8F1058C9B7A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 75;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibebuddy.app.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VibeBuddyApp.app/VibeBuddyApp";
+			};
+			name = Release;
+		};
+		9FD4188BD2EB3B218750C5D3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = VibeBuddyApp/VibeBuddyApp.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 75;
+				INFOPLIST_FILE = VibeBuddyApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibebuddy.app;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B25762AD3F0C6EB1BCB27EBB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = VibeBuddyNotificationService/VibeBuddyNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 75;
+				INFOPLIST_FILE = VibeBuddyNotificationService/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.vibebuddy.app.notification-service";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FC4E88CC14A77E1F54129348 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = VibeBuddyNotificationService/VibeBuddyNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 75;
+				INFOPLIST_FILE = VibeBuddyNotificationService/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.vibebuddy.app.notification-service";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		38DFE0FCC7DCEFFA19456AE9 /* Build configuration list for PBXNativeTarget "VibeBuddyAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5DADC56F6DBDBAEDE24649B3 /* Debug */,
+				8756AE4EDE57A8F1058C9B7A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		95C60102BFD3E4AAE97329C1 /* Build configuration list for PBXNativeTarget "VibeBuddyApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4308D8857122BA989D9314D6 /* Debug */,
+				9FD4188BD2EB3B218750C5D3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CB2432256967F266FEB87C16 /* Build configuration list for PBXProject "VibeBuddyApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5EB6A1AE5988D678E8676A9B /* Debug */,
+				720C058DCB5E808D0AE0B533 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E0BA27555B45BB6E9FBE75C4 /* Build configuration list for PBXNativeTarget "VibeBuddyNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FC4E88CC14A77E1F54129348 /* Debug */,
+				B25762AD3F0C6EB1BCB27EBB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 11CEC8A56CECDF8E89CD6E48 /* Project object */;
+}

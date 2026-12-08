@@ -1,10 +1,11 @@
 #[cfg(test)]
 mod tests;
 
-use crate::runtime::RuntimeEvent;
+use crate::runtime::{MobileBroadcastSignal, RuntimeEvent};
 use sonori_audio::{ProviderWireResponse, ProviderWireSpec};
 use sonori_contract::{
     GenerationId, PlaybackTransition, SpeakerIdentity, SpeechErrorCode, VoiceProvider,
+    MOBILE_BROADCAST_MAX_RAW_AUDIO_BYTES,
 };
 use sonori_macos_sys::{
     AvSpeechEngine, MacosAudioPlayer, MacosHttpClient, PlaybackOutcome, SystemVoiceParams,
@@ -93,6 +94,7 @@ pub enum AudioWorkerCommand {
         volume: f32,
         generation: GenerationId,
         cancel_epoch: u64,
+        needs_attention: bool,
     },
     AuditionVoice {
         speaker: SpeakerIdentity,
@@ -237,23 +239,37 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
     av_engine: &mut AvSpeechEngine,
     job: &SynthesisJob<'_, F>,
     mut on_started: impl FnMut(),
+    wire_exec: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
+) -> Result<bool, String> {
+    execute_synthesis_job_with_transport_and_audio(
+        av_engine,
+        job,
+        |_| on_started(),
+        wire_exec,
+    )
+}
+
+pub fn execute_synthesis_job_with_transport_and_audio<F: Fn() -> bool>(
+    av_engine: &mut AvSpeechEngine,
+    job: &SynthesisJob<'_, F>,
+    mut on_started: impl FnMut(Option<&[u8]>),
     mut wire_exec: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
 ) -> Result<bool, String> {
     if (job.should_stop)() {
         return Ok(false);
     }
     let mut started_sent = false;
-    let mut notify_started = || {
+    let mut notify_started = |audio_bytes: Option<&[u8]>| {
         if !started_sent && !(job.should_stop)() {
             started_sent = true;
-            on_started();
+            on_started(audio_bytes);
         }
     };
     if job.is_isolated {
         if !wait_interruptible(Duration::from_millis(60), job.should_stop) {
             return Ok(false);
         }
-        notify_started();
+        notify_started(None);
         if !wait_interruptible(Duration::from_millis(20), job.should_stop) {
             return Ok(false);
         }
@@ -265,13 +281,18 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
             job,
             |spec, should_stop| wire_exec(spec, should_stop),
             |audio, rate| {
+                let mut notify_chunk_started = || {
+                    let bounded = (audio.len() <= MOBILE_BROADCAST_MAX_RAW_AUDIO_BYTES)
+                        .then_some(audio);
+                    notify_started(bounded);
+                };
                 match MacosAudioPlayer::play_audio_bytes_interruptible_with_started(
                     audio,
                     rate,
                     job.volume,
                     Duration::from_secs(90),
                     job.should_stop,
-                    &mut notify_started,
+                    &mut notify_chunk_started,
                 ) {
                     Ok(completed) => Ok(completed),
                     Err(err) => {
@@ -297,7 +318,7 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
         return Ok(false);
     }
     av_engine
-        .speak_interruptible(&sys_params, job.should_stop, |_| notify_started())
+        .speak_interruptible(&sys_params, job.should_stop, |_| notify_started(None))
         .map(|outcome| outcome == PlaybackOutcome::Finished)
 }
 
@@ -342,7 +363,7 @@ where
                 match rx.recv() {
                     Ok(AudioWorkerCommand::PlayPrepared {
                         report_id,
-                        speaker: _,
+                        speaker,
                         provider,
                         voice_id,
                         instructions,
@@ -351,6 +372,7 @@ where
                         volume,
                         generation,
                         cancel_epoch,
+                        needs_attention,
                     }) => {
                         if shutdown.load(Ordering::SeqCst) {
                             break;
@@ -391,16 +413,28 @@ where
                             should_stop: &should_stop,
                         };
 
-                        let synth_res = execute_synthesis_job_with_transport(
+                        let synth_res = execute_synthesis_job_with_transport_and_audio(
                             &mut av_engine,
                             &job,
-                            || {
+                            |audio_opt| {
                                 let _ = event_tx.send(RuntimeEvent::PlaybackTransition(
                                     PlaybackTransition::Started {
                                         report_id: report_id.clone(),
                                         generation,
                                     },
                                 ));
+                                let audio_raw = audio_opt
+                                    .filter(|b| !b.is_empty() && b.len() <= MOBILE_BROADCAST_MAX_RAW_AUDIO_BYTES)
+                                    .map(|b| b.to_vec());
+                                let _ = event_tx.send(RuntimeEvent::MobileBroadcastReady(Box::new(
+                                    MobileBroadcastSignal {
+                                        report_id: report_id.clone(),
+                                        speaker: speaker.clone(),
+                                        spoken_text: spoken_text.clone(),
+                                        needs_attention,
+                                        audio_raw,
+                                    },
+                                )));
                             },
                             |spec, stop| wire_exec(spec, stop),
                         );

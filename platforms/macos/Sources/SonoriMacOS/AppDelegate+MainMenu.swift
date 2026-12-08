@@ -5,9 +5,9 @@ extension AppDelegate {
     public func installMainMenu(into app: NSApplication? = nil) -> NSMenu {
         let mainMenu = NSMenu(title: "MainMenu")
 
-        let appItem = NSMenuItem(title: "Sonori", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(title: "Sonori")
-        let aboutItem = NSMenuItem(title: "关于 Sonori", action: #selector(handleMenuAbout(_:)), keyEquivalent: "")
+        let appItem = NSMenuItem(title: "VibeBuddy", action: nil, keyEquivalent: "")
+        let appMenu = NSMenu(title: "VibeBuddy")
+        let aboutItem = NSMenuItem(title: "关于 VibeBuddy", action: #selector(handleMenuAbout(_:)), keyEquivalent: "")
         aboutItem.identifier = NSUserInterfaceItemIdentifier("sonori.mainMenu.about")
         aboutItem.target = self
         appMenu.addItem(aboutItem)
@@ -19,7 +19,7 @@ extension AppDelegate {
         appMenu.addItem(.separator())
         appMenu.addItem(makeShortcutItem(title: "设置…", key: ",", modifiers: [.command], action: #selector(handleShortcutSettingsOpen(_:))))
         appMenu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "退出 Sonori", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出 VibeBuddy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.keyEquivalentModifierMask = [.command]
         appMenu.addItem(quitItem)
         appItem.submenu = appMenu

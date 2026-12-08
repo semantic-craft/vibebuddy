@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=preview
-app="$PWD/dist/Sonori.app"
+app="$PWD/dist/VibeBuddy.app"
 if [[ "${1:-}" == --release ]]; then
   mode=release; shift
 fi
@@ -11,7 +11,7 @@ if [[ "${1:-}" == --app && $# == 2 ]]; then
 elif [[ $# == 0 && "$mode" == preview ]]; then
   bash scripts/build-app.sh
 else
-  echo "Usage: $0 [--app /absolute/Sonori.app] | --release --app /absolute/notarized/Sonori.app" >&2
+  echo "Usage: $0 [--app /absolute/VibeBuddy.app] | --release --app /absolute/notarized/VibeBuddy.app" >&2
   exit 2
 fi
 [[ "$app" == /* && -d "$app" ]] || { echo 'Expected an absolute App bundle path' >&2; exit 2; }
@@ -20,23 +20,23 @@ fi
   exit 2
 }
 # Development code (1Password/with-secrets credentials) must not be compiled in.
-if /usr/bin/strings "$app/Contents/MacOS/Sonori" | /usr/bin/grep -Eq '1Password|DevelopmentEnvironment|SONORI_DEVELOPMENT_CREDENTIALS'; then
+if /usr/bin/strings "$app/Contents/MacOS/VibeBuddy" | /usr/bin/grep -Eq '1Password|DevelopmentEnvironment|SONORI_DEVELOPMENT_CREDENTIALS'; then
   echo 'Bundle executable contains development credential code. Build with scripts/build-app.sh.' >&2
   exit 2
 fi
 plist="$app/Contents/Info.plist"
 identity=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")
-[[ "$identity" == com.sonori.agentvoice && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Unexpected bundle identity/version' >&2; exit 2; }
+[[ "$identity" == com.vibebuddy.mac && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Unexpected bundle identity/version' >&2; exit 2; }
 codesign --verify --strict "$app"
-architecture=$(lipo -archs "$app/Contents/MacOS/Sonori" | tr ' ' '-')
+architecture=$(lipo -archs "$app/Contents/MacOS/VibeBuddy" | tr ' ' '-')
 [[ "$architecture" =~ ^(arm64|x86_64|arm64-x86_64|x86_64-arm64)$ ]] || exit 2
 # No development checkout, package manager or private library is required at runtime.
 while IFS= read -r dependency; do
   case "$dependency" in /System/Library/*|/usr/lib/*|@rpath/libswift*) ;;
     *) echo "Unsupported runtime dependency: $dependency" >&2; exit 1;;
   esac
-done < <(otool -L "$app/Contents/MacOS/Sonori" | tail -n +2 | awk '{print $1}')
+done < <(otool -L "$app/Contents/MacOS/VibeBuddy" | tail -n +2 | awk '{print $1}')
 if [[ "$mode" == release ]]; then
   # Capture first: grep -q exits on the first match and, under pipefail, codesign's SIGPIPE fails the pipeline.
   signature=$(codesign -dv --verbose=4 "$app" 2>&1)
@@ -81,10 +81,10 @@ cleanup_stage() {
 trap cleanup_stage EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-package="Sonori-$version-$architecture-$mode"
+package="VibeBuddy-$version-$architecture-$mode"
 mkdir -p "$stage/$package" dist
 # ditto preserves the signed bundle and its resource metadata.
-ditto "$app" "$stage/$package/Sonori.app"
+ditto "$app" "$stage/$package/VibeBuddy.app"
 cp docs/INSTALL.md "$stage/$package/安装与卸载说明.md"
 printf '版本: %s\n架构: %s\n类型: %s\n' "$version" "$architecture" "$mode" > "$stage/$package/构建状态.txt"
 if [[ "$mode" == preview ]]; then

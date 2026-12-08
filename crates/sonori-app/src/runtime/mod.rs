@@ -85,6 +85,15 @@ pub enum RuntimeCommand {
 }
 
 #[derive(Debug, Clone)]
+pub struct MobileBroadcastSignal {
+    pub report_id: String,
+    pub speaker: SpeakerIdentity,
+    pub spoken_text: String,
+    pub needs_attention: bool,
+    pub audio_raw: Option<Vec<u8>>,
+}
+
+#[derive(Debug, Clone)]
 pub enum RuntimeEvent {
     HookIngest(Vec<IngestEvent>),
     HookBindFailed { port: u16, error: String },
@@ -118,6 +127,7 @@ pub enum RuntimeEvent {
         events: Vec<IngestEvent>,
     },
     PlaybackTransition(PlaybackTransition),
+    MobileBroadcastReady(Box<MobileBroadcastSignal>),
     UpdateStateChanged(Box<sonori_contract::UpdateSnapshotState>),
     UpdateRelaunchReady,
     SettingsPersisted { error: Option<String> },

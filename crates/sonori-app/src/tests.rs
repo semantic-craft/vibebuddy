@@ -475,8 +475,8 @@ fn install_hook_intent_writes_real_script_and_live_platform_toggle_admits_hooks(
         platform_id: "codex".to_string(),
     });
 
-    let script_path = tmp.join("Library/Application Support/Sonori/bin/sonori-hook.sh");
-    let token_path = tmp.join("Library/Application Support/Sonori/hook-token");
+    let script_path = tmp.join("Library/Application Support/VibeBuddy/bin/vibebuddy-hook.sh");
+    let token_path = tmp.join("Library/Application Support/VibeBuddy/hook-token");
     assert!(script_path.is_file());
     assert!(token_path.is_file());
 

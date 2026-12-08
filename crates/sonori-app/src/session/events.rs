@@ -1,8 +1,13 @@
 use super::{DrainedEventFlags, LiveHostSession};
-use crate::runtime::RuntimeEvent;
+use crate::runtime::{MobileBroadcastSignal, RuntimeEvent};
 use crate::source_watchers::SourceRunState;
-use sonori_contract::{CoreReducer, DomainCommand, PlaybackTransition, ProviderConnectionState};
-use sonori_domain::is_platform_id_enabled;
+use sonori_audio::base64_encode;
+use sonori_contract::{
+    canonical_platforms_slice, persona_display_title, CoreReducer, DomainCommand,
+    MobileBroadcastEvent, PlaybackTransition, ProviderConnectionState,
+    MOBILE_BROADCAST_MAX_RAW_AUDIO_BYTES, MOBILE_BROADCAST_SCHEMA_VERSION,
+};
+use sonori_domain::{is_platform_id_enabled, project_title_for_speaker, BulletinBoard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 impl LiveHostSession {
@@ -62,6 +67,90 @@ impl LiveHostSession {
                 self.show_capsule_for_report(report_id, &rep.agent, &rep.body_text, *generation);
             }
         }
+    }
+
+    fn record_mobile_broadcast_signal(&mut self, sig: MobileBroadcastSignal, now_secs: i64) {
+        let report = self
+            .core
+            .ephemeral
+            .reports
+            .iter()
+            .rev()
+            .find(|r| r.report_id == sig.report_id);
+        let effective_speaker = report.map(|r| &r.agent).unwrap_or(&sig.speaker);
+        let platform = effective_speaker.source.clone();
+        let platform_name = canonical_platforms_slice()
+            .iter()
+            .find(|p| p.id == platform)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| platform.clone());
+
+        let slip = self
+            .core
+            .ephemeral
+            .bulletin_board
+            .entries
+            .iter()
+            .find(|s| s.report_id == sig.report_id);
+
+        let speaker_label = slip
+            .map(|s| s.project_title.clone())
+            .unwrap_or_else(|| project_title_for_speaker(effective_speaker));
+
+        let fallback_content = if slip.is_none() {
+            let raw_body = report
+                .map(|r| r.body_text.as_str())
+                .unwrap_or(sig.spoken_text.as_str());
+            let task_ctx = report.and_then(|r| r.task_context.as_deref());
+            Some(BulletinBoard::instant_content(
+                &speaker_label,
+                raw_body,
+                task_ctx,
+            ))
+        } else {
+            None
+        };
+        let content = slip
+            .map(|s| &s.content)
+            .or(fallback_content.as_ref())
+            .expect("content present");
+
+        let persona_id = self.core.settings.resolve_persona_id(effective_speaker);
+        let style_title = persona_display_title(persona_id.as_deref()).to_string();
+        let created_at_secs = report
+            .map(|r| r.occurred_at_secs)
+            .filter(|&ts| ts > 0)
+            .unwrap_or(now_secs);
+        let spoken_script = if sig.spoken_text.trim().is_empty() {
+            content
+                .spoken
+                .clone()
+                .unwrap_or_else(|| content.lead.clone())
+        } else {
+            sig.spoken_text
+        };
+        let audio_raw_base64 = sig
+            .audio_raw
+            .filter(|bytes| {
+                !bytes.is_empty() && bytes.len() <= MOBILE_BROADCAST_MAX_RAW_AUDIO_BYTES
+            })
+            .map(|bytes| base64_encode(&bytes));
+
+        self.enqueue_mobile_broadcast(MobileBroadcastEvent {
+            schema_version: MOBILE_BROADCAST_SCHEMA_VERSION,
+            id: sig.report_id,
+            created_at_secs,
+            platform,
+            platform_name,
+            speaker_label,
+            headline: content.headline.clone(),
+            lead: content.lead.clone(),
+            highlights: content.highlights.clone(),
+            spoken_script,
+            style_title,
+            needs_attention: sig.needs_attention,
+            audio_raw_base64,
+        });
     }
 
     fn apply_runtime_event_with_flags(
@@ -218,6 +307,10 @@ impl LiveHostSession {
                 self.maybe_show_capsule_for_started(&tr);
                 let effects = self.core.apply(DomainCommand::Playback(tr), now_secs);
                 self.apply_domain_effects(effects);
+            }
+            RuntimeEvent::MobileBroadcastReady(sig) => {
+                flags.mobile_broadcasts = true;
+                self.record_mobile_broadcast_signal(*sig, now_secs);
             }
             RuntimeEvent::UpdateStateChanged(state) => {
                 flags.update_state = true;

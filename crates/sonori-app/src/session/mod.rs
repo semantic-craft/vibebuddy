@@ -6,11 +6,11 @@ use crate::persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIS
 use crate::runtime::AsyncResidentRuntime;
 use crate::source_watchers::{SourceRunState, MANAGED_WATCHER_PLATFORMS};
 use sonori_contract::{
-    GenerationId, HostShellMachine, HostTransition, ProviderConnectionState, ShellWindowId,
-    SpeakerIdentity, VoiceProvider,
+    GenerationId, HostShellMachine, HostTransition, MobileBroadcastEvent, ProviderConnectionState,
+    ShellWindowId, SpeakerIdentity, VoiceProvider, MOBILE_BROADCAST_MAX_QUEUE_LEN,
 };
 use sonori_domain::{is_platform_id_enabled, CoreState};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 pub(super) const EMBEDDED_HOOK_SCRIPT: &[u8] =
@@ -27,6 +27,7 @@ pub struct DrainedEventFlags {
     pub update_state: bool,
     pub relaunch_ready: bool,
     pub settings_only: bool,
+    pub mobile_broadcasts: bool,
     pub ingested_speakers: Vec<SpeakerIdentity>,
 }
 
@@ -39,6 +40,7 @@ impl DrainedEventFlags {
             || self.update_state
             || self.relaunch_ready
             || self.settings_only
+            || self.mobile_broadcasts
             || (!is_isolated && self.speaker_paths_probed)
     }
 }
@@ -60,6 +62,8 @@ pub struct LiveHostSession {
     pub(super) hook_bind_error: Option<String>,
     pub(super) hook_install_error: Option<String>,
     pub(super) last_capsule_shown: Option<(String, GenerationId)>,
+    pub mobile_broadcast_queue: VecDeque<MobileBroadcastEvent>,
+    pub(super) mobile_test_counter: u64,
 }
 
 impl LiveHostSession {
@@ -128,7 +132,20 @@ impl LiveHostSession {
             hook_bind_error: None,
             hook_install_error: None,
             last_capsule_shown: None,
+            mobile_broadcast_queue: VecDeque::new(),
+            mobile_test_counter: 0,
         }
+    }
+
+    pub fn enqueue_mobile_broadcast(&mut self, event: MobileBroadcastEvent) {
+        while self.mobile_broadcast_queue.len() >= MOBILE_BROADCAST_MAX_QUEUE_LEN {
+            self.mobile_broadcast_queue.pop_front();
+        }
+        self.mobile_broadcast_queue.push_back(event);
+    }
+
+    pub fn drain_mobile_broadcasts(&mut self) -> Vec<MobileBroadcastEvent> {
+        self.mobile_broadcast_queue.drain(..).collect()
     }
 
     pub fn set_persistence_error(&mut self, error: Option<String>) {

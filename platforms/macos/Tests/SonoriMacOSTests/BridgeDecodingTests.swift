@@ -100,7 +100,7 @@ final class BridgeDecodingTests: XCTestCase {
         let status = SuzuStatusController(installInSystemStatusBar: false, onActivate: {})
         status.update(with: bridge.snapshot.menuBar)
         XCTAssertEqual(status.lastAccessibilityIdentifier, "menuIcon")
-        XCTAssertEqual(status.lastAccessibilityLabel, "Sonori")
+        XCTAssertEqual(status.lastAccessibilityLabel, "VibeBuddy")
         XCTAssertEqual(status.lastAccessibilityValue, "安静待命")
         XCTAssertEqual(status.lastRenderedTitle, "")
         XCTAssertNil(status.statusItem)

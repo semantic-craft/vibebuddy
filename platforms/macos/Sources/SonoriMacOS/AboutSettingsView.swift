@@ -128,7 +128,7 @@ public struct AboutSettingsView: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     .accessibilityHidden(true)
-                Text("Sonori 已是最新版本 (\(ver))").font(.system(size: 12, weight: .medium))
+                Text("VibeBuddy 已是最新版本 (\(ver))").font(.system(size: 12, weight: .medium))
             }
         case .updateAvailable(_, let target, _, let notes, _, _, _):
             VStack(alignment: .leading, spacing: 6) {

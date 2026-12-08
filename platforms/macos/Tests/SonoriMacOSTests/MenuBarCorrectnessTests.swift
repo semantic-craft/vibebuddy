@@ -261,9 +261,9 @@ final class MenuBarCorrectnessTests: XCTestCase {
 
         qaStatus.update(with: bridge.snapshot.menuBar)
         prodStatus.update(with: bridge.snapshot.menuBar)
-        XCTAssertEqual(qaStatus.lastAccessibilityLabel, "Sonori QA")
+        XCTAssertEqual(qaStatus.lastAccessibilityLabel, "VibeBuddy QA")
         XCTAssertEqual(qaStatus.lastRenderedTitle, " QA")
-        XCTAssertEqual(prodStatus.lastAccessibilityLabel, "Sonori")
+        XCTAssertEqual(prodStatus.lastAccessibilityLabel, "VibeBuddy")
         XCTAssertEqual(prodStatus.lastRenderedTitle, "")
 
         let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/sonori")
@@ -284,9 +284,9 @@ final class MenuBarCorrectnessTests: XCTestCase {
         qaStatus.update(with: bridge.snapshot.menuBar)
         prodStatus.update(with: bridge.snapshot.menuBar)
         XCTAssertEqual(bridge.snapshot.menuBar.pendingQueueCount, 2)
-        XCTAssertEqual(qaStatus.lastAccessibilityLabel, "Sonori QA")
+        XCTAssertEqual(qaStatus.lastAccessibilityLabel, "VibeBuddy QA")
         XCTAssertEqual(qaStatus.lastRenderedTitle, " QA 2")
-        XCTAssertEqual(prodStatus.lastAccessibilityLabel, "Sonori")
+        XCTAssertEqual(prodStatus.lastAccessibilityLabel, "VibeBuddy")
         XCTAssertEqual(prodStatus.lastRenderedTitle, " 2")
     }
 

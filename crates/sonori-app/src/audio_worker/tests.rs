@@ -130,6 +130,7 @@ fn spawn_audio_worker_emits_failed_without_started_when_synthesis_fails_immediat
             volume: 0.0,
             generation: GenerationId(9),
             cancel_epoch: 0,
+            needs_attention: false,
         })
         .unwrap();
     cmd_tx
@@ -144,6 +145,7 @@ fn spawn_audio_worker_emits_failed_without_started_when_synthesis_fails_immediat
             volume: 0.0,
             generation: GenerationId(10),
             cancel_epoch: 0,
+            needs_attention: false,
         })
         .unwrap();
     cmd_tx.send(AudioWorkerCommand::Shutdown).unwrap();
@@ -370,4 +372,66 @@ fn bounded_cancelled_reports_caps_growth_and_evicts_oldest() {
     assert_eq!(cancelled.len(), MAX_CANCELLED_REPORTS);
     assert!(!cancelled.contains("rep-0"));
     assert!(cancelled.contains("rep-299"));
+}
+
+#[test]
+fn play_prepared_emits_mobile_broadcast_ready_with_cloud_audio_bytes() {
+    let cancel = PlaybackCancellation::default();
+    let (cmd_tx, cmd_rx) = mpsc::channel();
+    let (event_tx, event_rx) = mpsc::channel();
+    let key_cache = Arc::new(Mutex::new(BTreeMap::from([(
+        VoiceProvider::Openai,
+        "sk-test".to_string(),
+    )])));
+    let wav = sonori_audio::wrap_pcm16_as_wav(&vec![0i16; 1200], 24_000);
+    let expected_wav = wav.clone();
+    let handle = spawn_audio_worker_with_transport(
+        cancel,
+        cmd_rx,
+        event_tx,
+        key_cache,
+        false,
+        move |_spec, _stop| {
+            Ok(ProviderWireResponse {
+                http_status: 200,
+                body_bytes: Some(wav.clone()),
+                ..ProviderWireResponse::default()
+            })
+        },
+    )
+    .unwrap();
+
+    cmd_tx
+        .send(AudioWorkerCommand::PlayPrepared {
+            report_id: "rep-mobile-cloud-1".to_string(),
+            speaker: SpeakerIdentity::platform_speaker("codex"),
+            provider: Some(VoiceProvider::Openai),
+            voice_id: "alloy".to_string(),
+            instructions: None,
+            spoken_text: "Cloud broadcast test.".to_string(),
+            rate: 1.0,
+            volume: 0.0,
+            generation: GenerationId(33),
+            cancel_epoch: 0,
+            needs_attention: true,
+        })
+        .unwrap();
+    cmd_tx.send(AudioWorkerCommand::Shutdown).unwrap();
+    handle.join().unwrap();
+
+    let mobile_signals: Vec<_> = event_rx
+        .try_iter()
+        .filter_map(|ev| match ev {
+            RuntimeEvent::MobileBroadcastReady(sig) => Some(*sig),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(mobile_signals.len(), 1);
+    assert_eq!(mobile_signals[0].report_id, "rep-mobile-cloud-1");
+    assert_eq!(mobile_signals[0].spoken_text, "Cloud broadcast test.");
+    assert!(mobile_signals[0].needs_attention);
+    assert_eq!(
+        mobile_signals[0].audio_raw.as_deref(),
+        Some(expected_wav.as_slice())
+    );
 }

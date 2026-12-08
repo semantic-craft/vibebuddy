@@ -242,7 +242,7 @@ impl HostRuntimeCore {
             let domain = verification_session
                 .as_ref()
                 .map(|s| s.domain.as_str())
-                .unwrap_or("com.sonori.agentvoice.qa");
+                .unwrap_or("com.vibebuddy.mac.qa");
             let report = SmokeRunner::execute(pid, domain);
             let _ = SmokeRunner::write_report_atomically(&temp_root, &report);
         }
@@ -251,7 +251,13 @@ impl HostRuntimeCore {
         let state_json_path = if let Some(dir) = &args.data_directory {
             Some(dir.join("state.json"))
         } else if !args.is_isolated() {
-            StateBootstrap::default_resident_state_path()
+            let target = StateBootstrap::default_resident_state_path();
+            if let (Some(ref target_path), Some(legacy_path)) =
+                (&target, StateBootstrap::legacy_resident_state_path())
+            {
+                let _ = StateBootstrap::migrate_legacy_state_if_needed(target_path, &legacy_path);
+            }
+            target
         } else {
             None
         };

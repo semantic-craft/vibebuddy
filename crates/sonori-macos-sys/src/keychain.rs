@@ -7,9 +7,10 @@ use std::time::Duration;
 
 pub use crate::vault::{BundleRefreshResult, CredentialVault};
 
-pub const BUNDLE_SERVICE: &str = "com.sonori.agentvoice.credentials";
+pub const BUNDLE_SERVICE: &str = "com.vibebuddy.mac.credentials";
 pub const BUNDLE_ACCOUNT: &str = "bundle-v1";
-pub const BUNDLE_LABEL: &str = "Sonori Credentials";
+pub const BUNDLE_LABEL: &str = "VibeBuddy Credentials";
+pub const LEGACY_SONORI_BUNDLE_SERVICE: &str = "com.sonori.agentvoice.credentials";
 pub const GEMINI_CREDENTIAL_ID: &str = "DC63C538-1777-41E8-BFC6-606553C670CE";
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -148,6 +149,14 @@ impl KeychainItemLocator {
         Self {
             partition,
             service: BUNDLE_SERVICE.to_string(),
+            account: BUNDLE_ACCOUNT.to_string(),
+        }
+    }
+
+    pub fn legacy_sonori_bundle(partition: KeychainPartition) -> Self {
+        Self {
+            partition,
+            service: LEGACY_SONORI_BUNDLE_SERVICE.to_string(),
             account: BUNDLE_ACCOUNT.to_string(),
         }
     }

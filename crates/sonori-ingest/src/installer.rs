@@ -28,7 +28,8 @@ impl HookInstaller {
     pub const STANDARD_EVENTS: [&'static str; 1] = ["Stop"];
     pub const ANTIGRAVITY_EVENTS: [&'static str; 1] = ["Stop"];
     pub const LEGACY_OPENING_EVENTS: [&'static str; 2] = ["UserPromptSubmit", "PreInvocation"];
-    pub const ANTIGRAVITY_GROUP: &'static str = "sonori";
+    pub const ANTIGRAVITY_GROUP: &'static str = "vibebuddy";
+    pub const LEGACY_ANTIGRAVITY_GROUP: &'static str = "sonori";
 
     pub fn new(home: impl Into<PathBuf>) -> Self {
         Self { home: home.into() }
@@ -36,12 +37,17 @@ impl HookInstaller {
 
     pub fn script_path(&self) -> PathBuf {
         self.home
+            .join("Library/Application Support/VibeBuddy/bin/vibebuddy-hook.sh")
+    }
+
+    pub fn legacy_script_path(&self) -> PathBuf {
+        self.home
             .join("Library/Application Support/Sonori/bin/sonori-hook.sh")
     }
 
     pub fn token_path(&self) -> PathBuf {
         self.home
-            .join("Library/Application Support/Sonori/hook-token")
+            .join("Library/Application Support/VibeBuddy/hook-token")
     }
 
     pub fn config_path_for_active(&self, platform: PlatformId) -> Option<PathBuf> {
@@ -55,15 +61,29 @@ impl HookInstaller {
 
 
     pub fn quoted_command(&self, platform_slug: &str) -> String {
-        let escaped = self
-            .script_path()
-            .to_string_lossy()
-            .replace('\'', "'\"'\"'");
+        Self::quote_script_command(&self.script_path(), platform_slug)
+    }
+
+    pub fn legacy_quoted_command(&self, platform_slug: &str) -> String {
+        Self::quote_script_command(&self.legacy_script_path(), platform_slug)
+    }
+
+    fn quote_script_command(script: &Path, platform_slug: &str) -> String {
+        let escaped = script.to_string_lossy().replace('\'', "'\"'\"'");
         format!("'{escaped}' {platform_slug}")
     }
 
     pub fn command_for_event(&self, platform: PlatformId, event: &str) -> String {
         let base = self.quoted_command(platform.as_str());
+        if platform == PlatformId::Antigravity {
+            format!("{base} {event}")
+        } else {
+            base
+        }
+    }
+
+    pub fn legacy_command_for_event(&self, platform: PlatformId, event: &str) -> String {
+        let base = self.legacy_quoted_command(platform.as_str());
         if platform == PlatformId::Antigravity {
             format!("{base} {event}")
         } else {
@@ -103,10 +123,40 @@ impl HookInstaller {
                 == Some(&self.command_for_event(platform, event))
     }
 
+    fn is_legacy_entry(&self, platform: PlatformId, val: &Value, event: &str) -> bool {
+        let Some(obj) = val.as_object() else {
+            return false;
+        };
+        if obj.get("type").and_then(Value::as_str) != Some("command") {
+            return false;
+        }
+        let Some(cmd) = obj.get("command").and_then(Value::as_str) else {
+            return false;
+        };
+        cmd == self.legacy_command_for_event(platform, event)
+            || cmd.contains("/Library/Application Support/Sonori/bin/sonori-hook.sh")
+    }
 
-    fn owns_group(&self, platform: PlatformId, group: &Value, event: &str) -> bool {
+    fn matches_entry(
+        &self,
+        platform: PlatformId,
+        val: &Value,
+        event: &str,
+        include_legacy: bool,
+    ) -> bool {
+        self.is_entry(platform, val, event)
+            || (include_legacy && self.is_legacy_entry(platform, val, event))
+    }
+
+    fn owns_group_matching(
+        &self,
+        platform: PlatformId,
+        group: &Value,
+        event: &str,
+        include_legacy: bool,
+    ) -> bool {
         if platform == PlatformId::Antigravity {
-            return self.is_entry(platform, group, event);
+            return self.matches_entry(platform, group, event, include_legacy);
         }
         group
             .as_object()
@@ -114,9 +164,52 @@ impl HookInstaller {
             .and_then(Value::as_array)
             .map(|arr| {
                 arr.iter()
-                    .any(|h| self.is_entry(platform, h, event))
+                    .any(|h| self.matches_entry(platform, h, event, include_legacy))
             })
             .unwrap_or(false)
+    }
+
+    fn owns_group(&self, platform: PlatformId, group: &Value, event: &str) -> bool {
+        self.owns_group_matching(platform, group, event, false)
+    }
+
+    fn owns_legacy_group(&self, platform: PlatformId, group: &Value, event: &str) -> bool {
+        if platform == PlatformId::Antigravity {
+            return self.is_legacy_entry(platform, group, event);
+        }
+        group
+            .as_object()
+            .and_then(|g| g.get("hooks"))
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().any(|h| self.is_legacy_entry(platform, h, event)))
+            .unwrap_or(false)
+    }
+
+    fn has_legacy_installed(&self, platform: PlatformId) -> bool {
+        let Some(path) = self.config_path_for_active(platform) else {
+            return false;
+        };
+        let Ok((obj, _)) = self.read_json_file(&path) else {
+            return false;
+        };
+        let container_key = if platform == PlatformId::Antigravity {
+            Self::LEGACY_ANTIGRAVITY_GROUP
+        } else {
+            "hooks"
+        };
+        let Some(events_obj) = obj.get(container_key).and_then(Value::as_object) else {
+            return false;
+        };
+        Self::events_for_platform(platform)
+            .iter()
+            .chain(Self::LEGACY_OPENING_EVENTS.iter())
+            .any(|&ev| {
+                events_obj
+                    .get(ev)
+                    .and_then(Value::as_array)
+                    .map(|groups| groups.iter().any(|g| self.owns_legacy_group(platform, g, ev)))
+                    .unwrap_or(false)
+            })
     }
 
     pub fn installed_events(&self, platform: PlatformId) -> Vec<&'static str> {
@@ -155,7 +248,53 @@ impl HookInstaller {
     pub fn needs_upgrade(&self, platform: PlatformId) -> bool {
         let installed = self.installed_events(platform);
         let events = Self::events_for_platform(platform);
-        !installed.is_empty() && installed.len() < events.len()
+        (!installed.is_empty() && installed.len() < events.len())
+            || (installed.is_empty() && self.has_legacy_installed(platform))
+    }
+
+    fn strip_legacy_antigravity_group(&self, root_obj: &mut Map<String, Value>) -> bool {
+        let Some(mut legacy_map) = root_obj
+            .get(Self::LEGACY_ANTIGRAVITY_GROUP)
+            .and_then(Value::as_object)
+            .cloned()
+        else {
+            return false;
+        };
+        let mut changed = false;
+        for &event in Self::ANTIGRAVITY_EVENTS
+            .iter()
+            .chain(Self::LEGACY_OPENING_EVENTS.iter())
+        {
+            let Some(groups) = legacy_map.get(event).and_then(Value::as_array) else {
+                continue;
+            };
+            if !groups
+                .iter()
+                .any(|g| self.owns_legacy_group(PlatformId::Antigravity, g, event))
+            {
+                continue;
+            }
+            let kept =
+                self.remove_legacy_only_from_groups(PlatformId::Antigravity, groups, event);
+            if kept.is_empty() {
+                legacy_map.remove(event);
+            } else {
+                legacy_map.insert(event.to_string(), Value::Array(kept));
+            }
+            changed = true;
+        }
+        if !changed {
+            return false;
+        }
+        if legacy_map.is_empty() || legacy_map.keys().all(|k| k == "enabled") {
+            root_obj.remove(Self::LEGACY_ANTIGRAVITY_GROUP);
+        } else {
+            root_obj.insert(
+                Self::LEGACY_ANTIGRAVITY_GROUP.to_string(),
+                Value::Object(legacy_map),
+            );
+        }
+        true
     }
 
     pub fn install(
@@ -171,6 +310,12 @@ impl HookInstaller {
         self.ensure_token_file()?;
         self.write_forwarder_script(forwarder_script)?;
 
+        let mut changed = false;
+        if platform == PlatformId::Antigravity && self.strip_legacy_antigravity_group(&mut root_obj)
+        {
+            changed = true;
+        }
+
         let container_key = if platform == PlatformId::Antigravity {
             Self::ANTIGRAVITY_GROUP
         } else {
@@ -181,12 +326,15 @@ impl HookInstaller {
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        let mut changed = false;
 
         for &legacy_event in &Self::LEGACY_OPENING_EVENTS {
             if let Some(groups) = events_map.get(legacy_event).and_then(Value::as_array) {
-                if groups.iter().any(|g| self.owns_group(platform, g, legacy_event)) {
-                    let kept = self.remove_owned_from_groups(platform, groups, legacy_event);
+                if groups
+                    .iter()
+                    .any(|g| self.owns_group_matching(platform, g, legacy_event, true))
+                {
+                    let kept =
+                        self.remove_owned_from_groups_matching(platform, groups, legacy_event, true);
                     if kept.is_empty() {
                         events_map.remove(legacy_event);
                     } else {
@@ -198,15 +346,21 @@ impl HookInstaller {
         }
 
         for &event in Self::events_for_platform(platform) {
-            let groups = events_map
+            let mut groups = events_map
                 .get(event)
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
 
-            let already_owns = groups
+            if groups
                 .iter()
-                .any(|g| self.owns_group(platform, g, event));
+                .any(|g| self.owns_legacy_group(platform, g, event))
+            {
+                groups = self.remove_legacy_only_from_groups(platform, &groups, event);
+                changed = true;
+            }
+
+            let already_owns = groups.iter().any(|g| self.owns_group(platform, g, event));
             if already_owns {
                 if groups.is_empty() {
                     events_map.remove(event);
@@ -216,14 +370,13 @@ impl HookInstaller {
                 continue;
             }
 
-            let mut updated = groups;
             let entry = self.hook_entry(platform, event);
             if platform == PlatformId::Antigravity {
-                updated.push(entry);
+                groups.push(entry);
             } else {
-                updated.push(serde_json::json!({ "hooks": [entry] }));
+                groups.push(serde_json::json!({ "hooks": [entry] }));
             }
-            events_map.insert(event.to_string(), Value::Array(updated));
+            events_map.insert(event.to_string(), Value::Array(groups));
             changed = true;
         }
         if !changed {
@@ -244,53 +397,65 @@ impl HookInstaller {
         let Some(orig) = original_bytes else {
             return Ok(());
         };
+        let mut changed = false;
+        if platform == PlatformId::Antigravity && self.strip_legacy_antigravity_group(&mut root_obj)
+        {
+            changed = true;
+        }
+
         let container_key = if platform == PlatformId::Antigravity {
             Self::ANTIGRAVITY_GROUP
         } else {
             "hooks"
         };
-        let Some(mut events_map) = root_obj.get(container_key).and_then(Value::as_object).cloned()
-        else {
-            return Ok(());
-        };
-
-        let mut changed = false;
-        for &event in Self::events_for_platform(platform)
-            .iter()
-            .chain(Self::LEGACY_OPENING_EVENTS.iter())
+        if let Some(mut events_map) = root_obj
+            .get(container_key)
+            .and_then(Value::as_object)
+            .cloned()
         {
-            let Some(groups) = events_map.get(event).and_then(Value::as_array) else {
-                continue;
-            };
-            if !groups.iter().any(|g| self.owns_group(platform, g, event)) {
-                continue;
+            let mut container_changed = false;
+            for &event in Self::events_for_platform(platform)
+                .iter()
+                .chain(Self::LEGACY_OPENING_EVENTS.iter())
+            {
+                let Some(groups) = events_map.get(event).and_then(Value::as_array) else {
+                    continue;
+                };
+                if !groups
+                    .iter()
+                    .any(|g| self.owns_group_matching(platform, g, event, true))
+                {
+                    continue;
+                }
+                let kept = self.remove_owned_from_groups_matching(platform, groups, event, true);
+                if kept.is_empty() {
+                    events_map.remove(event);
+                } else {
+                    events_map.insert(event.to_string(), Value::Array(kept));
+                }
+                container_changed = true;
             }
-            let kept = self.remove_owned_from_groups(platform, groups, event);
-            if kept.is_empty() {
-                events_map.remove(event);
-            } else {
-                events_map.insert(event.to_string(), Value::Array(kept));
+            if container_changed {
+                if events_map.is_empty()
+                    || (platform == PlatformId::Antigravity
+                        && events_map.keys().all(|k| k == "enabled"))
+                {
+                    root_obj.remove(container_key);
+                } else {
+                    root_obj.insert(container_key.to_string(), Value::Object(events_map));
+                }
+                changed = true;
             }
-            changed = true;
         }
 
         if !changed {
             return Ok(());
         }
 
-        if events_map.is_empty()
-            || (platform == PlatformId::Antigravity
-                && events_map.keys().all(|k| k == "enabled"))
-        {
-            root_obj.remove(container_key);
-        } else {
-            root_obj.insert(container_key.to_string(), Value::Object(events_map));
-        }
-
         self.write_json_checked(&path, &root_obj, Some(&orig))
     }
 
-    fn remove_owned_from_groups(
+    fn remove_legacy_only_from_groups(
         &self,
         platform: PlatformId,
         groups: &[Value],
@@ -299,7 +464,7 @@ impl HookInstaller {
         if platform == PlatformId::Antigravity {
             groups
                 .iter()
-                .filter(|g| !self.is_entry(platform, g, event))
+                .filter(|g| !self.is_legacy_entry(platform, g, event))
                 .cloned()
                 .collect()
         } else {
@@ -309,7 +474,7 @@ impl HookInstaller {
                     let Some(mut gobj) = group.as_object().cloned() else {
                         return Some(group.clone());
                     };
-                    if !self.owns_group(platform, group, event) {
+                    if !self.owns_legacy_group(platform, group, event) {
                         return Some(group.clone());
                     }
                     let rest: Vec<Value> = gobj
@@ -317,7 +482,53 @@ impl HookInstaller {
                         .and_then(Value::as_array)
                         .map(|arr| {
                             arr.iter()
-                                .filter(|h| !self.is_entry(platform, h, event))
+                                .filter(|h| !self.is_legacy_entry(platform, h, event))
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    gobj.insert("hooks".to_string(), Value::Array(rest.clone()));
+                    let only_hooks_or_matcher =
+                        gobj.keys().all(|k| k == "hooks" || k == "matcher");
+                    if rest.is_empty() && only_hooks_or_matcher {
+                        None
+                    } else {
+                        Some(Value::Object(gobj))
+                    }
+                })
+                .collect()
+        }
+    }
+
+    fn remove_owned_from_groups_matching(
+        &self,
+        platform: PlatformId,
+        groups: &[Value],
+        event: &str,
+        include_legacy: bool,
+    ) -> Vec<Value> {
+        if platform == PlatformId::Antigravity {
+            groups
+                .iter()
+                .filter(|g| !self.matches_entry(platform, g, event, include_legacy))
+                .cloned()
+                .collect()
+        } else {
+            groups
+                .iter()
+                .filter_map(|group| {
+                    let Some(mut gobj) = group.as_object().cloned() else {
+                        return Some(group.clone());
+                    };
+                    if !self.owns_group_matching(platform, group, event, include_legacy) {
+                        return Some(group.clone());
+                    }
+                    let rest: Vec<Value> = gobj
+                        .get("hooks")
+                        .and_then(Value::as_array)
+                        .map(|arr| {
+                            arr.iter()
+                                .filter(|h| !self.matches_entry(platform, h, event, include_legacy))
                                 .cloned()
                                 .collect()
                         })

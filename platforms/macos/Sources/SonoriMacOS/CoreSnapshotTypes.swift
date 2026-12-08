@@ -22,8 +22,8 @@ public enum ShellWindowId: String, Codable, CaseIterable, Hashable, Sendable {
         switch self {
         case .lineup: return "阵容"
         case .settings: return "通用"
-        case .onboarding: return "开始使用 Sonori"
-        case .menuPanelPreview: return "Sonori"
+        case .onboarding: return "开始使用 VibeBuddy"
+        case .menuPanelPreview: return "VibeBuddy"
         }
     }
 }
