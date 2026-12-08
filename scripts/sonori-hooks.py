@@ -17,9 +17,10 @@ import tempfile
 AGENTS = {"codex": (".codex/hooks.json", ["Stop"]),
           "antigravity": (".gemini/config/hooks.json", ["Stop"])}
 LEGACY_OPENING_EVENTS = ("UserPromptSubmit", "PreInvocation")
-# Antigravity's file maps hook names to events (no top-level "hooks"); Sonori owns this one group.
+# Antigravity's file maps hook names to events (no top-level "hooks"); VibeBuddy owns this one group.
 # Its payload names no event, so the forwarder gets the event as a second argument.
-ANTIGRAVITY_GROUP = "sonori"
+ANTIGRAVITY_GROUP = "vibebuddy"
+LEGACY_ANTIGRAVITY_GROUP = "sonori"
 
 # Retired targets: uninstall only, so an old installation can be cleaned up.
 LEGACY_AGENTS = {"claude-code": (".claude/settings.json", ["UserPromptSubmit", "Stop"]),
@@ -67,7 +68,8 @@ def configure(home, action, agents, grok_home=None):
     if action == "install" and any(agent in LEGACY_AGENTS or agent == "opencode" for agent in agents):
         raise ValueError("retired source is uninstall-only")
     home = Path(home).expanduser().resolve()
-    support = home / "Library/Application Support/Sonori"
+    support = home / "Library/Application Support/VibeBuddy"
+    legacy_script = home / "Library/Application Support/Sonori/bin/sonori-hook.sh"
     support.mkdir(parents=True, exist_ok=True, mode=0o700)
     if support.resolve() != support:
         raise ValueError("refusing symlink support directory")
@@ -77,7 +79,7 @@ def configure(home, action, agents, grok_home=None):
         token = support / "hook-token"
         if action == "install" and not token.exists():
             write_checked(token, None, secrets.token_hex(32).encode())
-        script = support / "bin/sonori-hook.sh"
+        script = support / "bin/vibebuddy-hook.sh"
         if action == "install":
             script.parent.mkdir(exist_ok=True, mode=0o700)
             if script.parent.resolve() != script.parent: raise ValueError("refusing symlink script directory")
@@ -107,24 +109,43 @@ def configure(home, action, agents, grok_home=None):
             before = json.loads(old) if old is not None else {}
             after = copy.deepcopy(before)
             container = ANTIGRAVITY_GROUP if agent == "antigravity" else "hooks"
-            if action == "uninstall" and container not in after: continue
+            command = shlex.quote(str(script)) + " " + agent
+            legacy_command = shlex.quote(str(legacy_script)) + " " + agent
+            own = {"command": command} if agent == "cursor" else {"type": "command", "command": command}
+            legacy_own = {"command": legacy_command} if agent == "cursor" else {"type": "command", "command": legacy_command}
+            if agent == "antigravity" and LEGACY_ANTIGRAVITY_GROUP in after:
+                legacy_group = after.get(LEGACY_ANTIGRAVITY_GROUP)
+                if isinstance(legacy_group, dict):
+                    for ev_name in (*events, *LEGACY_OPENING_EVENTS):
+                        if ev_name in legacy_group:
+                            legacy_flat_cmd = legacy_command + " " + ev_name
+                            legacy_group[ev_name] = [e for e in legacy_group.get(ev_name, []) if e.get("command") != legacy_flat_cmd]
+                            if not legacy_group[ev_name]:
+                                del legacy_group[ev_name]
+                    if not legacy_group:
+                        after.pop(LEGACY_ANTIGRAVITY_GROUP, None)
+            if action == "uninstall" and container not in after:
+                if after != before:
+                    encoded = (json.dumps(after, ensure_ascii=False, indent=2) + "\n").encode()
+                    assert json.loads(encoded) == after
+                    saved = write_checked(path, old, encoded)
+                    result.append({"agent": agent, "path": str(path), "backup": saved, "status": action})
+                continue
             if agent == "cursor" and action == "install": after.setdefault("version", 1)
             hooks = after.setdefault(container, {})
-            command = shlex.quote(str(script)) + " " + agent
-            own = {"command": command} if agent == "cursor" else {"type": "command", "command": command}
             for legacy_ev in LEGACY_OPENING_EVENTS:
                 if legacy_ev not in hooks:
                     continue
                 entries = hooks.get(legacy_ev, [])
                 if agent == "antigravity":
-                    flat_cmd = command + " " + legacy_ev
-                    hooks[legacy_ev] = [e for e in entries if e.get("command") != flat_cmd]
+                    flat_cmds = {command + " " + legacy_ev, legacy_command + " " + legacy_ev}
+                    hooks[legacy_ev] = [e for e in entries if e.get("command") not in flat_cmds]
                     if not hooks[legacy_ev]:
                         del hooks[legacy_ev]
                 elif agent != "cursor":
                     kept = []
                     for entry in entries:
-                        owned = [h for h in entry.get("hooks", []) if h != own]
+                        owned = [h for h in entry.get("hooks", []) if h not in (own, legacy_own)]
                         if len(owned) == len(entry.get("hooks", [])):
                             kept.append(entry)
                             continue
@@ -146,15 +167,29 @@ def configure(home, action, agents, grok_home=None):
                         hooks[event] = [e for e in entries if e.get("command") != flat["command"]]
                         if not hooks[event]: del hooks[event]
                 elif agent == "cursor":
-                    if action == "install" and not any(e.get("command") == command for e in entries): entries.append(own.copy())
-                    if action == "uninstall": hooks[event] = [e for e in entries if e != own]
+                    if action == "install":
+                        entries[:] = [e for e in entries if e != legacy_own]
+                        if not any(e.get("command") == command for e in entries): entries.append(own.copy())
+                    if action == "uninstall": hooks[event] = [e for e in entries if e not in (own, legacy_own)]
                 else:
-                    if action == "install" and not any(h == own for e in entries for h in e.get("hooks", [])):
-                        entries.append({"hooks": [own.copy()]})
+                    if action == "install":
+                        cleaned = []
+                        for entry in entries:
+                            kept_hooks = [h for h in entry.get("hooks", []) if h != legacy_own]
+                            if len(kept_hooks) == len(entry.get("hooks", [])):
+                                cleaned.append(entry)
+                                continue
+                            value = copy.deepcopy(entry)
+                            value["hooks"] = kept_hooks
+                            if value["hooks"] or set(value) - {"hooks", "matcher"}:
+                                cleaned.append(value)
+                        entries[:] = cleaned
+                        if not any(h == own for e in entries for h in e.get("hooks", [])):
+                            entries.append({"hooks": [own.copy()]})
                     if action == "uninstall":
                         kept = []
                         for entry in entries:
-                            owned = [h for h in entry.get("hooks", []) if h != own]
+                            owned = [h for h in entry.get("hooks", []) if h not in (own, legacy_own)]
                             if len(owned) == len(entry.get("hooks", [])):
                                 kept.append(entry)
                                 continue

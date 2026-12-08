@@ -1,17 +1,18 @@
 use serde_json::json;
 use sonori_contract::{
-    ActivationPolicy, GenerationId, IngestEvent, OnboardingStep, PlaybackTransition,
-    ProviderConnectionState, ShellWindowId, SpeakerIdentity, VoiceProvider, VoiceSource,
+    ActivationPolicy, GenerationId, IngestEvent, MobileBroadcastEvent, OnboardingStep,
+    PlaybackTransition, ProviderConnectionState, ShellWindowId, SpeakerIdentity, VoiceProvider,
+    VoiceSource, MOBILE_BROADCAST_MAX_QUEUE_LEN, MOBILE_BROADCAST_SCHEMA_VERSION,
 };
 use sonori_host_api::{
     sonori_host_api_version, sonori_runtime_create_with_cli_json,
     sonori_runtime_credential_action_json, sonori_runtime_destroy,
-    sonori_runtime_dispatch_intent_json, sonori_runtime_poll_revision,
-    sonori_runtime_poll_surface_patch_json, sonori_runtime_snapshot_json,
-    sonori_runtime_wakeup_fd, sonori_string_free, DrawerComboField, DrawerTabId, SettingsTabId,
-    SuzuBellState, WorkbenchSnapshot, WorkbenchSurfacePatch, SONORI_HOST_API_VERSION,
-    SONORI_STATUS_ERR_JSON, SONORI_STATUS_ERR_NULL_PTR, SONORI_STATUS_ERR_VALIDATION,
-    SONORI_STATUS_OK,
+    sonori_runtime_dispatch_intent_json, sonori_runtime_drain_mobile_broadcasts_json,
+    sonori_runtime_poll_revision, sonori_runtime_poll_surface_patch_json,
+    sonori_runtime_snapshot_json, sonori_runtime_wakeup_fd, sonori_string_free, DrawerComboField,
+    DrawerTabId, SettingsTabId, SuzuBellState, WorkbenchSnapshot, WorkbenchSurfacePatch,
+    SONORI_HOST_API_VERSION, SONORI_STATUS_ERR_JSON, SONORI_STATUS_ERR_NULL_PTR,
+    SONORI_STATUS_ERR_VALIDATION, SONORI_STATUS_OK,
 };
 use std::ffi::{CStr, CString};
 use std::ptr;
@@ -58,6 +59,7 @@ fn c_abi_version_and_null_pointer_safety() {
     assert_eq!(unsafe { sonori_runtime_poll_revision(ptr::null_mut()) }, 0);
     assert!(unsafe { sonori_runtime_snapshot_json(ptr::null_mut()) }.is_null());
     assert!(unsafe { sonori_runtime_poll_surface_patch_json(ptr::null_mut(), 0) }.is_null());
+    assert!(unsafe { sonori_runtime_drain_mobile_broadcasts_json(ptr::null_mut()) }.is_null());
     unsafe {
         sonori_string_free(ptr::null_mut());
         sonori_runtime_destroy(ptr::null_mut());
@@ -324,9 +326,9 @@ fn c_abi_intent_roundtrip_bell_states_and_monotonic_revision() {
     );
     assert_eq!(snap_ui.voice_drawer.active_tab, DrawerTabId::Announce);
     assert_eq!(snap_ui.settings.active_tab, SettingsTabId::Status);
-    assert_eq!(snap_ui.settings.about.app_name, "Sonori");
-    assert_eq!(snap_ui.settings.about.version, "0.19.2");
-    assert_eq!(snap_ui.settings.about.build, "40");
+    assert_eq!(snap_ui.settings.about.app_name, "VibeBuddy");
+    assert_eq!(snap_ui.settings.about.version, "2.0.0");
+    assert_eq!(snap_ui.settings.about.build, "75");
     assert_eq!(snap_ui.settings.about.license_spdx, "MIT");
     assert!(snap_ui.settings.about.update.auto_check_enabled);
     assert_eq!(snap_ui.onboarding.current_step, OnboardingStep::Voice);
@@ -584,6 +586,101 @@ fn c_abi_atomic_navigation_search_focus_retry_preview_and_launch_policy() {
         snap_retried.now_playing.phase,
         sonori_contract::PlaybackPhase::Failed { .. }
     ));
+
+    unsafe { sonori_runtime_destroy(rt) };
+}
+
+fn drain_mobile_broadcasts(
+    runtime: *mut sonori_host_api::SonoriRuntime,
+) -> Vec<MobileBroadcastEvent> {
+    let raw_ptr = unsafe { sonori_runtime_drain_mobile_broadcasts_json(runtime) };
+    assert!(!raw_ptr.is_null(), "mobile broadcast json must not be null");
+    let json_str = unsafe { CStr::from_ptr(raw_ptr) }
+        .to_str()
+        .expect("valid UTF-8 mobile broadcast JSON")
+        .to_owned();
+    unsafe { sonori_string_free(raw_ptr) };
+    serde_json::from_str(&json_str).expect("valid Vec<MobileBroadcastEvent>")
+}
+
+#[test]
+fn c_abi_mobile_broadcast_drain_test_intent_queue_cap_and_silent_bulletin() {
+    let cfg = CString::new(json!({ "uiSmokeTest": true }).to_string()).unwrap();
+    let rt = unsafe { sonori_runtime_create_with_cli_json(cfg.as_ptr()) };
+    assert!(!rt.is_null());
+
+    assert!(drain_mobile_broadcasts(rt).is_empty());
+
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "sendTestMobileBroadcast" })),
+        SONORI_STATUS_OK
+    );
+    let drained = drain_mobile_broadcasts(rt);
+    assert_eq!(drained.len(), 1);
+    assert_eq!(drained[0].schema_version, MOBILE_BROADCAST_SCHEMA_VERSION);
+    assert_eq!(drained[0].speaker_label, "VibeBuddy");
+    assert_eq!(drained[0].audio_raw_base64, None);
+    assert!(drain_mobile_broadcasts(rt).is_empty());
+
+    for _ in 0..25 {
+        assert_eq!(
+            dispatch_json(rt, json!({ "intent": "sendTestMobileBroadcast" })),
+            SONORI_STATUS_OK
+        );
+    }
+    let capped = drain_mobile_broadcasts(rt);
+    assert_eq!(capped.len(), MOBILE_BROADCAST_MAX_QUEUE_LEN);
+    assert!(capped[0].id.ends_with("-7"));
+    assert!(capped[19].id.ends_with("-26"));
+
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "setPlatformEnabled", "platformId": "codex", "enabled": true })
+        ),
+        SONORI_STATUS_OK
+    );
+    assert_eq!(
+        dispatch_json(
+            rt,
+            json!({ "intent": "setBroadcastMode", "mode": "silentBulletin" })
+        ),
+        SONORI_STATUS_OK
+    );
+    let ev = IngestEvent {
+        report_id: "silent-mobile-1".to_string(),
+        agent: SpeakerIdentity {
+            source: "codex".to_string(),
+            session_id: "project:/Users/dev/vibebuddy".to_string(),
+        },
+        is_opening: false,
+        body_text: "所有单元测试已通过，可以合并发布。".to_string(),
+        task_context: None,
+        locator: None,
+        occurred_at_secs: 1_760_000_123,
+        received_at_secs: 1_760_000_123,
+        source_time_unknown: false,
+        prepared_status: false,
+    };
+    assert_eq!(
+        dispatch_json(rt, json!({ "intent": "ingestReport", "event": ev })),
+        SONORI_STATUS_OK
+    );
+
+    let start = std::time::Instant::now();
+    let mut silent_events = Vec::new();
+    while start.elapsed() < std::time::Duration::from_secs(2) && silent_events.is_empty() {
+        silent_events = drain_mobile_broadcasts(rt);
+        if silent_events.is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+    assert_eq!(silent_events.len(), 1);
+    assert_eq!(silent_events[0].id, "silent-mobile-1");
+    assert_eq!(silent_events[0].platform, "codex");
+    assert_eq!(silent_events[0].platform_name, "Codex");
+    assert_eq!(silent_events[0].speaker_label, "vibebuddy");
+    assert_eq!(silent_events[0].audio_raw_base64, None);
 
     unsafe { sonori_runtime_destroy(rt) };
 }

@@ -12,7 +12,13 @@ case "${1:-}:${2:-}:$BODY" in
   *'"UserPromptSubmit"'*) ;;
   *) trap 'printf "{}\n"' EXIT ;;
 esac
-TOKEN_FILE="${SONORI_HOOK_TOKEN_FILE:-$HOME/Library/Application Support/Sonori/hook-token}"
+if [ -n "${SONORI_HOOK_TOKEN_FILE:-}" ]; then
+  TOKEN_FILE="$SONORI_HOOK_TOKEN_FILE"
+elif [ -f "$HOME/Library/Application Support/VibeBuddy/hook-token" ]; then
+  TOKEN_FILE="$HOME/Library/Application Support/VibeBuddy/hook-token"
+else
+  TOKEN_FILE="$HOME/Library/Application Support/Sonori/hook-token"
+fi
 TOKEN=$(head -c 257 "$TOKEN_FILE" 2>/dev/null) || exit 0
 [ "${#TOKEN}" -ge 32 ] && [ "${#TOKEN}" -le 256 ] || exit 0
 clean_hdr() { printf '%s' "${1:-}" | tr -d '\r\n\000-\037' | cut -c1-160; }

@@ -312,15 +312,15 @@ pub(crate) fn project_settings_with_license(
             last_error: core.session.last_error.clone(),
         },
         about: sonori_contract::AboutSettingsSnapshot {
-            app_name: "Sonori".to_string(),
+            app_name: "VibeBuddy".to_string(),
             tagline: "macOS 智能体播报中枢 · 让每一个 Agent 拥有自己的声音".to_string(),
             copyright: "Copyright © 2026 Xianwei Zhang".to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             build: sonori_contract::SONORI_BUILD_NUMBER.to_string(),
             architecture: core.session.update_state.current_architecture.clone(),
             minimum_system_version: "14.0+".to_string(),
-            repo_url: "https://github.com/semantic-craft/sonori".to_string(),
-            releases_url: "https://github.com/semantic-craft/sonori/releases".to_string(),
+            repo_url: "https://github.com/semantic-craft/vibebuddy".to_string(),
+            releases_url: "https://github.com/semantic-craft/vibebuddy/releases".to_string(),
             license_spdx: "MIT".to_string(),
             license_text: include_license.then(|| include_str!("../../../LICENSE").to_string()),
             update: core.session.update_state.clone(),
@@ -364,7 +364,7 @@ pub(crate) fn project_onboarding(
     let has_received_report = !core.session.core.ephemeral.reports.is_empty();
 
     OnboardingSnapshot {
-        window_title: "开始使用 Sonori".to_string(),
+        window_title: "开始使用 VibeBuddy".to_string(),
         current_step: core.workbench.onboarding_step,
         step_title: core.workbench.onboarding_step.title().to_string(),
         steps: vec![OnboardingStep::Sources, OnboardingStep::Voice, OnboardingStep::Report],

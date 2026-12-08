@@ -2,7 +2,7 @@ import OSLog
 import SwiftUI
 
 struct VoicesSettingsPane: View {
-    private static let logger = Logger(subsystem: "com.sonori.agentvoice", category: "VoicesSettings")
+    private static let logger = Logger(subsystem: "com.vibebuddy.mac", category: "VoicesSettings")
 
     let bridge: SonoriBridge
     let voices: VoicesSettingsSnapshot

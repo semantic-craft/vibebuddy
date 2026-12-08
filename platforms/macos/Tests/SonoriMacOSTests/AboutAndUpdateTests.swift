@@ -14,20 +14,20 @@ final class AboutAndUpdateTests: XCTestCase {
         XCTAssertEqual(settings.activeTab, .about)
 
         let about = settings.about
-        XCTAssertEqual(about.appName, "Sonori")
-        XCTAssertEqual(about.version, "0.19.2")
-        XCTAssertEqual(about.build, "40")
+        XCTAssertEqual(about.appName, "VibeBuddy")
+        XCTAssertEqual(about.version, "2.0.0")
+        XCTAssertEqual(about.build, "75")
         XCTAssertFalse(about.tagline.isEmpty)
         XCTAssertFalse(about.copyright.isEmpty)
         XCTAssertEqual(about.minimumSystemVersion, "14.0+")
         XCTAssertEqual(about.licenseSpdx, "MIT")
         XCTAssertEqual(about.licenseText?.contains("MIT"), true)
-        XCTAssertEqual(about.repoUrl, "https://github.com/semantic-craft/sonori")
-        XCTAssertEqual(about.releasesUrl, "https://github.com/semantic-craft/sonori/releases")
+        XCTAssertEqual(about.repoUrl, "https://github.com/semantic-craft/vibebuddy")
+        XCTAssertEqual(about.releasesUrl, "https://github.com/semantic-craft/vibebuddy/releases")
 
         XCTAssertTrue(about.update.autoCheckEnabled)
-        XCTAssertEqual(about.update.currentVersion, "0.19.2")
-        XCTAssertEqual(about.update.currentBuild, "40")
+        XCTAssertEqual(about.update.currentVersion, "2.0.0")
+        XCTAssertEqual(about.update.currentBuild, "75")
     }
 
     func testAutoCheckUpdatesToggleIntentRoundtrip() throws {
@@ -62,11 +62,11 @@ final class AboutAndUpdateTests: XCTestCase {
         let delegate = AppDelegate(bridge: bridge, installStatusItem: false, showWindowsOnScreen: false)
         let menu = delegate.installMainMenu()
 
-        let appItem = try XCTUnwrap(menu.items.first(where: { $0.title == "Sonori" }))
+        let appItem = try XCTUnwrap(menu.items.first(where: { $0.title == "VibeBuddy" }))
         let appMenu = try XCTUnwrap(appItem.submenu)
 
         let aboutItem = try XCTUnwrap(appMenu.items.first(where: { $0.identifier?.rawValue == "sonori.mainMenu.about" }))
-        XCTAssertEqual(aboutItem.title, "关于 Sonori")
+        XCTAssertEqual(aboutItem.title, "关于 VibeBuddy")
 
         let checkItem = try XCTUnwrap(appMenu.items.first(where: { $0.identifier?.rawValue == "sonori.mainMenu.checkUpdates" }))
         XCTAssertEqual(checkItem.title, "检查更新…")
@@ -77,7 +77,7 @@ final class AboutAndUpdateTests: XCTestCase {
         let menu = controller.buildContextMenu()
 
         let aboutItem = try XCTUnwrap(menu.items.first(where: { $0.identifier?.rawValue == "sonori.statusMenu.about" }))
-        XCTAssertEqual(aboutItem.title, "关于 Sonori…")
+        XCTAssertEqual(aboutItem.title, "关于 VibeBuddy…")
     }
 
     func testMinimumSystemVersionRendersWithoutDuplication() throws {

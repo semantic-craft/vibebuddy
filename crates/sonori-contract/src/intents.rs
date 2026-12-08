@@ -220,6 +220,7 @@ pub enum UserIntent {
     DownloadUpdate,
     InstallUpdateAndRelaunch,
     DismissUpdateError,
+    SendTestMobileBroadcast,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

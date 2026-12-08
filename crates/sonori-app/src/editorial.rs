@@ -1,5 +1,5 @@
 use crate::audio_worker::{AudioWorkerCommand, PlaybackCancellation};
-use crate::runtime::RuntimeEvent;
+use crate::runtime::{MobileBroadcastSignal, RuntimeEvent};
 use crate::voice_locale::resolve_voice_language;
 use sonori_audio::{
     build_summary_http_request, is_auto_news_desk_persona, parse_summary_http_response,
@@ -273,6 +273,7 @@ pub fn spawn_editorial_worker(
 
                         let effective_tier = pinned_tier_for_persona(request.persona_id.as_deref())
                             .unwrap_or(plan.tier);
+                        let needs_attention = effective_tier == BroadcastTier::ExecutiveBrief;
                         let combined_style_hint = compose_style_custom_hint(
                             &request.style_prompt,
                             &request.custom_delivery_cue,
@@ -365,7 +366,28 @@ pub fn spawn_editorial_worker(
                                 volume: vt.volume,
                                 generation: request.generation,
                                 cancel_epoch,
+                                needs_attention,
                             });
+                        } else if !shutdown.load(Ordering::SeqCst)
+                            && !cancelled_reports.contains(&request.report_id)
+                        {
+                            let spoken_text = spoken_override.unwrap_or_else(|| {
+                                let (max_sentences, max_chars) = spoken_sanitize_limits(
+                                    request.persona_id.as_deref(),
+                                    effective_tier,
+                                    summary_form,
+                                );
+                                sanitize_spoken_briefing(&request.raw_text, max_sentences, max_chars)
+                            });
+                            let _ = event_tx.send(RuntimeEvent::MobileBroadcastReady(Box::new(
+                                MobileBroadcastSignal {
+                                    report_id: request.report_id,
+                                    speaker: request.speaker,
+                                    spoken_text,
+                                    needs_attention,
+                                    audio_raw: None,
+                                },
+                            )));
                         }
                     }
                     Ok(EditorialCommand::Shutdown) | Err(mpsc::RecvError) => break,

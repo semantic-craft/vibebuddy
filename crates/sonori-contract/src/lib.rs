@@ -10,6 +10,7 @@
 pub mod bulletin;
 pub mod delivery;
 pub mod intents;
+pub mod mobile;
 pub mod platforms;
 pub mod providers;
 pub mod shell;
@@ -32,6 +33,10 @@ pub use intents::{
     PlaybackPhase, PlaybackTransition, QuietMode, ReportPlaybackState, RetentionLimits,
     SettingsTabId, ShellShortcut, ShellWindowId, SpeakerSnapshotEntry, UserIntent,
     ViewModelSnapshot,
+};
+pub use mobile::{
+    MobileBroadcastEvent, MOBILE_BROADCAST_MAX_QUEUE_LEN, MOBILE_BROADCAST_MAX_RAW_AUDIO_BYTES,
+    MOBILE_BROADCAST_SCHEMA_VERSION,
 };
 pub use platforms::{
     canonical_platforms, canonical_platforms_slice, is_canonical_platform, OnboardingHookState,

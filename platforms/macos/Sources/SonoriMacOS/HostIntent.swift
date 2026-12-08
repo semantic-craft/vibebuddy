@@ -54,6 +54,7 @@ public enum HostIntent: Equatable, Sendable, Encodable {
     case downloadUpdate
     case installUpdateAndRelaunch
     case dismissUpdateError
+    case sendTestMobileBroadcast
 
     case selectLineupPlatform(String?)
     case setLineupLifecycleFilter(LineupLifecycleFilter)
@@ -236,7 +237,8 @@ public enum HostIntent: Equatable, Sendable, Encodable {
             try c.encodeIfPresent(generation, forKey: .generation)
         case .togglePause, .skipPlayback, .previewAnnouncementSample, .completeOnboarding, .deferOnboarding,
              .clearVisitedBulletins, .clearAllBulletins, .checkForUpdates, .downloadUpdate,
-             .installUpdateAndRelaunch, .dismissUpdateError, .closeVoiceDrawer, .clearSearchFocus, .toggleMenuPanel:
+             .installUpdateAndRelaunch, .dismissUpdateError, .sendTestMobileBroadcast,
+             .closeVoiceDrawer, .clearSearchFocus, .toggleMenuPanel:
             break
         }
     }
@@ -296,6 +298,7 @@ public enum HostIntent: Equatable, Sendable, Encodable {
         case .downloadUpdate: return "downloadUpdate"
         case .installUpdateAndRelaunch: return "installUpdateAndRelaunch"
         case .dismissUpdateError: return "dismissUpdateError"
+        case .sendTestMobileBroadcast: return "sendTestMobileBroadcast"
         case .selectLineupPlatform: return "selectLineupPlatform"
         case .setLineupLifecycleFilter: return "setLineupLifecycleFilter"
         case .setLineupSearchQuery: return "setLineupSearchQuery"

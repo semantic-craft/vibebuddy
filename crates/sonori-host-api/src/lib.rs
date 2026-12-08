@@ -290,3 +290,27 @@ pub unsafe extern "C" fn sonori_runtime_credential_action_json(
     }));
     res.unwrap_or(SONORI_STATUS_ERR_PANIC)
 }
+
+/// # Safety
+/// `runtime` must be either null or a valid `SonoriRuntime` pointer.
+/// The returned string must be freed with `sonori_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn sonori_runtime_drain_mobile_broadcasts_json(
+    runtime: *mut SonoriRuntime,
+) -> *mut c_char {
+    if runtime.is_null() {
+        return ptr::null_mut();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*runtime };
+        let mut core = rt.inner.lock().ok()?;
+        let _ = core.poll_and_advance();
+        let events = core.session.drain_mobile_broadcasts();
+        let json = serde_json::to_string(&events).ok()?;
+        CString::new(json).ok().map(CString::into_raw)
+    }));
+    match res {
+        Ok(Some(ptr)) => ptr,
+        _ => ptr::null_mut(),
+    }
+}

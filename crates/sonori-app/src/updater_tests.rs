@@ -25,8 +25,8 @@ fn semver_parsing_and_comparison_matrices() {
 
 #[test]
 fn safe_https_transport_host_allowlist_and_redirect_rules() {
-    assert!(SafeHttpsTransport::validate_url("https://api.github.com/repos/semantic-craft/sonori/releases/latest").is_ok());
-    assert!(SafeHttpsTransport::validate_url("https://github.com/semantic-craft/sonori/releases/download/v0.18.0/Sonori.zip").is_ok());
+    assert!(SafeHttpsTransport::validate_url("https://api.github.com/repos/semantic-craft/vibebuddy/releases/latest").is_ok());
+    assert!(SafeHttpsTransport::validate_url("https://github.com/semantic-craft/vibebuddy/releases/download/v2.0.0/VibeBuddy.zip").is_ok());
     assert!(SafeHttpsTransport::validate_url("https://objects.githubusercontent.com/github-production-release-asset/abc").is_ok());
     assert!(SafeHttpsTransport::validate_url("https://release-assets.githubusercontent.com/asset").is_ok());
     assert!(SafeHttpsTransport::validate_url("https://github.com:443/releases/latest").is_ok());
@@ -43,8 +43,8 @@ fn safe_https_transport_host_allowlist_and_redirect_rules() {
     let redir_abs = SafeHttpsTransport::resolve_redirect("github.com", "https://objects.githubusercontent.com/file.zip").unwrap();
     assert_eq!(redir_abs, "https://objects.githubusercontent.com/file.zip");
 
-    let redir_rel = SafeHttpsTransport::resolve_redirect("github.com", "/semantic-craft/sonori/releases/download/v0.18.0/app.zip").unwrap();
-    assert_eq!(redir_rel, "https://github.com/semantic-craft/sonori/releases/download/v0.18.0/app.zip");
+    let redir_rel = SafeHttpsTransport::resolve_redirect("github.com", "/semantic-craft/vibebuddy/releases/download/v2.0.0/app.zip").unwrap();
+    assert_eq!(redir_rel, "https://github.com/semantic-craft/vibebuddy/releases/download/v2.0.0/app.zip");
 
     assert!(SafeHttpsTransport::resolve_redirect("github.com", "http://objects.githubusercontent.com/file.zip").is_err());
     assert!(SafeHttpsTransport::resolve_redirect("github.com", "https://attacker.com/file.zip").is_err());
@@ -87,19 +87,19 @@ fn parse_latest_release_identifies_assets_and_up_to_date_states() {
             "tag_name": "v0.17.0",
             "draft": false,
             "prerelease": false,
-            "html_url": "https://github.com/semantic-craft/sonori/releases/tag/v0.17.0",
+            "html_url": "https://github.com/semantic-craft/vibebuddy/releases/tag/v0.17.0",
             "published_at": "2026-11-10T00:00:00Z",
             "body": "Older release notes",
             "assets": [
                 {{
-                    "name": "Sonori-0.17.0-{arch}-release.zip",
+                    "name": "VibeBuddy-0.17.0-{arch}-release.zip",
                     "size": 1000,
-                    "browser_download_url": "https://github.com/semantic-craft/sonori/releases/download/v0.17.0/Sonori-0.17.0-{arch}-release.zip"
+                    "browser_download_url": "https://github.com/semantic-craft/vibebuddy/releases/download/v0.17.0/VibeBuddy-0.17.0-{arch}-release.zip"
                 }},
                 {{
-                    "name": "Sonori-0.17.0-{arch}-release.zip.sha256",
+                    "name": "VibeBuddy-0.17.0-{arch}-release.zip.sha256",
                     "size": 64,
-                    "browser_download_url": "https://github.com/semantic-craft/sonori/releases/download/v0.17.0/Sonori-0.17.0-{arch}-release.zip.sha256"
+                    "browser_download_url": "https://github.com/semantic-craft/vibebuddy/releases/download/v0.17.0/VibeBuddy-0.17.0-{arch}-release.zip.sha256"
                 }}
             ]
         }}"#
@@ -116,19 +116,19 @@ fn parse_latest_release_identifies_assets_and_up_to_date_states() {
             "tag_name": "v0.19.0",
             "draft": false,
             "prerelease": false,
-            "html_url": "https://github.com/semantic-craft/sonori/releases/tag/v0.19.0",
+            "html_url": "https://github.com/semantic-craft/vibebuddy/releases/tag/v0.19.0",
             "published_at": "2026-11-20T00:00:00Z",
             "body": "New release features",
             "assets": [
                 {{
-                    "name": "Sonori-0.19.0-{arch}-release.zip",
+                    "name": "VibeBuddy-0.19.0-{arch}-release.zip",
                     "size": 5000,
-                    "browser_download_url": "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori-0.19.0-{arch}-release.zip"
+                    "browser_download_url": "https://github.com/semantic-craft/vibebuddy/releases/download/v0.19.0/VibeBuddy-0.19.0-{arch}-release.zip"
                 }},
                 {{
-                    "name": "Sonori-0.19.0-{arch}-release.zip.sha256",
+                    "name": "VibeBuddy-0.19.0-{arch}-release.zip.sha256",
                     "size": 64,
-                    "browser_download_url": "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori-0.19.0-{arch}-release.zip.sha256"
+                    "browser_download_url": "https://github.com/semantic-craft/vibebuddy/releases/download/v0.19.0/VibeBuddy-0.19.0-{arch}-release.zip.sha256"
                 }}
             ]
         }}"#
@@ -167,23 +167,23 @@ fn sha256_mismatch_fails_cleanly_before_extraction() {
     };
 
     let fake_archive = ReleaseAssetInfo {
-        name: "Sonori.zip".to_string(),
-        download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip".to_string(),
+        name: "VibeBuddy.zip".to_string(),
+        download_url: "https://github.com/semantic-craft/vibebuddy/releases/download/v2.0.0/VibeBuddy.zip".to_string(),
         byte_size: 100,
     };
     let fake_checksum = ReleaseAssetInfo {
-        name: "Sonori.zip.sha256".to_string(),
-        download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip.sha256".to_string(),
+        name: "VibeBuddy.zip.sha256".to_string(),
+        download_url: "https://github.com/semantic-craft/vibebuddy/releases/download/v2.0.0/VibeBuddy.zip.sha256".to_string(),
         byte_size: 64,
     };
 
     let installed_app = Path::new("/System/Applications/Calculator.app");
     let spec = ReleaseStageSpec {
-        target_version: "0.19.0",
+        target_version: "2.0.0",
         archive_asset: &fake_archive,
         checksum_asset: &fake_checksum,
         release_notes: "notes",
-        release_url: "https://github.com/semantic-craft/sonori/releases",
+        release_url: "https://github.com/semantic-craft/vibebuddy/releases",
     };
     let res = download_and_stage_release_in(
         &mock,
@@ -298,7 +298,7 @@ fn symlink_candidate_or_parent_dir_is_rejected() {
     fs::create_dir_all(&fake_source).unwrap();
     let real_bundle = fake_source.join("RealApp.app");
     fs::create_dir_all(&real_bundle).unwrap();
-    let sym_bundle = fake_source.join("Sonori.app");
+    let sym_bundle = fake_source.join("VibeBuddy.app");
     #[cfg(unix)]
     std::os::unix::fs::symlink(&real_bundle, &sym_bundle).unwrap();
 
@@ -346,7 +346,7 @@ fn symlink_candidate_or_parent_dir_is_rejected() {
         assert!(res.is_err());
         let err = res.err().unwrap();
         assert!(
-            err.contains("未找到有效的 Sonori.app") || err.contains("符号链接"),
+            err.contains("未找到有效的 VibeBuddy.app") || err.contains("符号链接"),
             "Unexpected error: {}",
             err
         );
@@ -393,23 +393,23 @@ fn staging_failure_cleans_up_empty_user_update_temp_dir() {
         fetch_calls: AtomicUsize::new(0),
     };
     let fake_archive = ReleaseAssetInfo {
-        name: "Sonori.zip".to_string(),
-        download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip".to_string(),
+        name: "VibeBuddy.zip".to_string(),
+        download_url: "https://github.com/semantic-craft/vibebuddy/releases/download/v2.0.0/VibeBuddy.zip".to_string(),
         byte_size: 100,
     };
     let fake_checksum = ReleaseAssetInfo {
-        name: "Sonori.zip.sha256".to_string(),
-        download_url: "https://github.com/semantic-craft/sonori/releases/download/v0.19.0/Sonori.zip.sha256".to_string(),
+        name: "VibeBuddy.zip.sha256".to_string(),
+        download_url: "https://github.com/semantic-craft/vibebuddy/releases/download/v2.0.0/VibeBuddy.zip.sha256".to_string(),
         byte_size: 64,
     };
 
     let installed_app = Path::new("/System/Applications/Calculator.app");
     let spec = ReleaseStageSpec {
-        target_version: "0.19.0",
+        target_version: "2.0.0",
         archive_asset: &fake_archive,
         checksum_asset: &fake_checksum,
         release_notes: "notes",
-        release_url: "https://github.com/semantic-craft/sonori/releases",
+        release_url: "https://github.com/semantic-craft/vibebuddy/releases",
     };
     let res = download_and_stage_release_in(
         &mock,

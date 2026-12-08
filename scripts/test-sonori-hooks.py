@@ -60,6 +60,7 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(value["concurrent"], "keep")
                 self.assertEqual(value["hooks"]["Empty"], [{"hooks":[]}])
                 self.assertIn("other-command", p.read_text())
+                self.assertNotIn("vibebuddy-hook.sh", p.read_text())
                 self.assertNotIn("sonori-hook.sh", p.read_text())
             self.assertEqual(legacy.read_text(), "// preserved legacy")
             self.assertFalse((legacy.parent/"sonori.js").exists())
@@ -73,10 +74,10 @@ class InstallerTests(unittest.TestCase):
             installer.configure(home, "install", ["antigravity"])
             value = json.loads(p.read_text())
             self.assertNotIn("hooks", value, "Antigravity's file maps hook names to events")
-            self.assertEqual({k: v for k, v in value.items() if k != "sonori"}, other)
-            self.assertEqual(sorted(value["sonori"]), ["Stop"])
+            self.assertEqual({k: v for k, v in value.items() if k != "vibebuddy"}, other)
+            self.assertEqual(sorted(value["vibebuddy"]), ["Stop"])
             for event in ["Stop"]:
-                [entry] = value["sonori"][event]
+                [entry] = value["vibebuddy"][event]
                 self.assertTrue(entry["command"].endswith(" antigravity " + event), entry)
                 self.assertEqual(entry["timeout"], 10)
             installer.configure(home, "install", ["antigravity"])
@@ -133,5 +134,37 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(p.read_bytes(),b'new')
             link=Path(root)/"link"; link.symlink_to(p)
             with self.assertRaises(ValueError): installer.write_checked(link,b'new',b'overwrite')
+
+    def test_install_upgrades_and_removes_legacy_sonori_hooks(self):
+        import shlex
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root).resolve()
+            codex_path = home / ".codex/hooks.json"
+            codex_path.parent.mkdir(parents=True)
+            legacy_cmd = shlex.quote(str(home / "Library/Application Support/Sonori/bin/sonori-hook.sh")) + " codex"
+            codex_path.write_text(json.dumps({
+                "hooks": {
+                    "Stop": [
+                        {"hooks": [{"type": "command", "command": legacy_cmd}]},
+                        {"hooks": [{"type": "command", "command": "keep-other"}]},
+                    ]
+                }
+            }))
+            agy_path = home / ".gemini/config/hooks.json"
+            agy_path.parent.mkdir(parents=True)
+            legacy_agy_cmd = shlex.quote(str(home / "Library/Application Support/Sonori/bin/sonori-hook.sh")) + " antigravity Stop"
+            agy_path.write_text(json.dumps({
+                "sonori": {"Stop": [{"type": "command", "command": legacy_agy_cmd, "timeout": 10}]},
+                "other": {"Stop": [{"type": "command", "command": "./keep.sh"}]},
+            }))
+            installer.configure(home, "install", ["codex", "antigravity"])
+            codex_text = codex_path.read_text()
+            self.assertNotIn("sonori-hook.sh", codex_text)
+            self.assertIn("vibebuddy-hook.sh", codex_text)
+            self.assertIn("keep-other", codex_text)
+            agy_data = json.loads(agy_path.read_text())
+            self.assertNotIn("sonori", agy_data)
+            self.assertIn("vibebuddy", agy_data)
+            self.assertIn("other", agy_data)
 
 if __name__ == '__main__': unittest.main()

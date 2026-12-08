@@ -23,7 +23,7 @@ native = importlib.util.module_from_spec(native_spec)
 native_spec.loader.exec_module(native)
 
 
-STABLE = 'identifier "com.sonori.agentvoice" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Fixture"'
+STABLE = 'identifier "com.vibebuddy.mac" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Fixture"'
 
 
 class LifecycleTests(unittest.TestCase):
@@ -31,14 +31,14 @@ class LifecycleTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
-        self.source = self.root / 'build/Sonori.app'
-        self.daily = self.root / 'Applications/Sonori.app'
+        self.source = self.root / 'build/VibeBuddy.app'
+        self.daily = self.root / 'Applications/VibeBuddy.app'
         for app, value in ((self.source, 'new'), (self.daily, 'old')):
             (app / 'Contents/MacOS').mkdir(parents=True)
-            (app / 'Contents/MacOS/Sonori').write_text(value)
+            (app / 'Contents/MacOS/VibeBuddy').write_text(value)
             (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
-                'CFBundleIdentifier': life.IDENTITY, 'CFBundleExecutable': 'Sonori',
-                'CFBundleShortVersionString': '0.4.0'}))
+                'CFBundleIdentifier': life.IDENTITY, 'CFBundleExecutable': 'VibeBuddy',
+                'CFBundleShortVersionString': '2.0.0'}))
         p = patch.object(Path, 'home', return_value=self.root)
         p.start(); self.addCleanup(p.stop)
         self.requirements = {}
@@ -55,7 +55,7 @@ class LifecycleTests(unittest.TestCase):
         with patch.object(life, 'command', side_effect=self.command), self.assertRaisesRegex(ValueError, 'ad hoc.*SONORI_SIGN_IDENTITY=auto'):
             life.install(self.source, self.daily, True)
         self.assertEqual([a for a in self.commands if a[0] != '/usr/bin/codesign'], [])
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'old')
 
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister')
@@ -63,7 +63,7 @@ class LifecycleTests(unittest.TestCase):
         self.requirements[self.daily.absolute()] = STABLE.replace('Fixture', 'Someone Else')
         with patch.object(life, 'command', side_effect=self.command), self.assertRaisesRegex(ValueError, 'different identity'):
             life.install(self.source, self.daily, True)
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'old')
 
     def command(self, *args):
         self.commands.append(args)
@@ -78,9 +78,9 @@ class LifecycleTests(unittest.TestCase):
     def test_default_install_is_read_only(self, unregister, stopped):
         with patch.object(life, 'command', side_effect=self.command):
             life.install(self.source, self.daily)
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'old')
         self.assertEqual(len(self.commands), 1)
-        self.assertFalse((self.daily.parent / '.Sonori-backups').exists())
+        self.assertFalse((self.daily.parent / '.VibeBuddy-backups').exists())
         unregister.assert_not_called()
         self.launch.assert_not_called()
 
@@ -96,8 +96,8 @@ class LifecycleTests(unittest.TestCase):
     def test_install_archives_old_bundle_and_registers_only_daily(self, unregister, stopped):
         with patch.object(life, 'command', side_effect=self.command):
             life.install(self.source, self.daily, True)
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'new')
-        backups = list((self.daily.parent / '.Sonori-backups').iterdir())
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'new')
+        backups = list((self.daily.parent / '.VibeBuddy-backups').iterdir())
         self.assertEqual([p.suffix for p in backups], ['.zip'])
         self.assertEqual([a for a in self.commands if a[0] == life.LS], [(life.LS, '-f', self.daily)])
         self.assertFalse(list(self.daily.parent.glob('.sonori-install-*')))
@@ -107,7 +107,7 @@ class LifecycleTests(unittest.TestCase):
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister')
     def test_install_keeps_only_newest_backups(self, unregister, stopped):
-        backups = self.daily.parent / '.Sonori-backups'; backups.mkdir()
+        backups = self.daily.parent / '.VibeBuddy-backups'; backups.mkdir()
         for index in range(5):
             old = backups / f'old-{index}.zip'; old.write_text('x')
             os.utime(old, (1_000_000 + index, 1_000_000 + index))
@@ -131,15 +131,15 @@ class LifecycleTests(unittest.TestCase):
         with patch.object(life, 'command', side_effect=execute):
             with self.assertRaises(OSError):
                 life.install(self.source, self.daily, True)
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'old')
 
     def test_start_launches_the_installed_daily_app(self):
-        with patch.object(life, 'SYSTEM_APP', self.root / 'System/Sonori.app'), patch.object(life, 'processes', return_value=[]):
+        with patch.object(life, 'SYSTEM_APP', self.root / 'System/VibeBuddy.app'), patch.object(life, 'processes', return_value=[]):
             self.assertEqual(life.start(), 4242)
         self.launch.assert_called_once_with(self.daily)
 
     def test_start_refuses_a_running_daily_app(self):
-        with patch.object(life, 'SYSTEM_APP', self.root / 'System/Sonori.app'), patch.object(life, 'processes', return_value=[51058]):
+        with patch.object(life, 'SYSTEM_APP', self.root / 'System/VibeBuddy.app'), patch.object(life, 'processes', return_value=[51058]):
             with self.assertRaisesRegex(ValueError, 'already running.*51058'):
                 life.start()
         self.launch.assert_not_called()
@@ -148,7 +148,7 @@ class LifecycleTests(unittest.TestCase):
         directory = self.root / ('a' * 32)
         directory.mkdir()
         (directory / 'owner.json').write_text(json.dumps({'owner': life.OWNER, 'id': directory.name}))
-        (directory / 'Sonori QA.app').mkdir()
+        (directory / 'VibeBuddy QA.app').mkdir()
         return directory
 
     @patch.object(life, 'stopped')
@@ -162,7 +162,7 @@ class LifecycleTests(unittest.TestCase):
             unregister.assert_not_called()
         life.recover(self.root)
         self.assertFalse(directory.exists())
-        unregister.assert_called_once_with(directory / 'Sonori QA.app')
+        unregister.assert_called_once_with(directory / 'VibeBuddy QA.app')
 
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister')
@@ -171,14 +171,14 @@ class LifecycleTests(unittest.TestCase):
         directory = sessions / ('c' * 32)
         directory.mkdir()
         (directory / 'owner.json').write_text(json.dumps({'owner': life.OWNER, 'id': directory.name}))
-        (directory / 'Sonori QA.app').mkdir()
+        (directory / 'VibeBuddy QA.app').mkdir()
         (directory / 'child.pid').write_text('999')
         smoke = self.root / 'sonori-smoke-999.json'
         smoke.write_text('{}')
         life.recover(sessions)
         self.assertFalse(directory.exists())
         self.assertFalse(smoke.exists())
-        unregister.assert_called_once_with(directory / 'Sonori QA.app')
+        unregister.assert_called_once_with(directory / 'VibeBuddy QA.app')
 
     def test_recovery_sweeps_dead_smoke_report_without_session_directory(self):
         sessions = self.root / 'sessions'; sessions.mkdir()
@@ -216,12 +216,12 @@ class LifecycleTests(unittest.TestCase):
 
     def test_run_refuses_a_dist_app_older_than_its_sources(self):
         root = self.root / 'checkout'
-        app = root / 'dist/Sonori.app'
+        app = root / 'dist/VibeBuddy.app'
         (app / 'Contents/MacOS').mkdir(parents=True)
-        (app / 'Contents/MacOS/Sonori').write_text('old build')
+        (app / 'Contents/MacOS/VibeBuddy').write_text('old build')
         (root / 'crates/sonori-ui/src').mkdir(parents=True)
         source = root / 'crates/sonori-ui/src/lib.rs'; source.write_text('new code')
-        os.utime(app / 'Contents/MacOS/Sonori', (1_000_000, 1_000_000))
+        os.utime(app / 'Contents/MacOS/VibeBuddy', (1_000_000, 1_000_000))
         self.assertEqual(life.stale_build(app, root), source)
         os.utime(source, (999_000, 999_000))
         self.assertIsNone(life.stale_build(app, root), 'a build newer than every source runs')
@@ -241,8 +241,8 @@ class LifecycleTests(unittest.TestCase):
             captured.update(argv=argv, **kwargs)
             target = Path(argv[0]).parents[2]
             metadata = plistlib.loads((target / 'Contents/Info.plist').read_bytes())
-            self.assertEqual(metadata['CFBundleIdentifier'], 'com.sonori.agentvoice.qa')
-            self.assertEqual(metadata['CFBundleDisplayName'], 'Sonori QA')
+            self.assertEqual(metadata['CFBundleIdentifier'], 'com.vibebuddy.mac.qa')
+            self.assertEqual(metadata['CFBundleDisplayName'], 'VibeBuddy QA')
             self.assertNotIn('XAI_API_KEY', kwargs['env'])
             self.assertEqual(len(kwargs['pass_fds']), 2)
             (self.root / 'sonori-smoke-123.json').write_text('{}')
@@ -267,7 +267,7 @@ class LifecycleTests(unittest.TestCase):
         command.side_effect = self.command
         with patch.object(life, 'unregister'):
             with life.qa_bundle(self.source) as (first, _, _):
-                with self.assertRaisesRegex(ValueError, 'Another Sonori QA instance'):
+                with self.assertRaisesRegex(ValueError, 'Another VibeBuddy QA instance'):
                     with life.qa_bundle(self.source):
                         pass
                 self.assertTrue(first.exists())
@@ -283,22 +283,22 @@ class ReviewRegressions(unittest.TestCase):
     @patch.object(life, 'stopped')
     @patch.object(life, 'unregister')
     def test_other_daily_location_refuses_before_mutation(self, unregister, stopped):
-        other = self.root / 'SystemApplications/Sonori.app'
+        other = self.root / 'SystemApplications/VibeBuddy.app'
         other.mkdir(parents=True)
         with patch.object(life, 'SYSTEM_APP', other, create=True), patch.object(life, 'command') as command:
             with self.assertRaisesRegex(ValueError, 'another daily'):
                 life.install(self.source, self.daily, True)
         command.assert_not_called()
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'old')
 
     def test_running_aliases_are_recognized_on_both_sides(self):
         alias = self.root / 'alias'
         alias.symlink_to(self.source.parent, target_is_directory=True)
-        paths = [self.source, self.source.parent / '../build/Sonori.app', alias / 'Sonori.app']
+        paths = [self.source, self.source.parent / '../build/VibeBuddy.app', alias / 'VibeBuddy.app']
         for requested in paths:
             for observed in paths:
                 with self.subTest(requested=requested, observed=observed):
-                    with patch.object(life.subprocess, 'check_output', return_value=f'  123 {observed}/Contents/MacOS/Sonori'):
+                    with patch.object(life.subprocess, 'check_output', return_value=f'  123 {observed}/Contents/MacOS/VibeBuddy'):
                         with self.assertRaisesRegex(ValueError, 'running'):
                             life.stopped(requested)
 
@@ -325,7 +325,7 @@ class ReviewRegressions(unittest.TestCase):
         failure = RuntimeError('candidate failed')
         def unregister(app):
             attempted.append(app)
-            if app.name == 'Sonori.app' and app.parent.name.startswith('.sonori-install-'):
+            if app.name == 'VibeBuddy.app' and app.parent.name.startswith('.sonori-install-'):
                 raise failure
         with patch.object(life, 'command', side_effect=self.command), patch.object(life, 'unregister', side_effect=unregister):
             with self.assertRaises(RuntimeError) as caught:
@@ -334,7 +334,7 @@ class ReviewRegressions(unittest.TestCase):
         self.assertIn(self.source, attempted)
         self.assertTrue(any(p.name == 'previous.bundle' for p in attempted))
         self.assertTrue(list(self.daily.parent.glob('.sonori-install-*')))
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'new')
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'new')
 
     def test_process_probe_error_does_not_skip_other_cleanup(self):
         first = self.owned()
@@ -351,7 +351,7 @@ class ReviewRegressions(unittest.TestCase):
         self.assertIs(caught.exception, failure)
         self.assertTrue(first.exists())
         self.assertFalse(second.exists())
-        unregister.assert_called_once_with(second / 'Sonori QA.app')
+        unregister.assert_called_once_with(second / 'VibeBuddy QA.app')
 
     def test_install_error_survives_process_probe_cleanup_error(self):
         primary = OSError('copy failed')
@@ -366,12 +366,12 @@ class ReviewRegressions(unittest.TestCase):
                 life.install(self.source, self.daily, True)
         self.assertIs(caught.exception, primary)
         unregister.assert_called_once_with(self.source)
-        self.assertEqual((self.daily / 'Contents/MacOS/Sonori').read_text(), 'old')
+        self.assertEqual((self.daily / 'Contents/MacOS/VibeBuddy').read_text(), 'old')
 
 
 class LaunchTests(unittest.TestCase):
     def setUp(self):
-        self.daily = Path('/fixture/Applications/Sonori.app')
+        self.daily = Path('/fixture/Applications/VibeBuddy.app')
         self.opened = []
         inherited = patch.dict(os.environ, {'XAI_API_KEY': 'fixture-secret', 'SONORI_DEVELOPMENT_CREDENTIALS': '1', 'PNPM_HOME': '/fixture'})
         inherited.start(); self.addCleanup(inherited.stop)
@@ -389,7 +389,7 @@ class LaunchTests(unittest.TestCase):
         self.assertTrue({'HOME', 'PATH', 'TMPDIR'} <= set(env) <= {'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'SSH_AUTH_SOCK', 'PATH'})
 
     def test_other_variables_in_the_started_app_are_named_without_values(self):
-        listing = f'{self.daily}/Contents/MacOS/Sonori HOME=/Users/fixture PATH=/usr/bin XPC_FLAGS=0x0 XAI_API_KEY=fixture-secret\n'
+        listing = f'{self.daily}/Contents/MacOS/VibeBuddy HOME=/Users/fixture PATH=/usr/bin XPC_FLAGS=0x0 XAI_API_KEY=fixture-secret\n'
         with patch.object(life.subprocess, 'check_output', return_value=listing):
             with self.assertRaisesRegex(RuntimeError, 'XAI_API_KEY') as caught:
                 life.launch(self.daily)

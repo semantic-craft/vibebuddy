@@ -3,6 +3,9 @@ import SwiftUI
 struct GeneralSettingsPane: View {
     let bridge: SonoriBridge
     let general: GeneralSettingsSnapshot
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var mobileSync: MobileSyncSurfaceState { bridge.mobileSyncStore.value }
 
     var body: some View {
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.md) {
@@ -32,13 +35,46 @@ struct GeneralSettingsPane: View {
             )
             .accessibilityIdentifier("sonori.settings.hideMenuBar")
             Toggle(
-                "登录时自动启动 Sonori",
+                "登录时自动启动 VibeBuddy",
                 isOn: Binding(
                     get: { general.launchAtLogin },
                     set: { bridge.send(.setLaunchAtLogin($0)) }
                 )
             )
             .accessibilityIdentifier("sonori.settings.itemToggle")
+
+            Divider().opacity(CalmNativeTheme.Opacity.border)
+
+            VStack(alignment: .leading, spacing: CalmNativeTheme.Space.sm) {
+                Toggle(
+                    "同步播报到我的 iPhone（iCloud）",
+                    isOn: Binding(
+                        get: { mobileSync.isEnabled },
+                        set: { bridge.setMobileSyncEnabled($0) }
+                    )
+                )
+                .disabled(!mobileSync.isAvailable)
+                .accessibilityIdentifier("vibebuddy.settings.mobileSyncToggle")
+
+                HStack(spacing: CalmNativeTheme.Space.sm) {
+                    Text(mobileSync.statusText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("vibebuddy.settings.mobileSyncStatus")
+                    Spacer()
+                    Button("发送测试播报") {
+                        bridge.send(.sendTestMobileBroadcast)
+                    }
+                    .controlSize(.small)
+                    .disabled(!mobileSync.isAvailable || !mobileSync.isEnabled)
+                    .accessibilityIdentifier("vibebuddy.settings.mobileSyncTestButton")
+                }
+            }
+            .padding(CalmNativeTheme.Space.md)
+            .background(
+                RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
+                    .fill(CalmNativeTheme.Surface.card(colorScheme))
+            )
         }
     }
 }

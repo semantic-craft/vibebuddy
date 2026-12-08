@@ -122,7 +122,8 @@ impl IntentDirtyPlan {
             | UserIntent::PreviewAnnouncementSample
             | UserIntent::PreviewSpeaker { .. }
             | UserIntent::TriggerVoiceProviderAction { .. }
-            | UserIntent::PreviewPersona { .. } => {}
+            | UserIntent::PreviewPersona { .. }
+            | UserIntent::SendTestMobileBroadcast => {}
             UserIntent::SelectSummaryProvider { .. } | UserIntent::SelectSummaryForm { .. } => {
                 self.settings = true;
                 self.voice_drawer = true;

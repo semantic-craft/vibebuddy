@@ -50,10 +50,13 @@ pub(super) fn spawn_hook_worker(
     }
     if let Some(d) = &config.data_directory {
         token_paths.push(d.join("hook-token"));
+        token_paths.push(d.join("Library/Application Support/VibeBuddy/hook-token"));
         token_paths.push(d.join("Library/Application Support/Sonori/hook-token"));
     } else if !config.is_isolated {
         if let Some(h) = std::env::var_os("HOME") {
-            token_paths.push(PathBuf::from(h).join("Library/Application Support/Sonori/hook-token"));
+            let home = PathBuf::from(h);
+            token_paths.push(home.join("Library/Application Support/VibeBuddy/hook-token"));
+            token_paths.push(home.join("Library/Application Support/Sonori/hook-token"));
         }
     }
 

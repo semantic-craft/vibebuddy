@@ -9,33 +9,33 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-BUNDLE_ID = "com.sonori.agentvoice"
+BUNDLE_ID = "com.vibebuddy.mac"
 
 
 def require_sonori(path):
     with (path / "Contents/Info.plist").open("rb") as source:
         info = plistlib.load(source)
     if info.get("CFBundleIdentifier") != BUNDLE_ID:
-        raise ValueError(f"Not a Sonori bundle: {path}")
+        raise ValueError(f"Not a VibeBuddy bundle: {path}")
 
 
 def finish(generated=None, installed=None, retired=(), dry_run=False):
-    outputs = [ROOT / "dist/Sonori.app"]
+    outputs = [ROOT / "dist/VibeBuddy.app"]
     for path in outputs:
         if path.resolve() != path:
             raise ValueError(f"Refusing redirected output: {path}")
     installed_path = None
     if installed:
         installed_path = Path(installed).expanduser().resolve()
-        allowed = [Path("/Applications/Sonori.app"), Path.home().resolve() / "Applications/Sonori.app"]
+        allowed = [Path("/Applications/VibeBuddy.app"), Path.home().resolve() / "Applications/VibeBuddy.app"]
         if installed_path not in allowed:
-            raise ValueError("Installed path must be /Applications/Sonori.app or ~/Applications/Sonori.app")
+            raise ValueError("Installed path must be /Applications/VibeBuddy.app or ~/Applications/VibeBuddy.app")
         require_sonori(installed_path)
-    backup_root = Path.home().resolve() / "Applications/.Sonori-backups"
+    backup_root = Path.home().resolve() / "Applications/.VibeBuddy-backups"
     for value in retired:
         path = Path(value).expanduser().resolve()
-        if path.name != "Sonori.app" or backup_root not in path.parents:
-            raise ValueError(f"Not an explicit Sonori rollback bundle: {path}")
+        if path.name != "VibeBuddy.app" or backup_root not in path.parents:
+            raise ValueError(f"Not an explicit VibeBuddy rollback bundle: {path}")
         require_sonori(path)
         outputs.append(path)
     outputs = list(dict.fromkeys(path for path in outputs if path.exists()))

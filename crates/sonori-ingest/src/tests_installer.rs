@@ -92,8 +92,9 @@ fn golden_installer_vectors_in_isolated_temp_home() {
         assert!(!installer.is_installed(platform), "vector {}", vec.id);
         let after_uninstall_text = fs::read_to_string(&cfg_path).unwrap();
         assert!(
-            !after_uninstall_text.contains("sonori-hook.sh"),
-            "uninstall must remove sonori-hook.sh from {}",
+            !after_uninstall_text.contains("vibebuddy-hook.sh")
+                && !after_uninstall_text.contains("sonori-hook.sh"),
+            "uninstall must remove vibebuddy-hook.sh and sonori-hook.sh from {}",
             vec.id
         );
     }
@@ -123,4 +124,70 @@ fn golden_installer_vectors_in_isolated_temp_home() {
         .uninstall(PlatformId::DeepSeekHarness)
         .expect("uninstall dsh stop hook");
     assert!(!dsh_installer.is_installed(PlatformId::DeepSeekHarness));
+}
+
+#[test]
+fn install_reconciles_and_removes_legacy_sonori_hooks_without_double_broadcast() {
+    let tmp = TempDirGuard::new("legacy-sonori-hook-upgrade");
+    let installer = HookInstaller::new(&tmp.path);
+    let forwarder = b"#!/bin/bash\nexit 0\n";
+
+    // Codex legacy sonori hook alongside a third-party hook.
+    let codex_cfg = installer.config_path_for_active(PlatformId::Codex).unwrap();
+    fs::create_dir_all(codex_cfg.parent().unwrap()).unwrap();
+    let legacy_codex_cmd = installer.legacy_command_for_event(PlatformId::Codex, "Stop");
+    fs::write(
+        &codex_cfg,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "hooks": {
+                "Stop": [
+                    { "hooks": [{ "type": "command", "command": legacy_codex_cmd }] },
+                    { "hooks": [{ "type": "command", "command": "other-tool" }] }
+                ]
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(!installer.is_installed(PlatformId::Codex));
+    assert!(installer.needs_upgrade(PlatformId::Codex));
+
+    installer
+        .install(PlatformId::Codex, forwarder)
+        .expect("upgrade codex hook");
+    assert!(installer.is_installed(PlatformId::Codex));
+    assert!(!installer.needs_upgrade(PlatformId::Codex));
+    let codex_text = fs::read_to_string(&codex_cfg).unwrap();
+    assert!(!codex_text.contains("sonori-hook.sh"));
+    assert!(codex_text.contains("vibebuddy-hook.sh"));
+    assert!(codex_text.contains("other-tool"));
+
+    // Antigravity legacy "sonori" group alongside an unrelated group.
+    let agy_cfg = installer
+        .config_path_for_active(PlatformId::Antigravity)
+        .unwrap();
+    fs::create_dir_all(agy_cfg.parent().unwrap()).unwrap();
+    let legacy_agy_cmd = installer.legacy_command_for_event(PlatformId::Antigravity, "Stop");
+    fs::write(
+        &agy_cfg,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "reminder": { "Stop": [{ "type": "command", "command": "./keep.sh" }] },
+            "sonori": { "Stop": [{ "type": "command", "command": legacy_agy_cmd, "timeout": 10 }] }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(!installer.is_installed(PlatformId::Antigravity));
+    assert!(installer.needs_upgrade(PlatformId::Antigravity));
+
+    installer
+        .install(PlatformId::Antigravity, forwarder)
+        .expect("upgrade antigravity hook");
+    assert!(installer.is_installed(PlatformId::Antigravity));
+    assert!(!installer.needs_upgrade(PlatformId::Antigravity));
+    let agy_val: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&agy_cfg).unwrap()).unwrap();
+    assert!(agy_val.get("sonori").is_none());
+    assert!(agy_val.get("vibebuddy").is_some());
+    assert!(agy_val.get("reminder").is_some());
 }

@@ -17,7 +17,7 @@ public enum SonoriBridgeError: Error, Equatable, LocalizedError, Sendable {
         case .abiVersionMismatch(let expected, let actual):
             return "宿主 ABI 版本不匹配（期望 \(expected)，实际 \(actual)）"
         case .runtimeInitializationFailed:
-            return "Sonori 核心运行时初始化失败"
+            return "VibeBuddy 核心运行时初始化失败"
         case .snapshotUnavailable:
             return "无法读取运行时状态快照"
         case .snapshotDecodeFailed(let detail):
@@ -34,7 +34,8 @@ public enum SonoriBridgeError: Error, Equatable, LocalizedError, Sendable {
 
 @MainActor
 public final class SonoriBridge {
-    private static let logger = Logger(subsystem: "com.sonori.agentvoice", category: "Bridge")
+    private static let logger = Logger(subsystem: "com.vibebuddy.mac", category: "Bridge")
+    private static let mobileSyncEnabledDefaultsKey = "vibebuddy.mobileSync.enabled"
 
     public private(set) var snapshot: WorkbenchSnapshot
     public let lineupStore: SurfaceStore<LineupWallSurfaceState>
@@ -45,6 +46,8 @@ public final class SonoriBridge {
     public let menuBarPanelStore: SurfaceStore<MenuBarPanelSurfaceState>
     public let bulletinStore: SurfaceStore<BulletinOverlaySnapshot>
     public let lastErrorStore: SurfaceStore<String?>
+    public let mobileSyncStore: SurfaceStore<MobileSyncSurfaceState>
+    public let mobilePublisher: CloudKitBroadcastPublisher
     public private(set) var lastPolledRevision: UInt64 = 0
     public private(set) var snapshotDecodeCount: Int = 0
 
@@ -73,8 +76,65 @@ public final class SonoriBridge {
         self.menuBarPanelStore = SurfaceStore(MenuBarPanelSurfaceState(snapshot: initial))
         self.bulletinStore = SurfaceStore(initial.bulletin)
         self.lastErrorStore = SurfaceStore(nil)
+        let isIsolatedSession = initial.settings.about.update.channel == .isolatedQa
+            || Bundle.main.bundleIdentifier == "com.vibebuddy.mac.qa"
+            || Bundle.main.bundleIdentifier == "com.sonori.agentvoice.qa"
+        let initialSyncStore = SurfaceStore(MobileSyncSurfaceState(
+            isEnabled: false,
+            isAvailable: false,
+            statusText: ""
+        ))
+        self.mobileSyncStore = initialSyncStore
+        let publisher = CloudKitBroadcastPublisher(
+            isIsolated: isIsolatedSession,
+            onStatusChange: { status in
+                Task { @MainActor in
+                    var next = initialSyncStore.value
+                    next.statusText = status
+                    initialSyncStore.update(next)
+                }
+            }
+        )
+        self.mobilePublisher = publisher
+        let persistedEnabled = !isIsolatedSession
+            && (UserDefaults.standard.object(forKey: Self.mobileSyncEnabledDefaultsKey) as? Bool ?? true)
+        initialSyncStore.update(MobileSyncSurfaceState(
+            isEnabled: publisher.isAvailable && persistedEnabled,
+            isAvailable: publisher.isAvailable,
+            statusText: publisher.initialStatusText
+        ))
         self.lastPolledRevision = initial.revision
         self.snapshotDecodeCount = 1
+    }
+
+    public func setMobileSyncEnabled(_ enabled: Bool) {
+        let effective = mobilePublisher.isAvailable && enabled
+        if mobilePublisher.isAvailable {
+            UserDefaults.standard.set(enabled, forKey: Self.mobileSyncEnabledDefaultsKey)
+        }
+        var next = mobileSyncStore.value
+        next.isEnabled = effective
+        next.statusText = effective ? mobilePublisher.initialStatusText : (mobilePublisher.isAvailable ? "已暂停同步至 iPhone" : mobilePublisher.initialStatusText)
+        mobileSyncStore.update(next)
+    }
+
+    public func drainMobileBroadcasts() -> [MobileBroadcastEvent] {
+        guard let rt = resources.getRuntime(),
+              let rawPtr = sonori_runtime_drain_mobile_broadcasts_json(rt)
+        else {
+            return []
+        }
+        defer { sonori_string_free(rawPtr) }
+        let data = Data(bytes: rawPtr, count: strlen(rawPtr))
+        return (try? decoder.decode([MobileBroadcastEvent].self, from: data)) ?? []
+    }
+
+    public func drainAndPublishMobileBroadcastsIfEnabled() {
+        guard mobileSyncStore.value.isEnabled, mobilePublisher.isAvailable else { return }
+        let events = drainMobileBroadcasts()
+        if !events.isEmpty {
+            mobilePublisher.publish(events)
+        }
     }
 
     public func shutdown() {

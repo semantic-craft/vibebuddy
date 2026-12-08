@@ -145,7 +145,7 @@ public struct CapsuleContentView: View {
             Circle()
                 .fill(Color.green)
                 .frame(width: 7, height: 7)
-            Text(state.speakerTitle.isEmpty ? "Sonori" : state.speakerTitle)
+            Text(state.speakerTitle.isEmpty ? "VibeBuddy" : state.speakerTitle)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
             Text(state.text)

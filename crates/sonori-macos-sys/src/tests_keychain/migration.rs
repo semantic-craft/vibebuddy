@@ -395,3 +395,46 @@ fn delete_absent_key_skips_bundle_rewrite() {
         CredentialReadStatus::Loaded("oa-keep".to_string())
     );
 }
+
+#[test]
+fn legacy_sonori_bundle_imports_zero_loss_into_vibebuddy_bundle() {
+    let backend = InMemoryKeychainBackend::new();
+    let legacy_sonori = KeychainItemLocator::legacy_sonori_bundle(KeychainPartition::LegacyFile);
+    let vibebuddy_bundle = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
+    assert_eq!(legacy_sonori.service, "com.sonori.agentvoice.credentials");
+    assert_eq!(vibebuddy_bundle.service, "com.vibebuddy.mac.credentials");
+
+    backend.set_raw_record(
+        &legacy_sonori,
+        r#"{"version":1,"voice":{"openai":"oa-from-sonori","gemini":"gm-from-sonori"}}"#,
+        Some("Sonori Credentials"),
+    );
+
+    let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_secs(1));
+    let refresh = vault.refresh_voice_bundle(None);
+    assert_eq!(
+        refresh.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::Loaded("oa-from-sonori".to_string()))
+    );
+    assert_eq!(
+        refresh.statuses.get(&VoiceProvider::Gemini),
+        Some(&CredentialReadStatus::Loaded("gm-from-sonori".to_string()))
+    );
+    assert!(refresh.pending_legacy_migrations.is_empty());
+
+    let migrated = backend
+        .raw_record(&vibebuddy_bundle)
+        .expect("new VibeBuddy bundle must be populated");
+    assert_eq!(migrated.label.as_deref(), Some(BUNDLE_LABEL));
+    assert!(migrated.value.contains("oa-from-sonori"));
+    assert!(migrated.value.contains("gm-from-sonori"));
+
+    // Subsequent reads use the new VibeBuddy bundle without touching the legacy bundle.
+    backend.set_read_status_override(&legacy_sonori, Some(ERR_SEC_USER_CANCELED));
+    let restarted =
+        CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_secs(1));
+    assert_eq!(
+        restarted.read_voice_key(VoiceProvider::Openai),
+        CredentialReadStatus::Loaded("oa-from-sonori".to_string())
+    );
+}

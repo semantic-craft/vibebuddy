@@ -202,7 +202,8 @@ impl CoreState {
             | UserIntent::CheckForUpdates
             | UserIntent::DownloadUpdate
             | UserIntent::InstallUpdateAndRelaunch
-            | UserIntent::DismissUpdateError => {}
+            | UserIntent::DismissUpdateError
+            | UserIntent::SendTestMobileBroadcast => {}
             UserIntent::SetAutoCheckUpdates { enabled } => {
                 self.settings.playback.auto_check_updates = enabled;
                 effects.push(DomainEffect::PersistSettingsOnly);

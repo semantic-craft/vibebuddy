@@ -108,7 +108,7 @@ pub fn get_designated_requirement(bundle: &Path) -> Result<String, String> {
 }
 
 pub fn detect_bundle_environment(is_isolated: bool) -> (InstallChannel, InstallEligibility, String) {
-    let current_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("Sonori"));
+    let current_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("VibeBuddy"));
     let bundle_path_opt = find_bundle_ancestor(&current_exe);
     let bundle_path = bundle_path_opt.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| current_exe.to_string_lossy().to_string());
     if is_isolated {
@@ -120,8 +120,8 @@ pub fn detect_bundle_environment(is_isolated: bool) -> (InstallChannel, InstallE
     };
 
     let channel = inspect_bundle_signature(&bundle_dir);
-    let sys_app = PathBuf::from("/Applications/Sonori.app");
-    let user_app = std::env::var_os("HOME").map(PathBuf::from).map(|h| h.join("Applications/Sonori.app"));
+    let sys_app = PathBuf::from("/Applications/VibeBuddy.app");
+    let user_app = std::env::var_os("HOME").map(PathBuf::from).map(|h| h.join("Applications/VibeBuddy.app"));
     let sys_exists = sys_app.exists() && !is_symlink(&sys_app);
     let user_exists = user_app.as_ref().is_some_and(|p| p.exists() && !is_symlink(p));
 

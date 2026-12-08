@@ -2,7 +2,7 @@ import OSLog
 import SwiftUI
 
 public struct GeminiDecisionTriageBar: View {
-    private static let logger = Logger(subsystem: "com.sonori.agentvoice", category: "DecisionTriage")
+    private static let logger = Logger(subsystem: "com.vibebuddy.mac", category: "DecisionTriage")
 
     public let bridge: SonoriBridge
     public let settings: BulletinSettingsSnapshot
