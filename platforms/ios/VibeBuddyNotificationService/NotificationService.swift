@@ -23,6 +23,7 @@ enum NotificationPayloadProcessor {
 }
 
 final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
+    private let lock = NSLock()
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var bestAttemptContent: UNMutableNotificationContent?
     private var fetchTask: Task<Void, Never>?
@@ -31,44 +32,74 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         _ request: UNNotificationRequest,
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
-        self.contentHandler = contentHandler
         let mutableContent = (request.content.mutableCopy() as? UNMutableNotificationContent)
             ?? UNMutableNotificationContent()
-        self.bestAttemptContent = mutableContent
+
+        lock.withLock {
+            self.contentHandler = contentHandler
+            self.bestAttemptContent = mutableContent
+        }
 
         #if targetEnvironment(simulator)
-        contentHandler(mutableContent)
+        deliver()
         #else
         guard let queryNotification = CKNotification(fromRemoteNotificationDictionary: request.content.userInfo) as? CKQueryNotification,
               let recordID = queryNotification.recordID else {
-            contentHandler(mutableContent)
+            deliver()
             return
         }
 
-        fetchTask = Task { [weak self] in
-            defer { self?.fetchTask = nil }
-            do {
-                let container = CKContainer(identifier: BroadcastWireConstants.containerIdentifier)
-                let record = try await container.privateCloudDatabase.record(for: recordID)
-                let payload = try BroadcastRecordCodec.decode(record: record)
-                NotificationPayloadProcessor.apply(
-                    payload: payload,
-                    to: mutableContent,
-                    cache: .shared
-                )
-            } catch {
-                // Keep original fallback alert content if CloudKit fetch or decode fails.
-            }
-            contentHandler(mutableContent)
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.fetchAndDeliver(recordID: recordID)
+        }
+        lock.withLock {
+            self.fetchTask = task
         }
         #endif
     }
 
     override func serviceExtensionTimeWillExpire() {
-        fetchTask?.cancel()
-        fetchTask = nil
-        if let contentHandler, let bestAttemptContent {
-            contentHandler(bestAttemptContent)
+        let task = lock.withLock { () -> Task<Void, Never>? in
+            let current = fetchTask
+            fetchTask = nil
+            return current
+        }
+        task?.cancel()
+        deliver()
+    }
+
+    private func fetchAndDeliver(recordID: CKRecord.ID) async {
+        do {
+            let container = CKContainer(identifier: BroadcastWireConstants.containerIdentifier)
+            let record = try await container.privateCloudDatabase.record(for: recordID)
+            let payload = try BroadcastRecordCodec.decode(record: record)
+            lock.withLock {
+                if let content = bestAttemptContent {
+                    NotificationPayloadProcessor.apply(
+                        payload: payload,
+                        to: content,
+                        cache: .shared
+                    )
+                }
+            }
+        } catch {
+            // Keep fallback alert content if CloudKit fetch or decode fails.
+        }
+        deliver()
+    }
+
+    private func deliver() {
+        let pending = lock.withLock { () -> (((UNNotificationContent) -> Void), UNMutableNotificationContent)? in
+            guard let handler = contentHandler, let content = bestAttemptContent else {
+                return nil
+            }
+            contentHandler = nil
+            fetchTask = nil
+            return (handler, content)
+        }
+        if let (handler, content) = pending {
+            handler(content)
         }
     }
 }
