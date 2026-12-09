@@ -11,7 +11,7 @@ final class WorkbenchViewsTests: XCTestCase {
 
         let initialWall = LineupWallViewModel(snapshot: bridge.snapshot)
         XCTAssertEqual(initialWall.platforms.count, bridge.snapshot.settings.platforms.items.count)
-        XCTAssertEqual(initialWall.platforms.count, 5)
+        XCTAssertEqual(initialWall.platforms.count, 4)
         XCTAssertEqual(initialWall.selectedPlatformId, nil)
         XCTAssertEqual(initialWall.lifecycleFilter, .active)
         XCTAssertEqual(initialWall.windowSize, CGSize(width: 1180, height: 740))
@@ -118,7 +118,7 @@ final class WorkbenchViewsTests: XCTestCase {
         let initialSettings = ShellSettingsViewModel(snapshot: bridge.snapshot.settings)
         XCTAssertEqual(initialSettings.windowSize, CGSize(width: 820, height: 620))
         XCTAssertEqual(initialSettings.sidebarItems.count, 7)
-        XCTAssertEqual(initialSettings.voices.providers.count, 9)
+        XCTAssertEqual(initialSettings.voices.providers.count, 7)
 
         bridge.send(.setLaunchAtLogin(true))
         bridge.send(.setAutomaticSpeech(false))

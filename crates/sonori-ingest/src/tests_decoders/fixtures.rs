@@ -7,7 +7,6 @@ pub(super) struct GoldenIngestFile {
     pub webhook_vectors: Vec<WebhookVector>,
     pub antigravity_vectors: Vec<AntigravityVector>,
     pub dsh_vectors: Vec<DshVector>,
-    pub grok_bot_vectors: Vec<GrokBotVector>,
     pub herdr_vectors: Vec<HerdrVector>,
     pub http_wire_vectors: Vec<HttpWireVector>,
 }
@@ -69,7 +68,7 @@ pub(super) struct DshVector {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct GrokBotExpectedEvent {
+pub(super) struct FeedExpectedEvent {
     pub native_id: String,
     pub speaker_session: String,
     pub is_opening: bool,
@@ -78,22 +77,10 @@ pub(super) struct GrokBotExpectedEvent {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct GrokBotVector {
-    pub id: String,
-    pub since_ms: i64,
-    pub account: String,
-    pub bot: String,
-    pub roster_blob: Value,
-    pub transcript_blob: Value,
-    pub expected_events: Vec<GrokBotExpectedEvent>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct HerdrVector {
     pub id: String,
     pub ndjson_lines: Vec<String>,
-    pub expected_events: Vec<GrokBotExpectedEvent>,
+    pub expected_events: Vec<FeedExpectedEvent>,
 }
 
 #[derive(Debug, Deserialize)]

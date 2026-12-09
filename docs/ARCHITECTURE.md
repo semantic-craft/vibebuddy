@@ -8,7 +8,7 @@ VibeBuddy（Rust 内核 crate 沿用 `sonori-*` 命名）使用 Rust 内核、�
 |---|---|
 | `sonori-contract` | 跨模块类型、意图和不变量；不依赖其他工作区 crate |
 | `sonori-domain` | 纯内存收件箱、设置、声音继承与播报规则；不做 I/O |
-| `sonori-ingest` | 五个受支持平台的解码、Hook 安装、本机 HTTP 接收与文件来源读取 |
+| `sonori-ingest` | 四个受支持平台的解码、Hook 安装、本机 HTTP 接收与文件来源读取 |
 | `sonori-audio` | 语音供应商协议、摘要管道、PCM 播放队列 |
 | `sonori-macos-sys` | Security、NaturalLanguage、语音与系统能力桥 |
 | `sonori-app` | 启动、设置加载、常驻运行时、CLI 与隔离验收 |

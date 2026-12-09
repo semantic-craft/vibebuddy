@@ -58,7 +58,6 @@ pub(crate) fn build_session_locator(
         });
     let default_bundle = match platform {
         PlatformId::Antigravity => Some("com.google.antigravity".to_string()),
-        PlatformId::GrokBot => Some("com.anysphere.sand".to_string()),
         _ => None,
     };
     SessionLocator {
@@ -98,7 +97,7 @@ pub fn decode_hook_payload(
         PlatformId::Antigravity => {
             decode_antigravity_object(obj, event_query, ctx, received_at_secs)
         }
-        PlatformId::GrokBot | PlatformId::Herdr => Err(IngestError::UnsupportedPlatform),
+        PlatformId::Herdr => Err(IngestError::UnsupportedPlatform),
     }
 }
 

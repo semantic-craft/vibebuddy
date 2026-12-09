@@ -23,8 +23,6 @@ python3 scripts/app-lifecycle.py run --preview lineup
 
 Codex 和 Antigravity 在「设置 › 平台」里一键安装钩子（分别写 `~/.codex/hooks.json` 与 `~/.gemini/config/hooks.json`，先备份、只增删 VibeBuddy 自己的条目并自动清理旧版 Sonori 条目）。DeepSeek Harness 无需插件，开启后只读增量监听 `~/.dsh/sessions`：接收新回合完成或需要确认时的正文，不修改会话文件、不保存正文副本、不补播历史。Codex 的钩子自带正文；Antigravity（桌面 App 2.6.0 起、IDE、agy 共用）的 `Stop` 钩子不带正文，每次收到钩子按路径读一次该轮记录；中途停止、出错或达到上限的一轮不播完成。Codex 默认开启，其余平台需启用；关闭平台即不接收。新回报遵循自动播报与勿扰设置；菜单栏面板里选中回报可重播。来源按稳定身份管理，昵称不是身份。
 
-Grok Bot（桌面聊天 App）没有本机 Hook：在「设置 › 平台」开启后，VibeBuddy 用 FSEvents 监视它的客户端缓存目录，只读 Bot 名册和私聊记录，开启之后的新消息才播；每个 Bot 是一位说话者，可各配声音；群聊不播，不读登录信息，回复只在内存。
-
 Herdr（终端里跑多个智能体的工作区）只报告智能体状态：在「设置 › 平台」开启后，VibeBuddy 连接 Herdr 的本机 socket，智能体完成和等你确认时各播一句固定短句，不读窗格内容；每个智能体在每个项目是一位说话者。已由 VibeBuddy 原生接入的智能体平台在 Herdr 里不重复播。
 
 说话者与设置保存在 `~/Library/Application Support/VibeBuddy/state.json`（首次升级时自动无损迁移旧版 `Sonori` 的 `state.json`、钥匙串与 Hook 配置，并保留原目录以便回滚）；回报只在内存中，不留历史（每个会话保留最新 2 条、最多 15 个会话，待播和置顶的不裁）。偏好 bundle ID 为 `com.vibebuddy.mac`；Hook 接收仅监听本机回环端口 `127.0.0.1:9876`；内置 GitHub Releases 自动更新检查，正式版经 SHA-256、Developer ID 签名与公证校验后支持原位替换并在 `.VibeBuddy-backups` 保留最近 3 份 `.zip` 备份；服务商凭据统一存于 `com.vibebuddy.mac.credentials` 钥匙串条目（自动从旧版 `com.sonori.agentvoice.credentials` 迁入）。重启不保留队列和回报。单条原始回报正文上限 256 KiB，摘要按语种与播报层级限制句数与字数；超限或不合规明确报原因，不静默截断。云端语音合成失败明确报告原因，不静默降级为系统声音。

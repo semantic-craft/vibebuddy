@@ -233,16 +233,10 @@ pub fn resolve_project_name(speaker: &SpeakerIdentity) -> String {
             return base.trim().to_string();
         }
     }
-    if let Some(bot) = sid.strip_prefix("bot:") {
-        if !bot.trim().is_empty() {
-            return bot.trim().to_string();
-        }
-    }
     match speaker.source.as_str() {
         "codex" => "Codex".to_string(),
         "antigravity" => "Antigravity".to_string(),
         "deepseek-harness" => "DeepSeek Harness".to_string(),
-        "grok-bot" => "Grok Bot".to_string(),
         "herdr" => "Herdr".to_string(),
         other if !other.is_empty() => other.to_string(),
         _ => "当前项目".to_string(),

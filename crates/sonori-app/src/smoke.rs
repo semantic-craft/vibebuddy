@@ -411,7 +411,7 @@ impl SmokeRunner {
             && !AxIdentifier::ONBOARDING_NEXT_VOICE.is_empty()
             && !AxIdentifier::ONBOARDING_PREVIEW_VOICE.is_empty();
 
-        let platforms_ok = canonical_platforms_slice().len() == 5 && snap.platforms.len() == 5;
+        let platforms_ok = canonical_platforms_slice().len() == 4 && snap.platforms.len() == 4;
         let onboarding_view_ok = !OnboardingStep::Sources.title().is_empty();
         let async_runtime_ok = AsyncResidentRuntime::verify_non_blocking_probe();
 

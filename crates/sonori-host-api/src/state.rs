@@ -137,7 +137,6 @@ impl BrandTileSpec {
             "deepseek-harness" => ("DeepSeek Harness", "#3B5384", "appIcon", "deepseek-harness"),
             "codex" => ("Codex", "#23211E", "svgPath", "Paths.openai"),
             "antigravity" => ("Antigravity", "#3B5B7C", "appIcon", "antigravity"),
-            "grok-bot" => ("Grok Bot", "#397B84", "appIcon", "grok-bot"),
             "herdr" => ("Herdr", "#2E7D6B", "appIcon", "herdr"),
             other => (other, "#6E6A63", "svgPath", "Paths.apple"),
         };
@@ -155,12 +154,10 @@ impl BrandTileSpec {
             Some(VoiceProvider::Openai) => ("openai", "OpenAI", "#1E7A65", "Paths.openai"),
             Some(VoiceProvider::Minimax) => ("minimax", "MiniMax", "#A83E53", "Paths.minimax"),
             Some(VoiceProvider::Gemini) => ("gemini", "Gemini", "#6E5B8A", "Paths.gemini"),
-            Some(VoiceProvider::Grok) => ("grok", "Grok", "#23211E", "Paths.grok"),
             Some(VoiceProvider::Qwen) => ("qwen", "Qwen", "#524DA3", "Paths.qwen"),
             Some(VoiceProvider::Doubao) => ("doubao", "Doubao", "#3D6E85", "Paths.bytedance"),
             Some(VoiceProvider::Deepseek) => ("deepseek", "DeepSeek", "#3B5384", "Paths.deepseek"),
             Some(VoiceProvider::EdgeTTS) => ("edge-tts", "Edge TTS", "#2E7D6B", "Paths.edge"),
-            Some(VoiceProvider::Mimo) => ("mimo", "MiMo", "#6E6A63", "Paths.apple"),
             None => ("system", "System", "#6E6A63", "Paths.apple"),
         };
         Self {

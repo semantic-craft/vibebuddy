@@ -3,27 +3,23 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum VoiceProvider {
-    Grok,
     Qwen,
     Openai,
     Doubao,
     Minimax,
     Gemini,
-    Mimo,
     Deepseek,
     EdgeTTS,
 }
 
 impl VoiceProvider {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 7] = [
         Self::EdgeTTS,
         Self::Openai,
         Self::Qwen,
         Self::Doubao,
         Self::Gemini,
-        Self::Grok,
         Self::Minimax,
-        Self::Mimo,
         Self::Deepseek,
     ];
 
@@ -33,13 +29,11 @@ impl VoiceProvider {
 
     pub fn slug(self) -> &'static str {
         match self {
-            Self::Grok => "grok",
             Self::Qwen => "qwen",
             Self::Openai => "openai",
             Self::Doubao => "doubao",
             Self::Minimax => "minimax",
             Self::Gemini => "gemini",
-            Self::Mimo => "mimo",
             Self::Deepseek => "deepseek",
             Self::EdgeTTS => "edge-tts",
         }

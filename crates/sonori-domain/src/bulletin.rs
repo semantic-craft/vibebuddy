@@ -51,14 +51,10 @@ pub fn project_title_for_speaker(speaker: &SpeakerIdentity) -> String {
             .unwrap_or(proj);
         return format!("{agent} · {label}");
     }
-    if let Some(bot) = speaker.session_id.strip_prefix("bot:") {
-        return bot.to_string();
-    }
     match speaker.source.as_str() {
         "codex" => "Codex",
         "antigravity" => "Antigravity",
         "deepseek-harness" => "DeepSeek",
-        "grok-bot" => "Grok Bot",
         "herdr" => "Herdr",
         other => other,
     }

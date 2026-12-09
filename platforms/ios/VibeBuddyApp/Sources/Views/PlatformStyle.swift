@@ -11,8 +11,6 @@ enum PlatformVisual {
             return "cpu.fill"
         case "deepseek-harness", "deepseek":
             return "waveform.path.ecg"
-        case "grok-bot", "grok":
-            return "bolt.fill"
         case "herdr":
             return "antenna.radiowaves.left.and.right"
         default:
@@ -30,8 +28,6 @@ enum PlatformVisual {
             return Color(red: 0.86, green: 0.48, blue: 0.22)
         case "deepseek-harness", "deepseek":
             return Color(red: 0.14, green: 0.68, blue: 0.72)
-        case "grok-bot", "grok":
-            return Color(red: 0.24, green: 0.70, blue: 0.44)
         case "herdr":
             return Color(red: 0.85, green: 0.34, blue: 0.54)
         default:

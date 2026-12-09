@@ -147,11 +147,6 @@ impl FocusPlan {
                     title_hint,
                 });
             }
-            "grok-bot" => steps.push(FocusStep::ActivateAppWindow {
-                bundle_id: Some("com.anysphere.sand".to_string()),
-                tty_device: None,
-                title_hint: Some(locator.conversation_key.session_key.clone()),
-            }),
             _ => steps.push(FocusStep::ActivateAppWindow { bundle_id: None, tty_device: None, title_hint }),
         }
         Self { steps }

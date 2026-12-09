@@ -169,10 +169,13 @@ mod tests {
         assert!(herdr_proj.is_project_speaker());
         assert!(!herdr_proj.is_platform_speaker());
         assert!(is_canonical_platform("antigravity"));
+        assert_eq!(canonical_platforms_slice().len(), 4);
+        assert_eq!(VoiceProvider::ALL.len(), 7);
         assert!(!is_canonical_platform("cursor"));
         assert!(!is_canonical_platform("claude-code"));
         assert!(!is_canonical_platform("zcode"));
         assert!(!is_canonical_platform("grok-build"));
+        assert!(!is_canonical_platform("grok-bot"));
 
         let profile = SpeakerProfile {
             identity: herdr_proj,

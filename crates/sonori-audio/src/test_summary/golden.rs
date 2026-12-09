@@ -205,7 +205,7 @@ fn golden_language_keychain_summary_and_failure_notice_vectors_pass() {
                     Arc::clone(&backend),
                     Duration::from_millis(15),
                 );
-                assert_eq!(vault.read_voice_key(VoiceProvider::Grok), CredentialReadStatus::TimedOut);
+                assert_eq!(vault.read_voice_key(VoiceProvider::Deepseek), CredentialReadStatus::TimedOut);
                 backend.set_read_delay(&bundle_loc, None);
                 assert_eq!(vault.save_voice_key(VoiceProvider::Qwen, "ok"), Ok(()));
             }

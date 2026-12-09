@@ -1,13 +1,10 @@
 use super::fixtures::{decode_hex, load_golden};
 use crate::dsh::DshSessionFeed;
-use crate::feeds::grok_bot::{
-    classify_grok_bot_blob, encode_grok_bot_blob_filename, GrokBotBlobKind, GrokBotFeed,
-};
 use crate::feeds::herdr::HerdrFeed;
 use crate::http::HookEndpoint;
 use crate::types::{
-    base32_decode_utf8, base32_encode_lower, constant_time_eq, parse_iso8601_ms,
-    parse_iso8601_secs, sha256_hex, DecodeDecision, HookStatus, PlatformId,
+    constant_time_eq, parse_iso8601_ms, parse_iso8601_secs, sha256_hex, DecodeDecision,
+    HookStatus, PlatformId,
 };
 use crate::webhooks::{decode_hook_payload, HookDecodeContext};
 use crate::zstd::{
@@ -22,17 +19,13 @@ use std::path::PathBuf;
 use std::thread;
 
 #[test]
-fn sha256_and_base32_and_iso8601_primitives_match_rfc_vectors() {
+fn sha256_and_iso8601_primitives_match_rfc_vectors() {
     assert_eq!(
         sha256_hex(b"abc"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
     assert!(constant_time_eq(b"Bearer secret-token", b"Bearer secret-token"));
     assert!(!constant_time_eq(b"Bearer secret-token", b"Bearer wrong-token!"));
-
-    let key = "sand.client.slice.account.acct1.roster.last-roster";
-    let encoded = base32_encode_lower(key);
-    assert_eq!(base32_decode_utf8(&encoded).as_deref(), Some(key));
 
     assert_eq!(parse_iso8601_secs("2026-10-19T12:00:00Z"), Some(1_792_411_200));
     assert_eq!(
@@ -266,52 +259,6 @@ fn golden_dsh_zstd_incremental_frames_and_corrupt_header_vectors() {
             .ingest_zstd_bytes("session.v4.jsonl.zstd", &file_bytes, 1_792_411_200)
             .expect("reread ok");
         assert!(reread.is_empty(), "unchanged offset must emit nothing");
-    }
-}
-
-#[test]
-fn golden_grok_bot_base32_and_transcript_vectors() {
-    let golden = load_golden();
-    assert!(golden.grok_bot_vectors.len() >= 2);
-    for vec in golden.grok_bot_vectors {
-        let roster_kind = GrokBotBlobKind::Roster {
-            account: vec.account.clone(),
-        };
-        let roster_file = encode_grok_bot_blob_filename(&roster_kind);
-        assert_eq!(classify_grok_bot_blob(&roster_file), Some(roster_kind));
-
-        let transcript_kind = GrokBotBlobKind::Transcript {
-            account: vec.account.clone(),
-            bot: vec.bot.clone(),
-        };
-        let transcript_file = encode_grok_bot_blob_filename(&transcript_kind);
-        assert_eq!(
-            classify_grok_bot_blob(&transcript_file),
-            Some(transcript_kind)
-        );
-
-        let mut feed = GrokBotFeed::new(vec.since_ms, "local:test");
-        let roster_bytes = serde_json::to_vec(&vec.roster_blob).unwrap();
-        feed.ingest_roster_blob(&vec.account, &roster_bytes)
-            .expect("ingest roster");
-        let transcript_bytes = serde_json::to_vec(&vec.transcript_blob).unwrap();
-        let emitted = feed
-            .ingest_transcript_blob(&vec.account, &vec.bot, &transcript_bytes, 1_792_411_200)
-            .expect("ingest transcript");
-        assert_eq!(emitted.len(), vec.expected_events.len(), "vector {}", vec.id);
-        for (ev, exp) in emitted.iter().zip(vec.expected_events.iter()) {
-            assert_eq!(ev.agent.session_id, exp.speaker_session, "vector {}", vec.id);
-            assert!(ev.report_id.ends_with(&format!(":{}", exp.native_id)));
-            assert_eq!(ev.is_opening, exp.is_opening);
-            assert_eq!(ev.body_text, exp.body);
-        }
-        let second_pass = feed
-            .ingest_transcript_blob(&vec.account, &vec.bot, &transcript_bytes, 1_792_411_200)
-            .expect("second pass");
-        assert!(
-            second_pass.is_empty(),
-            "last_seq must deduplicate unchanged entries"
-        );
     }
 }
 

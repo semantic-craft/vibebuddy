@@ -191,17 +191,13 @@ fn provider_default_voices_and_token_splitting_cover_all_providers() {
         "Kore"
     );
     assert_eq!(
-        LiveHostSession::default_voice_for_provider(VoiceProvider::Grok),
-        "Eve"
-    );
-    assert_eq!(
-        LiveHostSession::default_voice_for_provider(VoiceProvider::Mimo),
-        "mimo_default"
-    );
-    assert_eq!(
         LiveHostSession::default_voice_for_provider(VoiceProvider::Deepseek),
         "stella"
     );
+    assert_eq!(StateBootstrap::parse_provider_slug("grok"), None);
+    assert_eq!(StateBootstrap::parse_provider_slug("xai"), None);
+    assert_eq!(StateBootstrap::parse_provider_slug("mimo"), None);
+    assert_eq!(StateBootstrap::parse_provider_slug("xiaomi"), None);
     assert_eq!(
         StateBootstrap::voice_display_name_for_token("openai:marin"),
         "Marin"

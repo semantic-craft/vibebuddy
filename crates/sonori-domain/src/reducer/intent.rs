@@ -378,7 +378,10 @@ impl CoreState {
             }
             UserIntent::SetSpeakerVoice { speaker, voice_id } => {
                 let trimmed = voice_id.trim().to_string();
-                if is_canonical_platform(&speaker.source) && !trimmed.is_empty() {
+                if is_canonical_platform(&speaker.source)
+                    && !trimmed.is_empty()
+                    && !crate::settings::is_retired_voice_token(&trimmed)
+                {
                     let policy = canonical_platforms_slice()
                         .iter()
                         .find(|p| p.id == speaker.source)

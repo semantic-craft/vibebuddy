@@ -149,7 +149,7 @@ fn c_abi_seven_surface_workbench_snapshot_completeness_and_recent_deliveries_cap
     assert_eq!(initial.voice_drawer.style_groups[0].items.len(), 3);
     assert_eq!(initial.voice_drawer.style_groups[1].items.len(), 4);
     assert_eq!(initial.settings.sidebar_items.len(), 7);
-    assert_eq!(initial.settings.voices.providers.len(), 9);
+    assert_eq!(initial.settings.voices.providers.len(), 7);
     assert_eq!(initial.onboarding.steps.len(), 3);
     assert_eq!(initial.onboarding.sources.len(), expected_platforms);
 
@@ -365,23 +365,23 @@ fn c_abi_credential_vault_actions_and_error_codes() {
             rt,
             json!({
                 "action": "saveVoiceKey",
-                "provider": "grok",
-                "secret": "xai-isolated-test-key"
+                "provider": "openai",
+                "secret": "openai-isolated-test-key"
             })
         ),
         SONORI_STATUS_OK
     );
     let snap1 = read_snapshot(rt);
     assert!(snap1.revision > rev0);
-    let grok_row = snap1
+    let openai_row = snap1
         .settings
         .voices
         .providers
         .iter()
-        .find(|p| p.provider == VoiceProvider::Grok)
-        .expect("grok row");
+        .find(|p| p.provider == VoiceProvider::Openai)
+        .expect("openai row");
     assert_eq!(
-        grok_row.connection_state,
+        openai_row.connection_state,
         ProviderConnectionState::Verified { env_managed: false }
     );
 
@@ -390,19 +390,19 @@ fn c_abi_credential_vault_actions_and_error_codes() {
             rt,
             json!({
                 "action": "deleteVoiceKey",
-                "provider": "grok"
+                "provider": "openai"
             })
         ),
         SONORI_STATUS_OK
     );
-    let mut grok_after = snap1
+    let mut openai_after = snap1
         .settings
         .voices
         .providers
         .iter()
-        .find(|p| p.provider == VoiceProvider::Grok)
+        .find(|p| p.provider == VoiceProvider::Openai)
         .cloned()
-        .expect("grok row");
+        .expect("openai row");
     for _ in 0..50 {
         let snap2 = read_snapshot(rt);
         let candidate = snap2
@@ -410,16 +410,16 @@ fn c_abi_credential_vault_actions_and_error_codes() {
             .voices
             .providers
             .iter()
-            .find(|p| p.provider == VoiceProvider::Grok)
-            .expect("grok row")
+            .find(|p| p.provider == VoiceProvider::Openai)
+            .expect("openai row")
             .clone();
         if candidate.connection_state == ProviderConnectionState::NotConnected {
-            grok_after = candidate;
+            openai_after = candidate;
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert_eq!(grok_after.connection_state, ProviderConnectionState::NotConnected);
+    assert_eq!(openai_after.connection_state, ProviderConnectionState::NotConnected);
 
     let provider_state = |snap: &WorkbenchSnapshot, p: VoiceProvider| {
         snap.settings.voices.providers.iter().find(|r| r.provider == p).unwrap().connection_state.clone()
@@ -451,7 +451,7 @@ fn c_abi_credential_vault_actions_and_error_codes() {
     assert_eq!(cred_action_json(rt, json!({ "action": "refreshCredentials" })), SONORI_STATUS_OK);
     assert!(matches!(provider_state(&read_snapshot(rt), VoiceProvider::Deepseek), ProviderConnectionState::IsolatedReady { .. }));
 
-    assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "grok", "secret": "   " })), SONORI_STATUS_ERR_VALIDATION);
+    assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "openai", "secret": "   " })), SONORI_STATUS_ERR_VALIDATION);
     let malformed = CString::new("{malformed").unwrap();
     assert_eq!(
         unsafe { sonori_runtime_dispatch_intent_json(rt, malformed.as_ptr()) },

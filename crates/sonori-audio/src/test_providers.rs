@@ -46,14 +46,13 @@ fn codecs_id3v2_wav_and_edge_drm_primitives_honor_wire_contracts() {
 }
 
 #[test]
-fn all_nine_providers_build_requests_and_parse_responses() {
+fn all_seven_providers_build_requests_and_parse_responses() {
     let mut base_cfg = ProviderSynthesisConfig {
         provider: VoiceProvider::Openai,
         voice_id: "alloy".into(),
         text: "测试语音合成。".into(),
         api_key: Some("sk-test".into()),
         target_language: "zh-CN".into(),
-        catalog_voice_language: None,
         model: None,
         instructions: Some("Calm tone".into()),
         speed: 1.0,
@@ -69,23 +68,34 @@ fn all_nine_providers_build_requests_and_parse_responses() {
     assert_eq!(openai_req.url, "https://api.openai.com/v1/audio/speech");
     assert!(!openai_req.allows_redirects);
 
-    base_cfg.provider = VoiceProvider::Grok;
-    base_cfg.voice_id = "ara".into();
-    base_cfg.target_language = "ja-JP".into();
-    base_cfg.speed = 2.0;
-    let grok_req = build_provider_request(&base_cfg).unwrap();
-    let grok_body = grok_req.body_json.unwrap();
-    assert!(grok_body.get("model").is_none());
-    assert_eq!(grok_body["language"], "ja");
-    assert_eq!(grok_body["speed"], 1.5);
-
-    base_cfg.provider = VoiceProvider::Mimo;
-    let mimo_req = build_provider_request(&base_cfg).unwrap();
+    base_cfg.provider = VoiceProvider::Gemini;
+    base_cfg.voice_id = "Kore".into();
+    let gemini_req = build_provider_request(&base_cfg).unwrap();
     assert_eq!(
-        mimo_req.headers.get("api-key").map(String::as_str),
+        gemini_req.headers.get("x-goog-api-key").map(String::as_str),
         Some("sk-test")
     );
-    assert!(!mimo_req.headers.contains_key("Authorization"));
+    assert!(!gemini_req.headers.contains_key("Authorization"));
+
+    base_cfg.provider = VoiceProvider::Minimax;
+    base_cfg.voice_id = "female-shaonv".into();
+    base_cfg.target_language = "ko-KR".into();
+    let minimax_req = build_provider_request(&base_cfg).unwrap();
+    let minimax_body = minimax_req.body_json.unwrap();
+    assert_eq!(minimax_body["language_boost"], "Korean");
+
+    base_cfg.provider = VoiceProvider::Qwen;
+    base_cfg.voice_id = "Cherry".into();
+    let qwen_req = build_provider_request(&base_cfg).unwrap();
+    assert_eq!(qwen_req.ws_text_frames.len(), 3);
+
+    base_cfg.provider = VoiceProvider::Doubao;
+    base_cfg.voice_id = "zh_female_vv_uranus_bigtts".into();
+    let doubao_req = build_provider_request(&base_cfg).unwrap();
+    assert_eq!(
+        doubao_req.headers.get("X-Api-Key").map(String::as_str),
+        Some("sk-test")
+    );
 
     base_cfg.provider = VoiceProvider::Deepseek;
     base_cfg.voice_id = "stella".into();
@@ -156,27 +166,25 @@ fn binary_providers_parse_raw_bytes_and_frames_without_base64() {
     use crate::providers::wire::ProviderWireResponse;
     use crate::providers::wire_parse::{parse_provider_response, parse_provider_response_owned};
 
-    for provider in [VoiceProvider::Openai, VoiceProvider::Grok] {
-        let raw_mp3 = vec![0xFF, 0xFB, 0x90, 0x64, 0x11, 0x22];
-        let raw_ptr = raw_mp3.as_ptr();
-        let resp = ProviderWireResponse {
-            http_status: 200,
-            body_bytes: Some(raw_mp3.clone()),
-            ..ProviderWireResponse::default()
-        };
-        assert!(resp.body_base64.is_none());
-        assert!(resp.ws_binary_frames_base64.is_empty());
-        assert_eq!(parse_provider_response(provider, &resp).unwrap(), raw_mp3);
+    let raw_mp3 = vec![0xFF, 0xFB, 0x90, 0x64, 0x11, 0x22];
+    let raw_ptr = raw_mp3.as_ptr();
+    let resp = ProviderWireResponse {
+        http_status: 200,
+        body_bytes: Some(raw_mp3.clone()),
+        ..ProviderWireResponse::default()
+    };
+    assert!(resp.body_base64.is_none());
+    assert!(resp.ws_binary_frames_base64.is_empty());
+    assert_eq!(parse_provider_response(VoiceProvider::Openai, &resp).unwrap(), raw_mp3);
 
-        let owned_resp = ProviderWireResponse {
-            http_status: 200,
-            body_bytes: Some(raw_mp3),
-            ..ProviderWireResponse::default()
-        };
-        let moved = parse_provider_response_owned(provider, owned_resp).unwrap();
-        assert_eq!(moved.as_ptr(), raw_ptr);
-        assert_eq!(moved, vec![0xFF, 0xFB, 0x90, 0x64, 0x11, 0x22]);
-    }
+    let owned_resp = ProviderWireResponse {
+        http_status: 200,
+        body_bytes: Some(raw_mp3),
+        ..ProviderWireResponse::default()
+    };
+    let moved = parse_provider_response_owned(VoiceProvider::Openai, owned_resp).unwrap();
+    assert_eq!(moved.as_ptr(), raw_ptr);
+    assert_eq!(moved, vec![0xFF, 0xFB, 0x90, 0x64, 0x11, 0x22]);
 
     let deepseek_resp = ProviderWireResponse {
         http_status: 200,

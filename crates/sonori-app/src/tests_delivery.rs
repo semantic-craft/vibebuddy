@@ -323,7 +323,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     let mut initial = BTreeMap::new();
     initial.insert(
         bundle_loc.clone(),
-        r#"{"version":1,"voice":{"grok":"xai-persisted"}}"#.to_string(),
+        r#"{"version":1,"voice":{"qwen":"qwen-persisted"}}"#.to_string(),
     );
     initial.insert(openai_legacy.clone(), "legacy-oa".to_string());
     let backend = Arc::new(FailingVaultBackend {
@@ -383,7 +383,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         session.apply_runtime_event(ev, 200);
     }
     assert_eq!(
-        session.provider_states.get(&VoiceProvider::Grok),
+        session.provider_states.get(&VoiceProvider::Qwen),
         Some(&ProviderConnectionState::KeychainReadDenied)
     );
     assert_eq!(
@@ -394,7 +394,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     *backend.read_override.lock().unwrap() = None;
     cmd_tx
         .send(RuntimeCommand::RetryProviderCredential {
-            provider: VoiceProvider::Grok,
+            provider: VoiceProvider::Qwen,
         })
         .unwrap();
     std::thread::sleep(Duration::from_millis(40));
@@ -402,7 +402,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         session.apply_runtime_event(ev, 200);
     }
     assert_eq!(
-        session.provider_states.get(&VoiceProvider::Grok),
+        session.provider_states.get(&VoiceProvider::Qwen),
         Some(&ProviderConnectionState::Verified { env_managed: false })
     );
     assert_eq!(
@@ -417,7 +417,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     *backend.fail_delete.lock().unwrap() = Some(ERR_SEC_DECODE);
     cmd_tx
         .send(RuntimeCommand::DeleteProviderSecret {
-            provider: VoiceProvider::Grok,
+            provider: VoiceProvider::Qwen,
         })
         .unwrap();
     std::thread::sleep(Duration::from_millis(40));
@@ -437,7 +437,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     }
 
     assert_eq!(
-        session.provider_states.get(&VoiceProvider::Grok),
+        session.provider_states.get(&VoiceProvider::Qwen),
         Some(&ProviderConnectionState::Verified { env_managed: false })
     );
     assert_eq!(
@@ -450,10 +450,10 @@ fn credential_read_and_delete_errors_surface_explicitly() {
             .lock()
             .unwrap()
             .get(&bundle_loc)
-            .is_some_and(|raw| raw.contains("xai-persisted"))
+            .is_some_and(|raw| raw.contains("qwen-persisted"))
     );
     assert!(session.credential_error(VoiceProvider::Openai).is_some());
-    assert!(session.credential_error(VoiceProvider::Grok).is_some());
+    assert!(session.credential_error(VoiceProvider::Qwen).is_some());
     assert!(session.credential_error(VoiceProvider::Deepseek).is_some());
     assert!(session.last_error.is_some());
     session.clear_credential_error(VoiceProvider::Openai);

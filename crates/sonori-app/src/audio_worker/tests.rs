@@ -329,7 +329,6 @@ fn execute_http_wire_request_routes_binary_and_json_payloads_without_base64() {
         text: "Hello".into(),
         api_key: Some("sk-test".into()),
         target_language: "en-US".into(),
-        catalog_voice_language: None,
         model: None,
         instructions: None,
         speed: 1.0,

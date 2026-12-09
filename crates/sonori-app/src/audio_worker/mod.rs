@@ -162,7 +162,7 @@ pub fn execute_http_wire_request(
     let (body_text, body_bytes) = if status == 200
         && matches!(
             spec.provider,
-            VoiceProvider::Openai | VoiceProvider::Grok | VoiceProvider::Deepseek
+            VoiceProvider::Openai | VoiceProvider::Deepseek
         ) {
         (None, Some(raw_body))
     } else {
