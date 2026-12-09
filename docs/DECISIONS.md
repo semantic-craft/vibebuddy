@@ -1,6 +1,6 @@
-# Sonori 现行决策
+# VibeBuddy 现行决策
 
-只记录当前实现仍需遵守的取舍与架构不变量。历史版本说明见 [Releases](https://github.com/semantic-craft/sonori/releases)。
+只记录当前实现仍需遵守的取舍与架构不变量。历史版本说明见 [Releases](https://github.com/semantic-craft/vibebuddy/releases)。
 
 ## 架构分层与单一所有权
 
@@ -63,16 +63,16 @@
 
 ## 凭据安全、签名与隔离验收
 
-- **凭据与钥匙串访问**：`sonori-macos-sys` 中 `CredentialVault` 将全部服务商 API Key 合并存入单一 JSON 钥匙串条目（`com.sonori.agentvoice.credentials`，标签 `Sonori Credentials`），离开主线程执行异步读取（`DEFAULT_READ_TIMEOUT` 5 秒超时）并配合串行锁 `mutation_queue_lock`。遇到拒绝、超时或损坏时立即短路，绝不覆盖兄弟密钥。
-- **ACL 替换、旧版迁移与隔离凭据**：`KeychainBackend` 移除 `SecItemUpdate`，每次写入均通过 `SecItemDelete` + `SecItemAdd` 刷新 ACL，失败时回滚或保留内存恢复态；无感 `item_exists` 探测旧 `voice.*` / `text-service` 条目，启动至多自动迁移 1 项，其余待迁移项经单卡「重新读取」迁移并在删除或迁入后清理旧条目；`KeychainStoragePolicy` 在持有 `keychain-access-groups` 与 Profile 前默认使用传统文件钥匙串；隔离与 QA 模式切换为 `VerificationRuntime` 下的 `InMemoryKeychainBackend`，生产版不编入开发凭据入口。
-- **签名与日常安装**：日常安装必须沿用固定证书签名，`stable-sign-identity.sh` 与 `app-lifecycle.py install` 拒绝 ad-hoc 签名与更换已有身份。公开发行单独使用 Developer ID、hardened runtime、公证与 stapling。
+- **凭据与钥匙串访问**：`sonori-macos-sys` 中 `CredentialVault` 将全部服务商 API Key 合并存入单一 JSON 钥匙串条目（`com.vibebuddy.mac.credentials`，标签 `VibeBuddy Credentials`，首次升级自动从旧版 `com.sonori.agentvoice.credentials` 迁入），离开主线程执行异步读取（`DEFAULT_READ_TIMEOUT` 5 秒超时）并配合串行锁 `mutation_queue_lock`。遇到拒绝、超时或损坏时立即短路，绝不覆盖兄弟密钥。
+- **ACL 替换、旧版迁移与隔离凭据**：`KeychainBackend` 移除 `SecItemUpdate`，每次写入均通过 `SecItemDelete` + `SecItemAdd` 刷新 ACL，失败时回滚或保留内存恢复态；无感 `item_exists` 探测旧 `com.sonori.agentvoice.*` / `voice.*` / `text-service` 条目并自动迁入；`KeychainStoragePolicy` 在持有 `keychain-access-groups` 与 Profile 前默认使用传统文件钥匙串；隔离与 QA 模式切换为 `VerificationRuntime` 下的 `InMemoryKeychainBackend`，生产版不编入开发凭据入口。
+- **签名与日常安装**：签名身份与 Provisioning Profile 匹配统一由 `scripts/resolve-signing.py` 裁决，硬性校验签名证书 SHA-1 属于 Profile 的 `DeveloperCertificates`、Direct/Dev 类型匹配、有效期与非 Direct Profile 的本机 UDID，绝不嵌入失配 Profile。`stable-sign-identity.sh`、`build-app.sh`、`notarize-release.sh` 与 `app-lifecycle.py install` 均复用该单一真相源并拒绝 ad-hoc 签名或更换已有日常身份；公开发行强制校验 Developer ID、Direct Profile、CloudKit/Keychain entitlements、公证与 stapling。
 - **隔离验收**：统一通过 `app-lifecycle.py` 启动独立 QA 实例，使用临时数据、独立偏好、内存凭据与独占锁，退出即自动清理。首次引导只观察 fixture。旧包比源码早时拒绝运行；测试不能从“正在测试”推断成功，fixture、真实服务、原生播放与人耳确认四者分别记录。
 
 ## 原生 GitHub Releases 自动更新
 
-- **网络边界与安全解包**：`sonori-app::updater` 运行独立后台更新线程，复用 `MacosHttpClient`。主机白名单严格限定 GitHub 官方域名与 443 端口，最多 5 跳 HTTPS 重定向，拒绝用户信息与协议相对路径；解包前比对 SHA-256 摘要，在专属 0700 临时目录内解包并拒绝符号链接越界。
+- **网络边界与安全解包**：`sonori-app::updater` 运行独立后台更新线程，复用 `MacosHttpClient`。主机白名单严格限定 GitHub 官方域名（`semantic-craft/vibebuddy`）与 443 端口，最多 5 跳 HTTPS 重定向，拒绝用户信息与协议相对路径；解包前比对 SHA-256 摘要，在专属 0700 临时目录内解包并拒绝符号链接越界。
 - **签名门禁与更新锁定**：通过 `codesign` 与 `spctl` 校验候选包 Developer ID 证书、公证状态与指定要求一致性；只读卷、非标准路径、双重日常安装、隔离 QA、Ad-hoc 签名或本地 Apple Development 签名自动锁定应用内原位替换并说明原因。
-- **原子替换与备份**：替换前在同级 `.Sonori-backups` 生成 `.zip` 备份并保留最近 3 份，通过 `/usr/bin/lockf` 锁定 `.sonori-install.lock` 原子替换，注销暂存包 LaunchServices 注册并在干净登录环境中重启。
+- **原子替换与备份**：替换前在同级 `.VibeBuddy-backups` 生成 `.zip` 备份并保留最近 3 份，通过 `/usr/bin/lockf` 锁定 `.sonori-install.lock` 原子替换，注销暂存包 LaunchServices 注册并在干净登录环境中重启。
 - **关于面板同源呈现**：更新状态机与 `auto_check_updates` 开关统一纳入 `WorkbenchSnapshot.settings.about`，由 `AboutSettingsView` 呈现，与菜单栏更新提示同源驱动。
 
 ## 常驻性能与增量投影

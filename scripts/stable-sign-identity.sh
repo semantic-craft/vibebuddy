@@ -2,15 +2,12 @@
 # Prints the signing identity for a build that will be installed as the daily App.
 # Keychain items and privacy grants trust the App's designated requirement; ad hoc
 # signing ties it to the per-build cdhash, so every reinstall asks for the login
-# password again. SONORI_SIGN_IDENTITY overrides the default:
-# the first "Apple Development" identity in the login keychain.
+# password again.
 set -euo pipefail
 identity="${SONORI_SIGN_IDENTITY:-auto}"
-if [[ "$identity" == auto ]]; then
-  identity=$(security find-identity -v -p codesigning | sed -nE 's/.*"(Apple Development: [^"]+)".*/\1/p' | head -1)
-fi
-if [[ -z "$identity" || "$identity" == - ]]; then
-  echo "No stable signing identity: a daily install needs an Apple Development (or other certificate) identity; set SONORI_SIGN_IDENTITY." >&2
+if [[ "$identity" == - ]]; then
+  echo "No stable signing identity: a daily install needs a certificate identity; set SONORI_SIGN_IDENTITY." >&2
   exit 2
 fi
-printf '%s\n' "$identity"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+exec python3 -B "$script_dir/resolve-signing.py" --identity "$identity" --format identity

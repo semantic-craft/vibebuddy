@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove only Sonori's known build/rollback launch entries; never edit bundles."""
+"""Remove only VibeBuddy's known build/rollback launch entries; never edit bundles."""
 import argparse
 from pathlib import Path
 import plistlib
@@ -69,7 +69,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--generated", choices=["standard"], help="Build hook: unregister only this generated output")
     mode.add_argument("--installed", help="Installation/acceptance finish: register this installed App and unregister this checkout's outputs")
-    parser.add_argument("--retired-app", action="append", default=[], help="Explicit historical bundle under ~/Applications/.Sonori-backups; no discovery or deletion")
+    parser.add_argument("--retired-app", action="append", default=[], help="Explicit historical bundle under ~/Applications/.VibeBuddy-backups; no discovery or deletion")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.retired_app and not args.installed:

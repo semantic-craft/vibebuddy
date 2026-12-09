@@ -15,7 +15,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-APP = ROOT / "dist/Sonori.app"
+APP = ROOT / "dist/VibeBuddy.app"
 LIFECYCLE = ROOT / "scripts/app-lifecycle.py"
 INSTALLER = ROOT / "scripts/sonori-hooks.py"
 
@@ -82,13 +82,13 @@ def main() -> int:
         )
         hooks_json_path = data / ".gemini/config/hooks.json"
         hooks_cfg = json.loads(hooks_json_path.read_text(encoding="utf-8"))
-        if sorted(hooks_cfg.get("sonori", {}).keys()) != ["Stop"]:
+        if sorted(hooks_cfg.get("vibebuddy", {}).keys()) != ["Stop"]:
             raise RuntimeError(f"unexpected Antigravity hooks.json: {hooks_cfg!r}")
 
-        token_file = data / "Library/Application Support/Sonori/hook-token"
-        hook_script = data / "Library/Application Support/Sonori/bin/sonori-hook.sh"
+        token_file = data / "Library/Application Support/VibeBuddy/hook-token"
+        hook_script = data / "Library/Application Support/VibeBuddy/bin/vibebuddy-hook.sh"
         if not token_file.is_file() or not hook_script.is_file():
-            raise RuntimeError("sonori-hooks.py did not create hook-token and sonori-hook.sh")
+            raise RuntimeError("sonori-hooks.py did not create hook-token and vibebuddy-hook.sh")
 
         port = free_port()
         status_file = data / "hook-preview-status.json"

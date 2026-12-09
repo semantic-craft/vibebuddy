@@ -4,6 +4,8 @@ import sys
 sys.dont_write_bytecode = True
 
 import importlib.util
+import datetime
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 import fcntl
 
@@ -433,9 +436,329 @@ class EntryContractTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         for name in ('README.md', 'AGENTS.md', 'docs/INSTALL.md'):
             text = (root / name).read_text()
-            self.assertNotIn('open dist/Sonori.app', text, name)
-            self.assertNotIn('open -n dist/Sonori.app', text, name)
             self.assertIn('app-lifecycle.py run', text, name)
+        forbidden = (
+            'dist/Sonori.app',
+            'Applications/Sonori.app',
+            'open dist/VibeBuddy.app',
+            'open -n dist/VibeBuddy.app',
+            'open dist/Sonori.app',
+            'open -n dist/Sonori.app',
+        )
+        targets = (
+            'AGENTS.md',
+            'README.md',
+            'docs/INSTALL.md',
+            'docs/ARCHITECTURE.md',
+            'scripts/notarize-release.sh',
+            'scripts/verify-antigravity.py',
+            'scripts/test-app-lifecycle-native.py',
+        )
+        for name in targets:
+            text = (root / name).read_text()
+            for token in forbidden:
+                self.assertNotIn(token, text, f'{name} contains forbidden {token!r}')
+
+
+class DockCleanupTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.daily = self.root / 'Applications/VibeBuddy.app'
+        self.daily.mkdir(parents=True)
+        self.dock_fixture = {
+            'persistent-apps': [
+                {
+                    'tile-data': {
+                        'file-label': 'Safari',
+                        'bundle-identifier': 'com.apple.Safari',
+                        'file-data': {'_CFURLString': 'file:///Applications/Safari.app/'},
+                    }
+                },
+                {
+                    'tile-data': {
+                        'file-label': 'Sonori',
+                        'bundle-identifier': 'com.sonori.agentvoice',
+                        'book': b'stale-bookmark-bytes',
+                        'file-mod-date': 12345,
+                        'parent-mod-date': 67890,
+                        'file-data': {
+                            '_CFURLString': 'file:///Users/fixture/Applications/Sonori.app/',
+                            '_CFURLAliasData': b'stale-alias-bytes',
+                        },
+                    }
+                },
+                {
+                    'tile-data': {
+                        'file-label': 'Old Path Only',
+                        'bundle-identifier': '',
+                        'file-data': {'_CFURLString': 'file:///Applications/Sonori.app'},
+                    }
+                },
+            ]
+        }
+
+    def test_plan_remove_drops_legacy_preserves_others_and_is_idempotent(self):
+        updated, matched = life.plan_dock_cleanup(self.dock_fixture, 'remove', None)
+        self.assertEqual(len(matched), 2)
+        self.assertEqual(len(updated['persistent-apps']), 1)
+        self.assertEqual(updated['persistent-apps'][0]['tile-data']['bundle-identifier'], 'com.apple.Safari')
+        again, matched_again = life.plan_dock_cleanup(updated, 'remove', None)
+        self.assertEqual(matched_again, [])
+        self.assertEqual(again, updated)
+
+    def test_plan_replace_rewrites_first_strips_bookmarks_deduplicates_and_is_idempotent(self):
+        with self.assertRaisesRegex(ValueError, 'daily VibeBuddy.app'):
+            life.plan_dock_cleanup(self.dock_fixture, 'replace', None)
+        updated, matched = life.plan_dock_cleanup(self.dock_fixture, 'replace', self.daily)
+        self.assertEqual(len(matched), 2)
+        self.assertEqual(len(updated['persistent-apps']), 2)
+        self.assertEqual(updated['persistent-apps'][0]['tile-data']['bundle-identifier'], 'com.apple.Safari')
+        replaced = updated['persistent-apps'][1]['tile-data']
+        self.assertEqual(replaced['file-label'], 'VibeBuddy')
+        self.assertEqual(replaced['bundle-identifier'], 'com.vibebuddy.mac')
+        self.assertEqual(replaced['file-data']['_CFURLString'], f'file://{self.daily}/')
+        self.assertNotIn('book', replaced)
+        self.assertNotIn('file-mod-date', replaced)
+        self.assertNotIn('parent-mod-date', replaced)
+        self.assertNotIn('_CFURLAliasData', replaced['file-data'])
+        again, matched_again = life.plan_dock_cleanup(updated, 'replace', self.daily)
+        self.assertEqual(matched_again, [])
+        self.assertEqual(again, updated)
+
+    def test_plan_replace_drops_legacy_when_vibebuddy_tile_already_exists(self):
+        dock_with_vb = {
+            'persistent-apps': [
+                {
+                    'tile-data': {
+                        'file-label': 'VibeBuddy',
+                        'bundle-identifier': 'com.vibebuddy.mac',
+                        'file-data': {'_CFURLString': f'file://{self.daily}/'},
+                    }
+                },
+                *self.dock_fixture['persistent-apps'],
+            ]
+        }
+        updated, matched = life.plan_dock_cleanup(dock_with_vb, 'replace', self.daily)
+        self.assertEqual(len(matched), 2)
+        bids = [t['tile-data']['bundle-identifier'] for t in updated['persistent-apps']]
+        self.assertEqual(bids, ['com.vibebuddy.mac', 'com.apple.Safari'])
+
+    def test_clean_dock_preview_noop_and_apply_backup_flow(self):
+        with patch.object(Path, 'home', return_value=self.root), \
+             patch.object(life, 'SYSTEM_APP', self.root / 'System/VibeBuddy.app'), \
+             patch.object(life, 'command') as cmd:
+            with patch.object(life, 'export_dock_plist', return_value=self.dock_fixture):
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    self.assertEqual(life.clean_dock(mode='remove', apply=False), 0)
+                self.assertIn('Preview only', buf.getvalue())
+                cmd.assert_not_called()
+
+            clean_fixture = {'persistent-apps': [self.dock_fixture['persistent-apps'][0]]}
+            with patch.object(life, 'export_dock_plist', return_value=clean_fixture):
+                self.assertEqual(life.clean_dock(mode='remove', apply=True), 0)
+                cmd.assert_not_called()
+
+            with patch.object(life, 'export_dock_plist', side_effect=[self.dock_fixture, clean_fixture]):
+                self.assertEqual(life.clean_dock(mode='remove', apply=True), 0)
+            backups = list((self.root / 'Applications/.VibeBuddy-backups').glob('dock-pre-cleanup-*.plist'))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(plistlib.loads(backups[0].read_bytes()), self.dock_fixture)
+            self.assertEqual(cmd.call_args_list[0].args[:3], ('/usr/bin/defaults', 'import', 'com.apple.dock'))
+            self.assertEqual(cmd.call_args_list[1].args, ('/usr/bin/killall', 'Dock'))
+
+
+class DoctorTests(unittest.TestCase):
+    def test_entitlements_plist_parses_xml_and_validate_entitlements_dict_checks_schema(self):
+        xml = plistlib.dumps(
+            {
+                'com.apple.developer.icloud-container-identifiers': ['iCloud.com.vibebuddy.app'],
+                'com.apple.developer.icloud-services': ['CloudKit'],
+                'com.apple.developer.icloud-container-environment': 'Production',
+                'keychain-access-groups': ['LQAVR62TK2.com.vibebuddy.mac'],
+            },
+            fmt=plistlib.FMT_XML,
+        )
+        proc = subprocess.CompletedProcess(['codesign'], 0, b'header\n' + xml, b'')
+        with patch.object(life.subprocess, 'run', return_value=proc) as run:
+            parsed = life.entitlements_plist(Path('/tmp/VibeBuddy.app'))
+        self.assertEqual(run.call_args.args[0], ['/usr/bin/codesign', '-d', '--entitlements', ':-', '/tmp/VibeBuddy.app'])
+        self.assertEqual(life.validate_entitlements_dict(parsed), [])
+        self.assertNotEqual(life.validate_entitlements_dict({**parsed, 'com.apple.developer.icloud-services': []}), [])
+
+    def test_parse_lsregister_bundles_extracts_top_level_entries(self):
+        dump = (
+            '--------------------------------------------------------------------------------\n'
+            'bundle id:                  VibeBuddy (0x16834)\n'
+            'path:                       /Users/fixture/Applications/VibeBuddy.app (0x18b94)\n'
+            'identifier:                 com.vibebuddy.mac\n'
+            '\tclaim id: 1\n'
+            '\tidentifier:             public.json\n'
+            '--------------------------------------------------------------------------------\n'
+            'path:                       /tmp/checkout/dist/VibeBuddy.app (0x99)\n'
+            'identifier:                 com.vibebuddy.mac\n'
+        )
+        self.assertEqual(
+            life.parse_lsregister_bundles(dump),
+            [
+                ('com.vibebuddy.mac', '/Users/fixture/Applications/VibeBuddy.app'),
+                ('com.vibebuddy.mac', '/tmp/checkout/dist/VibeBuddy.app'),
+            ],
+        )
+
+    def test_doctor_exit_codes_and_json_aggregation(self):
+        all_pass = [
+            {'name': f'check_{i}', 'ok': True, 'detail': 'ok', 'fix': ''}
+            for i in range(7)
+        ]
+        with patch.object(life, 'collect_doctor_checks', return_value=all_pass):
+            text_out = io.StringIO()
+            with redirect_stdout(text_out):
+                self.assertEqual(life.doctor(as_json=False), 0)
+            self.assertIn('doctor: 7/7 GREEN', text_out.getvalue())
+
+            json_out = io.StringIO()
+            with redirect_stdout(json_out):
+                self.assertEqual(life.doctor(as_json=True), 0)
+            payload = json.loads(json_out.getvalue())
+            self.assertTrue(payload['ok'])
+            self.assertEqual(payload['passed'], 7)
+            self.assertEqual(payload['total'], 7)
+
+        one_fail = list(all_pass)
+        one_fail[5] = {
+            'name': 'dock_clean',
+            'ok': False,
+            'detail': '1 legacy Sonori Dock tile(s) present',
+            'fix': 'python3 scripts/app-lifecycle.py clean-dock --mode remove --apply',
+        }
+        with patch.object(life, 'collect_doctor_checks', return_value=one_fail):
+            text_out = io.StringIO()
+            with redirect_stdout(text_out):
+                self.assertEqual(life.doctor(as_json=False), 1)
+            output = text_out.getvalue()
+            self.assertIn('[FAIL] dock_clean:', output)
+            self.assertIn('clean-dock --mode remove --apply', output)
+            self.assertIn('doctor: 6/7 FAILED', output)
+
+            json_out = io.StringIO()
+            with redirect_stdout(json_out):
+                self.assertEqual(life.doctor(as_json=True), 1)
+            payload = json.loads(json_out.getvalue())
+            self.assertFalse(payload['ok'])
+            self.assertEqual(payload['passed'], 6)
+
+    def test_collect_doctor_checks_evaluates_all_seven_invariants(self):
+        resolver = life._load_resolve_signing()
+        valid_profile = resolver.ProvisioningProfile(
+            path=Path('/tmp/embedded.provisionprofile'),
+            name='Mac Team Direct Provisioning Profile: com.vibebuddy.mac',
+            app_id='LQAVR62TK2.com.vibebuddy.mac',
+            team_id='LQAVR62TK2',
+            is_direct=True,
+            provisions_all_devices=True,
+            provisioned_devices=(),
+            cert_sha1s=('ABCD' * 10,),
+            expiration_utc=datetime.datetime(2044, 9, 26, tzinfo=datetime.timezone.utc),
+            icloud_containers=('iCloud.com.vibebuddy.app',),
+        )
+        valid_ent = {
+            'com.apple.developer.icloud-container-identifiers': ['iCloud.com.vibebuddy.app'],
+            'com.apple.developer.icloud-services': ['CloudKit'],
+            'com.apple.developer.icloud-container-environment': 'Production',
+            'keychain-access-groups': ['LQAVR62TK2.com.vibebuddy.mac'],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            daily = root / 'Applications/VibeBuddy.app'
+            (daily / 'Contents/MacOS').mkdir(parents=True)
+            (daily / 'Contents/MacOS/VibeBuddy').write_text('bin')
+            (daily / 'Contents/Info.plist').write_bytes(plistlib.dumps({
+                'CFBundleIdentifier': 'com.vibebuddy.mac',
+                'CFBundleExecutable': 'VibeBuddy',
+                'CFBundleShortVersionString': '2.0.0',
+                'CFBundleVersion': '75',
+            }))
+            (daily / 'Contents/embedded.provisionprofile').write_bytes(b'profile')
+            vb_support = root / 'Library/Application Support/VibeBuddy'
+            vb_support.mkdir(parents=True)
+            (vb_support / 'state.json').write_text('{}')
+            legacy_support = root / 'Library/Application Support/Sonori'
+            legacy_support.mkdir(parents=True)
+            (legacy_support / 'state.json').write_text('{}')
+
+            ok_codesign = subprocess.CompletedProcess(['codesign'], 0, '', '')
+            ls_text = (
+                '--------------------------------------------------------------------------------\n'
+                f'path:                       {daily} (0x1)\n'
+                'identifier:                 com.vibebuddy.mac\n'
+            )
+            with patch.object(Path, 'home', return_value=root), \
+                 patch.object(life, 'SYSTEM_APP', root / 'System/VibeBuddy.app'), \
+                 patch.object(life, 'LEGACY_SYSTEM_APP', root / 'System/Sonori.app'), \
+                 patch.object(life.subprocess, 'run', return_value=ok_codesign), \
+                 patch.object(life, 'requirement', return_value=STABLE), \
+                 patch.object(life, 'signing_cert_sha1', return_value='ABCD' * 10), \
+                 patch.object(life, 'embedded_profile', return_value=valid_profile), \
+                 patch.object(life, 'entitlements_plist', return_value=valid_ent), \
+                 patch.object(life, 'lsregister_dump', return_value=ls_text), \
+                 patch.object(life, 'processes', return_value=[9001]), \
+                 patch.object(life, 'login_environment', return_value={'HOME': str(root), 'PATH': '/usr/bin'}), \
+                 patch.object(life, 'environment_names', return_value={'HOME', 'PATH', 'XPC_FLAGS'}), \
+                 patch.object(life, 'hook_listener_pids', return_value=[(9001, 'TCP 127.0.0.1:9876 (LISTEN)')]), \
+                 patch.object(life, 'export_dock_plist', return_value={'persistent-apps': []}):
+                checks = life.collect_doctor_checks()
+                self.assertEqual(len(checks), 7)
+                self.assertTrue(all(c['ok'] for c in checks), checks)
+
+            bad_profile = resolver.ProvisioningProfile(
+                path=Path('/tmp/embedded.provisionprofile'),
+                name='Expired Wrong Profile',
+                app_id='OTHERTEAM1.com.other.mac',
+                team_id='LQAVR62TK2',
+                is_direct=True,
+                provisions_all_devices=True,
+                provisioned_devices=(),
+                cert_sha1s=('ABCD' * 10,),
+                expiration_utc=datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc),
+                icloud_containers=('iCloud.com.other.app',),
+            )
+            bad_ent = {
+                'com.apple.developer.icloud-container-identifiers': ['iCloud.com.vibebuddy.app'],
+                'com.apple.developer.icloud-services': ['CloudKit'],
+                'com.apple.developer.icloud-container-environment': 'Development',
+                'keychain-access-groups': [],
+            }
+            with patch.object(Path, 'home', return_value=root), \
+                 patch.object(life, 'SYSTEM_APP', root / 'System/VibeBuddy.app'), \
+                 patch.object(life, 'LEGACY_SYSTEM_APP', root / 'System/Sonori.app'), \
+                 patch.object(life.subprocess, 'run', return_value=ok_codesign), \
+                 patch.object(life, 'requirement', return_value=STABLE), \
+                 patch.object(life, 'signing_cert_sha1', return_value='DEAD' * 10), \
+                 patch.object(life, 'embedded_profile', return_value=bad_profile), \
+                 patch.object(life, 'entitlements_plist', return_value=bad_ent), \
+                 patch.object(life, 'lsregister_dump', return_value=ls_text), \
+                 patch.object(life, 'processes', return_value=[9001, 9002]), \
+                 patch.object(life, 'login_environment', return_value={'HOME': str(root), 'PATH': '/usr/bin'}), \
+                 patch.object(life, 'environment_names', side_effect=[{'HOME', 'PATH'}, {'HOME', 'PATH', 'XAI_API_KEY'}]), \
+                 patch.object(life, 'hook_listener_pids', return_value=[]), \
+                 patch.object(life, 'export_dock_plist', return_value={'persistent-apps': []}):
+                checks = {c['name']: c for c in life.collect_doctor_checks()}
+                sig_detail = checks['signature_and_entitlements']['detail']
+                self.assertFalse(checks['signature_and_entitlements']['ok'])
+                self.assertIn('expired', sig_detail)
+                self.assertIn('does not match com.vibebuddy.mac', sig_detail)
+                self.assertIn('missing iCloud.com.vibebuddy.app', sig_detail)
+                self.assertIn('not in embedded provisioning profile', sig_detail)
+                self.assertIn('must be Production', sig_detail)
+                self.assertIn('keychain-access-groups empty or missing', sig_detail)
+                rt_detail = checks['runtime_process']['detail']
+                self.assertFalse(checks['runtime_process']['ok'])
+                self.assertIn('duplicate running daily instances', rt_detail)
+                self.assertIn('pid 9002 has non-login env vars: XAI_API_KEY', rt_detail)
+                self.assertIn('127.0.0.1:9876', rt_detail)
 
 
 class HookPreviewTests(unittest.TestCase):
