@@ -48,6 +48,8 @@ public final class SonoriBridge {
     public let lastErrorStore: SurfaceStore<String?>
     public let mobileSyncStore: SurfaceStore<MobileSyncSurfaceState>
     public let mobilePublisher: CloudKitBroadcastPublisher
+    public let loginItemStore: SurfaceStore<LoginItemSurfaceState>
+    public let loginItemController: LoginItemController
     public private(set) var lastPolledRevision: UInt64 = 0
     public private(set) var snapshotDecodeCount: Int = 0
 
@@ -103,8 +105,38 @@ public final class SonoriBridge {
             isAvailable: publisher.isAvailable,
             statusText: publisher.initialStatusText
         ))
+        let initialLoginItemStore = SurfaceStore(LoginItemSurfaceState(
+            state: .off,
+            registrationAllowed: false
+        ))
+        self.loginItemStore = initialLoginItemStore
+        let loginController = LoginItemController.live(
+            isIsolated: isIsolatedSession,
+            onStateChange: { nextState in
+                initialLoginItemStore.update(nextState)
+            }
+        )
+        self.loginItemController = loginController
+        initialLoginItemStore.update(loginController.surfaceState)
         self.lastPolledRevision = initial.revision
         self.snapshotDecodeCount = 1
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        let controller = loginItemController
+        Task { @MainActor [weak self] in
+            _ = await controller.setEnabled(enabled)
+            guard let self else { return }
+            self.send(.setLaunchAtLogin(self.loginItemStore.value.state == .enabled))
+        }
+    }
+
+    public func refreshLoginItemState() {
+        loginItemController.refresh()
+        let isEnabled = loginItemStore.value.state == .enabled
+        if snapshot.settings.general.launchAtLogin != isEnabled {
+            send(.setLaunchAtLogin(isEnabled))
+        }
     }
 
     public func setMobileSyncEnabled(_ enabled: Bool) {

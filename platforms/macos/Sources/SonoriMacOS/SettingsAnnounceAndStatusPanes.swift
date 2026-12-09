@@ -60,7 +60,7 @@ struct StatusSettingsPane: View {
                 Text("收件箱保留 \(status.retainedReportsCount) 条")
                 Text("会话上限 \(status.maxSessionsLimit)")
                 Text("单会话上限 \(status.maxReportsPerSession)")
-                Text(status.boundHookPort.map { "监听端口 127.0.0.1:\($0)" } ?? "本地监听未绑定")
+                Text(status.boundHookPort.map(Self.hookPortText) ?? "本地监听未绑定")
             }
             .font(.system(size: 12, weight: .medium).monospacedDigit())
             if let error = status.lastError, !error.isEmpty {
@@ -98,5 +98,9 @@ struct StatusSettingsPane: View {
                 .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base).fill(CalmNativeTheme.Surface.card(colorScheme)))
             }
         }
+    }
+
+    static func hookPortText(_ port: UInt16) -> String {
+        "监听端口 127.0.0.1:\(String(port))"
     }
 }

@@ -6,6 +6,20 @@ struct GeneralSettingsPane: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var mobileSync: MobileSyncSurfaceState { bridge.mobileSyncStore.value }
+    private var loginItem: LoginItemSurfaceState { bridge.loginItemStore.value }
+
+    private var loginItemCaption: String {
+        if !loginItem.message.isEmpty {
+            return loginItem.message
+        }
+        if loginItem.state == .needsApproval {
+            return loginItem.state.label
+        }
+        if !loginItem.registrationAllowed {
+            return "请将 VibeBuddy 安装到 Applications 目录后启用登录时启动。"
+        }
+        return loginItem.state.label
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.md) {
@@ -34,14 +48,38 @@ struct GeneralSettingsPane: View {
                 )
             )
             .accessibilityIdentifier("sonori.settings.hideMenuBar")
-            Toggle(
-                "登录时自动启动 VibeBuddy",
-                isOn: Binding(
-                    get: { general.launchAtLogin },
-                    set: { bridge.send(.setLaunchAtLogin($0)) }
+            VStack(alignment: .leading, spacing: CalmNativeTheme.Space.xs) {
+                Toggle(
+                    "登录时自动启动 VibeBuddy",
+                    isOn: Binding(
+                        get: { loginItem.state == .enabled },
+                        set: { bridge.setLaunchAtLogin($0) }
+                    )
                 )
-            )
-            .accessibilityIdentifier("sonori.settings.itemToggle")
+                .disabled(loginItem.busy || (!loginItem.registrationAllowed && loginItem.state == .off))
+                .accessibilityIdentifier("sonori.settings.itemToggle")
+
+                if !loginItem.registrationAllowed || loginItem.state == .needsApproval || !loginItem.message.isEmpty {
+                    HStack(spacing: CalmNativeTheme.Space.sm) {
+                        Text(loginItemCaption)
+                            .font(.system(size: 12))
+                            .foregroundStyle(
+                                loginItem.state == .needsApproval
+                                    ? CalmNativeTheme.Surface.caution(colorScheme)
+                                    : .secondary
+                            )
+                            .accessibilityIdentifier("vibebuddy.settings.loginItemStatus")
+                        if loginItem.state == .needsApproval {
+                            Spacer()
+                            Button("打开登录项设置") {
+                                bridge.loginItemController.openSettings()
+                            }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("vibebuddy.settings.openLoginItems")
+                        }
+                    }
+                }
+            }
 
             Divider().opacity(CalmNativeTheme.Opacity.border)
 

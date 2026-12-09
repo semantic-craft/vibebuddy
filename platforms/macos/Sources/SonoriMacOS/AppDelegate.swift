@@ -113,6 +113,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         reconcile(with: bridge.snapshot)
     }
 
+    public func applicationDidBecomeActive(_ notification: Notification) {
+        bridge.refreshLoginItemState()
+    }
+
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }

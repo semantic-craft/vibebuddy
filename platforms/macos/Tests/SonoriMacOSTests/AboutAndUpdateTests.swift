@@ -125,4 +125,23 @@ final class AboutAndUpdateTests: XCTestCase {
         let unknownJson = #"{"status":"futureUnknownStatus","installPath":"/foo"}"#
         XCTAssertThrowsError(try JSONDecoder().decode(InstallEligibilitySnapshot.self, from: Data(unknownJson.utf8)))
     }
+
+    func testUpToDateTextUsesCurrentVersionInsteadOfOlderRemoteTag() {
+        XCTAssertEqual(
+            AboutSettingsView.upToDateText(currentVersion: "2.0.0", latestVersion: "0.19.2"),
+            "VibeBuddy 已是最新版本 (2.0.0)"
+        )
+        XCTAssertEqual(
+            AboutSettingsView.upToDateSummary(currentVersion: "2.0.0", latestVersion: "0.19.2"),
+            "已是最新版本 2.0.0"
+        )
+        XCTAssertFalse(
+            AboutSettingsView.upToDateText(currentVersion: "2.0.0", latestVersion: "0.19.2").contains("0.19.2")
+        )
+    }
+
+    func testHookPortTextFormatsWithoutLocaleGroupingSeparator() {
+        XCTAssertEqual(StatusSettingsPane.hookPortText(9876), "监听端口 127.0.0.1:9876")
+        XCTAssertFalse(StatusSettingsPane.hookPortText(9876).contains(","))
+    }
 }
