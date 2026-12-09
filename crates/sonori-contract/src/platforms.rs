@@ -42,12 +42,6 @@ pub fn canonical_platforms_slice() -> &'static [PlatformDescriptor] {
                 speaker_policy: SpeakerPolicy::Project,
             },
             PlatformDescriptor {
-                id: "grok-bot".into(),
-                name: "Grok Bot".into(),
-                requires_opt_in: true,
-                speaker_policy: SpeakerPolicy::Project,
-            },
-            PlatformDescriptor {
                 id: "herdr".into(),
                 name: "Herdr".into(),
                 requires_opt_in: true,
@@ -67,7 +61,6 @@ pub fn is_canonical_platform(id: &str) -> bool {
         "codex"
             | "deepseek-harness"
             | "antigravity"
-            | "grok-bot"
             | "herdr"
     )
 }
@@ -102,9 +95,7 @@ impl SpeakerIdentity {
     }
 
     pub fn is_project_speaker(&self) -> bool {
-        self.session_id.starts_with("project:")
-            || self.session_id.starts_with("bot:")
-            || self.session_id.contains('|')
+        self.session_id.starts_with("project:") || self.session_id.contains('|')
     }
 
     pub fn drag_token(&self) -> String {

@@ -3,7 +3,6 @@
     { "id": "codex", "name": "Codex", "requiresOptIn": false, "speakerPolicy": "project" },
     { "id": "deepseek-harness", "name": "DeepSeek Harness", "requiresOptIn": true, "speakerPolicy": "platform" },
     { "id": "antigravity", "name": "Antigravity", "requiresOptIn": true, "speakerPolicy": "project" },
-    { "id": "grok-bot", "name": "Grok Bot", "requiresOptIn": true, "speakerPolicy": "project" },
     { "id": "herdr", "name": "Herdr", "requiresOptIn": true, "speakerPolicy": "project" }
   ],
   "retentionLimits": {
@@ -24,14 +23,14 @@
       "enabled": [],
       "disabled": [],
       "expectedEnabledIds": ["codex"],
-      "expectedAwaitsOptInIds": ["deepseek-harness", "antigravity", "grok-bot", "herdr"]
+      "expectedAwaitsOptInIds": ["deepseek-harness", "antigravity", "herdr"]
     },
     {
       "description": "explicitly disabling codex and enabling antigravity",
       "enabled": ["antigravity"],
       "disabled": ["codex"],
       "expectedEnabledIds": ["antigravity"],
-      "expectedAwaitsOptInIds": ["deepseek-harness", "grok-bot", "herdr"]
+      "expectedAwaitsOptInIds": ["deepseek-harness", "herdr"]
     }
   ],
   "retentionVectors": [

@@ -11,7 +11,6 @@ pub const MAX_SESSION_ID_BYTES: usize = 512;
 pub const MAX_TURN_ID_BYTES: usize = 1024;
 pub const MAX_ANTIGRAVITY_TAIL_BYTES: usize = 1024 * 1024;
 pub const MAX_DSH_FRAME_BYTES: usize = 16 * 1024 * 1024;
-pub const MAX_GROK_BOT_BLOB_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_HERDR_LINE_BYTES: usize = 1024 * 1024;
 
 pub trait SourceDecoder {
@@ -29,16 +28,14 @@ pub enum PlatformId {
     Codex,
     DeepSeekHarness,
     Antigravity,
-    GrokBot,
     Herdr,
 }
 
 impl PlatformId {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 4] = [
         Self::Codex,
         Self::DeepSeekHarness,
         Self::Antigravity,
-        Self::GrokBot,
         Self::Herdr,
     ];
 
@@ -47,7 +44,6 @@ impl PlatformId {
             Self::Codex => "codex",
             Self::DeepSeekHarness => "deepseek-harness",
             Self::Antigravity => "antigravity",
-            Self::GrokBot => "grok-bot",
             Self::Herdr => "herdr",
         }
     }
@@ -57,7 +53,6 @@ impl PlatformId {
             "codex" => Some(Self::Codex),
             "deepseek-harness" => Some(Self::DeepSeekHarness),
             "antigravity" => Some(Self::Antigravity),
-            "grok-bot" => Some(Self::GrokBot),
             "herdr" => Some(Self::Herdr),
             _ => None,
         }
@@ -326,52 +321,6 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
         diff |= x ^ y;
     }
     diff == 0
-}
-
-pub fn base32_decode_utf8(encoded: &str) -> Option<String> {
-    let mut acc: u32 = 0;
-    let mut bits: u32 = 0;
-    let mut out = Vec::with_capacity((encoded.len() * 5) / 8);
-    for byte in encoded.bytes() {
-        if byte == b'=' {
-            continue;
-        }
-        let digit = match byte.to_ascii_uppercase() {
-            b'A'..=b'Z' => (byte.to_ascii_uppercase() - b'A') as u32,
-            b'2'..=b'7' => (byte - b'2' + 26) as u32,
-            _ => return None,
-        };
-        acc = (acc << 5) | digit;
-        bits += 5;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((acc >> bits) & 0xff) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-pub fn base32_encode_lower(text: &str) -> String {
-    const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
-    let mut out = String::with_capacity((text.len() * 8).div_ceil(5));
-    let mut buffer: u32 = 0;
-    let mut bits: u32 = 0;
-    for &byte in text.as_bytes() {
-        buffer = (buffer << 8) | (byte as u32);
-        bits += 8;
-        while bits >= 5 {
-            bits -= 5;
-            let idx = ((buffer >> bits) & 31) as usize;
-            out.push(ALPHABET[idx] as char);
-            buffer &= (1 << bits) - 1;
-        }
-    }
-    if bits > 0 {
-        let idx = ((buffer << (5 - bits)) & 31) as usize;
-        out.push(ALPHABET[idx] as char);
-    }
-    out
 }
 
 pub fn parse_iso8601_ms(raw: &str) -> Option<i64> {

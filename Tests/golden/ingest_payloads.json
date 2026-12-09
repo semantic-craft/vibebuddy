@@ -103,6 +103,19 @@
         "lastAssistantMessage": "Retired platform text"
       },
       "expectOutcome": "error"
+    },
+    {
+      "id": "grok-bot-retired-platform-rejected",
+      "agent": "grok-bot",
+      "event": "",
+      "receivedAtSecs": 1792411200,
+      "payload": {
+        "hookEventName": "Stop",
+        "sessionId": "bot-sess-1",
+        "promptId": "gb-1",
+        "lastAssistantMessage": "Retired grok-bot platform text"
+      },
+      "expectOutcome": "error"
     }
   ],
   "antigravityVectors": [
@@ -418,107 +431,6 @@
       "expectScanError": true
     }
   ],
-  "grokBotVectors": [
-    {
-      "id": "grok-bot-direct-roster-and-transcript-dedupe",
-      "sinceMs": 5000,
-      "account": "sand.client.slice.account.acct-42",
-      "bot": "bot-alpha",
-      "rosterBlob": {
-        "value": {
-          "rows": [
-            { "id": "bot-alpha", "name": "Alpha", "isGroup": false },
-            { "id": "group-beta", "name": "Group Chat", "isGroup": true }
-          ]
-        }
-      },
-      "transcriptBlob": {
-        "value": {
-          "entries": [
-            {
-              "id": "msg-old",
-              "seq": 1,
-              "timestampMs": 2000,
-              "kind": "message",
-              "role": "user",
-              "content": "Old question"
-            },
-            {
-              "id": "msg-user-2",
-              "seq": 2,
-              "timestampMs": 6000,
-              "kind": "message",
-              "role": "user",
-              "content": "Current question"
-            },
-            {
-              "id": "msg-streaming",
-              "seq": 3,
-              "timestampMs": 6100,
-              "kind": "message",
-              "role": "user",
-              "isStreaming": true,
-              "content": "Typing..."
-            },
-            {
-              "id": "msg-relayed",
-              "seq": 4,
-              "timestampMs": 6200,
-              "kind": "message",
-              "role": "user",
-              "fromAgent": "other-bot",
-              "content": "Relayed"
-            },
-            {
-              "id": "msg-bot-reply",
-              "seq": 5,
-              "timestampMs": 7000,
-              "kind": "send-message",
-              "message": {
-                "type": "text",
-                "content": "Alpha bot finished analysis."
-              }
-            }
-          ]
-        }
-      },
-      "expectedEvents": [
-        {
-          "nativeId": "bot:msg-bot-reply",
-          "speakerSession": "bot:bot-alpha",
-          "isOpening": false,
-          "body": "Alpha bot finished analysis."
-        }
-      ]
-    },
-    {
-      "id": "grok-bot-group-conversation-ignored",
-      "sinceMs": 5000,
-      "account": "sand.client.slice.account.acct-42",
-      "bot": "group-beta",
-      "rosterBlob": {
-        "value": {
-          "rows": [
-            { "id": "group-beta", "name": "Group Chat", "isGroup": true }
-          ]
-        }
-      },
-      "transcriptBlob": {
-        "value": {
-          "entries": [
-            {
-              "id": "msg-1",
-              "seq": 1,
-              "timestampMs": 6000,
-              "kind": "send-message",
-              "message": { "type": "text", "content": "Group message" }
-            }
-          ]
-        }
-      },
-      "expectedEvents": []
-    }
-  ],
   "herdrVectors": [
     {
       "id": "herdr-welcome-seed-and-state-machine-transitions",
@@ -701,6 +613,17 @@
         ["Content-Type", "application/json"]
       ],
       "body": "{\"hookEventName\":\"Stop\",\"sessionId\":\"grok-s1\",\"promptId\":\"gp-1\",\"lastAssistantMessage\":\"Retired\"}",
+      "expectedStatus": 422
+    },
+    {
+      "id": "http-422-retired-grok-bot-rejected",
+      "method": "POST",
+      "target": "/hook?agent=grok-bot",
+      "headers": [
+        ["Authorization", "Bearer test-secret-token-1234567890123456"],
+        ["Content-Type", "application/json"]
+      ],
+      "body": "{\"hookEventName\":\"Stop\",\"sessionId\":\"bot-s1\",\"promptId\":\"gb-1\",\"lastAssistantMessage\":\"Retired\"}",
       "expectedStatus": 422
     }
   ],

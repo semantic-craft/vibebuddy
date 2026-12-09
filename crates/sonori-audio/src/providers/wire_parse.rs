@@ -59,7 +59,7 @@ pub fn parse_provider_response_owned(
     mut resp: ProviderWireResponse,
 ) -> Result<Vec<u8>, SpeechSynthesisError> {
     check_http_status(provider, resp.http_status, resp.date_header.as_deref())?;
-    if matches!(provider, VoiceProvider::Openai | VoiceProvider::Grok) {
+    if provider == VoiceProvider::Openai {
         if let Some(bytes) = resp.body_bytes.take() {
             validate_direct_audio_len(bytes.len())?;
             return Ok(bytes);
@@ -75,7 +75,7 @@ pub fn parse_provider_response(
     check_http_status(provider, resp.http_status, resp.date_header.as_deref())?;
 
     match provider {
-        VoiceProvider::Openai | VoiceProvider::Grok => {
+        VoiceProvider::Openai => {
             if let Some(bytes) = resp.body_bytes.as_deref() {
                 validate_direct_audio_len(bytes.len())?;
                 return Ok(bytes.to_vec());
@@ -320,62 +320,6 @@ pub fn parse_provider_response(
                 ));
             }
             Ok(out)
-        }
-        VoiceProvider::Mimo => {
-            let raw_json = resp.body_text.as_deref().ok_or_else(|| {
-                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing MiMo JSON")
-            })?;
-            let val: serde_json::Value = serde_json::from_str(raw_json).map_err(|_| {
-                SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "malformed MiMo JSON")
-            })?;
-            let choice = val
-                .get("choices")
-                .and_then(|c| c.as_array())
-                .and_then(|a| a.first())
-                .ok_or_else(|| {
-                    SpeechSynthesisError::new(SpeechErrorCode::InvalidAudio, "missing MiMo choice")
-                })?;
-            let finish_reason = choice
-                .get("finish_reason")
-                .and_then(|r| r.as_str())
-                .unwrap_or("");
-            if matches!(finish_reason, "content_filter" | "safety" | "refusal") {
-                return Err(SpeechSynthesisError::new(
-                    SpeechErrorCode::Rejected,
-                    format!("MiMo finish_reason {finish_reason}"),
-                ));
-            }
-            if finish_reason != "stop" {
-                return Err(SpeechSynthesisError::new(
-                    SpeechErrorCode::InvalidAudio,
-                    format!("MiMo unexpected finish_reason {finish_reason}"),
-                ));
-            }
-            let audio_b64 = choice
-                .get("message")
-                .and_then(|m| m.get("audio"))
-                .and_then(|a| a.get("data"))
-                .and_then(|d| d.as_str())
-                .ok_or_else(|| {
-                    SpeechSynthesisError::new(
-                        SpeechErrorCode::InvalidAudio,
-                        "missing MiMo message.audio.data",
-                    )
-                })?;
-            let bytes = base64_decode(audio_b64)?;
-            if bytes.is_empty() {
-                return Err(SpeechSynthesisError::new(
-                    SpeechErrorCode::InvalidAudio,
-                    "empty MiMo audio payload",
-                ));
-            }
-            if bytes.len() > SINGLE_CHUNK_MAX_AUDIO_BYTES {
-                return Err(SpeechSynthesisError::new(
-                    SpeechErrorCode::ExcessiveAudio,
-                    "MiMo audio exceeds 2MB limit",
-                ));
-            }
-            Ok(bytes)
         }
         VoiceProvider::EdgeTTS => {
             let saw_turn_end = resp

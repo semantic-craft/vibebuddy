@@ -4,20 +4,20 @@
       "description": "platform speaker uses configured platform default voice",
       "systemDefaultVoice": "edge:xiaoxiao",
       "platformDefaults": {
-        "codex": "grok:ara"
+        "codex": "openai:marin"
       },
       "speakers": [
         {
           "identity": { "source": "codex", "sessionId": "__platform__" },
           "overridesDefaults": true,
-          "customVoice": "grok:ignored-own-voice"
+          "customVoice": "openai:ignored-own-voice"
         }
       ],
       "target": { "source": "codex", "sessionId": "__platform__" },
       "expectedResolvedSpeaker": { "source": "codex", "sessionId": "__platform__" },
       "expectedResolution": {
         "speaker": { "source": "codex", "sessionId": "__platform__" },
-        "voiceId": "grok:ara",
+        "voiceId": "openai:marin",
         "source": { "kind": "platformDefault" }
       }
     },
@@ -43,7 +43,7 @@
       "description": "project speaker with overridesDefaults uses own customVoice",
       "systemDefaultVoice": "edge:xiaoxiao",
       "platformDefaults": {
-        "codex": "grok:ara"
+        "codex": "openai:marin"
       },
       "speakers": [
         {
@@ -87,7 +87,7 @@
       "description": "herdr pipe-delimited speaker is treated as project speaker",
       "systemDefaultVoice": "edge:xiaoxiao",
       "platformDefaults": {
-        "herdr": "grok:rex"
+        "herdr": "qwen:cherry"
       },
       "speakers": [
         {
@@ -108,7 +108,7 @@
       "description": "merged session speaker on project-policy platform resolves to known project speaker",
       "systemDefaultVoice": "edge:xiaoxiao",
       "platformDefaults": {
-        "codex": "grok:ara"
+        "codex": "openai:marin"
       },
       "speakers": [
         {
@@ -402,6 +402,34 @@
       ],
       "forbiddenSubstringsInSerialized": [
         "12c3364d-6a8f-4458-847d-105e6f1e3685"
+      ]
+    },
+    {
+      "description": "strips retired grok-bot platform entries and prefixed/bare grok/mimo voice tokens on canonical platforms",
+      "rawJson": "{\"schemaVersion\":5,\"preferences\":{\"hookEnabledSources\":[\"grok-bot\",\"antigravity\"],\"hookDisabledSources\":[\"grok-bot\",\"herdr\"]},\"platformDefaults\":{\"grok-bot\":\"openai:marin\",\"codex\":\"grok:ara\",\"deepseek-harness\":\"mimo:mimo_default\",\"herdr\":\"Eve\",\"antigravity\":\"qwen:cherry\"},\"speakers\":[{\"identity\":{\"source\":\"grok-bot\",\"sessionId\":\"bot:alpha\"},\"overridesDefaults\":true,\"customVoice\":\"openai:marin\"},{\"identity\":{\"source\":\"codex\",\"sessionId\":\"project:/repo/grok-drop\"},\"overridesDefaults\":true,\"customVoice\":\"xai:rex\"},{\"identity\":{\"source\":\"antigravity\",\"sessionId\":\"project:/repo/mimo-drop\"},\"overridesDefaults\":true,\"customVoice\":\"xiaomi:mimo_default\"},{\"identity\":{\"source\":\"codex\",\"sessionId\":\"project:/repo/bare-eve\"},\"overridesDefaults\":true,\"customVoice\":\"Eve\"},{\"identity\":{\"source\":\"antigravity\",\"sessionId\":\"project:/repo/bare-mimo\"},\"overridesDefaults\":true,\"customVoice\":\"mimo_default\"}],\"pinnedSpeakers\":[{\"source\":\"grok-bot\",\"sessionId\":\"bot:alpha\"},{\"source\":\"antigravity\",\"sessionId\":\"project:/repo/mimo-drop\"}]}",
+      "expectedSchemaVersion": 5,
+      "expectedEnabledSources": ["antigravity"],
+      "expectedDisabledSources": ["herdr"],
+      "expectedPlatformDefaults": {
+        "antigravity": "qwen:cherry"
+      },
+      "expectedPinnedSpeakers": [
+        { "source": "antigravity", "sessionId": "project:/repo/mimo-drop" }
+      ],
+      "expectedSpeakers": [
+        { "source": "antigravity", "sessionId": "project:/repo/bare-mimo" },
+        { "source": "antigravity", "sessionId": "project:/repo/mimo-drop" },
+        { "source": "codex", "sessionId": "project:/repo/bare-eve" },
+        { "source": "codex", "sessionId": "project:/repo/grok-drop" }
+      ],
+      "forbiddenSubstringsInSerialized": [
+        "grok-bot",
+        "grok:ara",
+        "mimo:mimo_default",
+        "xai:rex",
+        "xiaomi:mimo_default",
+        "\"Eve\"",
+        "\"mimo_default\""
       ]
     }
   ],

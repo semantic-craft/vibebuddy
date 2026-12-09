@@ -12,8 +12,8 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(bridge.snapshot.revision, 1)
         XCTAssertEqual(bridge.snapshot.visibleWindows, [.lineup])
         XCTAssertEqual(bridge.snapshot.activationPolicy, .regular)
-        XCTAssertEqual(bridge.snapshot.lineupWall.platforms.count, 5)
-        XCTAssertEqual(bridge.snapshot.settings.voices.providers.count, 9)
+        XCTAssertEqual(bridge.snapshot.lineupWall.platforms.count, 4)
+        XCTAssertEqual(bridge.snapshot.settings.voices.providers.count, 7)
         XCTAssertEqual(bridge.snapshotDecodeCount, 1)
 
         let changed = try bridge.pollOnce()
@@ -254,7 +254,7 @@ final class BridgeDecodingTests: XCTestCase {
         XCTAssertFalse(bridge.snapshot.voiceDrawer.isOpen)
 
         try bridge.dispatch(.openWindow(.onboarding))
-        XCTAssertEqual(bridge.onboardingStore.value.voiceItems.count, 10)
+        XCTAssertEqual(bridge.onboardingStore.value.voiceItems.count, 8)
         XCTAssertEqual(
             bridge.onboardingStore.value.voiceItems.filter(\.isSelected).map(\.voiceId),
             ["edge-tts:zh-CN-XiaoxiaoNeural"]

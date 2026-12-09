@@ -8,6 +8,23 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
+pub(crate) fn is_retired_voice_token(voice: &str) -> bool {
+    let trimmed = voice.trim();
+    if let Some((prefix, _)) = trimmed.split_once(':') {
+        let slug = prefix.trim();
+        return slug.eq_ignore_ascii_case("grok")
+            || slug.eq_ignore_ascii_case("xai")
+            || slug.eq_ignore_ascii_case("mimo")
+            || slug.eq_ignore_ascii_case("xiaomi");
+    }
+    trimmed.eq_ignore_ascii_case("eve")
+        || trimmed.eq_ignore_ascii_case("ara")
+        || trimmed.eq_ignore_ascii_case("rex")
+        || trimmed.eq_ignore_ascii_case("sal")
+        || trimmed.eq_ignore_ascii_case("grok-eve")
+        || trimmed.eq_ignore_ascii_case("mimo_default")
+}
+
 pub fn is_platform_enabled(platform: &PlatformDescriptor, prefs: &SourcePreferences) -> bool {
     !prefs.hook_disabled_sources.contains(&platform.id)
         && (!platform.requires_opt_in || prefs.hook_enabled_sources.contains(&platform.id))
@@ -214,7 +231,10 @@ impl DomainSettings {
             .into_iter()
             .filter_map(|(src, voice)| {
                 let trimmed = voice.trim().to_string();
-                if is_canonical_platform(&src) && !trimmed.is_empty() {
+                if is_canonical_platform(&src)
+                    && !trimmed.is_empty()
+                    && !is_retired_voice_token(&trimmed)
+                {
                     Some((src, trimmed))
                 } else {
                     None
@@ -242,7 +262,7 @@ impl DomainSettings {
                 profile.custom_voice = profile
                     .custom_voice
                     .map(|v| v.trim().to_string())
-                    .filter(|v| !v.is_empty());
+                    .filter(|v| !v.is_empty() && !is_retired_voice_token(v));
                 if profile.custom_voice.is_none() {
                     profile.overrides_defaults = false;
                 }

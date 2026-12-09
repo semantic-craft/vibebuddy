@@ -145,7 +145,6 @@ impl SessionLocator {
                 "codex" => "打开 Codex 对话",
                 "antigravity" => "打开 Antigravity 对话",
                 "deepseek-harness" => "打开 DeepSeek 会话",
-                "grok-bot" => "打开 Grok Bot",
                 _ => "跳转至原对话",
             }
         }

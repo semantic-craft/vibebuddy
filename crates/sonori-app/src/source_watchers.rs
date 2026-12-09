@@ -1,4 +1,4 @@
-use crate::{dsh_watcher, grok_watcher, herdr_watcher};
+use crate::{dsh_watcher, herdr_watcher};
 use crate::runtime::{EventSender, RuntimeEvent};
 use sonori_contract::SourcePreferences;
 use sonori_domain::is_platform_id_enabled;
@@ -15,10 +15,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const COALESCE_QUIET_MS: u64 = 15;
 const COALESCE_MAX_MS: u64 = 60;
-pub(crate) const MANAGED_WATCHER_PLATFORMS: [&str; 3] = ["grok-bot", "deepseek-harness", "herdr"];
+pub(crate) const MANAGED_WATCHER_PLATFORMS: [&str; 2] = ["deepseek-harness", "herdr"];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SourceRootsOverride { pub grok_bot_dir: Option<PathBuf>, pub dsh_sessions_dir: Option<PathBuf>, pub dsh_node_bin: Option<PathBuf>, pub herdr_socket_path: Option<PathBuf> }
+pub struct SourceRootsOverride { pub dsh_sessions_dir: Option<PathBuf>, pub dsh_node_bin: Option<PathBuf>, pub herdr_socket_path: Option<PathBuf> }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceRunState { Disabled, Starting, Ready, MissingSource { detail: String }, Disconnected { detail: String }, Failed { detail: String } }
 pub(crate) enum SourceCoordinatorCommand { Reconcile, Shutdown }
@@ -59,7 +59,6 @@ impl Drop for SourceWatcherHandle { fn drop(&mut self) { if self.join.is_some() 
 
 pub fn is_platform_watcher_managed(platform_id: &str, is_isolated: bool, roots: &SourceRootsOverride) -> bool {
     match platform_id {
-        "grok-bot" => !is_isolated || roots.grok_bot_dir.is_some(),
         "deepseek-harness" => !is_isolated || roots.dsh_sessions_dir.is_some(),
         "herdr" => !is_isolated || roots.herdr_socket_path.is_some(),
         _ => false,
@@ -160,7 +159,6 @@ fn resolve_home_target(is_isolated: bool, override_dir: Option<&PathBuf>, rel: &
 }
 fn resolve_target(platform_id: &str, is_isolated: bool, roots: &SourceRootsOverride) -> TargetResolution {
     match platform_id {
-        "grok-bot" => resolve_home_target(is_isolated, roots.grok_bot_dir.as_ref(), &["Library", "Application Support", "Grok Bot", "sand-client-persistence"], None),
         "deepseek-harness" => resolve_home_target(is_isolated, roots.dsh_sessions_dir.as_ref(), &[".dsh", "sessions"], Some(roots.dsh_node_bin.clone().unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN)))),
         "herdr" => resolve_home_target(is_isolated, roots.herdr_socket_path.as_ref(), &[".config", "herdr", "herdr.sock"], None),
         _ => TargetResolution::Unmanaged,
@@ -204,7 +202,6 @@ fn reconcile_platform(
             send_status(tx, platform_id, epoch, SourceRunState::Starting);
             let (enable_ms, g_shutdown, event_tx) = (unix_now_ms(), Arc::clone(shutdown), tx.clone());
             let name = match platform_id {
-                "grok-bot" => format!("sonori-grok-watcher-{epoch}"),
                 "deepseek-harness" => format!("sonori-dsh-watcher-{epoch}"),
                 "herdr" => format!("sonori-herdr-watcher-{epoch}"),
                 _ => format!("sonori-source-watcher-{epoch}"),
@@ -218,7 +215,6 @@ fn reconcile_platform(
                     tx: &event_tx,
                 };
                 match platform_id {
-                    "grok-bot" => grok_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, enable_ms, &rt),
                     "deepseek-harness" => {
                         let nb = node_bin.unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN));
                         dsh_watcher::run_watcher_loop(&dir, home_base.as_deref(), &nb, epoch, enable_ms, &rt);

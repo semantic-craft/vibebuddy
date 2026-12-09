@@ -1,8 +1,7 @@
 use crate::dsh::{DeepSeekHarnessDecoder, DshSessionFeed};
-use crate::feeds::grok_bot::GrokBotDecoder;
 use crate::feeds::herdr::HerdrDecoder;
 use crate::http::HookEndpoint;
-use crate::types::{DecodeDecision, HookStatus, PlatformId, SourceDecoder};
+use crate::types::{DecodeDecision, HookStatus, IngestError, PlatformId, SourceDecoder};
 use crate::webhooks::{
     decode_hook_payload, AntigravityDecoder, CodexDecoder, HookDecodeContext,
 };
@@ -17,7 +16,6 @@ fn all_supported_source_decoders_implement_trait_uniformly() {
         Box::new(CodexDecoder::default()),
         Box::new(DeepSeekHarnessDecoder::default()),
         Box::new(AntigravityDecoder::default()),
-        Box::new(GrokBotDecoder::default()),
         Box::new(HerdrDecoder::default()),
     ];
     let ids: Vec<&str> = decoders.iter().map(|d| d.platform_id()).collect();
@@ -27,6 +25,17 @@ fn all_supported_source_decoders_implement_trait_uniformly() {
     assert!(PlatformId::from_slug("claude-code").is_none());
     assert!(PlatformId::from_slug("zcode").is_none());
     assert!(PlatformId::from_slug("grok-build").is_none());
+    assert!(PlatformId::from_slug("grok-bot").is_none());
+    let ctx = HookDecodeContext::default();
+    let raw = br#"{"hookEventName":"Stop","sessionId":"s1","lastAssistantMessage":"Retired"}"#;
+    assert_eq!(
+        decode_hook_payload(raw, "grok-bot", "Stop", &ctx, 1_792_411_200),
+        Err(IngestError::UnsupportedPlatform)
+    );
+    assert_eq!(
+        decode_hook_payload(raw, "grok-build", "Stop", &ctx, 1_792_411_200),
+        Err(IngestError::UnsupportedPlatform)
+    );
 }
 
 #[test]

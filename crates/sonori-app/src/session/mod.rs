@@ -211,8 +211,6 @@ impl LiveHostSession {
             VoiceProvider::Qwen => "Cherry",
             VoiceProvider::Doubao => "zh_female_vv_uranus_bigtts",
             VoiceProvider::Gemini => "Kore",
-            VoiceProvider::Grok => "Eve",
-            VoiceProvider::Mimo => "mimo_default",
             VoiceProvider::Deepseek => "stella",
         }
     }

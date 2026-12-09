@@ -113,7 +113,7 @@ public enum CalmNativeTheme {
 private enum BrandAppArtwork {
     static let images: [String: NSImage] = {
         var result: [String: NSImage] = [:]
-        for name in ["deepseek-harness", "antigravity", "grok-bot", "herdr"] {
+        for name in ["deepseek-harness", "antigravity", "herdr"] {
             if let url = Bundle.module.url(forResource: name, withExtension: "icns"),
                let image = NSImage(contentsOf: url) {
                 result[name] = image
@@ -146,8 +146,6 @@ public struct BrandTileView: View {
         switch spec.iconToken {
         case "Paths.openai": return BrandPaths.openai
         case "Paths.deepseek": return BrandPaths.deepseek
-        case "Paths.grok": return BrandPaths.grok
-        case "Paths.grokBot": return BrandPaths.grokBot
         case "Paths.minimax": return BrandPaths.minimax
         case "Paths.gemini": return BrandPaths.gemini
         case "Paths.qwen": return BrandPaths.qwen

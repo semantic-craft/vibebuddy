@@ -117,7 +117,7 @@ fn speaker_and_voice_inheritance_and_app_store_snapshot_follow_hierarchy() {
 
     settings
         .platform_defaults
-        .insert("codex".to_string(), "grok:ara".to_string());
+        .insert("codex".to_string(), "openai:marin".to_string());
     settings
         .speakers
         .insert(codex_plat.clone(), SpeakerProfile::new(codex_plat.clone()));
@@ -135,15 +135,15 @@ fn speaker_and_voice_inheritance_and_app_store_snapshot_follow_hierarchy() {
     );
 
     let plat_res = settings.resolve_voice(&codex_plat, "edge:xiaoxiao");
-    assert_eq!(plat_res.voice_id, "grok:ara");
+    assert_eq!(plat_res.voice_id, "openai:marin");
     assert_eq!(plat_res.source, VoiceSource::PlatformDefault);
 
     let proj_res = settings.resolve_voice(&codex_proj, "edge:xiaoxiao");
-    assert_eq!(proj_res.voice_id, "grok:ara");
+    assert_eq!(proj_res.voice_id, "openai:marin");
     assert_eq!(proj_res.source, VoiceSource::Speaker(codex_plat.clone()));
 
     let sess_res = settings.resolve_voice(&codex_sess, "edge:xiaoxiao");
-    assert_eq!(sess_res.voice_id, "grok:ara");
+    assert_eq!(sess_res.voice_id, "openai:marin");
     assert_eq!(sess_res.source, VoiceSource::Speaker(codex_proj.clone()));
 
     let proj_entry = settings.speakers.get_mut(&codex_proj).unwrap();
@@ -160,7 +160,7 @@ fn speaker_and_voice_inheritance_and_app_store_snapshot_follow_hierarchy() {
 
     let core = CoreState::from_settings(settings);
     let rich = core.app_store_snapshot("edge:xiaoxiao");
-    assert_eq!(rich.platforms.len(), 5);
+    assert_eq!(rich.platforms.len(), 4);
     assert_eq!(rich.speakers.len(), 3);
 }
 
@@ -596,4 +596,180 @@ fn ingest_raw_uuid_provisions_platform_only_and_sanitized_drops_orphan_uuids() {
         source: "codex".to_string(),
         session_id: "sess-custom-voice".to_string(),
     }));
+}
+
+#[test]
+fn retired_grok_bot_and_grok_mimo_voice_tokens_are_stripped_during_sanitization() {
+    let raw = serde_json::json!({
+        "schemaVersion": 5,
+        "preferences": {
+            "hookEnabledSources": ["grok-bot", "antigravity"],
+            "hookDisabledSources": ["grok-bot", "herdr"]
+        },
+        "platformDefaults": {
+            "grok-bot": "openai:marin",
+            "codex": "GROK:Eve",
+            "deepseek-harness": "xai:rex",
+            "herdr": "MiMo:mimo_default",
+            "antigravity": "qwen:cherry"
+        },
+        "speakers": [
+            {
+                "identity": { "source": "grok-bot", "sessionId": "bot:alpha" },
+                "overridesDefaults": true,
+                "customVoice": "openai:marin"
+            },
+            {
+                "identity": { "source": "codex", "sessionId": "project:/repo/grok-voice" },
+                "overridesDefaults": true,
+                "customVoice": "grok:ara"
+            },
+            {
+                "identity": { "source": "antigravity", "sessionId": "project:/repo/xiaomi-voice" },
+                "overridesDefaults": true,
+                "customVoice": "XIAOMI:mimo_default"
+            },
+            {
+                "identity": { "source": "codex", "sessionId": "sess-orphan-mimo" },
+                "overridesDefaults": true,
+                "customVoice": "mimo:mimo_default"
+            },
+            {
+                "identity": { "source": "codex", "sessionId": "project:/repo/active" },
+                "overridesDefaults": true,
+                "customVoice": "openai:marin"
+            }
+        ],
+        "pinnedSpeakers": [
+            { "source": "grok-bot", "sessionId": "bot:alpha" },
+            { "source": "codex", "sessionId": "project:/repo/active" }
+        ]
+    })
+    .to_string();
+
+    let sanitized = DomainSettings::from_raw_state_json(&raw).expect("parse legacy state");
+    assert_eq!(
+        sanitized.preferences.hook_enabled_sources,
+        BTreeSet::from(["antigravity".to_string()])
+    );
+    assert_eq!(
+        sanitized.preferences.hook_disabled_sources,
+        BTreeSet::from(["herdr".to_string()])
+    );
+    assert_eq!(
+        sanitized.platform_defaults,
+        BTreeMap::from([("antigravity".to_string(), "qwen:cherry".to_string())])
+    );
+
+    let grok_bot_sp = SpeakerIdentity {
+        source: "grok-bot".to_string(),
+        session_id: "bot:alpha".to_string(),
+    };
+    assert!(!sanitized.speakers.contains_key(&grok_bot_sp));
+    assert!(!sanitized.pinned_speakers.contains(&grok_bot_sp));
+
+    let codex_grok_proj = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/repo/grok-voice".to_string(),
+    };
+    let grok_profile = sanitized.speakers.get(&codex_grok_proj).expect("project speaker preserved");
+    assert_eq!(grok_profile.custom_voice, None);
+    assert!(!grok_profile.overrides_defaults);
+
+    let agy_xiaomi_proj = SpeakerIdentity {
+        source: "antigravity".to_string(),
+        session_id: "project:/repo/xiaomi-voice".to_string(),
+    };
+    let xiaomi_profile = sanitized.speakers.get(&agy_xiaomi_proj).expect("project speaker preserved");
+    assert_eq!(xiaomi_profile.custom_voice, None);
+    assert!(!xiaomi_profile.overrides_defaults);
+
+    let orphan_mimo = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "sess-orphan-mimo".to_string(),
+    };
+    assert!(!sanitized.speakers.contains_key(&orphan_mimo));
+
+    let active_proj = SpeakerIdentity {
+        source: "codex".to_string(),
+        session_id: "project:/repo/active".to_string(),
+    };
+    assert_eq!(
+        sanitized.speakers.get(&active_proj).and_then(|p| p.custom_voice.as_deref()),
+        Some("openai:marin")
+    );
+
+    let mut state = CoreState::from_settings(sanitized);
+    for retired in [
+        "grok:ara",
+        "mimo:mimo_default",
+        "Eve",
+        "ara",
+        "REX",
+        "sal",
+        "grok-eve",
+        "mimo_default",
+    ] {
+        let effects = state.apply(
+            DomainCommand::Intent(UserIntent::SetSpeakerVoice {
+                speaker: SpeakerIdentity::platform_speaker("codex"),
+                voice_id: retired.to_string(),
+            }),
+            200,
+        );
+        assert!(effects.is_empty(), "retired token {retired:?} must be rejected");
+        assert!(!state.settings.platform_defaults.contains_key("codex"));
+    }
+
+    let raw_bare = serde_json::json!({
+        "schemaVersion": 5,
+        "platformDefaults": {
+            "codex": " Eve ",
+            "deepseek-harness": "mimo_default",
+            "herdr": "grok-eve",
+            "antigravity": "openai:marin"
+        },
+        "speakers": [
+            {
+                "identity": { "source": "codex", "sessionId": "project:/repo/bare-ara" },
+                "overridesDefaults": true,
+                "customVoice": "ara"
+            },
+            {
+                "identity": { "source": "codex", "sessionId": "project:/repo/bare-rex" },
+                "overridesDefaults": true,
+                "customVoice": "REX"
+            },
+            {
+                "identity": { "source": "codex", "sessionId": "project:/repo/bare-sal" },
+                "overridesDefaults": true,
+                "customVoice": "sal"
+            },
+            {
+                "identity": { "source": "antigravity", "sessionId": "project:/repo/bare-mimo" },
+                "overridesDefaults": true,
+                "customVoice": "MIMO_DEFAULT"
+            }
+        ]
+    })
+    .to_string();
+    let sanitized_bare = DomainSettings::from_raw_state_json(&raw_bare).expect("parse bare legacy");
+    assert_eq!(
+        sanitized_bare.platform_defaults,
+        BTreeMap::from([("antigravity".to_string(), "openai:marin".to_string())])
+    );
+    for (src, sid) in [
+        ("codex", "project:/repo/bare-ara"),
+        ("codex", "project:/repo/bare-rex"),
+        ("codex", "project:/repo/bare-sal"),
+        ("antigravity", "project:/repo/bare-mimo"),
+    ] {
+        let sp = SpeakerIdentity {
+            source: src.to_string(),
+            session_id: sid.to_string(),
+        };
+        let profile = sanitized_bare.speakers.get(&sp).expect("project speaker preserved");
+        assert_eq!(profile.custom_voice, None, "custom_voice cleared for {sid}");
+        assert!(!profile.overrides_defaults, "overrides_defaults cleared for {sid}");
+    }
 }

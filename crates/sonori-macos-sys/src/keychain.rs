@@ -13,7 +13,7 @@ pub const BUNDLE_LABEL: &str = "VibeBuddy Credentials";
 pub const LEGACY_SONORI_BUNDLE_SERVICE: &str = "com.sonori.agentvoice.credentials";
 pub const GEMINI_CREDENTIAL_ID: &str = "DC63C538-1777-41E8-BFC6-606553C670CE";
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CredentialBundlePayload {
     version: u8,
@@ -21,16 +21,37 @@ pub(crate) struct CredentialBundlePayload {
     voice: BTreeMap<VoiceProvider, String>,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawCredentialBundlePayload {
+    version: u8,
+    #[serde(default)]
+    voice: BTreeMap<String, serde_json::Value>,
+}
+
 impl CredentialBundlePayload {
     const CURRENT_VERSION: u8 = 1;
 
     pub(crate) fn parse(raw: &str) -> Result<BTreeMap<VoiceProvider, String>, ()> {
-        let payload: Self = serde_json::from_str(raw).map_err(|_| ())?;
+        use serde::de::{value::Error as DeError, IntoDeserializer};
+        use serde::Deserialize;
+
+        let payload: RawCredentialBundlePayload = serde_json::from_str(raw).map_err(|_| ())?;
         if payload.version != Self::CURRENT_VERSION {
             return Err(());
         }
         let mut cleaned = BTreeMap::new();
-        for (provider, secret) in payload.voice {
+        for (raw_key, raw_val) in payload.voice {
+            // Silently drop retired providers so upgrading bundles never read as Corrupt.
+            if matches!(raw_key.trim().to_ascii_lowercase().as_str(), "grok" | "mimo") {
+                continue;
+            }
+            let provider =
+                VoiceProvider::deserialize(IntoDeserializer::<DeError>::into_deserializer(
+                    raw_key.as_str(),
+                ))
+                .map_err(|_| ())?;
+            let secret = raw_val.as_str().ok_or(())?;
             if !provider.requires_api_key() {
                 continue;
             }

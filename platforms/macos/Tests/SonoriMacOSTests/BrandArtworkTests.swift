@@ -11,7 +11,7 @@ final class BrandArtworkTests: XCTestCase {
         let specs = Dictionary(uniqueKeysWithValues: bridge.snapshot.lineupWall.platforms.map { ($0.id, $0.brandTile) })
         let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../Sources/SonoriMacOS/Resources")
-        for platform in ["deepseek-harness", "antigravity", "grok-bot", "herdr"] {
+        for platform in ["deepseek-harness", "antigravity", "herdr"] {
             let artwork = try XCTUnwrap(NSImage(contentsOf: resources.appendingPathComponent("\(platform).icns")))
             let expected = Image(nsImage: artwork).resizable().interpolation(.high)
                 .frame(width: 28, height: 28)

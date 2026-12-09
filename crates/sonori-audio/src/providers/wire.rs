@@ -40,8 +40,6 @@ pub struct ProviderSynthesisConfig {
     pub api_key: Option<String>,
     pub target_language: String,
     #[serde(default)]
-    pub catalog_voice_language: Option<String>,
-    #[serde(default)]
     pub model: Option<String>,
     #[serde(default)]
     pub instructions: Option<String>,
@@ -107,15 +105,6 @@ impl Default for ProviderWireResponse {
             ws_binary_frames_base64: Vec::new(),
             ws_binary_frames: Vec::new(),
         }
-    }
-}
-
-fn resolve_grok_wire_language(primary_lang: &str, catalog_voice_language: Option<&str>) -> String {
-    match primary_lang {
-        "zh" | "ja" | "en" | "ko" => primary_lang.to_string(),
-        _ => catalog_voice_language
-            .and_then(TextLanguageCheck::normalize_primary_subtag)
-            .unwrap_or_else(|| "en".to_string()),
     }
 }
 
@@ -352,58 +341,6 @@ pub fn build_provider_request(
                 transport_protocol: "https".into(),
                 method: "POST".into(),
                 url: "https://openspeech.bytedance.com/api/v3/tts/unidirectional".into(),
-                headers,
-                body_json: Some(body),
-                ws_text_frames: Vec::new(),
-                allows_redirects: false,
-            })
-        }
-        VoiceProvider::Grok => {
-            headers.insert("Authorization".into(), format!("Bearer {api_key}"));
-            headers.insert("Content-Type".into(), "application/json".into());
-            let resolved_lang =
-                resolve_grok_wire_language(&primary_lang, cfg.catalog_voice_language.as_deref());
-            let mut body = serde_json::json!({
-                "text": text,
-                "voice_id": cfg.voice_id,
-                "language": resolved_lang
-            });
-            if (cfg.speed - 1.0).abs() > 1e-4 {
-                let clamped = ((cfg.speed.clamp(0.7, 1.5) as f64) * 100.0).round() / 100.0;
-                body["speed"] = serde_json::json!(clamped);
-            }
-            Ok(ProviderWireSpec {
-                provider: cfg.provider,
-                transport_protocol: "https".into(),
-                method: "POST".into(),
-                url: "https://api.x.ai/v1/tts".into(),
-                headers,
-                body_json: Some(body),
-                ws_text_frames: Vec::new(),
-                allows_redirects: false,
-            })
-        }
-        VoiceProvider::Mimo => {
-            headers.insert("api-key".into(), api_key.into());
-            headers.insert("Content-Type".into(), "application/json".into());
-            let body = serde_json::json!({
-                "model": cfg.model.as_deref().unwrap_or("mimo-v2.5-tts"),
-                "messages": [
-                    {
-                        "role": "assistant",
-                        "content": text
-                    }
-                ],
-                "audio": {
-                    "format": "mp3",
-                    "voice": cfg.voice_id
-                }
-            });
-            Ok(ProviderWireSpec {
-                provider: cfg.provider,
-                transport_protocol: "https".into(),
-                method: "POST".into(),
-                url: "https://api.xiaomimimo.com/v1/chat/completions".into(),
                 headers,
                 body_json: Some(body),
                 ws_text_frames: Vec::new(),

@@ -62,7 +62,7 @@ fn test_timed_out_raw_read_does_not_hold_subsequent_mutation_queue() {
         Duration::from_millis(30),
     );
     assert_eq!(
-        vault.read_voice_key(VoiceProvider::Grok),
+        vault.read_voice_key(VoiceProvider::Deepseek),
         CredentialReadStatus::TimedOut
     );
 
@@ -166,7 +166,7 @@ fn test_single_bundle_roundtrip_and_delete_plus_add_acl_replacement() {
 
     vault
         .save_voice_keys_batch(&[
-            (VoiceProvider::Grok, Some("gk-1")),
+            (VoiceProvider::Deepseek, Some("ds-1")),
             (VoiceProvider::Openai, None),
         ])
         .expect("batch update should apply atomically");
@@ -181,8 +181,8 @@ fn test_single_bundle_roundtrip_and_delete_plus_add_acl_replacement() {
         Some(&CredentialReadStatus::Loaded("qw-1".to_string()))
     );
     assert_eq!(
-        refresh.statuses.get(&VoiceProvider::Grok),
-        Some(&CredentialReadStatus::Loaded("gk-1".to_string()))
+        refresh.statuses.get(&VoiceProvider::Deepseek),
+        Some(&CredentialReadStatus::Loaded("ds-1".to_string()))
     );
 }
 
@@ -204,7 +204,7 @@ fn test_sibling_protection_blocks_overwrite_on_denied_timeout_or_corrupt_bundle(
             Duration::from_millis(50),
         );
         assert_eq!(
-            vault.save_voice_key(VoiceProvider::Grok, "gk-new"),
+            vault.save_voice_key(VoiceProvider::Deepseek, "ds-new"),
             Err(CredentialMutationError::Denied(code))
         );
         assert_eq!(
@@ -220,7 +220,7 @@ fn test_sibling_protection_blocks_overwrite_on_denied_timeout_or_corrupt_bundle(
         Duration::from_millis(20),
     );
     assert_eq!(
-        timeout_vault.save_voice_key(VoiceProvider::Grok, "gk-new"),
+        timeout_vault.save_voice_key(VoiceProvider::Deepseek, "ds-new"),
         Err(CredentialMutationError::TimedOut)
     );
     assert_eq!(
@@ -235,7 +235,7 @@ fn test_sibling_protection_blocks_overwrite_on_denied_timeout_or_corrupt_bundle(
         Duration::from_millis(50),
     );
     assert_eq!(
-        corrupt_vault.save_voice_key(VoiceProvider::Grok, "gk-new"),
+        corrupt_vault.save_voice_key(VoiceProvider::Deepseek, "ds-new"),
         Err(CredentialMutationError::Failed(ERR_SEC_DECODE))
     );
     assert_eq!(
@@ -334,5 +334,73 @@ fn test_partial_add_failure_rolls_back_and_recovers_siblings() {
     assert_eq!(
         rec_vault.read_voice_key(VoiceProvider::Qwen),
         CredentialReadStatus::Loaded("qw-2".to_string())
+    );
+}
+
+#[test]
+fn test_bundle_parse_ignores_retired_grok_and_mimo_keys_but_rejects_unknown_keys() {
+    let mixed = r#"{"version":1,"voice":{"openai":"sk-live","grok":"xai-old","mimo":"mimo-old"}}"#;
+    assert_eq!(
+        CredentialBundlePayload::parse(mixed),
+        Ok(BTreeMap::from([(VoiceProvider::Openai, "sk-live".to_string())]))
+    );
+
+    let retired_only = r#"{"version":1,"voice":{"grok":"xai-old","mimo":"mimo-old"}}"#;
+    assert_eq!(
+        CredentialBundlePayload::parse(retired_only),
+        Ok(BTreeMap::new())
+    );
+
+    let retired_mixed_case_and_null =
+        r#"{"version":1,"voice":{"openai":"sk-live","Grok":null,"MIMO":123," mimo ":"old"}}"#;
+    assert_eq!(
+        CredentialBundlePayload::parse(retired_mixed_case_and_null),
+        Ok(BTreeMap::from([(VoiceProvider::Openai, "sk-live".to_string())]))
+    );
+
+    let active_non_string = r#"{"version":1,"voice":{"openai":123}}"#;
+    assert_eq!(CredentialBundlePayload::parse(active_non_string), Err(()));
+    let active_null = r#"{"version":1,"voice":{"openai":null}}"#;
+    assert_eq!(CredentialBundlePayload::parse(active_null), Err(()));
+
+    let bogus = r#"{"version":1,"voice":{"openai":"sk-live","bogus":"nope"}}"#;
+    assert_eq!(CredentialBundlePayload::parse(bogus), Err(()));
+
+    let backend = InMemoryKeychainBackend::new();
+    let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
+    backend.set_raw_record(&bundle_loc, mixed, Some(BUNDLE_LABEL));
+    let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_secs(1));
+    let refresh = vault.refresh_voice_bundle(None);
+    assert_eq!(
+        refresh.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::Loaded("sk-live".to_string()))
+    );
+    vault.save_voice_key(VoiceProvider::Qwen, "qw-live").unwrap();
+    let rewritten = backend.raw_record(&bundle_loc).unwrap().value;
+    assert!(!rewritten.contains("xai-old"));
+    assert!(!rewritten.contains("mimo-old"));
+    assert!(rewritten.contains("sk-live"));
+    assert!(rewritten.contains("qw-live"));
+
+    let retired_backend = InMemoryKeychainBackend::new();
+    retired_backend.set_raw_record(&bundle_loc, retired_only, Some(BUNDLE_LABEL));
+    let retired_vault =
+        CredentialVault::with_memory_backend(Arc::clone(&retired_backend), Duration::from_secs(1));
+    let retired_refresh = retired_vault.refresh_voice_bundle(None);
+    assert_eq!(
+        retired_refresh.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::Missing)
+    );
+    retired_vault
+        .save_voice_key(VoiceProvider::Openai, "sk-fresh")
+        .expect("bundle with only retired keys must not fail as Corrupt");
+
+    let bogus_backend = InMemoryKeychainBackend::new();
+    bogus_backend.set_raw_record(&bundle_loc, bogus, Some(BUNDLE_LABEL));
+    let bogus_vault =
+        CredentialVault::with_memory_backend(Arc::clone(&bogus_backend), Duration::from_secs(1));
+    assert_eq!(
+        bogus_vault.save_voice_key(VoiceProvider::Qwen, "qw-blocked"),
+        Err(CredentialMutationError::Failed(ERR_SEC_DECODE))
     );
 }

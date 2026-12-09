@@ -52,8 +52,15 @@ fn poll_until(
 
 #[test]
 fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
+    use std::os::unix::fs::PermissionsExt;
+
     let temp = TempDirGuard::new("host-source-proj");
-    let grok_dir = temp.path.join("sand-client-persistence");
+    let dsh_dir = temp.path.join("dsh-sessions");
+    let fake_node = temp.path.join("fake-dsh-node");
+    fs::write(&fake_node, "#!/bin/sh\nprintf 'DSHZ'\ncat >/dev/null\n")
+        .expect("write fake dsh node helper");
+    fs::set_permissions(&fake_node, fs::Permissions::from_mode(0o755))
+        .expect("chmod fake dsh node helper");
     let state_dir = temp.path.join("state");
 
     let args = CliArgs {
@@ -65,14 +72,15 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     let mut host = HostRuntimeCore::from_cli_args_with_roots(
         args,
         SourceRootsOverride {
-            grok_bot_dir: Some(grok_dir.clone()),
+            dsh_sessions_dir: Some(dsh_dir.clone()),
+            dsh_node_bin: Some(fake_node),
             ..Default::default()
         },
     )
     .expect("create host runtime with roots");
 
     host.session.apply_user_intent(UserIntent::SetPlatformEnabled {
-        platform_id: "grok-bot".to_string(),
+        platform_id: "deepseek-harness".to_string(),
         enabled: true,
     });
 
@@ -82,21 +90,21 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
         .platforms
         .items
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok starting setting");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh starting setting");
     let starting_lineup = starting_snap
         .lineup_wall
         .platforms
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok starting lineup");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh starting lineup");
     let starting_evidence = starting_snap
         .settings
         .status
         .platform_evidence
         .iter()
-        .find(|p| p.platform_id == "grok-bot")
-        .expect("grok starting evidence");
+        .find(|p| p.platform_id == "deepseek-harness")
+        .expect("dsh starting evidence");
     assert_eq!(starting_setting.link, PlatformLink::Unlinked);
     assert_eq!(starting_lineup.link, PlatformLink::Unlinked);
     assert_eq!(starting_setting.link_label, "正在启动本机监听 · 等待首条回报");
@@ -106,7 +114,7 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     assert!(
         poll_until(&mut host, Duration::from_secs(3), |h| {
             matches!(
-                h.session.source_state("grok-bot"),
+                h.session.source_state("deepseek-harness"),
                 Some(SourceRunState::MissingSource { .. })
             )
         }),
@@ -119,59 +127,59 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
         .platforms
         .items
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok setting row");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh setting row");
     let missing_lineup = missing_snap
         .lineup_wall
         .platforms
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok lineup row");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh lineup row");
     let missing_evidence = missing_snap
         .settings
         .status
         .platform_evidence
         .iter()
-        .find(|p| p.platform_id == "grok-bot")
-        .expect("grok evidence row");
+        .find(|p| p.platform_id == "deepseek-harness")
+        .expect("dsh evidence row");
     let missing_onboarding = missing_snap
         .onboarding
         .sources
         .iter()
-        .find(|p| p.platform_id == "grok-bot")
-        .expect("grok onboarding row");
+        .find(|p| p.platform_id == "deepseek-harness")
+        .expect("dsh onboarding row");
 
     assert_eq!(missing_setting.link, PlatformLink::Unlinked);
     assert_eq!(missing_lineup.link, PlatformLink::Unlinked);
     assert_eq!(missing_setting.link_label, missing_lineup.link_label);
     assert_eq!(missing_evidence.link, PlatformLink::Unlinked);
-    assert_eq!(missing_evidence.health_status, "缓存目录不存在");
+    assert_eq!(missing_evidence.health_status, "会话目录不存在");
     assert_eq!(missing_onboarding.hook_state, OnboardingHookState::Missing);
     assert_eq!(
         missing_snap.settings.status.last_error.as_deref(),
-        Some("缓存目录不存在")
+        Some("会话目录不存在")
     );
 
     apply_host_intent(
         &mut host,
         HostIntentEnvelope::Contract(UserIntent::SetPlatformEnabled {
-            platform_id: "grok-bot".to_string(),
+            platform_id: "deepseek-harness".to_string(),
             enabled: true,
         }),
     );
     assert!(matches!(
-        host.session.source_state("grok-bot"),
+        host.session.source_state("deepseek-harness"),
         Some(SourceRunState::MissingSource { .. })
     ));
     assert_eq!(
         project_workbench(&host).settings.status.last_error.as_deref(),
-        Some("缓存目录不存在")
+        Some("会话目录不存在")
     );
 
-    fs::create_dir_all(&grok_dir).expect("create grok dir");
+    fs::create_dir_all(&dsh_dir).expect("create dsh dir");
     assert!(
         poll_until(&mut host, Duration::from_secs(3), |h| {
-            h.session.source_state("grok-bot") == Some(&SourceRunState::Ready)
+            h.session.source_state("deepseek-harness") == Some(&SourceRunState::Ready)
         }),
         "expected Ready state once dir exists"
     );
@@ -182,21 +190,21 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
         .platforms
         .items
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok setting row");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh setting row");
     let ready_lineup = ready_snap
         .lineup_wall
         .platforms
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok lineup row");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh lineup row");
     let ready_evidence = ready_snap
         .settings
         .status
         .platform_evidence
         .iter()
-        .find(|p| p.platform_id == "grok-bot")
-        .expect("grok evidence row");
+        .find(|p| p.platform_id == "deepseek-harness")
+        .expect("dsh evidence row");
 
     assert_eq!(ready_setting.link, PlatformLink::Watching);
     assert_eq!(ready_lineup.link, PlatformLink::Watching);
@@ -205,10 +213,10 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     assert_eq!(ready_evidence.health_status, "正常");
     assert_eq!(ready_snap.settings.status.last_error, None);
 
-    let ready_epoch = host.session.runtime.source_epoch("grok-bot");
+    let ready_epoch = host.session.runtime.source_epoch("deepseek-harness");
     host.session.apply_runtime_event(
         RuntimeEvent::SourceStatusUpdated {
-            platform_id: "grok-bot".to_string(),
+            platform_id: "deepseek-harness".to_string(),
             epoch: ready_epoch.saturating_sub(1),
             state: SourceRunState::Failed {
                 detail: "stale failure".to_string(),
@@ -218,13 +226,13 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     );
     host.session.apply_runtime_event(
         RuntimeEvent::SourceIngest {
-            platform_id: "grok-bot".to_string(),
+            platform_id: "deepseek-harness".to_string(),
             epoch: ready_epoch.saturating_sub(1),
             events: vec![IngestEvent {
-                report_id: "grok-bot:stale-proj".to_string(),
+                report_id: "deepseek-harness:stale-proj".to_string(),
                 agent: SpeakerIdentity {
-                    source: "grok-bot".to_string(),
-                    session_id: "bot:alpha".to_string(),
+                    source: "deepseek-harness".to_string(),
+                    session_id: "project:/tmp/stale".to_string(),
                 },
                 is_opening: false,
                 body_text: "stale".to_string(),
@@ -244,8 +252,8 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
         .platforms
         .items
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok row");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh row");
     assert_eq!(after_stale_setting.link, PlatformLink::Watching);
     assert_eq!(after_stale.settings.status.last_error, None);
     assert!(host.session.core.ephemeral.reports.is_empty());
@@ -253,7 +261,7 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
     apply_host_intent(
         &mut host,
         HostIntentEnvelope::Contract(UserIntent::SetPlatformEnabled {
-            platform_id: "grok-bot".to_string(),
+            platform_id: "deepseek-harness".to_string(),
             enabled: false,
         }),
     );
@@ -263,21 +271,21 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
         .platforms
         .items
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok setting row");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh setting row");
     let disabled_lineup = disabled_snap
         .lineup_wall
         .platforms
         .iter()
-        .find(|p| p.id == "grok-bot")
-        .expect("grok lineup row");
+        .find(|p| p.id == "deepseek-harness")
+        .expect("dsh lineup row");
     let disabled_evidence = disabled_snap
         .settings
         .status
         .platform_evidence
         .iter()
-        .find(|p| p.platform_id == "grok-bot")
-        .expect("grok evidence row");
+        .find(|p| p.platform_id == "deepseek-harness")
+        .expect("dsh evidence row");
 
     assert_eq!(disabled_setting.link, PlatformLink::TurnedOff);
     assert_eq!(disabled_lineup.link, PlatformLink::TurnedOff);

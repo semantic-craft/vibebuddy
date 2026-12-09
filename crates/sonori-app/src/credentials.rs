@@ -18,13 +18,11 @@ pub(crate) fn collect_dev_env_provider_secrets(
     let mut seeded = BTreeMap::new();
     for (provider, vars) in [
         (VoiceProvider::Openai, &["OPENAI_API_KEY"][..]),
-        (VoiceProvider::Grok, &["XAI_API_KEY", "GROK_API_KEY"][..]),
         (VoiceProvider::Gemini, &["GEMINI_API_KEY", "GOOGLE_API_KEY"][..]),
         (VoiceProvider::Qwen, &["DASHSCOPE_API_KEY", "QWEN_API_KEY"][..]),
         (VoiceProvider::Deepseek, &["DEEPSEEK_API_KEY"][..]),
         (VoiceProvider::Minimax, &["MINIMAX_API_KEY"][..]),
         (VoiceProvider::Doubao, &["VOLCENGINE_API_KEY", "DOUBAO_API_KEY"][..]),
-        (VoiceProvider::Mimo, &["MIMO_API_KEY"][..]),
     ] {
         if let Some(secret) = vars
             .iter()
@@ -507,16 +505,16 @@ mod tests {
         })
         .unwrap();
 
-        cred_gens.lock().unwrap().insert(VoiceProvider::Grok, (1, 0));
-        cache.lock().unwrap().insert(VoiceProvider::Grok, "sk-1".to_string());
+        cred_gens.lock().unwrap().insert(VoiceProvider::Openai, (1, 0));
+        cache.lock().unwrap().insert(VoiceProvider::Openai, "sk-1".to_string());
         cred_tx
-            .send((1, RuntimeCommand::SaveProviderSecret { provider: VoiceProvider::Grok, secret: "sk-1".to_string() }))
+            .send((1, RuntimeCommand::SaveProviderSecret { provider: VoiceProvider::Openai, secret: "sk-1".to_string() }))
             .unwrap();
 
-        cred_gens.lock().unwrap().insert(VoiceProvider::Grok, (2, 0));
-        cache.lock().unwrap().remove(&VoiceProvider::Grok);
+        cred_gens.lock().unwrap().insert(VoiceProvider::Openai, (2, 0));
+        cache.lock().unwrap().remove(&VoiceProvider::Openai);
         cred_tx
-            .send((2, RuntimeCommand::DeleteProviderSecret { provider: VoiceProvider::Grok }))
+            .send((2, RuntimeCommand::DeleteProviderSecret { provider: VoiceProvider::Openai }))
             .unwrap();
 
         cred_tx.send((0, RuntimeCommand::Shutdown)).unwrap();
@@ -526,13 +524,13 @@ mod tests {
         assert_eq!(events.len(), 1);
         match &events[0] {
             RuntimeEvent::CredentialStatusUpdated { provider, state, error } => {
-                assert_eq!(*provider, VoiceProvider::Grok);
+                assert_eq!(*provider, VoiceProvider::Openai);
                 assert_eq!(*state, ProviderConnectionState::NotConnected);
                 assert!(error.is_none());
             }
             other => panic!("unexpected event: {other:?}"),
         }
-        assert!(cache.lock().unwrap().get(&VoiceProvider::Grok).is_none());
+        assert!(cache.lock().unwrap().get(&VoiceProvider::Openai).is_none());
     }
 
     #[test]

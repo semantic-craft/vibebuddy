@@ -7,7 +7,7 @@
 对齐 [`msime`](https://github.com/metasequoiaime/msime) 的三层结构（详见 [ARCHITECTURE.md](ARCHITECTURE.md)），业务状态由纯 Rust 内核唯一拥有：
 
 1. **纯 Rust 业务与系统桥内核（`crates/`）**：
-   - `sonori-contract` 作为叶子契约，拥有权威 5 平台描述（`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）、`SpeakerIdentity` 与 `UserIntent`。
+   - `sonori-contract` 作为叶子契约，拥有权威 4 平台描述（`codex`、`deepseek-harness`、`antigravity`、`herdr`）、`SpeakerIdentity` 与 `UserIntent`。
    - `sonori-domain` 拥有纯内存 `CoreState`、`EphemeralInbox` 与 `CoreReducer`，统一承担收件箱准入、说话者归并（`resolve_speaker`）、音色继承（`resolve_voice`）与单所有者演绎裁决（`resolve_delivery`）。
    - `sonori-app` 拥有异步常驻运行时 `AsyncResidentRuntime`、`LiveHostSession`、凭据协调与工作线程，并用 `PlaybackCancellation`（`audio_cancel_epoch`）拦截已取消或过时代数的合成与播放回调。
    - `sonori-macos-sys` 封装钥匙串串行读写、`NLLanguageRecognizer`、`AVSpeechSynthesizerDelegate`、`NSURLSessionDataTask`、`NSURLSessionWebSocketTask`、FSEvents 与 POSIX `WakePipe`。
@@ -29,22 +29,21 @@
 
 ## 平台收件与摄取安全
 
-所有平台（`codex`、`deepseek-harness`、`antigravity`、`grok-bot`、`herdr`）全面取消回合开始与新会话自我介绍播报，仅在会话或回合完成、或需要确认时播报。`HookInstaller` 只注册 `Stop` 事件并自动清理历史 `UserPromptSubmit` 与 `PreInvocation`，所有解码器不产出或放行 `is_opening` 开场事件。移除的 Cindy 载荷直接拒收并剔除旧配置；平台图标使用 bundle 内置的原始 `.icns` 与品牌矢量图，不替换为通用 SF Symbol：
+所有平台（`codex`、`deepseek-harness`、`antigravity`、`herdr`）全面取消回合开始与新会话自我介绍播报，仅在会话或回合完成、或需要确认时播报。`HookInstaller` 只注册 `Stop` 事件并自动清理历史 `UserPromptSubmit` 与 `PreInvocation`，所有解码器不产出或放行 `is_opening` 开场事件。已移除的 Cindy 与 Grok Bot 载荷直接拒收并剔除旧配置；平台图标使用 bundle 内置的原始 `.icns` 与品牌矢量图，不替换为通用 SF Symbol：
 
 - **Codex**：一键安装 Hook，正文随 Hook 载荷送达。
 - **DeepSeek Harness**：只读增量监听 `~/.dsh/sessions`，使用 `open_relpath_regular_file_nofollow` 逐段 `openat(..., O_NOFOLLOW)` 防符号链接劫持。只播完成与需确认（`turn/end` 且 `reason.kind == "completed"`、`approval/asked`、`ask_user_question`）；游标、去重水位与最多 32 个活动回合只在内存，fork 前缀、子任务与中断不播，半帧等待完整后再处理；帧解压使用 `DshNodeZstdHelper` 调用 DSH Desktop 随附 Mach-O Node 的 `node:zlib`（`HELPER_IO_TIMEOUT` 5 秒超时），上限 8192 个会话文件、单帧解压 16 MiB、正文 256 KiB；错误记入 `SourceRunState`，不污染 `DomainSettings`。
 - **Antigravity**：App 2.6.0 起、IDE 与 agy 共用 `~/.gemini/config/hooks.json` 与 `Stop` Hook（参考 [官方 Hooks 文档](https://antigravity.google/docs/hooks)）。优先从字节 0 流式扫描精简 `transcript.jsonl`（单行上限 256 KiB），缺顶层 `cwd` 时回退从 `<user_information>` 提取；仅在 `truncated_fields` 标出 `content` 截断时按 `step_index` 流式扫描 `transcript_full.jsonl` 补全正文；回复取最后一次工具调用后的 `PLANNER_RESPONSE`；过滤子代理（含 `parentConversationId`）与取消、`HALT`、出错、`MAX_*`；`fullyIdle` 去重吞掉，提取 `waitingSteps` 或末尾 `ask_question` 作为需确认播报，回合身份含 `step_index`；`scripts/verify-antigravity.py` 严格离线验证 pipeline fixture。
-- **Grok Bot**：FSEvents 监视客户端缓存目录（无定时轮询），通过 `open_relpath_regular_file_nofollow` 只读打开，单文件上限 8 MiB。只播名册上私聊 Bot 最终文本回复（`send-message`），不播用户消息、群聊或转发；只播开启之后时间戳的新条目，各 Bot 游标驻留内存；说话者标识为 `SpeakerIdentity { source: "grok-bot", session_id: "bot:<id>" }`。
 - **Herdr**：非阻塞 `UnixStream` 连接 `~/.config/herdr/herdr.sock`，配合 `WakePipe` + `poll_fds` 瞬时中断；socket 缺失时用 `MacosFsEventWatcher` 监视非符号链接祖先目录；只发只读 `events.subscribe` 与 `agent.list`，`events_lost` 时重对齐；说话者按 `<agent>|<project_key>` 区分；`NATIVE_HOOKED_AGENTS`（`codex`、`agy`、`antigravity`、`dsh`、`deepseek`）与子智能体跳过防重复；只播窗格状态（`Blocked` 与 `in_turn` 下的 `Idle | Done` 产出事件），`done -> idle` 不重复，`blocked -> working` 仅续接同一回合；设置类型化标记 `IngestEvent.prepared_status = true` 旁路摘要 LLM，直接朗读状态短句。
 
 ## 播报风格、脉络编稿与语音合成
 
 - **流式脉络提取**：完成回报采用全对话零留存 O(1) 流式脉络提取，`read_bounded_jsonl_line`（单行缓冲上限 256 KiB）将立项初衷、至多 3 条前序脉络、本轮指令与最终回复聚合成小于 4 KiB 的 `ConversationArc`。
-- **撰稿引擎支持**：支持 OpenAI（`gpt-5.6-luna`）、Gemini（`gemini-3.5-flash-lite` 走 `/v1/interactions`）、DeepSeek（`deepseek-flash`）、Qwen（`qwen-turbo`；Grok 仅保留语音 TTS 槽位，旧配置中的 `"grok"` 自动回退 OpenAI），通过真实 system/developer 角色分离编稿指令。
+- **撰稿引擎支持**：支持 OpenAI（`gpt-5.6-luna`）、Gemini（`gemini-3.5-flash-lite` 走 `/v1/interactions`）、DeepSeek（`deepseek-flash`）、Qwen（`qwen-turbo`；旧配置中的 `"grok"` 自动回退 OpenAI），通过真实 system/developer 角色分离编稿指令。
 - **分诊与播报风格**：0ms 本地 `triage` 预分诊（可选 Gemini Decision API 1.5s 超时回退）在第 2 轮及之后剥离初衷与重复脉络。播报风格收口为七档封闭枚举 `BroadcastStyle`：纪实文体（`standard` 标准、`serious` 新闻联播、`shape.action` 行动急电）与角色口吻（`huola` 干练掌柜、`sajiao` 元气捧场、`reviewer` 毒舌主审、`butler` 体面管家）。
 - **风格真源与篇幅**：「标准」（`BroadcastStyle::Standard`）接入五档智能新闻分流（`BroadcastTier`：电讯快报、要务简报、晨间捷报、晚间案头、新闻联播）；「新闻联播」（`Serious`）固定锁定 `XinwenLianbo` 并作为全仓唯一的正式播音书面语与四字格规范真源；「行动急电」（`ShapeAction`）固定锁定 `ExecutiveBrief`；全局与说话者补充要求经 `compose_style_custom_hint` 合并注入。日语短讯上限 160 字、2 句与一次纯文本重写；其余语种短/中/长句数上限为 6 / 8 / 12 句。
 - **网络边界与云端合成**：`MacosHttpClient` 禁用重定向，对 EdgeTTS 附带 `EdgeSecMsGecClock` 403 单次重试。云端 TTS 失败绝不静默降级为系统声音，遇错直接上报失败。
-- **语速缩放单次施加**：Openai、Grok、Minimax、Doubao、Qwen、EdgeTTS 服务端控速；Gemini、Mimo 在客户端 `MacosAudioPlayer` 施加；DeepSeek 服务端与客户端均固定 1.0 不可调，抽屉禁用语速滑块并说明原因。
+- **语速缩放单次施加**：Openai、Minimax、Doubao、Qwen、EdgeTTS 服务端控速；Gemini 在客户端 `MacosAudioPlayer` 施加；DeepSeek 服务端与客户端均固定 1.0 不可调，抽屉禁用语速滑块并说明原因。
 - **未播回报口播提示**：不能播的完成回报（要求的摘要或翻译失败、正文语言不符、音色不匹配或超长）用绑定音色念一句中、日、英、韩的「〈说话者〉的回报没有播出」和原因类别，只试一次，不换声、不重试、不弹胶囊、不记已开始；勿扰时段延后播报，绑定音色不可用时不念；朗读原文语言时摘要失败回退念原文；新平台默认语言与音色不兼容时切换为「跟随音色」。
 - **DeepSeek 统一协议**：语音播报、试听、语音摘要与静音简报共用凭据。文本用 `deepseek-flash` 关闭思考模式；TTS 走 `POST /v1/tools/tts`、`format: pcm`，解码 24 kHz 16 位单声道 PCM 封装 WAV，音色为 `stella` 与 `tide`，180 字分块合成。参考 [语音合成](https://api-docs.deepseek.com/zh-cn/guides/tts/)、[模型](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)、[思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)。
 

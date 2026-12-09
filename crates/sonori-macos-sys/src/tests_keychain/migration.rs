@@ -9,13 +9,13 @@ fn test_bounded_legacy_discovery_migration_and_short_circuit_on_blocked_bundle()
     let backend = InMemoryKeychainBackend::new();
     let oa_legacy = KeychainItemLocator::legacy_voice(VoiceProvider::Openai);
     let qw_legacy = KeychainItemLocator::legacy_voice(VoiceProvider::Qwen);
-    let gk_legacy = KeychainItemLocator::legacy_voice(VoiceProvider::Grok);
+    let ds_legacy = KeychainItemLocator::legacy_voice(VoiceProvider::Deepseek);
 
     backend.set_raw_record(&oa_legacy, "legacy-oa", Some("Sonori"));
     backend.set_raw_record(&qw_legacy, "legacy-qw", Some("Sonori"));
-    backend.set_raw_record(&gk_legacy, "legacy-gk", Some("Sonori"));
+    backend.set_raw_record(&ds_legacy, "legacy-ds", Some("Sonori"));
     backend.set_read_status_override(&qw_legacy, Some(ERR_SEC_USER_CANCELED));
-    backend.set_read_status_override(&gk_legacy, Some(ERR_SEC_USER_CANCELED));
+    backend.set_read_status_override(&ds_legacy, Some(ERR_SEC_USER_CANCELED));
 
     let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_secs(1));
     let refresh = vault.refresh_voice_bundle(Some(VoiceProvider::Openai));
@@ -26,11 +26,11 @@ fn test_bounded_legacy_discovery_migration_and_short_circuit_on_blocked_bundle()
     );
     assert_eq!(
         refresh.pending_legacy_migrations,
-        BTreeSet::from([VoiceProvider::Qwen, VoiceProvider::Grok])
+        BTreeSet::from([VoiceProvider::Qwen, VoiceProvider::Deepseek])
     );
     assert!(backend.raw_record(&oa_legacy).is_none());
     assert!(backend.raw_record(&qw_legacy).is_some());
-    assert!(backend.raw_record(&gk_legacy).is_some());
+    assert!(backend.raw_record(&ds_legacy).is_some());
 
     backend.set_read_status_override(&qw_legacy, None);
     let retry_qw = vault.retry_provider_read(VoiceProvider::Qwen);
@@ -44,7 +44,7 @@ fn test_bounded_legacy_discovery_migration_and_short_circuit_on_blocked_bundle()
     );
     assert_eq!(
         retry_qw.pending_legacy_migrations,
-        BTreeSet::from([VoiceProvider::Grok])
+        BTreeSet::from([VoiceProvider::Deepseek])
     );
     assert!(backend.raw_record(&qw_legacy).is_none());
 
@@ -57,12 +57,12 @@ fn test_bounded_legacy_discovery_migration_and_short_circuit_on_blocked_bundle()
     );
     assert!(blocked.pending_legacy_migrations.is_empty());
 
-    let retry_blocked = vault.retry_provider_read(VoiceProvider::Grok);
+    let retry_blocked = vault.retry_provider_read(VoiceProvider::Deepseek);
     assert_eq!(
-        retry_blocked.statuses.get(&VoiceProvider::Grok),
+        retry_blocked.statuses.get(&VoiceProvider::Deepseek),
         Some(&CredentialReadStatus::Denied(ERR_SEC_INTERACTION_NOT_ALLOWED))
     );
-    assert!(backend.raw_record(&gk_legacy).is_some());
+    assert!(backend.raw_record(&ds_legacy).is_some());
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn data_protection_upgrade_promotes_legacy_file_bundle() {
     let backend_retry = InMemoryKeychainBackend::new();
     backend_retry.set_raw_record(
         &legacy_bundle,
-        r#"{"version":1,"voice":{"grok":"gk-dp"}}"#,
+        r#"{"version":1,"voice":{"deepseek":"ds-dp"}}"#,
         Some(BUNDLE_LABEL),
     );
     let vault_retry = CredentialVault::with_backend_and_policy(
@@ -338,10 +338,10 @@ fn data_protection_upgrade_promotes_legacy_file_bundle() {
         dp_policy,
         Duration::from_secs(1),
     );
-    let retry = vault_retry.retry_provider_read(VoiceProvider::Grok);
+    let retry = vault_retry.retry_provider_read(VoiceProvider::Deepseek);
     assert_eq!(
-        retry.statuses.get(&VoiceProvider::Grok),
-        Some(&CredentialReadStatus::Loaded("gk-dp".to_string()))
+        retry.statuses.get(&VoiceProvider::Deepseek),
+        Some(&CredentialReadStatus::Loaded("ds-dp".to_string()))
     );
     assert!(backend_retry.raw_record(&dp_bundle).is_some());
     assert!(backend_retry.raw_record(&legacy_bundle).is_none());
@@ -549,19 +549,19 @@ fn retry_provider_read_uses_interactive_timeout_for_bundle_and_single_legacy_slo
     );
 
     let legacy_backend = InMemoryKeychainBackend::new();
-    let legacy_grok = KeychainItemLocator::legacy_voice(VoiceProvider::Grok);
-    legacy_backend.set_raw_record(&legacy_grok, "gk-slow-legacy", Some("Sonori"));
-    legacy_backend.set_read_delay(&legacy_grok, Some(Duration::from_millis(120)));
+    let legacy_deepseek = KeychainItemLocator::legacy_voice(VoiceProvider::Deepseek);
+    legacy_backend.set_raw_record(&legacy_deepseek, "ds-slow-legacy", Some("Sonori"));
+    legacy_backend.set_read_delay(&legacy_deepseek, Some(Duration::from_millis(120)));
 
     let legacy_vault =
         CredentialVault::with_memory_backend(Arc::clone(&legacy_backend), Duration::from_millis(50))
             .with_interactive_read_timeout(Duration::from_millis(500));
-    let retry_legacy = legacy_vault.retry_provider_read(VoiceProvider::Grok);
+    let retry_legacy = legacy_vault.retry_provider_read(VoiceProvider::Deepseek);
     assert_eq!(
-        retry_legacy.statuses.get(&VoiceProvider::Grok),
-        Some(&CredentialReadStatus::Loaded("gk-slow-legacy".to_string()))
+        retry_legacy.statuses.get(&VoiceProvider::Deepseek),
+        Some(&CredentialReadStatus::Loaded("ds-slow-legacy".to_string()))
     );
-    assert!(legacy_backend.raw_record(&legacy_grok).is_none());
+    assert!(legacy_backend.raw_record(&legacy_deepseek).is_none());
 }
 
 #[test]

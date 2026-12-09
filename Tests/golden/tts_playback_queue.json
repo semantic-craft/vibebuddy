@@ -337,79 +337,66 @@
       "expectedAudioBytesLen": 8
     },
     {
-      "description": "Grok /v1/tts omits model field, clamps speed to 1.5, and resolves multilingual ara voice language dynamically from targetLanguage",
+      "description": "OpenAI /v1/audio/speech omits default speed 1.0 and blank instructions, and maps HTTP 429 to SpeechErrorCode::RateLimited",
       "config": {
-        "provider": "grok",
-        "voiceId": "ara",
-        "text": "マルチリンガル音声の動的言語解決。",
-        "apiKey": "xai-key-unit",
-        "targetLanguage": "ja-JP",
-        "catalogVoiceLanguage": null,
-        "model": "grok-tts-ignored",
-        "speed": 1.9
+        "provider": "openai",
+        "voiceId": "marin",
+        "text": "Default speed omits optional fields.",
+        "apiKey": "sk-openai-unit",
+        "targetLanguage": "en-US",
+        "instructions": "   ",
+        "speed": 1.0
       },
       "expectedRequestError": null,
       "expectedTransportProtocol": "https",
       "expectedMethod": "POST",
-      "expectedUrl": "https://api.x.ai/v1/tts",
+      "expectedUrl": "https://api.openai.com/v1/audio/speech",
       "expectedHeadersContain": {
-        "Authorization": "Bearer xai-key-unit",
+        "Authorization": "Bearer sk-openai-unit",
+        "Accept": "audio/mpeg",
         "Content-Type": "application/json"
       },
       "expectedHeadersAbsent": [],
       "expectedBodyPointers": {
-        "/voice_id": "ara",
-        "/language": "ja",
-        "/speed": 1.5
+        "/model": "gpt-4o-mini-tts",
+        "/voice": "marin",
+        "/response_format": "mp3"
       },
       "expectedBodyAbsentPointers": [
-        "/model"
+        "/speed",
+        "/instructions"
       ],
       "expectedWsFrameCount": 0,
       "expectedWsSubstrings": [],
       "mockResponse": {
-        "httpStatus": 200,
-        "bodyBase64": "//uQZA=="
+        "httpStatus": 429,
+        "bodyText": "{\"error\":{\"message\":\"rate limit\"}}"
       },
-      "expectedResponseError": null,
-      "expectedAudioBytesLen": 4
+      "expectedResponseError": "rateLimited",
+      "expectedAudioBytesLen": null
     },
     {
-      "description": "MiMo /v1/chat/completions sends api-key header without Authorization and decodes choices[0].message.audio.data",
+      "description": "DeepSeek /v1/tools/tts rejects unsupported voice_id with SpeechErrorCode::Configuration",
       "config": {
-        "provider": "mimo",
-        "voiceId": "mimo_default",
-        "text": "小米语音合成测试。",
-        "apiKey": "mimo-key-unit",
-        "targetLanguage": "zh-CN",
-        "model": "mimo-v2.5-tts"
+        "provider": "deepseek",
+        "voiceId": "unknown_voice",
+        "text": "无效音色前置校验。",
+        "apiKey": "ds-key-unit",
+        "targetLanguage": "zh-CN"
       },
-      "expectedRequestError": null,
-      "expectedTransportProtocol": "https",
-      "expectedMethod": "POST",
-      "expectedUrl": "https://api.xiaomimimo.com/v1/chat/completions",
-      "expectedHeadersContain": {
-        "api-key": "mimo-key-unit",
-        "Content-Type": "application/json"
-      },
-      "expectedHeadersAbsent": [
-        "Authorization"
-      ],
-      "expectedBodyPointers": {
-        "/model": "mimo-v2.5-tts",
-        "/messages/0/role": "assistant",
-        "/audio/format": "mp3",
-        "/audio/voice": "mimo_default"
-      },
+      "expectedRequestError": "configuration",
+      "expectedTransportProtocol": null,
+      "expectedMethod": null,
+      "expectedUrl": null,
+      "expectedHeadersContain": {},
+      "expectedHeadersAbsent": [],
+      "expectedBodyPointers": {},
       "expectedBodyAbsentPointers": [],
       "expectedWsFrameCount": 0,
       "expectedWsSubstrings": [],
-      "mockResponse": {
-        "httpStatus": 200,
-        "bodyText": "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"audio\":{\"data\":\"//uQZA==\"}}}]}"
-      },
+      "mockResponse": null,
       "expectedResponseError": null,
-      "expectedAudioBytesLen": 4
+      "expectedAudioBytesLen": null
     },
     {
       "description": "DeepSeek synthesizes stella as 24kHz PCM over HTTPS and wraps it for playback",
@@ -543,7 +530,7 @@
     {
       "description": "Sentence and clause boundary splitter packs segments <= 180 chars and splits long clauses cleanly",
       "kind": "split_speech_chunks",
-      "inputText": "第一句简短汇报已经完成，构建脚本与静态类型边界检查均顺利通过，所有模块耗时都在预期范围之内，没有任何警告或遗留临时目录，下面进入音频合成与连续播放队列的详细回归核验阶段以确保每一项契约都得到严格证明，并且每个分块的长度都准确受控在上限之内。第二句包含多个子句：首先验证了九家语音服务商的请求头与响应解码，其次检查了采样缓冲区的连续拼接与前置标签剥离，最后确认了门禁状态机在自然播完后不会误锁恢复标志；所有三十五个黄金测试向量均在预期时间内顺利完成，为后续桌面端界面接线打下坚实基础。",
+      "inputText": "第一句简短汇报已经完成，构建脚本与静态类型边界检查均顺利通过，所有模块耗时都在预期范围之内，没有任何警告或遗留临时目录，下面进入音频合成与连续播放队列的详细回归核验阶段以确保每一项契约都得到严格证明，并且每个分块的长度都准确受控在上限之内。第二句包含多个子句：首先验证了七家语音服务商的请求头与响应解码，其次检查了采样缓冲区的连续拼接与前置标签剥离，最后确认了门禁状态机在自然播完后不会误锁恢复标志；所有三十五个黄金测试向量均在预期时间内顺利完成，为后续桌面端界面接线打下坚实基础。",
       "repeatCount": 1,
       "expectedError": null,
       "expectedChunkCount": 2,

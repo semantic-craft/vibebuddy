@@ -211,9 +211,8 @@ pub(crate) fn execute_cloud_tts_job_with_clock<F: Fn() -> bool>(
         job.rate.clamp(0.5, 2.0)
     };
     let player_rate = match provider {
-        VoiceProvider::Gemini | VoiceProvider::Mimo => resolved_rate,
+        VoiceProvider::Gemini => resolved_rate,
         VoiceProvider::Openai
-        | VoiceProvider::Grok
         | VoiceProvider::Minimax
         | VoiceProvider::Doubao
         | VoiceProvider::Deepseek
@@ -223,7 +222,6 @@ pub(crate) fn execute_cloud_tts_job_with_clock<F: Fn() -> bool>(
     let volume_percent = (job.volume.clamp(0.0, 2.0) * 100.0).round() as u8;
     let resolved_lang = resolve_voice_language(Some(provider), job.voice_id);
     let target_language = resolved_lang.unwrap_or("zh-CN").to_string();
-    let catalog_voice_language = resolved_lang.map(str::to_string);
 
     for (chunk_idx, text) in chunks.into_iter().enumerate() {
         let request_id = format!("gen-{}-{}", job.generation.0, chunk_idx);
@@ -241,7 +239,6 @@ pub(crate) fn execute_cloud_tts_job_with_clock<F: Fn() -> bool>(
                 text: text.clone(),
                 api_key: job.api_key.map(str::to_string),
                 target_language: target_language.clone(),
-                catalog_voice_language: catalog_voice_language.clone(),
                 model: None,
                 instructions: job.instructions.map(str::to_string),
                 speed: resolved_rate,

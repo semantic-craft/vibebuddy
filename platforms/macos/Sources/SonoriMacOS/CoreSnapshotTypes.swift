@@ -240,7 +240,7 @@ public enum DrawerTabId: String, Codable, CaseIterable, Equatable, Sendable {
 
 public enum DrawerComboField: String, Codable, CaseIterable, Equatable, Sendable { case voice, persona, shape }
 public enum VoiceProviderId: String, Codable, CaseIterable, Equatable, Sendable {
-    case grok, qwen, openai, doubao, minimax, gemini, mimo, deepseek, edgeTTS
+    case qwen, openai, doubao, minimax, gemini, deepseek, edgeTTS
 }
 
 public enum SummaryForm: String, Codable, CaseIterable, Equatable, Sendable {
