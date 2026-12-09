@@ -39,88 +39,35 @@ if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$app_dir/Conte
 cp LICENSE "$app_dir/Contents/Resources/LICENSE"
 rm -f "$app_dir/Contents/embedded.provisionprofile"
 
-entitlements_tmp=""
+entitlements_dir=""
 cleanup_entitlements() {
-  if [[ -n "$entitlements_tmp" && -f "$entitlements_tmp" ]]; then
-    rm -f "$entitlements_tmp"
+  if [[ -n "$entitlements_dir" && -d "$entitlements_dir" ]]; then
+    rm -rf "$entitlements_dir"
   fi
 }
 trap cleanup_entitlements EXIT
 
 if [[ -n "${SONORI_SIGN_IDENTITY:-}" ]]; then
-  sign_identity="$(bash scripts/stable-sign-identity.sh)"
-  profiles_dir="${SONORI_PROVISIONING_PROFILES_DIR:-${HOME:-}/Library/Developer/Xcode/UserData/Provisioning Profiles}"
-  profile_match=""
-  team_id=""
-  if [[ -d "$profiles_dir" ]]; then
-    profile_info="$(python3 -B - "$profiles_dir" "$sign_identity" <<'PY' || true
-import datetime, plistlib, subprocess, sys
-from pathlib import Path
+  entitlements_dir="$(mktemp -d "${TMPDIR:-/tmp}/vibebuddy-entitlements.XXXXXX")"
+  entitlements_plist="$entitlements_dir/entitlements.plist"
+  resolved_tsv="$(python3 -B scripts/resolve-signing.py --identity "$SONORI_SIGN_IDENTITY" --write-entitlements "$entitlements_plist" --format tsv)"
+  sign_identity_name="${resolved_tsv%%$'\t'*}"
+  rest="${resolved_tsv#*$'\t'}"
+  sign_identity_sha1="${rest%%$'\t'*}"
+  rest="${rest#*$'\t'}"
+  profile_match="${rest%%$'\t'*}"
+  rest="${rest#*$'\t'}"
+  team_id="${rest%%$'\t'*}"
 
-profiles_dir = Path(sys.argv[1])
-identity = sys.argv[2]
-want_direct = identity.startswith("Developer ID Application:")
-now = datetime.datetime.now(datetime.timezone.utc)
-best = None
-
-for path in sorted(profiles_dir.glob("*.provisionprofile")):
-    try:
-        raw = subprocess.check_output(["/usr/bin/security", "cms", "-D", "-i", str(path)], stderr=subprocess.DEVNULL)
-        data = plistlib.loads(raw)
-    except Exception:
-        continue
-    ent = data.get("Entitlements", {})
-    app_id = ent.get("com.apple.application-identifier", "")
-    if not app_id.endswith(".com.vibebuddy.mac"):
-        continue
-    name = data.get("Name", "")
-    is_direct = "Direct Provisioning Profile" in name
-    if is_direct != want_direct:
-        continue
-    exp = data.get("ExpirationDate")
-    if isinstance(exp, datetime.datetime):
-        exp_utc = exp if exp.tzinfo else exp.replace(tzinfo=datetime.timezone.utc)
-        if exp_utc <= now:
-            continue
-    team = ent.get("com.apple.developer.team-identifier", "")
-    if not team:
-        continue
-    key = (exp.timestamp() if isinstance(exp, datetime.datetime) else 0.0, str(path))
-    if best is None or key > best[0]:
-        best = (key, str(path), team)
-
-if best is not None:
-    print(f"{best[1]}\t{best[2]}")
-PY
-)"
-    if [[ -n "$profile_info" ]]; then
-      profile_match="${profile_info%%$'\t'*}"
-      team_id="${profile_info#*$'\t'}"
-    fi
-  fi
-
-  if [[ -n "$profile_match" && -f "$profile_match" && -n "$team_id" ]]; then
+  if [[ -n "$profile_match" && -f "$profile_match" && -n "$team_id" && -s "$entitlements_plist" ]]; then
     cp "$profile_match" "$app_dir/Contents/embedded.provisionprofile"
-    entitlements_tmp="$(mktemp "${TMPDIR:-/tmp}/vibebuddy-entitlements.XXXXXX.plist")"
-    cat > "$entitlements_tmp" <<ENT
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>com.apple.application-identifier</key><string>${team_id}.com.vibebuddy.mac</string>
-<key>com.apple.developer.team-identifier</key><string>${team_id}</string>
-<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.vibebuddy.app</string></array>
-<key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array>
-<key>com.apple.developer.icloud-container-environment</key><string>Production</string>
-<key>keychain-access-groups</key><array><string>${team_id}.com.vibebuddy.mac</string></array>
-</dict></plist>
-ENT
-    if [[ "$sign_identity" == "Developer ID Application:"* ]]; then
-      codesign --force --options runtime --timestamp --entitlements "$entitlements_tmp" --sign "$sign_identity" "$app_dir"
+    if [[ "$sign_identity_name" == "Developer ID Application:"* ]]; then
+      codesign --force --options runtime --timestamp --entitlements "$entitlements_plist" --sign "$sign_identity_sha1" "$app_dir"
     else
-      codesign --force --entitlements "$entitlements_tmp" --sign "$sign_identity" "$app_dir"
+      codesign --force --entitlements "$entitlements_plist" --sign "$sign_identity_sha1" "$app_dir"
     fi
   else
-    codesign --force --sign "$sign_identity" "$app_dir"
+    codesign --force --sign "$sign_identity_sha1" "$app_dir"
   fi
 else
   codesign --force --sign - "$app_dir"

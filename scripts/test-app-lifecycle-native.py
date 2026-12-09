@@ -58,7 +58,7 @@ def main():
     args = parser.parse_args()
     evidence = args.evidence.resolve()
     evidence.mkdir(parents=True, exist_ok=False)
-    daily = Path.home() / 'Applications/Sonori.app/Contents/MacOS/Sonori'
+    daily = Path.home() / 'Applications/VibeBuddy.app/Contents/MacOS/VibeBuddy'
     original_hash = hashlib.sha256(daily.read_bytes()).hexdigest()
     original_pids = pids(daily)
     results = []

@@ -1,6 +1,6 @@
-# Sonori 代理指南
+# VibeBuddy 代理指南
 
-Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用。设计边界与现行约定见 [架构说明](docs/ARCHITECTURE.md)、[现行决策](docs/DECISIONS.md)、[设计规范](docs/DESIGN-SPEC.md)、[安装说明](docs/INSTALL.md) 与 [术语表](GLOSSARY.md)。
+VibeBuddy（原名 Sonori；Rust 内核 crate 沿用 `sonori-*` 命名）是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播报回报的独立应用（含 iOS 伴随客户端）。设计边界与现行约定见 [架构说明](docs/ARCHITECTURE.md)、[现行决策](docs/DECISIONS.md)、[设计规范](docs/DESIGN-SPEC.md)、[安装说明](docs/INSTALL.md) 与 [术语表](GLOSSARY.md)。
 
 ## 目录地图
 
@@ -13,10 +13,11 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 | `crates/sonori-audio/` | 语音供应商协议、摘要一次重写管道与连续 PCM 播放引擎 |
 | `crates/sonori-host-api/` | 版本化 C ABI（`include/sonori_client.h`）：只读投影快照与 `UserIntent` 入口 |
 | `crates/sonori-app/` | Rust 主程序入口、常驻运行时、CLI 生命周期与隔离 smoke 探针 |
-| `platforms/macos/` | 原生宿主：AppKit 菜单栏／胶囊／便签栈／Dock；SwiftUI 阵容墙、`LineupVoiceDrawerView`、设置与引导 |
+| `platforms/macos/` | 原生 macOS 宿主：AppKit 菜单栏／胶囊／便签栈／Dock；SwiftUI 阵容墙、`LineupVoiceDrawerView`、设置与引导 |
+| `platforms/ios/` | iOS 伴随客户端（CloudKit 播报收听） |
 | `Tests/golden/` | 跨模块黄金测试向量集 |
 | `docs/` | 现行架构、决策、设计规范与安装文档 |
-| `scripts/` | 门禁校验、打包、本机生命周期与离线回归脚本 |
+| `scripts/` | 门禁校验、签名解析（`resolve-signing.py`）、打包、本机生命周期与离线回归脚本 |
 
 ## 构建、安装与隔离验收
 
@@ -24,18 +25,19 @@ Sonori 是常驻 macOS 菜单栏、为不同智能体配置声音并接收和播
 
 ```sh
 scripts/check              # check-architecture.py（Rust 测试、行预算与黄金向量棘轮）、Swift 测试与离线脚本回归
-bash scripts/build-app.sh  # 生成本机 ad-hoc 签名的 dist/Sonori.app（不复制到 Applications）
+bash scripts/build-app.sh  # 生成本机 ad-hoc 签名的 dist/VibeBuddy.app（不复制到 Applications）
 ```
 
-更新本机日常 App 须用固定签名身份并走生命周期安装器（拒绝 ad-hoc 签名，防止每次安装重弹窗索要钥匙串密码）；禁止从自身 shell 直接 `open` 日常 App，以免带入会话令牌或开发凭据：
+更新本机日常 App 须用固定证书身份并走生命周期安装器（`scripts/resolve-signing.py` 严格校验签名证书 SHA-1 与 Provisioning Profile 匹配，拒绝 ad-hoc 签名以防止每次安装重弹窗索要钥匙串密码）；禁止从自身 shell 直接 `open` 日常 App，以免带入会话令牌或开发凭据：
 
 ```sh
 SONORI_SIGN_IDENTITY=auto bash scripts/build-app.sh
-python3 scripts/app-lifecycle.py install --app "$PWD/dist/Sonori.app" --apply
+python3 scripts/app-lifecycle.py install --app "$PWD/dist/VibeBuddy.app" --apply
+python3 scripts/app-lifecycle.py doctor  # 只读自检日常包、签名/entitlements、LaunchServices、运行态、迁移与 Dock
 python3 scripts/app-lifecycle.py start   # 不换构建只重启时，先退出日常 App 再运行
 ```
 
-界面与首次引导验收统一使用隔离 QA 实例（固定 bundle ID `com.sonori.agentvoice.qa`、独占锁、进程独立临时偏好与内存凭据，退出与恢复均自清临时目录与 smoke 报告）：
+界面与首次引导验收统一使用隔离 QA 实例（固定 bundle ID `com.vibebuddy.mac.qa`、独占锁、进程独立临时偏好与内存凭据，退出与恢复均自清临时目录与 smoke 报告）：
 
 ```sh
 python3 scripts/app-lifecycle.py run --preview lineup
