@@ -1,4 +1,6 @@
-use crate::keychain::{CredentialBundlePayload, KeychainItemLocator, BUNDLE_LABEL};
+use crate::keychain::{
+    CredentialBundlePayload, KeychainItemLocator, BUNDLE_LABEL, ERR_SEC_INTERACTION_NOT_ALLOWED,
+};
 use sonori_contract::{CredentialMutationError, CredentialReadStatus, VoiceProvider};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,6 +59,7 @@ impl CredentialVault {
         BundleRefreshResult {
             statuses,
             pending_legacy_migrations,
+            pending_legacy_sonori_bundle: false,
         }
     }
 
@@ -76,6 +79,28 @@ impl CredentialVault {
         BundleRefreshResult {
             statuses,
             pending_legacy_migrations: BTreeSet::new(),
+            pending_legacy_sonori_bundle: false,
+        }
+    }
+
+    fn legacy_sonori_pending_refresh_result(&self) -> BundleRefreshResult {
+        let mut statuses = BTreeMap::new();
+        let mut pending_legacy_migrations = BTreeSet::new();
+        let mut state = lock_or_recover(&self.sync_state.0);
+        for provider in VoiceProvider::ALL {
+            if !provider.requires_api_key() {
+                continue;
+            }
+            statuses.insert(provider, CredentialReadStatus::Missing);
+            pending_legacy_migrations.insert(provider);
+            state
+                .cached_voice_status
+                .insert(provider, CredentialReadStatus::Missing);
+        }
+        BundleRefreshResult {
+            statuses,
+            pending_legacy_migrations,
+            pending_legacy_sonori_bundle: true,
         }
     }
 
@@ -83,8 +108,9 @@ impl CredentialVault {
         &self,
         preferred_legacy: Option<VoiceProvider>,
     ) -> BundleRefreshResult {
-        match self.read_or_promote_bundle() {
+        match self.read_or_promote_bundle(false) {
             BundleProbe::Blocked(reason) => self.blocked_refresh_result(reason),
+            BundleProbe::LegacySonoriPending => self.legacy_sonori_pending_refresh_result(),
             BundleProbe::Loaded(map) if !map.is_empty() => self.build_refresh_result(&map, None),
             BundleProbe::Empty | BundleProbe::Loaded(_) => {
                 let mut discovered = Vec::new();
@@ -112,7 +138,7 @@ impl CredentialVault {
                     .filter(|p| discovered.contains(p))
                     .unwrap_or(discovered[0]);
 
-                self.migrate_target_and_build_refresh(target, BTreeMap::new())
+                self.migrate_target_and_build_refresh(target, BTreeMap::new(), false)
             }
         }
     }
@@ -122,17 +148,29 @@ impl CredentialVault {
             return BundleRefreshResult {
                 statuses: BTreeMap::new(),
                 pending_legacy_migrations: BTreeSet::new(),
+                pending_legacy_sonori_bundle: false,
             };
         }
 
-        match self.read_or_promote_bundle() {
+        match self.read_or_promote_bundle(true) {
             BundleProbe::Blocked(reason) => self.blocked_refresh_result(reason),
+            BundleProbe::LegacySonoriPending => self.legacy_sonori_pending_refresh_result(),
             BundleProbe::Loaded(map) if map.contains_key(&provider) => {
                 self.build_refresh_result(&map, None)
             }
-            BundleProbe::Loaded(map) => self.migrate_target_and_build_refresh(provider, map),
+            BundleProbe::Loaded(map) => match self.import_legacy_sonori_bundle_if_needed(true) {
+                BundleProbe::Blocked(reason) => self.blocked_refresh_result(reason),
+                BundleProbe::LegacySonoriPending => self.legacy_sonori_pending_refresh_result(),
+                BundleProbe::Loaded(merged) if merged.contains_key(&provider) => {
+                    self.build_refresh_result(&merged, None)
+                }
+                BundleProbe::Loaded(merged) => {
+                    self.migrate_target_and_build_refresh(provider, merged, true)
+                }
+                BundleProbe::Empty => self.migrate_target_and_build_refresh(provider, map, true),
+            },
             BundleProbe::Empty => {
-                self.migrate_target_and_build_refresh(provider, BTreeMap::new())
+                self.migrate_target_and_build_refresh(provider, BTreeMap::new(), true)
             }
         }
     }
@@ -149,14 +187,17 @@ impl CredentialVault {
             }
         }
 
-        let status = match self.read_or_promote_bundle() {
+        let status = match self.read_or_promote_bundle(false) {
             BundleProbe::Blocked(reason) => Self::block_reason_to_read_status(reason),
+            BundleProbe::LegacySonoriPending => {
+                CredentialReadStatus::Denied(ERR_SEC_INTERACTION_NOT_ALLOWED)
+            }
             BundleProbe::Loaded(map) if map.contains_key(&provider) => {
                 CredentialReadStatus::Loaded(map[&provider].clone())
             }
             BundleProbe::Empty | BundleProbe::Loaded(_) => {
                 match self.first_existing_legacy_locator(provider) {
-                    Ok(Some(_)) => match self.migrate_single_legacy_slot(provider) {
+                    Ok(Some(_)) => match self.migrate_single_legacy_slot(provider, false) {
                         Ok(Some(val)) => CredentialReadStatus::Loaded(val),
                         Ok(None) => CredentialReadStatus::Missing,
                         Err(err_status) => err_status,
@@ -241,7 +282,9 @@ impl CredentialVault {
             BundleKnowledge::Unknown | BundleKnowledge::Blocked(_) => {
                 match self.probe_raw_bundle(&bundle_locator) {
                     BundleProbe::Loaded(map) => BaseBundleSource::Persisted(map),
-                    BundleProbe::Empty => BaseBundleSource::Empty,
+                    BundleProbe::Empty | BundleProbe::LegacySonoriPending => {
+                        BaseBundleSource::Empty
+                    }
                     BundleProbe::Blocked(reason) => {
                         lock_or_recover(&self.sync_state.0).knowledge =
                             BundleKnowledge::Blocked(reason);

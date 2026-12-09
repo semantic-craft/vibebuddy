@@ -43,6 +43,7 @@ let package = Package(
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("CloudKit"),
+                .linkedFramework("ServiceManagement"),
             ]
         ),
         .executableTarget(
@@ -61,6 +62,7 @@ let package = Package(
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("CloudKit"),
+                .linkedFramework("ServiceManagement"),
             ]
         ),
         .testTarget(

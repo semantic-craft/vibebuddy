@@ -409,18 +409,43 @@ fn legacy_sonori_bundle_imports_zero_loss_into_vibebuddy_bundle() {
         r#"{"version":1,"voice":{"openai":"oa-from-sonori","gemini":"gm-from-sonori"}}"#,
         Some("Sonori Credentials"),
     );
+    backend.set_read_delay(&legacy_sonori, Some(Duration::from_millis(120)));
 
-    let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_secs(1));
-    let refresh = vault.refresh_voice_bundle(None);
+    let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_millis(50))
+        .with_interactive_read_timeout(Duration::from_millis(500));
+
+    let silent = vault.refresh_voice_bundle(None);
+    assert!(silent.pending_legacy_sonori_bundle);
+    let expected_key_providers: BTreeSet<VoiceProvider> = VoiceProvider::ALL
+        .into_iter()
+        .filter(|p| p.requires_api_key())
+        .collect();
+    assert_eq!(silent.pending_legacy_migrations, expected_key_providers);
+    assert!(silent
+        .statuses
+        .values()
+        .all(|status| *status == CredentialReadStatus::Missing));
     assert_eq!(
-        refresh.statuses.get(&VoiceProvider::Openai),
+        vault.cached_voice_status(VoiceProvider::Openai),
+        Some(CredentialReadStatus::Missing)
+    );
+    assert!(backend.raw_record(&vibebuddy_bundle).is_none());
+    assert_eq!(
+        vault.read_voice_key(VoiceProvider::Openai),
+        CredentialReadStatus::Denied(ERR_SEC_INTERACTION_NOT_ALLOWED)
+    );
+
+    let interactive = vault.retry_provider_read(VoiceProvider::Openai);
+    assert!(!interactive.pending_legacy_sonori_bundle);
+    assert!(interactive.pending_legacy_migrations.is_empty());
+    assert_eq!(
+        interactive.statuses.get(&VoiceProvider::Openai),
         Some(&CredentialReadStatus::Loaded("oa-from-sonori".to_string()))
     );
     assert_eq!(
-        refresh.statuses.get(&VoiceProvider::Gemini),
+        interactive.statuses.get(&VoiceProvider::Gemini),
         Some(&CredentialReadStatus::Loaded("gm-from-sonori".to_string()))
     );
-    assert!(refresh.pending_legacy_migrations.is_empty());
 
     let migrated = backend
         .raw_record(&vibebuddy_bundle)
@@ -437,4 +462,126 @@ fn legacy_sonori_bundle_imports_zero_loss_into_vibebuddy_bundle() {
         restarted.read_voice_key(VoiceProvider::Openai),
         CredentialReadStatus::Loaded("oa-from-sonori".to_string())
     );
+}
+
+#[test]
+fn data_protection_legacy_sonori_bundle_imports_silently_when_entitled() {
+    let dp_policy = KeychainStoragePolicy {
+        primary_partition: KeychainPartition::DataProtection,
+        data_protection_entitled: true,
+    };
+    let backend = InMemoryKeychainBackend::new();
+    let dp_legacy_sonori =
+        KeychainItemLocator::legacy_sonori_bundle(KeychainPartition::DataProtection);
+    let dp_vibebuddy = KeychainItemLocator::bundle(KeychainPartition::DataProtection);
+    backend.set_raw_record(
+        &dp_legacy_sonori,
+        r#"{"version":1,"voice":{"openai":"oa-dp-sonori"}}"#,
+        Some("Sonori Credentials"),
+    );
+
+    let vault = CredentialVault::with_backend_and_policy(
+        Arc::clone(&backend) as Arc<dyn KeychainBackend>,
+        dp_policy,
+        Duration::from_secs(1),
+    );
+    let refresh = vault.refresh_voice_bundle(None);
+    assert!(!refresh.pending_legacy_sonori_bundle);
+    assert!(refresh.pending_legacy_migrations.is_empty());
+    assert_eq!(
+        refresh.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::Loaded("oa-dp-sonori".to_string()))
+    );
+    assert!(backend.raw_record(&dp_vibebuddy).is_some());
+}
+
+#[test]
+fn saving_key_before_migration_still_merges_legacy_sonori_without_overwriting_new_key() {
+    let backend = InMemoryKeychainBackend::new();
+    let legacy_sonori = KeychainItemLocator::legacy_sonori_bundle(KeychainPartition::LegacyFile);
+    backend.set_raw_record(
+        &legacy_sonori,
+        r#"{"version":1,"voice":{"openai":"oa-from-sonori","deepseek":"ds-old-sonori"}}"#,
+        Some("Sonori Credentials"),
+    );
+
+    let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_secs(1));
+    vault
+        .save_voice_key(VoiceProvider::Deepseek, "ds-new-vibebuddy")
+        .unwrap();
+
+    let retry = vault.retry_provider_read(VoiceProvider::Openai);
+    assert!(!retry.pending_legacy_sonori_bundle);
+    assert_eq!(
+        retry.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::Loaded("oa-from-sonori".to_string()))
+    );
+    assert_eq!(
+        retry.statuses.get(&VoiceProvider::Deepseek),
+        Some(&CredentialReadStatus::Loaded("ds-new-vibebuddy".to_string()))
+    );
+}
+
+#[test]
+fn retry_provider_read_uses_interactive_timeout_for_bundle_and_single_legacy_slot() {
+    let backend = InMemoryKeychainBackend::new();
+    let vibebuddy_bundle = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
+    backend.set_raw_record(
+        &vibebuddy_bundle,
+        r#"{"version":1,"voice":{"openai":"oa-slow"}}"#,
+        Some(BUNDLE_LABEL),
+    );
+    backend.set_read_delay(&vibebuddy_bundle, Some(Duration::from_millis(120)));
+
+    let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_millis(50))
+        .with_interactive_read_timeout(Duration::from_millis(500));
+
+    let silent = vault.refresh_voice_bundle(None);
+    assert_eq!(
+        silent.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::TimedOut)
+    );
+
+    let retry = vault.retry_provider_read(VoiceProvider::Openai);
+    assert_eq!(
+        retry.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::Loaded("oa-slow".to_string()))
+    );
+
+    let legacy_backend = InMemoryKeychainBackend::new();
+    let legacy_grok = KeychainItemLocator::legacy_voice(VoiceProvider::Grok);
+    legacy_backend.set_raw_record(&legacy_grok, "gk-slow-legacy", Some("Sonori"));
+    legacy_backend.set_read_delay(&legacy_grok, Some(Duration::from_millis(120)));
+
+    let legacy_vault =
+        CredentialVault::with_memory_backend(Arc::clone(&legacy_backend), Duration::from_millis(50))
+            .with_interactive_read_timeout(Duration::from_millis(500));
+    let retry_legacy = legacy_vault.retry_provider_read(VoiceProvider::Grok);
+    assert_eq!(
+        retry_legacy.statuses.get(&VoiceProvider::Grok),
+        Some(&CredentialReadStatus::Loaded("gk-slow-legacy".to_string()))
+    );
+    assert!(legacy_backend.raw_record(&legacy_grok).is_none());
+}
+
+#[test]
+fn interactive_retry_deletes_empty_legacy_sonori_bundle_to_prevent_loop() {
+    let backend = InMemoryKeychainBackend::new();
+    let legacy_sonori = KeychainItemLocator::legacy_sonori_bundle(KeychainPartition::LegacyFile);
+    backend.set_raw_record(
+        &legacy_sonori,
+        r#"{"version":1,"voice":{}}"#,
+        Some("Sonori Credentials"),
+    );
+
+    let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_secs(1));
+    assert!(vault.refresh_voice_bundle(None).pending_legacy_sonori_bundle);
+
+    let retry = vault.retry_provider_read(VoiceProvider::Openai);
+    assert!(!retry.pending_legacy_sonori_bundle);
+    assert!(backend.raw_record(&legacy_sonori).is_none());
+
+    let next_refresh = vault.refresh_voice_bundle(None);
+    assert!(!next_refresh.pending_legacy_sonori_bundle);
+    assert!(next_refresh.pending_legacy_migrations.is_empty());
 }

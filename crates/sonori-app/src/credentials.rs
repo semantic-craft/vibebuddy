@@ -273,7 +273,16 @@ fn apply_bundle_refresh(
         if !provider.requires_api_key() || cred_gen_changed(gens, start_gens, provider) {
             continue;
         }
-        let (state, error) = if refresh.pending_legacy_migrations.contains(&provider) {
+        let (state, error) = if refresh.pending_legacy_sonori_bundle {
+            cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&provider);
+            (
+                ProviderConnectionState::KeychainReadDenied,
+                Some("检测到旧版 Sonori 密钥包，请点击「一键迁入」并批准系统钥匙串提示".to_string()),
+            )
+        } else if refresh.pending_legacy_migrations.contains(&provider) {
             cache
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -524,5 +533,72 @@ mod tests {
             other => panic!("unexpected event: {other:?}"),
         }
         assert!(cache.lock().unwrap().get(&VoiceProvider::Grok).is_none());
+    }
+
+    #[test]
+    fn pending_legacy_sonori_bundle_emits_migration_prompt_until_explicit_retry() {
+        let backend = InMemoryKeychainBackend::new();
+        let legacy_sonori =
+            KeychainItemLocator::legacy_sonori_bundle(sonori_macos_sys::KeychainPartition::LegacyFile);
+        backend.set_raw_record(
+            &legacy_sonori,
+            r#"{"version":1,"voice":{"openai":"sk-sonori-oa","gemini":"sk-sonori-gm"}}"#,
+            Some("Sonori Credentials"),
+        );
+        let vault = CredentialVault::with_memory_backend(backend, Duration::from_millis(200))
+            .with_interactive_read_timeout(Duration::from_millis(500));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (cred_tx, cred_rx) = mpsc::channel();
+        let (raw_ev_tx, ev_rx) = mpsc::channel();
+        let cache = Arc::new(Mutex::new(BTreeMap::new()));
+
+        let worker = spawn_credential_worker_with_vault(
+            Arc::clone(&shutdown),
+            cred_rx,
+            raw_ev_tx,
+            Arc::clone(&cache),
+            vault,
+            false,
+            true,
+        )
+        .unwrap();
+
+        cred_tx
+            .send(RuntimeCommand::RetryProviderCredential {
+                provider: VoiceProvider::Openai,
+            })
+            .unwrap();
+        cred_tx.send(RuntimeCommand::Shutdown).unwrap();
+        worker.join().unwrap();
+
+        let events: Vec<_> = ev_rx.try_iter().collect();
+        let key_provider_count = VoiceProvider::ALL
+            .iter()
+            .filter(|p| p.requires_api_key())
+            .count();
+        assert_eq!(events.len(), key_provider_count * 2);
+
+        for ev in &events[..key_provider_count] {
+            match ev {
+                RuntimeEvent::CredentialStatusUpdated { state, error, .. } => {
+                    assert_eq!(*state, ProviderConnectionState::KeychainReadDenied);
+                    assert_eq!(
+                        error.as_deref(),
+                        Some("检测到旧版 Sonori 密钥包，请点击「一键迁入」并批准系统钥匙串提示")
+                    );
+                }
+                other => panic!("unexpected event: {other:?}"),
+            }
+        }
+
+        let after_retry = cache.lock().unwrap();
+        assert_eq!(
+            after_retry.get(&VoiceProvider::Openai).map(String::as_str),
+            Some("sk-sonori-oa")
+        );
+        assert_eq!(
+            after_retry.get(&VoiceProvider::Gemini).map(String::as_str),
+            Some("sk-sonori-gm")
+        );
     }
 }

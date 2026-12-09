@@ -18,6 +18,7 @@ use sync::{lock_or_recover, VaultSyncState};
 pub struct BundleRefreshResult {
     pub statuses: BTreeMap<VoiceProvider, CredentialReadStatus>,
     pub pending_legacy_migrations: BTreeSet<VoiceProvider>,
+    pub pending_legacy_sonori_bundle: bool,
 }
 
 #[derive(Clone)]
@@ -25,6 +26,7 @@ pub struct CredentialVault {
     backend: Arc<dyn KeychainBackend>,
     policy: KeychainStoragePolicy,
     read_timeout: Duration,
+    interactive_read_timeout: Duration,
     uses_memory_backend: bool,
     mutation_queue_lock: Arc<Mutex<()>>,
     sync_state: Arc<(Mutex<VaultSyncState>, Condvar)>,
@@ -32,11 +34,13 @@ pub struct CredentialVault {
 
 impl CredentialVault {
     pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(5);
+    pub const DEFAULT_INTERACTIVE_READ_TIMEOUT: Duration = Duration::from_secs(60);
 
     pub fn new_for_current_process() -> Self {
         let runtime = VerificationRuntime::detect_current_process();
         if runtime.use_memory_credentials {
             Self::with_memory_backend(InMemoryKeychainBackend::new(), Self::DEFAULT_READ_TIMEOUT)
+                .with_interactive_read_timeout(Self::DEFAULT_INTERACTIVE_READ_TIMEOUT)
         } else {
             let policy = KeychainStoragePolicy::detect_for_current_process();
             Self::with_backend_and_policy(
@@ -44,6 +48,7 @@ impl CredentialVault {
                 policy,
                 Self::DEFAULT_READ_TIMEOUT,
             )
+            .with_interactive_read_timeout(Self::DEFAULT_INTERACTIVE_READ_TIMEOUT)
         }
     }
 
@@ -73,10 +78,16 @@ impl CredentialVault {
             backend,
             policy,
             read_timeout,
+            interactive_read_timeout: read_timeout,
             uses_memory_backend: false,
             mutation_queue_lock: Arc::new(Mutex::new(())),
             sync_state: Arc::new((Mutex::new(VaultSyncState::default()), Condvar::new())),
         }
+    }
+
+    pub fn with_interactive_read_timeout(mut self, timeout: Duration) -> Self {
+        self.interactive_read_timeout = timeout;
+        self
     }
 
     pub fn uses_memory_backend(&self) -> bool {

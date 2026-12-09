@@ -14,7 +14,7 @@ GitHub Release 的下载包（`VibeBuddy-<版本>-<架构>-release.zip`）为 De
 
 ## 登录时启动
 
-当前「设置 › 通用」里的登录时启动开关仅把偏好持久化到 `state.json`，尚未接入 macOS `SMAppService` 登录项 API。需要开机自启时，请在 macOS「系统设置 › 通用 › 登录项与扩展」中手动添加已安装的 `VibeBuddy.app`。隔离验收实例与未安装的开发产物均不会注册登录项。
+将正式安装的 `VibeBuddy.app` 放入 `/Applications` 或 `~/Applications` 后，可在「设置 › 通用」开启「登录时自动启动 VibeBuddy」，由 macOS `SMAppService.mainApp` 直接注册系统登录项并实时回读系统状态。若系统返回等待批准（`requiresApproval`），界面不会误报为已启用，并会提示一键打开「系统设置 › 通用 › 登录项与扩展」完成放行（回到应用时自动刷新状态）。隔离验收实例与未安装的开发产物均不会向系统注册登录项。
 
 ## 升级与从旧版 Sonori 迁移
 
@@ -23,7 +23,7 @@ GitHub Release 的下载包（`VibeBuddy-<版本>-<架构>-release.zip`）为 De
 从旧版 Sonori 升级时，VibeBuddy 会自动无损迁移以下资产，且保留旧版 `~/Library/Application Support/Sonori` 目录以便回滚，不覆盖已有的新版状态：
 
 - **设置与说话者**：首次启动自动从旧版 `Sonori/state.json` 迁入 `VibeBuddy/state.json`，读取失败不以空配置覆盖。
-- **钥匙串凭据**：自动从旧版 `com.sonori.agentvoice.credentials` 迁入 `com.vibebuddy.mac.credentials`（名称 `VibeBuddy Credentials`）。
+- **钥匙串凭据**：检测到旧版 `com.sonori.agentvoice.credentials` 时，后台静默启动不阻塞读取；在「设置 › 语音服务商」点击「一键迁入 / 重新读取全部密钥」并批准一次系统钥匙串提示（最多等待 60 秒）即可将全部云端密钥无损迁入 `com.vibebuddy.mac.credentials`（名称 `VibeBuddy Credentials`）。
 - **平台 Hook**：安装或刷新 Hook 时自动切换到 `VibeBuddy/bin/vibebuddy-hook.sh` 与 Antigravity `vibebuddy` 分组，并清理旧版 Sonori 条目。
 - **遗留 Dock 图标**：如 Dock 中残留旧版 Sonori 磁贴，可运行 `python3 scripts/app-lifecycle.py clean-dock` 预览，加 `--apply` 自动备份 Dock 配置后移除（或 `--mode replace` 原位替换）。
 
@@ -31,7 +31,7 @@ GitHub Release 的下载包（`VibeBuddy-<版本>-<架构>-release.zip`）为 De
 
 ## 卸载
 
-先在菜单栏点击「退出 VibeBuddy」（若此前手动加过系统登录项，在系统设置「通用 › 登录项与扩展」中移除），再把 Applications 中的 `VibeBuddy.app` 移到废纸篓。
+先在「设置 › 通用」关闭登录时启动并在菜单栏点击「退出 VibeBuddy」（必要时在系统设置「通用 › 登录项与扩展」核对移除），再把 Applications 中的 `VibeBuddy.app` 移到废纸篓。
 
 卸载 App 默认保留说话者、声音配置及 VibeBuddy 自己的凭据；回报与队列只在进程内存中，退出即清空，便于重装。若你决定清空数据，可在 Finder 的「前往文件夹」打开 `~/Library/Application Support/VibeBuddy`（以及如仍保留的旧版 `~/Library/Application Support/Sonori`），先备份再移至废纸篓；偏好位于 `~/Library/Preferences/com.vibebuddy.mac.plist`。需要清理凭据时，在「钥匙串访问」中仅处理 `com.vibebuddy.mac.credentials`（名称 `VibeBuddy Credentials`）以及可能残留的旧版 `com.sonori.agentvoice.*` 条目，不涉及其他 App。
 

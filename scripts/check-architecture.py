@@ -69,6 +69,7 @@ REQUIRED_MACOS_HOST_FILES = (
     "platforms/macos/Sources/SonoriMacOS/SVGPathShape.swift",
     "platforms/macos/Sources/SonoriMacOS/MobileBroadcastAudioTranscoder.swift",
     "platforms/macos/Sources/SonoriMacOS/CloudKitBroadcastPublisher.swift",
+    "platforms/macos/Sources/SonoriMacOS/LoginItemController.swift",
     "platforms/macos/Sources/Sonori/main.swift",
 )
 

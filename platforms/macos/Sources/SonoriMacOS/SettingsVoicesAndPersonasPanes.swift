@@ -12,6 +12,10 @@ struct VoicesSettingsPane: View {
     @State private var credentialError: String?
     @Environment(\.colorScheme) private var colorScheme
 
+    private var retryableProviders: [ProviderRowSnapshot] {
+        voices.providers.filter { $0.primaryAction == .retryRead }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: CalmNativeTheme.Space.md) {
             Text("语音服务商与摘要").font(.system(size: 16, weight: .semibold))
@@ -40,10 +44,45 @@ struct VoicesSettingsPane: View {
                 }
             }
             GeminiDecisionTriageBar(bridge: bridge, settings: bulletinSettings)
+            if retryableProviders.count > 1, let firstRetryable = retryableProviders.first {
+                keychainMigrationCard(triggerProvider: firstRetryable.provider)
+            }
             ForEach(voices.providers, id: \.provider) { card in
                 providerCardView(card)
             }
         }
+    }
+
+    private func keychainMigrationCard(triggerProvider: VoiceProviderId) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(CalmNativeTheme.Surface.caution(colorScheme))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("钥匙串密钥待迁入或重新授权")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("批准一次系统钥匙串弹窗即可恢复密钥包中的云端服务商（最多等待 60 秒完成密码或触控 ID 验证）。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("一键迁入 / 重新读取全部密钥") {
+                bridge.send(.triggerVoiceProviderAction(provider: triggerProvider, action: .retryRead))
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .accessibilityIdentifier("vibebuddy.settings.voices.migrateAll")
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
+                .fill(CalmNativeTheme.Surface.card(colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
+                .strokeBorder(CalmNativeTheme.Surface.caution(colorScheme).opacity(0.35), lineWidth: 1)
+        )
     }
 
     private func providerCardView(_ card: ProviderRowSnapshot) -> some View {

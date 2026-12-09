@@ -85,8 +85,8 @@ public struct AboutSettingsView: View {
             return about.update.lastCheckedSecs.map { "上次检查时间：\(formatCheckedTime(secs: $0))" } ?? "尚未检查更新"
         case .checking:
             return "正在检查更新"
-        case .upToDate(_, let ver):
-            return "已是最新版本 \(ver)"
+        case .upToDate(_, let latestVersion):
+            return Self.upToDateSummary(currentVersion: about.version, latestVersion: latestVersion)
         case .updateAvailable(_, let target, _, _, _, _, _):
             return "发现新版本 \(target)"
         case .downloading(let target):
@@ -124,11 +124,12 @@ public struct AboutSettingsView: View {
                 ProgressView().controlSize(.small)
                 Text("正在检查更新…").font(.system(size: 12))
             }
-        case .upToDate(_, let ver):
+        case .upToDate(_, let latestVersion):
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     .accessibilityHidden(true)
-                Text("VibeBuddy 已是最新版本 (\(ver))").font(.system(size: 12, weight: .medium))
+                Text(Self.upToDateText(currentVersion: about.version, latestVersion: latestVersion))
+                    .font(.system(size: 12, weight: .medium))
             }
         case .updateAvailable(_, let target, _, let notes, _, _, _):
             VStack(alignment: .leading, spacing: 6) {
@@ -308,6 +309,14 @@ public struct AboutSettingsView: View {
         formatter.timeStyle = .short
         return formatter
     }()
+
+    static func upToDateSummary(currentVersion: String, latestVersion _: String) -> String {
+        "已是最新版本 \(currentVersion)"
+    }
+
+    static func upToDateText(currentVersion: String, latestVersion _: String) -> String {
+        "VibeBuddy 已是最新版本 (\(currentVersion))"
+    }
 
     private func formatCheckedTime(secs: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(secs))

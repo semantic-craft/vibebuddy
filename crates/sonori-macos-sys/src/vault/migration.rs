@@ -53,7 +53,7 @@ impl CredentialVault {
         Ok(())
     }
 
-    fn promote_legacy_bundle_if_needed(&self) -> BundleProbe {
+    fn promote_legacy_bundle_if_needed(&self, interactive: bool) -> BundleProbe {
         let legacy_bundle = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
         match self.backend.item_exists(&legacy_bundle) {
             Ok(false) => return BundleProbe::Empty,
@@ -61,7 +61,9 @@ impl CredentialVault {
             Err(code) => return BundleProbe::Blocked(BundleBlockReason::Denied(code)),
         }
 
-        let legacy_map = match self.probe_raw_bundle(&legacy_bundle) {
+        let legacy_map = match self
+            .probe_raw_bundle_with_timeout(&legacy_bundle, self.read_timeout_for(interactive))
+        {
             BundleProbe::Loaded(map) => map,
             other => return other,
         };
@@ -93,65 +95,84 @@ impl CredentialVault {
         BundleProbe::Loaded(promoted)
     }
 
-    fn import_legacy_sonori_bundle_if_needed(&self) -> BundleProbe {
-        let mut candidates = Vec::with_capacity(2);
-        if self.policy.data_protection_entitled {
-            candidates.push(KeychainItemLocator::legacy_sonori_bundle(
-                KeychainPartition::DataProtection,
-            ));
-        }
-        candidates.push(KeychainItemLocator::legacy_sonori_bundle(
-            KeychainPartition::LegacyFile,
-        ));
+    fn persist_imported_legacy_bundle(
+        &self,
+        legacy_map: BTreeMap<VoiceProvider, String>,
+    ) -> BundleProbe {
+        let updates: Vec<(VoiceProvider, Option<&str>)> = legacy_map
+            .iter()
+            .map(|(provider, secret)| (*provider, Some(secret.as_str())))
+            .collect();
 
-        for legacy_bundle in candidates {
-            match self.backend.item_exists(&legacy_bundle) {
-                Ok(false) => continue,
-                Ok(true) => {}
-                Err(code) => return BundleProbe::Blocked(BundleBlockReason::Denied(code)),
-            }
-
-            let legacy_map = match self.probe_raw_bundle(&legacy_bundle) {
-                BundleProbe::Loaded(map) => map,
-                BundleProbe::Empty => continue,
-                other => return other,
-            };
-
-            if legacy_map.is_empty() {
-                continue;
-            }
-
-            let updates: Vec<(VoiceProvider, Option<&str>)> = legacy_map
-                .iter()
-                .map(|(provider, secret)| (*provider, Some(secret.as_str())))
-                .collect();
-
-            if let Err(err) = self.apply_bundle_deltas_internal(&updates, true, false) {
-                return BundleProbe::Blocked(Self::mutation_error_to_block_reason(err));
-            }
-
-            let imported = match &lock_or_recover(&self.sync_state.0).knowledge {
-                BundleKnowledge::Loaded(map) | BundleKnowledge::UncommittedRecovery(map) => {
-                    map.clone()
-                }
-                _ => legacy_map,
-            };
-            return BundleProbe::Loaded(imported);
+        if let Err(err) = self.apply_bundle_deltas_internal(&updates, true, false) {
+            return BundleProbe::Blocked(Self::mutation_error_to_block_reason(err));
         }
 
-        BundleProbe::Empty
+        let imported = match &lock_or_recover(&self.sync_state.0).knowledge {
+            BundleKnowledge::Loaded(map) | BundleKnowledge::UncommittedRecovery(map) => map.clone(),
+            _ => legacy_map,
+        };
+        BundleProbe::Loaded(imported)
     }
 
-    pub(super) fn read_or_promote_bundle(&self) -> BundleProbe {
-        match self.read_or_recover_bundle() {
+    pub(super) fn import_legacy_sonori_bundle_if_needed(&self, interactive: bool) -> BundleProbe {
+        if self.policy.data_protection_entitled {
+            let dp_legacy =
+                KeychainItemLocator::legacy_sonori_bundle(KeychainPartition::DataProtection);
+            match self.backend.item_exists(&dp_legacy) {
+                Ok(true) => match self
+                    .probe_raw_bundle_with_timeout(&dp_legacy, self.read_timeout_for(interactive))
+                {
+                    BundleProbe::Loaded(map) if !map.is_empty() => {
+                        return self.persist_imported_legacy_bundle(map);
+                    }
+                    BundleProbe::Loaded(_) | BundleProbe::Empty => {}
+                    other => return other,
+                },
+                Ok(false) => {}
+                Err(code) => return BundleProbe::Blocked(BundleBlockReason::Denied(code)),
+            }
+        }
+
+        let legacy_file = KeychainItemLocator::legacy_sonori_bundle(KeychainPartition::LegacyFile);
+        match self.backend.item_exists(&legacy_file) {
+            Ok(false) => BundleProbe::Empty,
+            Err(code) => BundleProbe::Blocked(BundleBlockReason::Denied(code)),
+            Ok(true) => {
+                // LegacyFile reads trigger macOS SecurityAgent prompts; defer until explicit user action.
+                if !interactive {
+                    return BundleProbe::LegacySonoriPending;
+                }
+                match self.probe_raw_bundle_with_timeout(&legacy_file, self.interactive_read_timeout)
+                {
+                    BundleProbe::Loaded(map) if !map.is_empty() => {
+                        self.persist_imported_legacy_bundle(map)
+                    }
+                    BundleProbe::Loaded(_) => {
+                        if let Err(code) = self.backend.delete(&legacy_file) {
+                            return BundleProbe::Blocked(BundleBlockReason::Denied(code));
+                        }
+                        BundleProbe::Empty
+                    }
+                    BundleProbe::Empty => BundleProbe::Empty,
+                    other => other,
+                }
+            }
+        }
+    }
+
+    pub(super) fn read_or_promote_bundle(&self, interactive: bool) -> BundleProbe {
+        match self.read_or_recover_bundle(interactive) {
             BundleProbe::Empty => {
                 if self.policy.primary_partition == KeychainPartition::DataProtection {
-                    match self.promote_legacy_bundle_if_needed() {
-                        BundleProbe::Empty => self.import_legacy_sonori_bundle_if_needed(),
+                    match self.promote_legacy_bundle_if_needed(interactive) {
+                        BundleProbe::Empty => {
+                            self.import_legacy_sonori_bundle_if_needed(interactive)
+                        }
                         other => other,
                     }
                 } else {
-                    self.import_legacy_sonori_bundle_if_needed()
+                    self.import_legacy_sonori_bundle_if_needed(interactive)
                 }
             }
             other => other,
@@ -161,6 +182,7 @@ impl CredentialVault {
     pub(super) fn migrate_single_legacy_slot(
         &self,
         provider: VoiceProvider,
+        interactive: bool,
     ) -> Result<Option<String>, CredentialReadStatus> {
         for locator in Self::legacy_locators(provider) {
             match self.backend.item_exists(&locator) {
@@ -169,7 +191,7 @@ impl CredentialVault {
                 Ok(true) => {}
             }
 
-            let raw = self.raw_read_off_queue(&locator, self.read_timeout);
+            let raw = self.raw_read_off_queue(&locator, self.read_timeout_for(interactive));
             let record = match raw {
                 Ok(Ok(rec)) => rec,
                 Ok(Err(ERR_SEC_ITEM_NOT_FOUND)) => continue,
@@ -213,10 +235,11 @@ impl CredentialVault {
         &self,
         target: VoiceProvider,
         mut base_map: BTreeMap<VoiceProvider, String>,
+        interactive: bool,
     ) -> BundleRefreshResult {
         let mut failed_provider = None;
         match self.first_existing_legacy_locator(target) {
-            Ok(Some(_)) => match self.migrate_single_legacy_slot(target) {
+            Ok(Some(_)) => match self.migrate_single_legacy_slot(target, interactive) {
                 Ok(Some(val)) => {
                     base_map.insert(target, val);
                 }

@@ -29,6 +29,7 @@ pub(super) enum BundleKnowledge {
 pub(super) enum BundleProbe {
     Loaded(BTreeMap<VoiceProvider, String>),
     Empty,
+    LegacySonoriPending,
     Blocked(BundleBlockReason),
 }
 
@@ -122,8 +123,24 @@ impl CredentialVault {
         }
     }
 
+    pub(super) fn read_timeout_for(&self, interactive: bool) -> Duration {
+        if interactive {
+            self.interactive_read_timeout
+        } else {
+            self.read_timeout
+        }
+    }
+
     pub(super) fn probe_raw_bundle(&self, locator: &KeychainItemLocator) -> BundleProbe {
-        match self.raw_read_off_queue(locator, self.read_timeout) {
+        self.probe_raw_bundle_with_timeout(locator, self.read_timeout)
+    }
+
+    pub(super) fn probe_raw_bundle_with_timeout(
+        &self,
+        locator: &KeychainItemLocator,
+        timeout: Duration,
+    ) -> BundleProbe {
+        match self.raw_read_off_queue(locator, timeout) {
             Ok(Ok(record)) => match CredentialBundlePayload::parse(&record.value) {
                 Ok(map) => BundleProbe::Loaded(map),
                 Err(()) => BundleProbe::Blocked(BundleBlockReason::Corrupt),
@@ -148,13 +165,16 @@ impl CredentialVault {
         Err(state)
     }
 
-    pub(super) fn read_or_recover_bundle(&self) -> BundleProbe {
+    pub(super) fn read_or_recover_bundle(&self, interactive: bool) -> BundleProbe {
         let rev_before = match self.wait_idle_or_uncommitted() {
             Ok(probe) => return probe,
             Err(state) => state.write_revision,
         };
 
-        let probe = self.probe_raw_bundle(&self.bundle_locator());
+        let probe = self.probe_raw_bundle_with_timeout(
+            &self.bundle_locator(),
+            self.read_timeout_for(interactive),
+        );
 
         let mut state = match self.wait_idle_or_uncommitted() {
             Ok(probe) => return probe,
@@ -173,7 +193,9 @@ impl CredentialVault {
 
         state.knowledge = match &probe {
             BundleProbe::Loaded(map) => BundleKnowledge::Loaded(map.clone()),
-            BundleProbe::Empty => BundleKnowledge::ConfirmedEmpty,
+            BundleProbe::Empty | BundleProbe::LegacySonoriPending => {
+                BundleKnowledge::ConfirmedEmpty
+            }
             BundleProbe::Blocked(reason) => BundleKnowledge::Blocked(*reason),
         };
         probe
