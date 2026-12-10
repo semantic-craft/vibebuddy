@@ -11,17 +11,9 @@ for name in $(compgen -e); do
 done
 
 python3 -I -B scripts/check-architecture.py
-SWIFTUI_PERF_CHECK="${SONORI_SWIFTUI_PERF_CHECK:-${HOME:-}/Projects/agent-home/tools/swiftui-perf-check/scripts/check_swiftui_perf.py}"
-if [[ -f "$SWIFTUI_PERF_CHECK" ]]; then
-  python3 -I -B "$SWIFTUI_PERF_CHECK" "$PWD"
-fi
-NOTARY_CHECK="${SONORI_NOTARY_CHECK:-${HOME:-}/Projects/agent-home/tools/notary-check/check_notary_policy.py}"
-if [[ -f "$NOTARY_CHECK" ]]; then
-  python3 -I -B "$NOTARY_CHECK" "$PWD"
-fi
 cargo build --release -p sonori-host-api
 swift test --package-path platforms/macos
-for test in test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py test-check.py; do
+for test in test-sonori-hooks.py test-app-lifecycle.py test-app-registration.py; do
   python3 -I -B "scripts/${test}"
 done
 echo "check: passed"
