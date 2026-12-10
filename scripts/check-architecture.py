@@ -255,6 +255,8 @@ def check_version_sync(root: Path = ROOT) -> None:
     cargo_version = root_toml.get("workspace", {}).get("package", {}).get("version")
     if not cargo_version or not re.match(r"^\d+\.\d+\.\d+$", str(cargo_version)):
         raise SystemExit(f"[FAIL] Invalid or missing Cargo.toml version: {cargo_version}")
+    if root_toml.get("profile", {}).get("release", {}).get("panic") != "unwind":
+        raise SystemExit('[FAIL] [profile.release] must set panic = "unwind" for FFI catch_unwind safety')
 
     contract_update_path = root / "crates" / "sonori-contract" / "src" / "update.rs"
     if not contract_update_path.is_file():
