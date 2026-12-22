@@ -7,11 +7,9 @@ use sonori_app::{
 };
 use sonori_contract::UserIntent;
 use sonori_domain::CoreState;
-use sonori_ingest::DEFAULT_DSH_NODE_BIN;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -64,31 +62,8 @@ fn wait_until(
     }
 }
 
-fn compress_zstd_via_node(payload: &[u8]) -> Vec<u8> {
-    let script = "const z=require('node:zlib');const c=[];process.stdin.on('data',d=>c.push(d));process.stdin.on('end',()=>{process.stdout.write(z.zstdCompressSync(Buffer.concat(c)));});";
-    let mut child = Command::new(DEFAULT_DSH_NODE_BIN)
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("ELECTRON_RUN_AS_NODE", "1")
-        .args(["-e", script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn dsh node for zstd compression");
-    child
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(payload)
-        .expect("write raw payload");
-    let out = child.wait_with_output().expect("wait node compress");
-    assert!(
-        out.status.success(),
-        "node zstdCompressSync failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    out.stdout
+fn compress_zstd(payload: &[u8]) -> Vec<u8> {
+    zstd::encode_all(payload, 3).expect("zstd compress fixture")
 }
 
 fn header_frame(session_id: &str, cwd: &str) -> Vec<u8> {
@@ -102,7 +77,7 @@ fn header_frame(session_id: &str, cwd: &str) -> Vec<u8> {
     });
     let mut raw = serde_json::to_vec(&line).expect("serialize header");
     raw.push(b'\n');
-    compress_zstd_via_node(&raw)
+    compress_zstd(&raw)
 }
 
 fn turn_frame(turn: u64, time_base: i64, reply: &str) -> Vec<u8> {
@@ -136,7 +111,7 @@ fn turn_frame(turn: u64, time_base: i64, reply: &str) -> Vec<u8> {
         raw.extend_from_slice(&serde_json::to_vec(&line).expect("serialize turn line"));
         raw.push(b'\n');
     }
-    compress_zstd_via_node(&raw)
+    compress_zstd(&raw)
 }
 
 #[test]
@@ -305,65 +280,10 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
 }
 
 #[test]
-fn dsh_watcher_surfaces_failed_without_ready_when_node_helper_is_missing() {
-    let temp = TempDirGuard::new("dsh-missing-node");
+fn dsh_watcher_surfaces_failed_on_invalid_dir_and_recovers_when_replaced_by_dir() {
+    let temp = TempDirGuard::new("dsh-invalid-dir");
     let dsh_dir = temp.path.join("dsh-sessions");
-    let missing_node = temp.path.join("nonexistent-node");
-    fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
-
-    let mut core = CoreState::default();
-    sonori_domain::set_platform_enabled(
-        "deepseek-harness",
-        true,
-        &mut core.settings.preferences,
-    );
-    let runtime = AsyncResidentRuntime::start_with_roots(
-        AsyncResidentRuntimeConfig {
-            is_isolated: true,
-            hook_port: None,
-            hook_token_file: None,
-            data_directory: None,
-            preview_mode: false,
-            source_preferences: core.settings.preferences.clone(),
-            auto_check_updates: true,
-        },
-        SourceRootsOverride {
-            dsh_sessions_dir: Some(dsh_dir),
-            dsh_node_bin: Some(missing_node),
-            ..Default::default()
-        },
-    );
-    let mut session = LiveHostSession::new(core, runtime, None);
-    let mut saw_ready = false;
-    let failed = wait_until(&mut session, Duration::from_secs(5), |s| {
-        if s.source_states.get("deepseek-harness") == Some(&SourceRunState::Ready) {
-            saw_ready = true;
-        }
-        matches!(
-            s.source_states.get("deepseek-harness"),
-            Some(SourceRunState::Failed { .. })
-        )
-    });
-    assert!(
-        failed,
-        "missing dsh node helper must transition to Failed, got {:?}",
-        session.source_states.get("deepseek-harness")
-    );
-    assert!(!saw_ready, "must never enter Ready when node helper fails");
-    assert!(
-        session.last_error.is_some(),
-        "missing dsh node helper must populate session.last_error"
-    );
-    session.shutdown();
-}
-
-#[test]
-fn dsh_watcher_recovers_from_failed_to_ready_when_helper_appears() {
-    use std::os::unix::fs::PermissionsExt;
-    let temp = TempDirGuard::new("dsh-recover");
-    let dsh_dir = temp.path.join("dsh-sessions");
-    let delayed_node = temp.path.join("delayed-node");
-    fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
+    fs::write(&dsh_dir, b"not-a-directory").expect("write blocking file");
 
     let mut core = CoreState::default();
     sonori_domain::set_platform_enabled(
@@ -383,24 +303,33 @@ fn dsh_watcher_recovers_from_failed_to_ready_when_helper_appears() {
         },
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir.clone()),
-            dsh_node_bin: Some(delayed_node.clone()),
             ..Default::default()
         },
     );
     let mut session = LiveHostSession::new(core, runtime, None);
-    assert!(
-        wait_until(&mut session, Duration::from_secs(5), |s| matches!(
+    let mut saw_ready = false;
+    let failed = wait_until(&mut session, Duration::from_secs(5), |s| {
+        if s.source_states.get("deepseek-harness") == Some(&SourceRunState::Ready) {
+            saw_ready = true;
+        }
+        matches!(
             s.source_states.get("deepseek-harness"),
             Some(SourceRunState::Failed { .. })
-        )),
-        "expected initial Failed"
+        )
+    });
+    assert!(
+        failed,
+        "invalid dsh sessions path must transition to Failed, got {:?}",
+        session.source_states.get("deepseek-harness")
+    );
+    assert!(!saw_ready, "must never enter Ready when sessions dir is invalid");
+    assert!(
+        session.last_error.is_some(),
+        "invalid dsh sessions path must populate session.last_error"
     );
 
-    let script = format!("#!/bin/sh\nexec \"{DEFAULT_DSH_NODE_BIN}\" \"$@\"\n");
-    fs::write(&delayed_node, script).expect("write node wrapper");
-    fs::set_permissions(&delayed_node, fs::Permissions::from_mode(0o755))
-        .expect("chmod node wrapper");
-    fs::write(dsh_dir.join("wake.tmp"), b"wake").expect("touch sessions dir");
+    fs::remove_file(&dsh_dir).expect("remove blocking file");
+    fs::create_dir_all(&dsh_dir).expect("create real dsh sessions dir");
 
     assert!(
         wait_until(&mut session, Duration::from_secs(5), |s| {
@@ -427,26 +356,10 @@ fn dsh_watcher_recovers_from_failed_to_ready_when_helper_appears() {
 }
 
 #[test]
-fn dsh_watcher_respawns_mid_batch_without_losing_events() {
-    use std::os::unix::fs::PermissionsExt;
-    let temp = TempDirGuard::new("dsh-respawn");
+fn dsh_watcher_ingests_multiple_compressed_frames_in_single_write() {
+    let temp = TempDirGuard::new("dsh-multi-frame");
     let dsh_dir = temp.path.join("dsh-sessions");
     fs::create_dir_all(&dsh_dir).expect("create dsh sessions dir");
-    let marker = temp.path.join("crashed-once");
-    let wrapper = temp.path.join("crash-once-node");
-    let script = format!(
-        "#!/bin/sh\n\
-        if [ -f \"{}\" ]; then exec \"{}\" \"$@\"; fi\n\
-        touch \"{}\"\n\
-        exec \"{}\" -e \"const z=require('node:zlib'),M=16*1024*1024;process.stdout.write(Buffer.from('DSHZ'));let b=Buffer.alloc(0),c=0;process.stdin.on('data',d=>{{b=b.length?Buffer.concat([b,d]):d;while(b.length>=4){{const n=b.readUInt32LE(0);if(b.length<4+n)break;const f=b.subarray(4,4+n);b=b.subarray(4+n);if(++c>=3)process.exit(1);const o=z.zstdDecompressSync(f,{{maxOutputLength:M}});const h=Buffer.allocUnsafe(5);h[0]=0;h.writeUInt32LE(o.length,1);process.stdout.write(h);if(o.length)process.stdout.write(o);}}}});\"\n",
-        marker.display(),
-        DEFAULT_DSH_NODE_BIN,
-        marker.display(),
-        DEFAULT_DSH_NODE_BIN
-    );
-    fs::write(&wrapper, script).expect("write crash-once wrapper");
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))
-        .expect("chmod crash-once wrapper");
 
     let mut core = CoreState::default();
     sonori_domain::set_platform_enabled(
@@ -466,7 +379,6 @@ fn dsh_watcher_respawns_mid_batch_without_losing_events() {
         },
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir.clone()),
-            dsh_node_bin: Some(wrapper),
             ..Default::default()
         },
     );
@@ -478,25 +390,24 @@ fn dsh_watcher_respawns_mid_batch_without_losing_events() {
         "expected Ready"
     );
 
-    let mut payload = header_frame("sess-crash-respawn", "/tmp/work/sonori-respawn");
-    payload.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "崩溃前第一帧必须保留。"));
-    payload.extend_from_slice(&turn_frame(2, now_ms() + 2_000, "重启后第二帧也要到达。"));
+    let mut payload = header_frame("sess-multi-native", "/tmp/work/sonori-multi");
+    payload.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "第一帧必须到达。"));
+    payload.extend_from_slice(&turn_frame(2, now_ms() + 2_000, "第二帧也要到达。"));
     fs::write(dsh_dir.join("multi.v4.jsonl.zstd"), payload).expect("write multi-frame session");
 
     assert!(
         wait_until(&mut session, Duration::from_secs(6), |s| {
             s.core.ephemeral.reports.len() == 2
         }),
-        "expected both frames after mid-batch respawn, got {}",
+        "expected both frames from native zstd decoder, got {}",
         session.core.ephemeral.reports.len()
     );
-    assert!(marker.exists());
     assert!(session.core.ephemeral.reports[0]
         .body_text
-        .contains("崩溃前第一帧必须保留"));
+        .contains("第一帧必须到达"));
     assert!(session.core.ephemeral.reports[1]
         .body_text
-        .contains("重启后第二帧也要到达"));
+        .contains("第二帧也要到达"));
     assert_eq!(
         session.source_states.get("deepseek-harness"),
         Some(&SourceRunState::Ready)

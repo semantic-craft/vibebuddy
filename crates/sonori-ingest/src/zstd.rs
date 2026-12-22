@@ -1,4 +1,5 @@
 use crate::types::{IngestError, MAX_DSH_FRAME_BYTES};
+use std::io::Read;
 
 pub(crate) fn parse_zstd_frame_header(hdr5: &[u8]) -> Result<(usize, bool), IngestError> {
     let magic = u32::from_le_bytes([hdr5[0], hdr5[1], hdr5[2], hdr5[3]]);
@@ -127,6 +128,25 @@ where F: FnOnce(&[u8]) -> Result<Vec<u8>, IngestError> {
     if !saw_compressed_block { Ok(out) } else { compressed_fallback(frame) }
 }
 
+pub fn decompress_zstd_compressed_frame(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
+    if frame.len() > MAX_DSH_FRAME_BYTES {
+        return Err(IngestError::ZstdFrameTooLarge);
+    }
+    let mut decoder = zstd::stream::read::Decoder::with_buffer(frame)
+        .map_err(|_| IngestError::ZstdInvalidFrame("zstd_decompress_failed"))?
+        .single_frame();
+    let mut out = Vec::new();
+    let limit = (MAX_DSH_FRAME_BYTES as u64) + 1;
+    (&mut decoder)
+        .take(limit)
+        .read_to_end(&mut out)
+        .map_err(|_| IngestError::ZstdInvalidFrame("zstd_decompress_failed"))?;
+    if out.len() > MAX_DSH_FRAME_BYTES {
+        return Err(IngestError::ZstdFrameTooLarge);
+    }
+    Ok(out)
+}
+
 pub fn decompress_zstd_frame(frame: &[u8]) -> Result<Vec<u8>, IngestError> {
-    decompress_zstd_frame_with(frame, |_| Err(IngestError::ZstdUnsupportedFrame("compressed_block_requires_helper")))
+    decompress_zstd_frame_with(frame, decompress_zstd_compressed_frame)
 }

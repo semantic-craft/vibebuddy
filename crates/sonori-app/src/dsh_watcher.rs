@@ -4,7 +4,9 @@ use crate::source_watchers::{
     watch_missing_or_invalid_dir, SourceRunState, WatchMode,
 };
 use sonori_contract::IngestEvent;
-use sonori_ingest::{has_symlink_component, DshNodeZstdHelper, DshSessionFeed, IngestError};
+use sonori_ingest::{
+    decompress_zstd_compressed_frame, has_symlink_component, DshSessionFeed, IngestError,
+};
 use sonori_macos_sys::open_relpath_regular_file_nofollow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -55,54 +57,16 @@ fn baseline_dsh_files(target_dir: &Path, home_base: Option<&Path>, feed: &mut Ds
         if feed.record_baseline_with_id(&item.key, usize::try_from(stamp.len).unwrap_or(usize::MAX), Some((stamp.dev, stamp.ino))).is_ok() { stamps.insert(item.key, stamp); }
     }
 }
-struct DshIngestSession<'a> {
-    feed: &'a mut DshSessionFeed,
-    helper: &'a mut Option<DshNodeZstdHelper>,
-    respawned: &'a mut bool,
-    out_events: &'a mut Vec<IngestEvent>,
-    fatal_err: &'a mut Option<String>,
-}
-
-fn ingest_file_with_respawn(
-    node_bin: &Path, file_key: &str, stamp: DshFileStamp, file: &mut fs::File, now_secs: i64,
-    sess: &mut DshIngestSession<'_>,
-) -> Result<(), IngestError> {
-    sess.feed.ingest_zstd_reader_into(file_key, Some((stamp.dev, stamp.ino)), file, now_secs, sess.out_events, |frame| {
-        let mut res = match sess.helper.as_mut() {
-            Some(h) => h.decompress_frame(frame),
-            None => { *sess.fatal_err = Some("解压运行时未就绪".into()); return Err(IngestError::ZstdInvalidFrame("node_helper_died")); }
-        };
-        if res.is_err() && sess.helper.as_mut().is_some_and(DshNodeZstdHelper::is_dead) {
-            *sess.helper = None;
-            if *sess.respawned { *sess.fatal_err = Some("解压运行时意外退出".into()); return res; }
-            *sess.respawned = true;
-            match DshNodeZstdHelper::spawn(node_bin) {
-                Ok(mut new_h) => {
-                    res = new_h.decompress_frame(frame);
-                    let dead = res.is_err() && new_h.is_dead();
-                    *sess.helper = if dead {
-                        *sess.fatal_err = Some("解压运行时意外退出".into());
-                        None
-                    } else {
-                        Some(new_h)
-                    };
-                }
-                Err(detail) => *sess.fatal_err = Some(detail),
-            }
-        }
-        res
-    })
-}
 fn scan_dsh_files(
-    target_dir: &Path, home_base: Option<&Path>, node_bin: &Path,
-    feed: &mut DshSessionFeed, helper: &mut Option<DshNodeZstdHelper>, stamps: &mut BTreeMap<String, DshFileStamp>,
-) -> (Vec<IngestEvent>, Option<String>) {
+    target_dir: &Path, home_base: Option<&Path>,
+    feed: &mut DshSessionFeed, stamps: &mut BTreeMap<String, DshFileStamp>,
+) -> Vec<IngestEvent> {
     let anchor = home_base.unwrap_or(target_dir);
     let files = collect_dsh_files(anchor, target_dir, home_base);
     let present: BTreeSet<String> = files.iter().map(|f| f.key.clone()).collect();
     let removed: Vec<String> = stamps.keys().filter(|k| !present.contains(*k)).cloned().collect();
     for key in removed { stamps.remove(&key); feed.remove_file_state(&key); }
-    let (now_secs, mut out_events, mut respawned) = (unix_now_secs(), Vec::new(), false);
+    let (now_secs, mut out_events) = (unix_now_secs(), Vec::new());
     for item in files {
         let prev = stamps.get(&item.key).copied();
         if prev == Some(item.stat_stamp) { continue; }
@@ -112,25 +76,23 @@ fn scan_dsh_files(
         if !inode_changed && prev.is_some_and(|p| actual.len < p.len) && feed.file_offset(&item.key) == Some(0) {
             feed.reset_file_state(&item.key, usize::try_from(actual.len).unwrap_or(usize::MAX), Some((actual.dev, actual.ino)));
         }
-        let mut fatal_err = None;
-        let mut sess = DshIngestSession {
-            feed,
-            helper,
-            respawned: &mut respawned,
-            out_events: &mut out_events,
-            fatal_err: &mut fatal_err,
-        };
-        let res = ingest_file_with_respawn(node_bin, &item.key, actual, &mut file, now_secs, &mut sess);
-        if fatal_err.is_some() { return (out_events, fatal_err); }
+        let res = feed.ingest_zstd_reader_into(
+            &item.key,
+            Some((actual.dev, actual.ino)),
+            &mut file,
+            now_secs,
+            &mut out_events,
+            decompress_zstd_compressed_frame,
+        );
         if !matches!(res, Err(IngestError::DshTooManySessions)) { stamps.insert(item.key, actual); }
     }
-    (out_events, None)
+    out_events
 }
 pub(crate) fn run_watcher_loop(
-    target_dir: &Path, home_base: Option<&Path>, node_bin: &Path, epoch: u64, enable_ms: i64,
+    target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64,
     rt: &crate::source_watchers::WatcherRuntime<'_>,
 ) {
-    let (mut mode, mut feed, mut helper, mut stamps, mut last) = (WatchMode::None, None::<DshSessionFeed>, None::<DshNodeZstdHelper>, BTreeMap::new(), None);
+    let (mut mode, mut feed, mut stamps, mut last) = (WatchMode::None, None::<DshSessionFeed>, BTreeMap::new(), None);
     let target = crate::source_watchers::WatchTarget {
         platform_id: "deepseek-harness",
         target_dir,
@@ -141,7 +103,7 @@ pub(crate) fn run_watcher_loop(
     while !should_stop(rt.stop, rt.global) {
         match check_real_dir(target_dir, home_base, DSH_LABEL) {
             Err(invalid_detail) => {
-                (feed, helper) = (None, None); stamps.clear();
+                feed = None; stamps.clear();
                 if watch_missing_or_invalid_dir(&target, invalid_detail, &mut mode, &mut last, rt.wake_tx, rt.tx) { continue; }
             }
             Ok(()) if feed.is_none() => {
@@ -151,28 +113,24 @@ pub(crate) fn run_watcher_loop(
                 };
                 match target_ready {
                     Ok(false) => continue,
-                    Ok(true) => match DshNodeZstdHelper::spawn(node_bin) {
-                        Ok(h) => {
-                            let mut new_feed = DshSessionFeed::new(enable_ms, "local:default");
-                            baseline_dsh_files(target_dir, home_base, &mut new_feed, &mut stamps);
-                            (feed, helper) = (Some(new_feed), Some(h));
-                            emit_state(rt.tx, "deepseek-harness", epoch, &mut last, SourceRunState::Ready);
-                        }
-                        Err(detail) => { (feed, helper) = (None, None); stamps.clear(); emit_state(rt.tx, "deepseek-harness", epoch, &mut last, SourceRunState::Failed { detail }); }
-                    },
+                    Ok(true) => {
+                        let mut new_feed = DshSessionFeed::new(enable_ms, "local:default");
+                        baseline_dsh_files(target_dir, home_base, &mut new_feed, &mut stamps);
+                        feed = Some(new_feed);
+                        emit_state(rt.tx, "deepseek-harness", epoch, &mut last, SourceRunState::Ready);
+                    }
                     Err(detail) => emit_state(rt.tx, "deepseek-harness", epoch, &mut last, SourceRunState::Failed { detail }),
                 }
             }
             Ok(()) => if let Some(active_feed) = feed.as_mut() {
-                let (mut events, fatal_err) = scan_dsh_files(target_dir, home_base, node_bin, active_feed, &mut helper, &mut stamps);
+                let mut events = scan_dsh_files(target_dir, home_base, active_feed, &mut stamps);
                 if !events.is_empty() {
                     events.sort_by(|a, b| a.occurred_at_secs.cmp(&b.occurred_at_secs).then_with(|| a.report_id.cmp(&b.report_id)));
                     let _ = rt.tx.send(RuntimeEvent::SourceIngest { platform_id: "deepseek-harness".into(), epoch, events });
                 }
-                if let Some(detail) = fatal_err { (feed, helper) = (None, None); stamps.clear(); emit_state(rt.tx, "deepseek-harness", epoch, &mut last, SourceRunState::Failed { detail }); }
             },
         }
         if should_stop(rt.stop, rt.global) || !matches!(rt.wake_rx.recv(), Ok(()) if coalesce_wakeups(rt.wake_rx, rt.stop, rt.global)) { break; }
     }
-    drop(helper); mode.clear();
+    mode.clear();
 }
