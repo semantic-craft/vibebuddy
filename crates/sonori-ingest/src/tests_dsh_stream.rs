@@ -1,12 +1,10 @@
 use crate::dsh::DshSessionFeed;
 use crate::dsh_stream::scan_zstd_frame_end_from_reader;
-use crate::dsh_zstd_helper::DshNodeZstdHelper;
 use crate::types::{IngestError, MAX_DSH_FRAME_BYTES};
 use crate::zstd::{
     decompress_zstd_frame, decompress_zstd_frame_with, encode_zstd_raw_frame, scan_zstd_frame_end,
 };
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
-use std::path::Path;
 
 fn encode_synthetic_compressed_frame(compressed_body: &[u8], with_checksum: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(compressed_body.len() + 16);
@@ -116,14 +114,12 @@ fn reader_scanner_matches_slice_scanner_and_rejects_bad_frames() {
 }
 
 #[test]
-fn decompress_without_helper_rejects_compressed_blocks_while_callback_handles_them() {
+fn decompress_frame_with_callback_overrides_compressed_blocks() {
     let comp = encode_synthetic_compressed_frame(b"compressed-payload", false);
-    assert_eq!(
+    assert!(matches!(
         decompress_zstd_frame(&comp),
-        Err(IngestError::ZstdUnsupportedFrame(
-            "compressed_block_requires_helper"
-        ))
-    );
+        Err(IngestError::ZstdInvalidFrame("zstd_decompress_failed"))
+    ));
     let out = decompress_zstd_frame_with(&comp, |frame| {
         assert_eq!(frame, comp.as_slice());
         Ok(b"decoded-by-helper".to_vec())
@@ -235,28 +231,6 @@ fn stream_reader_skips_historical_compressed_frames_waits_for_partial_and_resets
 }
 
 #[test]
-fn node_helper_spawn_rejects_missing_and_symlink_paths() {
-    let missing = DshNodeZstdHelper::spawn(Path::new("/nonexistent/sonori-dsh-node-missing"));
-    assert!(missing.is_err());
-
-    #[cfg(unix)]
-    {
-        let dir = std::env::temp_dir().join(format!("sonori-node-sym-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        let real_bin = dir.join("node-real");
-        std::fs::write(&real_bin, b"#!/bin/sh\nexit 0\n").expect("write real bin");
-        let sym_bin = dir.join("node-link");
-        std::os::unix::fs::symlink(&real_bin, &sym_bin).expect("symlink node");
-        let err = DshNodeZstdHelper::spawn(&sym_bin)
-            .err()
-            .expect("symlink must be rejected");
-        assert!(err.contains("符号链接"), "{err}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
-#[test]
 fn seeded_session_clears_inherited_seed_in_historical_frame_then_skips_remaining_history() {
     let f0 = encode_zstd_raw_frame(
         b"{\"type\":\"session\",\"version\":4,\"id\":\"s-seeded\",\"cwd\":\"/Users/dev/sonori\",\"isSeeded\":true}\n",
@@ -362,22 +336,122 @@ fn ingest_zstd_reader_into_preserves_frame1_on_frame2_failure_and_skips_corrupt_
     );
 }
 
-#[cfg(unix)]
+fn encode_real_zstd_with_checksum(payload: &[u8]) -> Vec<u8> {
+    let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 3).expect("create zstd encoder");
+    encoder.include_checksum(true).expect("enable checksum");
+    std::io::Write::write_all(&mut encoder, payload).expect("write zstd payload");
+    encoder.finish().expect("finish zstd frame")
+}
+
 #[test]
-fn node_helper_spawn_times_out_cleanly_on_hung_script() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("sonori-node-hung-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create temp dir");
-    let hung_bin = dir.join("node-hung");
-    std::fs::write(&hung_bin, b"#!/bin/sh\nexec /bin/sleep 30\n").expect("write hung script");
-    std::fs::set_permissions(&hung_bin, std::fs::Permissions::from_mode(0o755))
-        .expect("chmod hung script");
-    let started = std::time::Instant::now();
-    let err = DshNodeZstdHelper::spawn(&hung_bin)
-        .err()
-        .expect("hung script must time out cleanly");
-    assert!(err.contains("超时"), "{err}");
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
-    let _ = std::fs::remove_dir_all(&dir);
+fn native_zstd_decompresses_single_compressed_frame_and_empty_frame() {
+    let payload = [
+        "{\"type\":\"session\",\"version\":4,\"id\":\"s-native\",\"cwd\":\"/tmp/work/vb\"}",
+        "{\"type\":\"turn/start\",\"time\":1000,\"data\":{\"turn\":1}}",
+        "{\"type\":\"assistant/message\",\"time\":1100,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"原生 Rust zstd 解压验证通过。\"}]}}}",
+        "{\"type\":\"turn/end\",\"time\":1200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}",
+    ]
+    .join("\n")
+        + "\n";
+    let repeated = format!("{payload}{payload}{payload}{payload}");
+    let compressed = encode_real_zstd_with_checksum(repeated.as_bytes());
+    let bh_idx = crate::zstd::parse_zstd_frame_header(&compressed[..5]).expect("hdr").0;
+    let block_type = (compressed[bh_idx] >> 1) & 3;
+    assert_eq!(block_type, 2, "fixture must contain a real compressed zstd block");
+
+    assert_eq!(
+        decompress_zstd_frame(&compressed).as_deref(),
+        Ok(repeated.as_bytes())
+    );
+
+    let empty = encode_real_zstd_with_checksum(b"");
+    assert_eq!(decompress_zstd_frame(&empty), Ok(Vec::new()));
+}
+
+#[test]
+fn native_zstd_handles_concatenated_frames_in_stream_and_rejects_on_single_frame_api() {
+    let header_json =
+        "{\"type\":\"session\",\"version\":4,\"id\":\"s-multi\",\"cwd\":\"/tmp/work/vb\"}\n";
+    let turn_json = [
+        "{\"type\":\"turn/start\",\"time\":2000,\"data\":{\"turn\":1}}",
+        "{\"type\":\"assistant/message\",\"time\":2100,\"data\":{\"turn\":1,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"多帧拼接验证通过。\"}]}}}",
+        "{\"type\":\"turn/end\",\"time\":2200,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}",
+    ]
+    .join("\n")
+        + "\n";
+    let pad = "x".repeat(256);
+    let f0 = encode_real_zstd_with_checksum(header_json.as_bytes());
+    let f1_payload = turn_json.replace("\"turn\":1", &format!("\"note\":\"{pad}\",\"turn\":1"));
+    let f1 = encode_real_zstd_with_checksum(f1_payload.as_bytes());
+    let mut concat = Vec::new();
+    concat.extend_from_slice(&f0);
+    concat.extend_from_slice(&f1);
+
+    assert_eq!(
+        decompress_zstd_frame(&concat),
+        Err(IngestError::ZstdInvalidFrame("trailing_bytes"))
+    );
+
+    let mut feed_bytes = DshSessionFeed::new(1000, "local:test");
+    let evs_bytes = feed_bytes
+        .ingest_zstd_bytes("multi.v4.jsonl.zstd", &concat, 1_792_500_000)
+        .expect("ingest concatenated compressed frames via bytes");
+    assert_eq!(evs_bytes.len(), 1);
+    assert_eq!(evs_bytes[0].body_text, "多帧拼接验证通过。");
+
+    let mut feed_reader = DshSessionFeed::new(1000, "local:test");
+    let mut cur = Cursor::new(concat);
+    let evs_reader = feed_reader
+        .ingest_zstd_reader(
+            "multi.v4.jsonl.zstd",
+            &mut cur,
+            1_792_500_000,
+            decompress_zstd_frame,
+        )
+        .expect("ingest concatenated compressed frames via reader");
+    assert_eq!(evs_reader.len(), 1);
+    assert_eq!(evs_reader[0].body_text, "多帧拼接验证通过。");
+}
+
+#[test]
+fn native_zstd_rejects_corrupt_compressed_frame_bad_checksum_and_oversize_output() {
+    let payload = "压缩块损坏与校验和验证文本。".repeat(32);
+    let compressed = encode_real_zstd_with_checksum(payload.as_bytes());
+
+    let mut bad_checksum = compressed.clone();
+    let last = bad_checksum.len() - 1;
+    bad_checksum[last] ^= 0xff;
+    assert!(matches!(
+        decompress_zstd_frame(&bad_checksum),
+        Err(IngestError::ZstdInvalidFrame(_))
+    ));
+
+    let mut bad_body = compressed;
+    let body_idx = bad_body.len() / 2;
+    bad_body[body_idx] ^= 0xaa;
+    assert!(matches!(
+        decompress_zstd_frame(&bad_body),
+        Err(IngestError::ZstdInvalidFrame(_))
+    ));
+
+    let bomb = zstd::encode_all(
+        Cursor::new(vec![b'a'; MAX_DSH_FRAME_BYTES + 1]),
+        1,
+    )
+    .expect("compress oversize fixture");
+    assert!(bomb.len() < 16 * 1024, "bomb fixture should be tiny compressed");
+    assert_eq!(
+        decompress_zstd_frame(&bomb),
+        Err(IngestError::ZstdFrameTooLarge)
+    );
+
+    let exact_limit = zstd::encode_all(
+        Cursor::new(vec![b'b'; MAX_DSH_FRAME_BYTES]),
+        1,
+    )
+    .expect("compress exact-limit fixture");
+    assert_eq!(
+        decompress_zstd_frame(&exact_limit).map(|v| v.len()),
+        Ok(MAX_DSH_FRAME_BYTES)
+    );
 }

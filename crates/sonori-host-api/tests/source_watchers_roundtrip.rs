@@ -52,15 +52,8 @@ fn poll_until(
 
 #[test]
 fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
-    use std::os::unix::fs::PermissionsExt;
-
     let temp = TempDirGuard::new("host-source-proj");
     let dsh_dir = temp.path.join("dsh-sessions");
-    let fake_node = temp.path.join("fake-dsh-node");
-    fs::write(&fake_node, "#!/bin/sh\nprintf 'DSHZ'\ncat >/dev/null\n")
-        .expect("write fake dsh node helper");
-    fs::set_permissions(&fake_node, fs::Permissions::from_mode(0o755))
-        .expect("chmod fake dsh node helper");
     let state_dir = temp.path.join("state");
 
     let args = CliArgs {
@@ -73,7 +66,6 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
         args,
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir.clone()),
-            dsh_node_bin: Some(fake_node),
             ..Default::default()
         },
     )
@@ -296,10 +288,9 @@ fn host_projection_truthfully_tracks_missing_ready_and_disabled_sources() {
 }
 
 #[test]
-fn host_projection_truthfully_tracks_dsh_missing_failed_helper_and_disabled() {
+fn host_projection_truthfully_tracks_dsh_missing_invalid_dir_and_disabled() {
     let temp = TempDirGuard::new("host-dsh-proj");
     let dsh_dir = temp.path.join("dsh-sessions");
-    let missing_node = temp.path.join("no-such-node");
     let state_dir = temp.path.join("state");
 
     let args = CliArgs {
@@ -312,7 +303,6 @@ fn host_projection_truthfully_tracks_dsh_missing_failed_helper_and_disabled() {
         args,
         SourceRootsOverride {
             dsh_sessions_dir: Some(dsh_dir.clone()),
-            dsh_node_bin: Some(missing_node),
             ..Default::default()
         },
     )
@@ -355,13 +345,13 @@ fn host_projection_truthfully_tracks_dsh_missing_failed_helper_and_disabled() {
         Some("会话目录不存在")
     );
 
-    fs::create_dir_all(&dsh_dir).expect("create dsh dir");
+    fs::write(&dsh_dir, b"not-a-directory").expect("write blocking file at dsh dir");
     assert!(
         poll_until(&mut host, Duration::from_secs(5), |h| matches!(
             h.session.source_state("deepseek-harness"),
             Some(SourceRunState::Failed { .. })
         )),
-        "expected Failed when dsh_node_bin is missing, got {:?}",
+        "expected Failed when dsh_dir is not a directory, got {:?}",
         host.session.source_state("deepseek-harness")
     );
     let failed_snap = project_workbench(&host);
@@ -386,7 +376,7 @@ fn host_projection_truthfully_tracks_dsh_missing_failed_helper_and_disabled() {
         .status
         .last_error
         .as_deref()
-        .is_some_and(|e| e.contains("解压运行时")));
+        .is_some_and(|e| e.contains("会话目录无效")));
 
     apply_host_intent(
         &mut host,

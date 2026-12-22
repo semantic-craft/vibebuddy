@@ -4,7 +4,6 @@
 pub mod arc;
 pub mod dsh;
 pub mod dsh_stream;
-pub mod dsh_zstd_helper;
 pub mod feeds;
 pub mod http;
 pub mod installer;
@@ -25,7 +24,6 @@ pub use arc::{
 };
 pub use dsh::{DeepSeekHarnessDecoder, DshSessionFeed};
 pub use dsh_stream::scan_zstd_frame_end_from_reader;
-pub use dsh_zstd_helper::{DshNodeZstdHelper, DEFAULT_DSH_NODE_BIN};
 pub use feeds::{HerdrDecoder, HerdrFeed, HerdrPaneStatus};
 pub use http::{
     parse_and_authenticate_http_request, HookEndpoint, ParsedHttpRequest, WireParseOutcome,
@@ -42,6 +40,6 @@ pub use webhooks::{
     decode_hook_payload, AntigravityDecoder, CodexDecoder, HookDecodeContext,
 };
 pub use zstd::{
-    decompress_zstd_frame, decompress_zstd_frame_with, encode_zstd_raw_frame,
-    encode_zstd_rle_frame, scan_zstd_frame_end,
+    decompress_zstd_compressed_frame, decompress_zstd_frame, decompress_zstd_frame_with,
+    encode_zstd_raw_frame, encode_zstd_rle_frame, scan_zstd_frame_end,
 };

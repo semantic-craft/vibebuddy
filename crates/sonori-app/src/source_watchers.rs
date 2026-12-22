@@ -2,7 +2,7 @@ use crate::{dsh_watcher, herdr_watcher};
 use crate::runtime::{EventSender, RuntimeEvent};
 use sonori_contract::SourcePreferences;
 use sonori_domain::is_platform_id_enabled;
-use sonori_ingest::{has_symlink_component, DEFAULT_DSH_NODE_BIN};
+use sonori_ingest::has_symlink_component;
 use sonori_macos_sys::{MacosFsEventWatcher, WakeSender};
 use std::collections::BTreeMap;
 use std::fs;
@@ -18,12 +18,12 @@ const COALESCE_MAX_MS: u64 = 60;
 pub(crate) const MANAGED_WATCHER_PLATFORMS: [&str; 2] = ["deepseek-harness", "herdr"];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SourceRootsOverride { pub dsh_sessions_dir: Option<PathBuf>, pub dsh_node_bin: Option<PathBuf>, pub herdr_socket_path: Option<PathBuf> }
+pub struct SourceRootsOverride { pub dsh_sessions_dir: Option<PathBuf>, pub herdr_socket_path: Option<PathBuf> }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceRunState { Disabled, Starting, Ready, MissingSource { detail: String }, Disconnected { detail: String }, Failed { detail: String } }
 pub(crate) enum SourceCoordinatorCommand { Reconcile, Shutdown }
 pub(crate) struct SourceCoordinatorState { pub(crate) prefs: SourcePreferences, pub(crate) epochs: BTreeMap<String, u64> }
-enum TargetResolution { Unmanaged, Managed { dir: PathBuf, home_base: Option<PathBuf>, node_bin: Option<PathBuf> }, Unavailable(String) }
+enum TargetResolution { Unmanaged, Managed { dir: PathBuf, home_base: Option<PathBuf> }, Unavailable(String) }
 
 pub(crate) enum WatchMode { None, Ancestor(PathBuf, MacosFsEventWatcher), Target(MacosFsEventWatcher) }
 impl WatchMode {
@@ -151,16 +151,16 @@ pub(crate) fn watch_missing_or_invalid_dir(
         Some(_) => false,
     }
 }
-fn resolve_home_target(is_isolated: bool, override_dir: Option<&PathBuf>, rel: &[&str], node_bin: Option<PathBuf>) -> TargetResolution {
-    if let Some(dir) = override_dir { return TargetResolution::Managed { dir: dir.clone(), home_base: None, node_bin }; }
+fn resolve_home_target(is_isolated: bool, override_dir: Option<&PathBuf>, rel: &[&str]) -> TargetResolution {
+    if let Some(dir) = override_dir { return TargetResolution::Managed { dir: dir.clone(), home_base: None }; }
     if is_isolated { return TargetResolution::Unmanaged; }
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return TargetResolution::Unavailable("无法定位主目录".to_string()); };
-    TargetResolution::Managed { dir: rel.iter().fold(home.clone(), |p, s| p.join(s)), home_base: Some(home), node_bin }
+    TargetResolution::Managed { dir: rel.iter().fold(home.clone(), |p, s| p.join(s)), home_base: Some(home) }
 }
 fn resolve_target(platform_id: &str, is_isolated: bool, roots: &SourceRootsOverride) -> TargetResolution {
     match platform_id {
-        "deepseek-harness" => resolve_home_target(is_isolated, roots.dsh_sessions_dir.as_ref(), &[".dsh", "sessions"], Some(roots.dsh_node_bin.clone().unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN)))),
-        "herdr" => resolve_home_target(is_isolated, roots.herdr_socket_path.as_ref(), &[".config", "herdr", "herdr.sock"], None),
+        "deepseek-harness" => resolve_home_target(is_isolated, roots.dsh_sessions_dir.as_ref(), &[".dsh", "sessions"]),
+        "herdr" => resolve_home_target(is_isolated, roots.herdr_socket_path.as_ref(), &[".config", "herdr", "herdr.sock"]),
         _ => TargetResolution::Unmanaged,
     }
 }
@@ -196,7 +196,7 @@ fn reconcile_platform(
     match resolve_target(platform_id, is_isolated, roots) {
         TargetResolution::Unmanaged => stop_platform(platform_id, active, tx),
         TargetResolution::Unavailable(detail) => { stop_platform(platform_id, active, tx); send_status(tx, platform_id, epoch, SourceRunState::MissingSource { detail }); }
-        TargetResolution::Managed { dir, home_base, node_bin } => {
+        TargetResolution::Managed { dir, home_base } => {
             if active.get(platform_id).is_some_and(|h| h.epoch == epoch) { return; }
             stop_platform(platform_id, active, tx);
             send_status(tx, platform_id, epoch, SourceRunState::Starting);
@@ -216,8 +216,7 @@ fn reconcile_platform(
                 };
                 match platform_id {
                     "deepseek-harness" => {
-                        let nb = node_bin.unwrap_or_else(|| PathBuf::from(DEFAULT_DSH_NODE_BIN));
-                        dsh_watcher::run_watcher_loop(&dir, home_base.as_deref(), &nb, epoch, enable_ms, &rt);
+                        dsh_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, enable_ms, &rt);
                     }
                     "herdr" => herdr_watcher::run_watcher_loop(&dir, home_base.as_deref(), epoch, &stop, &g_shutdown, &stop_waker, &event_tx),
                     _ => {}

@@ -33,5 +33,8 @@ harness = false
 name = "ws_cloud_tts_runtime"
 harness = false
 
+[dev-dependencies]
+zstd.workspace = true
+
 [lints]
 workspace = true
