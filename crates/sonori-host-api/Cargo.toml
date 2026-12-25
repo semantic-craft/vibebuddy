@@ -2,8 +2,7 @@
 name = "sonori-host-api"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
-
+license-file.workspace = true
 [lib]
 crate-type = ["rlib", "staticlib"]
 

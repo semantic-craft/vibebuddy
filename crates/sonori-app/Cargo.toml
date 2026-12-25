@@ -2,8 +2,7 @@
 name = "sonori-app"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
-
+license-file.workspace = true
 [lib]
 name = "sonori_app"
 path = "src/lib.rs"
