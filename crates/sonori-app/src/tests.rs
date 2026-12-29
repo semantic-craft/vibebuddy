@@ -7,11 +7,10 @@ use crate::smoke::{SmokeReport, SmokeRunner};
 use serde::Deserialize;
 use sonori_contract::{SpeakerIdentity, VoiceProvider};
 use sonori_domain::{set_platform_enabled, CoreState, DomainSettings};
-use sonori_macos_sys::MacosHttpClient;
+use sonori_macos_sys::{poll::poll_until, MacosHttpClient};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Debug, Deserialize)]
 struct GoldenSmokeFile {
@@ -240,18 +239,15 @@ fn async_resident_runtime_processes_loopback_hook_and_synthesis_off_thread() {
         MacosHttpClient::execute(&url, "POST", &headers, payload, 3.0).expect("post hook");
     assert_eq!(status, 201);
 
-    let start = Instant::now();
     let mut ingested = Vec::new();
-    while start.elapsed() < Duration::from_millis(500) && ingested.is_empty() {
+    assert!(poll_until(rt.event_wakeup_fd().unwrap(), Duration::from_millis(500), || {
         for ev in rt.drain_events() {
             if let RuntimeEvent::HookIngest(events) = ev {
                 ingested.extend(events);
             }
         }
-        if ingested.is_empty() {
-            thread::sleep(Duration::from_millis(10));
-        }
-    }
+        !ingested.is_empty()
+    }));
     assert_eq!(ingested.len(), 1);
     assert_eq!(ingested[0].agent.source, "codex");
     assert_eq!(ingested[0].body_text, "后台运行时收到回报。");
@@ -420,15 +416,20 @@ fn live_host_session_silent_bulletin_bypasses_tts_and_runs_isolated_focus() {
     assert!(session.core.ephemeral.queued_report_ids.is_empty());
 
     session.apply_user_intent(sonori_contract::UserIntent::ActivateBulletinSlip {
-        conversation_key: key,
+        conversation_key: key.clone(),
     });
-    let start = std::time::Instant::now();
-    while start.elapsed() < std::time::Duration::from_millis(250) {
-        if session.drain_runtime_events() {
-            break;
+    assert!(poll_until(session.runtime.event_wakeup_fd().unwrap(), Duration::from_millis(250), || {
+        let mut focused = false;
+        for event in session.runtime.drain_events() {
+            if let RuntimeEvent::SessionFocusFinished { conversation_key, failure } = &event {
+                assert_eq!(conversation_key, &key);
+                assert!(failure.is_none());
+                focused = true;
+            }
+            session.apply_runtime_event(event, 1_700_001_000);
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+        focused
+    }));
     assert_eq!(session.core.ephemeral.bulletin_board.entries.len(), 1);
     assert_eq!(
         session.core.ephemeral.bulletin_board.entries[0].read_state,
@@ -496,13 +497,9 @@ fn install_hook_intent_writes_real_script_and_live_platform_toggle_admits_hooks(
     let out = child.wait_with_output().unwrap();
     assert_eq!(out.stdout, b"{}\n");
 
-    let start = std::time::Instant::now();
-    while start.elapsed() < std::time::Duration::from_millis(500) {
-        if session.drain_runtime_events() && !session.core.ephemeral.bulletin_board.entries.is_empty() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(15));
-    }
+    assert!(poll_until(session.runtime.event_wakeup_fd().unwrap(), Duration::from_millis(500), || {
+        session.drain_runtime_events() && !session.core.ephemeral.bulletin_board.entries.is_empty()
+    }));
     assert_eq!(session.core.ephemeral.bulletin_board.entries.len(), 1);
     assert_eq!(
         session.core.ephemeral.bulletin_board.entries[0].locator.term_program.as_deref(),

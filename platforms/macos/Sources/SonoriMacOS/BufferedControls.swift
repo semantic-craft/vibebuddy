@@ -8,7 +8,10 @@ public final class ThrottledSliderModel {
     @ObservationIgnored private var lastCommitted: Double
     @ObservationIgnored private var isEditing = false
     @ObservationIgnored private var pendingCommit: ((Double) -> Void)?
-    @ObservationIgnored private var throttleTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var throttleTask: Task<Void, Never>?
+    @ObservationIgnored var waitForDelay: @MainActor (UInt64) async -> Void = {
+        try? await Task.sleep(nanoseconds: $0)
+    }
     @ObservationIgnored private let intervalNs: UInt64
 
     public init(initialValue: Double, intervalNs: UInt64 = 80_000_000) {
@@ -26,8 +29,9 @@ public final class ThrottledSliderModel {
         }
         guard throttleTask == nil else { return }
         let interval = intervalNs
+        let wait = waitForDelay
         throttleTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: interval)
+            await wait(interval)
             guard let self, !Task.isCancelled else { return }
             self.throttleTask = nil
             self.commitIfDirty()

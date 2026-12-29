@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct AsyncResidentRuntimeConfig {
@@ -363,10 +363,10 @@ impl AsyncResidentRuntime {
                 prepared_status: false,
             },
         )));
-        let start = Instant::now();
+        let Some(fd) = rt.event_wakeup_fd() else { return false };
         let mut saw_cred = false;
         let mut saw_finished = false;
-        while start.elapsed() < Duration::from_millis(500) && (!saw_cred || !saw_finished) {
+        let passed = sonori_macos_sys::poll::poll_until(fd, Duration::from_millis(500), || {
             for ev in rt.drain_events() {
                 match ev {
                     RuntimeEvent::CredentialStatusUpdated {
@@ -381,12 +381,10 @@ impl AsyncResidentRuntime {
                     _ => {}
                 }
             }
-            if !saw_cred || !saw_finished {
-                thread::sleep(Duration::from_millis(5));
-            }
-        }
+            saw_cred && saw_finished
+        });
         rt.shutdown();
-        saw_cred && saw_finished
+        passed
     }
 }
 

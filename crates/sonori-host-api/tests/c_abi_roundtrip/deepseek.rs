@@ -72,26 +72,6 @@ fn deepseek_voices_are_selectable_and_share_the_editorial_provider() {
         ),
         SONORI_STATUS_OK
     );
-    let start = std::time::Instant::now();
-    loop {
-        unsafe { sonori_runtime_poll_revision(rt) };
-        let snapshot = read_snapshot(rt);
-        let state = &snapshot
-            .settings
-            .voices
-            .providers
-            .iter()
-            .find(|p| p.provider == VoiceProvider::Deepseek)
-            .unwrap()
-            .connection_state;
-        if matches!(state, ProviderConnectionState::IsolatedReady { .. }) {
-            break;
-        }
-        assert!(
-            start.elapsed() < std::time::Duration::from_secs(2),
-            "isolated audition must finish without claiming a live connection: {state:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    await_isolated_audition(rt);
     unsafe { sonori_runtime_destroy(rt) };
 }

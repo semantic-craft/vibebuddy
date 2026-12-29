@@ -207,6 +207,10 @@ impl CredentialVault {
             let (lock, cvar) = &*self.sync_state;
             let mut state = lock_or_recover(lock);
             while state.bundle_mutating || state.active_voice_mutations.contains(&provider) {
+                #[cfg(test)]
+                if let Some(waiting) = state.reader_waiting.take() {
+                    let _ = waiting.send(());
+                }
                 state = wait_or_recover(cvar, state);
             }
         }

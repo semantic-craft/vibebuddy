@@ -91,6 +91,18 @@ impl CredentialVault {
         self
     }
 
+    #[cfg(test)]
+    pub(crate) fn observe_reader_wait(&self) -> std::sync::mpsc::Receiver<()> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        lock_or_recover(&self.sync_state.0).reader_waiting = Some(tx);
+        rx
+    }
+
+    #[cfg(test)]
+    pub(crate) fn simulate_read_latency(&self, key: &crate::KeychainItemLocator, latency: Duration) {
+        lock_or_recover(&self.sync_state.0).read_latency = Some((key.clone(), latency));
+    }
+
     pub fn uses_memory_backend(&self) -> bool {
         self.uses_memory_backend
     }

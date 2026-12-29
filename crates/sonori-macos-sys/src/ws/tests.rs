@@ -1,9 +1,15 @@
+#[path = "../../../../Tests/support/deadline.rs"]
+mod deadline;
+#[path = "../../../../Tests/support/loopback.rs"]
+mod loopback;
+use crate::{poll_fds, PollInterest};
+
 use super::*;
+use deadline::Deadline;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
 
 fn sha1(data: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
@@ -74,25 +80,6 @@ fn base64_std(input: &[u8]) -> String {
         out.push(if c.len() > 2 { TBL[(n & 63) as usize] as char } else { '=' });
     }
     out
-}
-
-fn accept_nonblocking(listener: &TcpListener, release: &AtomicBool) -> Option<TcpStream> {
-    loop {
-        if release.load(Ordering::SeqCst) {
-            return None;
-        }
-        match listener.accept() {
-            Ok((s, _)) => {
-                let _ = s.set_nonblocking(false);
-                let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
-                return Some(s);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            Err(_) => return None,
-        }
-    }
 }
 
 fn read_http_upgrade_headers(stream: &mut TcpStream) -> String {
@@ -203,15 +190,10 @@ fn ws_client_rejects_nul_bytes_and_non_ws_schemes() {
 fn ws_client_captures_403_status_and_date_header_on_upgrade_rejection() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
     let seen_req = Arc::new(Mutex::new(String::new()));
     let seen_req_srv = Arc::clone(&seen_req);
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
-            return;
-        };
+        let mut stream = loopback::accept(&listener);
         let req = read_http_upgrade_headers(&mut stream);
         *seen_req_srv.lock().unwrap() = req;
         let resp = "HTTP/1.1 403 Forbidden\r\nDate: Sat, 14 Nov 2026 05:10:00 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -223,7 +205,6 @@ fn ws_client_captures_403_status_and_date_header_on_upgrade_rejection() {
     let err = MacosWebSocket::connect(&url, &headers, 5.0)
         .err()
         .expect("403 must return error");
-    release.store(true, Ordering::SeqCst);
     srv.join().unwrap();
 
     match err {
@@ -246,13 +227,8 @@ fn ws_client_captures_403_status_and_date_header_on_upgrade_rejection() {
 fn ws_client_exchanges_text_binary_and_close_frames() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
-            return;
-        };
+        let mut stream = loopback::accept(&listener);
         complete_ws_handshake(&mut stream);
         let (op, msg) = read_ws_client_frame(&mut stream);
         assert_eq!(op, 1);
@@ -275,7 +251,6 @@ fn ws_client_exchanges_text_binary_and_close_frames() {
             reason: "ok".into()
         }
     );
-    release.store(true, Ordering::SeqCst);
     srv.join().unwrap();
 }
 
@@ -283,50 +258,33 @@ fn ws_client_exchanges_text_binary_and_close_frames() {
 fn ws_client_cancels_stalled_receive_when_should_stop_flips() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let ready = Arc::new(AtomicBool::new(false));
-    let release = Arc::new(AtomicBool::new(false));
-    let ready_srv = Arc::clone(&ready);
-    let release_srv = Arc::clone(&release);
+    let (release, hold) = mpsc::channel();
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
-            return;
-        };
+        let mut stream = loopback::accept(&listener);
         complete_ws_handshake(&mut stream);
-        ready_srv.store(true, Ordering::SeqCst);
-        while !release_srv.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        let _ = hold.recv();
     });
 
-    let stop = AtomicBool::new(false);
-    let cancelled_at = Mutex::new(None);
+    let preflight = std::cell::Cell::new(true);
+    let budget = std::cell::RefCell::new(None);
     let url = format!("ws://127.0.0.1:{port}/stall");
     let (ws, _) = MacosWebSocket::connect(&url, &[], 5.0).unwrap();
-    let res = std::thread::scope(|s| {
-        s.spawn(|| {
-            let wait_start = Instant::now();
-            while !ready.load(Ordering::SeqCst) && wait_start.elapsed() < Duration::from_secs(3) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            std::thread::sleep(Duration::from_millis(20));
-            *cancelled_at.lock().unwrap() = Some(Instant::now());
-            stop.store(true, Ordering::SeqCst);
-        });
-        ws.receive_interruptible(15.0, || stop.load(Ordering::SeqCst))
+    // Let preflight pass and flip only after the native receive has started.
+    let res = ws.receive_interruptible(15.0, || {
+        if preflight.replace(false) {
+            return false;
+        }
+        budget.borrow_mut().get_or_insert_with(|| Deadline::start(Duration::from_millis(400)));
+        true
     });
-    let elapsed = cancelled_at.lock().unwrap().unwrap().elapsed();
-    let post_cancel_started = Instant::now();
+    budget.into_inner().expect("in-flight cancellation").finish();
+    let post_cancel = Deadline::start(Duration::from_millis(100));
     let post_receive = ws.receive(5.0);
     let post_send = ws.send_text("after-cancel", 5.0);
-    let post_elapsed = post_cancel_started.elapsed();
-    release.store(true, Ordering::SeqCst);
+    post_cancel.finish();
+    release.send(()).unwrap();
     srv.join().unwrap();
     assert_eq!(res, Err(WsError::Cancelled));
-    assert!(
-        elapsed < Duration::from_millis(400),
-        "WS cancellation took too long: {elapsed:?}"
-    );
     assert!(
         matches!(post_receive, Err(WsError::Transport(_))),
         "got {post_receive:?}"
@@ -335,25 +293,16 @@ fn ws_client_cancels_stalled_receive_when_should_stop_flips() {
         matches!(post_send, Err(WsError::Transport(_))),
         "got {post_send:?}"
     );
-    assert!(
-        post_elapsed < Duration::from_millis(100),
-        "post-cancel reuse took too long: {post_elapsed:?}"
-    );
 }
 
 #[test]
 fn ws_client_receives_binary_frame_above_one_mib() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
     let large_payload: Vec<u8> = (0..1_300_000usize).map(|i| (i % 251) as u8).collect();
     let payload_srv = large_payload.clone();
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
-            return;
-        };
+        let mut stream = loopback::accept(&listener);
         complete_ws_handshake(&mut stream);
         write_ws_frame(&mut stream, 2, &payload_srv);
         write_ws_frame(&mut stream, 8, &[0x03, 0xe8]);
@@ -368,7 +317,6 @@ fn ws_client_receives_binary_frame_above_one_mib() {
         }
         other => panic!("expected WsMessage::Binary(1_300_000), got {other:?}"),
     }
-    release.store(true, Ordering::SeqCst);
     srv.join().unwrap();
 }
 
@@ -376,34 +324,24 @@ fn ws_client_receives_binary_frame_above_one_mib() {
 fn ws_client_enforces_connect_timeout_when_upgrade_stalls() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
+    let (release, hold) = mpsc::channel();
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
-            return;
-        };
-        let _ = read_http_upgrade_headers(&mut stream);
-        while !release_srv.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        let mut stream = loopback::accept(&listener);
+        assert!(read_http_upgrade_headers(&mut stream).contains("GET "));
+        let _ = hold.recv();
     });
 
-    let started = Instant::now();
+    let budget = Deadline::start(Duration::from_secs(2));
     let url = format!("ws://127.0.0.1:{port}/stall-upgrade");
     let err = MacosWebSocket::connect(&url, &[], 0.25)
         .err()
         .expect("stalled upgrade must time out");
-    let elapsed = started.elapsed();
-    release.store(true, Ordering::SeqCst);
+    budget.finish();
+    release.send(()).unwrap();
     srv.join().unwrap();
     assert!(
         matches!(err, WsError::TimedOut(_)),
         "expected WsError::TimedOut, got {err:?}"
-    );
-    assert!(
-        elapsed < Duration::from_secs(2),
-        "WS connect timeout took too long: {elapsed:?}"
     );
 }
 
@@ -411,18 +349,12 @@ fn ws_client_enforces_connect_timeout_when_upgrade_stalls() {
 fn ws_client_receive_after_close_fails_fast_without_hanging() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
+    let (release, hold) = mpsc::channel();
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_nonblocking(&listener, &release_srv) else {
-            return;
-        };
+        let mut stream = loopback::accept(&listener);
         complete_ws_handshake(&mut stream);
         write_ws_frame(&mut stream, 8, &[0x03, 0xe8, b'b', b'y', b'e']);
-        while !release_srv.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        let _ = hold.recv();
     });
 
     let url = format!("ws://127.0.0.1:{port}/closed");
@@ -434,19 +366,15 @@ fn ws_client_receive_after_close_fails_fast_without_hanging() {
             reason: "bye".into()
         }
     );
-    let started = Instant::now();
+    let budget = Deadline::start(Duration::from_millis(250));
     let second = ws.receive_interruptible(5.0, || false);
-    let elapsed = started.elapsed();
+    budget.finish();
     let send_after_close = ws.send_text("late", 5.0);
-    release.store(true, Ordering::SeqCst);
+    release.send(()).unwrap();
     srv.join().unwrap();
     assert!(matches!(second, Err(WsError::Transport(_))), "got {second:?}");
     assert!(
         matches!(send_after_close, Err(WsError::Transport(_))),
         "got {send_after_close:?}"
-    );
-    assert!(
-        elapsed < Duration::from_millis(250),
-        "post-close receive took too long: {elapsed:?}"
     );
 }

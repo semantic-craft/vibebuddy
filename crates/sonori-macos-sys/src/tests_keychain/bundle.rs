@@ -3,7 +3,7 @@ use sonori_contract::{CredentialMutationError, CredentialReadStatus, VoiceProvid
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[test]
 fn test_host_defaults_to_memory_credentials_and_blocks_unauthorized_env_keys() {
@@ -55,7 +55,7 @@ fn test_host_defaults_to_memory_credentials_and_blocks_unauthorized_env_keys() {
 fn test_timed_out_raw_read_does_not_hold_subsequent_mutation_queue() {
     let backend = InMemoryKeychainBackend::new();
     let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
-    backend.set_read_delay(&bundle_loc, Some(Duration::from_millis(200)));
+    let (entered, release) = backend.hold_next_read(&bundle_loc);
 
     let vault = CredentialVault::with_memory_backend(
         Arc::clone(&backend),
@@ -66,16 +66,17 @@ fn test_timed_out_raw_read_does_not_hold_subsequent_mutation_queue() {
         CredentialReadStatus::TimedOut
     );
 
-    backend.set_read_delay(&bundle_loc, None);
-    let start = Instant::now();
-    vault
-        .save_voice_key(VoiceProvider::Qwen, "qwen-fast-key")
+    entered.recv_timeout(Duration::from_secs(1)).unwrap();
+    let (done, result) = std::sync::mpsc::channel();
+    let writer = vault.clone();
+    let handle = std::thread::spawn(move || {
+        done.send(writer.save_voice_key(VoiceProvider::Qwen, "qwen-fast-key")).unwrap();
+    });
+    result.recv_timeout(Duration::from_millis(120))
+        .expect("mutation blocked by timed-out read")
         .expect("mutation must not wait on timed-out raw read");
-    assert!(
-        start.elapsed() < Duration::from_millis(120),
-        "mutation blocked by timed-out read: {:?}",
-        start.elapsed()
-    );
+    handle.join().unwrap();
+    drop(release);
     assert_eq!(
         vault.read_voice_key(VoiceProvider::Qwen),
         CredentialReadStatus::Loaded("qwen-fast-key".to_string())
@@ -86,7 +87,7 @@ fn test_timed_out_raw_read_does_not_hold_subsequent_mutation_queue() {
 fn test_duplicate_voice_mutation_is_rejected_until_save_finishes_then_delete_wins() {
     let backend = InMemoryKeychainBackend::new();
     let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
-    backend.set_write_delay(&bundle_loc, Some(Duration::from_millis(80)));
+    let (entered, release) = backend.hold_next_write(&bundle_loc);
     let vault = CredentialVault::with_memory_backend(backend, Duration::from_secs(1));
 
     let v_save = vault.clone();
@@ -94,7 +95,7 @@ fn test_duplicate_voice_mutation_is_rejected_until_save_finishes_then_delete_win
         v_save.save_voice_key(VoiceProvider::Openai, "openai-k1")
     });
 
-    std::thread::sleep(Duration::from_millis(15));
+    entered.recv_timeout(Duration::from_secs(1)).unwrap();
     assert_eq!(
         vault.save_voice_key(VoiceProvider::Openai, "openai-k2"),
         Err(CredentialMutationError::InProgress)
@@ -104,6 +105,7 @@ fn test_duplicate_voice_mutation_is_rejected_until_save_finishes_then_delete_win
         Err(CredentialMutationError::InProgress)
     );
 
+    drop(release);
     assert_eq!(handle.join().unwrap(), Ok(()));
     assert_eq!(vault.delete_voice_key(VoiceProvider::Openai), Ok(()));
     assert_eq!(
@@ -116,7 +118,7 @@ fn test_duplicate_voice_mutation_is_rejected_until_save_finishes_then_delete_win
 fn test_synthesis_waits_for_pending_voice_save_and_uses_confirmed_key() {
     let backend = InMemoryKeychainBackend::new();
     let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
-    backend.set_write_delay(&bundle_loc, Some(Duration::from_millis(60)));
+    let (entered, release) = backend.hold_next_write(&bundle_loc);
     let vault = CredentialVault::with_memory_backend(backend, Duration::from_secs(1));
 
     let v_save = vault.clone();
@@ -124,8 +126,12 @@ fn test_synthesis_waits_for_pending_voice_save_and_uses_confirmed_key() {
         v_save.save_voice_key(VoiceProvider::Gemini, "confirmed-gemini-key")
     });
 
-    std::thread::sleep(Duration::from_millis(10));
-    let read_status = vault.read_voice_key(VoiceProvider::Gemini);
+    entered.recv_timeout(Duration::from_secs(1)).unwrap();
+    let waiting = vault.observe_reader_wait();
+    let reader = std::thread::spawn(move || vault.read_voice_key(VoiceProvider::Gemini));
+    waiting.recv_timeout(Duration::from_secs(1)).expect("read must wait on save");
+    drop(release);
+    let read_status = reader.join().unwrap();
     assert_eq!(writer.join().unwrap(), Ok(()));
     assert_eq!(
         read_status,
@@ -214,7 +220,7 @@ fn test_sibling_protection_blocks_overwrite_on_denied_timeout_or_corrupt_bundle(
     }
     backend.set_read_status_override(&bundle_loc, None);
 
-    backend.set_read_delay(&bundle_loc, Some(Duration::from_millis(120)));
+    let (entered, release) = backend.hold_next_read(&bundle_loc);
     let timeout_vault = CredentialVault::with_memory_backend(
         Arc::clone(&backend),
         Duration::from_millis(20),
@@ -227,7 +233,8 @@ fn test_sibling_protection_blocks_overwrite_on_denied_timeout_or_corrupt_bundle(
         backend.raw_record(&bundle_loc).unwrap().value,
         initial_json
     );
-    backend.set_read_delay(&bundle_loc, None);
+    entered.recv_timeout(Duration::from_secs(1)).unwrap();
+    drop(release);
 
     backend.set_raw_record(&bundle_loc, "{not-valid-json", Some(BUNDLE_LABEL));
     let corrupt_vault = CredentialVault::with_memory_backend(

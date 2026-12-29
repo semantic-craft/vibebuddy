@@ -41,6 +41,10 @@ pub(super) enum BaseBundleSource {
 
 #[derive(Default)]
 pub(super) struct VaultSyncState {
+    #[cfg(test)]
+    pub(super) reader_waiting: Option<mpsc::Sender<()>>,
+    #[cfg(test)]
+    pub(super) read_latency: Option<(KeychainItemLocator, Duration)>,
     pub(super) active_voice_mutations: BTreeSet<VoiceProvider>,
     pub(super) bundle_mutating: bool,
     pub(super) write_revision: u64,
@@ -85,6 +89,12 @@ impl CredentialVault {
         locator: &KeychainItemLocator,
         timeout: Duration,
     ) -> Result<Result<KeychainRecord, i32>, ()> {
+        #[cfg(test)]
+        if lock_or_recover(&self.sync_state.0).read_latency.as_ref()
+            .is_some_and(|(key, latency)| key == locator && *latency >= timeout)
+        {
+            return Err(());
+        }
         let backend: Arc<dyn KeychainBackend> = Arc::clone(&self.backend);
         let locator = locator.clone();
         let (tx, rx) = mpsc::channel();

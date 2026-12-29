@@ -2,7 +2,7 @@ use sonori_app::SmokeReport;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const SIGTERM: std::ffi::c_int = 15;
 
@@ -56,6 +56,11 @@ fn binary_smoke_and_sigterm_preview_clean_up_isolated_session() {
         "one-shot smoke must clean up SonoriUISmoke-* directory"
     );
 
+    let reports = sonori_macos_sys::WakePipe::new().unwrap();
+    let changed = reports.sender();
+    let watcher = sonori_macos_sys::MacosFsEventWatcher::start(&test_tmp, move || {
+        changed.wake();
+    }).unwrap();
     let mut child = Command::new(bin)
         .args([
             "--ui-smoke-test",
@@ -71,14 +76,16 @@ fn binary_smoke_and_sigterm_preview_clean_up_isolated_session() {
     let child_pid = child.id();
     let expected_report = test_tmp.join(format!("sonori-smoke-{child_pid}.json"));
 
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !expected_report.exists() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(25));
+    let written = sonori_macos_sys::poll::poll_until(reports.read_raw_fd(), Duration::from_secs(5), || {
+        reports.drain();
+        expected_report.exists()
+    });
+    drop(watcher);
+    if !written {
+        let _ = child.kill();
+        let _ = child.wait();
     }
-    assert!(
-        expected_report.exists(),
-        "preview smoke report was not written"
-    );
+    assert!(written && expected_report.exists(), "preview smoke report was not written");
 
     let preview_report: SmokeReport =
         serde_json::from_str(&fs::read_to_string(&expected_report).unwrap()).unwrap();

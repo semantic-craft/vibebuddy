@@ -184,22 +184,6 @@ pub fn execute_wire_request(
     }
 }
 
-pub(crate) fn execute_cloud_tts_job<F: Fn() -> bool>(
-    provider: VoiceProvider,
-    job: &SynthesisJob<'_, F>,
-    synthesize: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
-    play: impl FnMut(&[u8], f32) -> Result<bool, String>,
-) -> Result<bool, String> {
-    crate::audio_ws::execute_cloud_tts_job_with_clock(
-        provider,
-        job,
-        crate::audio_ws::edge_clock_skew_lock(),
-        crate::audio_ws::current_unix_secs,
-        synthesize,
-        play,
-    )
-}
-
 fn wait_interruptible<F: Fn() -> bool>(dur: Duration, should_stop: &F) -> bool {
     let deadline = Instant::now() + dur;
     loop {
@@ -241,8 +225,20 @@ pub fn execute_synthesis_job_with_transport<F: Fn() -> bool>(
 pub fn execute_synthesis_job_with_transport_and_audio<F: Fn() -> bool>(
     av_engine: &mut AvSpeechEngine,
     job: &SynthesisJob<'_, F>,
+    on_started: impl FnMut(Option<&[u8]>),
+    wire_exec: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
+) -> Result<bool, String> {
+    execute_synthesis_job_with_clock(
+        av_engine, job, on_started, wire_exec, crate::audio_ws::current_unix_secs,
+    )
+}
+
+pub fn execute_synthesis_job_with_clock<F: Fn() -> bool>(
+    av_engine: &mut AvSpeechEngine,
+    job: &SynthesisJob<'_, F>,
     mut on_started: impl FnMut(Option<&[u8]>),
     mut wire_exec: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
+    now: impl Fn() -> f64,
 ) -> Result<bool, String> {
     if (job.should_stop)() {
         return Ok(false);
@@ -265,9 +261,11 @@ pub fn execute_synthesis_job_with_transport_and_audio<F: Fn() -> bool>(
         return Ok(!(job.should_stop)());
     }
     if let Some(prov) = job.provider {
-        return execute_cloud_tts_job(
+        return crate::audio_ws::execute_cloud_tts_job_with_clock(
             prov,
             job,
+            crate::audio_ws::edge_clock_skew_lock(),
+            now,
             |spec, should_stop| wire_exec(spec, should_stop),
             |audio, rate| {
                 let mut notify_chunk_started = || {

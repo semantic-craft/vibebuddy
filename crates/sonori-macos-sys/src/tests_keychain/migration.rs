@@ -409,10 +409,9 @@ fn legacy_sonori_bundle_imports_zero_loss_into_vibebuddy_bundle() {
         r#"{"version":1,"voice":{"openai":"oa-from-sonori","gemini":"gm-from-sonori"}}"#,
         Some("Sonori Credentials"),
     );
-    backend.set_read_delay(&legacy_sonori, Some(Duration::from_millis(120)));
-
     let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_millis(50))
         .with_interactive_read_timeout(Duration::from_millis(500));
+    vault.simulate_read_latency(&legacy_sonori, Duration::from_millis(120));
 
     let silent = vault.refresh_voice_bundle(None);
     assert!(silent.pending_legacy_sonori_bundle);
@@ -531,10 +530,9 @@ fn retry_provider_read_uses_interactive_timeout_for_bundle_and_single_legacy_slo
         r#"{"version":1,"voice":{"openai":"oa-slow"}}"#,
         Some(BUNDLE_LABEL),
     );
-    backend.set_read_delay(&vibebuddy_bundle, Some(Duration::from_millis(120)));
-
     let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_millis(50))
         .with_interactive_read_timeout(Duration::from_millis(500));
+    vault.simulate_read_latency(&vibebuddy_bundle, Duration::from_millis(120));
 
     let silent = vault.refresh_voice_bundle(None);
     assert_eq!(
@@ -551,11 +549,10 @@ fn retry_provider_read_uses_interactive_timeout_for_bundle_and_single_legacy_slo
     let legacy_backend = InMemoryKeychainBackend::new();
     let legacy_deepseek = KeychainItemLocator::legacy_voice(VoiceProvider::Deepseek);
     legacy_backend.set_raw_record(&legacy_deepseek, "ds-slow-legacy", Some("Sonori"));
-    legacy_backend.set_read_delay(&legacy_deepseek, Some(Duration::from_millis(120)));
-
     let legacy_vault =
         CredentialVault::with_memory_backend(Arc::clone(&legacy_backend), Duration::from_millis(50))
             .with_interactive_read_timeout(Duration::from_millis(500));
+    legacy_vault.simulate_read_latency(&legacy_deepseek, Duration::from_millis(120));
     let retry_legacy = legacy_vault.retry_provider_read(VoiceProvider::Deepseek);
     assert_eq!(
         retry_legacy.statuses.get(&VoiceProvider::Deepseek),

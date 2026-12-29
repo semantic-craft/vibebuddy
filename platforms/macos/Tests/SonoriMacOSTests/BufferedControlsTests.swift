@@ -37,6 +37,7 @@ final class BufferedControlsTests: XCTestCase {
         try bridge.dispatch(.selectLineupSpeaker(speakerA))
 
         let model = ThrottledSliderModel(initialValue: 1.0)
+        model.waitForDelay = { XCTAssertEqual($0, 80_000_000) }
         let decodeBeforeDrag = bridge.snapshotDecodeCount
 
         model.setEditing(true)
@@ -47,7 +48,9 @@ final class BufferedControlsTests: XCTestCase {
             }
             XCTAssertEqual(model.value, next, accuracy: 1e-9)
         }
-        try await Task.sleep(nanoseconds: 110_000_000)
+        XCTAssertEqual(bridge.snapshotDecodeCount, decodeBeforeDrag)
+        let throttle = try XCTUnwrap(model.throttleTask)
+        await throttle.value
         XCTAssertEqual(bridge.snapshotDecodeCount, decodeBeforeDrag + 1)
         XCTAssertEqual(bridge.snapshot.voiceDrawer.rateMilli, 1250)
 
@@ -97,18 +100,21 @@ final class BufferedControlsTests: XCTestCase {
         try bridge.dispatch(.selectLineupSpeaker(speakerA))
 
         let model = DebouncedTextModel(initialText: "", delayNs: 30_000_000)
+        model.waitForDelay = { XCTAssertEqual($0, 30_000_000) }
         let decodeBeforeTyping = bridge.snapshotDecodeCount
 
+        var pending: [Task<Void, Never>] = []
         for draft in ["先", "先说", "先说结", "先说结论"] {
             model.updateDraft(draft) { cue in
                 bridge.send(.setCustomDeliveryCue(speaker: speakerA, cue: cue))
             }
+            pending.append(try XCTUnwrap(model.debounceTask))
         }
         XCTAssertTrue(model.hasPendingEdit)
         XCTAssertEqual(model.text, "先说结论")
         XCTAssertEqual(bridge.snapshotDecodeCount, decodeBeforeTyping)
 
-        try await Task.sleep(nanoseconds: 100_000_000)
+        for task in pending { await task.value }
         XCTAssertFalse(model.hasPendingEdit)
         XCTAssertEqual(bridge.snapshotDecodeCount, decodeBeforeTyping + 1)
         XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "先说结论")
@@ -147,13 +153,27 @@ final class BufferedControlsTests: XCTestCase {
         try bridge.dispatch(.selectLineupSpeaker(speakerA))
 
         var composing = true
-        let model = DebouncedTextModel(initialText: "", delayNs: 30_000_000, isComposing: { composing })
+        let retried = XCTestExpectation(description: "composition defers three debounce intervals")
+        retried.expectedFulfillmentCount = 3
+        var compositionChecks = 0
+        let model = DebouncedTextModel(initialText: "", delayNs: 30_000_000, isComposing: {
+            compositionChecks += 1
+            if compositionChecks <= 3 { retried.fulfill() }
+            return composing
+        })
+        model.waitForDelay = { interval in
+            XCTAssertEqual(interval, 30_000_000)
+            await Task.yield()
+        }
         let decode0 = bridge.snapshotDecodeCount
 
         model.updateDraft("nihao") { cue in
             bridge.send(.setCustomDeliveryCue(speaker: speakerA, cue: cue))
         }
-        try await Task.sleep(nanoseconds: 90_000_000)
+        let composingTask = try XCTUnwrap(model.debounceTask)
+        let outcome = await XCTWaiter.fulfillment(of: [retried], timeout: 1)
+        XCTAssertEqual(outcome, .completed)
+        XCTAssertGreaterThanOrEqual(compositionChecks, 3)
         XCTAssertTrue(model.hasPendingEdit)
         XCTAssertEqual(bridge.snapshotDecodeCount, decode0)
 
@@ -161,7 +181,9 @@ final class BufferedControlsTests: XCTestCase {
         model.updateDraft("你好") { cue in
             bridge.send(.setCustomDeliveryCue(speaker: speakerA, cue: cue))
         }
-        try await Task.sleep(nanoseconds: 90_000_000)
+        let committed = try XCTUnwrap(model.debounceTask)
+        await composingTask.value
+        await committed.value
         XCTAssertFalse(model.hasPendingEdit)
         XCTAssertEqual(bridge.snapshotDecodeCount, decode0 + 1)
         XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "你好")
@@ -172,21 +194,23 @@ final class BufferedControlsTests: XCTestCase {
             bridge.send(.setCustomDeliveryCue(speaker: speakerA, cue: cue))
         }
         XCTAssertTrue(model.hasPendingEdit)
+        let backspaced = try XCTUnwrap(model.debounceTask)
         model.updateDraft("你好") { cue in
             bridge.send(.setCustomDeliveryCue(speaker: speakerA, cue: cue))
         }
         XCTAssertFalse(model.hasPendingEdit)
-        try await Task.sleep(nanoseconds: 80_000_000)
+        await backspaced.value
         XCTAssertEqual(bridge.snapshotDecodeCount, decode1)
 
         model.updateDraft("将被外部重置覆盖") { cue in
             bridge.send(.setCustomDeliveryCue(speaker: speakerA, cue: cue))
         }
         XCTAssertTrue(model.hasPendingEdit)
+        let reset = try XCTUnwrap(model.debounceTask)
         model.syncExternal("", scopeChanged: false)
         XCTAssertFalse(model.hasPendingEdit)
         XCTAssertEqual(model.text, "")
-        try await Task.sleep(nanoseconds: 80_000_000)
+        await reset.value
         XCTAssertEqual(bridge.snapshotDecodeCount, decode1)
         XCTAssertEqual(model.text, "")
     }
@@ -198,11 +222,13 @@ final class BufferedControlsTests: XCTestCase {
         defer { bridge.shutdown() }
 
         let model = DebouncedTextModel(initialText: "", delayNs: 30_000_000)
+        model.waitForDelay = { XCTAssertEqual($0, 30_000_000) }
         let decode0 = bridge.snapshotDecodeCount
         model.updateDraft("【新】") { committed in
             bridge.send(.setPrefixMode(mode: bridge.snapshot.settings.announce.prefixMode, customPrefix: committed))
         }
         XCTAssertTrue(model.hasPendingEdit)
+        let adopted = try XCTUnwrap(model.debounceTask)
         model.adoptAsDispatched()
         try bridge.dispatch(.setPrefixMode(mode: .custom, customPrefix: model.text))
         XCTAssertFalse(model.hasPendingEdit)
@@ -210,7 +236,7 @@ final class BufferedControlsTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.settings.announce.prefixMode, .custom)
         XCTAssertEqual(bridge.snapshot.settings.announce.customPrefix, "【新】")
 
-        try await Task.sleep(nanoseconds: 80_000_000)
+        await adopted.value
         XCTAssertEqual(bridge.snapshotDecodeCount, decode0 + 1)
 
         let prefixView = AnnouncePrefixControls(bridge: bridge, prefixMode: .custom, customPrefix: "【新】")

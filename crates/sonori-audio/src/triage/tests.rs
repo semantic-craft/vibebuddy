@@ -1,3 +1,9 @@
+#[path = "../../../../Tests/support/loopback.rs"]
+mod loopback;
+use sonori_macos_sys::{poll_fds, PollInterest};
+
+#[path = "../../../../Tests/support/deadline.rs"]
+mod deadline;
 use super::*;
 use crate::tiers::BroadcastTier;
 
@@ -124,7 +130,7 @@ fn decision_api_request_and_response_roundtrip_with_clean_fallback() {
 fn decision_triage_live_loopback_200_and_timeout_fallback() {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     fn read_http_request(stream: &mut TcpStream) -> (String, Vec<u8>) {
         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
@@ -214,16 +220,17 @@ fn decision_triage_live_loopback_200_and_timeout_fallback() {
 
     let slow_listener = TcpListener::bind("127.0.0.1:0").expect("bind slow loopback");
     let slow_port = slow_listener.local_addr().unwrap().port();
+    let (release, hold) = std::sync::mpsc::channel::<()>();
     let slow_srv = std::thread::spawn(move || {
-        let (mut stream, _) = slow_listener.accept().expect("accept slow client");
+        let mut stream = loopback::accept(&slow_listener);
         let _ = read_http_request(&mut stream);
-        std::thread::sleep(Duration::from_millis(500));
+        let _ = hold.recv();
     });
 
     let slow_endpoint = format!("http://127.0.0.1:{slow_port}/v1beta/decisions");
     let raw_text = "普通推进说明，已完成联调。";
     let expected_local = plan_locally(raw_text, Some(ctx), false);
-    let started = Instant::now();
+    let budget = deadline::Deadline::start(Duration::from_secs_f64(1.2));
     let timed_out_plan = resolve_editorial_plan_with_endpoint(
         TriageEndpoint {
             url: &slow_endpoint,
@@ -236,11 +243,8 @@ fn decision_triage_live_loopback_200_and_timeout_fallback() {
         true,
         Some("gm-timeout-key"),
     );
-    let elapsed = started.elapsed();
+    budget.finish();
+    drop(release);
     slow_srv.join().unwrap();
-    assert!(
-        elapsed < Duration::from_secs_f64(1.2),
-        "timeout fallback took too long: {elapsed:?}"
-    );
     assert_eq!(timed_out_plan, expected_local);
 }

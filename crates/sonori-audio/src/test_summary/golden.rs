@@ -200,14 +200,15 @@ fn golden_language_keychain_summary_and_failure_notice_vectors_pass() {
             "timed_out_read_off_mutation_queue" => {
                 let backend = InMemoryKeychainBackend::new();
                 let bundle_loc = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
-                backend.set_read_delay(&bundle_loc, Some(Duration::from_millis(80)));
+                let (entered, release) = backend.hold_next_read(&bundle_loc);
                 let vault = CredentialVault::with_memory_backend(
                     Arc::clone(&backend),
                     Duration::from_millis(15),
                 );
                 assert_eq!(vault.read_voice_key(VoiceProvider::Deepseek), CredentialReadStatus::TimedOut);
-                backend.set_read_delay(&bundle_loc, None);
+                entered.recv_timeout(Duration::from_secs(1)).unwrap();
                 assert_eq!(vault.save_voice_key(VoiceProvider::Qwen, "ok"), Ok(()));
+                drop(release);
             }
             "voice_read_waits_for_pending_save" => {
                 let backend = InMemoryKeychainBackend::new();
