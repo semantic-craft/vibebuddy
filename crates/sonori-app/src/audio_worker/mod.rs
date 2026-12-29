@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::runtime::{MobileBroadcastSignal, RuntimeEvent};
+use crate::messages::{EventSender, MobileBroadcastSignal, RuntimeEvent};
 use sonori_audio::{ProviderWireResponse, ProviderWireSpec};
 use sonori_contract::{
     GenerationId, PlaybackTransition, SpeakerIdentity, SpeechErrorCode, VoiceProvider,
@@ -110,18 +110,7 @@ pub enum AudioWorkerCommand {
     Shutdown,
 }
 
-pub struct SynthesisJob<'a, F: Fn() -> bool> {
-    pub provider: Option<VoiceProvider>,
-    pub voice_id: &'a str,
-    pub instructions: Option<&'a str>,
-    pub text: &'a str,
-    pub rate: f32,
-    pub volume: f32,
-    pub generation: GenerationId,
-    pub api_key: Option<&'a str>,
-    pub is_isolated: bool,
-    pub should_stop: &'a F,
-}
+pub use crate::messages::SynthesisJob;
 
 pub fn execute_http_wire_request(
     url: &str,
@@ -325,7 +314,7 @@ pub fn execute_synthesis_job_with_transport_and_audio<F: Fn() -> bool>(
 pub fn spawn_audio_worker(
     cancel: PlaybackCancellation,
     rx: mpsc::Receiver<AudioWorkerCommand>,
-    event_tx: impl Into<crate::runtime::EventSender>,
+    event_tx: impl Into<EventSender>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -337,7 +326,7 @@ pub fn spawn_audio_worker(
 pub fn spawn_audio_worker_with_transport<T>(
     cancel: PlaybackCancellation,
     rx: mpsc::Receiver<AudioWorkerCommand>,
-    event_tx: impl Into<crate::runtime::EventSender>,
+    event_tx: impl Into<EventSender>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     is_isolated: bool,
     mut wire_exec: T,
@@ -347,7 +336,7 @@ where
         + Send
         + 'static,
 {
-    let event_tx: crate::runtime::EventSender = event_tx.into();
+    let event_tx: EventSender = event_tx.into();
     let PlaybackCancellation {
         shutdown,
         audio_cancel_epoch,

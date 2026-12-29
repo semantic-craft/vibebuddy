@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 private final class DismissTaskBox: @unchecked Sendable {
     private let lock = NSLock()
@@ -33,7 +32,6 @@ public final class CapsulePanel: ResidentOverlayPanel {
     public private(set) var currentState: CapsulePanelState = CapsulePanelState()
     public var onDismissRequested: (@MainActor () -> Void)?
     private let dismissTaskBox = DismissTaskBox()
-    private var hostingView: FirstMouseHostingView<CapsuleContentView>?
 
     public init(onDismissRequested: (@MainActor () -> Void)? = nil) {
         self.onDismissRequested = onDismissRequested
@@ -112,67 +110,16 @@ public final class CapsulePanel: ResidentOverlayPanel {
     }
 
     private func refreshContentView() {
-        let view = CapsuleContentView(
-            state: currentState,
-            onClose: { [weak self] in self?.dismissImmediately() }
-        )
-        if let hostingView {
-            hostingView.rootView = view
-        } else {
-            let hosting = FirstMouseHostingView(rootView: view)
-            self.hostingView = hosting
-            contentView = hosting
+        let close = iconButton("xmark", "关闭通知胶囊", Self.closeButtonIdentifier) { [weak self] in
+            self?.dismissImmediately()
         }
-    }
-}
-
-public struct CapsuleContentView: View {
-    public let state: CapsulePanelState
-    public let onClose: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    public init(state: CapsulePanelState, onClose: @escaping () -> Void) {
-        self.state = state
-        self.onClose = onClose
-    }
-
-    private var surfaceColor: Color {
-        CalmNativeTheme.Surface.card(colorScheme).opacity(0.96)
-    }
-
-    public var body: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(Color.green)
-                .frame(width: 7, height: 7)
-            Text(state.speakerTitle.isEmpty ? "VibeBuddy" : state.speakerTitle)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
-            Text(state.text)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("关闭通知胶囊")
-            .accessibilityIdentifier(CapsulePanel.closeButtonIdentifier)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity)
-        .frame(height: CapsulePanel.defaultSize.height)
-        .background(
-            Capsule()
-                .fill(surfaceColor)
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                )
-        )
+        let speaker = heading(currentState.speakerTitle.isEmpty ? "VibeBuddy" : currentState.speakerTitle, 13)
+        speaker.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        let text = detail(currentState.text, lines: 1)
+        let dot = symbol("circle.fill", color: .systemGreen, size: 7)
+        let content = row([dot, speaker, text, close], gap: 10)
+        content.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        content.decorate(CalmNativeTheme.Surface.card.withAlphaComponent(0.96), radius: 24, border: .separatorColor)
+        contentView = content
     }
 }

@@ -1,5 +1,5 @@
 use crate::style_specs::{explicit_style_spec, xinwen_lianbo_spec};
-use crate::summary::SummaryJob;
+use super::types::SummaryJob;
 use crate::tiers::{pinned_tier_for_persona, BroadcastTier};
 use crate::triage::{plan_locally, EditorialPlan};
 use sonori_contract::{BroadcastStyle, SummaryForm};

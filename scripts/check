@@ -10,6 +10,25 @@ for name in $(compgen -e); do
   if [[ "$name" == *_API_KEY ]]; then unset "$name"; fi
 done
 
+# Include unstaged sources and tests, but leave the iOS client independent.
+python3 -I -B - <<'PY'
+from pathlib import Path
+import re
+
+forbidden = re.compile(
+    r"\bimport\s+(?:(?:class|struct|enum|protocol|func|var|let|typealias)\s+)?SwiftUI\b"
+    r"|NSHostingView|NSHostingController"
+)
+for root in ("platforms/macos/Sources", "platforms/macos/Tests"):
+    for path in Path(root).rglob("*"):
+        if not path.is_file():
+            continue
+        source = path.read_text(encoding="utf-8", errors="replace")
+        if match := forbidden.search(source):
+            line = source.count("\n", 0, match.start()) + 1
+            raise SystemExit(f"[FAIL] {path}:{line}: macOS is AppKit-only, found {match.group()!r}")
+PY
+
 python3 -I -B scripts/check-architecture.py
 cargo build --release -p sonori-host-api
 swift test --package-path platforms/macos

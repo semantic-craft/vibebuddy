@@ -1,160 +1,96 @@
-import SwiftUI
+import AppKit
 
-struct LineupSidebarView: View {
-    let bridge: SonoriBridge
-    let vm: LineupWallViewModel
-    @Environment(\.colorScheme) private var colorScheme
+final class LineupSidebarView: SurfaceStack {
+    private let bridge: SonoriBridge
+    private let progress = detail("")
+    private let banner: SurfaceStack
+    private let allCount = detail("")
+    private let allContent: SurfaceStack
+    private let allButton: ActionButton
+    private let sectionTitle = detail("智能体平台")
+    private var rows: [PlatformRow] = []
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: CalmNativeTheme.Space.sm) {
-                if vm.showsSetupProgressBanner {
-                    LineupSetupProgressCard(bridge: bridge, vm: vm)
-                }
-                LineupAllPlatformsRow(bridge: bridge, vm: vm)
-                Text("智能体平台")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, CalmNativeTheme.Space.sm)
-                    .padding(.top, CalmNativeTheme.Space.xs)
-                ForEach(vm.platforms) { row in
-                    LineupPlatformRowView(
-                        row: row,
-                        onSelect: { bridge.send(.selectLineupPlatform(row.id)) },
-                        onInspect: { bridge.send(.openSettingsTo(tab: .platforms, platformId: row.id)) }
-                    )
-                    .equatable()
-                }
-            }
-            .padding(CalmNativeTheme.Space.md)
-        }
-        .background(CalmNativeTheme.Surface.card(colorScheme).opacity(0.55))
-    }
-}
-
-private struct LineupSetupProgressCard: View {
-    let bridge: SonoriBridge
-    let vm: LineupWallViewModel
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("平台接入进度")
-                    .font(.system(size: 12, weight: .semibold))
-                Spacer()
-                Text("\(vm.connectedPlatformCount)/\(vm.totalPlatformCount)")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 8) {
-                Button("接入引导") { bridge.send(.openWindow(.onboarding)) }
-                    .controlSize(.small)
-                Button("平台设置") {
-                    bridge.send(.openSettingsTo(tab: .platforms, platformId: nil))
-                }
-                .controlSize(.small)
-            }
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
-                .fill(CalmNativeTheme.Surface.card(colorScheme))
-                .overlay(
-                    RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
-                        .strokeBorder(Color.primary.opacity(CalmNativeTheme.Opacity.border), lineWidth: 1)
-                )
-        )
-    }
-}
-
-private struct LineupAllPlatformsRow: View {
-    let bridge: SonoriBridge
-    let vm: LineupWallViewModel
-
-    var body: some View {
-        let selected = vm.selectedPlatformId == nil
-        Button {
+    init(bridge: SonoriBridge) {
+        self.bridge = bridge
+        banner = card([
+            row([heading("平台接入进度", 13), spring(), progress]),
+            row([
+                button("接入引导") { bridge.send(.openWindow(.onboarding)) },
+                button("平台设置") { bridge.send(.openSettingsTo(tab: .platforms, platformId: nil)) }
+            ])
+        ])
+        allContent = row([symbol("square.grid.2x2.fill"), label("全部"), spring(), allCount], inset: 8)
+        allButton = rowButton(allContent, "全部", "sonori.lineup.platform.all") {
             bridge.send(.selectLineupPlatform(nil))
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "square.grid.2x2.fill")
-                    .font(.system(size: 14))
-                    .frame(width: 28, height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.primary.opacity(0.10))
-                    )
-                Text("全部")
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                Spacer()
-                Text("\(vm.allSpeakersCount)")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base)
-                    .fill(Color.primary.opacity(selected ? CalmNativeTheme.Opacity.selected : 0))
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("sonori.lineup.platform.all")
+        super.init(inset: 12)
+        setContent([banner, allButton, sectionTitle])
+    }
+
+    func update(_ vm: LineupWallViewModel) {
+        progress.stringValue = "\(vm.connectedPlatformCount)/\(vm.totalPlatformCount)"
+        banner.isHidden = !vm.showsSetupProgressBanner
+        allCount.stringValue = "\(vm.allSpeakersCount)"
+        updateSelection(vm.selectedPlatformId == nil, button: allButton, background: allContent)
+
+        if !rows.elementsEqual(vm.platforms, by: { $0.id == $1.id }) {
+            let existing = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+            rows = vm.platforms.map { existing[$0.id] ?? PlatformRow($0, bridge: bridge) }
+            setContent([banner, allButton, sectionTitle] + rows)
+        }
+        for (view, item) in zip(rows, vm.platforms) {
+            view.update(item)
+        }
     }
 }
 
-private struct LineupPlatformRowView: View, Equatable {
-    let row: LineupPlatformRowSnapshot
-    let onSelect: () -> Void
-    let onInspect: () -> Void
+private final class PlatformRow: SurfaceStack {
+    let id: String
+    private let brand: BrandTileView
+    private let name = label("", 13, .medium)
+    private let link = detail("", lines: 1)
+    private let count = detail("")
+    private let select: ActionButton
+    private let info: ActionButton
+    private var previous: LineupPlatformRowSnapshot?
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.row == rhs.row }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: onSelect) {
-                HStack(spacing: 10) {
-                    BrandTileView(spec: row.brandTile, size: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.name)
-                            .font(.system(size: 13, weight: row.isSelected ? .semibold : .medium))
-                            .lineLimit(1)
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(row.enabled ? Color.green : Color.secondary.opacity(0.4))
-                                .frame(width: 6, height: 6)
-                            Text(row.linkLabel)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer()
-                    Text("\(row.speakerCount)")
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sonori.lineup.platform.\(row.id)")
-
-            Button(action: onInspect) {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("配置 \(row.name)")
-            .accessibilityIdentifier("sonori.lineup.platform.info.\(row.id)")
+    init(_ item: LineupPlatformRowSnapshot, bridge: SonoriBridge) {
+        let id = item.id
+        self.id = id
+        brand = BrandTileView(spec: item.brandTile, size: 28)
+        let content = row([brand, column([name, link], gap: 2), spring(), count])
+        select = rowButton(content, "", "sonori.lineup.platform.\(id)") {
+            bridge.send(.selectLineupPlatform(id))
         }
-        .padding(.horizontal, 8)
-        .frame(height: CalmNativeTheme.Size.lineupSidebarRowHeight)
-        .background(
-            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base)
-                .fill(Color.primary.opacity(row.isSelected ? CalmNativeTheme.Opacity.selected : 0))
-        )
+        info = iconButton("info.circle", "配置 \(item.name)", "sonori.lineup.platform.info.\(id)") {
+            bridge.send(.openSettingsTo(tab: .platforms, platformId: id))
+        }
+        super.init(.horizontal, inset: 6)
+        sized(height: CalmNativeTheme.Size.lineupSidebarRowHeight)
+        setContent([select, info])
     }
+
+    func update(_ item: LineupPlatformRowSnapshot) {
+        guard previous != item else { return }
+        if brand.spec != item.brandTile { brand.update(item.brandTile) }
+        name.stringValue = item.name
+        link.stringValue = item.linkLabel
+        count.stringValue = "\(item.speakerCount)"
+        select.setAccessibilityLabel("\(item.name)，\(item.linkLabel)，\(item.speakerCount)")
+        updateSelection(item.isSelected, button: select, background: self)
+        if let previous, previous.name != item.name {
+            let title = "配置 \(item.name)"
+            info.setAccessibilityLabel(title)
+            info.toolTip = title
+            info.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: title)
+        }
+        previous = item
+    }
+}
+
+@MainActor
+private func updateSelection(_ selected: Bool, button: ActionButton, background: SurfaceStack) {
+    background.decorate(selected ? NSColor.controlAccentColor.withAlphaComponent(0.15) : .clear)
+    button.setAccessibilitySelected(selected)
+    button.setAccessibilityValue(selected ? "已选中" : "未选中")
 }

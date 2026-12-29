@@ -1,5 +1,5 @@
 use super::PreStepSnapshot;
-use crate::actions::{HostIntentEnvelope, WorkbenchUiIntent};
+use crate::intent::{HostIntentEnvelope, WorkbenchUiIntent};
 use crate::state::HostRuntimeCore;
 use sonori_contract::{
     canonical_platforms_slice, ShellShortcut, ShellWindowId, SpeakerIdentity, SpeakerPolicy,

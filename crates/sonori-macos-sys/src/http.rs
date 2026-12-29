@@ -411,7 +411,14 @@ mod tests {
     }
 
     #[test]
-    fn http_client_reuses_single_tcp_connection_across_five_keep_alive_requests() {
+    fn http_client_reuses_pooled_connections_for_keep_alive_requests() {
+        use crate::{poll_fds, PollInterest};
+        use std::os::fd::AsRawFd;
+
+        // NSURLSession can open another socket while returning the previous one
+        // to the pool. Require at least five requests on one connection and at
+        // most two handshakes across the full batch.
+        const REQUESTS: usize = 10;
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
         let port = listener.local_addr().unwrap().port();
         listener.set_nonblocking(true).unwrap();
@@ -423,6 +430,7 @@ mod tests {
         let served_srv = std::sync::Arc::clone(&served_count);
         let release_srv = std::sync::Arc::clone(&release);
         let server_thread = std::thread::spawn(move || {
+            let incoming = [PollInterest { fd: listener.as_raw_fd(), read: true, write: false }];
             std::thread::scope(|s| {
                 while !release_srv.load(Ordering::SeqCst) {
                     match listener.accept() {
@@ -471,7 +479,7 @@ mod tests {
                             });
                         }
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                            std::thread::sleep(Duration::from_millis(5));
+                            poll_fds(&incoming, 25).expect("wait for a keep-alive connection");
                         }
                         Err(_) => break,
                     }
@@ -479,7 +487,7 @@ mod tests {
             });
         });
 
-        for i in 0..5 {
+        for i in 0..REQUESTS {
             let url = format!("http://127.0.0.1:{port}/keepalive/{i}");
             let (status, _, body) =
                 MacosHttpClient::execute(&url, "GET", &[], &[], 3.0).expect("keep-alive 200");
@@ -489,8 +497,9 @@ mod tests {
 
         release.store(true, Ordering::SeqCst);
         server_thread.join().unwrap();
-        assert_eq!(served_count.load(Ordering::SeqCst), 5);
-        assert_eq!(accept_count.load(Ordering::SeqCst), 1);
+        assert_eq!(served_count.load(Ordering::SeqCst), REQUESTS);
+        let connections = accept_count.load(Ordering::SeqCst);
+        assert!(connections <= 2, "{connections} TCP connections for {REQUESTS} requests");
     }
 
     #[test]

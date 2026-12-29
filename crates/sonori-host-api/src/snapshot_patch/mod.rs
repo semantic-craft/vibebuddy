@@ -56,40 +56,7 @@ pub struct WorkbenchSurfacePatch {
     pub onboarding: Option<OnboardingSnapshot>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SurfaceRevisions {
-    pub shell: u64,
-    pub menu_bar: u64,
-    pub persona_chips: u64,
-    pub now_playing: u64,
-    pub recent_deliveries: u64,
-    pub capsule: u64,
-    pub bulletin: u64,
-    pub lineup_wall: u64,
-    pub voice_drawer: u64,
-    pub voice_drawer_open: u64,
-    pub settings: u64,
-    pub onboarding: u64,
-}
-
-impl SurfaceRevisions {
-    pub const fn initial(rev: u64) -> Self {
-        Self {
-            shell: rev,
-            menu_bar: rev,
-            persona_chips: rev,
-            now_playing: rev,
-            recent_deliveries: rev,
-            capsule: rev,
-            bulletin: rev,
-            lineup_wall: rev,
-            voice_drawer: rev,
-            voice_drawer_open: rev,
-            settings: rev,
-            onboarding: rev,
-        }
-    }
-}
+pub use crate::state::SurfaceRevisions;
 
 const LINEUP_BIT: u8 = 1 << 0;
 const SETTINGS_BIT: u8 = 1 << 1;

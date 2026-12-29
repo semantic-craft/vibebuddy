@@ -1,106 +1,31 @@
-use crate::state::{
-    DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter, StatusFilterId,
-};
-use serde::{Deserialize, Serialize};
+use crate::state::HostRuntimeCore;
 use sonori_app::RuntimeCommand;
 use sonori_contract::{
-    CoreReducer, DomainCommand, HostTransition, IngestEvent, OnboardingStep, PlaybackTransition,
-    ProviderConnectionState, QuietMode, SettingsTabId, ShellShortcut, ShellWindowId,
-    SpeakerIdentity, SummaryProvider, UserIntent, VoiceProvider,
+    CoreReducer, DomainCommand, HostTransition, OnboardingStep, ProviderConnectionState,
+    QuietMode, ShellShortcut, ShellWindowId, UserIntent,
 };
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "intent", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum WorkbenchUiIntent {
-    SelectLineupPlatform {
-        platform_id: Option<String>,
-    },
-    SetLineupLifecycleFilter {
-        filter: LineupLifecycleFilter,
-    },
-    SetLineupSearchQuery {
-        query: String,
-    },
-    SelectLineupSpeaker {
-        speaker: Option<SpeakerIdentity>,
-    },
-    CloseVoiceDrawer,
-    SelectDrawerTab {
-        tab: DrawerTabId,
-    },
-    ToggleDrawerComboField {
-        field: DrawerComboField,
-    },
-    SetDrawerVoiceSearch {
-        query: String,
-    },
-    ClearSearchFocus,
-    WindowBecameKey {
-        window: ShellWindowId,
-    },
-    OpenSettingsTo {
-        tab: SettingsTabId,
-        #[serde(default)]
-        platform_id: Option<String>,
-    },
-    OpenLineupTo {
-        #[serde(default)]
-        platform_id: Option<String>,
-    },
-    InspectSettingsPlatform {
-        platform_id: Option<String>,
-    },
-    SelectStatusFilter {
-        filter: StatusFilterId,
-    },
-    AdvanceOnboardingStep {
-        step: OnboardingStep,
-    },
-    ToggleMenuPanel,
-    TriggerShortcut {
-        shortcut: ShellShortcut,
-    },
-    ApplicationReopen {
-        has_visible_windows: bool,
-    },
-    IngestReport {
-        event: Box<IngestEvent>,
-    },
-    PlaybackTransition {
-        transition: PlaybackTransition,
-    },
-    DismissCapsule {
-        #[serde(default)]
-        generation: Option<u64>,
-    },
-}
+pub use crate::intent::{CredentialAction, HostIntentEnvelope, WorkbenchUiIntent};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum HostIntentEnvelope {
-    Contract(UserIntent),
-    Workbench(WorkbenchUiIntent),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "action", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum CredentialAction {
-    SaveVoiceKey {
-        provider: VoiceProvider,
-        secret: String,
-    },
-    DeleteVoiceKey {
-        provider: VoiceProvider,
-    },
-    SaveSummaryKey {
-        provider: SummaryProvider,
-        secret: String,
-    },
-    DeleteSummaryKey {
-        provider: SummaryProvider,
-    },
-    RefreshCredentials,
+impl HostRuntimeCore {
+    pub fn poll_and_advance(&mut self) -> u64 {
+        if !self.is_isolated && self.was_isolated {
+            self.was_isolated = false;
+            self.enqueue_all_speaker_paths();
+            self.path_prober
+                .wait_settled(std::time::Duration::from_millis(200));
+        }
+        let pre = crate::snapshot_patch::PreStepSnapshot::capture(self);
+        let drained = self.session.drain_runtime_events_summary();
+        if drained.affects_host_state(self.is_isolated) {
+            self.sync_summary_connection_state();
+            self.revision = self.revision.saturating_add(1);
+            crate::snapshot_patch::apply_step_revisions(self, &pre, None, drained);
+            self.write_hook_preview_status();
+        }
+        self.revision
+    }
 }
 
 fn current_unix_secs() -> i64 {

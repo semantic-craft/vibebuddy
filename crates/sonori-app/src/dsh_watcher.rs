@@ -1,7 +1,7 @@
-use crate::runtime::RuntimeEvent;
-use crate::source_watchers::{
+use crate::messages::{RuntimeEvent, SourceRunState};
+use crate::watcher::{
     check_real_dir, coalesce_wakeups, emit_state, should_stop, start_fs_watcher, unix_now_secs,
-    watch_missing_or_invalid_dir, SourceRunState, WatchMode,
+    watch_missing_or_invalid_dir, WatchMode, WatchTarget, WatcherRuntime,
 };
 use sonori_contract::IngestEvent;
 use sonori_ingest::{
@@ -90,10 +90,10 @@ fn scan_dsh_files(
 }
 pub(crate) fn run_watcher_loop(
     target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64,
-    rt: &crate::source_watchers::WatcherRuntime<'_>,
+    rt: &WatcherRuntime<'_>,
 ) {
     let (mut mode, mut feed, mut stamps, mut last) = (WatchMode::None, None::<DshSessionFeed>, BTreeMap::new(), None);
-    let target = crate::source_watchers::WatchTarget {
+    let target = WatchTarget {
         platform_id: "deepseek-harness",
         target_dir,
         home_base,

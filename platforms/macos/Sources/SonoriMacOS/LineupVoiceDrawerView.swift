@@ -1,4 +1,4 @@
-import SwiftUI
+import AppKit
 
 public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
     public let width: CGFloat = CalmNativeTheme.Size.voiceDrawerWidth
@@ -49,87 +49,58 @@ public struct LineupVoiceDrawerViewModel: Equatable, Sendable {
     }
 }
 
-public struct LineupVoiceDrawerView: View {
+public final class LineupVoiceDrawerView: SurfaceStack {
     public let bridge: SonoriBridge
     public let isEmbedded: Bool
-    @Environment(\.colorScheme) private var colorScheme
+    private let header = SurfaceStack(inset: 12)
+    private let body = SurfaceStack(gap: 12, inset: 12)
+    private var previous: LineupVoiceDrawerViewModel?
+    private var voice: VoiceDrawerVoiceTab?
 
     public init(bridge: SonoriBridge, isEmbedded: Bool = false) {
         self.bridge = bridge
         self.isEmbedded = isEmbedded
+        super.init(gap: 0, fill: CalmNativeTheme.Surface.canvas)
+        setContent([header, divider(), isEmbedded ? body : scrolling(body)])
+        observe(bridge.voiceDrawerStore) { [weak self] in self?.render($0) }
     }
 
-    public var body: some View {
-        let surface = bridge.voiceDrawerStore.value
+    private func render(_ surface: VoiceDrawerSurfaceState) {
         let vm = surface.viewModel
-        VStack(alignment: .leading, spacing: 0) {
-            VoiceDrawerHeaderView(bridge: bridge, vm: vm)
-            Divider().opacity(CalmNativeTheme.Opacity.border)
-            if isEmbedded {
-                drawerTabBody(vm: vm, recentDeliveries: surface.recentDeliveries)
-            } else {
-                ScrollView {
-                    drawerTabBody(vm: vm, recentDeliveries: surface.recentDeliveries)
-                }
-            }
+        let bridge = self.bridge
+        let speaker = vm.targetSpeaker
+        let changedPage = previous?.activeTab != vm.activeTab || previous?.targetSpeaker != speaker
+        if changedPage || previous?.scopeCaption != vm.scopeCaption || previous?.speakerTitle != vm.speakerTitle {
+            header.setContent([
+                row([BrandTileView(spec: vm.targetBrandTile), heading(vm.speakerTitle, 13), spring(),
+                     button("完成", "sonori.drawer.close") { bridge.send(.closeVoiceDrawer) }]),
+                detail(vm.scopeCaption),
+                segments("分段", vm.tabs, vm.activeTab, "tabs", titleFor: \.title) { bridge.send(.selectDrawerTab($0)) }
+            ])
         }
-        .frame(width: isEmbedded ? nil : vm.width)
-        .frame(maxWidth: isEmbedded ? .infinity : nil)
-        .background(CalmNativeTheme.Surface.canvas(colorScheme))
-    }
-
-    @ViewBuilder
-    private func drawerTabBody(
-        vm: LineupVoiceDrawerViewModel,
-        recentDeliveries: [RecentDeliverySnapshot]
-    ) -> some View {
-        VStack(alignment: .leading, spacing: CalmNativeTheme.Space.md) {
-            switch vm.activeTab {
-            case .voice:
-                VoiceDrawerVoiceTab(bridge: bridge, vm: vm)
-            case .announce:
-                VoiceDrawerAnnounceTab(bridge: bridge, vm: vm)
-            case .sessions:
-                VoiceDrawerSessionsTab(items: recentDeliveries)
-            case .advanced:
-                VoiceDrawerAdvancedTab(bridge: bridge, vm: vm)
-            }
+        if previous?.targetSpeaker != speaker || vm.activeTab != .voice { voice = nil }
+        previous = vm
+        switch vm.activeTab {
+        case .voice:
+            let tab = voice ?? VoiceDrawerVoiceTab(bridge: bridge)
+            voice = tab
+            tab.render(vm)
+            body.setContent([tab])
+        case .announce:
+            body.setContent([
+                toggle("静音当前说话者", vm.isMuted) { bridge.send(.setSpeakerMuted(speaker: speaker, muted: $0)) },
+                detail("所有智能体仅在会话完成或等待你确认时播报，附带项目名并按所选播报风格呈现摘要。")
+            ])
+        case .sessions:
+            body.setContent(surface.recentDeliveries.isEmpty ? [detail("暂无该平台会话播报记录")] :
+                surface.recentDeliveries.map { card([heading($0.speakerLabel, 13), detail($0.bodyExcerpt)]) })
+        case .advanced:
+            body.setContent([
+                label("来源标识：\(speaker.source)", lines: 0),
+                label("会话标识：\(speaker.sessionId)", lines: 0),
+                row([button("恢复平台默认配置", "inheritance") { bridge.send(.followPlatformVoice(speaker)) }, spring()])
+            ])
         }
-        .padding(CalmNativeTheme.Space.md)
-    }
-}
-
-private struct VoiceDrawerHeaderView: View {
-    let bridge: SonoriBridge
-    let vm: LineupVoiceDrawerViewModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: CalmNativeTheme.Space.sm) {
-            HStack(spacing: 8) {
-                BrandTileView(spec: vm.targetBrandTile, size: 20)
-                Text(vm.speakerTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                Spacer()
-                Button("完成") {
-                    bridge.send(.closeVoiceDrawer)
-                }
-                .controlSize(.small)
-                .accessibilityIdentifier("sonori.drawer.close")
-            }
-            Text(vm.scopeCaption)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            Picker(
-                "分段",
-                selection: Binding(get: { vm.activeTab }, set: { bridge.send(.selectDrawerTab($0)) })
-            ) {
-                ForEach(vm.tabs, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .accessibilityIdentifier("tabs")
-        }
-        .padding(CalmNativeTheme.Space.md)
+        if changedPage && !isEmbedded { body.scrollPageToTop() }
     }
 }

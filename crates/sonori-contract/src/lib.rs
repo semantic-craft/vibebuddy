@@ -12,6 +12,7 @@ pub mod delivery;
 pub mod intents;
 pub mod mobile;
 pub mod platforms;
+mod playback;
 pub mod providers;
 pub mod shell;
 pub mod style;

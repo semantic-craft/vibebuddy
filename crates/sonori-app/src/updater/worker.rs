@@ -4,6 +4,7 @@ use super::{
     IsolatedStubTransport, ReleaseStageSpec, SafeHttpsTransport, UpdateTransport, GITHUB_API_URL,
     MAX_JSON_BYTES,
 };
+use crate::messages::{EventSender, RuntimeEvent};
 use sonori_contract::{SemanticVersion, UpdatePhase, UpdateSnapshotState, SONORI_BUILD_NUMBER};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,9 +27,9 @@ pub fn spawn_updater_worker(
     auto_check_initial: bool,
     shutdown: Arc<AtomicBool>,
     cmd_rx: mpsc::Receiver<UpdaterCommand>,
-    event_tx: impl Into<crate::runtime::EventSender>,
+    event_tx: impl Into<EventSender>,
 ) -> std::io::Result<JoinHandle<()>> {
-    let event_tx: crate::runtime::EventSender = event_tx.into();
+    let event_tx: EventSender = event_tx.into();
     thread::Builder::new()
         .name("sonori-updater-worker".to_string())
         .spawn(move || {
@@ -122,7 +123,7 @@ pub fn spawn_updater_worker(
                     Ok(UpdaterCommand::DismissUpdateError) => {
                         if matches!(state.phase, UpdatePhase::Failed { .. }) {
                             state.phase = UpdatePhase::Idle;
-                            let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(
+                            let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(
                                 Box::new(state.clone()),
                             ));
                         }
@@ -146,7 +147,7 @@ pub fn spawn_updater_worker(
 fn run_check(
     transport: &dyn UpdateTransport,
     state: &mut UpdateSnapshotState,
-    event_tx: &crate::runtime::EventSender,
+    event_tx: &EventSender,
     should_stop: &dyn Fn() -> bool,
 ) {
     if let UpdatePhase::ReadyToInstall {
@@ -157,7 +158,7 @@ fn run_check(
         cleanup_staged_bundle(Path::new(staged_bundle_path));
     }
     state.phase = UpdatePhase::Checking;
-    let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+    let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
         state.clone(),
     )));
     let now_secs = SystemTime::now()
@@ -194,7 +195,7 @@ fn run_check(
             };
         }
     }
-    let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+    let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
         state.clone(),
     )));
 }
@@ -203,7 +204,7 @@ pub fn run_download_in(
     transport: &dyn UpdateTransport,
     temp_base: &Path,
     state: &mut UpdateSnapshotState,
-    event_tx: &crate::runtime::EventSender,
+    event_tx: &EventSender,
     should_stop: &dyn Fn() -> bool,
 ) {
     let now_secs = SystemTime::now()
@@ -219,7 +220,7 @@ pub fn run_download_in(
             retryable: false,
             occurred_at_secs: now_secs,
         };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+        let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
             state.clone(),
         )));
         return;
@@ -237,7 +238,7 @@ pub fn run_download_in(
         state.phase = UpdatePhase::Downloading {
             target_version: target_version.clone(),
         };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+        let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
             state.clone(),
         )));
 
@@ -250,7 +251,7 @@ pub fn run_download_in(
                 st.phase = UpdatePhase::Verifying {
                     target_version: target_ver_for_cb.clone(),
                 };
-                let _ = tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+                let _ = tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
                     st.clone(),
                 )));
             }
@@ -280,7 +281,7 @@ pub fn run_download_in(
                 };
             }
         }
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+        let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
             state.clone(),
         )));
     }
@@ -289,7 +290,7 @@ pub fn run_download_in(
 fn run_download(
     transport: &dyn UpdateTransport,
     state: &mut UpdateSnapshotState,
-    event_tx: &crate::runtime::EventSender,
+    event_tx: &EventSender,
     should_stop: &dyn Fn() -> bool,
 ) {
     run_download_in(
@@ -301,7 +302,7 @@ fn run_download(
     );
 }
 
-fn run_install(state: &mut UpdateSnapshotState, event_tx: &crate::runtime::EventSender) {
+fn run_install(state: &mut UpdateSnapshotState, event_tx: &EventSender) {
     let now_secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -313,7 +314,7 @@ fn run_install(state: &mut UpdateSnapshotState, event_tx: &crate::runtime::Event
     } = state.phase.clone()
     {
         state.phase = UpdatePhase::Installing { target_version };
-        let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+        let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
             state.clone(),
         )));
         match prepare_relaunch_and_spawn_helper(
@@ -321,7 +322,7 @@ fn run_install(state: &mut UpdateSnapshotState, event_tx: &crate::runtime::Event
             Path::new(&staged_bundle_path),
         ) {
             Ok(()) => {
-                let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateRelaunchReady);
+                let _ = event_tx.send(RuntimeEvent::UpdateRelaunchReady);
             }
             Err(err) => {
                 cleanup_staged_bundle(Path::new(&staged_bundle_path));
@@ -330,7 +331,7 @@ fn run_install(state: &mut UpdateSnapshotState, event_tx: &crate::runtime::Event
                     retryable: false,
                     occurred_at_secs: now_secs,
                 };
-                let _ = event_tx.send(crate::runtime::RuntimeEvent::UpdateStateChanged(Box::new(
+                let _ = event_tx.send(RuntimeEvent::UpdateStateChanged(Box::new(
                     state.clone(),
                 )));
             }

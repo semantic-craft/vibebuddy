@@ -1,117 +1,77 @@
-import SwiftUI
+import AppKit
 
-struct LineupSpeakerCardRowView: View, Equatable {
-    let card: LineupSpeakerCardSnapshot
-    let colorScheme: ColorScheme
-    let onSelect: () -> Void
-    let onPreview: () -> Void
-    let onToggleMute: (Bool) -> Void
+/// Actions are bound once to the stable identity, while snapshot values can change.
+final class LineupSpeakerCardRowView: SurfaceStack {
+    private let brand: BrandTileView
+    private let provider: BrandTileView
+    private let badge = SourceBadgeView()
+    private let name = heading("", 13)
+    private let pinIcon = symbol("pin.fill", size: 10)
+    private let excerpt = detail("", lines: 1)
+    private let voiceName = label("", 12)
+    private let select: ActionButton
+    private let preview: ActionButton
+    private let mute = SpeakerMuteSwitch()
+    private var previous: LineupSpeakerCardSnapshot?
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.card == rhs.card && lhs.colorScheme == rhs.colorScheme
+    init(_ item: LineupSpeakerCardSnapshot, bridge: SonoriBridge) {
+        let speaker = item.identity
+        brand = BrandTileView(spec: item.brandTile)
+        provider = BrandTileView(spec: item.providerTile, size: 16)
+        let title = row([badge, name, pinIcon], gap: 6)
+        let lines = column([title, excerpt], gap: 3)
+        let voice = row([provider, voiceName], gap: 5)
+        let content = row([brand, lines, spring(), voice])
+        select = rowButton(content, "", "sonori.lineup.speaker.\(speaker.source).\(speaker.sessionId)") {
+            bridge.send(.selectLineupSpeaker(speaker))
+        }
+        preview = iconButton("play.circle", "试听 \(item.displayName)", "sonori.lineup.preview.\(speaker.sessionId)") {
+            bridge.send(.previewSpeaker(speaker))
+        }
+        super.init(.horizontal, inset: 10)
+        // Variable-length names and excerpts must never resize the shell window.
+        name.setContentCompressionResistancePriority(.init(490), for: .horizontal)
+        excerpt.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        voiceName.setContentCompressionResistancePriority(.init(480), for: .horizontal)
+        mute.controlSize = .small
+        mute.target = mute
+        mute.action = #selector(SpeakerMuteSwitch.toggleMute)
+        mute.changed = { bridge.send(.setSpeakerMuted(speaker: speaker, muted: $0)) }
+        mute.setAccessibilityIdentifier("sonori.lineup.mute.\(speaker.sessionId)")
+        setContent([select, preview, mute])
+        update(item)
     }
 
-    var body: some View {
-        HStack(spacing: CalmNativeTheme.Space.md) {
-            Button(action: onSelect) {
-                HStack(spacing: 10) {
-                    BrandTileView(spec: card.brandTile, size: 20)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            SourceBadgeView(text: card.scopeBadge, isOverridden: card.overridesDefaults)
-                            Text(card.displayName)
-                                .font(.system(size: 13, weight: .semibold))
-                                .lineLimit(1)
-                            if card.isPinned {
-                                Image(systemName: "pin.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        if let excerpt = card.lastReportExcerpt {
-                            Text(excerpt)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer()
-                    HStack(spacing: 6) {
-                        BrandTileView(spec: card.providerTile, size: 16)
-                        Text(card.voiceChipLabel)
-                            .font(.system(size: 11))
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule()
-                            .strokeBorder(Color.primary.opacity(CalmNativeTheme.Opacity.border), lineWidth: 1)
-                    )
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button(action: onPreview) {
-                Image(systemName: "play.circle")
-                    .font(.system(size: 14))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("试听 \(card.displayName)")
-            .accessibilityIdentifier("sonori.lineup.preview.\(card.identity.sessionId)")
-
-            LineupMuteSwitch(
-                displayName: card.displayName,
-                isMuted: card.isMuted,
-                sessionId: card.identity.sessionId,
-                onToggle: onToggleMute
-            )
+    func update(_ item: LineupSpeakerCardSnapshot) {
+        guard previous != item else { return }
+        if brand.spec != item.brandTile { brand.update(item.brandTile) }
+        if provider.spec != item.providerTile { provider.update(item.providerTile) }
+        badge.update(item.scopeBadge, overridden: item.overridesDefaults)
+        name.stringValue = item.displayName
+        pinIcon.isHidden = !item.isPinned
+        excerpt.stringValue = item.lastReportExcerpt ?? ""
+        excerpt.isHidden = item.lastReportExcerpt == nil
+        voiceName.stringValue = item.voiceChipLabel
+        voiceName.toolTip = item.voiceChipLabel
+        select.setAccessibilityLabel("\(item.scopeBadge)，\(item.displayName)，\(item.voiceChipLabel)")
+        select.setAccessibilitySelected(item.isSelected)
+        select.setAccessibilityValue(item.isSelected ? "已选中" : "未选中")
+        let previewTitle = "试听 \(item.displayName)"
+        preview.setAccessibilityLabel(previewTitle)
+        preview.toolTip = previewTitle
+        if let previous, previous.displayName != item.displayName {
+            preview.image = NSImage(systemSymbolName: "play.circle", accessibilityDescription: previewTitle)
         }
-        .padding(10)
-        .opacity(card.isMuted ? CalmNativeTheme.Opacity.mutedRow : 1.0)
-        .background(
-            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
-                .fill(CalmNativeTheme.Surface.card(colorScheme))
-                .overlay(
-                    RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg)
-                        .strokeBorder(
-                            Color.primary.opacity(
-                                card.isSelected ? CalmNativeTheme.Opacity.selected * 2.2 : CalmNativeTheme.Opacity.border
-                            ),
-                            lineWidth: card.isSelected ? 1.5 : 1
-                        )
-                )
-        )
+        mute.state = item.isMuted ? .on : .off
+        mute.setAccessibilityLabel("静音 \(item.displayName)")
+        mute.setAccessibilityValue(item.isMuted ? "已静音" : "未静音")
+        alphaValue = item.isMuted ? CalmNativeTheme.Opacity.mutedRow : 1
+        decorate(CalmNativeTheme.Surface.card, border: item.isSelected ? .controlAccentColor : .separatorColor)
+        previous = item
     }
 }
 
-private struct LineupMuteSwitch: View {
-    let displayName: String
-    let isMuted: Bool
-    let sessionId: String
-    let onToggle: (Bool) -> Void
-
-    var body: some View {
-        Button {
-            onToggle(!isMuted)
-        } label: {
-            Capsule(style: .continuous)
-                .fill(isMuted ? Color.accentColor : Color.primary.opacity(0.18))
-                .frame(width: 28, height: 16)
-                .overlay(alignment: isMuted ? .trailing : .leading) {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 12, height: 12)
-                        .padding(2)
-                }
-                .frame(minWidth: 28, minHeight: 28)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel("静音 \(displayName)")
-        .accessibilityValue(isMuted ? "已静音" : "未静音")
-        .accessibilityIdentifier("sonori.lineup.mute.\(sessionId)")
-    }
+private final class SpeakerMuteSwitch: NSSwitch {
+    var changed: (Bool) -> Void = { _ in }
+    @objc func toggleMute() { changed(state == .on) }
 }

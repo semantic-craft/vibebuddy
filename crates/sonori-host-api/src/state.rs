@@ -1,6 +1,4 @@
 use crate::path_probe::PathProber;
-use crate::snapshot_lineup::speaker_project_path;
-use crate::snapshot_patch::SurfaceRevisions;
 use serde::{Deserialize, Serialize};
 use sonori_app::{
     AsyncResidentRuntime, AsyncResidentRuntimeConfig, CliArgs, LiveHostSession, SmokeRunner,
@@ -205,6 +203,53 @@ impl Default for WorkbenchState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SurfaceRevisions {
+    pub shell: u64,
+    pub menu_bar: u64,
+    pub persona_chips: u64,
+    pub now_playing: u64,
+    pub recent_deliveries: u64,
+    pub capsule: u64,
+    pub bulletin: u64,
+    pub lineup_wall: u64,
+    pub voice_drawer: u64,
+    pub voice_drawer_open: u64,
+    pub settings: u64,
+    pub onboarding: u64,
+}
+
+impl SurfaceRevisions {
+    pub const fn initial(rev: u64) -> Self {
+        Self {
+            shell: rev,
+            menu_bar: rev,
+            persona_chips: rev,
+            now_playing: rev,
+            recent_deliveries: rev,
+            capsule: rev,
+            bulletin: rev,
+            lineup_wall: rev,
+            voice_drawer: rev,
+            voice_drawer_open: rev,
+            settings: rev,
+            onboarding: rev,
+        }
+    }
+}
+
+pub(crate) fn speaker_project_path(identity: &SpeakerIdentity) -> Option<&str> {
+    if let Some(path) = identity.session_id.strip_prefix("project:") {
+        return Some(path);
+    }
+    if let Some((_, right)) = identity.session_id.split_once('|') {
+        if let Some(path) = right.strip_prefix("path:") {
+            return Some(path);
+        }
+    }
+    None
+}
+
 pub struct HostRuntimeCore {
     pub session: LiveHostSession,
     pub workbench: WorkbenchState,
@@ -394,24 +439,6 @@ impl HostRuntimeCore {
                         )
                     )
                 });
-    }
-
-    pub fn poll_and_advance(&mut self) -> u64 {
-        if !self.is_isolated && self.was_isolated {
-            self.was_isolated = false;
-            self.enqueue_all_speaker_paths();
-            self.path_prober
-                .wait_settled(std::time::Duration::from_millis(200));
-        }
-        let pre = crate::snapshot_patch::PreStepSnapshot::capture(self);
-        let drained = self.session.drain_runtime_events_summary();
-        if drained.affects_host_state(self.is_isolated) {
-            self.sync_summary_connection_state();
-            self.revision = self.revision.saturating_add(1);
-            crate::snapshot_patch::apply_step_revisions(self, &pre, None, drained);
-            self.write_hook_preview_status();
-        }
-        self.revision
     }
 
     pub fn write_hook_preview_status(&self) {

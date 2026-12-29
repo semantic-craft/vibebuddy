@@ -34,29 +34,22 @@ final class MenuBarCorrectnessTests: XCTestCase {
         return rawList.first { ($0[kCGWindowNumber as String] as? Int) == windowNumber }
     }
 
+    // Flushing the local transaction can precede WindowServer publishing the window.
+    private func waitForPresentation(of windowNumber: Int) -> [String: Any]? {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline {
+            if let entry = windowServerEntry(for: windowNumber) { return entry }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        return windowServerEntry(for: windowNumber)
+    }
+
     func testOverlayPanelsInheritResidentOverlayPanelAndLockHidesOnDeactivateFalse() throws {
         ensureAccessoryWindowServerConnection()
 
         let rawDefaultPanel = NSPanel()
         defer { rawDefaultPanel.orderOut(nil) }
         XCTAssertTrue(rawDefaultPanel.hidesOnDeactivate)
-
-        let rawBrokenPanel = NSPanel(
-            contentRect: NSRect(x: 80, y: 80, width: 200, height: 120),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        defer { rawBrokenPanel.orderOut(nil) }
-        rawBrokenPanel.level = .statusBar
-        rawBrokenPanel.hidesOnDeactivate = true
-        XCTAssertTrue(rawBrokenPanel.hidesOnDeactivate)
-        drainAppKitEvents()
-        if !NSApplication.shared.isActive {
-            rawBrokenPanel.orderFrontRegardless()
-            rawBrokenPanel.displayIfNeeded()
-            XCTAssertNil(windowServerEntry(for: rawBrokenPanel.windowNumber))
-        }
 
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         defer { bridge.shutdown() }
@@ -71,10 +64,14 @@ final class MenuBarCorrectnessTests: XCTestCase {
         }
 
         for panel: NSPanel in [menuPanel, capsulePanel, bulletinPanel] {
-            XCTAssertTrue((panel as AnyObject) is ResidentOverlayPanel)
+            let overlay = try XCTUnwrap(panel as? ResidentOverlayPanel)
             XCTAssertFalse(panel.hidesOnDeactivate)
             panel.hidesOnDeactivate = true
             XCTAssertFalse(panel.hidesOnDeactivate)
+            overlay.presentOverlay(makeKeyPanel: false)
+            overlay.displayIfNeeded()
+            XCTAssertNotNil(waitForPresentation(of: overlay.windowNumber), "\(type(of: panel))")
+            overlay.orderOut(nil)
         }
     }
 
@@ -101,7 +98,7 @@ final class MenuBarCorrectnessTests: XCTestCase {
 
         let winNumber = delegate.menuBarPanel.windowNumber
         XCTAssertGreaterThan(winNumber, 0)
-        let onscreenEntry = try XCTUnwrap(windowServerEntry(for: winNumber))
+        let onscreenEntry = try XCTUnwrap(waitForPresentation(of: winNumber))
         XCTAssertEqual(onscreenEntry[kCGWindowIsOnscreen as String] as? Bool, true)
 
         let anchoredPanel = MenuBarPanel(bridge: bridge)

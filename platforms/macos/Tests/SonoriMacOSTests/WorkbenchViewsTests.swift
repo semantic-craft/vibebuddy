@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import SonoriMacOS
 
@@ -300,8 +299,14 @@ final class WorkbenchViewsTests: XCTestCase {
 
         for kind in [ShellWindowId.lineup, .settings, .onboarding] {
             let window = try XCTUnwrap(delegate.shellWindows[kind])
-            XCTAssertNotNil(window.contentView)
-            window.contentView?.layoutSubtreeIfNeeded()
+            let root = try XCTUnwrap(window.contentView)
+            switch kind {
+            case .lineup: XCTAssertTrue(root is LineupWallView)
+            case .settings: XCTAssertTrue(root is ShellSettingsView)
+            case .onboarding: XCTAssertTrue(root is OnboardingView)
+            default: XCTFail("Unexpected workbench window: \(kind)")
+            }
+            root.layoutSubtreeIfNeeded()
         }
 
         let smokeLifetime = try SonoriLaunchConfig(

@@ -20,7 +20,7 @@ impl SummaryPipeline {
     }
 
     pub fn build_initial_prompt(job: &SummaryJob) -> String {
-        crate::briefing::build_broadcast_briefing_prompt(job)
+        super::briefing::build_broadcast_briefing_prompt(job)
     }
 
     fn validate_candidate(
@@ -244,7 +244,7 @@ pub fn resolve_project_name(speaker: &SpeakerIdentity) -> String {
 }
 
 pub fn format_news_broadcast(_project_name: &str, raw_text: &str) -> String {
-    crate::briefing::sanitize_spoken_briefing(
+    super::briefing::sanitize_spoken_briefing(
         raw_text,
         SummaryLengthValidator::MAX_NEWS_SENTENCES,
         240,

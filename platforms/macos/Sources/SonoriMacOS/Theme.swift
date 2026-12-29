@@ -1,21 +1,21 @@
-import SwiftUI
+import AppKit
 
 public enum CalmNativeTheme {
     public enum Surface {
-        public static func canvas(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(.sRGB, red: 0.110, green: 0.106, blue: 0.098, opacity: 1)
-                : Color(.sRGB, red: 0.980, green: 0.973, blue: 0.960, opacity: 1)
+        public static let canvas = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.110, green: 0.106, blue: 0.098, alpha: 1)
+                : NSColor(srgbRed: 0.980, green: 0.973, blue: 0.960, alpha: 1)
         }
-        public static func card(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(.sRGB, red: 0.150, green: 0.141, blue: 0.130, opacity: 1)
-                : Color(.sRGB, red: 0.953, green: 0.941, blue: 0.918, opacity: 1)
+        public static let card = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.150, green: 0.141, blue: 0.130, alpha: 1)
+                : NSColor(srgbRed: 0.953, green: 0.941, blue: 0.918, alpha: 1)
         }
-        public static func caution(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(.sRGB, red: 0.788, green: 0.659, blue: 0.416, opacity: 1)
-                : Color(.sRGB, red: 0.549, green: 0.427, blue: 0.247, opacity: 1)
+        public static let caution = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.788, green: 0.659, blue: 0.416, alpha: 1)
+                : NSColor(srgbRed: 0.549, green: 0.427, blue: 0.247, alpha: 1)
         }
     }
 
@@ -58,7 +58,7 @@ public enum CalmNativeTheme {
         public static let settingsWindow = CGSize(width: 820, height: 620)
         public static let settingsSidebarWidth: CGFloat = 170
         public static let onboardingWindow = CGSize(width: 720, height: 620)
-        public static let onboardingSourceLabelWidth: CGFloat = 110
+        public static let onboardingSourceLabelWidth: CGFloat = 140
         public static let menuPanelPreview = CGSize(width: 300, height: 420)
     }
 
@@ -71,7 +71,7 @@ public enum CalmNativeTheme {
         }
     }
 
-    public static func color(hex: String) -> Color {
+    public static func color(hex: String) -> NSColor {
         var value: UInt32 = 0
         var digitCount = 0
         var started = false
@@ -87,15 +87,15 @@ public enum CalmNativeTheme {
                 continue
             }
             if trailingSpace {
-                return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+                return NSColor(srgbRed: 0.43, green: 0.42, blue: 0.39, alpha: 1)
             }
             started = true
             guard let nibble = hexNibble(byte) else {
-                return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+                return NSColor(srgbRed: 0.43, green: 0.42, blue: 0.39, alpha: 1)
             }
             digitCount += 1
             if digitCount > 6 {
-                return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+                return NSColor(srgbRed: 0.43, green: 0.42, blue: 0.39, alpha: 1)
             }
             value = (value << 4) | nibble
         }
@@ -104,12 +104,13 @@ public enum CalmNativeTheme {
             let r = Double((value >> 16) & 0xFF) / 255.0
             let g = Double((value >> 8) & 0xFF) / 255.0
             let b = Double(value & 0xFF) / 255.0
-            return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
+            return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
         }
-        return Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+        return NSColor(srgbRed: 0.43, green: 0.42, blue: 0.39, alpha: 1)
     }
 }
 
+@MainActor
 private enum BrandAppArtwork {
     static let images: [String: NSImage] = {
         var result: [String: NSImage] = [:]
@@ -123,13 +124,25 @@ private enum BrandAppArtwork {
     }()
 }
 
-public struct BrandTileView: View {
-    public let spec: BrandTileSpec
+public final class BrandTileView: NSView {
+    public private(set) var spec: BrandTileSpec
     public let size: CGFloat
 
     public init(spec: BrandTileSpec, size: CGFloat = 20) {
         self.spec = spec
         self.size = size
+        super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        update(spec)
+        sized(width: size, height: size)
+    }
+
+    func update(_ spec: BrandTileSpec) {
+        self.spec = spec
+        setAccessibilityLabel(spec.label)
+        setAccessibilityIdentifier("brandTile.\(spec.id)")
+        needsDisplay = true
     }
 
     public var cornerRadius: CGFloat {
@@ -156,82 +169,64 @@ public struct BrandTileView: View {
         }
     }
 
-    public var body: some View {
-        ZStack {
-            if let artwork {
-                Image(nsImage: artwork).resizable().interpolation(.high)
-            } else {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(CalmNativeTheme.color(hex: spec.hexColor))
-                if let brandPath {
-                    SVGPathShape(brandPath).fill(.white)
-                        .frame(width: size * 0.68, height: size * 0.68)
-                } else {
-                    Image(systemName: spec.iconKind == "sfSymbol" ? spec.iconToken : "app.dashed")
-                        .font(.system(size: size * 0.48, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                }
-            }
+    @available(*, unavailable)
+    required public init?(coder: NSCoder) { fatalError() }
+
+    public override var isFlipped: Bool { true }
+    public override var intrinsicContentSize: NSSize { NSSize(width: size, height: size) }
+
+    public override func draw(_ dirtyRect: NSRect) {
+        let tile = NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius)
+        tile.addClip()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        if let artwork {
+            artwork.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            return
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .accessibilityLabel(spec.label)
-        .accessibilityIdentifier("brandTile.\(spec.id)")
+        CalmNativeTheme.color(hex: spec.hexColor).setFill()
+        tile.fill()
+        let inner = bounds.insetBy(dx: size * 0.16, dy: size * 0.16)
+        NSColor.white.setFill()
+        if let brandPath {
+            NSBezierPath(cgPath: SVGPathShape(brandPath).path(in: inner)).fill()
+        } else {
+            let name = spec.iconKind == "sfSymbol" ? spec.iconToken : "app.dashed"
+            let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [.white]))
+            image?.draw(in: inner, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
     }
 }
 
-public struct SourceBadgeView: View {
-    public let text: String
-    public let isOverridden: Bool
-    @Environment(\.colorScheme) private var colorScheme
+@MainActor
+func sourceBadge(_ text: String, overridden: Bool = false) -> NSView {
+    let badge = SourceBadgeView()
+    badge.update(text, overridden: overridden)
+    return badge
+}
 
-    public init(text: String, isOverridden: Bool = false) {
-        self.text = text
-        self.isOverridden = isOverridden
+final class SourceBadgeView: SurfaceStack {
+    private let title = label("", 11, .medium)
+
+    init() {
+        super.init(inset: 3)
+        setContent([title])
     }
 
-    public var body: some View {
-        Text(text)
-            .font(.system(size: 10, weight: isOverridden ? .semibold : .regular))
-            .foregroundStyle(isOverridden ? CalmNativeTheme.Surface.caution(colorScheme) : Color.secondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                Capsule()
-                    .fill(
-                        isOverridden
-                            ? CalmNativeTheme.Surface.caution(colorScheme).opacity(0.16)
-                            : Color.primary.opacity(0.06)
-                    )
-            )
+    func update(_ text: String, overridden: Bool) {
+        let color = overridden ? CalmNativeTheme.Surface.caution : NSColor.secondaryLabelColor
+        title.stringValue = text
+        title.textColor = color
+        decorate(color.withAlphaComponent(0.12), radius: 8)
     }
 }
 
-public struct BridgeErrorBanner: View {
-    public let message: String
-    public let onDismiss: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    public init(message: String, onDismiss: @escaping () -> Void) {
-        self.message = message
-        self.onDismiss = onDismiss
-    }
-
-    public var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
-                .accessibilityHidden(true)
-            Text(message)
-                .font(.system(size: 12))
-                .foregroundStyle(.red)
-                .lineLimit(2)
-            Spacer()
-            Button("关闭", action: onDismiss)
-                .controlSize(.small)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(CalmNativeTheme.Surface.card(colorScheme))
-    }
+@MainActor
+func errorBanner(_ message: String?, bridge: SonoriBridge) -> NSView? {
+    guard let message else { return nil }
+    return card([row([
+        symbol("exclamationmark.triangle.fill", color: .systemRed),
+        label(message, color: .systemRed, lines: 2),
+        button("关闭") { bridge.clearError() }
+    ])])
 }

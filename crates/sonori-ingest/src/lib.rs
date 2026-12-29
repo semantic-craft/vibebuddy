@@ -4,6 +4,7 @@
 pub mod arc;
 pub mod dsh;
 pub mod dsh_stream;
+mod event;
 pub mod feeds;
 pub mod http;
 pub mod installer;

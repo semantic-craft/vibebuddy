@@ -1,5 +1,5 @@
 use crate::audio_worker::{AudioWorkerCommand, PlaybackCancellation};
-use crate::runtime::{MobileBroadcastSignal, RuntimeEvent};
+use crate::messages::{EventSender, MobileBroadcastSignal, RuntimeEvent};
 use crate::voice_locale::resolve_voice_language;
 use sonori_audio::{
     build_summary_http_request, is_auto_news_desk_persona, parse_summary_http_response,
@@ -9,7 +9,7 @@ use sonori_audio::{
     SummaryOutcome, SummaryPipeline, SummaryTransport,
 };
 use sonori_contract::{
-    compose_style_custom_hint, EditorialRequest, GenerationId, SpeakerIdentity, SummaryForm,
+    compose_style_custom_hint, EditorialRequest, SummaryForm,
     SummaryProvider, VoiceProvider,
 };
 use sonori_macos_sys::MacosHttpClient;
@@ -18,45 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
-#[derive(Debug, Clone)]
-pub struct VoiceDispatchTarget {
-    pub provider: Option<VoiceProvider>,
-    pub voice_id: String,
-    pub instructions: Option<String>,
-    pub rate: f32,
-    pub volume: f32,
-}
-
-#[derive(Debug, Clone)]
-pub struct SynthesizeAndPlayPayload {
-    pub report_id: String,
-    pub speaker: SpeakerIdentity,
-    pub provider: Option<VoiceProvider>,
-    pub voice_id: String,
-    pub instructions: Option<String>,
-    pub text: String,
-    pub task_context: Option<String>,
-    pub persona_id: Option<String>,
-    pub style_prompt: String,
-    pub custom_delivery_cue: String,
-    pub rate: f32,
-    pub volume: f32,
-    pub generation: GenerationId,
-    pub summary_provider: SummaryProvider,
-    pub summary_form: SummaryForm,
-    pub prepared_status: bool,
-}
-
-#[derive(Debug, Clone)]
-pub struct AuditionVoicePayload {
-    pub speaker: SpeakerIdentity,
-    pub provider: Option<VoiceProvider>,
-    pub voice_id: String,
-    pub instructions: Option<String>,
-    pub text: String,
-    pub rate: f32,
-    pub volume: f32,
-}
+pub use crate::messages::{AuditionVoicePayload, SynthesizeAndPlayPayload, VoiceDispatchTarget};
 
 #[derive(Debug, Clone)]
 pub enum EditorialCommand {
@@ -208,12 +170,12 @@ pub fn spawn_editorial_worker(
     cancel: PlaybackCancellation,
     rx: mpsc::Receiver<EditorialCommand>,
     audio_tx: mpsc::Sender<AudioWorkerCommand>,
-    event_tx: impl Into<crate::runtime::EventSender>,
+    event_tx: impl Into<EventSender>,
     key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     decision_triage_enabled: Arc<AtomicBool>,
     is_isolated: bool,
 ) -> std::io::Result<JoinHandle<()>> {
-    let event_tx: crate::runtime::EventSender = event_tx.into();
+    let event_tx: EventSender = event_tx.into();
     let PlaybackCancellation {
         shutdown,
         audio_cancel_epoch,

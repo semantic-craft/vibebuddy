@@ -1,4 +1,6 @@
 pub mod actions;
+mod intent;
+mod presentation;
 pub mod path_probe;
 pub mod projection;
 pub mod snapshot;

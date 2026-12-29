@@ -1,4 +1,4 @@
-use crate::intents::GenerationId;
+use crate::playback::GenerationId;
 use crate::platforms::SpeakerIdentity;
 use serde::{Deserialize, Serialize};
 

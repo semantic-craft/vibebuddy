@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 public struct ScreenDisplayMetrics: Equatable, Sendable {
     public let fullFrame: NSRect
@@ -29,30 +28,6 @@ public struct ScreenDisplayMetrics: Equatable, Sendable {
 }
 
 @MainActor
-public final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
-    public required init(rootView: Content) {
-        super.init(rootView: rootView)
-        self.sizingOptions = []
-    }
-
-    @available(*, unavailable)
-    public dynamic required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override public var mouseDownCanMoveWindow: Bool { false }
-
-    public func measuredFittingSize() -> NSSize {
-        sizingOptions = [.intrinsicContentSize]
-        defer { sizingOptions = [] }
-        invalidateIntrinsicContentSize()
-        layoutSubtreeIfNeeded()
-        return fittingSize
-    }
-}
-
-@MainActor
 public final class BulletinPanel: ResidentOverlayPanel {
     public static let panelIdentifier = "sonori.bulletin.panel"
     public static let stackWidth: CGFloat = 344
@@ -63,7 +38,7 @@ public final class BulletinPanel: ResidentOverlayPanel {
 
     public let bridge: SonoriBridge
     public private(set) var currentSnapshot: BulletinOverlaySnapshot?
-    private var hostingView: FirstMouseHostingView<BulletinRootView>?
+    private let panelContent = OverlayContent(width: BulletinPanel.stackWidth)
     private var dragOriginBeforeMove: NSPoint?
 
     public init(bridge: SonoriBridge) {
@@ -82,7 +57,9 @@ public final class BulletinPanel: ResidentOverlayPanel {
         var r = frameRect
         if currentSnapshot?.surface == .notchBadge {
             r.origin.x = max(targetScreen.frame.minX + 8, min(r.origin.x, targetScreen.frame.maxX - r.width - 8))
-            r.origin.y = min(r.origin.y, targetScreen.frame.maxY - r.height)
+            let bottom = targetScreen.visibleFrame.minY
+            r.size.height = min(r.height, targetScreen.frame.maxY - bottom)
+            r.origin.y = max(bottom, min(r.origin.y, targetScreen.frame.maxY - r.height))
             return r
         }
         let bounds = targetScreen.visibleFrame.insetBy(dx: 8, dy: 8)
@@ -96,9 +73,10 @@ public final class BulletinPanel: ResidentOverlayPanel {
             let width = snapshot.notchExpanded ? Self.stackWidth : Self.collapsedBadgeWidth
             let collar = metrics.hasHardwareNotch ? metrics.safeTopInset : 0
             let bodyH = max(snapshot.notchExpanded ? contentHeight : Self.collapsedBadgeHeight, Self.collapsedBadgeHeight)
-            let totalH = collar + bodyH
             let centerX = metrics.hasHardwareNotch ? metrics.notchCenterX : metrics.visibleFrame.midX
             let topY = metrics.hasHardwareNotch ? metrics.fullFrame.maxY : (metrics.visibleFrame.maxY - 4)
+            let available = topY - metrics.visibleFrame.minY - Self.cornerInset
+            let totalH = min(collar + bodyH, max(collar + Self.collapsedBadgeHeight, available))
             return NSRect(x: centerX - width * 0.5, y: topY - totalH, width: width, height: totalH)
         }
         let vf = metrics.visibleFrame
@@ -143,21 +121,35 @@ public final class BulletinPanel: ResidentOverlayPanel {
 
     public func handleDragEnded(translation: CGSize, screen: NSScreen? = NSScreen.main) {
         handleDragChanged(translation: translation)
-        dragOriginBeforeMove = nil
-        guard let targetScreen = screen ?? self.screen ?? NSScreen.main else { return }
-        let dist = hypot(translation.width, translation.height)
-        if currentSnapshot?.surface == .notchBadge {
-            guard dist >= 32 else {
-                if let snap = currentSnapshot {
-                    apply(snapshot: snap, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
-                }
-                return
-            }
-            bridge.send(.setBulletinSurface(.cornerStack))
-        } else {
-            guard dist >= 8 else { return }
+        guard let targetScreen = screen ?? self.screen ?? NSScreen.main else {
+            dragOriginBeforeMove = nil
+            return
         }
-        bridge.send(.setBulletinAnchor(Self.resolveDraggedAnchor(frame: frame, visibleFrame: targetScreen.visibleFrame)))
+        let dist = hypot(translation.width, translation.height)
+        let fromNotch = currentSnapshot?.surface == .notchBadge
+        guard dist >= (fromNotch ? 32 : 8) else {
+            dragOriginBeforeMove = nil
+            if let snap = currentSnapshot {
+                apply(snapshot: snap, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
+            }
+            return
+        }
+        let draggedFrame = frame
+        let resolvedAnchor = Self.resolveDraggedAnchor(frame: draggedFrame, visibleFrame: targetScreen.visibleFrame)
+        if fromNotch {
+            // Keep the drag frame until the surface change guarantees a stack layout.
+            bridge.send(.setBulletinAnchor(resolvedAnchor))
+            dragOriginBeforeMove = nil
+            bridge.send(.setBulletinSurface(.cornerStack))
+            return
+        }
+        let oldAnchor = currentSnapshot?.anchor
+        dragOriginBeforeMove = nil
+        bridge.send(.setBulletinAnchor(resolvedAnchor))
+        if resolvedAnchor == oldAnchor {
+            // AppDelegate skips unchanged snapshots, but the drag moved the panel.
+            apply(snapshot: bridge.snapshot.bulletin, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
+        }
     }
 
     public func apply(snapshot: BulletinOverlaySnapshot, metrics: ScreenDisplayMetrics? = nil, showOnScreen: Bool = true) {
@@ -174,17 +166,13 @@ public final class BulletinPanel: ResidentOverlayPanel {
             onDragChanged: { [weak self] t in self?.handleDragChanged(translation: t) },
             onDragEnded: { [weak self] t in self?.handleDragEnded(translation: t) }
         )
-        let hosting: FirstMouseHostingView<BulletinRootView>
-        if let existing = hostingView {
-            existing.rootView = root
-            hosting = existing
-        } else {
-            let created = FirstMouseHostingView(rootView: root)
-            hostingView = created
-            contentView = created
-            hosting = created
-        }
-        let fittingH = max(hosting.measuredFittingSize().height - collar, Self.collapsedBadgeHeight)
+        let compact = snapshot.surface == .notchBadge && !snapshot.notchExpanded
+        let width = resolvedMetrics.map {
+            Self.computeTargetFrame(snapshot: snapshot, contentHeight: 0, metrics: $0).width
+        } ?? (compact ? Self.collapsedBadgeWidth : Self.stackWidth)
+        if contentView !== panelContent { contentView = panelContent }
+        panelContent.display(root, width: width)
+        let fittingH = max(panelContent.measuredFittingSize().height - collar, Self.collapsedBadgeHeight)
         if dragOriginBeforeMove == nil, let m = resolvedMetrics {
             setFrame(Self.computeTargetFrame(snapshot: snapshot, contentHeight: fittingH, metrics: m), display: true)
         }

@@ -1,10 +1,9 @@
-use crate::projection::{
-    build_style_groups, disambiguated_lineup_display_names, effective_platform_link,
+use crate::presentation::{
+    build_style_groups, StyleGroupSnapshot, disambiguated_lineup_display_names, effective_platform_link,
     speaker_display_name, DEFAULT_SYSTEM_VOICE,
 };
-use crate::snapshot::StyleGroupSnapshot;
 use crate::state::{
-    BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
+    speaker_project_path, BrandTileSpec, DrawerComboField, DrawerTabId, HostRuntimeCore, LineupLifecycleFilter,
 };
 use serde::{Deserialize, Serialize};
 use sonori_app::{resolve_voice_language, LiveHostSession, StateBootstrap};
@@ -138,18 +137,6 @@ struct LineupCandidate {
     platform_enabled: bool,
     entry: SpeakerSnapshotEntry,
     lifecycle: LineupLifecycleFilter,
-}
-
-pub(crate) fn speaker_project_path(identity: &SpeakerIdentity) -> Option<&str> {
-    if let Some(path) = identity.session_id.strip_prefix("project:") {
-        return Some(path);
-    }
-    if let Some((_, right)) = identity.session_id.split_once('|') {
-        if let Some(path) = right.strip_prefix("path:") {
-            return Some(path);
-        }
-    }
-    None
 }
 
 pub(crate) fn speaker_lifecycle(

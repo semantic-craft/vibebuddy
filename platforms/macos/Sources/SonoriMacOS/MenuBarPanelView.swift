@@ -1,14 +1,12 @@
 import AppKit
-import SwiftUI
 
-public struct MenuBarPanelView: View {
-    public let bridge: SonoriBridge
-    public let surface: MenuBarPanelSurfaceState
-    public var onCopyExcerpt: (String) -> Void
-    public var onQuit: () -> Void
-    public var onOpenShellWindow: ((ShellWindowId) -> Void)?
-    public var onNavigate: ((ShellWindowId, HostIntent) -> Void)?
-    @Environment(\.colorScheme) private var colorScheme
+public final class MenuBarPanelView: SurfaceStack {
+    private let bridge: SonoriBridge
+    private let personaStrip: PersonaChipStrip
+    private let onCopyExcerpt: (String) -> Void
+    private let onQuit: () -> Void
+    private let open: (ShellWindowId) -> Void
+    private let navigate: (ShellWindowId, HostIntent) -> Void
 
     public init(
         bridge: SonoriBridge,
@@ -19,74 +17,60 @@ public struct MenuBarPanelView: View {
         onNavigate: ((ShellWindowId, HostIntent) -> Void)? = nil
     ) {
         self.bridge = bridge
-        self.surface = surface ?? bridge.menuBarPanelStore.value
         self.onCopyExcerpt = onCopyExcerpt
         self.onQuit = onQuit
-        self.onOpenShellWindow = onOpenShellWindow
-        self.onNavigate = onNavigate
+        open = onOpenShellWindow ?? { bridge.send(.openWindow($0)) }
+        navigate = onNavigate ?? { _, intent in bridge.send(intent) }
+        personaStrip = PersonaChipStrip {
+            bridge.send(.setGlobalPersona($0 == "standard" ? nil : $0))
+        }
+        super.init(gap: 10, inset: MenuBarPanel.panelPadding)
+        decorate(CalmNativeTheme.Surface.canvas, radius: 12, border: .separatorColor)
+        render(surface ?? bridge.menuBarPanelStore.value)
     }
 
-    public var body: some View {
+    func render(_ surface: MenuBarPanelSurfaceState) {
+        let bridge = self.bridge
+        let open = self.open
+        let navigate = self.navigate
         let vm = MenuBarPanelViewModel(surface: surface)
-        VStack(alignment: .leading, spacing: 10) {
-            MenuBarStatusHeaderView(vm: vm, bellState: surface.menuBar.bellState)
-            if let pill = surface.menuBar.updatePill {
-                MenuBarUpdatePillRow(pill: pill) {
-                    navigateTo(.settings, intent: .openSettingsTo(tab: .about, platformId: nil))
-                }
+        var views: [NSView] = [menuHeader(vm, state: surface.menuBar.bellState)]
+        if let pill = surface.menuBar.updatePill {
+            let content = row([symbol("arrow.down.circle.fill", color: pill.isReadyToInstall ? .systemGreen : .controlAccentColor),
+                               label(pill.title, 12), spring(), label(pill.actionLabel, 11), symbol("chevron.right", size: 10)])
+            let update = rowButton(content, pill.title, pill.axId) {
+                navigate(.settings, .openSettingsTo(tab: .about, platformId: nil))
             }
-            MenuBarBroadcastModeBar(bridge: bridge, activeMode: surface.menuBar.broadcastMode)
-            MenuBarNowPlayingCard(bridge: bridge, vm: vm, nowPlaying: surface.nowPlaying)
-            MenuBarGlobalPersonaSection(
-                bridge: bridge,
-                chips: surface.menuBar.personaChips ?? [],
-                onManagePersonas: {
-                    navigateTo(.settings, intent: .openSettingsTo(tab: .personas, platformId: nil))
-                }
-            )
-            MenuBarRecentDeliveriesSection(
-                bridge: bridge,
-                vm: vm,
-                onCopyExcerpt: onCopyExcerpt,
-                onOpenLineupSpeaker: { platformId, speaker in
-                    navigateTo(.lineup, intent: .openLineupTo(platformId: platformId))
-                    bridge.send(.selectLineupSpeaker(speaker))
-                }
-            )
-            Divider().opacity(0.4)
-            MenuBarBottomActionsSection(
-                bridge: bridge,
-                vm: vm,
-                onOpenShellWindow: openShellWindow,
-                onQuit: onQuit
-            )
+            update.setAccessibilityValue(pill.actionLabel)
+            views.append(update)
         }
-        .padding(MenuBarPanel.panelPadding)
-        .frame(width: MenuBarPanel.panelWidth)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CalmNativeTheme.Surface.canvas(colorScheme))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func openShellWindow(_ kind: ShellWindowId) {
-        if let onOpenShellWindow {
-            onOpenShellWindow(kind)
-        } else {
-            bridge.send(.openWindow(kind))
+        views.append(row(BroadcastMode.allCases.map { mode in
+            chip(mode.title, "sonori.menu.mode.\(mode.rawValue)", selected: mode == surface.menuBar.broadcastMode) {
+                bridge.send(.setBroadcastMode(mode))
+            }
+        }, gap: 6, equal: true))
+        views.append(nowPlaying(vm, snapshot: surface.nowPlaying, bridge: bridge))
+        let manage = button("管理…", "sonori.persona.settings") {
+            navigate(.settings, .openSettingsTo(tab: .personas, platformId: nil))
         }
-    }
-
-    private func navigateTo(_ kind: ShellWindowId, intent: HostIntent) {
-        if let onNavigate {
-            onNavigate(kind, intent)
-        } else {
-            bridge.send(intent)
-        }
+        manage.isBordered = false
+        views.append(row([heading("播报风格", 13), spring(), manage]))
+        personaStrip.update(surface.menuBar.personaChips ?? [])
+        views.append(personaStrip.scroll)
+        views.append(deliveries(vm, bridge: bridge, copy: onCopyExcerpt) { platform, speaker in
+            navigate(.lineup, .openLineupTo(platformId: platform))
+            bridge.send(.selectLineupSpeaker(speaker))
+        })
+        views.append(divider())
+        views.append(row([
+            button("阵容 ⌘L", vm.lineupButtonIdentifier) { open(.lineup) },
+            button("设置 ⌘,", vm.settingsButtonIdentifier) { open(.settings) }
+        ], equal: true))
+        let quiet = button(vm.isQuietActive ? "✓ 勿扰 ⇧⌘D" : "勿扰 ⇧⌘D") { bridge.send(.toggleQuiet(!vm.isQuietActive)) }
+        let quit = button("退出 ⌘Q", vm.quitButtonIdentifier, action: onQuit)
+        quiet.isBordered = false
+        quit.isBordered = false
+        views.append(row([quiet, spring(), quit]))
+        setContent(views)
     }
 }

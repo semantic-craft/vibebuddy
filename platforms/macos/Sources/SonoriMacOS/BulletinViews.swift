@@ -1,173 +1,131 @@
 import AppKit
-import SwiftUI
 
-public struct BulletinRootView: View {
-    public let bridge: SonoriBridge
-    public let snapshot: BulletinOverlaySnapshot
-    public let topCollarHeight: CGFloat
-    public var onDragChanged: (CGSize) -> Void
-    public var onDragEnded: (CGSize) -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
+public final class BulletinRootView: SurfaceStack {
     public init(
-        bridge: SonoriBridge,
-        snapshot: BulletinOverlaySnapshot,
-        topCollarHeight: CGFloat = 0,
+        bridge: SonoriBridge, snapshot: BulletinOverlaySnapshot, topCollarHeight: CGFloat = 0,
         onDragChanged: @escaping (CGSize) -> Void = { _ in },
         onDragEnded: @escaping (CGSize) -> Void = { _ in }
     ) {
-        self.bridge = bridge; self.snapshot = snapshot; self.topCollarHeight = topCollarHeight
-        self.onDragChanged = onDragChanged; self.onDragEnded = onDragEnded
-    }
-
-    public var body: some View {
-        VStack(spacing: 0) {
-            if topCollarHeight > 0 { Color.black.frame(height: topCollarHeight) }
-            if snapshot.surface == .notchBadge && !snapshot.notchExpanded { notchBadgeBody } else { stackBody }
+        super.init(gap: 0)
+        var views: [NSView] = []
+        if topCollarHeight > 0 {
+            let collar = NSView().sized(height: topCollarHeight)
+            collar.wantsLayer = true
+            collar.layer?.backgroundColor = NSColor.black.cgColor
+            views.append(collar)
         }
-    }
-
-    private var notchBadgeBody: some View {
-        Button { bridge.send(.setNotchTrayExpanded(true)) } label: {
-            HStack(spacing: 8) {
-                Circle().fill(snapshot.unreadCount > 0 ? Color.teal : Color.secondary).frame(width: 7, height: 7)
-                Text(snapshot.collapsedBadgeTitle).font(.system(size: 11, weight: .semibold).monospacedDigit())
-                Text(snapshot.collapsedBadgeHeadline).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+        let notch = snapshot.surface == .notchBadge
+        if notch && !snapshot.notchExpanded {
+            let content = row([
+                symbol("circle.fill", color: snapshot.unreadCount > 0 ? .systemTeal : .secondaryLabelColor, size: 7),
+                heading(snapshot.collapsedBadgeTitle, 12), detail(snapshot.collapsedBadgeHeadline, lines: 1),
+                symbol("chevron.down", size: 10)
+            ])
+            content.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+            content.decorate(CalmNativeTheme.Surface.canvas, radius: 15, border: .separatorColor)
+            let badge = rowButton(content, "展开静音简报", "sonori.bulletin.notchBadge") { bridge.send(.setNotchTrayExpanded(true)) }
+            badge.setAccessibilityValue(snapshot.collapsedBadgeTitle)
+            views.append(badge.sized(height: BulletinPanel.collapsedBadgeHeight))
+        } else {
+            let header = BulletinHeader(snapshot: snapshot, bridge: bridge)
+            header.changed = onDragChanged
+            header.ended = onDragEnded
+            var items: [NSView] = [header]
+            for slip in snapshot.visibleSlips {
+                items.append(BulletinSlipCardView(slip: slip, onJump: {
+                    bridge.send(.activateBulletinSlip(slip.conversationKey))
+                }, onDismiss: { bridge.send(.dismissBulletinSlip(slip.conversationKey)) }))
             }
-            .padding(.horizontal, 12)
-            .frame(width: BulletinPanel.collapsedBadgeWidth, height: BulletinPanel.collapsedBadgeHeight)
-            .background(
-                Capsule(style: .continuous).fill(CalmNativeTheme.Surface.canvas(colorScheme))
-                    .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(CalmNativeTheme.Opacity.border), lineWidth: 1))
-            )
+            if let title = snapshot.overflowBadgeLabel {
+                let content = row([symbol(snapshot.overflowExpanded ? "chevron.up" : "tray.full"), label(title), spring()])
+                items.append(rowButton(content, title, "sonori.bulletin.overflow") {
+                    bridge.send(.setBulletinOverflowExpanded(!snapshot.overflowExpanded))
+                })
+            }
+            let stack = column(items, inset: 10)
+            stack.decorate(CalmNativeTheme.Surface.canvas, radius: 12, border: .separatorColor)
+            views.append(stack)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("sonori.bulletin.notchBadge")
-        .accessibilityLabel("展开静音简报")
-        .accessibilityValue(snapshot.collapsedBadgeTitle)
-    }
-
-    private var stackBody: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            headerBar
-            ForEach(snapshot.visibleSlips) { slip in
-                BulletinSlipCardView(
-                    slip: slip,
-                    onJump: { bridge.send(.activateBulletinSlip(slip.conversationKey)) },
-                    onDismiss: { bridge.send(.dismissBulletinSlip(slip.conversationKey)) }
-                )
-            }
-            if let overflowLabel = snapshot.overflowBadgeLabel {
-                Button { bridge.send(.setBulletinOverflowExpanded(!snapshot.overflowExpanded)) } label: {
-                    HStack {
-                        Image(systemName: snapshot.overflowExpanded ? "chevron.up" : "tray.full").font(.system(size: 11))
-                        Text(overflowLabel).font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10).frame(minHeight: 28)
-                    .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base, style: .continuous).fill(CalmNativeTheme.Surface.card(colorScheme)))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("sonori.bulletin.overflow")
-            }
-        }
-        .padding(10).frame(width: BulletinPanel.stackWidth)
-        .background(
-            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.xl, style: .continuous).fill(CalmNativeTheme.Surface.canvas(colorScheme))
-                .overlay(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.xl, style: .continuous).strokeBorder(Color.primary.opacity(CalmNativeTheme.Opacity.border), lineWidth: 1))
-        )
-    }
-
-    private var headerBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-            Text(snapshot.unreadCount > 0 ? "静音简报 · \(snapshot.unreadCount) 待阅" : "静音简报").font(.system(size: 13, weight: .semibold))
-            Spacer()
-            if snapshot.visitedCount > 0 {
-                Button("清理已阅") { bridge.send(.clearVisitedBulletins) }
-                    .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary).frame(minHeight: 28)
-                    .accessibilityIdentifier("sonori.bulletin.clearVisited")
-            }
-            Button("清空") { bridge.send(.clearAllBulletins) }
-                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary).frame(minHeight: 28)
-                .accessibilityIdentifier("sonori.bulletin.clearAll")
-            Button {
-                bridge.send(.setBulletinSurface(snapshot.surface == .notchBadge ? .cornerStack : .notchBadge))
-            } label: {
-                Image(systemName: snapshot.surface == .notchBadge ? "pip.exit" : "menubar.dock.rectangle")
-                    .font(.system(size: 12)).frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(snapshot.surface == .notchBadge ? "移至屏幕角落便签栈" : "停靠至灵动岛微章")
-            if snapshot.surface == .notchBadge {
-                Button { bridge.send(.setNotchTrayExpanded(false)) } label: {
-                    Image(systemName: "chevron.up").font(.system(size: 11, weight: .semibold)).frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain).accessibilityLabel("收起灵动岛面板")
-            }
-        }
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global).onChanged { onDragChanged($0.translation) }.onEnded { onDragEnded($0.translation) })
+        setContent(views)
     }
 }
 
-public struct BulletinSlipCardView: View {
-    public let slip: BulletinSlipSnapshot
-    public let onJump: () -> Void
-    public let onDismiss: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
+private final class BulletinHeader: SurfaceStack {
+    var changed: (CGSize) -> Void = { _ in }
+    var ended: (CGSize) -> Void = { _ in }
+    private var origin: NSPoint?
+    private var dragging = false
 
-    public init(slip: BulletinSlipSnapshot, onJump: @escaping () -> Void, onDismiss: @escaping () -> Void) {
-        self.slip = slip; self.onJump = onJump; self.onDismiss = onDismiss
+    init(snapshot: BulletinOverlaySnapshot, bridge: SonoriBridge) {
+        super.init(.horizontal, gap: 4)
+        let notch = snapshot.surface == .notchBadge
+        let title = snapshot.unreadCount > 0 ? "静音简报 · \(snapshot.unreadCount) 待阅" : "静音简报"
+        var views: [NSView] = [symbol("line.3.horizontal", size: 12), heading(title, 13), spring()]
+        if snapshot.visitedCount > 0 {
+            let clear = button("清理已阅", "sonori.bulletin.clearVisited") { bridge.send(.clearVisitedBulletins) }
+            clear.isBordered = false
+            views.append(clear)
+        }
+        let clearAll = button("清空", "sonori.bulletin.clearAll") { bridge.send(.clearAllBulletins) }
+        clearAll.isBordered = false
+        views.append(clearAll)
+        views.append(iconButton(notch ? "pip.exit" : "menubar.dock.rectangle", notch ? "移至屏幕角落便签栈" : "停靠至灵动岛微章") {
+            bridge.send(.setBulletinSurface(notch ? .cornerStack : .notchBadge))
+        })
+        if notch {
+            views.append(iconButton("chevron.up", "收起灵动岛面板") { bridge.send(.setNotchTrayExpanded(false)) })
+        }
+        setContent(views)
     }
 
-    public var body: some View {
-        let isVisited = slip.readState == .visited
-        let accent = CalmNativeTheme.color(hex: slip.brandTile.hexColor)
-        HStack(alignment: .top, spacing: 8) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous).fill(accent.opacity(isVisited ? 0.35 : 0.95)).frame(width: 3)
-            Button(action: onJump) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        BrandTileView(spec: slip.brandTile, size: 16)
-                        Text(slip.projectTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                        if let tag = slip.sessionDisambiguator {
-                            Text(tag).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        HStack(spacing: 3) {
-                            Image(systemName: isVisited ? "arrow.uturn.forward.circle" : "circle.fill").font(.system(size: isVisited ? 10 : 6))
-                            Text(slip.statusBadgeLabel).font(.system(size: 11))
-                        }
-                        .foregroundStyle(isVisited ? Color.secondary : Color.teal)
-                    }
-                    Text(slip.headline).font(.system(size: 13, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(slip.lead).font(.system(size: 13)).foregroundStyle(.primary.opacity(isVisited ? 0.68 : 0.90)).lineLimit(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(slip.highlights, id: \.self) { item in
-                        Text(item).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Text(slip.jumpFailureText ?? slip.jumpLabel).font(.system(size: 11))
-                        .foregroundStyle(slip.jumpFailureText == nil ? Color.secondary : CalmNativeTheme.Surface.caution(colorScheme))
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).accessibilityIdentifier(slip.axSlipId)
-            .accessibilityLabel("\(slip.jumpLabel)，\(slip.headline)").accessibilityValue(slip.statusBadgeLabel)
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit is NSButton ? hit : self
+    }
 
-            Button(action: onDismiss) {
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).accessibilityIdentifier(slip.axDismissId).accessibilityLabel("归档 \(slip.projectTitle) 便签")
-        }
-        .padding(8).opacity(isVisited ? CalmNativeTheme.Opacity.mutedRow + 0.18 : 1.0)
-        .background(
-            RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg, style: .continuous).fill(CalmNativeTheme.Surface.card(colorScheme))
-                .overlay(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg, style: .continuous).strokeBorder(Color.primary.opacity(CalmNativeTheme.Opacity.border), lineWidth: 1))
-        )
-        .accessibilityElement(children: .contain)
+    override func mouseDown(with event: NSEvent) { origin = NSEvent.mouseLocation }
+
+    private var translation: CGSize {
+        guard let origin else { return .zero }
+        let point = NSEvent.mouseLocation
+        return CGSize(width: point.x - origin.x, height: origin.y - point.y)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let delta = translation
+        guard dragging || hypot(delta.width, delta.height) >= 4 else { return }
+        dragging = true
+        changed(delta)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if dragging { ended(translation) }
+        origin = nil
+        dragging = false
+    }
+}
+
+public final class BulletinSlipCardView: SurfaceStack {
+    public init(slip: BulletinSlipSnapshot, onJump: @escaping () -> Void, onDismiss: @escaping () -> Void) {
+        super.init(.horizontal, inset: 8)
+        let visited = slip.readState == .visited
+        decorate(CalmNativeTheme.Surface.card, border: .separatorColor)
+        alphaValue = visited ? 0.78 : 1
+        let accent = NSView().sized(width: 3)
+        accent.wantsLayer = true
+        accent.layer?.backgroundColor = CalmNativeTheme.color(hex: slip.brandTile.hexColor).cgColor
+        var top: [NSView] = [BrandTileView(spec: slip.brandTile, size: 16), heading(slip.projectTitle, 13)]
+        if let tag = slip.sessionDisambiguator { top.append(detail(tag, lines: 1)) }
+        top += [spring(), symbol(visited ? "arrow.uturn.forward.circle" : "circle.fill", size: 9),
+                label(slip.statusBadgeLabel, 11, color: visited ? .secondaryLabelColor : .systemTeal)]
+        var lines: [NSView] = [row(top, gap: 4), heading(slip.headline, 13), label(slip.lead, lines: 3)]
+        for item in slip.highlights { lines.append(detail(item, lines: 1)) }
+        lines.append(label(slip.jumpFailureText ?? slip.jumpLabel, 12,
+                           color: slip.jumpFailureText == nil ? .secondaryLabelColor : CalmNativeTheme.Surface.caution, lines: 0))
+        let jump = rowButton(column(lines, gap: 4), "\(slip.jumpLabel)，\(slip.headline)", slip.axSlipId, action: onJump)
+        jump.setAccessibilityValue(slip.statusBadgeLabel)
+        let dismiss = iconButton("checkmark", "归档 \(slip.projectTitle) 便签", slip.axDismissId, action: onDismiss)
+        setContent([accent, jump, dismiss])
+        accent.heightAnchor.constraint(equalTo: jump.heightAnchor).isActive = true
     }
 }

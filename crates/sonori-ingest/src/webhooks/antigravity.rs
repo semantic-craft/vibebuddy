@@ -3,7 +3,7 @@ use crate::types::{
     sha256_hex, AntigravityRejection, DecodeDecision, IngestError, PlatformId,
     MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
+use crate::event::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
 use std::path::{Component, Path, PathBuf};
@@ -91,40 +91,6 @@ fn validate_antigravity_transcript_path(
     let compact = parent.join("transcript.jsonl");
     let full = parent.join("transcript_full.jsonl");
     Ok((compact, full))
-}
-
-pub(crate) fn extract_ask_question_from_tool_calls(tool_calls: Option<&Value>) -> Option<String> {
-    let arr = tool_calls?.as_array()?;
-    for call in arr {
-        let obj = call.as_object()?;
-        let name = obj
-            .get("name")
-            .or_else(|| obj.get("tool_name"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if name == "ask_question" || name.ends_with(":ask_question") {
-            let args = obj.get("arguments").or_else(|| obj.get("args"));
-            let parsed_args: Option<Value> = match args {
-                Some(Value::Object(_)) => args.cloned(),
-                Some(Value::String(s)) => serde_json::from_str(s).ok(),
-                _ => None,
-            };
-            if let Some(q) = parsed_args
-                .as_ref()
-                .and_then(|a| a.get("questions"))
-                .and_then(Value::as_array)
-                .and_then(|qs| qs.first())
-                .and_then(|q0| q0.get("question"))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                return Some(format!("需要你确认：{q}"));
-            }
-            return Some("需要你确认问题。".to_string());
-        }
-    }
-    None
 }
 
 fn extract_waiting_step_prompt(obj: &Map<String, Value>) -> Option<String> {
