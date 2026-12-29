@@ -98,11 +98,6 @@ impl CredentialVault {
         rx
     }
 
-    #[cfg(test)]
-    pub(crate) fn simulate_read_latency(&self, key: &crate::KeychainItemLocator, latency: Duration) {
-        lock_or_recover(&self.sync_state.0).read_latency = Some((key.clone(), latency));
-    }
-
     pub fn uses_memory_backend(&self) -> bool {
         self.uses_memory_backend
     }

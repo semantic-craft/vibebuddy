@@ -574,7 +574,12 @@ impl InMemoryKeychainBackend {
         let gate = Self::lock_or_recover(gates).remove(locator);
         if let Some((entered, resume)) = gate {
             let _ = entered.send(());
-            let _ = resume.recv();
+            // Dropping the sender also releases the gate during test cleanup.
+            if let Err(mpsc::RecvTimeoutError::Timeout) =
+                resume.recv_timeout(std::time::Duration::from_secs(5))
+            {
+                panic!("keychain operation was not released within 5s");
+            }
         }
     }
 

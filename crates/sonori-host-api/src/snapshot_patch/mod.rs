@@ -91,6 +91,7 @@ pub(crate) struct StepSnapshot {
     search_focused: bool,
     drawer_open: bool,
     queued_len: usize,
+    has_failure: bool,
     reports_len: usize,
     bulletin_shows_entries: bool,
 }
@@ -110,6 +111,7 @@ impl StepSnapshot {
             search_focused: session.machine.is_search_focused(),
             drawer_open,
             queued_len: eph.queued_report_ids.len(),
+            has_failure: eph.last_failure.is_some(),
             reports_len: eph.reports.len(),
             bulletin_shows_entries: session.core.settings.bulletin.mode.shows_bulletin()
                 && !eph.bulletin_board.entries.is_empty(),
@@ -284,3 +286,6 @@ pub fn project_workbench_patch(
         onboarding,
     }
 }
+
+#[cfg(test)]
+mod tests;

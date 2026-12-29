@@ -265,19 +265,23 @@ fn ws_client_cancels_stalled_receive_when_should_stop_flips() {
         let _ = hold.recv();
     });
 
-    let preflight = std::cell::Cell::new(true);
+    let checks = std::cell::Cell::new(0);
     let budget = std::cell::RefCell::new(None);
     let url = format!("ws://127.0.0.1:{port}/stall");
     let (ws, _) = MacosWebSocket::connect(&url, &[], 5.0).unwrap();
-    // Let preflight pass and flip only after the native receive has started.
-    let res = ws.receive_interruptible(15.0, || {
-        if preflight.replace(false) {
+    // Pass preflight and the first loop check. The next poll follows a recv_timeout miss.
+    let res = ws.receive_interruptible(2.0, || {
+        checks.set(checks.get() + 1);
+        if checks.get() <= 2 {
             return false;
         }
         budget.borrow_mut().get_or_insert_with(|| Deadline::start(Duration::from_millis(400)));
         true
     });
-    budget.into_inner().expect("in-flight cancellation").finish();
+    budget
+        .into_inner()
+        .expect("no cancellation poll after stalled receive")
+        .finish();
     let post_cancel = Deadline::start(Duration::from_millis(100));
     let post_receive = ws.receive(5.0);
     let post_send = ws.send_text("after-cancel", 5.0);

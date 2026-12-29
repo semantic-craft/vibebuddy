@@ -1,7 +1,7 @@
 use crate::keychain::*;
 use sonori_contract::{CredentialMutationError, CredentialReadStatus, VoiceProvider};
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 #[test]
@@ -396,6 +396,35 @@ fn delete_absent_key_skips_bundle_rewrite() {
     );
 }
 
+fn retry_with_slow_read(
+    vault: &CredentialVault,
+    backend: &InMemoryKeychainBackend,
+    locator: &KeychainItemLocator,
+    provider: VoiceProvider,
+) -> BundleRefreshResult {
+    let (entered, release) = backend.hold_next_read(locator);
+    let (done, result) = mpsc::channel();
+    let vault = vault.clone();
+    let worker = std::thread::spawn(move || {
+        let _ = done.send(vault.retry_provider_read(provider));
+    });
+    entered
+        .recv_timeout(Duration::from_secs(1))
+        .expect("read never started");
+    // Hold the actual backend past the 50 ms silent budget, within the 500 ms retry budget.
+    assert_eq!(
+        result.recv_timeout(Duration::from_millis(120)),
+        Err(mpsc::RecvTimeoutError::Timeout),
+        "interactive retry returned while the read was still blocked"
+    );
+    release.send(()).unwrap();
+    let retry = result
+        .recv_timeout(Duration::from_secs(1))
+        .expect("retry did not finish");
+    worker.join().unwrap();
+    retry
+}
+
 #[test]
 fn legacy_sonori_bundle_imports_zero_loss_into_vibebuddy_bundle() {
     let backend = InMemoryKeychainBackend::new();
@@ -411,7 +440,6 @@ fn legacy_sonori_bundle_imports_zero_loss_into_vibebuddy_bundle() {
     );
     let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_millis(50))
         .with_interactive_read_timeout(Duration::from_millis(500));
-    vault.simulate_read_latency(&legacy_sonori, Duration::from_millis(120));
 
     let silent = vault.refresh_voice_bundle(None);
     assert!(silent.pending_legacy_sonori_bundle);
@@ -434,7 +462,7 @@ fn legacy_sonori_bundle_imports_zero_loss_into_vibebuddy_bundle() {
         CredentialReadStatus::Denied(ERR_SEC_INTERACTION_NOT_ALLOWED)
     );
 
-    let interactive = vault.retry_provider_read(VoiceProvider::Openai);
+    let interactive = retry_with_slow_read(&vault, &backend, &legacy_sonori, VoiceProvider::Openai);
     assert!(!interactive.pending_legacy_sonori_bundle);
     assert!(interactive.pending_legacy_migrations.is_empty());
     assert_eq!(
@@ -522,6 +550,29 @@ fn saving_key_before_migration_still_merges_legacy_sonori_without_overwriting_ne
 }
 
 #[test]
+fn interactive_retry_times_out_while_backend_is_still_blocked() {
+    let backend = InMemoryKeychainBackend::new();
+    let bundle = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
+    let (entered, release) = backend.hold_next_read(&bundle);
+    let vault = CredentialVault::with_memory_backend(backend, Duration::from_millis(50))
+        .with_interactive_read_timeout(Duration::from_millis(500));
+    let (done, result) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let _ = done.send(vault.retry_provider_read(VoiceProvider::Openai));
+    });
+    entered.recv_timeout(Duration::from_secs(1)).unwrap();
+    let retry = result
+        .recv_timeout(Duration::from_secs(1))
+        .expect("retry ignored its timeout");
+    release.send(()).unwrap();
+    worker.join().unwrap();
+    assert_eq!(
+        retry.statuses.get(&VoiceProvider::Openai),
+        Some(&CredentialReadStatus::TimedOut)
+    );
+}
+
+#[test]
 fn retry_provider_read_uses_interactive_timeout_for_bundle_and_single_legacy_slot() {
     let backend = InMemoryKeychainBackend::new();
     let vibebuddy_bundle = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
@@ -532,15 +583,17 @@ fn retry_provider_read_uses_interactive_timeout_for_bundle_and_single_legacy_slo
     );
     let vault = CredentialVault::with_memory_backend(Arc::clone(&backend), Duration::from_millis(50))
         .with_interactive_read_timeout(Duration::from_millis(500));
-    vault.simulate_read_latency(&vibebuddy_bundle, Duration::from_millis(120));
+    let (entered, release) = backend.hold_next_read(&vibebuddy_bundle);
 
     let silent = vault.refresh_voice_bundle(None);
+    entered.recv_timeout(Duration::from_secs(1)).unwrap();
+    release.send(()).unwrap();
     assert_eq!(
         silent.statuses.get(&VoiceProvider::Openai),
         Some(&CredentialReadStatus::TimedOut)
     );
 
-    let retry = vault.retry_provider_read(VoiceProvider::Openai);
+    let retry = retry_with_slow_read(&vault, &backend, &vibebuddy_bundle, VoiceProvider::Openai);
     assert_eq!(
         retry.statuses.get(&VoiceProvider::Openai),
         Some(&CredentialReadStatus::Loaded("oa-slow".to_string()))
@@ -552,8 +605,12 @@ fn retry_provider_read_uses_interactive_timeout_for_bundle_and_single_legacy_slo
     let legacy_vault =
         CredentialVault::with_memory_backend(Arc::clone(&legacy_backend), Duration::from_millis(50))
             .with_interactive_read_timeout(Duration::from_millis(500));
-    legacy_vault.simulate_read_latency(&legacy_deepseek, Duration::from_millis(120));
-    let retry_legacy = legacy_vault.retry_provider_read(VoiceProvider::Deepseek);
+    let retry_legacy = retry_with_slow_read(
+        &legacy_vault,
+        &legacy_backend,
+        &legacy_deepseek,
+        VoiceProvider::Deepseek,
+    );
     assert_eq!(
         retry_legacy.statuses.get(&VoiceProvider::Deepseek),
         Some(&CredentialReadStatus::Loaded("ds-slow-legacy".to_string()))

@@ -208,7 +208,7 @@ fn golden_language_keychain_summary_and_failure_notice_vectors_pass() {
                 assert_eq!(vault.read_voice_key(VoiceProvider::Deepseek), CredentialReadStatus::TimedOut);
                 entered.recv_timeout(Duration::from_secs(1)).unwrap();
                 assert_eq!(vault.save_voice_key(VoiceProvider::Qwen, "ok"), Ok(()));
-                drop(release);
+                release.send(()).expect("read gate expired before save completed");
             }
             "voice_read_waits_for_pending_save" => {
                 let backend = InMemoryKeychainBackend::new();

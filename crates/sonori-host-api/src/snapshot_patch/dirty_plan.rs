@@ -34,14 +34,24 @@ impl IntentDirtyPlan {
         p
     }
 
+    fn mark_pause(&mut self, pre: &StepSnapshot) {
+        self.menu_bar = true;
+        self.now_playing = true;
+        // Pausing requeues Playing reports without changing the queue length.
+        self.recent_deliveries = pre.queued_len > 0;
+        self.onboarding = true;
+    }
+
+    fn mark_silenced_playback(&mut self, pre: &StepSnapshot) {
+        self.now_playing = pre.queued_len > 0 || pre.has_failure;
+        self.recent_deliveries = self.now_playing;
+        self.lineup_wall = pre.queued_len > 0;
+    }
+
     fn mark_quiet_toggle(&mut self, pre: &StepSnapshot) {
         self.menu_bar = true;
         self.onboarding = true;
-        if pre.queued_len > 0 {
-            self.now_playing = true;
-            self.recent_deliveries = true;
-            self.lineup_wall = true;
-        }
+        self.mark_silenced_playback(pre);
         if pre.bulletin_shows_entries {
             self.bulletin = true;
         }
@@ -60,11 +70,7 @@ impl IntentDirtyPlan {
     fn fill_user_intent(&mut self, pre: &StepSnapshot, intent: &UserIntent) {
         match intent {
             UserIntent::ToggleQuiet { .. } => self.mark_quiet_toggle(pre),
-            UserIntent::SetPaused { .. } | UserIntent::TogglePause => {
-                self.menu_bar = true;
-                self.now_playing = true;
-                self.onboarding = true;
-            }
+            UserIntent::SetPaused { .. } | UserIntent::TogglePause => self.mark_pause(pre),
             UserIntent::SkipPlayback | UserIntent::RetryReport { .. } => {
                 self.menu_bar = true;
                 self.now_playing = true;
@@ -148,12 +154,8 @@ impl IntentDirtyPlan {
                 self.menu_bar = true;
                 self.bulletin = true;
                 self.settings = true;
-                if pre.queued_len > 0 {
-                    self.now_playing = true;
-                    self.recent_deliveries = true;
-                    self.lineup_wall = true;
-                    self.onboarding = true;
-                }
+                self.mark_silenced_playback(pre);
+                self.onboarding = pre.queued_len > 0;
             }
             UserIntent::SetBulletinSurface { .. }
             | UserIntent::SetBulletinCapacity { .. }
@@ -236,11 +238,7 @@ impl IntentDirtyPlan {
                 ShellShortcut::SettingsOpen => {
                     self.explicit_open = Some(ShellWindowId::Settings);
                 }
-                ShellShortcut::PlaybackTogglePause => {
-                    self.menu_bar = true;
-                    self.now_playing = true;
-                    self.onboarding = true;
-                }
+                ShellShortcut::PlaybackTogglePause => self.mark_pause(pre),
                 ShellShortcut::PlaybackSkip => {
                     self.menu_bar = true;
                     self.now_playing = true;
