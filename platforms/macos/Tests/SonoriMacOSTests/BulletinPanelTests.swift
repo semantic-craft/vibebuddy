@@ -4,6 +4,35 @@ import XCTest
 
 @MainActor
 final class BulletinPanelTests: XCTestCase {
+    func testNotchDragKeepsDropAnchorThroughSynchronousSnapshotUpdates() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        try bridge.dispatch(.setBroadcastMode(.silentBulletin))
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        try bridge.dispatch(.ingestReport(reportId: "drag", speaker: .init(source: "codex", sessionId: "drag"),
+                                          isOpening: false, bodyText: "完成", occurredAtSecs: 1_700_002_000))
+        let screen = try XCTUnwrap(NSScreen.main)
+        let metrics = ScreenDisplayMetrics(screen: screen)
+        let drop = metrics.visibleFrame.insetBy(dx: BulletinPanel.cornerInset, dy: BulletinPanel.cornerInset).origin
+        let panel = BulletinPanel(bridge: bridge)
+        let token = bridge.observeSnapshots(emitInitial: true) { snapshot in
+            panel.apply(snapshot: snapshot.bulletin, metrics: metrics, showOnScreen: false)
+            if snapshot.bulletin.surface == .cornerStack {
+                XCTAssertEqual(panel.frame.origin, drop)
+            }
+        }
+        defer { token.cancel() }
+        XCTAssertEqual(panel.currentSnapshot?.surface, .notchBadge)
+        XCTAssertEqual(panel.currentSnapshot?.anchor, .preset(corner: .topRight))
+        let translation = CGSize(width: drop.x - panel.frame.minX, height: panel.frame.minY - drop.y)
+        panel.handleDragChanged(translation: translation)
+        panel.handleDragEnded(translation: translation, screen: screen)
+        XCTAssertEqual(bridge.snapshot.bulletin.surface, .cornerStack)
+        XCTAssertEqual(bridge.snapshot.bulletin.anchor, .preset(corner: .bottomLeft))
+        XCTAssertEqual(panel.frame.origin, drop)
+        XCTAssertEqual(panel.frame.width, BulletinPanel.stackWidth)
+    }
+
     func testExpandedNotchBoundsAndScrollToCollapseOnSmallScreens() throws {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         defer { bridge.shutdown() }

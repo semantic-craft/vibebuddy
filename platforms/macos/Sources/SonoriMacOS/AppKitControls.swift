@@ -105,13 +105,32 @@ func rowButton(_ content: NSView, _ title: String, _ id: String? = nil, selected
 
 @MainActor
 func chip(_ text: String, _ id: String?, selected: Bool, action: @escaping () -> Void) -> ActionButton {
-    let textLabel = label(text, 12, selected ? .semibold : .regular, color: selected ? .controlAccentColor : .labelColor)
-    textLabel.alignment = .center
-    textLabel.setContentCompressionResistancePriority(.init(900), for: .horizontal)
-    let content = column([textLabel], inset: 6)
-    content.decorate(selected ? NSColor.controlAccentColor.withAlphaComponent(0.15)
-                              : NSColor.labelColor.withAlphaComponent(0.06), radius: 9)
-    return rowButton(content, text, id, selected: selected, action: action)
+    ChipControl(text, id, selected: selected, action: action).button
+}
+
+@MainActor
+struct ChipControl {
+    let button: ActionButton
+    private let textLabel: NSTextField
+    private let content: SurfaceStack
+
+    init(_ text: String, _ id: String?, selected: Bool, action: @escaping () -> Void) {
+        textLabel = label(text, 12)
+        textLabel.alignment = .center
+        textLabel.setContentCompressionResistancePriority(.init(900), for: .horizontal)
+        content = column([textLabel], inset: 6)
+        button = rowButton(content, text, id, action: action)
+        update(selected: selected)
+    }
+
+    func update(selected: Bool) {
+        textLabel.font = .systemFont(ofSize: 12, weight: selected ? .semibold : .regular)
+        textLabel.textColor = selected ? .controlAccentColor : .labelColor
+        content.decorate(selected ? NSColor.controlAccentColor.withAlphaComponent(0.15)
+                                  : NSColor.labelColor.withAlphaComponent(0.06), radius: 9)
+        button.setAccessibilityValue(selected ? "已选中" : "未选中")
+        button.setAccessibilitySelected(selected)
+    }
 }
 
 @MainActor
@@ -152,6 +171,12 @@ private final class ChoiceMenu: NSPopUpButton {
 @MainActor
 func choices<Value: Equatable>(_ title: String, _ options: [Value], _ current: Value, _ id: String? = nil,
                                titleFor: (Value) -> String, changed: @escaping (Value) -> Void) -> NSView {
+    row([label(title), choiceMenu(title, options, current, id, titleFor: titleFor, changed: changed)])
+}
+
+@MainActor
+func choiceMenu<Value: Equatable>(_ title: String, _ options: [Value], _ current: Value, _ id: String?,
+                                  titleFor: (Value) -> String, changed: @escaping (Value) -> Void) -> NSPopUpButton {
     let menu = ChoiceMenu(frame: .zero, pullsDown: false)
     menu.addItems(withTitles: options.map(titleFor))
     menu.selectItem(at: options.firstIndex(of: current) ?? -1)
@@ -160,5 +185,5 @@ func choices<Value: Equatable>(_ title: String, _ options: [Value], _ current: V
     menu.changed = { if options.indices.contains($0) { changed(options[$0]) } }
     menu.target = menu
     menu.action = #selector(ChoiceMenu.selectValue)
-    return row([label(title), menu])
+    return menu
 }

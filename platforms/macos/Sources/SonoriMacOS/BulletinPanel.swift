@@ -121,21 +121,27 @@ public final class BulletinPanel: ResidentOverlayPanel {
 
     public func handleDragEnded(translation: CGSize, screen: NSScreen? = NSScreen.main) {
         handleDragChanged(translation: translation)
-        dragOriginBeforeMove = nil
-        guard let targetScreen = screen ?? self.screen ?? NSScreen.main else { return }
-        let dist = hypot(translation.width, translation.height)
-        if currentSnapshot?.surface == .notchBadge {
-            guard dist >= 32 else {
-                if let snap = currentSnapshot {
-                    apply(snapshot: snap, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
-                }
-                return
-            }
-            bridge.send(.setBulletinSurface(.cornerStack))
-        } else {
-            guard dist >= 8 else { return }
+        guard let targetScreen = screen ?? self.screen ?? NSScreen.main else {
+            dragOriginBeforeMove = nil
+            return
         }
-        bridge.send(.setBulletinAnchor(Self.resolveDraggedAnchor(frame: frame, visibleFrame: targetScreen.visibleFrame)))
+        let dist = hypot(translation.width, translation.height)
+        let fromNotch = currentSnapshot?.surface == .notchBadge
+        guard dist >= (fromNotch ? 32 : 8) else {
+            dragOriginBeforeMove = nil
+            if fromNotch, let snap = currentSnapshot {
+                apply(snapshot: snap, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
+            }
+            return
+        }
+        let draggedFrame = frame
+        let resolvedAnchor = Self.resolveDraggedAnchor(frame: draggedFrame, visibleFrame: targetScreen.visibleFrame)
+        if fromNotch {
+            // Synchronous observers still see the old anchor during the surface change.
+            bridge.send(.setBulletinSurface(.cornerStack))
+        }
+        dragOriginBeforeMove = nil
+        bridge.send(.setBulletinAnchor(resolvedAnchor))
     }
 
     public func apply(snapshot: BulletinOverlaySnapshot, metrics: ScreenDisplayMetrics? = nil, showOnScreen: Bool = true) {

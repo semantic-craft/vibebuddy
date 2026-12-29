@@ -167,24 +167,23 @@ final class DebouncedTextField: NSTextField, NSTextFieldDelegate {
 
 public final class AnnouncePrefixControls: SurfaceStack {
     private let field: DebouncedTextField
-    private let bridge: SonoriBridge
+    private let picker: NSSegmentedControl
 
     public init(bridge: SonoriBridge, prefixMode: PrefixMode, customPrefix: String) {
-        self.bridge = bridge
         field = DebouncedTextField("自定义前缀文案", customPrefix, "sonori.settings.announce.customPrefix") { text in
             bridge.send(.setPrefixMode(mode: bridge.snapshot.settings.announce.prefixMode, customPrefix: text))
         }
+        picker = segments("播报前缀", PrefixMode.allCases, prefixMode, "sonori.settings.announce.prefixMode",
+                          titleFor: \.title) { [field] next in
+            field.model.adoptAsDispatched()
+            bridge.send(.setPrefixMode(mode: next, customPrefix: field.model.text))
+        }
         super.init()
-        sync(prefixMode, customPrefix)
+        setContent([picker, field])
     }
 
     func sync(_ mode: PrefixMode, _ prefix: String) {
         field.sync(prefix)
-        let picker = segments("播报前缀", PrefixMode.allCases, mode, "sonori.settings.announce.prefixMode",
-                              titleFor: \.title) { [bridge, field] next in
-            field.model.adoptAsDispatched()
-            bridge.send(.setPrefixMode(mode: next, customPrefix: field.model.text))
-        }
-        setContent([picker, field])
+        picker.selectedSegment = PrefixMode.allCases.firstIndex(of: mode) ?? -1
     }
 }

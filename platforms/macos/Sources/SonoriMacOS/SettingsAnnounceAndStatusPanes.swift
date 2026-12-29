@@ -1,34 +1,37 @@
 import AppKit
 
 final class AnnounceSettingsPane: SurfaceStack {
-    private let bridge: SonoriBridge
-    private let triage: GeminiDecisionTriageBar
+    private let finish: ActionButton
+    private let quiet: ActionButton
     private let prefix: AnnouncePrefixControls
+    private let bulletin: BulletinSettingsSection
+    private let triage: GeminiDecisionTriageBar
 
     init(bridge: SonoriBridge) {
-        self.bridge = bridge
         let current = bridge.settingsStore.value.settings.announce
-        triage = GeminiDecisionTriageBar(bridge: bridge)
+        finish = toggle("会话结束或需确认时播报", current.announcesTurnFinish, "sonori.settings.announce.turnFinish") {
+            bridge.send(.setAnnouncesTurnFinish($0))
+        }
+        quiet = toggle("", current.quietHoursEnabled, "sonori.settings.quietHours") { enabled in
+            let settings = bridge.snapshot.settings.announce
+            bridge.send(.setQuietHours(enabled: enabled, startHour: settings.quietHoursStart, endHour: settings.quietHoursEnd))
+        }
         prefix = AnnouncePrefixControls(bridge: bridge, prefixMode: current.prefixMode, customPrefix: current.customPrefix)
+        bulletin = BulletinSettingsSection(bridge: bridge)
+        triage = GeminiDecisionTriageBar(bridge: bridge)
         super.init(gap: 10)
+        setContent([heading("播报规则与时段"),
+                    detail("与 Antigravity 原生体验一致：所有智能体均不播放回合开始音，仅在会话结束或等待你确认时播报项目名与简洁摘要。"),
+                    finish, quiet, prefix, bulletin, triage])
     }
 
     func render(_ settings: AnnounceSettingsSnapshot, provider: SummaryProvider) {
-        let bridge = self.bridge
-        let finish = toggle("会话结束或需确认时播报", settings.announcesTurnFinish, "sonori.settings.announce.turnFinish") {
-            bridge.send(.setAnnouncesTurnFinish($0))
-        }
-        let start = settings.quietHoursStart
-        let end = settings.quietHoursEnd
-        let quiet = toggle("启用免打扰时段（\(start):00 - \(end):00）", settings.quietHoursEnabled, "sonori.settings.quietHours") {
-            bridge.send(.setQuietHours(enabled: $0, startHour: start, endHour: end))
-        }
+        finish.state = settings.announcesTurnFinish ? .on : .off
+        quiet.title = "启用免打扰时段（\(settings.quietHoursStart):00 - \(settings.quietHoursEnd):00）"
+        quiet.state = settings.quietHoursEnabled ? .on : .off
         prefix.sync(settings.prefixMode, settings.customPrefix)
+        bulletin.render(settings.bulletin, provider: provider)
         triage.render(settings.bulletin)
-        let views: [NSView] = [heading("播报规则与时段"),
-                               detail("与 Antigravity 原生体验一致：所有智能体均不播放回合开始音，仅在会话结束或等待你确认时播报项目名与简洁摘要。"),
-                               finish, quiet, prefix]
-        setContent(views + bulletinSettings(settings.bulletin, provider: provider, bridge: bridge) + [triage])
     }
 }
 

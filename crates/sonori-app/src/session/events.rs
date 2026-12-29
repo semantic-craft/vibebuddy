@@ -4,7 +4,7 @@ use crate::source_watchers::SourceRunState;
 use sonori_audio::base64_encode;
 use sonori_contract::{
     canonical_platforms_slice, persona_display_title, CoreReducer, DomainCommand,
-    MobileBroadcastEvent, PlaybackTransition, ProviderConnectionState,
+    MobileBroadcastEvent, PlaybackTransition, ProviderConnectionState, ReportPlaybackState,
     MOBILE_BROADCAST_MAX_RAW_AUDIO_BYTES, MOBILE_BROADCAST_SCHEMA_VERSION,
 };
 use sonori_domain::{is_platform_id_enabled, project_title_for_speaker, BulletinBoard};
@@ -55,6 +55,11 @@ impl LiveHostSession {
             generation,
         } = tr
         {
+            if generation.0 != self.core.ephemeral.generation
+                || self.core.report_state(report_id) != Some(ReportPlaybackState::Playing)
+            {
+                return;
+            }
             if let Some(rep) = self
                 .core
                 .ephemeral
@@ -304,8 +309,8 @@ impl LiveHostSession {
             }
             RuntimeEvent::PlaybackTransition(tr) => {
                 flags.report_or_playback = true;
+                let effects = self.core.apply(DomainCommand::Playback(tr.clone()), now_secs);
                 self.maybe_show_capsule_for_started(&tr);
-                let effects = self.core.apply(DomainCommand::Playback(tr), now_secs);
                 self.apply_domain_effects(effects);
             }
             RuntimeEvent::MobileBroadcastReady(sig) => {

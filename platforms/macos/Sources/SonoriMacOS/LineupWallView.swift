@@ -57,15 +57,22 @@ public final class LineupWallView: SurfaceStack {
     private let search: DebouncedTextField
     private let drawerSlot = SurfaceStack(gap: 0)
     private let titleBlock = SurfaceStack(gap: 2)
-    private let filters = SurfaceStack(.horizontal)
+    private let filter: NSSegmentedControl
+    private let pendingBadge = SourceBadgeView()
     private var previous: LineupWallViewModel?
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
-        search = DebouncedTextField("搜索说话者或音色", bridge.lineupStore.value.viewModel.searchQuery,
+        let vm = bridge.lineupStore.value.viewModel
+        search = DebouncedTextField("搜索说话者或音色", vm.searchQuery,
                                     "sonori.lineup.search") { bridge.send(.setLineupSearchQuery($0)) }
+        filter = segments("状态", LineupLifecycleFilter.allCases, vm.lifecycleFilter, "sonori.lineup.lifecycle",
+                          titleFor: { $0 == .active ? vm.activeCountTitle : vm.inactiveCountTitle }) {
+            bridge.send(.setLineupLifecycleFilter($0))
+        }
         super.init(gap: 0, fill: CalmNativeTheme.Surface.canvas)
         search.sized(width: CalmNativeTheme.Size.toolbarSearchWidth)
+        let filters = row([filter.sized(width: CalmNativeTheme.Size.lineupFilterWidth), spring(), status, pendingBadge])
         toolbar.setContent([row([titleBlock, spring(), search]), filters])
         let center = column([ErrorRegion(bridge: bridge), toolbar, divider(), scrolling(speakers)], gap: 0)
         let side = scrolling(sidebar).sized(width: CalmNativeTheme.Size.lineupSidebarWidth)
@@ -84,12 +91,12 @@ public final class LineupWallView: SurfaceStack {
         }
         titleBlock.setContent([heading(vm.title), detail(vm.subtitle, lines: 1)])
         search.sync(vm.searchQuery)
-        let filter = segments("状态", LineupLifecycleFilter.allCases, vm.lifecycleFilter, "sonori.lineup.lifecycle",
-                              titleFor: { $0 == .active ? vm.activeCountTitle : vm.inactiveCountTitle }) {
-            bridge.send(.setLineupLifecycleFilter($0))
+        for (index, lifecycle) in LineupLifecycleFilter.allCases.enumerated() {
+            let title = lifecycle == .active ? vm.activeCountTitle : vm.inactiveCountTitle
+            if filter.label(forSegment: index) != title { filter.setLabel(title, forSegment: index) }
+            if lifecycle == vm.lifecycleFilter { filter.selectedSegment = index }
         }
-        filters.setContent([filter.sized(width: CalmNativeTheme.Size.lineupFilterWidth),
-                            spring(), status, sourceBadge(vm.pendingBadgeText)])
+        pendingBadge.update(vm.pendingBadgeText, overridden: false)
         if previous?.speakers != vm.speakers {
             var next: [SpeakerIdentity: LineupSpeakerCardRowView] = [:]
             let rows = vm.speakers.map { item in

@@ -93,15 +93,19 @@ impl LiveHostSession {
         generation: GenerationId,
     ) {
         if !self.core.settings.playback.show_top_capsule
+            || self.core.settings.bulletin.mode == BroadcastMode::SilentBulletin
+            || self.core.ephemeral.is_paused
             || !matches!(self.core.ephemeral.quiet_mode, QuietMode::Off)
         {
             return;
         }
         // Playback can start after a newer report was shown or dismissed.
         // Keep its dismissal token valid even when the older audio starts.
-        if self.last_capsule_shown.as_ref().is_some_and(|(id, last)| {
-            generation < *last || (generation == *last && id == report_id)
-        }) {
+        if self
+            .last_capsule_shown
+            .as_ref()
+            .is_some_and(|(_, last)| generation <= *last)
+        {
             return;
         }
         let project_name = resolve_project_name(speaker);
@@ -256,7 +260,9 @@ impl LiveHostSession {
                         );
                     }
                     DomainEffect::StopPlayback => {
-                        self.last_capsule_shown = None;
+                        // Retire even a generation whose capsule was disabled at enqueue time.
+                        self.last_capsule_shown =
+                            Some((String::new(), GenerationId(self.core.ephemeral.generation)));
                         self.machine.step(HostTransition::HideCapsule);
                     }
                     _ => {}
@@ -325,11 +331,6 @@ impl LiveHostSession {
             UserIntent::ToggleQuiet { enabled } => {
                 self.machine
                     .step(HostTransition::SetManualDoNotDisturb { enabled: *enabled });
-                if *enabled {
-                    self.runtime.dispatch(RuntimeCommand::StopPlayback);
-                    self.last_capsule_shown = None;
-                    self.machine.step(HostTransition::HideCapsule);
-                }
             }
             UserIntent::SetShowTopCapsule { enabled } => {
                 if !*enabled {
@@ -384,13 +385,6 @@ impl LiveHostSession {
                     self.runtime
                         .dispatch(RuntimeCommand::SkipReport { report_id });
                 }
-            }
-            UserIntent::SetBroadcastMode {
-                mode: BroadcastMode::SilentBulletin,
-            } => {
-                self.runtime.dispatch(RuntimeCommand::StopPlayback);
-                self.last_capsule_shown = None;
-                self.machine.step(HostTransition::HideCapsule);
             }
             UserIntent::SetDecisionTriageEnabled { enabled } => {
                 self.runtime
@@ -586,6 +580,70 @@ mod tests {
             assert!(session.machine.capsule.is_visible);
             assert!(session.machine.capsule.text.contains("alpha"));
         }
+    }
+
+    #[test]
+    fn delayed_start_stays_hidden_during_and_after_silent_bulletin() {
+        for delayed_while_silent in [true, false] {
+            let mut session = playback_session();
+            let generation = enqueue(&mut session, "alpha");
+            assert!(session.machine.capsule.is_visible);
+            session.apply_user_intent(UserIntent::SetBroadcastMode {
+                mode: BroadcastMode::SilentBulletin,
+            });
+            assert!(!session.machine.capsule.is_visible);
+            if delayed_while_silent {
+                session.apply_runtime_event(started("alpha", generation), NOW);
+                assert!(!session.machine.capsule.is_visible);
+            }
+            session.apply_user_intent(UserIntent::SetBroadcastMode {
+                mode: BroadcastMode::Voice,
+            });
+            session.apply_runtime_event(started("alpha", generation), NOW);
+            assert!(!session.machine.capsule.is_visible);
+        }
+    }
+
+    #[test]
+    fn delayed_start_cannot_reopen_stopped_or_paused_capsule() {
+        let mut session = playback_session();
+        let generation = enqueue(&mut session, "alpha");
+        session.apply_domain_effects(vec![DomainEffect::StopPlayback]);
+        session.apply_runtime_event(started("alpha", generation), NOW);
+        assert!(!session.machine.capsule.is_visible);
+
+        session.apply_user_intent(UserIntent::SetPaused { paused: true });
+        let paused = enqueue(&mut session, "bravo");
+        session.apply_runtime_event(started("bravo", paused), NOW);
+        assert!(!session.machine.capsule.is_visible);
+        session.apply_user_intent(UserIntent::SetPaused { paused: false });
+        assert!(session.machine.capsule.is_visible);
+    }
+
+    #[test]
+    fn delayed_start_requires_current_generation_and_playing_report() {
+        let mut session = playback_session();
+        session.apply_user_intent(UserIntent::SetShowTopCapsule { enabled: false });
+        let old = enqueue(&mut session, "alpha");
+        let current = enqueue(&mut session, "bravo");
+        session.apply_user_intent(UserIntent::SetShowTopCapsule { enabled: true });
+        session.apply_runtime_event(started("alpha", old), NOW);
+        assert!(!session.machine.capsule.is_visible);
+        session.apply_runtime_event(started("bravo", current), NOW);
+        assert!(session.machine.capsule.is_visible);
+
+        session.apply_user_intent(UserIntent::SetShowTopCapsule { enabled: false });
+        let finished = enqueue(&mut session, "charlie");
+        session.apply_runtime_event(
+            crate::messages::RuntimeEvent::PlaybackTransition(PlaybackTransition::Finished {
+                report_id: "charlie".into(),
+                generation: finished,
+            }),
+            NOW,
+        );
+        session.apply_user_intent(UserIntent::SetShowTopCapsule { enabled: true });
+        session.apply_runtime_event(started("charlie", finished), NOW);
+        assert!(!session.machine.capsule.is_visible);
     }
 
     #[test]

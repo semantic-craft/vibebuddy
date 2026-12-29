@@ -179,6 +179,66 @@ final class AppKitInteractionTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.voiceDrawer.comboRows.first { $0.field == .persona }?.isOverridden, false)
     }
 
+    func testReportRefreshKeepsFocusedLifecycleFilter() async throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        try bridge.dispatch(.openWindow(.lineup))
+        let root = LineupWallView(bridge: bridge)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 740),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = root
+        let id = "sonori.lineup.lifecycle"
+        let filter = try XCTUnwrap(findView(id, in: root) as? NSSegmentedControl)
+        XCTAssertTrue(window.makeFirstResponder(filter))
+        XCTAssertTrue(window.firstResponder === filter)
+        let before = filter.label(forSegment: 0)
+        let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/focus")
+        try bridge.dispatch(.ingestReport(reportId: "focus", speaker: speaker,
+                                          isOpening: false, bodyText: "完成", occurredAtSecs: Int64(Date().timeIntervalSince1970)))
+        let after = bridge.lineupStore.value.viewModel.activeCountTitle
+        XCTAssertNotEqual(before, after)
+        try await waitUntil { (findView(id, in: root) as? NSSegmentedControl)?.label(forSegment: 0) == after }
+        XCTAssertTrue(findView(id, in: root) === filter)
+        XCTAssertTrue(window.firstResponder === filter)
+    }
+
+    func testAnnounceRefreshKeepsFocusedControlsAndPrefixEditor() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let pane = AnnounceSettingsPane(bridge: bridge)
+        try bridge.dispatch(.openWindow(.settings))
+        try bridge.dispatch(.selectSettingsTab(.announce))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 650, height: 800),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = pane
+        func refresh() throws {
+            let enabled = bridge.snapshot.settings.announce.quietHoursEnabled
+            try bridge.dispatch(.setQuietHours(enabled: !enabled, startHour: 21, endHour: 7))
+            let settings = bridge.snapshot.settings
+            pane.render(settings.announce, provider: settings.voices.summaryProvider)
+        }
+        try refresh()
+        let controls = ["turnFinish", "broadcastMode", "summaryProvider", "bulletinSurface", "bulletinCapacity",
+                        "openStyleSettings", "decisionTriage", "decisionKey", "prefixMode"]
+        for id in controls.map({ "sonori.settings.announce.\($0)" }) + ["sonori.settings.quietHours"] {
+            let control = try XCTUnwrap(findView(id, in: pane))
+            XCTAssertTrue(window.makeFirstResponder(control), id)
+            XCTAssertTrue(window.firstResponder === control, id)
+            try refresh()
+            XCTAssertTrue(findView(id, in: pane) === control, id)
+            XCTAssertTrue(window.firstResponder === control, id)
+        }
+        let id = "sonori.settings.announce.customPrefix"
+        let field = try XCTUnwrap(findView(id, in: pane) as? NSTextField)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor())
+        try refresh()
+        XCTAssertTrue(findView(id, in: pane) === field)
+        XCTAssertTrue(field.currentEditor() === editor)
+        XCTAssertTrue(window.firstResponder === editor)
+    }
+
     func testMutePatchKeepsFocusedSpeakerSwitch() async throws {
         let bridge = try SonoriBridge(cliJson: #"{"args":["--ui-smoke-test","--lineup-preview"]}"#)
         defer { bridge.shutdown() }
