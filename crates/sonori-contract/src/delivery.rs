@@ -1,4 +1,4 @@
-use crate::{BroadcastStyle, PrefixMode, SummaryForm};
+use crate::{BroadcastStyle, BulletinSettings, PrefixMode, SummaryForm};
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,59 +59,60 @@ impl SpeakerDeliveryOverride {
     pub fn sanitize(&mut self) {
         self.rate_milli = self.rate_milli.map(|v| v.clamp(500, 2000));
         self.volume_milli = self.volume_milli.map(|v| v.min(2000));
-        let legacy = self.legacy_delivery_id.take();
-        let legacy_norm = BroadcastStyle::normalize_override_slug(legacy.as_deref());
-        let persona_norm = BroadcastStyle::normalize_override_slug(self.persona_id.as_deref());
-        self.persona_id = if legacy_norm.as_deref().is_some_and(|s| s != "standard") {
-            legacy_norm
+        self.migrate_persona();
+        self.custom_delivery_cue = self.custom_delivery_cue.take().map(|c| clean_cue(c.trim()));
+    }
+
+    fn migrate_persona(&mut self) {
+        let legacy =
+            BroadcastStyle::normalize_override_slug(self.legacy_delivery_id.take().as_deref());
+        let current = BroadcastStyle::normalize_override_slug(self.persona_id.as_deref());
+        self.persona_id = if legacy.as_deref().is_some_and(|s| s != "standard") {
+            legacy
         } else {
-            persona_norm.or(legacy_norm)
+            current.or(legacy)
         };
-        self.custom_delivery_cue = self.custom_delivery_cue.take().map(|c| {
-            c.trim()
-                .chars()
-                .filter(|ch| !ch.is_control() || *ch == ' ')
-                .take(crate::MAX_BULLETIN_STYLE_PROMPT_CHARS)
-                .collect()
-        });
     }
 
     pub fn resolve_with(&self, fallback: Option<&Self>) -> SpeakerDeliveryConfig {
-        let base = SpeakerDeliveryConfig::default();
-        let can_inherit_cue = self.persona_id.is_none()
-            || fallback.is_some_and(|f| self.persona_id == f.persona_id);
-        let raw_cue = self
-            .custom_delivery_cue
-            .as_deref()
-            .or_else(|| {
-                can_inherit_cue
-                    .then(|| fallback.and_then(|f| f.custom_delivery_cue.as_deref()))
-                    .flatten()
-            })
-            .unwrap_or(&base.custom_delivery_cue);
-        SpeakerDeliveryConfig {
-            rate_milli: self
-                .rate_milli
-                .or_else(|| fallback.and_then(|f| f.rate_milli))
-                .unwrap_or(base.rate_milli),
-            volume_milli: self
-                .volume_milli
-                .or_else(|| fallback.and_then(|f| f.volume_milli))
-                .unwrap_or(base.volume_milli),
-            muted: self
-                .muted
-                .or_else(|| fallback.and_then(|f| f.muted))
-                .unwrap_or(base.muted),
-            persona_id: self
-                .persona_id
-                .clone()
-                .or_else(|| fallback.and_then(|f| f.persona_id.clone())),
-            custom_delivery_cue: raw_cue.trim().to_string(),
-            reading_shape: self
-                .reading_shape
-                .or_else(|| fallback.and_then(|f| f.reading_shape)),
+        SpeakerDeliveryConfig::resolve_layers(fallback, None, Some(self))
+    }
+}
+
+impl SpeakerDeliveryConfig {
+    pub fn resolve_layers(
+        platform: Option<&SpeakerDeliveryOverride>,
+        project: Option<&SpeakerDeliveryOverride>,
+        session: Option<&SpeakerDeliveryOverride>,
+    ) -> Self {
+        let mut config = Self::default();
+        for layer in [platform, project, session].into_iter().flatten() {
+            config.apply_layer(layer);
+        }
+        config
+    }
+
+    fn apply_layer(&mut self, layer: &SpeakerDeliveryOverride) {
+        self.rate_milli = layer.rate_milli.unwrap_or(self.rate_milli);
+        self.volume_milli = layer.volume_milli.unwrap_or(self.volume_milli);
+        self.muted = layer.muted.unwrap_or(self.muted);
+        self.reading_shape = layer.reading_shape.or(self.reading_shape);
+        // Cues are specific to a persona. An explicit empty cue also blocks inheritance.
+        if layer.persona_id.is_some() && layer.persona_id != self.persona_id {
+            self.custom_delivery_cue.clear();
+            self.persona_id.clone_from(&layer.persona_id);
+        }
+        if let Some(cue) = &layer.custom_delivery_cue {
+            self.custom_delivery_cue = cue.trim().to_owned();
         }
     }
+}
+
+fn clean_cue(cue: &str) -> String {
+    cue.chars()
+        .filter(|ch| !ch.is_control() || *ch == ' ')
+        .take(crate::MAX_BULLETIN_STYLE_PROMPT_CHARS)
+        .collect()
 }
 
 fn default_true() -> bool {
@@ -236,6 +237,20 @@ impl PlaybackPolicySettings {
         self
     }
 
+    /// The legacy style was persisted on the bulletin, before playback owned personas.
+    pub fn restore_with_bulletin(self, bulletin: BulletinSettings) -> (Self, BulletinSettings) {
+        let mut policy = self.sanitized();
+        if policy.global_persona_id.is_none()
+            && matches!(
+                bulletin.legacy_style_preset.as_deref().map(str::trim),
+                Some("actionBrief" | "action_brief")
+            )
+        {
+            policy.global_persona_id = Some(BroadcastStyle::ShapeAction.slug().to_owned());
+        }
+        (policy, bulletin.sanitized())
+    }
+
     pub fn is_quiet_hour(&self, local_hour: u8) -> bool {
         if !self.quiet_hours_enabled {
             return false;
@@ -262,3 +277,33 @@ impl PlaybackPolicySettings {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changing_persona_blocks_platform_cue_but_preserves_other_inherited_values() {
+        let platform = SpeakerDeliveryOverride {
+            rate_milli: Some(1450),
+            persona_id: Some("reviewer".into()),
+            custom_delivery_cue: Some("brief".into()),
+            ..Default::default()
+        };
+        let project = SpeakerDeliveryOverride {
+            volume_milli: Some(750),
+            persona_id: Some("serious".into()),
+            ..Default::default()
+        };
+        let session = SpeakerDeliveryOverride {
+            muted: Some(true),
+            ..Default::default()
+        };
+        let delivery =
+            SpeakerDeliveryConfig::resolve_layers(Some(&platform), Some(&project), Some(&session));
+        assert_eq!(delivery.rate_milli, 1450);
+        assert_eq!(delivery.volume_milli, 750);
+        assert!(delivery.muted);
+        assert_eq!(delivery.persona_id.as_deref(), Some("serious"));
+        assert_eq!(delivery.custom_delivery_cue, "");
+    }
+}

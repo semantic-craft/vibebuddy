@@ -41,6 +41,8 @@ pub(super) enum BaseBundleSource {
 
 #[derive(Default)]
 pub(super) struct VaultSyncState {
+    #[cfg(test)]
+    pub(super) reader_waiting: Option<mpsc::Sender<()>>,
     pub(super) active_voice_mutations: BTreeSet<VoiceProvider>,
     pub(super) bundle_mutating: bool,
     pub(super) write_revision: u64,

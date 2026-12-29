@@ -1,14 +1,22 @@
+mod speakers;
+pub(crate) use speakers::DeliveryEdit;
+
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
-    canonical_platforms_slice, is_canonical_platform, BroadcastStyle, BulletinSettings,
-    PlatformDescriptor, PlaybackPolicySettings, SourcePreferences,
-    SpeakerDeliveryOverride, SpeakerIdentity, SpeakerProfile, SummaryForm, SummaryProvider,
+    canonical_platforms_slice, is_canonical_platform, BulletinSettings, PlatformDescriptor,
+    PlaybackPolicySettings, SourcePreferences, SpeakerDeliveryOverride, SpeakerIdentity,
+    SpeakerProfile, SummaryForm, SummaryProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
-pub(crate) fn is_retired_voice_token(voice: &str) -> bool {
+fn valid_voice(voice: &str) -> Option<&str> {
+    let voice = voice.trim();
+    (!voice.is_empty() && !is_retired_voice_token(voice)).then_some(voice)
+}
+
+fn is_retired_voice_token(voice: &str) -> bool {
     let trimmed = voice.trim();
     if let Some((prefix, _)) = trimmed.split_once(':') {
         let slug = prefix.trim();
@@ -43,11 +51,7 @@ pub fn platform_awaits_opt_in(platform: &PlatformDescriptor, prefs: &SourcePrefe
         && !prefs.hook_disabled_sources.contains(&platform.id)
 }
 
-pub fn set_platform_enabled(
-    platform_id: &str,
-    enabled: bool,
-    prefs: &mut SourcePreferences,
-) {
+pub fn set_platform_enabled(platform_id: &str, enabled: bool, prefs: &mut SourcePreferences) {
     if !is_canonical_platform(platform_id) {
         return;
     }
@@ -89,7 +93,11 @@ pub struct DomainSettings {
     pub summary_form: Option<SummaryForm>,
     #[serde(default, skip_serializing_if = "PlaybackPolicySettings::is_default")]
     pub playback: PlaybackPolicySettings,
-    #[serde(default, with = "delivery_vec_serde", skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        with = "delivery_vec_serde",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub speaker_delivery: BTreeMap<SpeakerIdentity, SpeakerDeliveryOverride>,
 }
 
@@ -149,10 +157,6 @@ impl DomainSettings {
         self.summary_form.unwrap_or(SummaryForm::Short)
     }
 
-    pub fn delivery_mut(&mut self, speaker: SpeakerIdentity) -> &mut SpeakerDeliveryOverride {
-        self.speaker_delivery.entry(speaker).or_default()
-    }
-
     pub fn from_raw_state_json(raw: &str) -> Result<Self, serde_json::Error> {
         let parsed: Self = serde_json::from_str(raw)?;
         Ok(parsed.sanitized())
@@ -161,92 +165,72 @@ impl DomainSettings {
     pub fn sanitized(mut self) -> Self {
         self.schema_version = CURRENT_SCHEMA_VERSION;
 
-        let enabled: BTreeSet<String> = self
-            .preferences
+        self.sanitize_sources();
+        self.sanitize_speakers();
+        (self.playback, self.bulletin) = self.playback.restore_with_bulletin(self.bulletin);
+        self
+    }
+
+    fn sanitize_sources(&mut self) {
+        let prefs = &mut self.preferences;
+        prefs
             .hook_enabled_sources
-            .into_iter()
-            .filter(|src| is_canonical_platform(src))
-            .collect();
-        let disabled: BTreeSet<String> = self
-            .preferences
+            .retain(|src| is_canonical_platform(src));
+        prefs
             .hook_disabled_sources
-            .into_iter()
-            .filter(|src| is_canonical_platform(src) && !enabled.contains(src))
-            .collect();
-        self.preferences.hook_enabled_sources = enabled;
-        self.preferences.hook_disabled_sources = disabled;
+            .retain(|src| is_canonical_platform(src) && !prefs.hook_enabled_sources.contains(src));
+        self.platform_defaults.retain(|src, voice| {
+            let Some(trimmed) = valid_voice(voice) else {
+                return false;
+            };
+            if trimmed.len() != voice.len() {
+                *voice = trimmed.to_owned();
+            }
+            is_canonical_platform(src)
+        });
+    }
 
-        self.platform_defaults = self
-            .platform_defaults
-            .into_iter()
-            .filter_map(|(src, voice)| {
-                let trimmed = voice.trim().to_string();
-                if is_canonical_platform(&src)
-                    && !trimmed.is_empty()
-                    && !is_retired_voice_token(&trimmed)
-                {
-                    Some((src, trimmed))
-                } else {
-                    None
-                }
-            })
-            .collect();
-
+    fn sanitize_speakers(&mut self) {
         self.speaker_delivery.retain(|speaker, config| {
             config.sanitize();
             is_canonical_platform(&speaker.source) && !config.is_empty()
         });
 
-        let mut clean_speakers: BTreeMap<SpeakerIdentity, SpeakerProfile> = BTreeMap::new();
-        for (_, mut profile) in self.speakers {
-            if !is_canonical_platform(&profile.identity.source) {
-                continue;
-            }
-            profile.project_speaker = profile
-                .project_speaker
-                .filter(|proj| is_canonical_platform(&proj.source));
-            if profile.identity.is_platform_speaker() {
-                profile.overrides_defaults = false;
-                profile.custom_voice = None;
-            } else {
-                profile.custom_voice = profile
-                    .custom_voice
-                    .map(|v| v.trim().to_string())
-                    .filter(|v| !v.is_empty() && !is_retired_voice_token(v));
-                if profile.custom_voice.is_none() {
-                    profile.overrides_defaults = false;
-                }
-            }
-            if !profile.identity.is_platform_speaker()
-                && !profile.identity.is_project_speaker()
-                && profile.project_speaker.is_none()
-                && !profile.overrides_defaults
-                && profile.custom_voice.is_none()
-                && !self.speaker_delivery.contains_key(&profile.identity)
-            {
-                continue;
-            }
-            clean_speakers.insert(profile.identity.clone(), profile);
-        }
-        self.speakers = clean_speakers;
-
+        self.speakers = std::mem::take(&mut self.speakers)
+            .into_values()
+            .filter_map(|profile| self.sanitize_profile(profile))
+            .map(|profile| (profile.identity.clone(), profile))
+            .collect();
         self.pinned_speakers.retain(|sp| {
             is_canonical_platform(&sp.source)
                 && (sp.is_platform_speaker() || sp.is_project_speaker())
         });
-        let legacy_preset = self.bulletin.legacy_style_preset.take();
-        self.bulletin = self.bulletin.sanitized();
-        self.playback = self.playback.sanitized();
-        if self.playback.global_persona_id.is_none()
-            && matches!(
-                legacy_preset.as_deref().map(str::trim),
-                Some("actionBrief" | "action_brief")
-            )
-        {
-            self.playback.global_persona_id = Some(BroadcastStyle::ShapeAction.slug().to_string());
-        }
+    }
 
-        self
+    fn sanitize_profile(&self, mut profile: SpeakerProfile) -> Option<SpeakerProfile> {
+        let id = &profile.identity;
+        if !is_canonical_platform(&id.source) {
+            return None;
+        }
+        profile.project_speaker = profile
+            .project_speaker
+            .filter(|p| is_canonical_platform(&p.source));
+        if id.is_platform_speaker() {
+            profile.custom_voice = None;
+        } else {
+            profile.custom_voice = profile
+                .custom_voice
+                .as_deref()
+                .and_then(valid_voice)
+                .map(str::to_owned);
+        }
+        profile.overrides_defaults &= profile.custom_voice.is_some();
+        let keep = id.is_platform_speaker()
+            || id.is_project_speaker()
+            || profile.project_speaker.is_some()
+            || profile.custom_voice.is_some()
+            || self.speaker_delivery.contains_key(id);
+        keep.then_some(profile)
     }
 }
 

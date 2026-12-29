@@ -107,7 +107,7 @@ impl SmokeRunner {
             "launchAccessory",
             machine.activation_policy() == ActivationPolicy::Accessory,
         );
-        record("launchNoShellWindows", machine.visible_windows.is_empty());
+        record("launchNoShellWindows", machine.visible_windows().next().is_none());
         record("menuBarRegistered", machine.status_item_registered);
 
         machine.step(HostTransition::OpenWindow {
@@ -118,15 +118,15 @@ impl SmokeRunner {
         });
         record(
             "bothWindowsOpen",
-            machine.visible_windows.contains(&ShellWindowId::Lineup)
-                && machine.visible_windows.contains(&ShellWindowId::Settings),
+            machine.is_window_open(ShellWindowId::Lineup)
+                && machine.is_window_open(ShellWindowId::Settings),
         );
         record(
             "windowsRegular",
             machine.activation_policy() == ActivationPolicy::Regular,
         );
 
-        let active_key_before_capsule = machine.key_window;
+        let active_key_before_capsule = machine.key_window();
         record(
             "capsuleObservedActiveShellKey",
             active_key_before_capsule == Some(ShellWindowId::Settings),
@@ -137,7 +137,7 @@ impl SmokeRunner {
         });
         record(
             "capsulePreservesActiveShellKey",
-            machine.key_window == active_key_before_capsule,
+            machine.key_window() == active_key_before_capsule,
         );
         machine.step(HostTransition::HideCapsule);
 
@@ -234,12 +234,12 @@ impl SmokeRunner {
         machine.step(HostTransition::TriggerShortcut {
             shortcut: ShellShortcut::Search,
         });
-        record("searchShortcutFocusesText", machine.is_search_focused);
+        record("searchShortcutFocusesText", machine.is_search_focused());
 
         record(
             "shellToolbarsUnified",
-            machine.visible_windows.contains(&ShellWindowId::Lineup)
-                && machine.visible_windows.contains(&ShellWindowId::Settings),
+            machine.is_window_open(ShellWindowId::Lineup)
+                && machine.is_window_open(ShellWindowId::Settings),
         );
         record(
             "settingsZoomDisabled",
@@ -306,7 +306,7 @@ impl SmokeRunner {
         record(
             "reopenOneClosedKeepsDock",
             machine.activation_policy() == ActivationPolicy::Regular
-                && machine.visible_windows.contains(&ShellWindowId::Settings),
+                && machine.is_window_open(ShellWindowId::Settings),
         );
 
         machine.step(HostTransition::CloseWindow {
@@ -323,7 +323,7 @@ impl SmokeRunner {
         });
         record(
             "applicationReopenShowsLineup",
-            machine.visible_windows.contains(&ShellWindowId::Lineup),
+            machine.is_window_open(ShellWindowId::Lineup),
         );
 
         machine.step(HostTransition::OpenWindow {
@@ -350,24 +350,21 @@ impl SmokeRunner {
         machine.step(HostTransition::SelectSettingsTab {
             tab: SettingsTabId::General,
         });
-        let key_before = machine.key_window;
+        let key_before = machine.key_window();
         let frontmost_before = machine.frontmost_pid;
         machine.step(HostTransition::ShowCapsule {
             speaker_title: "Stub".to_string(),
             text: "隔离回报".to_string(),
         });
-        record("capsulePreservesKeyWindow", machine.key_window == key_before);
+        record("capsulePreservesKeyWindow", machine.key_window() == key_before);
         record(
             "capsulePreservesForeground",
             machine.frontmost_pid == frontmost_before,
         );
-        record(
-            "capsuleCannotBecomeKey",
-            !machine.capsule.can_become_key() && !machine.capsule.can_become_main(),
-        );
+        record("capsuleCannotBecomeKey", machine.capsule_is_nonactivating());
 
         machine.step(HostTransition::SetManualDoNotDisturb { enabled: true });
-        record("doNotDisturbHidesCapsule", !machine.capsule.is_visible);
+        record("doNotDisturbHidesCapsule", !machine.capsule_snapshot().is_visible);
         machine.step(HostTransition::SetManualDoNotDisturb { enabled: false });
 
         machine.step(HostTransition::OpenWindow {
@@ -384,7 +381,7 @@ impl SmokeRunner {
             "previewReusesLineupWindow",
             first_lineup_id.is_some()
                 && machine.window_instance_id(ShellWindowId::Lineup) == first_lineup_id
-                && machine.visible_windows.contains(&ShellWindowId::Lineup),
+                && machine.is_window_open(ShellWindowId::Lineup),
         );
 
         let all_four_panels_ok = [

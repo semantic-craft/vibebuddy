@@ -2,8 +2,7 @@
 use crate::appkit::*;
 use sonori_contract::VoiceProvider;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{mpsc, Arc, Mutex};
 
 pub use crate::vault::{BundleRefreshResult, CredentialVault};
 
@@ -499,14 +498,17 @@ impl KeychainBackend for SecurityFrameworkKeychain {
     }
 }
 
+/// Signal entry through the sender, then wait for the test to release the receiver.
+type OperationGate = (mpsc::Sender<()>, mpsc::Receiver<()>);
+
 #[derive(Default)]
 pub struct InMemoryKeychainBackend {
     records: Mutex<BTreeMap<KeychainItemLocator, KeychainRecord>>,
     read_status_overrides: Mutex<BTreeMap<KeychainItemLocator, i32>>,
     add_status_overrides: Mutex<BTreeMap<KeychainItemLocator, i32>>,
     delete_status_overrides: Mutex<BTreeMap<KeychainItemLocator, i32>>,
-    read_delays: Mutex<BTreeMap<KeychainItemLocator, Duration>>,
-    write_delays: Mutex<BTreeMap<KeychainItemLocator, Duration>>,
+    read_gates: Mutex<BTreeMap<KeychainItemLocator, OperationGate>>,
+    write_gates: Mutex<BTreeMap<KeychainItemLocator, OperationGate>>,
 }
 
 impl InMemoryKeychainBackend {
@@ -558,12 +560,35 @@ impl InMemoryKeychainBackend {
         Self::set_override(&self.delete_status_overrides, locator, status);
     }
 
-    pub fn set_read_delay(&self, locator: &KeychainItemLocator, delay: Option<Duration>) {
-        Self::set_override(&self.read_delays, locator, delay);
+    fn hold_next(
+        gates: &Mutex<BTreeMap<KeychainItemLocator, OperationGate>>,
+        locator: &KeychainItemLocator,
+    ) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+        let (entered, ready) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        Self::lock_or_recover(gates).insert(locator.clone(), (entered, resume));
+        (ready, release)
     }
 
-    pub fn set_write_delay(&self, locator: &KeychainItemLocator, delay: Option<Duration>) {
-        Self::set_override(&self.write_delays, locator, delay);
+    fn await_release(gates: &Mutex<BTreeMap<KeychainItemLocator, OperationGate>>, locator: &KeychainItemLocator) {
+        let gate = Self::lock_or_recover(gates).remove(locator);
+        if let Some((entered, resume)) = gate {
+            let _ = entered.send(());
+            // Dropping the sender also releases the gate during test cleanup.
+            if let Err(mpsc::RecvTimeoutError::Timeout) =
+                resume.recv_timeout(std::time::Duration::from_secs(5))
+            {
+                panic!("keychain operation was not released within 5s");
+            }
+        }
+    }
+
+    pub fn hold_next_read(&self, locator: &KeychainItemLocator) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+        Self::hold_next(&self.read_gates, locator)
+    }
+
+    pub fn hold_next_write(&self, locator: &KeychainItemLocator) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+        Self::hold_next(&self.write_gates, locator)
     }
 
     pub fn raw_record(&self, locator: &KeychainItemLocator) -> Option<KeychainRecord> {
@@ -573,12 +598,7 @@ impl InMemoryKeychainBackend {
 
 impl KeychainBackend for InMemoryKeychainBackend {
     fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32> {
-        let delay = Self::lock_or_recover(&self.read_delays)
-            .get(locator)
-            .copied();
-        if let Some(d) = delay {
-            std::thread::sleep(d);
-        }
+        Self::await_release(&self.read_gates, locator);
         if let Some(code) = Self::lock_or_recover(&self.read_status_overrides)
             .get(locator)
             .copied()
@@ -596,12 +616,7 @@ impl KeychainBackend for InMemoryKeychainBackend {
     }
 
     fn add(&self, locator: &KeychainItemLocator, label: &str, value: &str) -> Result<(), i32> {
-        let delay = Self::lock_or_recover(&self.write_delays)
-            .get(locator)
-            .copied();
-        if let Some(d) = delay {
-            std::thread::sleep(d);
-        }
+        Self::await_release(&self.write_gates, locator);
         if let Some(code) = Self::lock_or_recover(&self.add_status_overrides)
             .get(locator)
             .copied()
@@ -623,12 +638,7 @@ impl KeychainBackend for InMemoryKeychainBackend {
     }
 
     fn delete(&self, locator: &KeychainItemLocator) -> Result<(), i32> {
-        let delay = Self::lock_or_recover(&self.write_delays)
-            .get(locator)
-            .copied();
-        if let Some(d) = delay {
-            std::thread::sleep(d);
-        }
+        Self::await_release(&self.write_gates, locator);
         if let Some(code) = Self::lock_or_recover(&self.delete_status_overrides)
             .get(locator)
             .copied()

@@ -1,5 +1,9 @@
 #![cfg(target_os = "macos")]
 
+#[path = "../../../Tests/support/deadline.rs"]
+mod deadline;
+
+use deadline::Deadline;
 use serde_json::{json, Value};
 use sonori_app::audio_worker::{AudioWorkerCommand, BoundedCancelledReports, PlaybackCancellation};
 use sonori_app::editorial::{prepare_news_broadcast_text, spawn_editorial_worker};
@@ -14,16 +18,18 @@ use sonori_contract::{
     VoiceProvider,
 };
 use sonori_domain::CoreState;
+use sonori_macos_sys::{poll_fds, PollInterest, WakePipe, WakeSender};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::symlink;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 struct TempDirGuard {
     path: PathBuf,
@@ -109,9 +115,11 @@ struct MockServerState {
 }
 
 struct MockHerdrServer {
+    requests: WakePipe,
     sock_path: PathBuf,
     stop: Arc<AtomicBool>,
     state: Arc<Mutex<MockServerState>>,
+    wake: WakeSender,
     handle: Option<JoinHandle<()>>,
 }
 
@@ -129,6 +137,10 @@ impl MockHerdrServer {
             ..Default::default()
         }));
 
+        let requests = WakePipe::new().unwrap();
+        let requested = requests.sender();
+        let control = WakePipe::new().unwrap();
+        let wake = control.sender();
         let t_stop = Arc::clone(&stop);
         let t_state = Arc::clone(&state);
         let handle = thread::Builder::new()
@@ -168,6 +180,7 @@ impl MockHerdrServer {
                                         conns[i].read_buf.drain(..=pos);
                                         if let Ok(req) = serde_json::from_slice::<Value>(&line) {
                                             Self::handle_request(&mut conns[i], &req, &t_state);
+                                            requested.wake();
                                         }
                                     }
                                 }
@@ -207,13 +220,26 @@ impl MockHerdrServer {
                             conns.swap_remove(i);
                         }
                     }
-                    thread::sleep(Duration::from_millis(5));
+                    let mut interests = vec![
+                        PollInterest { fd: listener.as_raw_fd(), read: true, write: false },
+                        PollInterest { fd: control.read_raw_fd(), read: true, write: false },
+                    ];
+                    interests.extend(conns.iter().map(|conn| PollInterest {
+                        fd: conn.stream.as_raw_fd(),
+                        read: true,
+                        write: !conn.write_buf.is_empty(),
+                    }));
+                    if poll_fds(&interests, -1).unwrap()[1].readable {
+                        control.drain();
+                    }
                 }
             })
             .expect("spawn mock herdr server");
 
         Self {
             sock_path,
+            wake,
+            requests,
             stop,
             state,
             handle: Some(handle),
@@ -276,6 +302,7 @@ impl MockHerdrServer {
             .expect("lock state")
             .pending_lifecycle
             .push(bytes);
+        self.wake.wake();
     }
 
     fn push_status(&self, pane_id: &str, val: &Value) {
@@ -288,6 +315,7 @@ impl MockHerdrServer {
             .entry(pane_id.to_string())
             .or_default()
             .push(bytes);
+        self.wake.wake();
     }
 
     fn push_raw_status(&self, pane_id: &str, raw: Vec<u8>) {
@@ -298,6 +326,7 @@ impl MockHerdrServer {
             .entry(pane_id.to_string())
             .or_default()
             .push(raw);
+        self.wake.wake();
     }
 
     fn status_subscribes(&self) -> Vec<String> {
@@ -314,6 +343,7 @@ impl MockHerdrServer {
 
     fn stop_listening(&mut self, remove_socket: bool) {
         self.stop.store(true, Ordering::SeqCst);
+        self.wake.wake();
         if let Some(handle) = self.handle.take() {
             handle.join().expect("join mock herdr server");
         }
@@ -355,30 +385,18 @@ fn wait_until_session(
     timeout: Duration,
     mut pred: impl FnMut(&LiveHostSession) -> bool,
 ) -> bool {
-    let deadline = Instant::now() + timeout;
-    loop {
+    let fd = session.runtime.event_wakeup_fd().expect("runtime wake pipe");
+    sonori_macos_sys::poll::poll_until(fd, timeout, || {
         let _ = session.drain_runtime_events();
-        if pred(session) {
-            return true;
-        }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(15));
-    }
+        pred(session)
+    })
 }
 
-fn wait_until_cond(timeout: Duration, mut pred: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + timeout;
-    loop {
-        if pred() {
-            return true;
-        }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(15));
-    }
+fn wait_until_cond(server: &MockHerdrServer, timeout: Duration, mut pred: impl FnMut() -> bool) -> bool {
+    sonori_macos_sys::poll::poll_until(server.requests.read_raw_fd(), timeout, || {
+        server.requests.drain();
+        pred()
+    })
 }
 
 fn start_isolated_herdr_session(sock_path: &Path) -> LiveHostSession {
@@ -436,7 +454,7 @@ fn herdr_watcher_handles_missing_connect_events_lost_and_rebind() {
         "expected Ready after socket appeared, got {:?}",
         session.source_states.get("herdr")
     );
-    assert!(wait_until_cond(Duration::from_secs(3), || {
+    assert!(wait_until_cond(&server, Duration::from_secs(3), || {
         server.status_subscribes().iter().any(|p| p == "%1")
     }));
     assert!(!server.status_subscribes().iter().any(|p| p == "%sub" || p == "%codex"));
@@ -456,7 +474,7 @@ fn herdr_watcher_handles_missing_connect_events_lost_and_rebind() {
 
     let prior_list_reqs = server.agent_list_requests();
     server.push_status("%1", &json!({ "error": { "code": "events_lost", "message": "lagged" } }));
-    assert!(wait_until_cond(Duration::from_secs(3), || {
+    assert!(wait_until_cond(&server, Duration::from_secs(3), || {
         server.agent_list_requests() > prior_list_reqs
             && server.status_subscribes().iter().filter(|p| *p == "%1").count() >= 2
     }));
@@ -468,7 +486,7 @@ fn herdr_watcher_handles_missing_connect_events_lost_and_rebind() {
 
     server.set_agents(vec![agent_json("%2", "term-2", "kimi", "working", "/tmp/work/herdr-proj-2", false)]);
     server.push_lifecycle(&json!({ "event": "pane.created", "data": { "pane_id": "%2" } }));
-    assert!(wait_until_cond(Duration::from_secs(3), || {
+    assert!(wait_until_cond(&server, Duration::from_secs(3), || {
         server.status_subscribes().iter().any(|p| p == "%2")
     }));
     server.push_status("%2", &status_event("%2", "done", 22000));
@@ -496,7 +514,7 @@ fn herdr_watcher_handles_missing_connect_events_lost_and_rebind() {
     assert!(wait_until_session(&mut session, Duration::from_secs(5), |s| {
         s.source_states.get("herdr") == Some(&SourceRunState::Ready)
     }));
-    assert!(wait_until_cond(Duration::from_secs(3), || {
+    assert!(wait_until_cond(&rebound, Duration::from_secs(3), || {
         rebound.status_subscribes().iter().any(|p| p == "%3")
     }));
     rebound.push_status("%3", &status_event("%3", "done", 23000));
@@ -512,9 +530,9 @@ fn herdr_watcher_handles_missing_connect_events_lost_and_rebind() {
         s.source_states.get("herdr") == Some(&SourceRunState::Disabled)
     }));
 
-    let stop_started = Instant::now();
+    let stop_budget = Deadline::start(Duration::from_millis(500));
     session.shutdown();
-    assert!(stop_started.elapsed() < Duration::from_millis(500));
+    stop_budget.finish();
 }
 
 #[test]
@@ -551,12 +569,12 @@ fn herdr_watcher_rejects_symlink_socket_and_recovers_from_oversized_line() {
     assert!(wait_until_session(&mut session, Duration::from_secs(5), |s| {
         s.source_states.get("herdr") == Some(&SourceRunState::Ready)
     }));
-    assert!(wait_until_cond(Duration::from_secs(3), || {
+    assert!(wait_until_cond(&server, Duration::from_secs(3), || {
         server.status_subscribes().iter().any(|p| p == "%9")
     }));
 
     server.push_raw_status("%9", vec![b'x'; 1_048_600]);
-    assert!(wait_until_cond(Duration::from_secs(5), || {
+    assert!(wait_until_cond(&server, Duration::from_secs(5), || {
         server.lifecycle_subscribes() >= 2
             && server.status_subscribes().iter().filter(|p| *p == "%9").count() >= 2
     }));
@@ -629,7 +647,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
     )));
 
     let mut summary_pipeline = SummaryPipeline::default();
-    let news_started = Instant::now();
+    let news_budget = Deadline::start(Duration::from_millis(50));
     let news_text = prepare_news_broadcast_text(
         &mut summary_pipeline,
         &NewsBroadcastInput {
@@ -648,7 +666,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
             prepared_status: true,
         },
     );
-    assert!(news_started.elapsed() < Duration::from_millis(50));
+    news_budget.finish();
     assert_eq!(news_text, "完成了。");
 
     let (ed_tx, ed_rx) = mpsc::channel();
@@ -674,7 +692,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
     )
     .expect("spawn editorial worker");
 
-    let worker_started = Instant::now();
+    let worker_budget = Deadline::start(Duration::from_millis(100));
     ed_tx
         .send(EditorialCommand::Process {
             request: Box::new(EditorialRequest {
@@ -710,7 +728,7 @@ fn prepared_status_bypasses_editorial_and_summary_llm_calls_even_when_non_isolat
     let audio_cmd = audio_rx
         .recv_timeout(Duration::from_millis(100))
         .expect("expected prompt PlayPrepared without network delay");
-    assert!(worker_started.elapsed() < Duration::from_millis(100));
+    worker_budget.finish();
     match audio_cmd {
         AudioWorkerCommand::PlayPrepared {
             report_id,

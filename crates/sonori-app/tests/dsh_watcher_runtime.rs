@@ -11,15 +11,10 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
-}
+// New fixture frames must clear the watcher's enable-time filter.
+const FIXTURE_EPOCH_MS: i64 = 4_102_444_800_000;
 
 struct TempDirGuard {
     path: PathBuf,
@@ -49,17 +44,11 @@ fn wait_until(
     timeout: Duration,
     mut pred: impl FnMut(&LiveHostSession) -> bool,
 ) -> bool {
-    let deadline = Instant::now() + timeout;
-    loop {
+    let fd = session.runtime.event_wakeup_fd().expect("runtime wake pipe");
+    sonori_macos_sys::poll::poll_until(fd, timeout, || {
         let _ = session.drain_runtime_events();
-        if pred(session) {
-            return true;
-        }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
+        pred(session)
+    })
 }
 
 fn compress_zstd(payload: &[u8]) -> Vec<u8> {
@@ -125,7 +114,7 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
     let mut initial = header_frame("sess-dsh-watch", "/tmp/work/sonori-dsh");
     initial.extend_from_slice(&turn_frame(
         1,
-        now_ms() + 1_000,
+        FIXTURE_EPOCH_MS + 1_000,
         "历史第一轮不应重复播报。",
     ));
     fs::write(&session_path, &initial).expect("write baseline session file");
@@ -162,14 +151,14 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
         "expected dsh Ready, got {:?}",
         session.source_states.get("deepseek-harness")
     );
-    thread::sleep(Duration::from_millis(120));
+    // Ready is emitted only after the baseline scan completes.
     let _ = session.drain_runtime_events();
     assert!(
         session.core.ephemeral.reports.is_empty(),
         "historical turn must not replay on baseline"
     );
 
-    let turn2 = turn_frame(2, now_ms() + 2_000, "第二轮压缩帧已完成。");
+    let turn2 = turn_frame(2, FIXTURE_EPOCH_MS + 2_000, "第二轮压缩帧已完成。");
     let split = turn2.len() / 2;
     assert!(split > 8 && split < turn2.len());
     {
@@ -180,7 +169,26 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
         f.write_all(&turn2[..split]).expect("write first half");
         f.flush().expect("flush first half");
     }
-    thread::sleep(Duration::from_millis(200));
+    // A complete sibling frame acknowledges a scan of the directory containing
+    // the partial frame. Keep the marker out of the session under test.
+    let mut marker = header_frame("scan-marker", "/tmp/work/scan-marker");
+    marker.extend(turn_frame(1, FIXTURE_EPOCH_MS + 2_500, "scan marker"));
+    fs::write(nested_dir.join("z.v4.jsonl.zstd"), marker).unwrap();
+    let fd = session.runtime.event_wakeup_fd().unwrap();
+    assert!(sonori_macos_sys::poll::poll_until(fd, Duration::from_secs(4), || {
+        let mut scanned = false;
+        for event in session.runtime.drain_events() {
+            if let sonori_app::RuntimeEvent::SourceIngest { events, .. } = &event {
+                assert_eq!(events.len(), 1);
+                assert!(events[0].body_text.contains("scan marker"));
+                assert!(!scanned);
+                scanned = true;
+            } else {
+                session.apply_runtime_event(event, FIXTURE_EPOCH_MS / 1000);
+            }
+        }
+        scanned
+    }));
     let _ = session.drain_runtime_events();
     assert!(
         session.core.ephemeral.reports.is_empty(),
@@ -226,7 +234,7 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
             .expect("open append while disabled");
         f.write_all(&turn_frame(
             3,
-            now_ms() + 3_000,
+            FIXTURE_EPOCH_MS + 3_000,
             "停用期间的第三轮不应回放。",
         ))
         .expect("write turn 3");
@@ -244,7 +252,7 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
         "expected Ready after re-enable, got {:?}",
         session.source_states.get("deepseek-harness")
     );
-    thread::sleep(Duration::from_millis(120));
+    // Ready is emitted only after the baseline scan completes.
     let _ = session.drain_runtime_events();
     assert_eq!(
         session.core.ephemeral.reports.len(),
@@ -259,7 +267,7 @@ fn dsh_watcher_runtime_baselines_completes_partial_frames_and_rebaselines_on_tog
             .expect("open append turn 4");
         f.write_all(&turn_frame(
             4,
-            now_ms() + 4_000,
+            FIXTURE_EPOCH_MS + 4_000,
             "重新启用后的第四轮实时播报。",
         ))
         .expect("write turn 4");
@@ -341,7 +349,7 @@ fn dsh_watcher_surfaces_failed_on_invalid_dir_and_recovers_when_replaced_by_dir(
     assert_eq!(session.last_error, None);
 
     let mut bytes = header_frame("sess-recovered", "/tmp/work/sonori-recover");
-    bytes.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "恢复监听后的首轮播报。"));
+    bytes.extend_from_slice(&turn_frame(1, FIXTURE_EPOCH_MS + 1_000, "恢复监听后的首轮播报。"));
     fs::write(dsh_dir.join("rec.v4.jsonl.zstd"), bytes).expect("write session after recovery");
     assert!(
         wait_until(&mut session, Duration::from_secs(4), |s| {
@@ -391,8 +399,8 @@ fn dsh_watcher_ingests_multiple_compressed_frames_in_single_write() {
     );
 
     let mut payload = header_frame("sess-multi-native", "/tmp/work/sonori-multi");
-    payload.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "第一帧必须到达。"));
-    payload.extend_from_slice(&turn_frame(2, now_ms() + 2_000, "第二帧也要到达。"));
+    payload.extend_from_slice(&turn_frame(1, FIXTURE_EPOCH_MS + 1_000, "第一帧必须到达。"));
+    payload.extend_from_slice(&turn_frame(2, FIXTURE_EPOCH_MS + 2_000, "第二帧也要到达。"));
     fs::write(dsh_dir.join("multi.v4.jsonl.zstd"), payload).expect("write multi-frame session");
 
     assert!(
@@ -453,7 +461,7 @@ fn dsh_watcher_emits_after_atomic_rename_same_or_larger_inode() {
 
     let target_path = dsh_dir.join("atomic.v4.jsonl.zstd");
     let mut first = header_frame("sess-atomic-1", "/tmp/work/sonori-atomic");
-    first.extend_from_slice(&turn_frame(1, now_ms() + 1_000, "原子替换前的第一份文件。"));
+    first.extend_from_slice(&turn_frame(1, FIXTURE_EPOCH_MS + 1_000, "原子替换前的第一份文件。"));
     fs::write(&target_path, &first).expect("write initial post-baseline file");
     assert!(
         wait_until(&mut session, Duration::from_secs(4), |s| {
@@ -465,9 +473,9 @@ fn dsh_watcher_emits_after_atomic_rename_same_or_larger_inode() {
 
     let stage_path = temp.path.join("stage.v4.jsonl.zstd");
     let mut second = header_frame("sess-atomic-2", "/tmp/work/sonori-atomic");
-    second.extend_from_slice(&turn_frame(1, now_ms() + 2_000, "原子重命名换新节点后的新会话。"));
+    second.extend_from_slice(&turn_frame(1, FIXTURE_EPOCH_MS + 2_000, "原子重命名换新节点后的新会话。"));
     while second.len() < first.len() {
-        second.extend_from_slice(&turn_frame(2, now_ms() + 3_000, "补充帧以保证体积不小于原文件。"));
+        second.extend_from_slice(&turn_frame(2, FIXTURE_EPOCH_MS + 3_000, "补充帧以保证体积不小于原文件。"));
     }
     fs::write(&stage_path, &second).expect("write stage file");
     fs::rename(&stage_path, &target_path).expect("atomic rename over existing path");

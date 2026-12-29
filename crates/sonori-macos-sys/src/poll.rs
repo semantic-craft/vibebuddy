@@ -77,10 +77,60 @@ pub fn poll_fds(entries: &[PollInterest], timeout_ms: i32) -> io::Result<Vec<Pol
     }
 }
 
+/// Retry a drain operation only when its descriptor signals. A separate
+/// wake pipe caps the entire wait, including streams of unrelated events.
+pub fn poll_until(fd: RawFd, limit: std::time::Duration, mut drain: impl FnMut() -> bool) -> bool {
+    if drain() {
+        return true;
+    }
+    let Ok(timer) = WakePipe::new() else { return false };
+    let interests = [fd, timer.read_raw_fd()].map(|fd| PollInterest { fd, read: true, write: false });
+    let (done, rx) = std::sync::mpsc::channel::<()>();
+    let wake = timer.sender();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            if rx.recv_timeout(limit) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                wake.wake();
+            }
+        });
+        // Dropping the sender disarms the timer before the scope joins it.
+        let _done = done;
+        loop {
+            let Ok(ready) = poll_fds(&interests, -1) else { return false };
+            if ready[1].readable || ready.iter().any(|r| r.hangup_or_err) {
+                return false;
+            }
+            if ready[0].readable && drain() {
+                return true;
+            }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{thread, time::{Duration, Instant}};
+    use std::thread;
+
+    #[test]
+    fn poll_until_rechecks_only_on_wake_and_bounds_a_quiet_pipe() {
+        use std::time::Duration;
+        let pipe = WakePipe::new().unwrap();
+        let mut drains = 0;
+        assert!(poll_until(pipe.read_raw_fd(), Duration::from_secs(1), || {
+            pipe.drain();
+            drains += 1;
+            if drains < 3 {
+                pipe.sender().wake();
+            }
+            drains == 3
+        }));
+        assert!(!poll_until(pipe.read_raw_fd(), Duration::ZERO, || {
+            drains += 1;
+            false
+        }));
+        assert_eq!(drains, 4);
+    }
 
     #[test]
     fn wake_pipe_wakes_poll_from_other_thread_and_drains_cleanly() {
@@ -89,13 +139,10 @@ mod tests {
         assert_eq!(poll_fds(&interest, 0).expect("zero timeout poll"), vec![PollResult { readable: false, writable: false, hangup_or_err: false }]);
 
         let sender = pipe.sender();
-        let start = Instant::now();
-        let t = thread::spawn(move || { thread::sleep(Duration::from_millis(10)); sender.wake(); });
-        let ready = poll_fds(&interest, 1000).expect("blocking poll");
-        let elapsed = start.elapsed();
+        let t = thread::spawn(move || sender.wake());
+        let ready = poll_fds(&interest, 100).expect("blocking poll");
         t.join().expect("join waker thread");
 
-        assert!(elapsed < Duration::from_millis(100), "wake took {:?}", elapsed);
         assert!(ready[0].readable);
 
         pipe.drain();

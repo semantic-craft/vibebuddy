@@ -17,6 +17,27 @@ use sonori_host_api::{
 use std::ffi::{CStr, CString};
 use std::ptr;
 
+fn wait_for_snapshot(
+    rt: *mut sonori_host_api::SonoriRuntime,
+    limit_ms: u64,
+    mut ready: impl FnMut(&WorkbenchSnapshot) -> bool,
+) {
+    let fd = unsafe { sonori_runtime_wakeup_fd(rt) };
+    assert!(fd >= 0);
+    assert!(sonori_macos_sys::poll::poll_until(fd, std::time::Duration::from_millis(limit_ms), || {
+        unsafe { sonori_runtime_poll_revision(rt) };
+        ready(&read_snapshot(rt))
+    }), "snapshot did not settle in {limit_ms}ms");
+}
+
+fn await_isolated_audition(rt: *mut sonori_host_api::SonoriRuntime) {
+    wait_for_snapshot(rt, 2000, |snapshot| {
+        let row = snapshot.settings.voices.providers.iter()
+            .find(|p| p.provider == VoiceProvider::Deepseek).unwrap();
+        matches!(row.connection_state, ProviderConnectionState::IsolatedReady { .. })
+    });
+}
+
 fn read_snapshot(runtime: *mut sonori_host_api::SonoriRuntime) -> WorkbenchSnapshot {
     let raw_ptr = unsafe { sonori_runtime_snapshot_json(runtime) };
     assert!(!raw_ptr.is_null(), "snapshot pointer must not be null");
@@ -395,31 +416,11 @@ fn c_abi_credential_vault_actions_and_error_codes() {
         ),
         SONORI_STATUS_OK
     );
-    let mut openai_after = snap1
-        .settings
-        .voices
-        .providers
-        .iter()
-        .find(|p| p.provider == VoiceProvider::Openai)
-        .cloned()
-        .expect("openai row");
-    for _ in 0..50 {
-        let snap2 = read_snapshot(rt);
-        let candidate = snap2
-            .settings
-            .voices
-            .providers
-            .iter()
-            .find(|p| p.provider == VoiceProvider::Openai)
-            .expect("openai row")
-            .clone();
-        if candidate.connection_state == ProviderConnectionState::NotConnected {
-            openai_after = candidate;
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    assert_eq!(openai_after.connection_state, ProviderConnectionState::NotConnected);
+    wait_for_snapshot(rt, 500, |snapshot| {
+        snapshot.settings.voices.providers.iter()
+            .find(|p| p.provider == VoiceProvider::Openai).expect("openai row")
+            .connection_state == ProviderConnectionState::NotConnected
+    });
 
     let provider_state = |snap: &WorkbenchSnapshot, p: VoiceProvider| {
         snap.settings.voices.providers.iter().find(|r| r.provider == p).unwrap().connection_state.clone()
@@ -442,12 +443,7 @@ fn c_abi_credential_vault_actions_and_error_codes() {
 
     assert_eq!(cred_action_json(rt, json!({ "action": "saveVoiceKey", "provider": "deepseek", "secret": "ds-audition-key" })), SONORI_STATUS_OK);
     assert_eq!(dispatch_json(rt, json!({ "intent": "triggerVoiceProviderAction", "provider": "deepseek", "action": "test" })), SONORI_STATUS_OK);
-    let audition_start = std::time::Instant::now();
-    while !matches!(provider_state(&read_snapshot(rt), VoiceProvider::Deepseek), ProviderConnectionState::IsolatedReady { .. }) {
-        assert!(audition_start.elapsed() < std::time::Duration::from_secs(2));
-        unsafe { sonori_runtime_poll_revision(rt) };
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    await_isolated_audition(rt);
     assert_eq!(cred_action_json(rt, json!({ "action": "refreshCredentials" })), SONORI_STATUS_OK);
     assert!(matches!(provider_state(&read_snapshot(rt), VoiceProvider::Deepseek), ProviderConnectionState::IsolatedReady { .. }));
 
@@ -667,14 +663,13 @@ fn c_abi_mobile_broadcast_drain_test_intent_queue_cap_and_silent_bulletin() {
         SONORI_STATUS_OK
     );
 
-    let start = std::time::Instant::now();
     let mut silent_events = Vec::new();
-    while start.elapsed() < std::time::Duration::from_secs(2) && silent_events.is_empty() {
+    let fd = unsafe { sonori_runtime_wakeup_fd(rt) };
+    assert!(fd >= 0);
+    assert!(sonori_macos_sys::poll::poll_until(fd, std::time::Duration::from_secs(2), || {
         silent_events = drain_mobile_broadcasts(rt);
-        if silent_events.is_empty() {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
+        !silent_events.is_empty()
+    }));
     assert_eq!(silent_events.len(), 1);
     assert_eq!(silent_events[0].id, "silent-mobile-1");
     assert_eq!(silent_events[0].platform, "codex");

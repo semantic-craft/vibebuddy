@@ -1,9 +1,12 @@
+#[path = "../../../../Tests/support/loopback.rs"]
+mod loopback;
+use sonori_macos_sys::{poll_fds, PollInterest};
+
 use super::*;
 use sonori_audio::{base64_encode, parse_provider_response};
 use sonori_contract::GenerationId;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -62,49 +65,35 @@ fn sha1(data: &[u8]) -> [u8; 20] {
     out
 }
 
-fn accept_ws_nonblocking(listener: &TcpListener, release: &AtomicBool) -> Option<TcpStream> {
+fn accept_ws(listener: &TcpListener) -> Option<TcpStream> {
+    let mut stream = loopback::accept(listener);
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 512];
     loop {
-        if release.load(Ordering::SeqCst) {
-            return None;
+        let n = stream.read(&mut tmp).unwrap_or(0);
+        if n == 0 {
+            break;
         }
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                let _ = stream.set_nonblocking(false);
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-                let mut buf = Vec::new();
-                let mut tmp = [0u8; 512];
-                while !release.load(Ordering::SeqCst) {
-                    let n = stream.read(&mut tmp).unwrap_or(0);
-                    if n == 0 {
-                        break;
-                    }
-                    buf.extend_from_slice(&tmp[..n]);
-                    if buf.windows(4).any(|w| w == b"\r\n\r\n") {
-                        break;
-                    }
-                }
-                let req = String::from_utf8_lossy(&buf);
-                let key = req.lines().find_map(|l| {
-                    let (k, v) = l.split_once(':')?;
-                    k.trim()
-                        .eq_ignore_ascii_case("sec-websocket-key")
-                        .then(|| v.trim().to_string())
-                })?;
-                let accept = base64_encode(&sha1(
-                    format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
-                ));
-                let resp = format!(
-                    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
-                );
-                let _ = stream.write_all(resp.as_bytes());
-                return Some(stream);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            Err(_) => return None,
+        buf.extend_from_slice(&tmp[..n]);
+        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
         }
     }
+    let req = String::from_utf8_lossy(&buf);
+    let key = req.lines().find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        k.trim()
+            .eq_ignore_ascii_case("sec-websocket-key")
+            .then(|| v.trim().to_string())
+    })?;
+    let accept = base64_encode(&sha1(
+        format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
+    ));
+    let resp = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+    );
+    let _ = stream.write_all(resp.as_bytes());
+    Some(stream)
 }
 
 fn write_ws_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) {
@@ -244,13 +233,10 @@ fn edge_403_retries_at_most_once_and_persists_learned_clock_skew() {
 fn qwen_ws_early_task_failed_stops_before_continue_task() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
     let frames_seen = Arc::new(Mutex::new(Vec::new()));
     let frames_srv = Arc::clone(&frames_seen);
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_ws_nonblocking(&listener, &release_srv) else {
+        let Some(mut stream) = accept_ws(&listener) else {
             return;
         };
         if let Some(first) = read_ws_frame_text(&mut stream) {
@@ -282,7 +268,6 @@ fn qwen_ws_early_task_failed_stops_before_continue_task() {
     let spec = build_provider_request(&cfg).unwrap();
     let url = format!("ws://127.0.0.1:{port}/api-ws/v1/inference");
     let resp = execute_ws_wire_request(&url, &spec, &|| false).unwrap();
-    release.store(true, Ordering::SeqCst);
     srv.join().unwrap();
 
     let err = parse_provider_response(VoiceProvider::Qwen, &resp).unwrap_err();
@@ -297,11 +282,8 @@ fn qwen_ws_early_task_failed_stops_before_continue_task() {
 fn qwen_ws_aborts_when_binary_audio_exceeds_single_chunk_limit() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_ws_nonblocking(&listener, &release_srv) else {
+        let Some(mut stream) = accept_ws(&listener) else {
             return;
         };
         let _ = read_ws_frame_text(&mut stream);
@@ -334,7 +316,6 @@ fn qwen_ws_aborts_when_binary_audio_exceeds_single_chunk_limit() {
     let spec = build_provider_request(&cfg).unwrap();
     let url = format!("ws://127.0.0.1:{port}/api-ws/v1/inference");
     let res = execute_ws_wire_request(&url, &spec, &|| false);
-    release.store(true, Ordering::SeqCst);
     srv.join().unwrap();
 
     assert_eq!(res, Err("excessiveAudio".into()));
@@ -393,11 +374,8 @@ fn qwen_multi_chunk_assigns_unique_per_chunk_request_ids() {
 fn abrupt_tcp_drop_propagates_transport_error_instead_of_stream_interrupted() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    listener.set_nonblocking(true).unwrap();
-    let release = Arc::new(AtomicBool::new(false));
-    let release_srv = Arc::clone(&release);
     let srv = std::thread::spawn(move || {
-        let Some(mut stream) = accept_ws_nonblocking(&listener, &release_srv) else {
+        let Some(mut stream) = accept_ws(&listener) else {
             return;
         };
         let _ = read_ws_frame_text(&mut stream);
@@ -424,7 +402,6 @@ fn abrupt_tcp_drop_propagates_transport_error_instead_of_stream_interrupted() {
     let spec = build_provider_request(&cfg).unwrap();
     let url = format!("ws://127.0.0.1:{port}/edge");
     let res = execute_ws_wire_request(&url, &spec, &|| false);
-    release.store(true, Ordering::SeqCst);
     srv.join().unwrap();
 
     assert_eq!(res, Err("transport".into()));

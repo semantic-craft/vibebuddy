@@ -56,7 +56,7 @@ fn host_shell_machine_matches_golden_activation_and_capsule_vectors() {
             case.description
         );
         assert_eq!(
-            machine.key_window, case.expected_key_window,
+            machine.key_window(), case.expected_key_window,
             "key_window mismatch in {}",
             case.description
         );
@@ -75,17 +75,17 @@ fn host_shell_machine_matches_golden_activation_and_capsule_vectors() {
             machine.step(HostTransition::SetManualDoNotDisturb { enabled: true });
         }
         assert_eq!(
-            machine.capsule.is_visible, case.expected_visible,
+            machine.capsule_snapshot().is_visible, case.expected_visible,
             "capsule visibility mismatch in {}",
             case.description
         );
         assert_eq!(
-            machine.key_window, case.expected_key_window,
+            machine.key_window(), case.expected_key_window,
             "capsule altered key_window in {}",
             case.description
         );
-        assert_eq!(machine.capsule.can_become_key(), case.can_become_key);
-        assert_eq!(machine.capsule.can_become_main(), case.can_become_main);
+        assert_eq!(machine.capsule_snapshot().can_become_key(), case.can_become_key);
+        assert_eq!(machine.capsule_snapshot().can_become_main(), case.can_become_main);
         assert_eq!(
             CapsulePanelState::style_mask(),
             CapsulePanelState::STYLE_MASK_NONACTIVATING_PANEL
@@ -109,7 +109,7 @@ fn reopening_open_lineup_window_reuses_same_instance_id() {
         window: ShellWindowId::Lineup,
     });
     assert_eq!(machine.window_instance_id(ShellWindowId::Lineup), first_id);
-    assert_eq!(machine.visible_windows.len(), 1);
+    assert_eq!(machine.visible_windows().len(), 1);
 }
 
 #[test]
@@ -120,18 +120,18 @@ fn onboarding_window_and_menu_panel_preserve_shell_invariants() {
         window: ShellWindowId::Onboarding,
     });
     assert_eq!(machine.activation_policy(), ActivationPolicy::Regular);
-    assert_eq!(machine.key_window, Some(ShellWindowId::Onboarding));
+    assert_eq!(machine.key_window(), Some(ShellWindowId::Onboarding));
     machine.step(HostTransition::CloseWindow {
         window: ShellWindowId::Onboarding,
     });
     assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
-    assert_eq!(machine.key_window, None);
+    assert_eq!(machine.key_window(), None);
 
     assert!(!machine.is_menu_panel_open());
     assert!(machine.toggle_menu_panel());
     assert!(machine.is_menu_panel_open());
     assert_eq!(machine.activation_policy(), ActivationPolicy::Accessory);
-    assert_eq!(machine.key_window, None);
+    assert_eq!(machine.key_window(), None);
     assert!(machine
         .window_instance_id(ShellWindowId::MenuPanelPreview)
         .is_some());
@@ -155,7 +155,7 @@ fn opening_lineup_or_settings_auto_dismisses_menu_panel_and_elevates_activation_
     });
     assert_eq!(policy, ActivationPolicy::Regular);
     assert!(!machine.is_menu_panel_open());
-    assert_eq!(machine.key_window, Some(ShellWindowId::Lineup));
+    assert_eq!(machine.key_window(), Some(ShellWindowId::Lineup));
 
     machine.step(HostTransition::CloseWindow {
         window: ShellWindowId::Lineup,
@@ -169,7 +169,7 @@ fn opening_lineup_or_settings_auto_dismisses_menu_panel_and_elevates_activation_
     });
     assert_eq!(policy, ActivationPolicy::Regular);
     assert!(!machine.is_menu_panel_open());
-    assert_eq!(machine.key_window, Some(ShellWindowId::Settings));
+    assert_eq!(machine.key_window(), Some(ShellWindowId::Settings));
 
     machine.step(HostTransition::SelectSettingsTab {
         tab: SettingsTabId::Platforms,
@@ -217,12 +217,12 @@ fn capsule_auto_dismiss_enforces_4s_timer_generation_superseding_and_manual_dnd(
         false,
         100,
     );
-    assert!(machine.capsule.is_visible);
-    assert_eq!(machine.capsule.source_platform.as_deref(), Some("codex"));
-    assert_eq!(machine.key_window, Some(ShellWindowId::Lineup));
+    assert!(machine.capsule_snapshot().is_visible);
+    assert_eq!(machine.capsule_snapshot().source_platform.as_deref(), Some("codex"));
+    assert_eq!(machine.key_window(), Some(ShellWindowId::Lineup));
     assert_eq!(machine.frontmost_pid, 9001);
     assert!(!machine.expire_capsule_if_due(gen1, 103));
-    assert!(machine.capsule.is_visible);
+    assert!(machine.capsule_snapshot().is_visible);
 
     let gen2 = machine.show_capsule_with_auto_dismiss(
         "Antigravity · sonori",
@@ -233,15 +233,15 @@ fn capsule_auto_dismiss_enforces_4s_timer_generation_superseding_and_manual_dnd(
     );
     assert_ne!(gen1, gen2);
     assert!(!machine.expire_capsule_if_due(gen1, 105));
-    assert!(machine.capsule.is_visible);
+    assert!(machine.capsule_snapshot().is_visible);
     assert_eq!(
-        machine.capsule.speaker_title,
+        machine.capsule_snapshot().speaker_title,
         "Antigravity · sonori".to_string()
     );
 
     assert!(!machine.expire_capsule_if_due(gen2, 105));
     assert!(machine.expire_capsule_if_due(gen2, 106));
-    assert!(!machine.capsule.is_visible);
+    assert!(!machine.capsule_snapshot().is_visible);
     assert!(!machine.expire_capsule_if_due(gen2, 110));
 
     let gen3 = machine.show_capsule_with_auto_dismiss(
@@ -251,9 +251,9 @@ fn capsule_auto_dismiss_enforces_4s_timer_generation_superseding_and_manual_dnd(
         true,
         200,
     );
-    assert!(!machine.capsule.is_visible);
+    assert!(!machine.capsule_snapshot().is_visible);
     assert!(!machine.expire_capsule_if_due(gen3, 210));
-    assert_eq!(machine.key_window, Some(ShellWindowId::Lineup));
+    assert_eq!(machine.key_window(), Some(ShellWindowId::Lineup));
     assert_eq!(machine.frontmost_pid, 9001);
 }
 
@@ -334,4 +334,21 @@ fn user_intent_and_playback_transition_use_camel_case_fields() {
     let eff = DomainEffect::StopPlayback;
     let eff_json = serde_json::to_string(&eff).expect("serialize stop effect");
     assert!(eff_json.contains("\"effect\":\"stopPlayback\""));
+}
+
+#[test]
+fn closing_lineup_clears_search_and_rejects_late_key_notifications() {
+    let mut shell = HostShellMachine::default();
+    for window in [ShellWindowId::Settings, ShellWindowId::Lineup] {
+        shell.step(HostTransition::OpenWindow { window });
+    }
+    shell.step(HostTransition::TriggerShortcut { shortcut: ShellShortcut::Search });
+    assert!(shell.is_search_focused());
+    shell.window_became_key(ShellWindowId::Settings);
+    assert_eq!(shell.key_window(), Some(ShellWindowId::Settings));
+    shell.step(HostTransition::CloseWindow { window: ShellWindowId::Lineup });
+    shell.window_became_key(ShellWindowId::Lineup);
+    assert!(!shell.is_search_focused());
+    assert_eq!(shell.key_window(), Some(ShellWindowId::Settings));
+    assert_eq!(shell.visible_windows().collect::<Vec<_>>(), [ShellWindowId::Settings]);
 }

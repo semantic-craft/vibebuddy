@@ -1,19 +1,11 @@
 pub mod audio_worker;
 pub mod audio_ws;
-pub mod bootstrap;
-pub mod cli;
 pub mod credentials;
-pub mod dsh_watcher;
-pub mod editorial;
-pub mod herdr_watcher;
 pub mod lifecycle;
 pub mod persistence;
 pub mod runtime;
 mod messages;
-mod watcher;
 pub mod session;
-pub mod smoke;
-pub mod source_watchers;
 pub mod updater;
 pub mod voice_locale;
 
@@ -23,6 +15,10 @@ mod tests;
 mod tests_delivery;
 #[cfg(test)]
 mod tests_styles;
+
+pub use lifecycle::{cli, smoke};
+pub use persistence::bootstrap;
+pub use runtime::{editorial, source_watchers};
 
 pub use audio_worker::{
     spawn_audio_worker, AudioWorkerCommand, BoundedCancelledReports, PlaybackCancellation,

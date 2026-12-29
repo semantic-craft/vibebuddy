@@ -175,7 +175,7 @@ final class MenuBarPanelTests: XCTestCase {
         XCTAssertFalse(bridge.snapshot.menuBar.isPanelOpen)
     }
 
-    func testStaleDeactivationTaskDoesNotDismissReopenedMenuBarPanel() throws {
+    func testStaleDeactivationTaskDoesNotDismissReopenedMenuBarPanel() async throws {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         defer { bridge.shutdown() }
         let panel = MenuBarPanel(bridge: bridge)
@@ -184,7 +184,9 @@ final class MenuBarPanelTests: XCTestCase {
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
         panel.setTransientMonitoringActive(false)
         panel.setTransientMonitoringActive(true)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
         XCTAssertTrue(panel.isVisible)
         panel.orderOut(nil)
     }

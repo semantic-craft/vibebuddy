@@ -314,7 +314,22 @@ fn c_abi_silent_bulletin_stop_playback_does_not_overwrite_skipped_with_played() 
         sonori_contract::ReportPlaybackState::Skipped
     );
 
-    std::thread::sleep(std::time::Duration::from_millis(120));
+    // Exercise a late completion explicitly, then fence the audio queue with
+    // an isolated audition submitted after StopPlayback.
+    assert_eq!(dispatch_json(rt, json!({
+        "intent": "playbackTransition",
+        "transition": sonori_contract::PlaybackTransition::Finished {
+            report_id: "rep-silent-1".into(),
+            generation: sonori_contract::GenerationId(1),
+        }
+    })), SONORI_STATUS_OK);
+    assert_eq!(super::cred_action_json(rt, json!({
+        "action": "saveVoiceKey", "provider": "deepseek", "secret": "fixture"
+    })), SONORI_STATUS_OK);
+    assert_eq!(dispatch_json(rt, json!({
+        "intent": "triggerVoiceProviderAction", "provider": "deepseek", "action": "test"
+    })), SONORI_STATUS_OK);
+    super::await_isolated_audition(rt);
 
     let snap_after_wait = read_snapshot(rt);
     assert_eq!(

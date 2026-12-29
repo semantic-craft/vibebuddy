@@ -1,6 +1,22 @@
 use super::*;
 use sonori_audio::{base64_encode, decode_audio_to_pcm24k_mono};
 
+fn execute_cloud_tts_job<F: Fn() -> bool>(
+    provider: VoiceProvider,
+    job: &SynthesisJob<'_, F>,
+    synthesize: impl FnMut(&ProviderWireSpec, &F) -> Result<ProviderWireResponse, String>,
+    play: impl FnMut(&[u8], f32) -> Result<bool, String>,
+) -> Result<bool, String> {
+    crate::audio_ws::execute_cloud_tts_job_with_clock(
+        provider,
+        job,
+        &Mutex::new(0.0),
+        || 1_794_103_200.0,
+        synthesize,
+        play,
+    )
+}
+
 #[test]
 fn deepseek_plays_all_text_and_never_masks_failed_synthesis() {
     let text = "这是一段需要完整朗读的回报。".repeat(30);

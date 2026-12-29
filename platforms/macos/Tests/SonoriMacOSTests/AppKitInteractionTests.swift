@@ -5,9 +5,11 @@ import XCTest
 @MainActor
 final class AppKitInteractionTests: XCTestCase {
     private func waitUntil(_ ready: () -> Bool) async throws {
-        let timeout = ContinuousClock.now + .seconds(5)
-        while !ready(), ContinuousClock.now < timeout {
-            try await Task.sleep(for: .milliseconds(10))
+        for _ in 0..<256 {
+            if ready() { return }
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.async { continuation.resume() }
+            }
         }
         XCTAssertTrue(ready())
     }
@@ -134,9 +136,10 @@ final class AppKitInteractionTests: XCTestCase {
         field.stringValue = "先说结论"
         NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
         XCTAssertTrue(field.model.hasPendingEdit)
+        let pending = try XCTUnwrap(field.model.debounceTask)
         reset.performClick(nil)
         XCTAssertFalse(field.model.hasPendingEdit)
-        try await Task.sleep(for: .milliseconds(250))
+        await pending.value
         XCTAssertEqual(overridden(), false)
         XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "")
         XCTAssertEqual(field.stringValue, "")
@@ -150,6 +153,7 @@ final class AppKitInteractionTests: XCTestCase {
         let field = try XCTUnwrap(findView("sonori.drawer.persona.customCue", in: tab) as? DebouncedTextField)
         field.stringValue = "先说结论"
         NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+        let pending = try XCTUnwrap(field.model.debounceTask)
         try bridge.dispatch(.setSpeakerVolume(speaker: cueSpeaker, volumeMilli: 630))
         tab.render(bridge.voiceDrawerStore.value.viewModel)
         XCTAssertEqual(field.stringValue, "先说结论")
@@ -158,7 +162,7 @@ final class AppKitInteractionTests: XCTestCase {
         tab.render(bridge.voiceDrawerStore.value.viewModel)
         XCTAssertEqual(field.stringValue, "")
         XCTAssertFalse(field.model.hasPendingEdit)
-        try await Task.sleep(for: .milliseconds(250))
+        await pending.value
         XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "")
     }
 
@@ -195,7 +199,7 @@ final class AppKitInteractionTests: XCTestCase {
         let before = filter.label(forSegment: 0)
         let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/focus")
         try bridge.dispatch(.ingestReport(reportId: "focus", speaker: speaker,
-                                          isOpening: false, bodyText: "完成", occurredAtSecs: Int64(Date().timeIntervalSince1970)))
+                                          isOpening: false, bodyText: "完成", occurredAtSecs: 4_102_444_800))
         let after = bridge.lineupStore.value.viewModel.activeCountTitle
         XCTAssertNotEqual(before, after)
         try await waitUntil { (findView(id, in: root) as? NSSegmentedControl)?.label(forSegment: 0) == after }
@@ -220,7 +224,7 @@ final class AppKitInteractionTests: XCTestCase {
             let before = bridge.lineupStore.value.viewModel.allSpeakersCount
             let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/\(id)")
             try bridge.dispatch(.ingestReport(reportId: id, speaker: speaker, isOpening: false,
-                                              bodyText: "完成", occurredAtSecs: Int64(Date().timeIntervalSince1970)))
+                                              bodyText: "完成", occurredAtSecs: 4_102_444_800))
             let vm = bridge.lineupStore.value.viewModel
             XCTAssertEqual(vm.allSpeakersCount, before + 1)
             let item = try XCTUnwrap(vm.platforms.first { $0.id == "codex" })

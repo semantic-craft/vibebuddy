@@ -1,4 +1,8 @@
 #[cfg(target_os = "macos")]
+#[path = "../../../Tests/support/main_loop.rs"]
+mod main_loop;
+
+#[cfg(target_os = "macos")]
 fn main() {
     use sonori_macos_sys::{
         AvSpeechEngine, NativeEventLoopBridge, PlaybackOutcome, SystemVoiceParams,
@@ -7,20 +11,9 @@ fn main() {
         atomic::{AtomicBool, Ordering},
         mpsc, Arc,
     };
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    fn pump_until<T>(rx: &mpsc::Receiver<T>, deadline: Instant) -> T {
-        loop {
-            if let Ok(value) = rx.try_recv() {
-                return value;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "native speech callback timed out"
-            );
-            NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(10));
-        }
-    }
+    use main_loop::pump_until;
 
     let voice = "com.apple.voice.compact.en-US.Samantha";
     let mut params =
@@ -38,7 +31,7 @@ fn main() {
             )
             .unwrap();
     });
-    let started = pump_until(&started_rx, Instant::now() + Duration::from_secs(20));
+    let started = pump_until(&started_rx, Duration::from_secs(20));
     assert_eq!(started.voice_identifier, voice);
     assert!((started.rate - 0.55).abs() < 0.001);
     assert!((started.pitch_multiplier - 2_f32.powf(4.0 / 12.0)).abs() < 0.001);
@@ -47,7 +40,7 @@ fn main() {
         done_rx.try_recv().is_err(),
         "completion preceded the real final utterance callback"
     );
-    let outcome = pump_until(&done_rx, Instant::now() + Duration::from_secs(30));
+    let outcome = pump_until(&done_rx, Duration::from_secs(30));
     assert_eq!(outcome, Ok(PlaybackOutcome::Finished));
     worker.join().unwrap();
     println!("PASS actual didStart voice={} rate={} pitch={} volume={}; final didFinish completed both chunks", started.voice_identifier, started.rate, started.pitch_multiplier, started.volume);
@@ -75,14 +68,14 @@ fn main() {
             ))
             .unwrap();
     });
-    pump_until(&started_rx, Instant::now() + Duration::from_secs(20));
+    pump_until(&started_rx, Duration::from_secs(20));
     assert!(
         done_rx.try_recv().is_err(),
         "long utterance completed before cancellation"
     );
     cancel.store(true, Ordering::SeqCst);
     assert_eq!(
-        pump_until(&done_rx, Instant::now() + Duration::from_secs(10)),
+        pump_until(&done_rx, Duration::from_secs(10)),
         Ok(PlaybackOutcome::Cancelled)
     );
     worker.join().unwrap();
@@ -105,7 +98,7 @@ fn main() {
         )
         .unwrap();
     });
-    assert!(pump_until(&rx, Instant::now() + Duration::from_secs(10)).is_err());
+    assert!(pump_until(&rx, Duration::from_secs(10)).is_err());
     worker.join().unwrap();
     NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(10));
     println!("PASS unavailable selected voice fails without default voice playback");
@@ -132,7 +125,7 @@ fn main() {
             .unwrap();
     });
     assert_eq!(
-        pump_until(&done_rx, Instant::now() + Duration::from_secs(5)),
+        pump_until(&done_rx, Duration::from_secs(5)),
         Ok(PlaybackOutcome::Cancelled)
     );
     worker.join().unwrap();
@@ -141,7 +134,7 @@ fn main() {
     }
     println!("PASS immediate pre-start cancel terminates without hanging");
 
-    for delay_ms in [0_u64, 1, 3, 5] {
+    for cancel_check in [0, 1, 3, 5] {
         let params = SystemVoiceParams::build(
             voice,
             "Short race window cancellation must terminate cleanly.",
@@ -150,26 +143,25 @@ fn main() {
             0,
         )
         .unwrap();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let worker_cancel = Arc::clone(&cancel);
         let (done_tx, done_rx) = mpsc::channel();
         let worker = std::thread::spawn(move || {
+            let checks = std::cell::Cell::new(0);
             done_tx
                 .send(AvSpeechEngine::new().speak_interruptible(
                     &params,
-                    &|| worker_cancel.load(Ordering::SeqCst),
+                    &|| {
+                        let count = checks.get();
+                        checks.set(count + 1);
+                        count >= cancel_check
+                    },
                     |_| {},
                 ))
                 .unwrap();
         });
-        if delay_ms > 0 {
-            std::thread::sleep(Duration::from_millis(delay_ms));
-        }
-        cancel.store(true, Ordering::SeqCst);
-        let outcome = pump_until(&done_rx, Instant::now() + Duration::from_secs(5));
+        let outcome = pump_until(&done_rx, Duration::from_secs(5));
         assert!(
             matches!(outcome, Ok(PlaybackOutcome::Cancelled) | Ok(PlaybackOutcome::Finished)),
-            "unexpected race cancel outcome at {delay_ms}ms: {outcome:?}"
+            "unexpected race cancel outcome at check {cancel_check}: {outcome:?}"
         );
         worker.join().unwrap();
         for _ in 0..10 {

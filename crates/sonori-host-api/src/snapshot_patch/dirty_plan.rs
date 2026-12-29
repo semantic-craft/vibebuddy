@@ -1,6 +1,5 @@
-use super::PreStepSnapshot;
+use super::StepSnapshot;
 use crate::intent::{HostIntentEnvelope, WorkbenchUiIntent};
-use crate::state::HostRuntimeCore;
 use sonori_contract::{
     canonical_platforms_slice, ShellShortcut, ShellWindowId, SpeakerIdentity, SpeakerPolicy,
     UserIntent,
@@ -24,32 +23,41 @@ pub(crate) struct IntentDirtyPlan {
 
 impl IntentDirtyPlan {
     pub(crate) fn for_envelope(
-        core: &HostRuntimeCore,
-        pre: &PreStepSnapshot,
+        pre: &StepSnapshot,
         envelope: &HostIntentEnvelope,
     ) -> Self {
         let mut p = Self::default();
         match envelope {
             HostIntentEnvelope::Contract(intent) => p.fill_user_intent(pre, intent),
-            HostIntentEnvelope::Workbench(ui) => p.fill_workbench_intent(core, pre, ui),
+            HostIntentEnvelope::Workbench(ui) => p.fill_workbench_intent(pre, ui),
         }
         p
     }
 
-    fn mark_quiet_toggle(&mut self, pre: &PreStepSnapshot) {
+    fn mark_pause(&mut self, pre: &StepSnapshot) {
+        self.menu_bar = true;
+        self.now_playing = true;
+        // Pausing requeues Playing reports without changing the queue length.
+        self.recent_deliveries = pre.queued_len > 0;
+        self.onboarding = true;
+    }
+
+    fn mark_silenced_playback(&mut self, pre: &StepSnapshot) {
+        self.now_playing = pre.queued_len > 0 || pre.has_failure;
+        self.recent_deliveries = self.now_playing;
+        self.lineup_wall = pre.queued_len > 0;
+    }
+
+    fn mark_quiet_toggle(&mut self, pre: &StepSnapshot) {
         self.menu_bar = true;
         self.onboarding = true;
-        if pre.queued_len > 0 {
-            self.now_playing = true;
-            self.recent_deliveries = true;
-            self.lineup_wall = true;
-        }
+        self.mark_silenced_playback(pre);
         if pre.bulletin_shows_entries {
             self.bulletin = true;
         }
     }
 
-    fn mark_speaker_config(&mut self, pre: &PreStepSnapshot, speaker: &SpeakerIdentity) {
+    fn mark_speaker_config(&mut self, pre: &StepSnapshot, speaker: &SpeakerIdentity) {
         self.probed_speaker = Some(speaker.clone());
         self.lineup_wall = true;
         self.voice_drawer = true;
@@ -59,14 +67,10 @@ impl IntentDirtyPlan {
         }
     }
 
-    fn fill_user_intent(&mut self, pre: &PreStepSnapshot, intent: &UserIntent) {
+    fn fill_user_intent(&mut self, pre: &StepSnapshot, intent: &UserIntent) {
         match intent {
             UserIntent::ToggleQuiet { .. } => self.mark_quiet_toggle(pre),
-            UserIntent::SetPaused { .. } | UserIntent::TogglePause => {
-                self.menu_bar = true;
-                self.now_playing = true;
-                self.onboarding = true;
-            }
+            UserIntent::SetPaused { .. } | UserIntent::TogglePause => self.mark_pause(pre),
             UserIntent::SkipPlayback | UserIntent::RetryReport { .. } => {
                 self.menu_bar = true;
                 self.now_playing = true;
@@ -150,12 +154,8 @@ impl IntentDirtyPlan {
                 self.menu_bar = true;
                 self.bulletin = true;
                 self.settings = true;
-                if pre.queued_len > 0 {
-                    self.now_playing = true;
-                    self.recent_deliveries = true;
-                    self.lineup_wall = true;
-                    self.onboarding = true;
-                }
+                self.mark_silenced_playback(pre);
+                self.onboarding = pre.queued_len > 0;
             }
             UserIntent::SetBulletinSurface { .. }
             | UserIntent::SetBulletinCapacity { .. }
@@ -193,8 +193,7 @@ impl IntentDirtyPlan {
 
     fn fill_workbench_intent(
         &mut self,
-        core: &HostRuntimeCore,
-        pre: &PreStepSnapshot,
+        pre: &StepSnapshot,
         ui: &WorkbenchUiIntent,
     ) {
         match ui {
@@ -239,11 +238,7 @@ impl IntentDirtyPlan {
                 ShellShortcut::SettingsOpen => {
                     self.explicit_open = Some(ShellWindowId::Settings);
                 }
-                ShellShortcut::PlaybackTogglePause => {
-                    self.menu_bar = true;
-                    self.now_playing = true;
-                    self.onboarding = true;
-                }
+                ShellShortcut::PlaybackTogglePause => self.mark_pause(pre),
                 ShellShortcut::PlaybackSkip => {
                     self.menu_bar = true;
                     self.now_playing = true;
@@ -265,12 +260,7 @@ impl IntentDirtyPlan {
                 self.lineup_wall = true;
                 self.voice_drawer = true;
                 self.onboarding = true;
-                if core
-                    .session
-                    .machine
-                    .visible_windows
-                    .contains(&ShellWindowId::Settings)
-                {
+                if pre.settings_visible() {
                     self.settings = true;
                 }
             }

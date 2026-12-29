@@ -16,10 +16,9 @@ final class MenuBarCorrectnessTests: XCTestCase {
         }
     }
 
-    private func drainAppKitEvents(duration: TimeInterval = 0.03) {
+    private func drainAppKitEvents() {
         let app = NSApplication.shared
-        let deadline = Date().addingTimeInterval(duration)
-        while let event = app.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) {
+        while let event = app.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
             app.sendEvent(event)
         }
     }
@@ -36,10 +35,9 @@ final class MenuBarCorrectnessTests: XCTestCase {
 
     // Flushing the local transaction can precede WindowServer publishing the window.
     private func waitForPresentation(of windowNumber: Int) -> [String: Any]? {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while ContinuousClock.now < deadline {
+        for _ in 0..<200 {
             if let entry = windowServerEntry(for: windowNumber) { return entry }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            CFRunLoopRunInMode(.defaultMode, 0.01, true)
         }
         return windowServerEntry(for: windowNumber)
     }

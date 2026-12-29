@@ -349,65 +349,36 @@ mod tests {
         assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 
+    fn accept_request(listener: TcpListener, read_limit: Duration) -> std::net::TcpStream {
+        use std::os::fd::AsRawFd;
+        let incoming = crate::PollInterest { fd: listener.as_raw_fd(), read: true, write: false };
+        assert!(crate::poll_fds(&[incoming], 3000).unwrap()[0].readable, "no HTTP client");
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(read_limit)).unwrap();
+        assert!(stream.read(&mut [0; 1024]).unwrap() > 0);
+        stream
+    }
+
     #[test]
     fn http_client_cancels_stalled_request_when_should_stop_flips() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
         let port = listener.local_addr().unwrap().port();
-        listener.set_nonblocking(true).unwrap();
-        let accepted = std::sync::Arc::new(AtomicBool::new(false));
-        let release_server = std::sync::Arc::new(AtomicBool::new(false));
-        let accepted_srv = accepted.clone();
-        let release_clone = release_server.clone();
-        let server_thread = std::thread::spawn(move || {
-            let mut stream = loop {
-                if release_clone.load(Ordering::SeqCst) {
-                    return;
-                }
-                match listener.accept() {
-                    Ok((s, _)) => break s,
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    Err(_) => return,
-                }
-            };
-            let _ = stream.set_nonblocking(false);
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut buf = [0u8; 1024];
-            let _ = stream.read(&mut buf);
-            accepted_srv.store(true, Ordering::SeqCst);
-            while !release_clone.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        });
+        let (done, stopped) = std::sync::mpsc::channel();
         let stop = AtomicBool::new(false);
-        let cancelled_at = std::sync::Mutex::new(None);
-        let res = std::thread::scope(|s| {
-            s.spawn(|| {
-                let wait_start = Instant::now();
-                while !accepted.load(Ordering::SeqCst) {
-                    if wait_start.elapsed() > Duration::from_secs(3) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                std::thread::sleep(Duration::from_millis(20));
-                *cancelled_at.lock().unwrap() = Some(Instant::now());
-                stop.store(true, Ordering::SeqCst);
+        std::thread::scope(|s| {
+            let flag = &stop;
+            s.spawn(move || {
+                let _stream = accept_request(listener, Duration::from_secs(2));
+                flag.store(true, Ordering::SeqCst);
+                stopped.recv_timeout(Duration::from_millis(400)).expect("prompt HTTP cancellation");
             });
             let url = format!("http://127.0.0.1:{port}/slow");
-            MacosHttpClient::execute_interruptible(&url, "POST", &[], b"{}", 15.0, || {
+            let res = MacosHttpClient::execute_interruptible(&url, "POST", &[], b"{}", 15.0, || {
                 stop.load(Ordering::SeqCst)
-            })
+            });
+            done.send(()).unwrap();
+            assert!(res.is_err(), "expected cancellation error, got {res:?}");
         });
-        let elapsed = cancelled_at.lock().unwrap().unwrap().elapsed();
-        release_server.store(true, Ordering::SeqCst);
-        let _ = server_thread.join();
-        assert!(res.is_err(), "expected cancellation error, got {res:?}");
-        assert!(
-            elapsed < Duration::from_millis(400),
-            "cancellation took too long: {elapsed:?}"
-        );
     }
 
     #[test]
@@ -506,93 +477,60 @@ mod tests {
     fn http_client_enforces_per_request_timeout_below_session_default() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
         let port = listener.local_addr().unwrap().port();
-        listener.set_nonblocking(true).unwrap();
-        let release = std::sync::Arc::new(AtomicBool::new(false));
-        let release_srv = std::sync::Arc::clone(&release);
-        let server_thread = std::thread::spawn(move || {
-            let mut stream = loop {
-                if release_srv.load(Ordering::SeqCst) {
-                    return;
-                }
-                match listener.accept() {
-                    Ok((s, _)) => break s,
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    Err(_) => return,
-                }
-            };
-            let _ = stream.set_nonblocking(false);
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut buf = [0u8; 512];
-            let _ = stream.read(&mut buf);
-            while !release_srv.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(10));
-            }
+        let (release, hold) = mpsc::channel::<()>();
+        let server = std::thread::spawn(move || {
+            let _stream = accept_request(listener, Duration::from_secs(2));
+            let _ = hold.recv();
         });
-
-        let started = Instant::now();
-        let url = format!("http://127.0.0.1:{port}/timeout");
-        let err = MacosHttpClient::execute(&url, "GET", &[], &[], 0.25)
+        let (done, completion) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let url = format!("http://127.0.0.1:{port}/timeout");
+            done.send(MacosHttpClient::execute(&url, "GET", &[], &[], 0.25)).unwrap();
+        });
+        let err = completion.recv_timeout(Duration::from_secs(3))
+            .expect("per-request timeout exceeded bound")
             .expect_err("stalled request must time out");
-        let elapsed = started.elapsed();
-        release.store(true, Ordering::SeqCst);
-        server_thread.join().unwrap();
+        drop(release);
+        worker.join().unwrap();
+        server.join().unwrap();
         assert!(err.starts_with("timedOut:"), "expected timedOut error, got {err}");
-        assert!(
-            elapsed < Duration::from_secs(3),
-            "per-request timeout took too long: {elapsed:?}"
-        );
     }
 
     #[test]
     fn http_client_enforces_total_wall_clock_timeout_on_drip_feed_response() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
         let port = listener.local_addr().unwrap().port();
-        listener.set_nonblocking(true).unwrap();
-        let release = std::sync::Arc::new(AtomicBool::new(false));
-        let release_srv = std::sync::Arc::clone(&release);
+        let (signal, rx) = mpsc::channel();
         let server_thread = std::thread::spawn(move || {
-            let mut stream = loop {
-                if release_srv.load(Ordering::SeqCst) {
-                    return;
-                }
-                match listener.accept() {
-                    Ok((s, _)) => break s,
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    Err(_) => return,
-                }
-            };
-            let _ = stream.set_nonblocking(false);
-            let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-            let mut buf = [0u8; 512];
-            let _ = stream.read(&mut buf);
+            let mut stream = accept_request(listener, Duration::from_millis(500));
             let head = b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 10000\r\nConnection: close\r\n\r\n";
-            if stream.write_all(head).is_err() || stream.flush().is_err() {
-                return;
-            }
-            while !release_srv.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(80));
+            stream.write_all(head).unwrap();
+            // Feed one byte per client wait cycle to keep the response active.
+            let mut sent = 0;
+            while rx.recv().is_ok() {
                 if stream.write_all(b"x").is_err() || stream.flush().is_err() {
                     break;
                 }
+                sent += 1;
             }
+            assert!(sent >= 2, "response must make progress before timeout");
         });
 
-        let started = Instant::now();
-        let url = format!("http://127.0.0.1:{port}/drip");
-        let err = MacosHttpClient::execute(&url, "GET", &[], &[], 0.25)
+        let (done, completion) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let url = format!("http://127.0.0.1:{port}/drip");
+            let result = MacosHttpClient::execute_interruptible(&url, "GET", &[], &[], 0.25, || {
+                let _ = signal.send(());
+                false
+            });
+            done.send(result).unwrap();
+        });
+        let err = completion.recv_timeout(Duration::from_secs(1))
+            .expect("total timeout exceeded bound")
             .expect_err("drip-fed response exceeding wall-clock timeout must fail");
-        let elapsed = started.elapsed();
-        release.store(true, Ordering::SeqCst);
+        worker.join().unwrap();
         server_thread.join().unwrap();
         assert!(err.starts_with("timedOut:"), "expected timedOut error, got {err}");
-        assert!(
-            elapsed < Duration::from_secs(1),
-            "drip-feed wall-clock timeout took too long: {elapsed:?}"
-        );
     }
 
     #[test]

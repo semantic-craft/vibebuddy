@@ -143,22 +143,21 @@ impl BroadcastStyle {
         }
     }
 
-    pub fn from_persisted_opt(raw: Option<&str>) -> Self {
-        let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
-            return Self::Standard;
-        };
-        match trimmed {
-            "standard" | "default" | "coquettish" | "sultry" => Self::Standard,
-            "serious" => Self::Serious,
-            "shape.action" | "shape-action" | "actionBrief" | "action_brief" => {
-                Self::ShapeAction
-            }
-            "huola" => Self::Huola,
-            "sajiao" => Self::Sajiao,
-            "reviewer" => Self::Reviewer,
-            "butler" => Self::Butler,
-            _ => Self::Standard,
+    fn parse_slug(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "standard" | "default" => Some(Self::Standard),
+            "serious" => Some(Self::Serious),
+            "shape.action" | "shape-action" | "actionBrief" | "action_brief" => Some(Self::ShapeAction),
+            "huola" => Some(Self::Huola),
+            "sajiao" => Some(Self::Sajiao),
+            "reviewer" => Some(Self::Reviewer),
+            "butler" => Some(Self::Butler),
+            _ => None,
         }
+    }
+
+    pub fn from_persisted_opt(raw: Option<&str>) -> Self {
+        raw.and_then(Self::parse_slug).unwrap_or(Self::Standard)
     }
 
     pub fn normalize_global_slug(raw: Option<&str>) -> Option<String> {
@@ -169,15 +168,8 @@ impl BroadcastStyle {
     }
 
     pub fn normalize_override_slug(raw: Option<&str>) -> Option<String> {
-        let trimmed = raw.map(str::trim).filter(|s| !s.is_empty())?;
-        match trimmed {
-            "standard" | "default" => Some(Self::Standard.slug().to_string()),
-            "coquettish" | "sultry" => None,
-            other => match Self::from_persisted_opt(Some(other)) {
-                Self::Standard => None,
-                style => Some(style.slug().to_string()),
-            },
-        }
+        // Only an explicit standard style can override an inherited persona with Standard.
+        raw.and_then(Self::parse_slug).map(|style| style.slug().to_owned())
     }
 }
 

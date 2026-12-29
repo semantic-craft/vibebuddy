@@ -1,26 +1,19 @@
 #[cfg(target_os = "macos")]
+#[path = "../../../Tests/support/main_loop.rs"]
+mod main_loop;
+
+#[cfg(target_os = "macos")]
 fn main() {
     use sonori_app::audio_worker::{execute_synthesis_job, SynthesisJob};
     use sonori_contract::{GenerationId, VoiceProvider};
-    use sonori_macos_sys::{AvSpeechEngine, NativeEventLoopBridge};
+    use sonori_macos_sys::AvSpeechEngine;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         mpsc, Arc,
     };
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    fn pump_until<T>(rx: &mpsc::Receiver<T>, deadline: Instant) -> T {
-        loop {
-            if let Ok(value) = rx.try_recv() {
-                return value;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "audio worker runtime test timed out"
-            );
-            NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(10));
-        }
-    }
+    use main_loop::pump_until;
 
     let fail_started = Arc::new(AtomicUsize::new(0));
     let fail_started_worker = Arc::clone(&fail_started);
@@ -44,7 +37,7 @@ fn main() {
         }))
         .unwrap();
     });
-    let res = pump_until(&rx, Instant::now() + Duration::from_secs(10));
+    let res = pump_until(&rx, Duration::from_secs(10));
     worker.join().unwrap();
     assert!(res.is_err());
     assert_eq!(fail_started.load(Ordering::SeqCst), 0);
@@ -72,7 +65,7 @@ fn main() {
         }))
         .unwrap();
     });
-    let res = pump_until(&rx, Instant::now() + Duration::from_secs(10));
+    let res = pump_until(&rx, Duration::from_secs(10));
     worker.join().unwrap();
     assert_eq!(res, Err("credentials".to_string()));
     assert_eq!(cloud_fail_started.load(Ordering::SeqCst), 0);
@@ -100,7 +93,7 @@ fn main() {
         }))
         .unwrap();
     });
-    let res = pump_until(&rx, Instant::now() + Duration::from_secs(20));
+    let res = pump_until(&rx, Duration::from_secs(20));
     worker.join().unwrap();
     assert_eq!(res, Ok(true));
     assert_eq!(ok_started.load(Ordering::SeqCst), 1);

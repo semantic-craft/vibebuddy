@@ -9,7 +9,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 struct TempDirGuard {
     path: PathBuf,
@@ -44,20 +44,15 @@ fn fsevents_watcher_fires_on_file_write_and_stops_cleanly() {
     })
     .expect("start FSEvents watcher");
 
-    std::thread::sleep(Duration::from_millis(50));
     fs::write(dir.path.join("a.txt"), b"first").expect("write file a");
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while calls.load(Ordering::SeqCst) == 0 {
-        let rem = deadline.saturating_duration_since(Instant::now());
-        assert!(!rem.is_zero(), "timed out waiting for FSEvents callback");
-        let _ = rx.recv_timeout(rem.min(Duration::from_millis(200)));
-    }
+    rx.recv_timeout(Duration::from_secs(3)).expect("FSEvents callback");
+    assert!(calls.load(Ordering::SeqCst) > 0);
 
     drop(watcher);
-    std::thread::sleep(Duration::from_millis(50));
     let count_after_drop = calls.load(Ordering::SeqCst);
     fs::write(dir.path.join("b.txt"), b"second").expect("write file b");
-    std::thread::sleep(Duration::from_millis(350));
+    while rx.try_recv().is_ok() {}
+    assert_eq!(rx.recv_timeout(Duration::from_millis(350)), Err(mpsc::RecvTimeoutError::Disconnected));
     assert_eq!(calls.load(Ordering::SeqCst), count_after_drop, "callbacks must stop cleanly after drop");
 }
 
@@ -111,12 +106,11 @@ fn dropping_watcher_inside_callback_and_nofollow_open_work_safely() {
     .expect("start reentrant FSEvents watcher");
     *slot.lock().expect("lock slot") = Some(watcher);
 
-    std::thread::sleep(Duration::from_millis(50));
     fs::write(dir.path.join("trigger.txt"), b"x").expect("write trigger");
     done_rx.recv_timeout(Duration::from_secs(3)).expect("reentrant drop must not deadlock");
     assert_eq!(fired.load(Ordering::SeqCst), 1);
     fs::write(dir.path.join("after.txt"), b"y").expect("write after");
-    std::thread::sleep(Duration::from_millis(250));
+    assert_eq!(done_rx.recv_timeout(Duration::from_millis(250)), Err(mpsc::RecvTimeoutError::Disconnected));
     assert_eq!(fired.load(Ordering::SeqCst), 1);
 }
 
@@ -134,12 +128,7 @@ fn fsevents_watcher_fires_on_empty_dir_removal() {
     })
     .expect("start FSEvents watcher on empty dir");
 
-    std::thread::sleep(Duration::from_millis(50));
     fs::remove_dir(&empty_dir).expect("remove empty watched dir");
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while calls.load(Ordering::SeqCst) == 0 {
-        let rem = deadline.saturating_duration_since(Instant::now());
-        assert!(!rem.is_zero(), "timed out waiting for FSEvents WatchRoot callback");
-        let _ = rx.recv_timeout(rem.min(Duration::from_millis(200)));
-    }
+    rx.recv_timeout(Duration::from_secs(3)).expect("FSEvents callback");
+    assert!(calls.load(Ordering::SeqCst) > 0);
 }

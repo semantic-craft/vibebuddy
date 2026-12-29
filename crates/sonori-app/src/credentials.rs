@@ -438,7 +438,8 @@ mod tests {
 
     struct SlowSaveBackend {
         values: Mutex<BTreeMap<KeychainItemLocator, String>>,
-        save_delay: Duration,
+        saving: mpsc::Sender<()>,
+        resume: Mutex<mpsc::Receiver<()>>,
     }
 
     impl KeychainBackend for SlowSaveBackend {
@@ -465,7 +466,8 @@ mod tests {
             _label: &str,
             value: &str,
         ) -> Result<(), i32> {
-            thread::sleep(self.save_delay);
+            self.saving.send(()).unwrap();
+            self.resume.lock().unwrap().recv_timeout(Duration::from_secs(2)).unwrap();
             let mut guard = self.values.lock().unwrap();
             if guard.contains_key(locator) {
                 return Err(ERR_SEC_DUPLICATE_ITEM);
@@ -482,9 +484,12 @@ mod tests {
 
     #[test]
     fn rapid_save_then_delete_suppresses_stale_verified_event_via_cred_gens() {
+        let (saving, started) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
         let backend = Arc::new(SlowSaveBackend {
             values: Mutex::new(BTreeMap::new()),
-            save_delay: Duration::from_millis(30),
+            saving,
+            resume: Mutex::new(resume),
         });
         let vault = CredentialVault::with_backend(backend, Duration::from_millis(250));
         let shutdown = Arc::new(AtomicBool::new(false));
@@ -511,12 +516,14 @@ mod tests {
             .send((1, RuntimeCommand::SaveProviderSecret { provider: VoiceProvider::Openai, secret: "sk-1".to_string() }))
             .unwrap();
 
+        started.recv_timeout(Duration::from_secs(2)).unwrap();
         cred_gens.lock().unwrap().insert(VoiceProvider::Openai, (2, 0));
         cache.lock().unwrap().remove(&VoiceProvider::Openai);
         cred_tx
             .send((2, RuntimeCommand::DeleteProviderSecret { provider: VoiceProvider::Openai }))
             .unwrap();
 
+        release.send(()).unwrap();
         cred_tx.send((0, RuntimeCommand::Shutdown)).unwrap();
         worker.join().unwrap();
 

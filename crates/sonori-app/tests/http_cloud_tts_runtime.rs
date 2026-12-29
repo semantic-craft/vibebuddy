@@ -1,4 +1,14 @@
 #[cfg(target_os = "macos")]
+#[path = "../../../Tests/support/loopback.rs"]
+mod loopback;
+#[cfg(target_os = "macos")]
+use sonori_macos_sys::{poll_fds, PollInterest};
+
+#[cfg(target_os = "macos")]
+#[path = "../../../Tests/support/main_loop.rs"]
+mod main_loop;
+
+#[cfg(target_os = "macos")]
 fn main() {
     use sonori_app::audio_worker::{
         execute_http_wire_request, execute_synthesis_job_with_transport,
@@ -8,7 +18,7 @@ fn main() {
     use sonori_app::RuntimeEvent;
     use sonori_audio::decode_audio_to_pcm24k_mono;
     use sonori_contract::{GenerationId, SpeakerIdentity, SpeechErrorCode, VoiceProvider};
-    use sonori_macos_sys::{AvSpeechEngine, NativeEventLoopBridge};
+    use sonori_macos_sys::AvSpeechEngine;
     use std::collections::BTreeMap;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
@@ -16,7 +26,7 @@ fn main() {
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc, Arc, Mutex,
     };
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     fn minimal_wav_24k_mono(duration_ms: u32) -> Vec<u8> {
         let num_samples = 24_000u32 * duration_ms / 1000;
@@ -77,18 +87,7 @@ fn main() {
         buf[header_end..buf.len().min(header_end + content_len)].to_vec()
     }
 
-    fn pump_until<T>(rx: &mpsc::Receiver<T>, deadline: Instant) -> T {
-        loop {
-            if let Ok(value) = rx.try_recv() {
-                return value;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "http cloud tts runtime test timed out"
-            );
-            NativeEventLoopBridge::pump_main_run_loop_briefly(Duration::from_millis(10));
-        }
-    }
+    use main_loop::pump_until;
 
     let wav = minimal_wav_24k_mono(50);
 
@@ -100,7 +99,7 @@ fn main() {
         let requests_srv = Arc::clone(&requests);
         let srv = std::thread::spawn(move || {
             for _ in 0..2 {
-                let (mut stream, _) = listener.accept().unwrap();
+                let mut stream = loopback::accept(&listener);
                 let body = read_http_body(&mut stream);
                 let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
                 requests_srv.lock().unwrap().push(json);
@@ -144,7 +143,7 @@ fn main() {
             ))
             .unwrap();
         });
-        let res = pump_until(&rx, Instant::now() + Duration::from_secs(10));
+        let res = pump_until(&rx, Duration::from_secs(10));
         worker.join().unwrap();
         srv.join().unwrap();
         assert_eq!(res, Ok(true));
@@ -167,7 +166,7 @@ fn main() {
         let port = listener.local_addr().unwrap().port();
         let wav_resp = wav.clone();
         let srv = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
+            let mut stream = loopback::accept(&listener);
             let _ = read_http_body(&mut stream);
             let hdr = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -208,7 +207,7 @@ fn main() {
                 cancel_epoch: 0,
             })
             .unwrap();
-        let ev = pump_until(&event_rx, Instant::now() + Duration::from_secs(10));
+        let ev = pump_until(&event_rx, Duration::from_secs(10));
         cmd_tx.send(AudioWorkerCommand::Shutdown).unwrap();
         worker_handle.join().unwrap();
         srv.join().unwrap();
@@ -231,7 +230,7 @@ fn main() {
             let port = listener.local_addr().unwrap().port();
             let srv = std::thread::spawn(move || {
                 for _ in 0..2 {
-                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut stream = loopback::accept(&listener);
                     let _ = read_http_body(&mut stream);
                     let resp = format!(
                         "HTTP/1.1 {status} ERR\r\nContent-Length: 3\r\nConnection: close\r\n\r\nbad"
@@ -269,7 +268,7 @@ fn main() {
                 ))
                 .unwrap();
             });
-            let direct_res = pump_until(&rx, Instant::now() + Duration::from_secs(10));
+            let direct_res = pump_until(&rx, Duration::from_secs(10));
             worker.join().unwrap();
             assert_eq!(direct_res, Err(expected_reason.to_string()));
             assert_eq!(started.load(Ordering::SeqCst), 0);
@@ -306,7 +305,7 @@ fn main() {
                     cancel_epoch: 0,
                 })
                 .unwrap();
-            let ev = pump_until(&event_rx, Instant::now() + Duration::from_secs(10));
+            let ev = pump_until(&event_rx, Duration::from_secs(10));
             cmd_tx.send(AudioWorkerCommand::Shutdown).unwrap();
             worker_handle.join().unwrap();
             srv.join().unwrap();
@@ -325,7 +324,7 @@ fn main() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let srv = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
+            let mut stream = loopback::accept(&listener);
             let _ = read_http_body(&mut stream);
             let bad = b"NOT_REAL_AUDIO_BYTES";
             let hdr = format!(
@@ -364,7 +363,7 @@ fn main() {
             ))
             .unwrap();
         });
-        let res = pump_until(&rx, Instant::now() + Duration::from_secs(10));
+        let res = pump_until(&rx, Duration::from_secs(10));
         worker.join().unwrap();
         srv.join().unwrap();
         assert_eq!(res, Err("invalidAudio".to_string()));
@@ -375,52 +374,19 @@ fn main() {
     {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        listener.set_nonblocking(true).unwrap();
-        let accepted = Arc::new(AtomicBool::new(false));
-        let accepted_srv = Arc::clone(&accepted);
-        let release_srv = Arc::new(AtomicBool::new(false));
-        let release_clone = Arc::clone(&release_srv);
+        let (request, accepted) = mpsc::channel();
+        let (finish, hold) = mpsc::channel();
         let srv = std::thread::spawn(move || {
-            let mut stream = loop {
-                if release_clone.load(Ordering::SeqCst) {
-                    return;
-                }
-                match listener.accept() {
-                    Ok((s, _)) => break s,
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    Err(_) => return,
-                }
-            };
-            let _ = stream.set_nonblocking(false);
-            let _ = read_http_body(&mut stream);
-            accepted_srv.store(true, Ordering::SeqCst);
-            while !release_clone.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(10));
-            }
+            let mut stream = loopback::accept(&listener);
+            assert!(!read_http_body(&mut stream).is_empty());
+            request.send(()).unwrap();
+            let _ = hold.recv();
         });
 
         let stop = Arc::new(AtomicBool::new(false));
-        let stop_clone = Arc::clone(&stop);
-        let accepted_stopper = Arc::clone(&accepted);
-        let cancelled_at = Arc::new(Mutex::new(None));
-        let cancelled_at_stopper = Arc::clone(&cancelled_at);
         let started = Arc::new(AtomicUsize::new(0));
         let started_worker = Arc::clone(&started);
         let url = format!("http://127.0.0.1:{port}/v1/audio/speech");
-        let stopper = std::thread::spawn(move || {
-            let wait_start = Instant::now();
-            while !accepted_stopper.load(Ordering::SeqCst) {
-                if wait_start.elapsed() > Duration::from_secs(3) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            std::thread::sleep(Duration::from_millis(20));
-            *cancelled_at_stopper.lock().unwrap() = Some(Instant::now());
-            stop_clone.store(true, Ordering::SeqCst);
-        });
         let stop_worker = Arc::clone(&stop);
         let (tx, rx) = mpsc::channel();
         let worker = std::thread::spawn(move || {
@@ -448,20 +414,15 @@ fn main() {
             ))
             .unwrap();
         });
-        let res = pump_until(&rx, Instant::now() + Duration::from_secs(5));
-        let elapsed = cancelled_at.lock().unwrap().unwrap().elapsed();
-        stopper.join().unwrap();
+        pump_until(&accepted, Duration::from_secs(3));
+        stop.store(true, Ordering::SeqCst);
+        let res = pump_until(&rx, Duration::from_millis(400));
         worker.join().unwrap();
-        release_srv.store(true, Ordering::SeqCst);
-        let _ = srv.join();
+        finish.send(()).unwrap();
+        srv.join().unwrap();
         assert_eq!(res, Ok(false));
         assert_eq!(started.load(Ordering::SeqCst), 0);
-        assert!(
-            elapsed < Duration::from_millis(400),
-            "stalled HTTP cancellation took {:?}",
-            elapsed
-        );
-        println!("PASS (d) stalled HTTP request cancelled via NSURLSessionDataTask cancel in {:?}", elapsed);
+        println!("PASS stalled HTTP cancellation");
     }
 
     {

@@ -1,4 +1,6 @@
-use crate::bootstrap::StateBootstrap;
+pub mod bootstrap;
+
+use bootstrap::StateBootstrap;
 use crate::messages::{EventSender, RuntimeEvent};
 use sonori_domain::DomainSettings;
 use std::path::PathBuf;
@@ -11,14 +13,29 @@ pub const MAX_PERSIST_DEFER: Duration = Duration::from_millis(1000);
 
 struct PersisterSlot {
     dirty: Option<DomainSettings>,
-    first_dirty_at: Option<Instant>,
-    due_at: Option<Instant>,
+    origin: Instant,
+    #[cfg(test)]
+    manual_time: Option<Duration>,
+    #[cfg(test)]
+    waiting_at: Option<Duration>,
+    first_dirty_at: Option<Duration>,
+    due_at: Option<Duration>,
     flush_through_gen: u64,
     shutdown: bool,
     worker_exited: bool,
     write_gen: u64,
     flushed_gen: u64,
     last_result: Result<(), String>,
+}
+
+impl PersisterSlot {
+    fn now(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(now) = self.manual_time {
+            return now;
+        }
+        self.origin.elapsed()
+    }
 }
 
 struct WorkerExitGuard(Arc<(Mutex<PersisterSlot>, Condvar)>);
@@ -49,6 +66,11 @@ impl SettingsPersister {
         let state = Arc::new((
             Mutex::new(PersisterSlot {
                 dirty: None,
+                origin: Instant::now(),
+                #[cfg(test)]
+                manual_time: None,
+                #[cfg(test)]
+                waiting_at: None,
                 first_dirty_at: None,
                 due_at: None,
                 flush_through_gen: 0,
@@ -75,10 +97,17 @@ impl SettingsPersister {
                         slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
                     }
                     while !slot.shutdown && slot.flush_through_gen <= slot.flushed_gen {
-                        let now = Instant::now();
+                        let now = slot.now();
                         let due = slot.due_at.unwrap_or(now);
                         if now >= due {
                             break;
+                        }
+                        #[cfg(test)]
+                        if slot.manual_time.is_some() {
+                            slot.waiting_at = Some(now);
+                            cvar.notify_all();
+                            slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
+                            continue;
                         }
                         let (next, _) = cvar
                             .wait_timeout(slot, due - now)
@@ -128,7 +157,7 @@ impl SettingsPersister {
     pub fn schedule(&self, settings: DomainSettings) {
         let (lock, cvar) = &*self.state;
         let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let now = Instant::now();
+        let now = slot.now();
         let first = *slot.first_dirty_at.get_or_insert(now);
         slot.due_at = Some((now + self.debounce).min(first + self.max_defer));
         slot.dirty = Some(settings);
@@ -176,14 +205,40 @@ impl Drop for SettingsPersister {
 }
 
 #[cfg(test)]
+#[path = "../../../../Tests/support/deadline.rs"]
+mod deadline;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{AsyncResidentRuntime, AsyncResidentRuntimeConfig, LiveHostSession};
     use sonori_contract::UserIntent;
     use sonori_domain::CoreState;
-    use sonori_macos_sys::PollInterest;
+    use deadline::Deadline;
     use std::path::Path;
     use std::sync::mpsc;
+
+    impl SettingsPersister {
+        fn freeze(&self) {
+            self.state.0.lock().unwrap().manual_time = Some(Duration::ZERO);
+        }
+
+        // Acknowledge the worker's decision, so a negative assertion cannot
+        // pass just because the saving thread hasn't run yet.
+        fn advance_to(&self, millis: u64, due: bool) {
+            let (lock, cv) = &*self.state;
+            let mut slot = lock.lock().unwrap();
+            let now = Duration::from_millis(millis);
+            assert!(slot.manual_time.unwrap() < now);
+            slot.manual_time = Some(now);
+            cv.notify_all();
+            let (slot, wait) = cv.wait_timeout_while(slot, Duration::from_secs(2), |s| {
+                s.waiting_at != Some(now) && s.flushed_gen < s.write_gen
+            }).unwrap();
+            assert!(!wait.timed_out(), "no worker decision at {millis}ms");
+            assert_eq!(slot.flushed_gen == slot.write_gen, due, "at {millis}ms");
+        }
+    }
 
     struct TempDir(PathBuf);
 
@@ -208,6 +263,34 @@ mod tests {
     }
 
     #[test]
+    fn debounce_timeout_flushes_to_disk_without_another_wakeup() {
+        let root = temp_dir("sonori-persist-auto-flush");
+        let state_path = root.join("state.json");
+        let (raw_tx, event_rx) = mpsc::channel();
+        let persister = SettingsPersister::spawn(
+            state_path.clone(),
+            Duration::from_millis(25),
+            MAX_PERSIST_DEFER,
+            EventSender::from(raw_tx),
+        );
+        let mut settings = DomainSettings::default();
+        settings.playback.custom_prefix = "auto-flush".to_string();
+        persister.schedule(settings);
+
+        let event = event_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("debounce timeout did not trigger a save");
+        assert!(
+            matches!(event, RuntimeEvent::SettingsPersisted { error: None }),
+            "{event:?}"
+        );
+
+        let mut reloaded = CoreState::default();
+        assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
+        assert_eq!(reloaded.settings.playback.custom_prefix, "auto-flush");
+    }
+
+    #[test]
     fn coalesces_rapid_schedules_to_final_value_on_debounce() {
         let root = temp_dir("sonori-persist-coalesce");
         let state_path = root.join("state.json");
@@ -218,14 +301,18 @@ mod tests {
             Duration::from_millis(200),
             EventSender::from(raw_tx),
         );
+        persister.freeze();
 
-        let start = Instant::now();
+        let budget = Deadline::start(Duration::from_millis(30));
         for i in 0..30 {
             let mut settings = DomainSettings::default();
             settings.playback.custom_prefix = format!("p-{i}");
             persister.schedule(settings);
         }
-        assert!(start.elapsed() < Duration::from_millis(30));
+        budget.finish();
+        persister.advance_to(39, false);
+        assert!(event_rx.try_recv().is_err());
+        persister.advance_to(40, true);
 
         let ev = event_rx
             .recv_timeout(Duration::from_secs(2))
@@ -255,18 +342,15 @@ mod tests {
             MAX_PERSIST_DEFER,
             EventSender::from(raw_tx),
         );
+        persister.freeze();
 
         let mut settings = DomainSettings::default();
         settings.playback.custom_prefix = "immediate-shutdown".to_string();
         persister.schedule(settings);
 
-        let start = Instant::now();
+        let budget = Deadline::start(Duration::from_millis(200));
         assert_eq!(persister.shutdown(), Some(Ok(())));
-        assert!(
-            start.elapsed() < Duration::from_millis(200),
-            "shutdown waited too long: {:?}",
-            start.elapsed()
-        );
+        budget.finish();
 
         let mut reloaded = CoreState::default();
         assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
@@ -287,22 +371,23 @@ mod tests {
             Duration::from_millis(120),
             EventSender::from(raw_tx),
         );
+        persister.freeze();
 
-        let start = Instant::now();
-        let mut saw_flush = false;
-        for i in 0..40 {
+        let budget = Deadline::start(Duration::from_millis(350));
+        for i in 0..12 {
             let mut settings = DomainSettings::default();
             settings.playback.custom_prefix = format!("stream-{i}");
             persister.schedule(settings);
-            thread::sleep(Duration::from_millis(10));
-            if let Ok(RuntimeEvent::SettingsPersisted { error }) = event_rx.try_recv() {
-                assert_eq!(error, None);
-                saw_flush = true;
-                break;
-            }
+            persister.advance_to((i + 1) * 10, i == 11);
         }
-        assert!(saw_flush, "expected max_defer to force a flush under continuous schedules");
-        assert!(start.elapsed() < Duration::from_millis(350));
+        let event = event_rx.recv_timeout(Duration::from_millis(350))
+            .expect("expected max_defer to force a flush under continuous schedules");
+        budget.finish();
+        assert!(matches!(event, RuntimeEvent::SettingsPersisted { error: None }));
+        assert!(event_rx.try_recv().is_err());
+        let mut reloaded = CoreState::default();
+        assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
+        assert_eq!(reloaded.settings.playback.custom_prefix, "stream-11");
 
         let _ = persister.shutdown();
     }
@@ -318,6 +403,7 @@ mod tests {
             Duration::from_millis(500),
             EventSender::from(raw_tx),
         );
+        persister.freeze();
 
         let mut s1 = DomainSettings::default();
         s1.playback.custom_prefix = "first".to_string();
@@ -326,22 +412,19 @@ mod tests {
 
         let mut s2 = DomainSettings::default();
         s2.playback.custom_prefix = "second".to_string();
-        let t2 = Instant::now();
         persister.schedule(s2);
 
         let ev1 = event_rx
             .recv_timeout(Duration::from_secs(2))
             .expect("expected SettingsPersisted for s1");
         assert!(matches!(ev1, RuntimeEvent::SettingsPersisted { error: None }));
+        persister.advance_to(119, false);
+        assert!(event_rx.try_recv().is_err());
+        persister.advance_to(120, true);
         let ev2 = event_rx
             .recv_timeout(Duration::from_secs(2))
             .expect("expected debounced SettingsPersisted for s2");
         assert!(matches!(ev2, RuntimeEvent::SettingsPersisted { error: None }));
-        assert!(
-            t2.elapsed() >= Duration::from_millis(90),
-            "subsequent schedule bypassed debounce: {:?}",
-            t2.elapsed()
-        );
 
         let mut reloaded = CoreState::default();
         assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
@@ -379,24 +462,16 @@ mod tests {
             .runtime
             .event_wakeup_fd()
             .expect("wakeup fd available");
+        session.settings_persister.as_ref().unwrap().freeze();
         session.apply_user_intent(UserIntent::SetAutomaticSpeech { enabled: false });
         assert!(session.last_error.is_none());
 
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while Instant::now() < deadline {
-            let res = sonori_macos_sys::poll_fds(
-                &[PollInterest {
-                    fd,
-                    read: true,
-                    write: false,
-                }],
-                200,
-            )
-            .unwrap();
-            if res[0].readable && session.drain_runtime_events() && session.last_error.is_some() {
-                break;
-            }
-        }
+        let persister = session.settings_persister.as_ref().unwrap();
+        persister.advance_to(14, false);
+        persister.advance_to(15, true);
+        let interest = sonori_macos_sys::PollInterest { fd, read: true, write: false };
+        assert!(sonori_macos_sys::poll_fds(&[interest], 2000).unwrap()[0].readable);
+        assert!(session.drain_runtime_events());
         assert!(
             session.last_error.is_some(),
             "expected async SettingsPersisted error to wake fd and populate last_error"

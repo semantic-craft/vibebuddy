@@ -1,16 +1,14 @@
-#[path = "../updater_bundle.rs"]
-mod updater_bundle;
-pub use updater_bundle::{
+mod bundle;
+pub use bundle::{
     build_login_environment, detect_bundle_environment, find_bundle_ancestor,
     get_designated_requirement, inspect_bundle_signature,
 };
-use updater_bundle::{is_symlink, run_cmd_ok};
+use bundle::{is_symlink, run_cmd_ok};
 
 mod worker;
 pub use worker::{run_download_in, spawn_updater_worker, UpdaterCommand};
 
 #[cfg(test)]
-#[path = "../updater_tests.rs"]
 mod tests;
 
 use sonori_contract::{
@@ -121,7 +119,7 @@ extern "C" {
 }
 
 pub(crate) fn reap_dead_pid_stages_in(temp_base: &Path) {
-    let uid = unsafe { updater_bundle::getuid() };
+    let uid = unsafe { bundle::getuid() };
     let user_tmp = temp_base.join(format!("sonori-update-{}", uid));
     if let Ok(entries) = fs::read_dir(&user_tmp) {
         let current_pid = std::process::id() as i32;
@@ -447,7 +445,7 @@ pub(crate) fn download_and_stage_release_in(
     on_verifying: &dyn Fn(),
 ) -> Result<UpdatePhase, String> {
     let dest_req = get_designated_requirement(installed_bundle_path)?;
-    let uid = unsafe { updater_bundle::getuid() };
+    let uid = unsafe { bundle::getuid() };
     let user_tmp = temp_base.join(format!("sonori-update-{}", uid));
 
     #[cfg(unix)]

@@ -261,7 +261,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     struct FailingVaultBackend {
         values: Mutex<BTreeMap<KeychainItemLocator, String>>,
         read_override: Mutex<Option<i32>>,
-        read_delay: Mutex<Option<Duration>>,
+        read_gate: Mutex<Option<mpsc::Receiver<()>>>,
         fail_next_add: Mutex<Option<i32>>,
         fail_delete: Mutex<Option<i32>>,
         read_calls: Mutex<Vec<KeychainItemLocator>>,
@@ -270,8 +270,9 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     impl KeychainBackend for FailingVaultBackend {
         fn copy_matching(&self, locator: &KeychainItemLocator) -> Result<KeychainRecord, i32> {
             self.read_calls.lock().unwrap().push(locator.clone());
-            if let Some(delay) = *self.read_delay.lock().unwrap() {
-                std::thread::sleep(delay);
+            let gate = self.read_gate.lock().unwrap().take();
+            if let Some(resume) = gate {
+                resume.recv_timeout(Duration::from_secs(2)).unwrap();
             }
             if let Some(code) = *self.read_override.lock().unwrap() {
                 return Err(code);
@@ -326,10 +327,11 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         r#"{"version":1,"voice":{"qwen":"qwen-persisted"}}"#.to_string(),
     );
     initial.insert(openai_legacy.clone(), "legacy-oa".to_string());
+    let (release, resume) = mpsc::channel();
     let backend = Arc::new(FailingVaultBackend {
         values: Mutex::new(initial),
         read_override: Mutex::new(None),
-        read_delay: Mutex::new(Some(Duration::from_millis(80))),
+        read_gate: Mutex::new(Some(resume)),
         fail_next_add: Mutex::new(None),
         fail_delete: Mutex::new(None),
         read_calls: Mutex::new(Vec::new()),
@@ -362,10 +364,13 @@ fn credential_read_and_delete_errors_surface_explicitly() {
     });
     let mut session = LiveHostSession::new(CoreState::default(), runtime, None);
 
-    std::thread::sleep(Duration::from_millis(45));
-    while let Ok(ev) = ev_rx.try_recv() {
-        session.apply_runtime_event(ev, 200);
-    }
+    let receive_refresh = |session: &mut LiveHostSession| {
+        for _ in VoiceProvider::ALL.into_iter().filter(|p| p.requires_api_key()) {
+            let event = ev_rx.recv_timeout(Duration::from_secs(2)).expect("provider status");
+            session.apply_runtime_event(event, 200);
+        }
+    };
+    receive_refresh(&mut session);
     assert_eq!(
         session.provider_states.get(&VoiceProvider::Openai),
         Some(&ProviderConnectionState::KeychainTimedOut)
@@ -375,13 +380,10 @@ fn credential_read_and_delete_errors_surface_explicitly() {
         std::slice::from_ref(&bundle_loc)
     );
 
-    *backend.read_delay.lock().unwrap() = None;
+    release.send(()).unwrap();
     *backend.read_override.lock().unwrap() = Some(ERR_SEC_INTERACTION_NOT_ALLOWED);
     cmd_tx.send(RuntimeCommand::RefreshCredentials).unwrap();
-    std::thread::sleep(Duration::from_millis(40));
-    while let Ok(ev) = ev_rx.try_recv() {
-        session.apply_runtime_event(ev, 200);
-    }
+    receive_refresh(&mut session);
     assert_eq!(
         session.provider_states.get(&VoiceProvider::Qwen),
         Some(&ProviderConnectionState::KeychainReadDenied)
@@ -397,10 +399,7 @@ fn credential_read_and_delete_errors_surface_explicitly() {
             provider: VoiceProvider::Qwen,
         })
         .unwrap();
-    std::thread::sleep(Duration::from_millis(40));
-    while let Ok(ev) = ev_rx.try_recv() {
-        session.apply_runtime_event(ev, 200);
-    }
+    receive_refresh(&mut session);
     assert_eq!(
         session.provider_states.get(&VoiceProvider::Qwen),
         Some(&ProviderConnectionState::Verified { env_managed: false })
@@ -420,7 +419,8 @@ fn credential_read_and_delete_errors_surface_explicitly() {
             provider: VoiceProvider::Qwen,
         })
         .unwrap();
-    std::thread::sleep(Duration::from_millis(40));
+    let deleted = ev_rx.recv_timeout(Duration::from_secs(2)).expect("delete failure");
+    session.apply_runtime_event(deleted, 200);
     *backend.fail_delete.lock().unwrap() = None;
     *backend.fail_next_add.lock().unwrap() = Some(ERR_SEC_AUTH_FAILED);
     cmd_tx

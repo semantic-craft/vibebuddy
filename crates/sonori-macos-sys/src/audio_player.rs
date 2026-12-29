@@ -219,7 +219,7 @@ unsafe extern "C" {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
 
     fn minimal_wav_24k_mono(duration_ms: u32) -> Vec<u8> {
         let num_samples = 24_000u32 * duration_ms / 1000;
@@ -278,23 +278,16 @@ mod tests {
     #[test]
     fn should_stop_interrupts_active_wav_playback_promptly() {
         let wav = minimal_wav_24k_mono(1500);
-        let started_flag = AtomicBool::new(false);
+        let (started, active) = mpsc::channel();
+        let (done, stopped) = mpsc::channel();
         let stop = AtomicBool::new(false);
         let mut on_started_count = 0usize;
-        let stop_latency = std::sync::Mutex::new(None);
         std::thread::scope(|s| {
-            s.spawn(|| {
-                let wait_start = Instant::now();
-                while !started_flag.load(Ordering::SeqCst) {
-                    assert!(
-                        wait_start.elapsed() < Duration::from_secs(3),
-                        "timed out waiting for AVAudioPlayer to start"
-                    );
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                std::thread::sleep(Duration::from_millis(30));
-                *stop_latency.lock().unwrap() = Some(Instant::now());
-                stop.store(true, Ordering::SeqCst);
+            let flag = &stop;
+            s.spawn(move || {
+                active.recv_timeout(Duration::from_secs(3)).expect("AVAudioPlayer start");
+                flag.store(true, Ordering::SeqCst);
+                stopped.recv_timeout(Duration::from_millis(250)).expect("prompt cancellation");
             });
             let result = MacosAudioPlayer::play_audio_bytes_interruptible_with_started(
                 &wav,
@@ -304,18 +297,13 @@ mod tests {
                 || stop.load(Ordering::SeqCst),
                 || {
                     on_started_count += 1;
-                    started_flag.store(true, Ordering::SeqCst);
+                    started.send(()).unwrap();
                 },
             );
+            done.send(()).unwrap();
             assert_eq!(result, Ok(false));
         });
         assert_eq!(on_started_count, 1);
-        let stop_elapsed = stop_latency.lock().unwrap().unwrap().elapsed();
-        assert!(
-            stop_elapsed < Duration::from_millis(250),
-            "interrupted playback took {:?} after stop",
-            stop_elapsed
-        );
     }
 
     #[test]

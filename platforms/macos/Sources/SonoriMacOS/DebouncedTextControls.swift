@@ -9,7 +9,10 @@ public final class DebouncedTextModel {
     @ObservationIgnored private var lastExternal: String
     @ObservationIgnored private var deferredExternal: String?
     @ObservationIgnored private var pendingCommit: ((String) -> Void)?
-    @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var debounceTask: Task<Void, Never>?
+    @ObservationIgnored var waitForDelay: @MainActor (UInt64) async -> Void = {
+        try? await Task.sleep(nanoseconds: $0)
+    }
     @ObservationIgnored private let delayNs: UInt64
     @ObservationIgnored private let isComposing: @MainActor () -> Bool
 
@@ -46,9 +49,10 @@ public final class DebouncedTextModel {
         pendingCommit = commit
         debounceTask?.cancel()
         let delay = delayNs
+        let wait = waitForDelay
         debounceTask = Task { @MainActor [weak self] in
             while let self {
-                try? await Task.sleep(nanoseconds: delay)
+                await wait(delay)
                 guard !Task.isCancelled else { return }
                 if self.isComposing() { continue }
                 self.debounceTask = nil

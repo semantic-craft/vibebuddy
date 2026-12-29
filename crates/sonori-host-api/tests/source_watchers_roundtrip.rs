@@ -7,7 +7,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use std::os::fd::AsRawFd;
+use sonori_macos_sys::{poll_fds, PollInterest, WakePipe, WakeSender};
 
 struct TempDirGuard {
     path: PathBuf,
@@ -37,17 +39,11 @@ fn poll_until(
     timeout: Duration,
     mut pred: impl FnMut(&HostRuntimeCore) -> bool,
 ) -> bool {
-    let deadline = Instant::now() + timeout;
-    loop {
+    let fd = host.session.runtime.event_wakeup_fd().expect("runtime wake pipe");
+    sonori_macos_sys::poll::poll_until(fd, timeout, || {
         let _ = host.poll_and_advance();
-        if pred(host) {
-            return true;
-        }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
+        pred(host)
+    })
 }
 
 #[test]
@@ -402,6 +398,7 @@ fn host_projection_truthfully_tracks_dsh_missing_invalid_dir_and_disabled() {
 struct MockProjectionHerdr {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pending_status: std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>,
+    wake: WakeSender,
     handle: Option<thread::JoinHandle<()>>,
 }
 
@@ -419,6 +416,8 @@ impl MockProjectionHerdr {
         listener.set_nonblocking(true).expect("nonblocking");
         let stop = Arc::new(AtomicBool::new(false));
         let pending_status = Arc::new(Mutex::new(Vec::new()));
+        let control = WakePipe::new().unwrap();
+        let wake = control.sender();
         let t_stop = Arc::clone(&stop);
         let t_pending = Arc::clone(&pending_status);
 
@@ -518,11 +517,22 @@ impl MockProjectionHerdr {
                             conns.swap_remove(i);
                         }
                     }
-                    thread::sleep(Duration::from_millis(5));
+                    let mut interests = vec![
+                        PollInterest { fd: listener.as_raw_fd(), read: true, write: false },
+                        PollInterest { fd: control.read_raw_fd(), read: true, write: false },
+                    ];
+                    interests.extend(conns.iter().map(|conn| PollInterest {
+                        fd: conn.stream.as_raw_fd(),
+                        read: true,
+                        write: false,
+                    }));
+                    if poll_fds(&interests, -1).unwrap()[1].readable {
+                        control.drain();
+                    }
                 }
             })
             .expect("spawn mock host herdr");
-        Self { stop, pending_status, handle: Some(handle) }
+        Self { stop, pending_status, wake, handle: Some(handle) }
     }
 
     fn emit_done(&self) {
@@ -533,10 +543,12 @@ impl MockProjectionHerdr {
         .expect("serialize done");
         bytes.push(b'\n');
         self.pending_status.lock().expect("lock").push(bytes);
+        self.wake.wake();
     }
 
     fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        self.wake.wake();
         if let Some(h) = self.handle.take() {
             h.join().expect("join mock host herdr");
         }

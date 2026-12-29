@@ -6,10 +6,10 @@ use crate::settings::{
 };
 use crate::speaker::{dropped_report_ids, RetainedReport};
 use sonori_contract::{
-    canonical_platforms_slice, is_canonical_platform, AppStoreSnapshot, BroadcastMode,
+    canonical_platforms_slice, AppStoreSnapshot, BroadcastMode,
     ConversationKey, CoreReducer, DomainCommand, DomainEffect, EditorialRequest, GenerationId,
     IngestEvent, PlatformLink, PlatformSnapshotEntry, PlaybackPhase, PlaybackTransition,
-    QuietMode, ReportPlaybackState, RetentionLimits, SpeakerIdentity, SpeakerProfile,
+    QuietMode, ReportPlaybackState, RetentionLimits, SpeakerIdentity,
     SpeakerSnapshotEntry, ViewModelSnapshot, VoiceResolution,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -194,23 +194,6 @@ impl CoreState {
         }
     }
 
-    pub(crate) fn ensure_speaker_provisioned(&mut self, agent: &SpeakerIdentity) {
-        if !is_canonical_platform(&agent.source) {
-            return;
-        }
-        let platform_id = SpeakerIdentity::platform_speaker(&agent.source);
-        self.settings
-            .speakers
-            .entry(platform_id.clone())
-            .or_insert_with(|| SpeakerProfile::new(platform_id));
-        if DomainSettings::should_provision_speaker_profile(agent) {
-            self.settings
-                .speakers
-                .entry(agent.clone())
-                .or_insert_with(|| SpeakerProfile::new(agent.clone()));
-        }
-    }
-
     fn is_duplicate_event(&self, event: &IngestEvent) -> bool {
         if self.ephemeral.seen_report_ids.contains(&event.report_id)
             || self
@@ -341,7 +324,7 @@ impl CoreState {
                 .seen_report_order
                 .push_back(event.report_id.clone());
         }
-        self.ensure_speaker_provisioned(&event.agent);
+        self.settings.ensure_speaker_provisioned(&event.agent);
 
         if !event.is_opening {
             let unplayed_opening_ids: Vec<String> = self
