@@ -38,6 +38,24 @@ final class BulletinPanelTests: XCTestCase {
         XCTAssertEqual(panel.frame.width, BulletinPanel.stackWidth)
     }
 
+    func testShortCornerDragRestoresAnchoredFrame() throws {
+        let bridge = try makeDragBridge()
+        defer { bridge.shutdown() }
+        try bridge.dispatch(.setBulletinSurface(.cornerStack))
+        let screen = try XCTUnwrap(NSScreen.main)
+        let panel = BulletinPanel(bridge: bridge)
+        panel.apply(snapshot: bridge.snapshot.bulletin, metrics: ScreenDisplayMetrics(screen: screen), showOnScreen: false)
+        let anchored = panel.frame
+        XCTAssertEqual(anchored.maxX, screen.visibleFrame.maxX - BulletinPanel.cornerInset)
+        XCTAssertEqual(anchored.maxY, screen.visibleFrame.maxY - BulletinPanel.cornerInset)
+        let translation = CGSize(width: -6, height: 0)
+        panel.handleDragChanged(translation: translation)
+        XCTAssertEqual(panel.frame, anchored.offsetBy(dx: -6, dy: 0))
+        panel.handleDragEnded(translation: translation, screen: screen)
+        XCTAssertEqual(panel.frame, anchored)
+        XCTAssertEqual(bridge.snapshot.bulletin.anchor, .preset(corner: .topRight))
+    }
+
     func testSameAnchorDropsSnapToTopRightWithDeduplicatedSnapshots() throws {
         let screen = try XCTUnwrap(NSScreen.main)
         let metrics = ScreenDisplayMetrics(screen: screen)

@@ -203,6 +203,34 @@ final class AppKitInteractionTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === filter)
     }
 
+    func testReportRefreshKeepsFocusedSidebarButtons() async throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        try bridge.dispatch(.openWindow(.lineup))
+        let root = LineupWallView(bridge: bridge)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 740),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = root
+        let codex = "sonori.lineup.platform.codex"
+        for id in ["sonori.lineup.platform.all", codex, "sonori.lineup.platform.info.codex"] {
+            let button = try XCTUnwrap(findView(id, in: root) as? NSButton)
+            XCTAssertTrue(window.makeFirstResponder(button), id)
+            XCTAssertTrue(window.firstResponder === button, id)
+            let before = bridge.lineupStore.value.viewModel.allSpeakersCount
+            let speaker = SpeakerIdentity(source: "codex", sessionId: "project:/Users/dev/\(id)")
+            try bridge.dispatch(.ingestReport(reportId: id, speaker: speaker, isOpening: false,
+                                              bodyText: "完成", occurredAtSecs: Int64(Date().timeIntervalSince1970)))
+            let vm = bridge.lineupStore.value.viewModel
+            XCTAssertEqual(vm.allSpeakersCount, before + 1)
+            let item = try XCTUnwrap(vm.platforms.first { $0.id == "codex" })
+            let updatedLabel = "\(item.name)，\(item.linkLabel)，\(item.speakerCount)"
+            try await waitUntil { findView(codex, in: root)?.accessibilityLabel() == updatedLabel }
+            XCTAssertTrue(findView(id, in: root) === button, id)
+            XCTAssertTrue(window.firstResponder === button, id)
+        }
+    }
+
     func testAnnounceRefreshKeepsFocusedControlsAndPrefixEditor() throws {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         defer { bridge.shutdown() }

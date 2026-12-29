@@ -49,7 +49,7 @@ public struct LineupWallViewModel: Equatable, Sendable {
 
 public final class LineupWallView: SurfaceStack {
     public let bridge: SonoriBridge
-    private let sidebar = SurfaceStack(inset: 12)
+    private let sidebar: LineupSidebarView
     private var speakerRows: [SpeakerIdentity: LineupSpeakerCardRowView] = [:]
     private let speakers = SurfaceStack(inset: 12)
     private let status = detail("", lines: 1)
@@ -63,6 +63,7 @@ public final class LineupWallView: SurfaceStack {
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        sidebar = LineupSidebarView(bridge: bridge)
         let vm = bridge.lineupStore.value.viewModel
         search = DebouncedTextField("搜索说话者或音色", vm.searchQuery,
                                     "sonori.lineup.search") { bridge.send(.setLineupSearchQuery($0)) }
@@ -87,7 +88,7 @@ public final class LineupWallView: SurfaceStack {
         let bridge = self.bridge
         if previous?.platforms != vm.platforms || previous?.selectedPlatformId != vm.selectedPlatformId ||
             previous?.allSpeakersCount != vm.allSpeakersCount {
-            sidebar.setContent(lineupSidebar(bridge: bridge, vm: vm))
+            sidebar.update(vm)
         }
         titleBlock.setContent([heading(vm.title), detail(vm.subtitle, lines: 1)])
         search.sync(vm.searchQuery)

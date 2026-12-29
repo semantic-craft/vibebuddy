@@ -129,7 +129,7 @@ public final class BulletinPanel: ResidentOverlayPanel {
         let fromNotch = currentSnapshot?.surface == .notchBadge
         guard dist >= (fromNotch ? 32 : 8) else {
             dragOriginBeforeMove = nil
-            if fromNotch, let snap = currentSnapshot {
+            if let snap = currentSnapshot {
                 apply(snapshot: snap, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
             }
             return
