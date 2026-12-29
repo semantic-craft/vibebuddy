@@ -1,4 +1,4 @@
-import SwiftUI
+import AppKit
 
 public struct ShellSettingsViewModel: Equatable, Sendable {
     public let windowSize: CGSize = CalmNativeTheme.Size.settingsWindow
@@ -45,112 +45,120 @@ public struct ShellSettingsViewModel: Equatable, Sendable {
     }
 }
 
-public struct ShellSettingsView: View {
+public final class ShellSettingsView: SurfaceStack {
     public let bridge: SonoriBridge
-    @Environment(\.colorScheme) private var colorScheme
+    private let sidebar = SurfaceStack(gap: 4, inset: 8)
+    private let page = SurfaceStack(gap: 12, inset: 20)
+    private var previous: ShellSettingsSurfaceState?
+    private var expandedPlatform: String?
+    private var voices: VoicesSettingsPane?
+    private var announce: AnnounceSettingsPane?
+    private var prompt: DebouncedTextField?
+    private var about: AboutSettingsView?
+    private var drawer: LineupVoiceDrawerView?
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        super.init(gap: 0, fill: CalmNativeTheme.Surface.canvas)
+        sidebar.decorate(CalmNativeTheme.Surface.card, radius: 0)
+        sidebar.sized(width: CalmNativeTheme.Size.settingsSidebarWidth)
+        setContent([columns([sidebar, column([ErrorRegion(bridge: bridge), scrolling(page)], gap: 0)])])
+        observe(bridge.settingsStore) { [weak self] in self?.render($0) }
+        observe(bridge.loginItemStore) { [weak self] _ in self?.refreshGeneral() }
+        observe(bridge.mobileSyncStore) { [weak self] _ in self?.refreshGeneral() }
     }
 
-    public var body: some View {
-        let surface = bridge.settingsStore.value
+    private func refreshGeneral() {
+        guard let vm = previous?.viewModel, vm.activeTab == .general else { return }
+        page.setContent(generalSettings(vm.general, bridge: bridge))
+    }
+
+    private func render(_ surface: ShellSettingsSurfaceState) {
+        let bridge = self.bridge
         let vm = surface.viewModel
-        HStack(spacing: 0) {
-            SettingsSidebarView(
-                bridge: bridge,
-                items: vm.sidebarItems,
-                width: vm.sidebarWidth
-            )
-            Divider().opacity(CalmNativeTheme.Opacity.border)
-            VStack(alignment: .leading, spacing: 0) {
-                if let errorMessage = bridge.lastErrorStore.value {
-                    BridgeErrorBanner(message: errorMessage) {
-                        bridge.clearError()
-                    }
-                    Divider().opacity(CalmNativeTheme.Opacity.border)
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: CalmNativeTheme.Space.lg) {
-                        switch vm.activeTab {
-                        case .general:
-                            GeneralSettingsPane(bridge: bridge, general: vm.general)
-                        case .platforms:
-                            PlatformsSettingsPane(
-                                bridge: bridge,
-                                platforms: vm.platforms,
-                                inspectedPlatform: vm.inspectedPlatform,
-                                isVoiceDrawerOpen: surface.isVoiceDrawerOpen,
-                                voiceDrawerTarget: surface.voiceDrawerTarget
-                            )
-                        case .voices:
-                            VoicesSettingsPane(
-                                bridge: bridge,
-                                voices: vm.voices,
-                                bulletinSettings: vm.announce.bulletin
-                            )
-                        case .personas:
-                            PersonasSettingsPane(bridge: bridge, personas: vm.personas)
-                        case .announce:
-                            AnnounceSettingsPane(
-                                bridge: bridge,
-                                announce: vm.announce,
-                                summaryProvider: vm.voices.summaryProvider
-                            )
-                        case .status:
-                            StatusSettingsPane(
-                                bridge: bridge,
-                                status: vm.status,
-                                filteredEvidence: vm.filteredEvidence
-                            )
-                        case .about:
-                            AboutSettingsView(bridge: bridge)
-                        }
-                    }
-                    .padding(CalmNativeTheme.Space.xl)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
+        let old = previous?.viewModel
+        let changedTab = old?.activeTab != vm.activeTab
+        if changedTab {
+            voices = nil
+            announce = nil
+            prompt = nil
+            about = nil
+            expandedPlatform = nil
+            drawer = nil
         }
-        .frame(minWidth: vm.windowSize.width, minHeight: vm.windowSize.height)
-        .background(CalmNativeTheme.Surface.canvas(colorScheme))
-    }
-}
-
-private struct SettingsSidebarView: View {
-    let bridge: SonoriBridge
-    let items: [SettingsSidebarItemSnapshot]
-    let width: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(items, id: \.id) { item in
-                Button {
+        if old?.sidebarItems != vm.sidebarItems {
+            let items: [NSView] = vm.sidebarItems.map { item in
+                let color: NSColor = item.isSelected ? .controlAccentColor : .labelColor
+                let content = row([symbol(item.sfSymbol, color: color, size: 14),
+                                   label(item.title, 13, item.isSelected ? .semibold : .regular, color: color),
+                                   spring()], inset: 8)
+                if item.isSelected { content.decorate(color.withAlphaComponent(0.15)) }
+                return rowButton(content, item.title, "sonori.settings.tab.\(item.id.rawValue)", selected: item.isSelected) {
                     bridge.send(.selectSettingsTab(item.id))
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: item.sfSymbol)
-                            .font(.system(size: 12))
-                            .frame(width: 16)
-                        Text(item.title)
-                            .font(.system(size: 13, weight: item.isSelected ? .semibold : .regular))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.base)
-                            .fill(Color.primary.opacity(item.isSelected ? CalmNativeTheme.Opacity.selected : 0))
-                    )
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("sonori.settings.tab.\(item.id.rawValue)")
-                .accessibilityValue(item.isSelected ? "已选中" : "未选中")
             }
-            Spacer()
+            sidebar.setContent(items + [spring()])
         }
-        .padding(CalmNativeTheme.Space.sm)
-        .frame(width: width)
+        previous = surface
+        switch vm.activeTab {
+        case .general:
+            if changedTab || old?.general != vm.general { refreshGeneral() }
+        case .platforms:
+            if expandedPlatform != vm.inspectedPlatform?.id { expandedPlatform = nil }
+            renderPlatforms(surface)
+        case .voices:
+            let pane = voices ?? VoicesSettingsPane(bridge: bridge)
+            voices = pane
+            pane.render(vm.voices, bulletin: vm.announce.bulletin)
+            page.setContent([pane])
+        case .personas:
+            let field = prompt ?? DebouncedTextField("补充风格要求（例如：先报阻塞点与待拍板事项）", vm.personas.stylePrompt,
+                                                      "sonori.settings.persona.stylePrompt") {
+                bridge.send(.setBulletinStyle(prompt: $0))
+            }
+            prompt = field
+            field.sync(vm.personas.stylePrompt)
+            if changedTab || old?.personas.styleGroups != vm.personas.styleGroups {
+                page.setContent(personaSettings(vm.personas, bridge: bridge) + [field])
+            }
+        case .announce:
+            let pane = announce ?? AnnounceSettingsPane(bridge: bridge)
+            announce = pane
+            pane.render(vm.announce, provider: vm.voices.summaryProvider)
+            page.setContent([pane])
+        case .status:
+            page.setContent(StatusSettingsPane.content(vm, bridge: bridge))
+        case .about:
+            let pane = about ?? AboutSettingsView(bridge: bridge)
+            about = pane
+            page.setContent([pane])
+        }
+        if changedTab { page.scrollPageToTop() }
+    }
+
+    private func renderPlatforms(_ surface: ShellSettingsSurfaceState) {
+        let vm = surface.viewModel
+        let bridge = self.bridge
+        guard let platform = vm.inspectedPlatform else {
+            drawer = nil
+            page.setContent(platformList(vm.platforms, bridge: bridge))
+            return
+        }
+        let target = SpeakerIdentity.platformSpeaker(platform.id)
+        let show = expandedPlatform == platform.id && surface.isVoiceDrawerOpen && surface.voiceDrawerTarget == target
+        var views = platformDetails(platform, bridge: bridge, expanded: show) { [weak self] in
+            guard let self else { return }
+            self.expandedPlatform = show ? nil : platform.id
+            bridge.send(show ? .closeVoiceDrawer : .selectLineupSpeaker(target))
+            self.renderPlatforms(bridge.settingsStore.value)
+        }
+        if show {
+            let embedded = drawer ?? LineupVoiceDrawerView(bridge: bridge, isEmbedded: true)
+            drawer = embedded
+            views.append(embedded)
+        } else {
+            drawer = nil
+        }
+        page.setContent(views)
     }
 }

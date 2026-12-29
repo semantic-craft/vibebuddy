@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import SonoriMacOS
 
@@ -214,7 +213,7 @@ final class BufferedControlsTests: XCTestCase {
         try await Task.sleep(nanoseconds: 80_000_000)
         XCTAssertEqual(bridge.snapshotDecodeCount, decode0 + 1)
 
-        let prefixView = NSHostingView(rootView: AnnouncePrefixControls(bridge: bridge, prefixMode: .custom, customPrefix: "【新】"))
+        let prefixView = AnnouncePrefixControls(bridge: bridge, prefixMode: .custom, customPrefix: "【新】")
         prefixView.layoutSubtreeIfNeeded()
 
         let delegate = AppDelegate(

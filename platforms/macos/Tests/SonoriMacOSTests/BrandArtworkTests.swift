@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import SonoriMacOS
 
@@ -13,21 +12,24 @@ final class BrandArtworkTests: XCTestCase {
             .appendingPathComponent("../../Sources/SonoriMacOS/Resources")
         for platform in ["deepseek-harness", "antigravity", "herdr"] {
             let artwork = try XCTUnwrap(NSImage(contentsOf: resources.appendingPathComponent("\(platform).icns")))
-            let expected = Image(nsImage: artwork).resizable().interpolation(.high)
-                .frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            let expected = try pixels { bounds in
+                NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).addClip()
+                NSGraphicsContext.current?.imageInterpolation = .high
+                artwork.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
             let spec = try XCTUnwrap(specs[platform], platform)
             let actual = BrandTileView(spec: spec, size: 28)
-            XCTAssertEqual(try pixels(actual), try pixels(expected), platform)
+            XCTAssertEqual(try pixels { actual.draw($0) }, expected, platform)
         }
     }
 
-    private func pixels(_ view: some View) throws -> Data {
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        let image = try XCTUnwrap(renderer.nsImage)
-        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
-        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    private func pixels(_ draw: @escaping (NSRect) -> Void) throws -> Data {
+        let size = NSSize(width: 28, height: 28)
+        let image = NSImage(size: size, flipped: true) { rect in
+            draw(rect)
+            return true
+        }
+        return try XCTUnwrap(image.tiffRepresentation)
     }
 
     func testSvgPathCacheAndFastHexColorParser() {
@@ -48,8 +50,8 @@ final class BrandArtworkTests: XCTestCase {
         XCTAssertEqual(firstOpenAI, secondOpenAI)
         XCTAssertFalse(firstOpenAI.isEmpty)
 
-        let expectedBlue = Color(.sRGB, red: Double(0x3B) / 255.0, green: Double(0x5B) / 255.0, blue: Double(0x7C) / 255.0, opacity: 1)
-        let fallbackColor = Color(.sRGB, red: 0.43, green: 0.42, blue: 0.39, opacity: 1)
+        let expectedBlue = NSColor(srgbRed: Double(0x3B) / 255.0, green: Double(0x5B) / 255.0, blue: Double(0x7C) / 255.0, alpha: 1)
+        let fallbackColor = NSColor(srgbRed: 0.43, green: 0.42, blue: 0.39, alpha: 1)
         XCTAssertEqual(CalmNativeTheme.color(hex: "#3B5B7C"), expectedBlue)
         XCTAssertEqual(CalmNativeTheme.color(hex: "3B5B7C"), expectedBlue)
         XCTAssertEqual(CalmNativeTheme.color(hex: "  #3b5b7c\n"), expectedBlue)

@@ -41,23 +41,6 @@ final class MenuBarCorrectnessTests: XCTestCase {
         defer { rawDefaultPanel.orderOut(nil) }
         XCTAssertTrue(rawDefaultPanel.hidesOnDeactivate)
 
-        let rawBrokenPanel = NSPanel(
-            contentRect: NSRect(x: 80, y: 80, width: 200, height: 120),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        defer { rawBrokenPanel.orderOut(nil) }
-        rawBrokenPanel.level = .statusBar
-        rawBrokenPanel.hidesOnDeactivate = true
-        XCTAssertTrue(rawBrokenPanel.hidesOnDeactivate)
-        drainAppKitEvents()
-        if !NSApplication.shared.isActive {
-            rawBrokenPanel.orderFrontRegardless()
-            rawBrokenPanel.displayIfNeeded()
-            XCTAssertNil(windowServerEntry(for: rawBrokenPanel.windowNumber))
-        }
-
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         defer { bridge.shutdown() }
 
@@ -71,10 +54,14 @@ final class MenuBarCorrectnessTests: XCTestCase {
         }
 
         for panel: NSPanel in [menuPanel, capsulePanel, bulletinPanel] {
-            XCTAssertTrue((panel as AnyObject) is ResidentOverlayPanel)
+            let overlay = try XCTUnwrap(panel as? ResidentOverlayPanel)
             XCTAssertFalse(panel.hidesOnDeactivate)
             panel.hidesOnDeactivate = true
             XCTAssertFalse(panel.hidesOnDeactivate)
+            overlay.presentOverlay(makeKeyPanel: false)
+            overlay.displayIfNeeded()
+            XCTAssertNotNil(windowServerEntry(for: overlay.windowNumber))
+            overlay.orderOut(nil)
         }
     }
 

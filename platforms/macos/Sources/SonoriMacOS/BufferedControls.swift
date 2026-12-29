@@ -1,5 +1,5 @@
 import Observation
-import SwiftUI
+import AppKit
 
 @MainActor
 @Observable
@@ -65,97 +65,81 @@ public final class ThrottledSliderModel {
     }
 }
 
-@MainActor
-public struct VoiceDrawerSlidersCard: View {
-    public let bridge: SonoriBridge
-    public let targetSpeaker: SpeakerIdentity
-    public let rateMultiplier: Double
-    public let volumePercent: Double
-    public let isDeepSeekVoice: Bool
-    @State private var rateModel: ThrottledSliderModel
-    @State private var volumeModel: ThrottledSliderModel
-    @Environment(\.colorScheme) private var colorScheme
+private final class BufferedSlider: NSSlider {
+    let model: ThrottledSliderModel
+    let readout = detail("", lines: 1)
+    var format: (Double) -> String
+    private let commit: (Double) -> Void
 
-    public init(
-        bridge: SonoriBridge,
-        targetSpeaker: SpeakerIdentity,
-        rateMultiplier: Double,
-        volumePercent: Double,
-        isDeepSeekVoice: Bool
-    ) {
-        self.bridge = bridge
-        self.targetSpeaker = targetSpeaker
-        self.rateMultiplier = rateMultiplier
-        self.volumePercent = volumePercent
-        self.isDeepSeekVoice = isDeepSeekVoice
-        _rateModel = State(initialValue: ThrottledSliderModel(initialValue: rateMultiplier))
-        _volumeModel = State(initialValue: ThrottledSliderModel(initialValue: volumePercent))
+    init(_ name: String, id: String, value: Double, range: ClosedRange<Double>,
+         format: @escaping (Double) -> String, commit: @escaping (Double) -> Void) {
+        self.model = ThrottledSliderModel(initialValue: value)
+        self.format = format
+        self.commit = commit
+        super.init(frame: .zero)
+        minValue = range.lowerBound
+        maxValue = range.upperBound
+        target = self
+        action = #selector(slide)
+        isContinuous = true
+        setAccessibilityIdentifier(id)
+        setAccessibilityLabel(name)
+        sync(value)
     }
 
-    public var body: some View {
-        let volumeMilli = UInt16(max(0, min(1000, (volumeModel.value * 10).rounded())))
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("语速").font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text(isDeepSeekVoice ? "默认语速" : String(format: "%.2f×", rateModel.value))
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            Slider(
-                value: Binding(
-                    get: { rateModel.value },
-                    set: { next in
-                        let speaker = targetSpeaker
-                        rateModel.setDraft(next) { val in
-                            bridge.send(.setSpeakerRate(speaker: speaker, rateMilli: UInt16(max(0, (val * 1000).rounded()))))
-                        }
-                    }
-                ),
-                in: 0.5...1.5,
-                onEditingChanged: { rateModel.setEditing($0) }
-            )
-            .accessibilityIdentifier("rate")
-            .disabled(isDeepSeekVoice)
-            if isDeepSeekVoice {
-                Text("DeepSeek 自动识别语种，暂不支持调节语速或音高。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Text("音量").font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text("\(volumeMilli / 10)%")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            Slider(
-                value: Binding(
-                    get: { volumeModel.value },
-                    set: { next in
-                        let speaker = targetSpeaker
-                        volumeModel.setDraft(next) { val in
-                            bridge.send(.setSpeakerVolume(speaker: speaker, volumeMilli: UInt16(max(0, (val * 10).rounded()))))
-                        }
-                    }
-                ),
-                in: 0...100,
-                onEditingChanged: { volumeModel.setEditing($0) }
-            )
-            .accessibilityIdentifier("volume")
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func sync(_ value: Double) {
+        model.syncExternal(value, scopeChanged: false)
+        doubleValue = model.value
+        readout.stringValue = format(model.value)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        model.setEditing(true)
+        defer { model.setEditing(false) }
+        super.mouseDown(with: event)
+    }
+
+    @objc private func slide() {
+        readout.stringValue = format(doubleValue)
+        model.setDraft(doubleValue, commit: commit)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { model.flush() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+}
+
+final class VoiceDrawerSlidersCard: SurfaceStack {
+    private let rate: BufferedSlider
+    private let volume: BufferedSlider
+
+    init(bridge: SonoriBridge, vm: LineupVoiceDrawerViewModel) {
+        let speaker = vm.targetSpeaker
+        rate = BufferedSlider("语速", id: "rate", value: vm.rateMultiplier, range: 0.5...1.5,
+                              format: { String(format: "%.2f×", $0) }) { value in
+            bridge.send(.setSpeakerRate(speaker: speaker, rateMilli: UInt16((value * 1000).rounded())))
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: CalmNativeTheme.Radius.lg).fill(CalmNativeTheme.Surface.card(colorScheme)))
-        .onAppear {
-            rateModel.syncExternal(rateMultiplier, scopeChanged: false)
-            volumeModel.syncExternal(volumePercent, scopeChanged: false)
+        volume = BufferedSlider("音量", id: "volume", value: vm.volumePercent, range: 0...100,
+                                format: { "\(Int(($0 * 10).rounded()) / 10)%" }) { value in
+            bridge.send(.setSpeakerVolume(speaker: speaker, volumeMilli: UInt16((value * 10).rounded())))
         }
-        .onChange(of: targetSpeaker) { _, _ in
-            rateModel.syncExternal(rateMultiplier, scopeChanged: true)
-            volumeModel.syncExternal(volumePercent, scopeChanged: true)
+        super.init(inset: 10, fill: CalmNativeTheme.Surface.card, radius: 8)
+        var views: [NSView] = [row([label("语速"), spring(), rate.readout]), rate]
+        if vm.isDeepSeekVoice {
+            rate.isEnabled = false
+            rate.format = { _ in "默认语速" }
+            views.append(detail("DeepSeek 自动识别语种，暂不支持调节语速或音高。"))
         }
-        .onChange(of: rateMultiplier) { _, next in rateModel.syncExternal(next, scopeChanged: false) }
-        .onChange(of: volumePercent) { _, next in volumeModel.syncExternal(next, scopeChanged: false) }
-        .onDisappear { rateModel.flush(); volumeModel.flush() }
+        setContent(views + [row([label("音量"), spring(), volume.readout]), volume])
+        sync(vm)
+    }
+
+    func sync(_ vm: LineupVoiceDrawerViewModel) {
+        rate.sync(vm.rateMultiplier)
+        volume.sync(vm.volumePercent)
     }
 }

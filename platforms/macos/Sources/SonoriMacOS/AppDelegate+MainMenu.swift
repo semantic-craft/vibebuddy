@@ -25,6 +25,15 @@ extension AppDelegate {
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
+        // Leave targets nil so the active field editor handles the commands,
+        // including the restrictions supplied by NSSecureTextField.
+        let edit = NSMenu(title: "编辑")
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        mainMenu.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+
         let viewItem = NSMenuItem(title: "视图", action: nil, keyEquivalent: "")
         let viewMenu = NSMenu(title: "视图")
         viewMenu.addItem(makeShortcutItem(title: "阵容", key: "l", modifiers: [.command], action: #selector(handleShortcutLineupToggle(_:))))

@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 public struct MenuBarPanelViewModel: Equatable, Sendable {
     public let width: CGFloat = MenuBarPanel.panelWidth
@@ -107,7 +106,7 @@ public final class MenuBarPanel: ResidentOverlayPanel {
     public var statusBarWindowProvider: (@MainActor () -> NSWindow?)?
     internal var isReconcilingVisibility = false
 
-    private var hostingView: FirstMouseHostingView<MenuBarPanelView>!
+    private let panelContent = OverlayContent(width: MenuBarPanel.panelWidth)
     private let monitorBag = PanelMonitorBag()
     private var isTransientMonitoringActive = false
     private var monitoringGeneration: UInt64 = 0
@@ -123,9 +122,7 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         self.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         self.setAccessibilityIdentifier("menuPanelPreview")
 
-        let host = FirstMouseHostingView(rootView: makeRootView(surface: bridge.menuBarPanelStore.value))
-        self.hostingView = host
-        self.contentView = host
+        self.contentView = panelContent
         self.apply(snapshot: bridge.snapshot, visibleFrame: NSScreen.main?.visibleFrame)
 
         panelObserverToken = bridge.observeMenuBarPanel { [weak self] nextState in
@@ -183,8 +180,8 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         let surface = MenuBarPanelSurfaceState(snapshot: snapshot)
         lastAppliedMenuBarState = surface
         needsApplyBeforePresent = false
-        hostingView.rootView = makeRootView(surface: surface)
-        let fittingHeight = ceil(hostingView.measuredFittingSize().height)
+        panelContent.display(makeRootView(surface: surface), width: Self.panelWidth)
+        let fittingHeight = ceil(panelContent.measuredFittingSize().height)
         let maxAllowed = max(Self.minHeight, (visibleFrame?.height ?? 900) - 24)
         let targetHeight = min(max(fittingHeight, Self.minHeight), maxAllowed)
         let previousTopY = frame.maxY

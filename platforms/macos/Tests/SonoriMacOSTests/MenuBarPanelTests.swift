@@ -65,7 +65,7 @@ final class MenuBarPanelTests: XCTestCase {
         XCTAssertEqual(delegate.menuBarPanel.contentView?.acceptsFirstMouse(for: nil), true)
 
         let requiredHeight = try XCTUnwrap(
-            (delegate.menuBarPanel.contentView as? FirstMouseHostingView<MenuBarPanelView>)?.measuredFittingSize().height
+            (delegate.menuBarPanel.contentView as? OverlayContent)?.measuredFittingSize().height
         )
         XCTAssertGreaterThan(requiredHeight, MenuBarPanel.minHeight)
         XCTAssertGreaterThanOrEqual(delegate.menuBarPanel.contentLayoutRect.height, floor(requiredHeight))

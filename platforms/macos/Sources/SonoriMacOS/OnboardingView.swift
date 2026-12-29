@@ -1,4 +1,4 @@
-import SwiftUI
+import AppKit
 
 public struct OnboardingViewModel: Equatable, Sendable {
     public let windowSize: CGSize = CalmNativeTheme.Size.onboardingWindow
@@ -135,42 +135,45 @@ public struct OnboardingViewModel: Equatable, Sendable {
     }
 }
 
-public struct OnboardingView: View {
+public final class OnboardingView: SurfaceStack {
     public let bridge: SonoriBridge
-    @Environment(\.colorScheme) private var colorScheme
+    private let header = SurfaceStack()
+    private let body = SurfaceStack(gap: 12)
+    private let footer = SurfaceStack(.horizontal)
+    private var previous: OnboardingSurfaceState?
 
     public init(bridge: SonoriBridge) {
         self.bridge = bridge
+        super.init(gap: 14, inset: 20, fill: CalmNativeTheme.Surface.canvas)
+        setContent([ErrorRegion(bridge: bridge), header, divider(), scrolling(body), divider(), footer])
+        observe(bridge.onboardingStore) { [weak self] in self?.render($0) }
     }
 
-    public var body: some View {
-        let surface = bridge.onboardingStore.value
+    private func render(_ surface: OnboardingSurfaceState) {
+        let bridge = self.bridge
         let vm = surface.model
-        VStack(alignment: .leading, spacing: CalmNativeTheme.Space.lg) {
-            if let errorMessage = bridge.lastErrorStore.value {
-                BridgeErrorBanner(message: errorMessage) {
-                    bridge.clearError()
+        defer { previous = surface }
+        let changedStep = previous?.model.currentStep != vm.currentStep
+        if changedStep {
+            let steps: [NSView] = vm.steps.map { step in
+                chip(step.title, "sonori.onboarding.step.\(step.rawValue)", selected: vm.currentStep == step) {
+                    bridge.send(.advanceOnboardingStep(step))
                 }
             }
-            OnboardingWizardHeader(bridge: bridge, vm: vm)
-            Divider().opacity(CalmNativeTheme.Opacity.border)
-            ScrollView {
-                VStack(alignment: .leading, spacing: CalmNativeTheme.Space.md) {
-                    switch vm.currentStep {
-                    case .sources:
-                        OnboardingSourcesStepView(bridge: bridge, vm: vm)
-                    case .voice:
-                        OnboardingVoiceStepView(bridge: bridge, vm: vm, items: surface.voiceItems)
-                    case .report:
-                        OnboardingReportStepView(bridge: bridge, vm: vm)
-                    }
-                }
-            }
-            Divider().opacity(CalmNativeTheme.Opacity.border)
-            OnboardingWizardFooter(bridge: bridge, currentStep: vm.currentStep)
+            header.setContent([row(steps + [spring()]), heading(vm.stepTitle, 18)])
+            footer.setContent(wizardActions(vm.currentStep, bridge: bridge))
         }
-        .padding(CalmNativeTheme.Space.xl)
-        .frame(minWidth: vm.windowSize.width, minHeight: vm.windowSize.height)
-        .background(CalmNativeTheme.Surface.canvas(colorScheme))
+        switch vm.currentStep {
+        case .sources:
+            body.setContent(sourceStep(vm, bridge: bridge))
+        case .voice:
+            if previous?.model.currentStep != .voice || vm.selectedVoiceId != previous?.model.selectedVoiceId ||
+                surface.voiceItems != previous?.voiceItems || vm.voiceTargetSpeaker != previous?.model.voiceTargetSpeaker {
+                body.setContent(voiceStep(vm, items: surface.voiceItems, bridge: bridge))
+            }
+        case .report:
+            body.setContent(reportStep(vm, bridge: bridge))
+        }
+        if changedStep { body.scrollPageToTop() }
     }
 }

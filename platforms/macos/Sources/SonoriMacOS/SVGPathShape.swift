@@ -1,11 +1,11 @@
 // Copied from VibeBuddy (MIT, © 2026 Xianwei Zhang): VibeBuddyKit/SVGPathShape.swift
-import SwiftUI
+import AppKit
 
-/// A `Shape` drawn from SVG path data (the `d` attribute), fitted and centred
+/// A Core Graphics path drawn from SVG path data (the `d` attribute), fitted and centred
 /// in its rect. Understands M L H V C S Q T A Z in both cases, SVG's implicit
 /// command repetition, and compact number runs like `.5.5` and `1-2`. The
 /// brand marks ship as path strings so they can be tinted and scaled.
-struct SVGPathShape: Shape {
+struct SVGPathShape {
     let data: String
     let viewBox: CGFloat
 
@@ -14,18 +14,19 @@ struct SVGPathShape: Shape {
         self.viewBox = viewBox
     }
 
-    func path(in rect: CGRect) -> Path {
+    func path(in rect: CGRect) -> CGPath {
         let unit = SVGPathParser.path(data)
         let scale = min(rect.width, rect.height) / viewBox
         let dx = rect.midX - viewBox * scale / 2
         let dy = rect.midY - viewBox * scale / 2
-        return unit.applying(CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale))
+        var transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
+        return unit.copy(using: &transform) ?? unit
     }
 }
 
 enum SVGPathParser {
     private static let cacheLock = NSLock()
-    private nonisolated(unsafe) static var cache: [String: Path] = [:]
+    private nonisolated(unsafe) static var cache: [String: CGPath] = [:]
 
     static var cachedCount: Int {
         cacheLock.lock()
@@ -33,7 +34,7 @@ enum SVGPathParser {
         return cache.count
     }
 
-    static func path(_ d: String) -> Path {
+    static func path(_ d: String) -> CGPath {
         cacheLock.lock()
         if let cached = cache[d] {
             cacheLock.unlock()
@@ -52,8 +53,8 @@ enum SVGPathParser {
         return parsed
     }
 
-    private static func parse(_ d: String) -> Path {
-        var p = Path()
+    private static func parse(_ d: String) -> CGPath {
+        let p = CGMutablePath()
         var s = Scanner(d)
         var cmd: UInt8 = 0
         var cur = CGPoint.zero, start = CGPoint.zero
@@ -105,7 +106,7 @@ enum SVGPathParser {
                       let large = s.flag(), let sweep = s.flag(),
                       let x = s.number(), let y = s.number() else { return p }
                 let end = pt(x, y)
-                addArc(&p, from: cur, to: end, rx: rx, ry: ry, rotationDegrees: rot, largeArc: large, sweep: sweep)
+                addArc(p, from: cur, to: end, rx: rx, ry: ry, rotationDegrees: rot, largeArc: large, sweep: sweep)
                 cur = end
             case UInt8(ascii: "z"):
                 p.closeSubpath(); cur = start
@@ -122,7 +123,7 @@ enum SVGPathParser {
 
     /// SVG arc → cubic Béziers (spec appendix F.6.5 centre parameterisation,
     /// then ≤90° segments).
-    private static func addArc(_ p: inout Path, from p1: CGPoint, to p2: CGPoint,
+    private static func addArc(_ p: CGMutablePath, from p1: CGPoint, to p2: CGPoint,
                                rx rxIn: CGFloat, ry ryIn: CGFloat, rotationDegrees: CGFloat,
                                largeArc: Bool, sweep: Bool) {
         if p1 == p2 { return }

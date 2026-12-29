@@ -1,6 +1,5 @@
 import AppKit
 import Darwin
-import SwiftUI
 
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -80,7 +79,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     public func mountShellWindowContentIfNeeded(for kind: ShellWindowId, into window: NSWindow) {
         guard !mountedShellWindows.contains(kind) else { return }
         let contentSize = window.contentRect(forFrameRect: window.frame).size
-        window.contentView = windowViewBuilders[kind]?(bridge) ?? NSView(frame: NSRect(origin: .zero, size: contentSize))
+        let content = windowViewBuilders[kind]?(bridge) ?? NSView(frame: NSRect(origin: .zero, size: contentSize))
+        content.widthAnchor.constraint(greaterThanOrEqualToConstant: kind.defaultContentSize.width).isActive = true
+        content.heightAnchor.constraint(greaterThanOrEqualToConstant: kind.defaultContentSize.height).isActive = true
+        window.contentView = content
         window.setContentSize(contentSize)
         mountedShellWindows.insert(kind)
     }
@@ -92,9 +94,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func registerDefaultWorkbenchViews() {
-        registerWindowContent(for: .lineup) { NSHostingView(rootView: LineupWallView(bridge: $0)) }
-        registerWindowContent(for: .settings) { NSHostingView(rootView: ShellSettingsView(bridge: $0)) }
-        registerWindowContent(for: .onboarding) { NSHostingView(rootView: OnboardingView(bridge: $0)) }
+        registerWindowContent(for: .lineup) { LineupWallView(bridge: $0) }
+        registerWindowContent(for: .settings) { ShellSettingsView(bridge: $0) }
+        registerWindowContent(for: .onboarding) { OnboardingView(bridge: $0) }
     }
 
     public func registerWindowContent(
@@ -259,6 +261,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         )
         window.title = kind.defaultWindowTitle
         window.setContentSize(size)
+        window.contentMinSize = size
         window.standardWindowButton(.zoomButton)?.isEnabled = kind.allowsZoom
         window.isReleasedWhenClosed = false
         window.delegate = self

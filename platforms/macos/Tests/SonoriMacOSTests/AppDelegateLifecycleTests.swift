@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import SonoriMacOS
 
@@ -29,7 +28,7 @@ final class AppDelegateLifecycleTests: XCTestCase {
         XCTAssertEqual(lineupWin1.contentRect(forFrameRect: lineupWin1.frame).size, NSSize(width: 1180, height: 740))
         XCTAssertEqual(lineupWin1.accessibilityIdentifier(), "lineup")
         XCTAssertTrue(lineupWin1.styleMask.contains(.resizable))
-        XCTAssertEqual(FirstMouseHostingView(rootView: EmptyView()).sizingOptions, [])
+        XCTAssertTrue(lineupWin1.contentView is LineupWallView)
         XCTAssertEqual(lineupWin1.standardWindowButton(.zoomButton)?.isEnabled, true)
         XCTAssertTrue(delegate.mountedShellWindows.contains(.lineup))
 

@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 public struct ScreenDisplayMetrics: Equatable, Sendable {
     public let fullFrame: NSRect
@@ -29,30 +28,6 @@ public struct ScreenDisplayMetrics: Equatable, Sendable {
 }
 
 @MainActor
-public final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
-    public required init(rootView: Content) {
-        super.init(rootView: rootView)
-        self.sizingOptions = []
-    }
-
-    @available(*, unavailable)
-    public dynamic required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override public var mouseDownCanMoveWindow: Bool { false }
-
-    public func measuredFittingSize() -> NSSize {
-        sizingOptions = [.intrinsicContentSize]
-        defer { sizingOptions = [] }
-        invalidateIntrinsicContentSize()
-        layoutSubtreeIfNeeded()
-        return fittingSize
-    }
-}
-
-@MainActor
 public final class BulletinPanel: ResidentOverlayPanel {
     public static let panelIdentifier = "sonori.bulletin.panel"
     public static let stackWidth: CGFloat = 344
@@ -63,7 +38,7 @@ public final class BulletinPanel: ResidentOverlayPanel {
 
     public let bridge: SonoriBridge
     public private(set) var currentSnapshot: BulletinOverlaySnapshot?
-    private var hostingView: FirstMouseHostingView<BulletinRootView>?
+    private let panelContent = OverlayContent(width: BulletinPanel.stackWidth)
     private var dragOriginBeforeMove: NSPoint?
 
     public init(bridge: SonoriBridge) {
@@ -174,17 +149,13 @@ public final class BulletinPanel: ResidentOverlayPanel {
             onDragChanged: { [weak self] t in self?.handleDragChanged(translation: t) },
             onDragEnded: { [weak self] t in self?.handleDragEnded(translation: t) }
         )
-        let hosting: FirstMouseHostingView<BulletinRootView>
-        if let existing = hostingView {
-            existing.rootView = root
-            hosting = existing
-        } else {
-            let created = FirstMouseHostingView(rootView: root)
-            hostingView = created
-            contentView = created
-            hosting = created
-        }
-        let fittingH = max(hosting.measuredFittingSize().height - collar, Self.collapsedBadgeHeight)
+        let compact = snapshot.surface == .notchBadge && !snapshot.notchExpanded
+        let width = resolvedMetrics.map {
+            Self.computeTargetFrame(snapshot: snapshot, contentHeight: 0, metrics: $0).width
+        } ?? (compact ? Self.collapsedBadgeWidth : Self.stackWidth)
+        if contentView !== panelContent { contentView = panelContent }
+        panelContent.display(root, width: width)
+        let fittingH = max(panelContent.measuredFittingSize().height - collar, Self.collapsedBadgeHeight)
         if dragOriginBeforeMove == nil, let m = resolvedMetrics {
             setFrame(Self.computeTargetFrame(snapshot: snapshot, contentHeight: fittingH, metrics: m), display: true)
         }

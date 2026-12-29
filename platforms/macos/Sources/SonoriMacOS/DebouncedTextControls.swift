@@ -1,6 +1,5 @@
 import AppKit
 import Observation
-import SwiftUI
 
 @MainActor
 @Observable
@@ -123,84 +122,67 @@ public final class DebouncedTextModel {
     }
 }
 
-@MainActor
-private func activeWindowHasMarkedText() -> Bool {
-    (NSApp?.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
-}
+final class DebouncedTextField: NSTextField, NSTextFieldDelegate {
+    private(set) lazy var model = DebouncedTextModel(initialText: stringValue) { [weak self] in
+        (self?.currentEditor() as? NSTextView)?.hasMarkedText() == true
+    }
+    private let commit: (String) -> Void
 
-@MainActor
-public struct DebouncedTextField<Scope: Equatable>: View {
-    private let placeholder: String
-    private let externalText: String
-    private let scope: Scope
-    private let onCommit: @MainActor (String) -> Void
-    @State private var model: DebouncedTextModel
-
-    public init(
-        placeholder: String,
-        externalText: String,
-        scope: Scope,
-        delayNs: UInt64 = 150_000_000,
-        onCommit: @escaping @MainActor (String) -> Void
-    ) {
-        self.placeholder = placeholder
-        self.externalText = externalText
-        self.scope = scope
-        self.onCommit = onCommit
-        _model = State(initialValue: DebouncedTextModel(initialText: externalText, delayNs: delayNs, isComposing: activeWindowHasMarkedText))
+    init(_ placeholder: String, _ text: String, _ id: String, commit: @escaping (String) -> Void) {
+        self.commit = commit
+        super.init(frame: .zero)
+        placeholderString = placeholder
+        stringValue = text
+        bezelStyle = .roundedBezel
+        usesSingleLineMode = true
+        delegate = self
+        setAccessibilityLabel(placeholder)
+        setAccessibilityIdentifier(id)
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        target = self
+        action = #selector(submit)
     }
 
-    public var body: some View {
-        TextField(placeholder, text: Binding(get: { model.text }, set: { model.updateDraft($0, commit: onCommit) }))
-            .onAppear { model.syncExternal(externalText, scopeChanged: false) }
-            .onChange(of: scope) { _, _ in model.syncExternal(externalText, scopeChanged: true) }
-            .onChange(of: externalText) { _, next in model.syncExternal(next, scopeChanged: false) }
-            .onSubmit { model.flush() }
-            .onDisappear { model.flush() }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func sync(_ text: String) {
+        model.syncExternal(text, scopeChanged: false)
+        if stringValue != model.text { stringValue = model.text }
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        model.updateDraft(stringValue, commit: commit)
+    }
+
+    @objc private func submit() { model.flush() }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { model.flush() }
+        super.viewWillMove(toWindow: newWindow)
     }
 }
 
-@MainActor
-public struct AnnouncePrefixControls: View {
-    public let bridge: SonoriBridge
-    public let prefixMode: PrefixMode
-    public let customPrefix: String
-    @State private var model: DebouncedTextModel
+public final class AnnouncePrefixControls: SurfaceStack {
+    private let field: DebouncedTextField
+    private let bridge: SonoriBridge
 
     public init(bridge: SonoriBridge, prefixMode: PrefixMode, customPrefix: String) {
         self.bridge = bridge
-        self.prefixMode = prefixMode
-        self.customPrefix = customPrefix
-        _model = State(initialValue: DebouncedTextModel(initialText: customPrefix, isComposing: activeWindowHasMarkedText))
+        field = DebouncedTextField("自定义前缀文案", customPrefix, "sonori.settings.announce.customPrefix") { text in
+            bridge.send(.setPrefixMode(mode: bridge.snapshot.settings.announce.prefixMode, customPrefix: text))
+        }
+        super.init()
+        sync(prefixMode, customPrefix)
     }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: CalmNativeTheme.Space.sm) {
-            Picker("播报前缀", selection: Binding(
-                get: { prefixMode },
-                set: { newMode in
-                    model.adoptAsDispatched()
-                    bridge.send(.setPrefixMode(mode: newMode, customPrefix: model.text))
-                }
-            )) {
-                ForEach(PrefixMode.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("sonori.settings.announce.prefixMode")
-            TextField("自定义前缀文案", text: Binding(
-                get: { model.text },
-                set: { next in
-                    model.updateDraft(next) { committed in
-                        bridge.send(.setPrefixMode(mode: bridge.snapshot.settings.announce.prefixMode, customPrefix: committed))
-                    }
-                }
-            ))
-            .textFieldStyle(.roundedBorder)
-            .accessibilityIdentifier("sonori.settings.announce.customPrefix")
+    func sync(_ mode: PrefixMode, _ prefix: String) {
+        field.sync(prefix)
+        let picker = segments("播报前缀", PrefixMode.allCases, mode, "sonori.settings.announce.prefixMode",
+                              titleFor: \.title) { [bridge, field] next in
+            field.model.adoptAsDispatched()
+            bridge.send(.setPrefixMode(mode: next, customPrefix: field.model.text))
         }
-        .onAppear { model.syncExternal(customPrefix, scopeChanged: false) }
-        .onChange(of: customPrefix) { _, next in model.syncExternal(next, scopeChanged: false) }
-        .onSubmit { model.flush() }
-        .onDisappear { model.flush() }
+        setContent([picker, field])
     }
 }

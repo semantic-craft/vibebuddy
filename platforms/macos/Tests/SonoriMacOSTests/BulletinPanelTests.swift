@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import SonoriMacOS
 
@@ -13,9 +12,9 @@ final class BulletinPanelTests: XCTestCase {
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.canBecomeMain)
 
-        let hosting = FirstMouseHostingView(rootView: EmptyView())
-        XCTAssertTrue(hosting.acceptsFirstMouse(for: nil))
-        XCTAssertFalse(hosting.mouseDownCanMoveWindow)
+        let overlay = OverlayContent(width: BulletinPanel.stackWidth)
+        XCTAssertTrue(overlay.acceptsFirstMouse(for: nil))
+        XCTAssertFalse(overlay.mouseDownCanMoveWindow)
 
         try bridge.dispatch(.setBroadcastMode(.silentBulletin))
         try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
@@ -43,7 +42,7 @@ final class BulletinPanelTests: XCTestCase {
             auxRightMinX: 852
         )
         panel.apply(snapshot: bridge.snapshot.bulletin, metrics: notchedMetrics, showOnScreen: false)
-        let firstHosting = try XCTUnwrap(panel.contentView)
+        let firstContent = try XCTUnwrap(panel.contentView)
         XCTAssertEqual(panel.frame.maxY, 982, accuracy: 0.5)
         XCTAssertEqual(panel.frame.midX, 756, accuracy: 0.5)
         XCTAssertEqual(panel.frame.width, BulletinPanel.collapsedBadgeWidth, accuracy: 0.5)
@@ -53,7 +52,7 @@ final class BulletinPanelTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.bulletin.anchor, .preset(corner: .topRight))
 
         panel.apply(snapshot: bridge.snapshot.bulletin, metrics: notchedMetrics, showOnScreen: false)
-        XCTAssertTrue(panel.contentView === firstHosting)
+        XCTAssertTrue(panel.contentView === firstContent)
 
         try bridge.dispatch(.setBulletinSurface(.cornerStack))
         try bridge.dispatch(.setBulletinAnchor(.preset(corner: .bottomRight)))
