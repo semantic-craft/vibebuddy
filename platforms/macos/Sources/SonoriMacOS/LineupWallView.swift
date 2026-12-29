@@ -50,6 +50,7 @@ public struct LineupWallViewModel: Equatable, Sendable {
 public final class LineupWallView: SurfaceStack {
     public let bridge: SonoriBridge
     private let sidebar = SurfaceStack(inset: 12)
+    private var speakerRows: [SpeakerIdentity: LineupSpeakerCardRowView] = [:]
     private let speakers = SurfaceStack(inset: 12)
     private let status = detail("", lines: 1)
     private let toolbar = SurfaceStack(inset: 12)
@@ -90,7 +91,16 @@ public final class LineupWallView: SurfaceStack {
         filters.setContent([filter.sized(width: CalmNativeTheme.Size.lineupFilterWidth),
                             spring(), status, sourceBadge(vm.pendingBadgeText)])
         if previous?.speakers != vm.speakers {
-            speakers.setContent(vm.speakers.map { speakerRow($0, bridge: bridge) })
+            var next: [SpeakerIdentity: LineupSpeakerCardRowView] = [:]
+            let rows = vm.speakers.map { item in
+                let existing = speakerRows[item.identity]
+                existing?.update(item)
+                let view = existing ?? LineupSpeakerCardRowView(item, bridge: bridge)
+                next[item.identity] = view
+                return view
+            }
+            speakerRows = next
+            speakers.setContent(rows)
         }
         if previous?.isDrawerOpen != vm.isDrawerOpen {
             drawerSlot.setContent(vm.isDrawerOpen

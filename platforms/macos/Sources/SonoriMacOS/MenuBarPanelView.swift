@@ -1,6 +1,13 @@
 import AppKit
 
 public final class MenuBarPanelView: SurfaceStack {
+    private let bridge: SonoriBridge
+    private let personaStrip: PersonaChipStrip
+    private let onCopyExcerpt: (String) -> Void
+    private let onQuit: () -> Void
+    private let open: (ShellWindowId) -> Void
+    private let navigate: (ShellWindowId, HostIntent) -> Void
+
     public init(
         bridge: SonoriBridge,
         surface: MenuBarPanelSurfaceState? = nil,
@@ -9,12 +16,24 @@ public final class MenuBarPanelView: SurfaceStack {
         onOpenShellWindow: ((ShellWindowId) -> Void)? = nil,
         onNavigate: ((ShellWindowId, HostIntent) -> Void)? = nil
     ) {
+        self.bridge = bridge
+        self.onCopyExcerpt = onCopyExcerpt
+        self.onQuit = onQuit
+        open = onOpenShellWindow ?? { bridge.send(.openWindow($0)) }
+        navigate = onNavigate ?? { _, intent in bridge.send(intent) }
+        personaStrip = PersonaChipStrip {
+            bridge.send(.setGlobalPersona($0 == "standard" ? nil : $0))
+        }
         super.init(gap: 10, inset: MenuBarPanel.panelPadding)
         decorate(CalmNativeTheme.Surface.canvas, radius: 12, border: .separatorColor)
-        let surface = surface ?? bridge.menuBarPanelStore.value
+        render(surface ?? bridge.menuBarPanelStore.value)
+    }
+
+    func render(_ surface: MenuBarPanelSurfaceState) {
+        let bridge = self.bridge
+        let open = self.open
+        let navigate = self.navigate
         let vm = MenuBarPanelViewModel(surface: surface)
-        let open = onOpenShellWindow ?? { bridge.send(.openWindow($0)) }
-        let navigate = onNavigate ?? { _, intent in bridge.send(intent) }
         var views: [NSView] = [menuHeader(vm, state: surface.menuBar.bellState)]
         if let pill = surface.menuBar.updatePill {
             let content = row([symbol("arrow.down.circle.fill", color: pill.isReadyToInstall ? .systemGreen : .controlAccentColor),
@@ -36,9 +55,8 @@ public final class MenuBarPanelView: SurfaceStack {
         }
         manage.isBordered = false
         views.append(row([heading("播报风格", 13), spring(), manage]))
-        views.append(chipStrip(surface.menuBar.personaChips ?? []) {
-            bridge.send(.setGlobalPersona($0 == "standard" ? nil : $0))
-        })
+        personaStrip.update(surface.menuBar.personaChips ?? [])
+        views.append(personaStrip.scroll)
         views.append(deliveries(vm, bridge: bridge, copy: onCopyExcerpt) { platform, speaker in
             navigate(.lineup, .openLineupTo(platformId: platform))
             bridge.send(.selectLineupSpeaker(speaker))

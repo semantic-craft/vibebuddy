@@ -4,6 +4,53 @@ import XCTest
 
 @MainActor
 final class BulletinPanelTests: XCTestCase {
+    func testExpandedNotchBoundsAndScrollToCollapseOnSmallScreens() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        try bridge.dispatch(.setBroadcastMode(.silentBulletin))
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        for i in 1...15 {
+            let speaker = SpeakerIdentity(source: "codex", sessionId: "slip-\(i)")
+            try bridge.dispatch(.ingestReport(reportId: "report-\(i)", speaker: speaker, isOpening: false,
+                                              bodyText: "已完成模块 \(i) 的验证。", occurredAtSecs: Int64(1_700_002_000 + i)))
+        }
+        try bridge.dispatch(.setNotchTrayExpanded(true))
+        try bridge.dispatch(.setBulletinOverflowExpanded(true))
+        let snapshot = bridge.snapshot.bulletin
+        XCTAssertEqual(snapshot.visibleSlips.count, 15)
+        let panel = BulletinPanel(bridge: bridge)
+        for height: CGFloat in [720, 900] {
+            for notch in [true, false] {
+                let metrics = ScreenDisplayMetrics(
+                    fullFrame: NSRect(x: 0, y: 0, width: 1440, height: height),
+                    visibleFrame: NSRect(x: 0, y: 40, width: 1440, height: height - 78),
+                    safeTopInset: notch ? 38 : 0, auxLeftMaxX: notch ? 620 : nil, auxRightMinX: notch ? 820 : nil)
+                let frame = BulletinPanel.computeTargetFrame(snapshot: snapshot, contentHeight: 1200, metrics: metrics)
+                let top = notch ? height : height - 42
+                XCTAssertEqual(frame.maxY, top)
+                XCTAssertGreaterThanOrEqual(frame.minY, 56)
+                XCTAssertLessThanOrEqual(frame.height, top - 56)
+                panel.apply(snapshot: snapshot, metrics: metrics, showOnScreen: false)
+                let root = try XCTUnwrap(panel.contentView as? OverlayContent)
+                root.layoutSubtreeIfNeeded()
+                let collapse = try XCTUnwrap(findView("sonori.bulletin.overflow", in: root))
+                let scroll = try XCTUnwrap(collapse.enclosingScrollView)
+                XCTAssertGreaterThanOrEqual(panel.frame.minY, metrics.visibleFrame.minY)
+                let document = try XCTUnwrap(scroll.documentView)
+                XCTAssertGreaterThan(document.frame.height, scroll.contentSize.height)
+                collapse.scrollToVisible(collapse.bounds)
+                XCTAssertGreaterThan(scroll.documentVisibleRect.minY, 0)
+                let buttonRect = collapse.convert(collapse.bounds, to: document)
+                XCTAssertTrue(scroll.documentVisibleRect.contains(buttonRect))
+            }
+        }
+        let screen = try XCTUnwrap(NSScreen.main)
+        let oversized = NSRect(x: 0, y: screen.frame.minY - 500, width: 344, height: screen.frame.height + 500)
+        let clamped = panel.constrainFrameRect(oversized, to: screen)
+        XCTAssertGreaterThanOrEqual(clamped.minY, screen.visibleFrame.minY)
+        XCTAssertLessThanOrEqual(clamped.maxY, screen.frame.maxY)
+    }
+
     func testBulletinPanelNotchAndCornerGeometryDragSnapAndNonDismissingJump() throws {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         let panel = BulletinPanel(bridge: bridge)

@@ -10,7 +10,10 @@ final class VoiceDrawerVoiceTab: SurfaceStack {
     private var sample: NSView?
     private var searchRow: SurfaceStack?
     private var query: DebouncedTextField?
+    private var personaStrips: [StyleCategory: PersonaChipStrip] = [:]
     private var cue: DebouncedTextField?
+    private var cueObserver: BridgeObserverToken?
+    private var cueScope: (overridden: Bool, selection: String?)?
     private let results = SurfaceStack(gap: 4)
 
     init(bridge: SonoriBridge) {
@@ -93,25 +96,56 @@ final class VoiceDrawerVoiceTab: SurfaceStack {
         return [bar, results]
     }
 
+    private func syncCue(_ vm: LineupVoiceDrawerViewModel) {
+        let scope = vm.personaScope
+        if let cueScope, cueScope != scope {
+            cue?.discardDraft(replacingWith: vm.deliveryCue)
+        } else {
+            cue?.sync(vm.deliveryCue)
+        }
+        cueScope = scope
+    }
+
+    private func cueField(_ vm: LineupVoiceDrawerViewModel) -> DebouncedTextField {
+        if let cue { return cue }
+        let bridge = self.bridge
+        let speaker = vm.targetSpeaker
+        let field = DebouncedTextField("补充风格要求（例如：语调克制、先说结论）", vm.deliveryCue,
+                                       "sonori.drawer.persona.customCue") {
+            bridge.send(.setCustomDeliveryCue(speaker: speaker, cue: $0))
+        }
+        cue = field
+        // A reset can be followed by window teardown before the next render.
+        // Observe it synchronously, but keep edits bound to the original speaker.
+        cueObserver = bridge.observeSnapshots { [weak self] snapshot in
+            guard snapshot.voiceDrawer.targetSpeaker == speaker, let self else { return }
+            self.syncCue(self.bridge.voiceDrawerStore.value.viewModel)
+        }
+        return field
+    }
+
     private func personaPicker(_ vm: LineupVoiceDrawerViewModel, overridden: Bool) -> [NSView] {
         let bridge = self.bridge
         let speaker = vm.targetSpeaker
+        let field = cueField(vm)
+        syncCue(vm)
         var views: [NSView] = []
         if overridden {
             views.append(button("恢复默认", "followPersona") {
+                // Cancel before dispatch: the next render may be later than the debounce.
+                field.discardDraft(replacingWith: vm.deliveryCue)
                 bridge.send(.setSpeakerPersona(speaker: speaker, personaId: nil))
             })
         }
         for group in vm.styleGroups {
             views.append(heading(group.title, 13))
-            views.append(chipStrip(group.items) { bridge.send(.setSpeakerPersona(speaker: speaker, personaId: $0)) })
+            let strip = personaStrips[group.category] ?? PersonaChipStrip { id in
+                bridge.send(.setSpeakerPersona(speaker: speaker, personaId: id))
+            }
+            personaStrips[group.category] = strip
+            strip.update(group.items)
+            views.append(strip.scroll)
         }
-        let field = cue ?? DebouncedTextField("补充风格要求（例如：语调克制、先说结论）", vm.deliveryCue,
-                                               "sonori.drawer.persona.customCue") {
-            bridge.send(.setCustomDeliveryCue(speaker: speaker, cue: $0))
-        }
-        cue = field
-        field.sync(vm.deliveryCue)
         return views + [field]
     }
 
@@ -122,6 +156,13 @@ final class VoiceDrawerVoiceTab: SurfaceStack {
                 bridge.send(.selectReadingShape(speaker: vm.targetSpeaker, shape: form))
             }
         }, equal: true)
+    }
+}
+
+private extension LineupVoiceDrawerViewModel {
+    var personaScope: (overridden: Bool, selection: String?) {
+        let overridden = comboRows.first { $0.field == .persona }?.isOverridden ?? false
+        return (overridden, styleGroups.lazy.flatMap(\.items).first(where: \.isSelected)?.id)
     }
 }
 
@@ -137,8 +178,29 @@ func voiceChoice(_ item: VoiceCatalogItemSnapshot, selected: Bool, id: String,
 }
 
 @MainActor
-func chipStrip(_ items: [PersonaChipSnapshot], select: @escaping (String) -> Void) -> NSView {
-    scrolling(row(items.map { item in
-        chip(item.title, item.axId, selected: item.isSelected) { select(item.id) }
-    }, gap: 6), horizontal: true).sized(height: 32)
+final class PersonaChipStrip {
+    private let chips = SurfaceStack(.horizontal, gap: 6)
+    private let select: (String) -> Void
+    private var previous: [PersonaChipSnapshot]?
+    let scroll: NSScrollView
+
+    init(select: @escaping (String) -> Void) {
+        self.select = select
+        scroll = scrolling(chips, horizontal: true).sized(height: 32)
+    }
+
+    func update(_ items: [PersonaChipSnapshot]) {
+        guard previous != items else { return }
+        previous = items
+        let clip = scroll.contentView
+        let offset = clip.bounds.minX
+        chips.setContent(items.map { [select] item in
+            chip(item.title, item.axId, selected: item.isSelected) { select(item.id) }
+        })
+        guard offset > 0 else { return }
+        scroll.layoutSubtreeIfNeeded()
+        let maxOffset = max(0, clip.documentRect.width - clip.bounds.width)
+        clip.scroll(to: NSPoint(x: min(offset, maxOffset), y: 0))
+        scroll.reflectScrolledClipView(clip)
+    }
 }

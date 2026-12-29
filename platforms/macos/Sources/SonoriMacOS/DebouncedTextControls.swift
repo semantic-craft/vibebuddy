@@ -72,6 +72,12 @@ public final class DebouncedTextModel {
         lastDispatched = text
     }
 
+    func discardDraft(replacingWith external: String) {
+        text = external
+        adoptAsDispatched()
+        lastExternal = external
+    }
+
     private func commitIfDirty() {
         deferredExternal = nil
         guard text != lastDispatched else { return }
@@ -83,11 +89,7 @@ public final class DebouncedTextModel {
     public func syncExternal(_ external: String, scopeChanged: Bool) {
         if scopeChanged {
             flush()
-            pendingCommit = nil
-            deferredExternal = nil
-            text = external
-            lastDispatched = external
-            lastExternal = external
+            discardDraft(replacingWith: external)
             return
         }
         if external == lastDispatched {
@@ -100,12 +102,7 @@ public final class DebouncedTextModel {
             if isComposing() {
                 deferredExternal = external
             } else {
-                debounceTask?.cancel()
-                debounceTask = nil
-                pendingCommit = nil
-                deferredExternal = nil
-                text = external
-                lastDispatched = external
+                discardDraft(replacingWith: external)
             }
             return
         }
@@ -149,6 +146,11 @@ final class DebouncedTextField: NSTextField, NSTextFieldDelegate {
     func sync(_ text: String) {
         model.syncExternal(text, scopeChanged: false)
         if stringValue != model.text { stringValue = model.text }
+    }
+
+    func discardDraft(replacingWith text: String) {
+        model.discardDraft(replacingWith: text)
+        if stringValue != text { stringValue = text }
     }
 
     func controlTextDidChange(_ notification: Notification) {

@@ -372,10 +372,17 @@ impl LiveHostSession {
             }
             UserIntent::SkipPlayback => {
                 if let Some(report_id) = self.core.current_skippable_report_id() {
+                    // Keep the generation watermark for late Started events, even
+                    // when hiding this report. A retry gets a new generation.
+                    if self
+                        .last_capsule_shown
+                        .as_ref()
+                        .is_some_and(|(id, _)| id == &report_id)
+                    {
+                        self.machine.step(HostTransition::HideCapsule);
+                    }
                     self.runtime
                         .dispatch(RuntimeCommand::SkipReport { report_id });
-                    self.last_capsule_shown = None;
-                    self.machine.step(HostTransition::HideCapsule);
                 }
             }
             UserIntent::SetBroadcastMode {
@@ -496,40 +503,113 @@ mod tests {
         LiveHostSession::new(CoreState::default(), runtime, None)
     }
 
-    #[test]
-    fn late_playback_start_cannot_replace_or_reopen_a_newer_capsule() {
-        use crate::messages::RuntimeEvent;
-        use sonori_contract::{IngestEvent, ReportPlaybackState};
+    const NOW: i64 = 1_700_049_600;
 
-        let mut session = isolated_test_session();
-        session.apply_user_intent(UserIntent::SetPlatformEnabled {
-            platform_id: "codex".into(),
-            enabled: true,
-        });
-        let now = 1_700_049_600;
-        let report = |id: &str| IngestEvent {
+    fn enqueue(session: &mut LiveHostSession, id: &str) -> GenerationId {
+        use crate::messages::RuntimeEvent;
+        use sonori_contract::IngestEvent;
+
+        let report = IngestEvent {
             report_id: id.into(),
             agent: SpeakerIdentity::platform_speaker("codex"),
             is_opening: false,
             body_text: format!("Report {id}"),
             task_context: None,
             locator: None,
-            occurred_at_secs: now,
-            received_at_secs: now,
+            occurred_at_secs: NOW,
+            received_at_secs: NOW,
             source_time_unknown: false,
             prepared_status: true,
         };
-        session.apply_runtime_event(RuntimeEvent::HookIngest(vec![report("first")]), now);
-        let first = GenerationId(session.core.ephemeral.generation);
-        session.apply_runtime_event(RuntimeEvent::HookIngest(vec![report("second")]), now);
+        session.apply_runtime_event(RuntimeEvent::HookIngest(vec![report]), NOW);
+        GenerationId(session.core.ephemeral.generation)
+    }
+
+    fn started(id: &str, generation: GenerationId) -> crate::messages::RuntimeEvent {
+        crate::messages::RuntimeEvent::PlaybackTransition(PlaybackTransition::Started {
+            report_id: id.into(),
+            generation,
+        })
+    }
+
+    fn playback_session() -> LiveHostSession {
+        let mut session = isolated_test_session();
+        session.apply_user_intent(UserIntent::SetPlatformEnabled {
+            platform_id: "codex".into(),
+            enabled: true,
+        });
+        session
+    }
+
+    #[test]
+    fn skip_preserves_newer_capsule_and_retry_gets_a_fresh_generation() {
+        use sonori_contract::ReportPlaybackState;
+
+        for dismiss in [true, false] {
+            let mut session = playback_session();
+            let a = enqueue(&mut session, "alpha");
+            session.apply_runtime_event(started("alpha", a), NOW);
+            let b = enqueue(&mut session, "bravo");
+            let c = enqueue(&mut session, "charlie");
+            assert_eq!(
+                session.core.report_state("alpha"),
+                Some(ReportPlaybackState::Playing)
+            );
+            assert_eq!(
+                session.core.report_state("bravo"),
+                Some(ReportPlaybackState::Queued)
+            );
+            assert_eq!(
+                session.core.report_state("charlie"),
+                Some(ReportPlaybackState::Queued)
+            );
+            let capsule = &mut session.machine.capsule;
+            assert!(capsule.is_visible && capsule.text.contains("charlie"));
+            if dismiss {
+                assert!(capsule.dismiss_for_generation(Some(capsule.dismissal_generation)));
+            }
+            let latest = capsule.clone();
+            session.apply_user_intent(UserIntent::SkipPlayback);
+            assert_eq!(
+                session.core.report_state("alpha"),
+                Some(ReportPlaybackState::Skipped)
+            );
+            assert_eq!(session.machine.capsule, latest);
+            for start in [started("bravo", b), started("charlie", c)] {
+                session.apply_runtime_event(start, NOW);
+                assert_eq!(session.machine.capsule, latest);
+            }
+            session.apply_user_intent(UserIntent::RetryReport {
+                report_id: "alpha".into(),
+            });
+            assert!(session.core.ephemeral.generation > c.0);
+            assert!(session.machine.capsule.is_visible);
+            assert!(session.machine.capsule.text.contains("alpha"));
+        }
+    }
+
+    #[test]
+    fn skip_hides_own_capsule_and_ignores_late_start() {
+        let mut session = playback_session();
+        let a = enqueue(&mut session, "alpha");
+        session.apply_user_intent(UserIntent::SkipPlayback);
+        assert!(!session.machine.capsule.is_visible);
+        session.apply_runtime_event(started("alpha", a), NOW);
+        assert!(!session.machine.capsule.is_visible);
+    }
+
+    #[test]
+    fn late_playback_start_cannot_replace_or_reopen_a_newer_capsule() {
+        use sonori_contract::ReportPlaybackState;
+
+        let mut session = playback_session();
+        let first = enqueue(&mut session, "first");
+        enqueue(&mut session, "second");
         let latest = session.machine.capsule.clone();
         assert!(latest.is_visible && latest.text.contains("second"));
 
-        let late = RuntimeEvent::PlaybackTransition(PlaybackTransition::Started {
-            report_id: "first".into(),
-            generation: first,
-        });
-        session.apply_runtime_event(late.clone(), now);
+        let late = started("first", first);
+        session.apply_runtime_event(late.clone(), NOW);
         assert_eq!(
             session.core.report_state("first"),
             Some(ReportPlaybackState::Playing)
@@ -539,7 +619,7 @@ mod tests {
             .machine
             .capsule
             .dismiss_for_generation(Some(latest.dismissal_generation)));
-        session.apply_runtime_event(late, now);
+        session.apply_runtime_event(late, NOW);
         assert!(!session.machine.capsule.is_visible);
     }
 

@@ -125,7 +125,7 @@ private enum BrandAppArtwork {
 }
 
 public final class BrandTileView: NSView {
-    public let spec: BrandTileSpec
+    public private(set) var spec: BrandTileSpec
     public let size: CGFloat
 
     public init(spec: BrandTileSpec, size: CGFloat = 20) {
@@ -134,9 +134,15 @@ public final class BrandTileView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
+        update(spec)
+        sized(width: size, height: size)
+    }
+
+    func update(_ spec: BrandTileSpec) {
+        self.spec = spec
         setAccessibilityLabel(spec.label)
         setAccessibilityIdentifier("brandTile.\(spec.id)")
-        sized(width: size, height: size)
+        needsDisplay = true
     }
 
     public var cornerRadius: CGFloat {
@@ -194,10 +200,25 @@ public final class BrandTileView: NSView {
 
 @MainActor
 func sourceBadge(_ text: String, overridden: Bool = false) -> NSView {
-    let color = overridden ? CalmNativeTheme.Surface.caution : NSColor.secondaryLabelColor
-    let badge = column([label(text, 11, .medium, color: color)], inset: 3)
-    badge.decorate(color.withAlphaComponent(0.12), radius: 8)
+    let badge = SourceBadgeView()
+    badge.update(text, overridden: overridden)
     return badge
+}
+
+final class SourceBadgeView: SurfaceStack {
+    private let title = label("", 11, .medium)
+
+    init() {
+        super.init(inset: 3)
+        setContent([title])
+    }
+
+    func update(_ text: String, overridden: Bool) {
+        let color = overridden ? CalmNativeTheme.Surface.caution : NSColor.secondaryLabelColor
+        title.stringValue = text
+        title.textColor = color
+        decorate(color.withAlphaComponent(0.12), radius: 8)
+    }
 }
 
 @MainActor

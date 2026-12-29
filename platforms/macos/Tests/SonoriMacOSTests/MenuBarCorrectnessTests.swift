@@ -34,6 +34,16 @@ final class MenuBarCorrectnessTests: XCTestCase {
         return rawList.first { ($0[kCGWindowNumber as String] as? Int) == windowNumber }
     }
 
+    // Flushing the local transaction can precede WindowServer publishing the window.
+    private func waitForPresentation(of windowNumber: Int) -> [String: Any]? {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline {
+            if let entry = windowServerEntry(for: windowNumber) { return entry }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        return windowServerEntry(for: windowNumber)
+    }
+
     func testOverlayPanelsInheritResidentOverlayPanelAndLockHidesOnDeactivateFalse() throws {
         ensureAccessoryWindowServerConnection()
 
@@ -60,7 +70,7 @@ final class MenuBarCorrectnessTests: XCTestCase {
             XCTAssertFalse(panel.hidesOnDeactivate)
             overlay.presentOverlay(makeKeyPanel: false)
             overlay.displayIfNeeded()
-            XCTAssertNotNil(windowServerEntry(for: overlay.windowNumber))
+            XCTAssertNotNil(waitForPresentation(of: overlay.windowNumber), "\(type(of: panel))")
             overlay.orderOut(nil)
         }
     }
@@ -88,7 +98,7 @@ final class MenuBarCorrectnessTests: XCTestCase {
 
         let winNumber = delegate.menuBarPanel.windowNumber
         XCTAssertGreaterThan(winNumber, 0)
-        let onscreenEntry = try XCTUnwrap(windowServerEntry(for: winNumber))
+        let onscreenEntry = try XCTUnwrap(waitForPresentation(of: winNumber))
         XCTAssertEqual(onscreenEntry[kCGWindowIsOnscreen as String] as? Bool, true)
 
         let anchoredPanel = MenuBarPanel(bridge: bridge)

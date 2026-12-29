@@ -4,20 +4,28 @@ import XCTest
 
 @MainActor
 final class AppKitInteractionTests: XCTestCase {
-    private func find(_ id: String, in view: NSView) -> NSView? {
-        if view.accessibilityIdentifier() == id { return view }
-        for child in view.subviews {
-            if let match = find(id, in: child) { return match }
-        }
-        return nil
-    }
-
     private func waitUntil(_ ready: () -> Bool) async throws {
         let timeout = ContinuousClock.now + .seconds(5)
         while !ready(), ContinuousClock.now < timeout {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertTrue(ready())
+    }
+
+    func testReorderingRetainsFocusAndSingleWidthConstraint() throws {
+        let first = NSSwitch()
+        let second = NSSwitch()
+        let stack = column([first, second])
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = stack
+        XCTAssertTrue(window.makeFirstResponder(second))
+        stack.setContent([second, first])
+        XCTAssertEqual(stack.arrangedSubviews, [second, first])
+        XCTAssertTrue(window.firstResponder === second)
+        XCTAssertEqual(stack.constraints.filter {
+            $0.firstItem === second && $0.firstAttribute == .width && $0.secondItem === stack
+        }.count, 1)
     }
 
     func testSearchShortcutFocusesLineupEditorAndExposesEditingCommands() async throws {
@@ -30,7 +38,7 @@ final class AppKitInteractionTests: XCTestCase {
         XCTAssertTrue(delegate.invokeShortcutMenuItem(for: .search))
         let window = try XCTUnwrap(delegate.shellWindows[.lineup])
         let root = try XCTUnwrap(window.contentView)
-        let search = try XCTUnwrap(find("sonori.lineup.search", in: root) as? NSTextField)
+        let search = try XCTUnwrap(findView("sonori.lineup.search", in: root) as? NSTextField)
         try await waitUntil { search.currentEditor() != nil && !bridge.snapshot.lineupWall.isSearchFocused }
         let items = menu.items.compactMap(\.submenu).flatMap(\.items)
         XCTAssertTrue(items.contains { $0.keyEquivalent == "v" && $0.action == #selector(NSText.paste(_:)) })
@@ -43,17 +51,17 @@ final class AppKitInteractionTests: XCTestCase {
         let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(),
                                    installStatusItem: false, showWindowsOnScreen: false)
         let root = try XCTUnwrap(delegate.shellWindows[.settings]?.contentView)
-        let tab = try XCTUnwrap(find("sonori.settings.tab.announce", in: root) as? NSButton)
+        let tab = try XCTUnwrap(findView("sonori.settings.tab.announce", in: root) as? NSButton)
         tab.performClick(nil)
         XCTAssertEqual(bridge.snapshot.settings.activeTab, .announce)
         let id = "sonori.settings.announce.turnFinish"
-        try await waitUntil { find(id, in: root) is NSButton }
-        let toggle = try XCTUnwrap(find(id, in: root) as? NSButton)
+        try await waitUntil { findView(id, in: root) is NSButton }
+        let toggle = try XCTUnwrap(findView(id, in: root) as? NSButton)
         let initial = bridge.snapshot.settings.announce.announcesTurnFinish
         toggle.performClick(nil)
         XCTAssertEqual(bridge.snapshot.settings.announce.announcesTurnFinish, !initial)
         bridge.send(.setAnnouncesTurnFinish(initial))
-        try await waitUntil { (find(id, in: root) as? NSButton)?.state == (initial ? .on : .off) }
+        try await waitUntil { (findView(id, in: root) as? NSButton)?.state == (initial ? .on : .off) }
         root.layoutSubtreeIfNeeded()
         XCTAssertEqual(root.bounds.width, 820)
     }
@@ -65,13 +73,13 @@ final class AppKitInteractionTests: XCTestCase {
                                    installStatusItem: false, showWindowsOnScreen: false)
         let root = try XCTUnwrap(delegate.shellWindows[.settings]?.contentView)
         bridge.send(.selectSettingsTab(.voices))
-        try await waitUntil { self.find("sonori.settings.voices.key.openai", in: root) != nil }
+        try await waitUntil { findView("sonori.settings.voices.key.openai", in: root) != nil }
         root.layoutSubtreeIfNeeded()
-        let control = try XCTUnwrap(find("sonori.settings.voices.key.openai", in: root))
+        let control = try XCTUnwrap(findView("sonori.settings.voices.key.openai", in: root))
         let scroll = try XCTUnwrap(control.enclosingScrollView)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: 60))
         bridge.send(.selectSettingsTab(.personas))
-        try await waitUntil { self.find("sonori.settings.persona.stylePrompt", in: root) != nil }
+        try await waitUntil { findView("sonori.settings.persona.stylePrompt", in: root) != nil }
         root.layoutSubtreeIfNeeded()
         XCTAssertEqual(scroll.documentVisibleRect.minY, 0, accuracy: 1)
     }
@@ -86,10 +94,10 @@ final class AppKitInteractionTests: XCTestCase {
         let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(),
                                    installStatusItem: false, showWindowsOnScreen: false)
         let root = try XCTUnwrap(delegate.shellWindows[.lineup]?.contentView)
-        let field = try XCTUnwrap(find("sonori.drawer.persona.customCue", in: root) as? NSTextField)
+        let field = try XCTUnwrap(findView("sonori.drawer.persona.customCue", in: root) as? NSTextField)
         field.stringValue = "先说结论"
         NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
-        let slider = try XCTUnwrap(find("volume", in: root) as? NSSlider)
+        let slider = try XCTUnwrap(findView("volume", in: root) as? NSSlider)
         slider.doubleValue = 63
         XCTAssertTrue(slider.sendAction(slider.action, to: slider.target))
         XCTAssertEqual(bridge.snapshot.voiceDrawer.volumeMilli, 630)
@@ -100,21 +108,160 @@ final class AppKitInteractionTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "先说结论")
     }
 
-    func testClosingLineupFlushesSearchWithoutRemountingWindow() throws {
+    private let cueSpeaker = SpeakerIdentity(source: "codex", sessionId: "session-alpha")
+
+    private func makePersonaBridge() throws -> SonoriBridge {
+        let bridge = try SonoriBridge(cliJson: #"{"args":["--ui-smoke-test","--lineup-preview"]}"#)
+        try bridge.dispatch(.selectLineupSpeaker(cueSpeaker))
+        try bridge.dispatch(.setSpeakerPersona(speaker: cueSpeaker, personaId: "butler"))
+        try bridge.dispatch(.toggleDrawerComboField(.persona))
+        return bridge
+    }
+
+    func testFollowPersonaDiscardsPendingCueEvenWhenBothCuesAreEmpty() async throws {
+        let bridge = try makePersonaBridge()
+        defer { bridge.shutdown() }
+        let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(),
+                                   installStatusItem: false, showWindowsOnScreen: false)
+        let root = try XCTUnwrap(delegate.shellWindows[.lineup]?.contentView)
+        let field = try XCTUnwrap(findView("sonori.drawer.persona.customCue", in: root) as? DebouncedTextField)
+        let reset = try XCTUnwrap(findView("followPersona", in: root) as? NSButton)
+        func overridden() -> Bool? {
+            bridge.snapshot.voiceDrawer.comboRows.first { $0.field == .persona }?.isOverridden
+        }
+        XCTAssertEqual(overridden(), true)
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "")
+        field.stringValue = "先说结论"
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+        XCTAssertTrue(field.model.hasPendingEdit)
+        reset.performClick(nil)
+        XCTAssertFalse(field.model.hasPendingEdit)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(overridden(), false)
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "")
+        XCTAssertEqual(field.stringValue, "")
+    }
+
+    func testExternalPersonaChangeCancelsDraftButVolumeUpdatePreservesIt() async throws {
+        let bridge = try makePersonaBridge()
+        defer { bridge.shutdown() }
+        let tab = VoiceDrawerVoiceTab(bridge: bridge)
+        tab.render(bridge.voiceDrawerStore.value.viewModel)
+        let field = try XCTUnwrap(findView("sonori.drawer.persona.customCue", in: tab) as? DebouncedTextField)
+        field.stringValue = "先说结论"
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+        try bridge.dispatch(.setSpeakerVolume(speaker: cueSpeaker, volumeMilli: 630))
+        tab.render(bridge.voiceDrawerStore.value.viewModel)
+        XCTAssertEqual(field.stringValue, "先说结论")
+        XCTAssertTrue(field.model.hasPendingEdit)
+        try bridge.dispatch(.setSpeakerPersona(speaker: cueSpeaker, personaId: "reviewer"))
+        tab.render(bridge.voiceDrawerStore.value.viewModel)
+        XCTAssertEqual(field.stringValue, "")
+        XCTAssertFalse(field.model.hasPendingEdit)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "")
+    }
+
+    func testExternalResetImmediatelyBeforeClosingDoesNotFlushDiscardedCue() throws {
+        let bridge = try makePersonaBridge()
+        defer { bridge.shutdown() }
+        let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(),
+                                   installStatusItem: false, showWindowsOnScreen: false)
+        let window = try XCTUnwrap(delegate.shellWindows[.lineup])
+        let root = try XCTUnwrap(window.contentView)
+        let field = try XCTUnwrap(findView("sonori.drawer.persona.customCue", in: root) as? DebouncedTextField)
+        field.stringValue = "先说结论"
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+        XCTAssertTrue(field.model.hasPendingEdit)
+        try bridge.dispatch(.setSpeakerPersona(speaker: cueSpeaker, personaId: nil))
+        XCTAssertFalse(delegate.windowShouldClose(window))
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.deliveryCue, "")
+        XCTAssertEqual(bridge.snapshot.voiceDrawer.comboRows.first { $0.field == .persona }?.isOverridden, false)
+    }
+
+    func testMutePatchKeepsFocusedSpeakerSwitch() async throws {
         let bridge = try SonoriBridge(cliJson: #"{"args":["--ui-smoke-test","--lineup-preview"]}"#)
         defer { bridge.shutdown() }
         let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(),
                                    installStatusItem: false, showWindowsOnScreen: false)
         let window = try XCTUnwrap(delegate.shellWindows[.lineup])
         let root = try XCTUnwrap(window.contentView)
-        let field = try XCTUnwrap(find("sonori.lineup.search", in: root) as? NSTextField)
+        let speaker = try XCTUnwrap(bridge.snapshot.lineupWall.speakers.first)
+        let id = "sonori.lineup.mute.\(speaker.identity.sessionId)"
+        let mute = try XCTUnwrap(findView(id, in: root) as? NSSwitch)
+        XCTAssertTrue(window.makeFirstResponder(mute))
+        XCTAssertTrue(window.firstResponder === mute)
+        mute.state = speaker.isMuted ? .off : .on
+        XCTAssertTrue(mute.sendAction(mute.action, to: mute.target))
+        XCTAssertEqual(bridge.snapshot.lineupWall.speakers.first { $0.identity == speaker.identity }?.isMuted, !speaker.isMuted)
+        try await waitUntil {
+            (findView(id, in: root)?.accessibilityValue() as? String) == (speaker.isMuted ? "未静音" : "已静音")
+        }
+        XCTAssertTrue(findView(id, in: root) === mute)
+        XCTAssertTrue(window.firstResponder === mute)
+    }
+
+    func testTerminatingFlushesSearchWithoutRemountingAnyWindow() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(),
+                                   installStatusItem: false, showWindowsOnScreen: false)
+        var builds: [ShellWindowId: Int] = [:]
+        delegate.registerWindowContent(for: .lineup) {
+            builds[.lineup, default: 0] += 1
+            return LineupWallView(bridge: $0)
+        }
+        delegate.registerWindowContent(for: .settings) {
+            builds[.settings, default: 0] += 1
+            return ShellSettingsView(bridge: $0)
+        }
+        delegate.openAndFocusShellWindow(.lineup)
+        delegate.openAndFocusShellWindow(.settings)
+        let root = try XCTUnwrap(delegate.shellWindows[.lineup]?.contentView)
+        let field = try XCTUnwrap(findView("sonori.lineup.search", in: root) as? DebouncedTextField)
+        field.stringValue = "Marin"
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+        XCTAssertTrue(field.model.hasPendingEdit)
+        delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        XCTAssertEqual(bridge.snapshot.lineupWall.searchQuery, "Marin")
+        XCTAssertEqual(builds, [.lineup: 1, .settings: 1])
+        XCTAssertTrue(delegate.mountedShellWindows.isEmpty)
+        XCTAssertFalse(delegate.shellWindows[.lineup]?.contentView is LineupWallView)
+        XCTAssertFalse(delegate.shellWindows[.settings]?.contentView is ShellSettingsView)
+    }
+
+    func testClosingLineupFlushesSearchWithoutRemountingWindow() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        let delegate = AppDelegate(bridge: bridge, activationPolicySink: RecordingActivationPolicySink(),
+                                   installStatusItem: false, showWindowsOnScreen: false)
+        var builds = 0
+        delegate.registerWindowContent(for: .lineup) {
+            builds += 1
+            return LineupWallView(bridge: $0)
+        }
+        delegate.openAndFocusShellWindow(.lineup)
+        let window = try XCTUnwrap(delegate.shellWindows[.lineup])
+        let root = try XCTUnwrap(window.contentView)
+        let field = try XCTUnwrap(findView("sonori.lineup.search", in: root) as? DebouncedTextField)
         root.layoutSubtreeIfNeeded()
         XCTAssertEqual(root.bounds.size, NSSize(width: 1180, height: 740))
         field.stringValue = "Marin"
         NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+        XCTAssertTrue(field.model.hasPendingEdit)
         XCTAssertFalse(delegate.windowShouldClose(window))
+        XCTAssertEqual(builds, 1)
         XCTAssertFalse(delegate.mountedShellWindows.contains(.lineup))
         XCTAssertFalse(window.contentView is LineupWallView)
         XCTAssertEqual(bridge.snapshot.lineupWall.searchQuery, "Marin")
     }
+}
+
+@MainActor
+func findView(_ id: String, in view: NSView) -> NSView? {
+    if view.accessibilityIdentifier() == id { return view }
+    for child in view.subviews {
+        if let match = findView(id, in: child) { return match }
+    }
+    return nil
 }

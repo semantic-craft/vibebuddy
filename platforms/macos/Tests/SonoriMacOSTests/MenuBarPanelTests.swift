@@ -4,6 +4,38 @@ import XCTest
 
 @MainActor
 final class MenuBarPanelTests: XCTestCase {
+    func testPersonaStripKeepsScrollAcrossSelectionPlaybackAndDelivery() throws {
+        let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
+        defer { bridge.shutdown() }
+        try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
+        let panel = MenuBarPanel(bridge: bridge)
+        let root = try XCTUnwrap(panel.contentView)
+        let item = try XCTUnwrap(bridge.snapshot.menuBar.personaChips?.first { $0.id == "butler" })
+        root.layoutSubtreeIfNeeded()
+        let button = try XCTUnwrap(findView(item.axId, in: root) as? NSButton)
+        let scroll = try XCTUnwrap(button.enclosingScrollView)
+        button.scrollToVisible(button.bounds)
+        let offset = scroll.contentView.bounds.minX
+        XCTAssertGreaterThan(offset, 0)
+        func checkPatch() throws {
+            panel.apply(snapshot: bridge.snapshot)
+            root.layoutSubtreeIfNeeded()
+            let current = try XCTUnwrap(findView(item.axId, in: root)?.enclosingScrollView)
+            XCTAssertTrue(current === scroll)
+            XCTAssertGreaterThan(current.contentView.bounds.minX, 0)
+            XCTAssertEqual(current.contentView.bounds.minX, offset, accuracy: 2)
+        }
+        button.performClick(nil)
+        XCTAssertTrue(bridge.snapshot.menuBar.personaChips?.contains { $0.id == "butler" && $0.isSelected } == true)
+        try checkPatch()
+        try bridge.dispatch(.setPaused(true))
+        try checkPatch()
+        try bridge.dispatch(.ingestReport(reportId: "strip", speaker: .platformSpeaker("codex"), isOpening: false,
+                                          bodyText: "播放更新", occurredAtSecs: 1_700_000_123))
+        XCTAssertFalse(bridge.snapshot.recentDeliveries.isEmpty)
+        try checkPatch()
+    }
+
     func testMenuBarPanelWidthIdentifiersAndActions() throws {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
         var didRequestQuit = false

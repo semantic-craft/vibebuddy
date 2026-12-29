@@ -18,6 +18,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     public var onRequestTerminate: @MainActor () -> Void = { NSApplication.shared.terminate(nil) }
     internal weak var checkUpdatesMenuItem: NSMenuItem?
 
+    private var isTerminating = false
+    private var unmountingShellWindows: Set<ShellWindowId> = []
     private var snapshotObserverToken: BridgeObserverToken?
     private var windowViewBuilders: [ShellWindowId: @MainActor (SonoriBridge) -> NSView] = [:]
     private var previouslyVisibleShellWindows: Set<ShellWindowId> = []
@@ -77,7 +79,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func mountShellWindowContentIfNeeded(for kind: ShellWindowId, into window: NSWindow) {
-        guard !mountedShellWindows.contains(kind) else { return }
+        guard !isTerminating, !unmountingShellWindows.contains(kind),
+              !mountedShellWindows.contains(kind) else { return }
         let contentSize = window.contentRect(forFrameRect: window.frame).size
         let content = windowViewBuilders[kind]?(bridge) ?? NSView(frame: NSRect(origin: .zero, size: contentSize))
         content.widthAnchor.constraint(greaterThanOrEqualToConstant: kind.defaultContentSize.width).isActive = true
@@ -88,6 +91,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func unmountShellWindowContent(for kind: ShellWindowId, window: NSWindow) {
+        // Detaching fields and sliders synchronously dispatches their last edits.
+        // Keep this window out of nested visibility reconciliation until detached.
+        guard unmountingShellWindows.insert(kind).inserted else { return }
+        defer { unmountingShellWindows.remove(kind) }
+        window.orderOut(nil)
         guard mountedShellWindows.remove(kind) != nil else { return }
         let contentSize = window.contentRect(forFrameRect: window.frame).size
         window.contentView = NSView(frame: NSRect(origin: .zero, size: contentSize))
@@ -129,14 +137,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        guard !isTerminating else { return }
+        isTerminating = true
         for (kind, win) in shellWindows {
-            win.orderOut(nil)
             unmountShellWindowContent(for: kind, window: win)
         }
         bridge.shutdown()
     }
 
     public func reconcile(with snapshot: WorkbenchSnapshot) {
+        guard !isTerminating else { return }
         if (snapshot.relaunchRequested ?? false) && !didRequestRelaunchTermination {
             didRequestRelaunchTermination = true
             onRequestTerminate()
@@ -175,6 +185,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     private func reconcileShellWindows(snapshot: WorkbenchSnapshot, menuPanelOpen: Bool) {
         var focusedWindow: ShellWindowId?
         for kind in [ShellWindowId.lineup, .settings, .onboarding] {
+            guard !unmountingShellWindows.contains(kind) else { continue }
             let shouldBeVisible = snapshot.visibleWindows.contains(kind)
             if shouldBeVisible {
                 let win = ensureShellWindow(for: kind)
@@ -195,7 +206,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                     }
                 }
             } else if let win = shellWindows[kind] {
-                win.orderOut(nil)
                 unmountShellWindowContent(for: kind, window: win)
             }
         }
@@ -281,7 +291,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
         if let (kind, _) = shellWindows.first(where: { $0.value === sender }) {
-            sender.orderOut(nil)
             unmountShellWindowContent(for: kind, window: sender)
             bridge.send(.closeWindow(kind))
             return false
@@ -320,6 +329,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func openWindowAndFocus(_ kind: ShellWindowId, dispatch: () -> Void) {
+        guard !isTerminating, !unmountingShellWindows.contains(kind) else { return }
         dismissMenuPanelIfOpen()
         lastFocusedWindowDuringReconcile = nil
         dispatch()

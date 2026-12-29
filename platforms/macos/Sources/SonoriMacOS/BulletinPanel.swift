@@ -57,7 +57,9 @@ public final class BulletinPanel: ResidentOverlayPanel {
         var r = frameRect
         if currentSnapshot?.surface == .notchBadge {
             r.origin.x = max(targetScreen.frame.minX + 8, min(r.origin.x, targetScreen.frame.maxX - r.width - 8))
-            r.origin.y = min(r.origin.y, targetScreen.frame.maxY - r.height)
+            let bottom = targetScreen.visibleFrame.minY
+            r.size.height = min(r.height, targetScreen.frame.maxY - bottom)
+            r.origin.y = max(bottom, min(r.origin.y, targetScreen.frame.maxY - r.height))
             return r
         }
         let bounds = targetScreen.visibleFrame.insetBy(dx: 8, dy: 8)
@@ -71,9 +73,10 @@ public final class BulletinPanel: ResidentOverlayPanel {
             let width = snapshot.notchExpanded ? Self.stackWidth : Self.collapsedBadgeWidth
             let collar = metrics.hasHardwareNotch ? metrics.safeTopInset : 0
             let bodyH = max(snapshot.notchExpanded ? contentHeight : Self.collapsedBadgeHeight, Self.collapsedBadgeHeight)
-            let totalH = collar + bodyH
             let centerX = metrics.hasHardwareNotch ? metrics.notchCenterX : metrics.visibleFrame.midX
             let topY = metrics.hasHardwareNotch ? metrics.fullFrame.maxY : (metrics.visibleFrame.maxY - 4)
+            let available = topY - metrics.visibleFrame.minY - Self.cornerInset
+            let totalH = min(collar + bodyH, max(collar + Self.collapsedBadgeHeight, available))
             return NSRect(x: centerX - width * 0.5, y: topY - totalH, width: width, height: totalH)
         }
         let vf = metrics.visibleFrame

@@ -49,17 +49,23 @@ public class SurfaceStack: NSStackView {
     }
 
     func setContent(_ views: [NSView]) {
-        for old in arrangedSubviews where !views.contains(old) {
+        let focus = window?.firstResponder as? NSView
+        let kept = Set(views.map(ObjectIdentifier.init))
+        for old in arrangedSubviews where !kept.contains(ObjectIdentifier(old)) {
             removeArrangedSubview(old)
             old.removeFromSuperview()
         }
         for (index, child) in views.enumerated() {
             if arrangedSubviews.indices.contains(index), arrangedSubviews[index] === child { continue }
+            let isNew = child.superview !== self
             child.translatesAutoresizingMaskIntoConstraints = false
             insertArrangedSubview(child, at: index)
-            if orientation == .vertical {
+            if isNew && orientation == .vertical {
                 child.widthAnchor.constraint(equalTo: widthAnchor, constant: -edgeInsets.left - edgeInsets.right).isActive = true
             }
+        }
+        if let focus, let window, window.firstResponder !== focus, focus.isDescendant(of: self) {
+            window.makeFirstResponder(focus)
         }
     }
 

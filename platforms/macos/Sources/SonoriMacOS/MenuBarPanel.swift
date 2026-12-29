@@ -106,6 +106,7 @@ public final class MenuBarPanel: ResidentOverlayPanel {
     public var statusBarWindowProvider: (@MainActor () -> NSWindow?)?
     internal var isReconcilingVisibility = false
 
+    private var rootView: MenuBarPanelView?
     private let panelContent = OverlayContent(width: MenuBarPanel.panelWidth)
     private let monitorBag = PanelMonitorBag()
     private var isTransientMonitoringActive = false
@@ -180,7 +181,13 @@ public final class MenuBarPanel: ResidentOverlayPanel {
         let surface = MenuBarPanelSurfaceState(snapshot: snapshot)
         lastAppliedMenuBarState = surface
         needsApplyBeforePresent = false
-        panelContent.display(makeRootView(surface: surface), width: Self.panelWidth)
+        if let rootView {
+            rootView.render(surface)
+        } else {
+            let root = makeRootView(surface: surface)
+            rootView = root
+            panelContent.display(root, width: Self.panelWidth)
+        }
         let fittingHeight = ceil(panelContent.measuredFittingSize().height)
         let maxAllowed = max(Self.minHeight, (visibleFrame?.height ?? 900) - 24)
         let targetHeight = min(max(fittingHeight, Self.minHeight), maxAllowed)
