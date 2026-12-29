@@ -263,6 +263,34 @@ mod tests {
     }
 
     #[test]
+    fn debounce_timeout_flushes_to_disk_without_another_wakeup() {
+        let root = temp_dir("sonori-persist-auto-flush");
+        let state_path = root.join("state.json");
+        let (raw_tx, event_rx) = mpsc::channel();
+        let persister = SettingsPersister::spawn(
+            state_path.clone(),
+            Duration::from_millis(25),
+            MAX_PERSIST_DEFER,
+            EventSender::from(raw_tx),
+        );
+        let mut settings = DomainSettings::default();
+        settings.playback.custom_prefix = "auto-flush".to_string();
+        persister.schedule(settings);
+
+        let event = event_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("debounce timeout did not trigger a save");
+        assert!(
+            matches!(event, RuntimeEvent::SettingsPersisted { error: None }),
+            "{event:?}"
+        );
+
+        let mut reloaded = CoreState::default();
+        assert!(StateBootstrap::load_from_path_if_exists(&state_path, &mut reloaded).unwrap());
+        assert_eq!(reloaded.settings.playback.custom_prefix, "auto-flush");
+    }
+
+    #[test]
     fn coalesces_rapid_schedules_to_final_value_on_debounce() {
         let root = temp_dir("sonori-persist-coalesce");
         let state_path = root.join("state.json");
