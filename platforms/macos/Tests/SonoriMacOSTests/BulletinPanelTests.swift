@@ -4,13 +4,18 @@ import XCTest
 
 @MainActor
 final class BulletinPanelTests: XCTestCase {
-    func testNotchDragKeepsDropAnchorThroughSynchronousSnapshotUpdates() throws {
+    private func makeDragBridge() throws -> SonoriBridge {
         let bridge = try SonoriBridge(cliJson: #"{"uiSmokeTest":true}"#)
-        defer { bridge.shutdown() }
         try bridge.dispatch(.setBroadcastMode(.silentBulletin))
         try bridge.dispatch(.setPlatformEnabled(platformId: "codex", enabled: true))
         try bridge.dispatch(.ingestReport(reportId: "drag", speaker: .init(source: "codex", sessionId: "drag"),
                                           isOpening: false, bodyText: "完成", occurredAtSecs: 1_700_002_000))
+        return bridge
+    }
+
+    func testNotchDragKeepsDropAnchorThroughSynchronousSnapshotUpdates() throws {
+        let bridge = try makeDragBridge()
+        defer { bridge.shutdown() }
         let screen = try XCTUnwrap(NSScreen.main)
         let metrics = ScreenDisplayMetrics(screen: screen)
         let drop = metrics.visibleFrame.insetBy(dx: BulletinPanel.cornerInset, dy: BulletinPanel.cornerInset).origin
@@ -31,6 +36,38 @@ final class BulletinPanelTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot.bulletin.anchor, .preset(corner: .bottomLeft))
         XCTAssertEqual(panel.frame.origin, drop)
         XCTAssertEqual(panel.frame.width, BulletinPanel.stackWidth)
+    }
+
+    func testSameAnchorDropsSnapToTopRightWithDeduplicatedSnapshots() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let metrics = ScreenDisplayMetrics(screen: screen)
+        let corner = metrics.visibleFrame.insetBy(dx: BulletinPanel.cornerInset, dy: BulletinPanel.cornerInset)
+        for surface in [BulletinSurface.notchBadge, .cornerStack] {
+            let bridge = try makeDragBridge()
+            defer { bridge.shutdown() }
+            try bridge.dispatch(.setBulletinSurface(surface))
+            let panel = BulletinPanel(bridge: bridge)
+            var lastSnapshot: BulletinOverlaySnapshot?
+            let token = bridge.observeSnapshots(emitInitial: true) { snapshot in
+                guard snapshot.bulletin != lastSnapshot else { return }
+                lastSnapshot = snapshot.bulletin
+                panel.apply(snapshot: snapshot.bulletin, metrics: metrics, showOnScreen: false)
+            }
+            defer { token.cancel() }
+
+            XCTAssertEqual(panel.currentSnapshot?.surface, surface)
+            XCTAssertEqual(panel.currentSnapshot?.anchor, .preset(corner: .topRight))
+            let translation = CGSize(width: corner.maxX - 12 - panel.frame.maxX,
+                                     height: panel.frame.maxY - (corner.maxY - 12))
+            XCTAssertGreaterThanOrEqual(hypot(translation.width, translation.height), surface == .notchBadge ? 32 : 8)
+            panel.handleDragChanged(translation: translation)
+            panel.handleDragEnded(translation: translation, screen: screen)
+            XCTAssertEqual(bridge.snapshot.bulletin.surface, .cornerStack)
+            XCTAssertEqual(bridge.snapshot.bulletin.anchor, .preset(corner: .topRight))
+            XCTAssertEqual(panel.frame.width, BulletinPanel.stackWidth)
+            XCTAssertEqual(panel.frame.maxX, corner.maxX)
+            XCTAssertEqual(panel.frame.maxY, corner.maxY)
+        }
     }
 
     func testExpandedNotchBoundsAndScrollToCollapseOnSmallScreens() throws {

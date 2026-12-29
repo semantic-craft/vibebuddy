@@ -605,6 +605,25 @@ mod tests {
     }
 
     #[test]
+    fn delayed_start_stays_hidden_during_and_after_quiet_mode() {
+        for start_while_quiet in [true, false] {
+            let mut session = playback_session();
+            let generation = enqueue(&mut session, "alpha");
+            assert!(session.machine.capsule.is_visible);
+            session.apply_user_intent(UserIntent::ToggleQuiet { enabled: true });
+            assert!(!session.machine.capsule.is_visible);
+            if start_while_quiet {
+                session.apply_runtime_event(started("alpha", generation), NOW);
+                assert!(!session.machine.capsule.is_visible);
+            }
+            session.apply_user_intent(UserIntent::ToggleQuiet { enabled: false });
+            assert!(!session.machine.capsule.is_visible);
+            session.apply_runtime_event(started("alpha", generation), NOW);
+            assert!(!session.machine.capsule.is_visible);
+        }
+    }
+
+    #[test]
     fn delayed_start_cannot_reopen_stopped_or_paused_capsule() {
         let mut session = playback_session();
         let generation = enqueue(&mut session, "alpha");

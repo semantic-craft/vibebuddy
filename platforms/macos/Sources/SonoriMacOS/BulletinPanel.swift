@@ -137,11 +137,19 @@ public final class BulletinPanel: ResidentOverlayPanel {
         let draggedFrame = frame
         let resolvedAnchor = Self.resolveDraggedAnchor(frame: draggedFrame, visibleFrame: targetScreen.visibleFrame)
         if fromNotch {
-            // Synchronous observers still see the old anchor during the surface change.
+            // Keep the drag frame until the surface change guarantees a stack layout.
+            bridge.send(.setBulletinAnchor(resolvedAnchor))
+            dragOriginBeforeMove = nil
             bridge.send(.setBulletinSurface(.cornerStack))
+            return
         }
+        let oldAnchor = currentSnapshot?.anchor
         dragOriginBeforeMove = nil
         bridge.send(.setBulletinAnchor(resolvedAnchor))
+        if resolvedAnchor == oldAnchor {
+            // AppDelegate skips unchanged snapshots, but the drag moved the panel.
+            apply(snapshot: bridge.snapshot.bulletin, metrics: ScreenDisplayMetrics(screen: targetScreen), showOnScreen: isVisible)
+        }
     }
 
     public func apply(snapshot: BulletinOverlaySnapshot, metrics: ScreenDisplayMetrics? = nil, showOnScreen: Bool = true) {
