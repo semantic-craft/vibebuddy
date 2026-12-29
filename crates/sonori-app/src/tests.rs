@@ -416,7 +416,7 @@ fn live_host_session_silent_bulletin_bypasses_tts_and_runs_isolated_focus() {
         1_700_001_000,
     );
     session.apply_domain_effects(effects);
-    assert!(!session.machine.capsule.is_visible);
+    assert!(!session.machine.capsule_snapshot().is_visible);
     assert!(session.core.ephemeral.queued_report_ids.is_empty());
 
     session.apply_user_intent(sonori_contract::UserIntent::ActivateBulletinSlip {

@@ -221,15 +221,16 @@ pub(crate) fn project_settings_with_license(
                 } else {
                     ProviderConnectionState::NotConnected
                 });
+            let presentation = st.presentation();
             ProviderRowSnapshot {
                 provider: prov,
                 slug: prov.slug().to_string(),
                 brand_tile: BrandTileSpec::for_voice_provider(Some(prov)),
                 requires_api_key: prov.requires_api_key(),
-                status_text: st.status_text().to_string(),
-                primary_action: st.primary_action(),
-                has_stored_key: st.has_stored_key(),
-                shows_overflow_menu: st.shows_overflow_menu(),
+                status_text: presentation.status_text.to_string(),
+                primary_action: presentation.primary_action,
+                has_stored_key: presentation.has_stored_key,
+                shows_overflow_menu: presentation.shows_overflow_menu,
                 connection_state: st,
                 default_voice_id: LiveHostSession::default_voice_for_provider(prov).to_string(),
                 last_error: core.session.credential_error(prov).map(str::to_string),

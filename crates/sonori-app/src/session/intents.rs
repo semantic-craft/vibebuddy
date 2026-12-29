@@ -557,28 +557,28 @@ mod tests {
                 session.core.report_state("charlie"),
                 Some(ReportPlaybackState::Queued)
             );
-            let capsule = &mut session.machine.capsule;
+            let capsule = session.machine.capsule_snapshot();
             assert!(capsule.is_visible && capsule.text.contains("charlie"));
             if dismiss {
-                assert!(capsule.dismiss_for_generation(Some(capsule.dismissal_generation)));
+                assert!(session.machine.dismiss_capsule(Some(capsule.dismissal_generation)));
             }
-            let latest = capsule.clone();
+            let latest = session.machine.capsule_snapshot();
             session.apply_user_intent(UserIntent::SkipPlayback);
             assert_eq!(
                 session.core.report_state("alpha"),
                 Some(ReportPlaybackState::Skipped)
             );
-            assert_eq!(session.machine.capsule, latest);
+            assert_eq!(session.machine.capsule_snapshot(), latest);
             for start in [started("bravo", b), started("charlie", c)] {
                 session.apply_runtime_event(start, NOW);
-                assert_eq!(session.machine.capsule, latest);
+                assert_eq!(session.machine.capsule_snapshot(), latest);
             }
             session.apply_user_intent(UserIntent::RetryReport {
                 report_id: "alpha".into(),
             });
             assert!(session.core.ephemeral.generation > c.0);
-            assert!(session.machine.capsule.is_visible);
-            assert!(session.machine.capsule.text.contains("alpha"));
+            assert!(session.machine.capsule_snapshot().is_visible);
+            assert!(session.machine.capsule_snapshot().text.contains("alpha"));
         }
     }
 
@@ -587,20 +587,20 @@ mod tests {
         for delayed_while_silent in [true, false] {
             let mut session = playback_session();
             let generation = enqueue(&mut session, "alpha");
-            assert!(session.machine.capsule.is_visible);
+            assert!(session.machine.capsule_snapshot().is_visible);
             session.apply_user_intent(UserIntent::SetBroadcastMode {
                 mode: BroadcastMode::SilentBulletin,
             });
-            assert!(!session.machine.capsule.is_visible);
+            assert!(!session.machine.capsule_snapshot().is_visible);
             if delayed_while_silent {
                 session.apply_runtime_event(started("alpha", generation), NOW);
-                assert!(!session.machine.capsule.is_visible);
+                assert!(!session.machine.capsule_snapshot().is_visible);
             }
             session.apply_user_intent(UserIntent::SetBroadcastMode {
                 mode: BroadcastMode::Voice,
             });
             session.apply_runtime_event(started("alpha", generation), NOW);
-            assert!(!session.machine.capsule.is_visible);
+            assert!(!session.machine.capsule_snapshot().is_visible);
         }
     }
 
@@ -609,17 +609,17 @@ mod tests {
         for start_while_quiet in [true, false] {
             let mut session = playback_session();
             let generation = enqueue(&mut session, "alpha");
-            assert!(session.machine.capsule.is_visible);
+            assert!(session.machine.capsule_snapshot().is_visible);
             session.apply_user_intent(UserIntent::ToggleQuiet { enabled: true });
-            assert!(!session.machine.capsule.is_visible);
+            assert!(!session.machine.capsule_snapshot().is_visible);
             if start_while_quiet {
                 session.apply_runtime_event(started("alpha", generation), NOW);
-                assert!(!session.machine.capsule.is_visible);
+                assert!(!session.machine.capsule_snapshot().is_visible);
             }
             session.apply_user_intent(UserIntent::ToggleQuiet { enabled: false });
-            assert!(!session.machine.capsule.is_visible);
+            assert!(!session.machine.capsule_snapshot().is_visible);
             session.apply_runtime_event(started("alpha", generation), NOW);
-            assert!(!session.machine.capsule.is_visible);
+            assert!(!session.machine.capsule_snapshot().is_visible);
         }
     }
 
@@ -629,14 +629,14 @@ mod tests {
         let generation = enqueue(&mut session, "alpha");
         session.apply_domain_effects(vec![DomainEffect::StopPlayback]);
         session.apply_runtime_event(started("alpha", generation), NOW);
-        assert!(!session.machine.capsule.is_visible);
+        assert!(!session.machine.capsule_snapshot().is_visible);
 
         session.apply_user_intent(UserIntent::SetPaused { paused: true });
         let paused = enqueue(&mut session, "bravo");
         session.apply_runtime_event(started("bravo", paused), NOW);
-        assert!(!session.machine.capsule.is_visible);
+        assert!(!session.machine.capsule_snapshot().is_visible);
         session.apply_user_intent(UserIntent::SetPaused { paused: false });
-        assert!(session.machine.capsule.is_visible);
+        assert!(session.machine.capsule_snapshot().is_visible);
     }
 
     #[test]
@@ -647,9 +647,9 @@ mod tests {
         let current = enqueue(&mut session, "bravo");
         session.apply_user_intent(UserIntent::SetShowTopCapsule { enabled: true });
         session.apply_runtime_event(started("alpha", old), NOW);
-        assert!(!session.machine.capsule.is_visible);
+        assert!(!session.machine.capsule_snapshot().is_visible);
         session.apply_runtime_event(started("bravo", current), NOW);
-        assert!(session.machine.capsule.is_visible);
+        assert!(session.machine.capsule_snapshot().is_visible);
 
         session.apply_user_intent(UserIntent::SetShowTopCapsule { enabled: false });
         let finished = enqueue(&mut session, "charlie");
@@ -662,7 +662,7 @@ mod tests {
         );
         session.apply_user_intent(UserIntent::SetShowTopCapsule { enabled: true });
         session.apply_runtime_event(started("charlie", finished), NOW);
-        assert!(!session.machine.capsule.is_visible);
+        assert!(!session.machine.capsule_snapshot().is_visible);
     }
 
     #[test]
@@ -670,9 +670,9 @@ mod tests {
         let mut session = playback_session();
         let a = enqueue(&mut session, "alpha");
         session.apply_user_intent(UserIntent::SkipPlayback);
-        assert!(!session.machine.capsule.is_visible);
+        assert!(!session.machine.capsule_snapshot().is_visible);
         session.apply_runtime_event(started("alpha", a), NOW);
-        assert!(!session.machine.capsule.is_visible);
+        assert!(!session.machine.capsule_snapshot().is_visible);
     }
 
     #[test]
@@ -682,7 +682,7 @@ mod tests {
         let mut session = playback_session();
         let first = enqueue(&mut session, "first");
         enqueue(&mut session, "second");
-        let latest = session.machine.capsule.clone();
+        let latest = session.machine.capsule_snapshot();
         assert!(latest.is_visible && latest.text.contains("second"));
 
         let late = started("first", first);
@@ -691,13 +691,12 @@ mod tests {
             session.core.report_state("first"),
             Some(ReportPlaybackState::Playing)
         );
-        assert_eq!(session.machine.capsule, latest);
+        assert_eq!(session.machine.capsule_snapshot(), latest);
         assert!(session
             .machine
-            .capsule
-            .dismiss_for_generation(Some(latest.dismissal_generation)));
+            .dismiss_capsule(Some(latest.dismissal_generation)));
         session.apply_runtime_event(late, NOW);
-        assert!(!session.machine.capsule.is_visible);
+        assert!(!session.machine.capsule_snapshot().is_visible);
     }
 
     #[test]
@@ -735,11 +734,11 @@ mod tests {
             task_context: None,
             prepared_status: true,
         }]);
-        assert!(session.machine.capsule.is_visible);
-        let gen_after_effect = session.machine.capsule.dismissal_generation;
+        assert!(session.machine.capsule_snapshot().is_visible);
+        let gen_after_effect = session.machine.capsule_snapshot().dismissal_generation;
 
         session.show_capsule_for_report("rep-cap-dedup", &speaker, "Hello capsule", GenerationId(42));
-        assert_eq!(session.machine.capsule.dismissal_generation, gen_after_effect);
+        assert_eq!(session.machine.capsule_snapshot().dismissal_generation, gen_after_effect);
 
         let _ = PlaybackTransition::Started {
             report_id: "rep-cap-dedup".to_string(),

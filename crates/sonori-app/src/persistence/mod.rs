@@ -1,4 +1,6 @@
-use crate::bootstrap::StateBootstrap;
+pub mod bootstrap;
+
+use bootstrap::StateBootstrap;
 use crate::messages::{EventSender, RuntimeEvent};
 use sonori_domain::DomainSettings;
 use std::path::PathBuf;

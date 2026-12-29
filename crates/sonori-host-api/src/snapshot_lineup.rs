@@ -368,7 +368,7 @@ pub(crate) fn project_lineup_wall(
         selected_platform_id: core.workbench.selected_lineup_platform.clone(),
         lifecycle_filter: core.workbench.lineup_lifecycle_filter,
         search_query: core.workbench.lineup_search_query.clone(),
-        is_search_focused: core.session.machine.is_search_focused,
+        is_search_focused: core.session.machine.is_search_focused(),
         active_speaker_count,
         inactive_speaker_count,
         muted_speaker_count: muted_count,
@@ -383,9 +383,7 @@ pub(crate) fn project_voice_drawer(core: &HostRuntimeCore) -> VoiceDrawerSnapsho
     let onboarding_closed_drawer = !core.workbench.drawer_open
         && core
             .session
-            .machine
-            .visible_windows
-            .contains(&sonori_contract::ShellWindowId::Onboarding);
+            .machine.is_window_open(sonori_contract::ShellWindowId::Onboarding);
     let target = if onboarding_closed_drawer {
         SpeakerIdentity::platform_speaker("codex")
     } else {

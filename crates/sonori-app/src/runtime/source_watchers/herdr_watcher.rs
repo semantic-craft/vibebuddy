@@ -1,6 +1,6 @@
 use crate::messages::{EventSender, RuntimeEvent, SourceRunState};
-use crate::watcher::{
-    emit_state, find_non_symlink_ancestor, should_stop, unix_now_ms, unix_now_secs,
+use super::watcher::{
+    emit_state, find_non_symlink_ancestor, send_status, should_stop, unix_now_ms, unix_now_secs,
     WatchMode,
 };
 use serde_json::{json, Value};
@@ -45,7 +45,13 @@ impl HerdrConn {
         self.flush_write().is_ok()
     }
 
-    fn needs_write(&self) -> bool { self.write_pos < self.write_buf.len() }
+    fn interest(&self) -> PollInterest {
+        PollInterest {
+            fd: self.stream.as_raw_fd(),
+            read: true,
+            write: self.write_pos < self.write_buf.len(),
+        }
+    }
 
     fn flush_write(&mut self) -> Result<(), ConnError> {
         while self.write_pos < self.write_buf.len() {
@@ -123,6 +129,12 @@ fn has_non_null_error(val: &Value) -> bool {
 
 fn error_code(val: &Value) -> Option<&str> {
     val.as_object()?.get("error").filter(|e| !e.is_null())?.as_object()?.get("code")?.as_str()
+}
+
+struct ReadyConnections {
+    lifecycle: PollResult,
+    list: Option<PollResult>,
+    panes: Vec<(String, PollResult)>,
 }
 
 struct WatcherSession {
@@ -203,6 +215,64 @@ impl WatcherSession {
         let timeout_ms = BACKOFF_MS[self.backoff_idx.min(BACKOFF_MS.len() - 1)];
         self.backoff_idx = (self.backoff_idx + 1).min(BACKOFF_MS.len() - 1);
         let _ = poll_fds(&[PollInterest { fd: wake_pipe.read_raw_fd(), read: true, write: false }], timeout_ms);
+    }
+
+    fn ensure_connected(
+        &mut self, socket_path: &Path, home_base: Option<&Path>,
+        epoch: u64, wake_pipe: &WakePipe, tx: &EventSender,
+    ) -> bool {
+        if self.lifecycle.is_some() {
+            return true;
+        }
+        if let Err(detail) = check_socket(socket_path, home_base) {
+            self.wait_missing_or_invalid(socket_path, home_base, detail, epoch, wake_pipe, tx);
+            return false;
+        }
+        if self.connect_lifecycle(socket_path).is_err() {
+            self.handle_connection_drop(socket_path, home_base, epoch, wake_pipe, tx);
+            return false;
+        }
+        true
+    }
+
+    fn poll(&self, wake_pipe: &WakePipe) -> Result<ReadyConnections, ()> {
+        let mut interests = vec![
+            PollInterest { fd: wake_pipe.read_raw_fd(), read: true, write: false },
+            self.lifecycle.as_ref().ok_or(())?.interest(),
+        ];
+        interests.extend(self.list_conn.iter().map(HerdrConn::interest));
+        interests.extend(self.status_conns.values().map(HerdrConn::interest));
+        let mut ready = poll_fds(&interests, -1).map_err(|_| ())?.into_iter().skip(1);
+        let lifecycle = ready.next().ok_or(())?;
+        let list = self.list_conn.as_ref().and_then(|_| ready.next());
+        // Bind readiness to the original pane IDs before a list reply changes the map.
+        let panes = self.status_conns.keys().cloned().zip(ready).collect();
+        Ok(ReadyConnections { lifecycle, list, panes })
+    }
+
+    fn process_ready(
+        &mut self, ready: ReadyConnections, socket_path: &Path,
+        socket_str: &str, epoch: u64, tx: &EventSender,
+    ) -> Result<(), ()> {
+        let (lines, eof) = self.lifecycle.as_mut().ok_or(())?.step(ready.lifecycle)?;
+        for line in lines {
+            let value: Value = serde_json::from_slice(&line).map_err(|_| ())?;
+            if !value.is_object() || has_non_null_error(&value) { return Err(()); }
+            self.request_agent_list(socket_path)?;
+        }
+        if eof { return Err(()); }
+
+        if let Some(result) = ready.list {
+            let (lines, eof) = self.list_conn.as_mut().ok_or(())?.step(result)?;
+            if lines.is_empty() && eof { return Err(()); }
+            for line in lines {
+                self.handle_agent_list_line(&line, socket_path, socket_str, epoch, tx)?;
+            }
+        }
+        for (pane, result) in ready.panes {
+            self.process_status_pane(&pane, result, socket_path, epoch, tx)?;
+        }
+        Ok(())
     }
 
     fn connect_lifecycle(&mut self, socket_path: &Path) -> Result<(), ()> {
@@ -321,14 +391,14 @@ impl WatcherSession {
     }
 }
 
-pub(crate) fn run_watcher_loop(
+pub(super) fn run_watcher_loop(
     socket_path: &Path, home_base: Option<&Path>, epoch: u64,
     stop: &AtomicBool, global: &AtomicBool, stop_waker: &Arc<Mutex<Option<WakeSender>>>,
     tx: &EventSender,
 ) {
     let mut session = WatcherSession::new();
     let Ok(wake_pipe) = WakePipe::new() else {
-        emit_state(tx, "herdr", epoch, &mut session.last, SourceRunState::Failed { detail: "无法创建事件唤醒管道".to_string() });
+        send_status(tx, "herdr", epoch, SourceRunState::Failed { detail: "无法创建事件唤醒管道".to_string() });
         return;
     };
     if let Ok(mut guard) = stop_waker.lock() { *guard = Some(wake_pipe.sender()); }
@@ -337,81 +407,15 @@ pub(crate) fn run_watcher_loop(
     while !should_stop(stop, global) {
         wake_pipe.drain();
         if should_stop(stop, global) { break; }
-        if session.lifecycle.is_none() {
-            match check_socket(socket_path, home_base) {
-                Err(invalid_detail) => {
-                    session.wait_missing_or_invalid(socket_path, home_base, invalid_detail, epoch, &wake_pipe, tx);
-                    continue;
-                }
-                Ok(()) if session.connect_lifecycle(socket_path).is_err() => {
-                    session.handle_connection_drop(socket_path, home_base, epoch, &wake_pipe, tx);
-                    continue;
-                }
-                Ok(()) => {}
-            }
-        }
-
-        let mut interests = vec![PollInterest { fd: wake_pipe.read_raw_fd(), read: true, write: false }];
-        let lc_idx = interests.len();
-        if let Some(lc) = session.lifecycle.as_ref() {
-            interests.push(PollInterest { fd: lc.stream.as_raw_fd(), read: true, write: lc.needs_write() });
-        }
-        let list_idx = session.list_conn.as_ref().map(|conn| {
-            let idx = interests.len();
-            interests.push(PollInterest { fd: conn.stream.as_raw_fd(), read: true, write: conn.needs_write() });
-            idx
-        });
-        let status_indices: Vec<(String, usize)> = session.status_conns.iter().map(|(pane_id, conn)| {
-            let idx = interests.len();
-            interests.push(PollInterest { fd: conn.stream.as_raw_fd(), read: true, write: conn.needs_write() });
-            (pane_id.clone(), idx)
-        }).collect();
-
-        let Ok(results) = poll_fds(&interests, -1) else {
-            session.handle_connection_drop(socket_path, home_base, epoch, &wake_pipe, tx);
+        if !session.ensure_connected(socket_path, home_base, epoch, &wake_pipe, tx) {
             continue;
-        };
+        }
+        let ready = session.poll(&wake_pipe);
         if should_stop(stop, global) { break; }
-
-        let Ok((lc_lines, lc_eof)) = session.lifecycle.as_mut().map_or(Ok((Vec::new(), false)), |lc| lc.step(results[lc_idx])) else {
+        if ready.and_then(|batch| session.process_ready(batch, socket_path, &socket_str, epoch, tx)).is_err() {
             session.handle_connection_drop(socket_path, home_base, epoch, &wake_pipe, tx);
-            continue;
-        };
-        let lc_err = lc_lines.iter().any(|line| {
-            serde_json::from_slice::<Value>(line)
-                .ok()
-                .filter(|v| v.is_object() && !has_non_null_error(v))
-                .is_none()
-                || session.request_agent_list(socket_path).is_err()
-        });
-        if lc_err || lc_eof {
-            session.handle_connection_drop(socket_path, home_base, epoch, &wake_pipe, tx);
-            continue;
-        }
-
-        if let Some(idx) = list_idx {
-            let Ok((list_lines, list_eof)) = session.list_conn.as_mut().map_or(Ok((Vec::new(), false)), |c| c.step(results[idx])) else {
-                session.handle_connection_drop(socket_path, home_base, epoch, &wake_pipe, tx);
-                continue;
-            };
-            let list_ok = list_lines.iter().all(|line| {
-                session.handle_agent_list_line(line, socket_path, &socket_str, epoch, tx).is_ok()
-            });
-            if !list_ok || (list_lines.is_empty() && list_eof) {
-                session.handle_connection_drop(socket_path, home_base, epoch, &wake_pipe, tx);
-                continue;
-            }
-        }
-
-        for (pane_id, idx) in status_indices {
-            if session.process_status_pane(&pane_id, results[idx], socket_path, epoch, tx).is_err() {
-                session.handle_connection_drop(socket_path, home_base, epoch, &wake_pipe, tx);
-                break;
-            }
         }
     }
 
     if let Ok(mut guard) = stop_waker.lock() { *guard = None; }
-    session.reset_connections();
-    session.ancestor_watch.clear();
 }

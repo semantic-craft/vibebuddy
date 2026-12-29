@@ -189,7 +189,24 @@ pub enum ProviderConnectionState {
     },
 }
 
+/// Consistent presentation of a connection for settings and bulletin projections.
+pub struct ProviderPresentation {
+    pub status_text: &'static str,
+    pub primary_action: Option<ProviderAction>,
+    pub has_stored_key: bool,
+    pub shows_overflow_menu: bool,
+}
+
 impl ProviderConnectionState {
+    pub fn presentation(&self) -> ProviderPresentation {
+        ProviderPresentation {
+            status_text: self.status_text(),
+            primary_action: self.primary_action(),
+            has_stored_key: self.has_stored_key(),
+            shows_overflow_menu: self.shows_overflow_menu(),
+        }
+    }
+
     pub fn status_text(&self) -> &'static str {
         match self {
             Self::NotConnected => "未连接",

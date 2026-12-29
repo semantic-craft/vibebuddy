@@ -1,16 +1,18 @@
 mod dispatch;
+pub mod editorial;
 mod hook_worker;
+pub mod source_watchers;
 
 use crate::audio_worker::{
     spawn_audio_worker, AudioWorkerCommand, BoundedCancelledReports, PlaybackCancellation,
 };
 use crate::credentials::spawn_credential_worker;
-use crate::editorial::{spawn_editorial_worker, EditorialCommand};
+use editorial::{spawn_editorial_worker, EditorialCommand};
 pub use crate::messages::{
     AuditionVoicePayload, EventSender, MobileBroadcastSignal, RuntimeCommand, RuntimeEvent,
     SynthesizeAndPlayPayload,
 };
-use crate::source_watchers::{
+use source_watchers::{
     is_platform_watcher_managed, spawn_source_watch_coordinator, SourceCoordinatorCommand,
     SourceCoordinatorState, SourceRootsOverride, SourceRunState, MANAGED_WATCHER_PLATFORMS,
 };
@@ -18,7 +20,6 @@ use hook_worker::spawn_hook_worker;
 use sonori_contract::{
     GenerationId, PlaybackTransition, SpeakerIdentity, SummaryForm, SummaryProvider, VoiceProvider,
 };
-use sonori_domain::is_platform_id_enabled;
 use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{WakePipe, WakeSender};
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,28 +55,28 @@ impl Default for AsyncResidentRuntimeConfig {
 }
 
 pub struct AsyncResidentRuntime {
-    pub(super) shutdown: Arc<AtomicBool>,
-    pub(super) audio_cancel_epoch: Arc<AtomicU64>,
-    pub(super) cancelled_reports: BoundedCancelledReports,
-    pub(super) decision_triage_enabled: Arc<AtomicBool>,
-    pub(super) key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
-    pub(super) cred_gens: Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>,
-    pub(super) cred_tx: mpsc::Sender<(u64, RuntimeCommand)>,
-    pub(super) editorial_tx: mpsc::Sender<EditorialCommand>,
-    pub(super) audio_tx: mpsc::Sender<AudioWorkerCommand>,
-    pub(super) event_tx: EventSender,
-    pub(super) event_rx: mpsc::Receiver<RuntimeEvent>,
-    pub(super) event_wake_pipe: Option<WakePipe>,
-    pub(super) hook_waker: Option<WakeSender>,
-    pub(super) source_state: Arc<Mutex<SourceCoordinatorState>>,
-    pub(super) source_coord_tx: mpsc::Sender<SourceCoordinatorCommand>,
-    pub(super) source_coord_join: Option<JoinHandle<()>>,
-    pub(super) source_roots: SourceRootsOverride,
-    pub(super) bound_hook_port: Option<u16>,
-    pub(super) is_isolated: bool,
-    pub(super) data_directory: Option<PathBuf>,
-    pub(super) updater_tx: mpsc::Sender<crate::updater::UpdaterCommand>,
-    pub(super) workers: Vec<JoinHandle<()>>,
+    shutdown: Arc<AtomicBool>,
+    audio_cancel_epoch: Arc<AtomicU64>,
+    cancelled_reports: BoundedCancelledReports,
+    decision_triage_enabled: Arc<AtomicBool>,
+    key_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
+    cred_gens: Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>,
+    cred_tx: mpsc::Sender<(u64, RuntimeCommand)>,
+    editorial_tx: mpsc::Sender<EditorialCommand>,
+    audio_tx: mpsc::Sender<AudioWorkerCommand>,
+    event_tx: EventSender,
+    event_rx: mpsc::Receiver<RuntimeEvent>,
+    event_wake_pipe: Option<WakePipe>,
+    hook_waker: Option<WakeSender>,
+    source_state: Arc<Mutex<SourceCoordinatorState>>,
+    source_coord_tx: mpsc::Sender<SourceCoordinatorCommand>,
+    source_coord_join: Option<JoinHandle<()>>,
+    source_roots: SourceRootsOverride,
+    bound_hook_port: Option<u16>,
+    is_isolated: bool,
+    data_directory: Option<PathBuf>,
+    updater_tx: mpsc::Sender<crate::updater::UpdaterCommand>,
+    workers: Vec<JoinHandle<()>>,
 }
 
 impl AsyncResidentRuntime {
@@ -106,13 +107,9 @@ impl AsyncResidentRuntime {
             Arc::new(Mutex::new(BTreeMap::new()));
         let cred_gens: Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
-        let source_state = Arc::new(Mutex::new(SourceCoordinatorState {
-            prefs: config.source_preferences.clone(),
-            epochs: MANAGED_WATCHER_PLATFORMS
-                .into_iter()
-                .map(|id| (id.to_string(), 1))
-                .collect(),
-        }));
+        let source_state = Arc::new(Mutex::new(SourceCoordinatorState::new(
+            config.source_preferences.clone(),
+        )));
 
         let mut workers = Vec::new();
         let mut bound_hook_port = None;
@@ -273,10 +270,7 @@ impl AsyncResidentRuntime {
         self.source_state
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .epochs
-            .get(platform_id)
-            .copied()
-            .unwrap_or(0)
+            .epoch(platform_id)
     }
 
     pub fn manages_source(&self, platform_id: &str) -> bool {
@@ -287,20 +281,10 @@ impl AsyncResidentRuntime {
         &self,
         prefs: sonori_contract::SourcePreferences,
     ) -> BTreeSet<String> {
-        let mut transitioned = BTreeSet::new();
-        {
-            let mut s = self.source_state.lock().unwrap_or_else(|e| e.into_inner());
-            for platform_id in MANAGED_WATCHER_PLATFORMS {
-                if is_platform_id_enabled(platform_id, &s.prefs)
-                    != is_platform_id_enabled(platform_id, &prefs)
-                {
-                    let entry = s.epochs.entry(platform_id.to_string()).or_insert(0);
-                    *entry = entry.saturating_add(1);
-                    transitioned.insert(platform_id.to_string());
-                }
-            }
-            s.prefs = prefs;
-        }
+        let transitioned = self.source_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .update(prefs);
         let _ = self.source_coord_tx.send(SourceCoordinatorCommand::Reconcile);
         transitioned
     }

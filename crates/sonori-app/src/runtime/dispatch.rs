@@ -1,7 +1,7 @@
 use super::{AsyncResidentRuntime, RuntimeCommand, RuntimeEvent};
 use crate::audio_worker::AudioWorkerCommand;
-use crate::editorial::{EditorialCommand, VoiceDispatchTarget};
-use crate::source_watchers::SourceCoordinatorCommand;
+use super::editorial::{EditorialCommand, VoiceDispatchTarget};
+use super::source_watchers::SourceCoordinatorCommand;
 use sonori_contract::{ConversationKey, EditorialRequest, VoiceProvider};
 use sonori_macos_sys::{
     FocusPlan, IsolatedSessionFocusBackend, MacosSessionFocusBackend, SessionFocusBackend, WakePipe,

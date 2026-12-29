@@ -283,7 +283,7 @@ fn run_download_emits_downloading_before_verifying() {
     assert!(matches!(phases[0], UpdatePhase::Downloading { .. }));
     assert!(matches!(phases[1], UpdatePhase::Verifying { .. }));
 
-    let uid = unsafe { updater_bundle::getuid() };
+    let uid = unsafe { bundle::getuid() };
     assert!(!temp_root.join(format!("sonori-update-{}", uid)).exists());
     let _ = fs::remove_dir_all(&temp_root);
 }
@@ -359,7 +359,7 @@ fn cleanup_staged_bundle_removes_nested_archive_stage_and_empty_parent() {
     let temp_root = std::env::temp_dir().join(format!("sonori-test-nested-stage-{}", std::process::id()));
     let _ = fs::remove_dir_all(&temp_root);
 
-    let uid = unsafe { updater_bundle::getuid() };
+    let uid = unsafe { bundle::getuid() };
     let user_tmp = temp_root.join(format!("sonori-update-{}", uid));
     let stage_dir = user_tmp.join("stage-999999-1");
     let nested_app = stage_dir.join("extracted/Sonori-0.19.0/Sonori.app");
@@ -421,7 +421,7 @@ fn staging_failure_cleans_up_empty_user_update_temp_dir() {
     );
     assert!(res.is_err());
 
-    let uid = unsafe { updater_bundle::getuid() };
+    let uid = unsafe { bundle::getuid() };
     let user_tmp = temp_root.join(format!("sonori-update-{}", uid));
     assert!(!user_tmp.exists());
 

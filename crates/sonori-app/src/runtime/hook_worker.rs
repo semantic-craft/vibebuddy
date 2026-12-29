@@ -1,5 +1,5 @@
 use super::{AsyncResidentRuntimeConfig, EventSender, RuntimeEvent};
-use crate::source_watchers::SourceCoordinatorState;
+use super::source_watchers::SourceCoordinatorState;
 use sonori_ingest::HookEndpoint;
 use sonori_macos_sys::{PollInterest, WakePipe, WakeSender};
 use std::collections::{BTreeSet, VecDeque};
@@ -108,8 +108,7 @@ pub(super) fn spawn_hook_worker(
                             let live_prefs = hook_source_state
                                 .lock()
                                 .unwrap_or_else(|e| e.into_inner())
-                                .prefs
-                                .clone();
+                                .preferences_snapshot();
                             if let Ok((_, events)) = endpoint.handle_stream(
                                 &mut stream,
                                 &live_prefs,

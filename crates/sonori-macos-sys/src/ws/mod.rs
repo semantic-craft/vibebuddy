@@ -626,7 +626,6 @@ unsafe extern "C" {
 }
 
 #[cfg(all(test, target_os = "macos"))]
-#[path = "tests_ws.rs"]
 mod tests;
 
 #[cfg(all(test, target_os = "macos"))]

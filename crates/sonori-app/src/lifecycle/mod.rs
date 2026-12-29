@@ -1,8 +1,11 @@
+pub mod cli;
+pub mod smoke;
+
 use crate::bootstrap::StateBootstrap;
-use crate::cli::{CliArgs, RuntimeHoldPolicy};
+use cli::{CliArgs, RuntimeHoldPolicy};
 use crate::runtime::{AsyncResidentRuntime, AsyncResidentRuntimeConfig};
 use crate::session::LiveHostSession;
-use crate::smoke::SmokeRunner;
+use smoke::SmokeRunner;
 use sonori_contract::{CoreReducer, ShellWindowId};
 use sonori_domain::CoreState;
 use sonori_macos_sys::{NativeEventLoopBridge, VerificationSession};

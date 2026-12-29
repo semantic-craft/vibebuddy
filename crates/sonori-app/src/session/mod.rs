@@ -3,7 +3,7 @@ mod intents;
 
 use crate::bootstrap::StateBootstrap;
 use crate::persistence::{SettingsPersister, DEFAULT_PERSIST_DEBOUNCE, MAX_PERSIST_DEFER};
-use crate::runtime::AsyncResidentRuntime;
+use crate::runtime::{AsyncResidentRuntime, RuntimeCommand};
 use crate::source_watchers::{SourceRunState, MANAGED_WATCHER_PLATFORMS};
 use sonori_contract::{
     GenerationId, HostShellMachine, HostTransition, MobileBroadcastEvent, ProviderConnectionState,
@@ -73,7 +73,9 @@ impl LiveHostSession {
         state_json_path: Option<PathBuf>,
     ) -> Self {
         core.ephemeral.local_utc_offset_secs = sonori_macos_sys::local_utc_offset_secs();
-        runtime.set_decision_triage_enabled(core.settings.bulletin.decision_triage_enabled);
+        runtime.dispatch(RuntimeCommand::SetDecisionTriageEnabled(
+            core.settings.bulletin.decision_triage_enabled,
+        ));
         let mut machine = HostShellMachine::default();
         machine.step(HostTransition::SetShowMenuBar {
             show: core.settings.playback.show_menu_bar,

@@ -78,12 +78,13 @@ pub(crate) fn project_bulletin_settings(core: &HostRuntimeCore) -> BulletinSetti
     } else {
         format!("{base_title} · 含补充要求")
     };
-    let gemini_state = core
+    let gemini = core
         .session
         .provider_states
         .get(&sonori_contract::VoiceProvider::Gemini)
         .cloned()
-        .unwrap_or(sonori_contract::ProviderConnectionState::NotConnected);
+        .unwrap_or(sonori_contract::ProviderConnectionState::NotConnected)
+        .presentation();
     BulletinSettingsSnapshot {
         mode: b.mode,
         surface: b.surface,
@@ -91,8 +92,8 @@ pub(crate) fn project_bulletin_settings(core: &HostRuntimeCore) -> BulletinSetti
         anchor: b.anchor,
         current_style_title,
         decision_triage_enabled: b.decision_triage_enabled,
-        gemini_decision_key_configured: gemini_state.has_stored_key(),
-        gemini_decision_status_text: gemini_state.status_text().to_string(),
+        gemini_decision_key_configured: gemini.has_stored_key,
+        gemini_decision_status_text: gemini.status_text.to_string(),
     }
 }
 

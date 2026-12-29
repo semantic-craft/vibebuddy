@@ -1,5 +1,5 @@
 use crate::messages::{RuntimeEvent, SourceRunState};
-use crate::watcher::{
+use super::watcher::{
     check_real_dir, coalesce_wakeups, emit_state, should_stop, start_fs_watcher, unix_now_secs,
     watch_missing_or_invalid_dir, WatchMode, WatchTarget, WatcherRuntime,
 };
@@ -88,7 +88,7 @@ fn scan_dsh_files(
     }
     out_events
 }
-pub(crate) fn run_watcher_loop(
+pub(super) fn run_watcher_loop(
     target_dir: &Path, home_base: Option<&Path>, epoch: u64, enable_ms: i64,
     rt: &WatcherRuntime<'_>,
 ) {

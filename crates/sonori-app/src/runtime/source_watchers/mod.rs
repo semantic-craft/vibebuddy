@@ -1,11 +1,14 @@
-use crate::{dsh_watcher, herdr_watcher};
+mod dsh_watcher;
+mod herdr_watcher;
+mod watcher;
+
 use crate::messages::EventSender;
 pub use crate::messages::SourceRunState;
-use crate::watcher::{send_status, unix_now_ms, WatcherRuntime};
+use watcher::{send_status, unix_now_ms, WatcherRuntime};
 use sonori_contract::SourcePreferences;
 use sonori_domain::is_platform_id_enabled;
 use sonori_macos_sys::WakeSender;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -15,13 +18,49 @@ pub(crate) const MANAGED_WATCHER_PLATFORMS: [&str; 2] = ["deepseek-harness", "he
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourceRootsOverride { pub dsh_sessions_dir: Option<PathBuf>, pub herdr_socket_path: Option<PathBuf> }
-pub(crate) enum SourceCoordinatorCommand { Reconcile, Shutdown }
-pub(crate) struct SourceCoordinatorState { pub(crate) prefs: SourcePreferences, pub(crate) epochs: BTreeMap<String, u64> }
+pub(super) enum SourceCoordinatorCommand { Reconcile, Shutdown }
+pub(super) struct SourceCoordinatorState {
+    prefs: SourcePreferences,
+    epochs: BTreeMap<String, u64>,
+}
+
+impl SourceCoordinatorState {
+    pub(super) fn new(prefs: SourcePreferences) -> Self {
+        let epochs = MANAGED_WATCHER_PLATFORMS.into_iter().map(|id| (id.to_string(), 1)).collect();
+        Self { prefs, epochs }
+    }
+
+    pub(super) fn preferences_snapshot(&self) -> SourcePreferences {
+        self.prefs.clone()
+    }
+
+    fn subscription(&self, platform_id: &str) -> (bool, u64) {
+        (is_platform_id_enabled(platform_id, &self.prefs), self.epoch(platform_id))
+    }
+
+    pub(super) fn epoch(&self, platform_id: &str) -> u64 {
+        self.epochs.get(platform_id).copied().unwrap_or(0)
+    }
+
+    pub(super) fn update(&mut self, prefs: SourcePreferences) -> BTreeSet<String> {
+        let mut transitioned = BTreeSet::new();
+        for platform_id in MANAGED_WATCHER_PLATFORMS {
+            if is_platform_id_enabled(platform_id, &self.prefs) != is_platform_id_enabled(platform_id, &prefs) {
+                let epoch = self.epochs.entry(platform_id.to_string()).or_insert(0);
+                *epoch = epoch.saturating_add(1);
+                transitioned.insert(platform_id.to_string());
+            }
+        }
+        self.prefs = prefs;
+        transitioned
+    }
+}
+
 enum TargetResolution { Unmanaged, Managed { dir: PathBuf, home_base: Option<PathBuf> }, Unavailable(String) }
 
-pub(crate) struct SourceWatcherHandle { pub(crate) epoch: u64, stop: Arc<AtomicBool>, wake_tx: mpsc::SyncSender<()>, stop_waker: Arc<Mutex<Option<WakeSender>>>, join: Option<JoinHandle<()>> }
+struct SourceWatcherHandle { epoch: u64, stop: Arc<AtomicBool>, wake_tx: mpsc::SyncSender<()>, stop_waker: Arc<Mutex<Option<WakeSender>>>, join: Option<JoinHandle<()>> }
 impl SourceWatcherHandle {
-    pub(crate) fn start(
+    fn start(
         platform_id: &'static str, thread_name: String, epoch: u64, event_tx: EventSender,
         runner: impl FnOnce(Arc<AtomicBool>, mpsc::SyncSender<()>, mpsc::Receiver<()>, Arc<Mutex<Option<WakeSender>>>) + Send + 'static,
     ) -> Option<Self> {
@@ -33,7 +72,7 @@ impl SourceWatcherHandle {
             Err(err) => { send_status(&event_tx, platform_id, epoch, SourceRunState::Failed { detail: format!("无法启动监听线程: {err}") }); None }
         }
     }
-    pub(crate) fn stop_and_join(&mut self) -> Result<(), String> {
+    fn stop_and_join(&mut self) -> Result<(), String> {
         self.stop.store(true, Ordering::SeqCst);
         let _ = self.wake_tx.try_send(());
         if let Ok(guard) = self.stop_waker.lock() {
@@ -66,7 +105,7 @@ fn resolve_target(platform_id: &str, is_isolated: bool, roots: &SourceRootsOverr
         _ => TargetResolution::Unmanaged,
     }
 }
-pub(crate) fn spawn_source_watch_coordinator(
+pub(super) fn spawn_source_watch_coordinator(
     shutdown: Arc<AtomicBool>, is_isolated: bool, roots: SourceRootsOverride,
     state: Arc<Mutex<SourceCoordinatorState>>, coord_rx: mpsc::Receiver<SourceCoordinatorCommand>, tx: impl Into<EventSender>,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -89,7 +128,7 @@ fn reconcile_platform(
     platform_id: &'static str, shutdown: &Arc<AtomicBool>, is_isolated: bool, roots: &SourceRootsOverride,
     state: &Arc<Mutex<SourceCoordinatorState>>, tx: &EventSender, active: &mut BTreeMap<&'static str, SourceWatcherHandle>,
 ) {
-    let (enabled, epoch) = state.lock().map(|s| (is_platform_id_enabled(platform_id, &s.prefs), s.epochs.get(platform_id).copied().unwrap_or(0))).unwrap_or((false, 0));
+    let (enabled, epoch) = state.lock().map(|s| s.subscription(platform_id)).unwrap_or((false, 0));
     if shutdown.load(Ordering::SeqCst) || !enabled {
         stop_platform(platform_id, active, tx);
         if !enabled && is_platform_watcher_managed(platform_id, is_isolated, roots) { send_status(tx, platform_id, epoch, SourceRunState::Disabled); }

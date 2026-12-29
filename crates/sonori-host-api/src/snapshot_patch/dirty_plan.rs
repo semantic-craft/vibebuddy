@@ -1,6 +1,5 @@
-use super::PreStepSnapshot;
+use super::StepSnapshot;
 use crate::intent::{HostIntentEnvelope, WorkbenchUiIntent};
-use crate::state::HostRuntimeCore;
 use sonori_contract::{
     canonical_platforms_slice, ShellShortcut, ShellWindowId, SpeakerIdentity, SpeakerPolicy,
     UserIntent,
@@ -24,19 +23,18 @@ pub(crate) struct IntentDirtyPlan {
 
 impl IntentDirtyPlan {
     pub(crate) fn for_envelope(
-        core: &HostRuntimeCore,
-        pre: &PreStepSnapshot,
+        pre: &StepSnapshot,
         envelope: &HostIntentEnvelope,
     ) -> Self {
         let mut p = Self::default();
         match envelope {
             HostIntentEnvelope::Contract(intent) => p.fill_user_intent(pre, intent),
-            HostIntentEnvelope::Workbench(ui) => p.fill_workbench_intent(core, pre, ui),
+            HostIntentEnvelope::Workbench(ui) => p.fill_workbench_intent(pre, ui),
         }
         p
     }
 
-    fn mark_quiet_toggle(&mut self, pre: &PreStepSnapshot) {
+    fn mark_quiet_toggle(&mut self, pre: &StepSnapshot) {
         self.menu_bar = true;
         self.onboarding = true;
         if pre.queued_len > 0 {
@@ -49,7 +47,7 @@ impl IntentDirtyPlan {
         }
     }
 
-    fn mark_speaker_config(&mut self, pre: &PreStepSnapshot, speaker: &SpeakerIdentity) {
+    fn mark_speaker_config(&mut self, pre: &StepSnapshot, speaker: &SpeakerIdentity) {
         self.probed_speaker = Some(speaker.clone());
         self.lineup_wall = true;
         self.voice_drawer = true;
@@ -59,7 +57,7 @@ impl IntentDirtyPlan {
         }
     }
 
-    fn fill_user_intent(&mut self, pre: &PreStepSnapshot, intent: &UserIntent) {
+    fn fill_user_intent(&mut self, pre: &StepSnapshot, intent: &UserIntent) {
         match intent {
             UserIntent::ToggleQuiet { .. } => self.mark_quiet_toggle(pre),
             UserIntent::SetPaused { .. } | UserIntent::TogglePause => {
@@ -193,8 +191,7 @@ impl IntentDirtyPlan {
 
     fn fill_workbench_intent(
         &mut self,
-        core: &HostRuntimeCore,
-        pre: &PreStepSnapshot,
+        pre: &StepSnapshot,
         ui: &WorkbenchUiIntent,
     ) {
         match ui {
@@ -265,12 +262,7 @@ impl IntentDirtyPlan {
                 self.lineup_wall = true;
                 self.voice_drawer = true;
                 self.onboarding = true;
-                if core
-                    .session
-                    .machine
-                    .visible_windows
-                    .contains(&ShellWindowId::Settings)
-                {
+                if pre.settings_visible() {
                     self.settings = true;
                 }
             }

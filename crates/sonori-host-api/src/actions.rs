@@ -1,5 +1,6 @@
+use crate::snapshot_patch::{apply_step_revisions, IntentDirtyPlan, StepSnapshot};
 use crate::state::HostRuntimeCore;
-use sonori_app::RuntimeCommand;
+use sonori_app::{DrainedEventFlags, RuntimeCommand};
 use sonori_contract::{
     CoreReducer, DomainCommand, HostTransition, OnboardingStep, ProviderConnectionState,
     QuietMode, ShellShortcut, ShellWindowId, UserIntent,
@@ -9,6 +10,30 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub use crate::intent::{CredentialAction, HostIntentEnvelope, WorkbenchUiIntent};
 
 impl HostRuntimeCore {
+    fn step_snapshot(&self) -> StepSnapshot {
+        StepSnapshot::capture(&self.session, self.workbench.drawer_open)
+    }
+
+    fn finish_step(&mut self, pre: StepSnapshot, plan: IntentDirtyPlan, drained: DrainedEventFlags) {
+        self.sync_summary_connection_state();
+        self.revision = self.revision.saturating_add(1);
+        let post = self.step_snapshot();
+        let lineup_opened = apply_step_revisions(
+            &mut self.surface_revs,
+            self.revision,
+            &pre,
+            &post,
+            &plan,
+            &drained,
+        );
+        for speaker in plan.probed_speaker.iter().chain(&drained.ingested_speakers) {
+            self.enqueue_speaker_path(speaker);
+        }
+        if lineup_opened {
+            self.enqueue_all_speaker_paths();
+        }
+    }
+
     pub fn poll_and_advance(&mut self) -> u64 {
         if !self.is_isolated && self.was_isolated {
             self.was_isolated = false;
@@ -16,12 +41,10 @@ impl HostRuntimeCore {
             self.path_prober
                 .wait_settled(std::time::Duration::from_millis(200));
         }
-        let pre = crate::snapshot_patch::PreStepSnapshot::capture(self);
+        let pre = self.step_snapshot();
         let drained = self.session.drain_runtime_events_summary();
         if drained.affects_host_state(self.is_isolated) {
-            self.sync_summary_connection_state();
-            self.revision = self.revision.saturating_add(1);
-            crate::snapshot_patch::apply_step_revisions(self, &pre, None, drained);
+            self.finish_step(pre, IntentDirtyPlan::default(), drained);
             self.write_hook_preview_status();
         }
         self.revision
@@ -36,8 +59,8 @@ fn current_unix_secs() -> i64 {
 }
 
 pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelope) {
-    let pre = crate::snapshot_patch::PreStepSnapshot::capture(core);
-    let plan = crate::snapshot_patch::IntentDirtyPlan::for_envelope(core, &pre, &envelope);
+    let pre = core.step_snapshot();
+    let plan = IntentDirtyPlan::for_envelope(&pre, &envelope);
     match envelope {
         HostIntentEnvelope::Contract(intent) => {
             sync_user_intent_to_workbench(core, &intent);
@@ -61,9 +84,7 @@ pub fn apply_host_intent(core: &mut HostRuntimeCore, envelope: HostIntentEnvelop
         }
     }
     let drained = core.session.drain_runtime_events_summary();
-    core.sync_summary_connection_state();
-    core.revision = core.revision.saturating_add(1);
-    crate::snapshot_patch::apply_step_revisions(core, &pre, Some(plan), drained);
+    core.finish_step(pre, plan, drained);
     core.write_hook_preview_status();
 }
 
@@ -113,12 +134,10 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
             core.workbench.drawer_voice_search = query;
         }
         WorkbenchUiIntent::ClearSearchFocus => {
-            core.session.machine.is_search_focused = false;
+            core.session.machine.clear_search_focus();
         }
         WorkbenchUiIntent::WindowBecameKey { window } => {
-            if core.session.machine.visible_windows.contains(&window) {
-                core.session.machine.key_window = Some(window);
-            }
+            core.session.machine.window_became_key(window);
         }
         WorkbenchUiIntent::OpenSettingsTo { tab, platform_id } => {
             core.session
@@ -206,7 +225,7 @@ fn apply_workbench_ui_intent(core: &mut HostRuntimeCore, intent: WorkbenchUiInte
             core.session.apply_domain_effects(effects);
         }
         WorkbenchUiIntent::DismissCapsule { generation } => {
-            core.session.machine.capsule.dismiss_for_generation(generation);
+            core.session.machine.dismiss_capsule(generation);
         }
     }
 }
@@ -215,7 +234,7 @@ pub fn apply_credential_action(
     core: &mut HostRuntimeCore,
     action: CredentialAction,
 ) -> Result<(), String> {
-    let pre = crate::snapshot_patch::PreStepSnapshot::capture(core);
+    let pre = core.step_snapshot();
     match action {
         CredentialAction::SaveVoiceKey { provider, secret } => {
             let trimmed = secret.trim().to_string();
@@ -282,15 +301,13 @@ pub fn apply_credential_action(
         }
     }
     let drained = core.session.drain_runtime_events_summary();
-    core.sync_summary_connection_state();
-    core.revision = core.revision.saturating_add(1);
-    let plan = crate::snapshot_patch::IntentDirtyPlan {
+    let plan = IntentDirtyPlan {
         settings: true,
         voice_drawer: true,
         onboarding: true,
         ..Default::default()
     };
-    crate::snapshot_patch::apply_step_revisions(core, &pre, Some(plan), drained);
+    core.finish_step(pre, plan, drained);
     Ok(())
 }
 
