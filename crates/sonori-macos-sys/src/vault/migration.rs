@@ -1,58 +1,13 @@
 use crate::keychain::{
-    KeychainItemLocator, KeychainPartition, ERR_SEC_ITEM_NOT_FOUND, GEMINI_CREDENTIAL_ID,
+    KeychainItemLocator, KeychainPartition, ERR_SEC_ITEM_NOT_FOUND,
 };
-use sonori_contract::{CredentialMutationError, CredentialReadStatus, VoiceProvider};
-use std::collections::{BTreeMap, BTreeSet};
+use sonori_contract::{CredentialReadStatus, VoiceProvider};
+use std::collections::BTreeMap;
 
 use super::sync::{lock_or_recover, BundleBlockReason, BundleKnowledge, BundleProbe};
-use super::{BundleRefreshResult, CredentialVault};
+use super::CredentialVault;
 
 impl CredentialVault {
-    pub(super) fn legacy_locators(provider: VoiceProvider) -> Vec<KeychainItemLocator> {
-        if !provider.requires_api_key() {
-            return Vec::new();
-        }
-        if provider == VoiceProvider::Gemini {
-            vec![
-                KeychainItemLocator::legacy_voice(VoiceProvider::Gemini),
-                KeychainItemLocator::legacy_text_service(GEMINI_CREDENTIAL_ID),
-            ]
-        } else {
-            vec![KeychainItemLocator::legacy_voice(provider)]
-        }
-    }
-
-    pub(super) fn first_existing_legacy_locator(
-        &self,
-        provider: VoiceProvider,
-    ) -> Result<Option<KeychainItemLocator>, i32> {
-        for locator in Self::legacy_locators(provider) {
-            if self.backend.item_exists(&locator)? {
-                return Ok(Some(locator));
-            }
-        }
-        Ok(None)
-    }
-
-    pub(super) fn cleanup_legacy_locators(
-        &self,
-        targets: &BTreeSet<VoiceProvider>,
-    ) -> Result<(), CredentialMutationError> {
-        for &provider in targets {
-            for loc in Self::legacy_locators(provider) {
-                match self.backend.item_exists(&loc) {
-                    Ok(true) => self
-                        .backend
-                        .delete(&loc)
-                        .map_err(Self::map_mutation_error)?,
-                    Ok(false) => {}
-                    Err(code) => return Err(Self::map_mutation_error(code)),
-                }
-            }
-        }
-        Ok(())
-    }
-
     fn promote_legacy_bundle_if_needed(&self, interactive: bool) -> BundleProbe {
         let legacy_bundle = KeychainItemLocator::bundle(KeychainPartition::LegacyFile);
         match self.backend.item_exists(&legacy_bundle) {
@@ -229,38 +184,5 @@ impl CredentialVault {
             }
         }
         Ok(None)
-    }
-
-    pub(super) fn migrate_target_and_build_refresh(
-        &self,
-        target: VoiceProvider,
-        mut base_map: BTreeMap<VoiceProvider, String>,
-        interactive: bool,
-    ) -> BundleRefreshResult {
-        let mut failed_provider = None;
-        match self.first_existing_legacy_locator(target) {
-            Ok(Some(_)) => match self.migrate_single_legacy_slot(target, interactive) {
-                Ok(Some(val)) => {
-                    base_map.insert(target, val);
-                }
-                Ok(None) => {}
-                Err(err_status) => {
-                    failed_provider = Some((target, err_status));
-                }
-            },
-            Ok(None) => {}
-            Err(code) => {
-                failed_provider = Some((target, Self::map_read_error(code)));
-            }
-        }
-
-        if let BundleKnowledge::Loaded(ref current)
-        | BundleKnowledge::UncommittedRecovery(ref current) =
-            lock_or_recover(&self.sync_state.0).knowledge
-        {
-            base_map = current.clone();
-        }
-
-        self.build_refresh_result(&base_map, failed_provider)
     }
 }

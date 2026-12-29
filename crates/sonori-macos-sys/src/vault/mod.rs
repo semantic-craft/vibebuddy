@@ -1,5 +1,6 @@
 mod bundle;
 mod migration;
+mod storage;
 mod sync;
 
 use crate::keychain::{

@@ -2,7 +2,7 @@ use crate::types::{
     IngestError, PlatformId, SourceDecoder,
     MAX_HERDR_LINE_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
+use crate::event::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sonori_contract::{IngestEvent, SpeakerIdentity};

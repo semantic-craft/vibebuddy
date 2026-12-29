@@ -1,6 +1,6 @@
 //! Speech synthesis, LLM summary/rewrite pipeline, and continuous PCM playback queue.
 
-pub mod briefing;
+pub use summary::briefing;
 pub mod bulletin;
 pub mod codec;
 pub mod notices;

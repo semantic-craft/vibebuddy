@@ -1,5 +1,5 @@
 use crate::bootstrap::StateBootstrap;
-use crate::runtime::{EventSender, RuntimeEvent};
+use crate::messages::{EventSender, RuntimeEvent};
 use sonori_domain::DomainSettings;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};

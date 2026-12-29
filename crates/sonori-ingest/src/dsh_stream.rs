@@ -1,4 +1,8 @@
-use crate::dsh::{DshFileState, DshSessionFeed};
+mod feed;
+
+pub use feed::DshSessionFeed;
+pub(crate) use feed::extract_dsh_transcript_turn_digest;
+use feed::DshFileState;
 use crate::types::{IngestError, MAX_DSH_FRAME_BYTES};
 use crate::zstd::{decompress_zstd_frame_with, parse_zstd_block_header, parse_zstd_frame_header};
 use sonori_contract::IngestEvent;

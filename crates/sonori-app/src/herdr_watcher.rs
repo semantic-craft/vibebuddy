@@ -1,7 +1,7 @@
-use crate::runtime::{EventSender, RuntimeEvent};
-use crate::source_watchers::{
+use crate::messages::{EventSender, RuntimeEvent, SourceRunState};
+use crate::watcher::{
     emit_state, find_non_symlink_ancestor, should_stop, unix_now_ms, unix_now_secs,
-    SourceRunState, WatchMode,
+    WatchMode,
 };
 use serde_json::{json, Value};
 use sonori_ingest::{has_symlink_component, HerdrFeed, MAX_HERDR_LINE_BYTES};

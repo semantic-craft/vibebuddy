@@ -5,17 +5,18 @@ use crate::audio_worker::{
     spawn_audio_worker, AudioWorkerCommand, BoundedCancelledReports, PlaybackCancellation,
 };
 use crate::credentials::spawn_credential_worker;
-use crate::editorial::{spawn_editorial_worker, EditorialCommand, VoiceDispatchTarget};
-pub use crate::editorial::{AuditionVoicePayload, SynthesizeAndPlayPayload};
+use crate::editorial::{spawn_editorial_worker, EditorialCommand};
+pub use crate::messages::{
+    AuditionVoicePayload, EventSender, MobileBroadcastSignal, RuntimeCommand, RuntimeEvent,
+    SynthesizeAndPlayPayload,
+};
 use crate::source_watchers::{
     is_platform_watcher_managed, spawn_source_watch_coordinator, SourceCoordinatorCommand,
     SourceCoordinatorState, SourceRootsOverride, SourceRunState, MANAGED_WATCHER_PLATFORMS,
 };
 use hook_worker::spawn_hook_worker;
 use sonori_contract::{
-    BulletinContent, ConversationKey, EditorialRequest, GenerationId, IngestEvent,
-    JumpFailureReason, PlaybackTransition, SessionLocator, SpeakerIdentity, SummaryForm,
-    SummaryProvider, VoiceProvider,
+    GenerationId, PlaybackTransition, SpeakerIdentity, SummaryForm, SummaryProvider, VoiceProvider,
 };
 use sonori_domain::is_platform_id_enabled;
 use sonori_ingest::HookEndpoint;
@@ -26,113 +27,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-
-#[derive(Clone, Debug)]
-pub struct EventSender {
-    tx: mpsc::Sender<RuntimeEvent>,
-    waker: Option<WakeSender>,
-}
-
-impl EventSender {
-    pub fn new(tx: mpsc::Sender<RuntimeEvent>, waker: Option<WakeSender>) -> Self {
-        Self { tx, waker }
-    }
-
-    pub fn send(&self, event: RuntimeEvent) -> Result<(), mpsc::SendError<RuntimeEvent>> {
-        self.tx.send(event)?;
-        if let Some(ref w) = self.waker {
-            w.wake();
-        }
-        Ok(())
-    }
-}
-
-impl From<mpsc::Sender<RuntimeEvent>> for EventSender {
-    fn from(tx: mpsc::Sender<RuntimeEvent>) -> Self {
-        Self::new(tx, None)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum RuntimeCommand {
-    SaveProviderSecret { provider: VoiceProvider, secret: String },
-    DeleteProviderSecret { provider: VoiceProvider },
-    RefreshCredentials,
-    RetryProviderCredential { provider: VoiceProvider },
-    SetDecisionTriageEnabled(bool),
-    SynthesizeAndPlay(Box<SynthesizeAndPlayPayload>),
-    RunEditorial {
-        request: Box<EditorialRequest>,
-        summary_provider: SummaryProvider,
-        summary_form: SummaryForm,
-        voice_target: Option<VoiceDispatchTarget>,
-    },
-    FocusSession {
-        conversation_key: ConversationKey,
-        locator: Box<SessionLocator>,
-    },
-    AuditionVoice(Box<AuditionVoicePayload>),
-    SkipReport {
-        report_id: String,
-    },
-    StopPlayback,
-    Shutdown,
-    CheckForUpdates,
-    DownloadUpdate,
-    InstallUpdateAndRelaunch,
-    SetAutoCheckUpdates(bool),
-    DismissUpdateError,
-}
-
-#[derive(Debug, Clone)]
-pub struct MobileBroadcastSignal {
-    pub report_id: String,
-    pub speaker: SpeakerIdentity,
-    pub spoken_text: String,
-    pub needs_attention: bool,
-    pub audio_raw: Option<Vec<u8>>,
-}
-
-#[derive(Debug, Clone)]
-pub enum RuntimeEvent {
-    HookIngest(Vec<IngestEvent>),
-    HookBindFailed { port: u16, error: String },
-    CredentialStatusUpdated {
-        provider: VoiceProvider,
-        state: sonori_contract::ProviderConnectionState,
-        error: Option<String>,
-    },
-    ProviderAuditionFinished {
-        provider: VoiceProvider,
-        error: Option<sonori_contract::SpeechErrorCode>,
-    },
-    BulletinRefined {
-        conversation_key: ConversationKey,
-        report_id: String,
-        generation: GenerationId,
-        content: Box<BulletinContent>,
-    },
-    SessionFocusFinished {
-        conversation_key: ConversationKey,
-        failure: Option<JumpFailureReason>,
-    },
-    SourceStatusUpdated {
-        platform_id: String,
-        epoch: u64,
-        state: SourceRunState,
-    },
-    SourceIngest {
-        platform_id: String,
-        epoch: u64,
-        events: Vec<IngestEvent>,
-    },
-    PlaybackTransition(PlaybackTransition),
-    MobileBroadcastReady(Box<MobileBroadcastSignal>),
-    UpdateStateChanged(Box<sonori_contract::UpdateSnapshotState>),
-    UpdateRelaunchReady,
-    SettingsPersisted { error: Option<String> },
-    SpeakerPathsProbed,
-}
 
 #[derive(Debug, Clone)]
 pub struct AsyncResidentRuntimeConfig {

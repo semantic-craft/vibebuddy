@@ -5,27 +5,10 @@ use crate::state::SuzuBellState;
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
     ActivationPolicy, BroadcastMode, CapsulePanelState, LaunchPolicySnapshot, PlaybackPhase,
-    QuietMode, ReportPlaybackState, ShellWindowId, SpeakerIdentity, StyleCategory,
+    QuietMode, ReportPlaybackState, ShellWindowId, SpeakerIdentity,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PersonaChipSnapshot {
-    pub id: String,
-    pub title: String,
-    pub subtitle: String,
-    pub is_selected: bool,
-    pub ax_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StyleGroupSnapshot {
-    pub category: StyleCategory,
-    pub title: String,
-    pub subtitle: String,
-    pub items: Vec<PersonaChipSnapshot>,
-}
+pub use crate::presentation::{PersonaChipSnapshot, StyleGroupSnapshot};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -29,7 +29,7 @@ pub fn build_summary_http_request_with_model(
     prompt: &str,
     model_override: Option<&str>,
 ) -> (String, Vec<(String, String)>, Vec<u8>) {
-    let (system_prompt, user_prompt) = crate::briefing::split_editorial_prompt(prompt);
+    let (system_prompt, user_prompt) = super::briefing::split_editorial_prompt(prompt);
     let custom_model = model_override.map(str::trim).filter(|v| !v.is_empty());
     match provider {
         SummaryProvider::Gemini => {

@@ -1,7 +1,5 @@
 use crate::types::{has_symlink_component, MAX_SESSION_ID_BYTES};
-use crate::webhooks::antigravity::extract_ask_question_from_tool_calls;
-use crate::webhooks::hooks::extract_codex_message_content;
-use crate::webhooks::{format_turn_task_context, HookDecodeContext};
+use crate::event::HookDecodeContext;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
@@ -27,6 +25,35 @@ pub struct ConversationArc {
     pub current_tools: Vec<String>,
     pub final_reply: Option<String>,
     pub action_needed_prompt: Option<String>,
+}
+
+fn format_turn_task_context(prompt: Option<&str>, tools: &[String]) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(p) = prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        let single_line = p.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+        let bounded: String = single_line.chars().take(180).collect();
+        parts.push(format!("本轮指令={bounded}"));
+    }
+    if !tools.is_empty() {
+        let mut unique = Vec::new();
+        for t in tools {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() && !unique.iter().any(|u: &String| u == trimmed) {
+                unique.push(trimmed.to_string());
+                if unique.len() >= 8 {
+                    break;
+                }
+            }
+        }
+        if !unique.is_empty() {
+            parts.push(format!("执行动作={}", unique.join(",")));
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" | "))
+    }
 }
 
 fn non_empty(opt: Option<&str>) -> Option<&str> {
@@ -234,6 +261,40 @@ fn for_each_jsonl_object(path: &Path, ctx: &HookDecodeContext, on_obj: impl FnMu
     for_each_jsonl_object_bounded(path, ctx, MAX_RECORD_LINE_BYTES, on_obj)
 }
 
+fn extract_ask_question_from_tool_calls(tool_calls: Option<&Value>) -> Option<String> {
+    let arr = tool_calls?.as_array()?;
+    for call in arr {
+        let obj = call.as_object()?;
+        let name = obj
+            .get("name")
+            .or_else(|| obj.get("tool_name"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if name == "ask_question" || name.ends_with(":ask_question") {
+            let args = obj.get("arguments").or_else(|| obj.get("args"));
+            let parsed_args: Option<Value> = match args {
+                Some(Value::Object(_)) => args.cloned(),
+                Some(Value::String(s)) => serde_json::from_str(s).ok(),
+                _ => None,
+            };
+            if let Some(q) = parsed_args
+                .as_ref()
+                .and_then(|a| a.get("questions"))
+                .and_then(Value::as_array)
+                .and_then(|qs| qs.first())
+                .and_then(|q0| q0.get("question"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(format!("需要你确认：{q}"));
+            }
+            return Some("需要你确认问题。".to_string());
+        }
+    }
+    None
+}
+
 pub fn scan_antigravity_transcript(compact_path: &Path, full_path: &Path, ctx: &HookDecodeContext) -> Option<ConversationArc> {
     let mut arc = ConversationArc::default();
     let mut turn_reply_segments: Vec<(Option<i64>, String, bool)> = Vec::new();
@@ -307,6 +368,38 @@ pub fn scan_antigravity_transcript(compact_path: &Path, full_path: &Path, ctx: &
         .join("\n");
     arc.final_reply = non_empty(Some(&joined)).map(ToString::to_string);
     Some(arc)
+}
+
+fn extract_codex_message_content(payload: &Map<String, Value>) -> Option<String> {
+    if let Some(s) = payload
+        .get("message")
+        .or_else(|| payload.get("text"))
+        .and_then(Value::as_str)
+    {
+        let trimmed = s.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    let arr = payload.get("content").and_then(Value::as_array)?;
+    let joined = arr
+        .iter()
+        .filter_map(|item| {
+            let obj = item.as_object()?;
+            let t = obj.get("type").and_then(Value::as_str).unwrap_or("");
+            if matches!(t, "input_text" | "output_text" | "text") {
+                obj.get("text").and_then(Value::as_str)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if joined.trim().is_empty() {
+        None
+    } else {
+        Some(joined.trim().to_string())
+    }
 }
 
 pub fn scan_codex_rollout(path: &Path, ctx: &HookDecodeContext) -> Option<ConversationArc> {

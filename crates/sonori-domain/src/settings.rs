@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sonori_contract::{
     canonical_platforms_slice, is_canonical_platform, BroadcastStyle, BulletinSettings,
-    PlatformDescriptor, PlaybackPolicySettings, SourcePreferences, SpeakerDeliveryConfig,
+    PlatformDescriptor, PlaybackPolicySettings, SourcePreferences,
     SpeakerDeliveryOverride, SpeakerIdentity, SpeakerProfile, SummaryForm, SummaryProvider,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -147,56 +147,6 @@ impl DomainSettings {
 
     pub fn summary_form(&self) -> SummaryForm {
         self.summary_form.unwrap_or(SummaryForm::Short)
-    }
-
-    pub fn resolve_delivery(&self, speaker: &SpeakerIdentity) -> SpeakerDeliveryConfig {
-        let resolved = self.resolve_speaker(speaker);
-        let platform = SpeakerIdentity::platform_speaker(&resolved.source);
-        let plat_ov = self.speaker_delivery.get(&platform);
-        let proj_ov = (resolved != platform)
-            .then(|| self.speaker_delivery.get(&resolved))
-            .flatten();
-        let own_ov = (speaker != &resolved && speaker != &platform)
-            .then(|| self.speaker_delivery.get(speaker))
-            .flatten();
-
-        let inherited = match (proj_ov, plat_ov) {
-            (Some(proj), Some(plat)) => {
-                let inherit_plat_cue =
-                    proj.persona_id.is_none() || proj.persona_id == plat.persona_id;
-                SpeakerDeliveryOverride {
-                    rate_milli: proj.rate_milli.or(plat.rate_milli),
-                    volume_milli: proj.volume_milli.or(plat.volume_milli),
-                    muted: proj.muted.or(plat.muted),
-                    persona_id: proj.persona_id.clone().or_else(|| plat.persona_id.clone()),
-                    legacy_delivery_id: None,
-                    custom_delivery_cue: proj.custom_delivery_cue.clone().or_else(|| {
-                        inherit_plat_cue
-                            .then(|| plat.custom_delivery_cue.clone())
-                            .flatten()
-                    }),
-                    reading_shape: proj.reading_shape.or(plat.reading_shape),
-                }
-            }
-            (Some(proj), None) => proj.clone(),
-            (None, Some(plat)) => plat.clone(),
-            (None, None) => SpeakerDeliveryOverride::default(),
-        };
-
-        match own_ov {
-            Some(own) => own.resolve_with(Some(&inherited)),
-            None => inherited.resolve_with(None),
-        }
-    }
-
-    pub fn resolve_persona_id(&self, speaker: &SpeakerIdentity) -> Option<String> {
-        self.resolve_delivery(speaker)
-            .persona_id
-            .or_else(|| self.playback.global_persona_id.clone())
-    }
-
-    pub fn reading_shape(&self, speaker: &SpeakerIdentity) -> SummaryForm {
-        self.resolve_delivery(speaker).reading_shape.unwrap_or_else(|| self.summary_form())
     }
 
     pub fn delivery_mut(&mut self, speaker: SpeakerIdentity) -> &mut SpeakerDeliveryOverride {

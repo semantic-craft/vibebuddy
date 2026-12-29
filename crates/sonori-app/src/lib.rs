@@ -9,6 +9,8 @@ pub mod herdr_watcher;
 pub mod lifecycle;
 pub mod persistence;
 pub mod runtime;
+mod messages;
+mod watcher;
 pub mod session;
 pub mod smoke;
 pub mod source_watchers;

@@ -1,10 +1,10 @@
 use crate::arc::scan_codex_rollout;
-use crate::dsh::extract_dsh_transcript_turn_digest;
+use crate::dsh_stream::extract_dsh_transcript_turn_digest;
 use crate::types::{
     has_symlink_component, parse_iso8601_secs, DecodeDecision, IngestError, PlatformId,
     MAX_DSH_FRAME_BYTES, MAX_SESSION_ID_BYTES, MAX_TEXT_BYTES, MAX_TURN_ID_BYTES,
 };
-use crate::webhooks::{build_ingest_event, HookDecodeContext, IngestPayload};
+use crate::event::{build_ingest_event, HookDecodeContext, IngestPayload};
 use serde_json::{Map, Value};
 use sonori_contract::SpeakerIdentity;
 use std::fs;
@@ -82,38 +82,6 @@ fn read_bounded_transcript_bytes(
     let mut buf = Vec::with_capacity(len);
     file.read_to_end(&mut buf).ok()?;
     Some(buf)
-}
-
-pub(crate) fn extract_codex_message_content(payload: &Map<String, Value>) -> Option<String> {
-    if let Some(s) = payload
-        .get("message")
-        .or_else(|| payload.get("text"))
-        .and_then(Value::as_str)
-    {
-        let trimmed = s.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed.to_string());
-        }
-    }
-    let arr = payload.get("content").and_then(Value::as_array)?;
-    let joined = arr
-        .iter()
-        .filter_map(|item| {
-            let obj = item.as_object()?;
-            let t = obj.get("type").and_then(Value::as_str).unwrap_or("");
-            if matches!(t, "input_text" | "output_text" | "text") {
-                obj.get("text").and_then(Value::as_str)
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    if joined.trim().is_empty() {
-        None
-    } else {
-        Some(joined.trim().to_string())
-    }
 }
 
 pub(crate) fn decode_codex_object(

@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::audio_worker::SynthesisJob;
+use crate::messages::SynthesisJob;
 use crate::voice_locale::resolve_voice_language;
 use sonori_audio::{
     build_provider_request, extract_edge_ws_audio_payload, parse_provider_response_owned,

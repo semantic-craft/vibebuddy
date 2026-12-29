@@ -1,4 +1,4 @@
-use crate::runtime::{RuntimeCommand, RuntimeEvent};
+use crate::messages::{EventSender, RuntimeCommand, RuntimeEvent};
 use sonori_contract::{CredentialReadStatus, ProviderConnectionState, VoiceProvider};
 use sonori_macos_sys::{BundleRefreshResult, CredentialVault, InMemoryKeychainBackend};
 use std::collections::BTreeMap;
@@ -60,7 +60,7 @@ fn try_init_dev_env_vault(_is_isolated: bool) -> Option<(CredentialVault, BTreeM
 pub fn spawn_credential_worker(
     cred_shutdown: Arc<AtomicBool>,
     cred_rx: mpsc::Receiver<(u64, RuntimeCommand)>,
-    cred_event_tx: impl Into<crate::runtime::EventSender>,
+    cred_event_tx: impl Into<EventSender>,
     cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     cred_gens: Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>,
     is_isolated: bool,
@@ -105,7 +105,7 @@ pub(crate) type CredGenMap = Arc<Mutex<BTreeMap<VoiceProvider, (u64, u64)>>>;
 struct CredentialWorkerConfig {
     cred_shutdown: Arc<AtomicBool>,
     cred_rx: CredRecv,
-    cred_event_tx: crate::runtime::EventSender,
+    cred_event_tx: EventSender,
     cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     cred_gens: Option<CredGenMap>,
     vault: CredentialVault,
@@ -208,7 +208,7 @@ fn mutation_failed_event(
 pub fn spawn_credential_worker_with_vault(
     cred_shutdown: Arc<AtomicBool>,
     cred_rx: mpsc::Receiver<RuntimeCommand>,
-    cred_event_tx: impl Into<crate::runtime::EventSender>,
+    cred_event_tx: impl Into<EventSender>,
     cred_cache: Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
     vault: CredentialVault,
     env_managed: bool,
@@ -261,7 +261,7 @@ fn cred_gen_changed(
 
 fn apply_bundle_refresh(
     cache: &Arc<Mutex<BTreeMap<VoiceProvider, String>>>,
-    tx: &crate::runtime::EventSender,
+    tx: &EventSender,
     gens: &Option<CredGenMap>,
     start_gens: &BTreeMap<VoiceProvider, (u64, u64)>,
     env_managed: bool,
@@ -496,7 +496,7 @@ mod tests {
         let worker = spawn_credential_worker_loop(CredentialWorkerConfig {
             cred_shutdown: Arc::clone(&shutdown),
             cred_rx: CredRecv::Tagged(cred_rx),
-            cred_event_tx: crate::runtime::EventSender::from(raw_ev_tx),
+            cred_event_tx: EventSender::from(raw_ev_tx),
             cred_cache: Arc::clone(&cache),
             cred_gens: Some(Arc::clone(&cred_gens)),
             vault,

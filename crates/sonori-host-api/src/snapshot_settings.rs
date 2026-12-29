@@ -1,5 +1,4 @@
-use crate::projection::{build_style_groups, effective_platform_link, DEFAULT_SYSTEM_VOICE};
-use crate::snapshot::StyleGroupSnapshot;
+use crate::presentation::{build_style_groups, StyleGroupSnapshot, effective_platform_link, DEFAULT_SYSTEM_VOICE};
 use crate::snapshot_bulletin::{project_bulletin_settings, BulletinSettingsSnapshot};
 use crate::state::{BrandTileSpec, HostRuntimeCore, StatusFilterId};
 use serde::{Deserialize, Serialize};

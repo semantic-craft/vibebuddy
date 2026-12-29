@@ -76,6 +76,10 @@ pub(super) fn wait_or_recover<'a, T>(cvar: &Condvar, guard: MutexGuard<'a, T>) -
 }
 
 impl CredentialVault {
+    pub(super) fn bundle_locator(&self) -> KeychainItemLocator {
+        KeychainItemLocator::bundle(self.policy.primary_partition)
+    }
+
     pub(super) fn raw_read_off_queue(
         &self,
         locator: &KeychainItemLocator,
